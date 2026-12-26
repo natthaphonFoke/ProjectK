@@ -931,6 +931,21 @@ func test_everyone_sleeps_at_night() -> void:
 	check(most_hungry < 1.0, "nobody starves in bed: %f" % most_hungry)
 
 
+func test_nobody_arrives_on_a_quiet_night() -> void:
+	var sim := _village()
+	sim.town.place_building(BuildingTypes.COTTAGE, Vector2i(35, 34))
+	var quiet := 0
+	for i in 6000:
+		var waiting := sim.migration.applicant != null
+		sim.tick()
+		if sim.is_quiet():
+			quiet += 1
+			check(sim.rest.sleeping() == sim.villagers.size(), "everyone sleeps")
+		if sim.migration.applicant and not waiting:
+			check(not Rest.is_late(sim.hour()), "arrives by day, not at %.1f" % sim.hour())
+	check(quiet > 1000, "most of the night is quiet: %d" % quiet)
+
+
 func test_sleep_needs_a_home_and_a_full_stomach() -> void:
 	var sim := _village()
 	var villager := sim.villagers[0]

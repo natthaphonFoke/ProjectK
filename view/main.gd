@@ -88,7 +88,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	# จำกัดเวลาที่ไล่ตาม กันเกมค้างหลังเครื่องกระตุก
-	var game_delta := delta * _speed_bar.speed
+	var game_delta := delta * (SpeedBar.NIGHT_SPEED if _is_skipping() else _speed_bar.speed)
 	_pending_time = minf(_pending_time + game_delta, 0.5)
 	while _pending_time >= Simulation.STEP:
 		_pending_time -= Simulation.STEP
@@ -98,6 +98,11 @@ func _process(delta: float) -> void:
 		_autosave()
 	_world.show_villagers(_pending_time / Simulation.STEP, game_delta)
 	_update_info()
+
+
+## กลางคืนที่ไม่มีอะไรเกิดขึ้นผ่านไปเร็ว แต่ไม่เร่งตอนผู้เล่นกำลังวางอะไรอยู่หรือหยุดเกม
+func _is_skipping() -> bool:
+	return _speed_bar.skips_nights and _speed_bar.speed > 0.0 and _build.tool == BuildController.Tool.NONE and sim.is_quiet()
 
 
 func _notification(what: int) -> void:
@@ -185,6 +190,8 @@ func _update_info() -> void:
 	var asleep := sim.rest.sleeping()
 	if asleep > 0:
 		_clock.text += "  หลับอยู่ %d คน" % asleep
+	if _is_skipping():
+		_clock.text += "  กำลังข้ามคืน"
 	var cell: Vector2i = _world.hovered_cell()
 	_info.text = "%s  %s" % [cell, TERRAIN_NAMES[sim.world.terrain_at(cell)]] if sim.world.in_bounds(cell) else ""
 	if sim.world.remaining_at(cell) > 0:

@@ -36,7 +36,8 @@ func _init(town: Town, rng: RandomNumberGenerator) -> void:
 
 
 ## คืนผู้ที่ถูกรับเข้าหมู่บ้านอัตโนมัติใน tick นี้ หรือ null
-func tick(delta: float, villagers: Array[Villager]) -> Applicant:
+## กลางคืนไม่มีใครเดินทาง คนที่ถึงกำหนดมาจะมาตอนเช้า
+func tick(delta: float, villagers: Array[Villager], is_late := false) -> Applicant:
 	if applicant:
 		applicant.patience -= delta
 		if auto_accept:
@@ -45,7 +46,7 @@ func tick(delta: float, villagers: Array[Villager]) -> Applicant:
 			refuse()
 	elif blocker(villagers.size()) == Blocker.NONE:
 		_next_arrival -= delta
-		if _next_arrival <= 0.0:
+		if _next_arrival <= 0.0 and not is_late:
 			applicant = _create_applicant(villagers)
 	return null
 

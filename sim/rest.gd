@@ -37,6 +37,11 @@ func grow_tired(villager: Villager, delta: float) -> void:
 		villager.tiredness = minf(villager.tiredness + delta / SECONDS_TO_TIRED, 1.0)
 
 
+## ดึกแล้วสำหรับคนทั่วไป
+static func is_late(hour: float) -> bool:
+	return hour >= BEDTIME or hour < WAKE_TIME
+
+
 static func is_night_for(villager: Villager, hour: float) -> bool:
 	var shift := villager.id % GROUPS * STAGGER
 	return hour >= BEDTIME + shift or hour < WAKE_TIME + shift

@@ -63,7 +63,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 func tick() -> void:
 	ticks += 1
 	_production.tick(STEP)
-	var newcomer := migration.tick(STEP, villagers)
+	var newcomer := migration.tick(STEP, villagers, Rest.is_late(hour()))
 	if newcomer:
 		_welcome(newcomer)
 	for villager in villagers:
@@ -108,6 +108,11 @@ func _decide(villager: Villager) -> bool:
 ## ชั่วโมงของวัน 0-24 คิดจากเวลาที่เล่น จึงไม่ต้องบันทึกเพิ่ม
 func hour() -> float:
 	return fposmod(START_HOUR + seconds_played() * 24.0 / DAY_SECONDS, 24.0)
+
+
+## ทุกคนหลับและไม่มีใครรอคำตอบอยู่ จึงเร่งเวลาผ่านไปได้
+func is_quiet() -> bool:
+	return not villagers.is_empty() and migration.applicant == null and rest.sleeping() == villagers.size()
 
 
 ## วันที่เท่าใดนับจากวันแรก
