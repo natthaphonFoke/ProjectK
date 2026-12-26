@@ -1,8 +1,10 @@
 class_name BuildController
-extends Node2D
-## รับคำสั่งก่อสร้างจากเมาส์ และวาดตัวอย่างก่อนวาง
+extends Node
+## รับคำสั่งก่อสร้างจากเมาส์ ใช้ได้ทั้งภาพ 2D และ 3D
+## ฝั่งแสดงผลบอกว่าเมาส์ชี้ช่องไหนผ่าน pick และวาดตัวอย่างตาม marks()
 
 signal tool_changed
+signal preview_changed
 
 enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR }
 
@@ -25,8 +27,12 @@ var sim: Simulation
 var town: Town:
 	get:
 		return sim.town
+## คืนช่องที่เมาส์ชี้อยู่
+var pick: Callable
 var tool := Tool.NONE
 var building_type: StringName
+## ทิศที่ผู้เล่นหมุนไว้ -1 คือหันหาถนนเอง
+var turned := -1
 var _hover := NO_CELL
 var _drag_start := NO_CELL
 var _erasing_roads := false
@@ -37,7 +43,8 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	building_type = type
 	_drag_start = NO_CELL
 	_erasing_roads = false
-	queue_redraw()
+	turned = -1
+	preview_changed.emit()
 	tool_changed.emit()
 
 
@@ -65,25 +72,29 @@ func hint_text() -> String:
 
 
 func _process(_delta: float) -> void:
-	var cell := Iso.world_to_cell(get_global_mouse_position())
+	var cell: Vector2i = pick.call()
 	if cell == _hover:
 		return
 	_hover = cell
 	if _erasing_roads and town.has_road(cell):
 		town.demolish(cell)
-	queue_redraw()
+	preview_changed.emit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		select_tool(Tool.NONE)
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.BUILDING:
+		# เริ่มหมุนต่อจากทิศที่เห็นอยู่
+		turned = (planned_building().facing + 1) % 4
+		preview_changed.emit()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		_hover = Iso.world_to_cell(get_global_mouse_position())
+		_hover = pick.call()
 		if event.pressed:
 			_press()
 		else:
 			_release()
-		queue_redraw()
+		preview_changed.emit()
 
 
 func _press() -> void:
@@ -91,7 +102,7 @@ func _press() -> void:
 		Tool.ROAD, Tool.ZONE_WOOD, Tool.ZONE_STONE, Tool.ZONE_CLEAR:
 			_drag_start = _hover
 		Tool.BUILDING:
-			town.place_building(building_type, _building_origin())
+			town.place_building(building_type, _building_origin(), turned)
 		Tool.DEMOLISH:
 			# ลากต่อเพื่อลบถนนได้ แต่อาคารต้องคลิกทีละหลัง กันลบพลาด
 			_erasing_roads = town.has_road(_hover)
@@ -130,32 +141,44 @@ func _drag_rect() -> Rect2i:
 	return Rect2i(start, _hover - start).abs().grow_individual(0, 0, 1, 1)
 
 
-func _draw() -> void:
+## สิ่งที่ต้องวาดบนพื้นตอนนี้ แต่ละชิ้นคือ {rect, color, filled}
+func marks() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
 	match tool:
 		Tool.ROAD:
 			for cell in _road_cells():
-				_fill(Rect2i(cell, Vector2i.ONE), town.check_road(cell) == Town.BuildError.OK)
+				result.append(_fill(Rect2i(cell, Vector2i.ONE), town.check_road(cell) == Town.BuildError.OK))
 		Tool.BUILDING:
 			if building_type == BuildingTypes.HUNTER:
-				_draw_outline(_building_rect().grow(Production.HUNT_RANGE), OK_COLOR)
-			_fill(_building_rect(), town.check_building(building_type, _building_origin()) == Town.BuildError.OK)
+				result.append(_outline(_building_rect().grow(Production.HUNT_RANGE), OK_COLOR))
+			result.append(_fill(_building_rect(), can_place()))
 		Tool.DEMOLISH:
 			if town.can_demolish(_hover):
 				var building := town.building_at(_hover)
-				_fill(building.footprint() if building else Rect2i(_hover, Vector2i.ONE), false)
+				result.append(_fill(building.footprint() if building else Rect2i(_hover, Vector2i.ONE), false))
 		Tool.ZONE_WOOD, Tool.ZONE_STONE:
-			_draw_outline(_drag_rect(), OK_COLOR)
+			result.append(_outline(_drag_rect(), OK_COLOR))
 			for cell in sim.zones.harvestable_in(_drag_rect(), ZONE_GOODS[tool]):
-				_fill(Rect2i(cell, Vector2i.ONE), true)
+				result.append(_fill(Rect2i(cell, Vector2i.ONE), true))
 		Tool.ZONE_CLEAR:
-			_draw_outline(_drag_rect(), BAD_COLOR)
+			result.append(_outline(_drag_rect(), BAD_COLOR))
+	return result
 
 
-func _draw_outline(rect: Rect2i, color: Color) -> void:
-	var points := Iso.rect_corners(rect)
-	points.append(points[0])
-	draw_polyline(points, Color(color, 1.0), 2.5)
+func can_place() -> bool:
+	return town.check_building(building_type, _building_origin()) == Town.BuildError.OK
 
 
-func _fill(rect: Rect2i, ok: bool) -> void:
-	draw_colored_polygon(Iso.rect_corners(rect), OK_COLOR if ok else BAD_COLOR)
+## อาคารตัวอย่างที่เมาส์ชี้อยู่ คืน null ถ้าไม่ได้กำลังวางอาคาร
+func planned_building() -> Building:
+	if tool != Tool.BUILDING:
+		return null
+	return town.plan_building(building_type, _building_origin(), turned)
+
+
+func _outline(rect: Rect2i, color: Color) -> Dictionary:
+	return {"rect": rect, "color": Color(color, 1.0), "filled": false}
+
+
+func _fill(rect: Rect2i, ok: bool) -> Dictionary:
+	return {"rect": rect, "color": OK_COLOR if ok else BAD_COLOR, "filled": true}

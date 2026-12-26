@@ -1,4 +1,6 @@
-extends Node2D
+extends Node
+## ควบคุมเกมทั้งหมด: เวลา หน้าจอเมนู บันทึกและโหลด
+## โหนด World เป็นภาพของเมือง เป็น 2D (view/world_2d.gd) หรือ 3D (view3d/world_3d.gd) ก็ได้
 
 const MAP_SIZE := Vector2i(64, 64)
 const MAP_SEED := 1
@@ -28,10 +30,7 @@ var _quit_failed := false
 var _until_autosave := AUTOSAVE_SECONDS
 var _pending_time := 0.0
 
-@onready var _map: MapView = $Map
-@onready var _zones: ZoneView = $Zones
-@onready var _roads: RoadView = $Roads
-@onready var _town_view: TownView = $Town
+@onready var _world: Node = $World
 @onready var _build: BuildController = $Build
 @onready var _build_bar: BuildBar = $UI/BuildBar
 @onready var _stock_bar: StockBar = $UI/StockBar
@@ -41,8 +40,6 @@ var _pending_time := 0.0
 @onready var _messages: MessageLog = $UI/Messages
 @onready var _target_panel: TargetPanel = $UI/Side/TargetPanel
 @onready var _villager_panel: VillagerPanel = $UI/Side/VillagerPanel
-@onready var _cursor: CellCursor = $Cursor
-@onready var _camera: GameCamera = $Camera
 @onready var _info: Label = $UI/Info
 
 
@@ -57,11 +54,9 @@ func _ready() -> void:
 		_town_id = data.info.town_id
 	_saved_hash = _state_hash()
 	get_tree().auto_accept_quit = false
-	_map.setup(sim.world)
-	_zones.zones = sim.zones
-	_roads.town = sim.town
-	_town_view.setup(sim)
 	_build.sim = sim
+	_build.pick = _world.hovered_cell
+	_world.setup(sim, _build, data.get("info", {}))
 	_build_bar.setup(_build)
 	_stock_bar.setup(sim)
 	_applicant_panel.setup(sim)
@@ -75,15 +70,12 @@ func _ready() -> void:
 	sim.villager_died.connect(func(villager: Villager) -> void:
 		_messages.post("%s อดอาหารจนเสียชีวิต" % villager.name, Color("ff7a66")))
 	$UI/Side/Toggles/Villagers.toggled.connect(_villager_panel.set_visible)
-	_camera.position = Iso.cell_to_world(MAP_SIZE / 2)
 	_save_menu.setup()
 	_save_menu.save_requested.connect(_save_by_hand)
 	_save_menu.load_requested.connect(_load_town)
 	_save_menu.new_town_requested.connect(_switch_to.bind({}))
 	$UI/Side/Toggles/Menu.pressed.connect(func() -> void: _save_menu.visible = not _save_menu.visible)
 	if not data.is_empty():
-		_camera.position = data.info.camera
-		_camera.zoom = data.info.zoom
 		_speed_bar.pause()
 		_messages.post("โหลดแล้ว กดเว้นวรรคเพื่อเล่นต่อ", Color("9be27a"))
 	elif not _started and not SaveMenu.saved_paths().is_empty():
@@ -102,7 +94,7 @@ func _process(delta: float) -> void:
 	_until_autosave -= delta
 	if _until_autosave <= 0.0:
 		_autosave()
-	_town_view.show_villagers(_pending_time / Simulation.STEP, game_delta)
+	_world.show_villagers(_pending_time / Simulation.STEP, game_delta)
 	_update_info()
 
 
@@ -152,14 +144,13 @@ func _autosave() -> bool:
 
 func _save(automatic: bool) -> bool:
 	var path := SaveMenu.auto_path(_town_id, _session_id) if automatic else SaveMenu.manual_path(_town_id)
-	var error := SaveFile.write(path, {
-		"sim": sim.to_data(),
-		"info": {
-			"town_id": _town_id, "camera": _camera.position, "zoom": _camera.zoom,
-			"population": sim.villagers.size(), "minutes": int(sim.seconds_played() / 60.0),
-			"saved_at": Time.get_datetime_string_from_system(false, true).left(16),
-		},
-	})
+	var info := {
+		"town_id": _town_id,
+		"population": sim.villagers.size(), "minutes": int(sim.seconds_played() / 60.0),
+		"saved_at": Time.get_datetime_string_from_system(false, true).left(16),
+	}
+	info.merge(_world.view_state())
+	var error := SaveFile.write(path, {"sim": sim.to_data(), "info": info})
 	if error != OK:
 		_messages.post("บันทึกไม่สำเร็จ: %s" % error_string(error), Color("ff7a66"))
 		return false
@@ -186,13 +177,11 @@ func _switch_to(data: Dictionary) -> void:
 
 
 func _update_info() -> void:
-	var cell := Iso.world_to_cell(get_global_mouse_position())
-	_cursor.visible = sim.world.in_bounds(cell)
-	_cursor.position = Iso.cell_to_world(cell)
-	_info.text = "%s  %s" % [cell, TERRAIN_NAMES[sim.world.terrain_at(cell)]] if _cursor.visible else ""
+	var cell: Vector2i = _world.hovered_cell()
+	_info.text = "%s  %s" % [cell, TERRAIN_NAMES[sim.world.terrain_at(cell)]] if sim.world.in_bounds(cell) else ""
 	if sim.world.remaining_at(cell) > 0:
 		_info.text += " (%s เหลือ %d)" % [Goods.NAMES[sim.world.goods_at(cell)], sim.world.remaining_at(cell)]
-	var villager := _town_view.villager_near(get_global_mouse_position())
+	var villager: Villager = _world.hovered_villager()
 	if villager:
 		_info.text += "\n%s: %s (%s)" % [
 			villager.name, VillagerPanel.activity(villager), _skills_text(villager)]

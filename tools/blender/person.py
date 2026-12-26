@@ -10,6 +10,7 @@ SIDE=712                                 # body axis in the second view; fourth 
 bg=np.median(IMG[:60].reshape(-1,3),0); near=(np.abs(IMG.astype(int)-bg).max(2)<16).astype(np.uint8)
 ff=np.pad(near,1)[1:-1,1:-1].copy(); m=np.zeros((IH+2,IW+2),np.uint8); cv2.floodFill(ff,m,(5,5),2); MASK=(ff!=2)
 MASK=cv2.morphologyEx(MASK.astype(np.uint8),cv2.MORPH_OPEN,np.ones((3,3)))>0
+# (the texture also gets three more waistcoat colours, see the end)
 # spread figure colours over the background so no grey shows at the edges
 core=cv2.erode(MASK.astype(np.uint8),np.ones((5,5)))>0
 _,lab=cv2.distanceTransformWithLabels((~core).astype(np.uint8),cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL)
@@ -88,7 +89,8 @@ loft(rng(218,248,6),lambda r:(290-np.interp(r,[218,240,248],[4,10,7]),290+np.int
 # ears, pouch
 for s in(-1,1): loft(rng(212,246,6),lambda r,s=s:(290+s*47-6,290+s*47+6),lambda r:(702,720),lambda r,x:{'head':1},'both',8,2,0,(.5,.5))
 loft(rng(553,644,9),lambda r:(166,226),lambda r:(664,742),lambda r,x:{'hips':1},'R',14,3.2,0,(.85,.8))
-# the rake, modelled around its lower grip: pole along +Z, teeth pointing to -Y
+PARTS={'body':(0,len(V))}
+# the tools, all in one frame; the rake is modelled around its lower grip: pole along +Z, teeth pointing to -Y
 def box(c,s,uv):
     b=len(V)
     for x in(-1,1):
@@ -98,18 +100,34 @@ def box(c,s,uv):
 pole=(1828,320,1838,1000); iron=(1770,222,1820,232); L=.86
 box((0,0,L/2),(.018,.018,L),pole); box((0,0,.045),(.026,.026,.09),(1829,250,1841,300)); box((0,0,0),(.2,.022,.022),iron)
 for i in range(8): box((-.0875+i*.025,-.03,-.008),(.007,.055,.009),iron)
+def part(name): PARTS[name]=(max(b for a,b in PARTS.values()),len(V))
+part('rake')
+box((0,0,.27),(.022,.03,.6),pole)
+for k in range(4): box((0,-.03-.028*k,0),(.03-.007*k,.03,.07+.026*k),iron)
+box((0,.025,0),(.032,.03,.06),iron); part('axe')
+box((0,0,.27),(.022,.03,.6),pole); box((0,0,0),(.034,.08,.045),iron)
+for d in(-1,1):
+    for k in range(4): box((0,d*(.055+.035*k),.004*k*k),(.026-.005*k,.04,.036-.007*k),iron)
+part('pick')
+for k in range(-6,7): box((0,-.10*(1-(k/6)**2)+.10,.4+k*.045),(.016,.02,.05),pole)
+box((0,.1,.4),(.003,.003,.54),iron); part('bow')
+box((0,-.02,0),(.075,.05,.05),(1040,470,1110,520)); part('bread')
 
-def mesh():
-    me=bpy.data.meshes.new(NAME); me.from_pydata(V,[],F); l=me.uv_layers.new(name='UVMap'); i=0
-    for u in UV:
+def mesh(name,a,b):
+    fs=[(f,u) for f,u in zip(F,UV) if a<=f[0]<b]
+    me=bpy.data.meshes.new(name); me.from_pydata(V[a:b],[],[tuple(i-a for i in f) for f,_ in fs]); l=me.uv_layers.new(name='UVMap'); i=0
+    for _,u in fs:
         for x,y in u: l.data[i].uv=(x/IW,1-y/IH); i+=1
     import bmesh
     bm=bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm,faces=bm.faces); bm.to_mesh(me); bm.free()
-    me.polygons.foreach_set('use_smooth',[len(p.vertices)==4 and max(p.vertices)<TOOL for p in me.polygons]); return me
-TOOL=len(V)-8*(3+8); me=mesh(); ob=bpy.data.objects.new(NAME,me); sc.collection.objects.link(ob)
+    if name=='body': me.polygons.foreach_set('use_smooth',[len(p.vertices)==4 for p in me.polygons])
+    return me
+OBS={}
+for k,(a,b) in PARTS.items(): OBS[k]=bpy.data.objects.new(k,mesh(k,a,b)); sc.collection.objects.link(OBS[k])
 p=os.path.join(tempfile.mkdtemp(),NAME+'.png'); cv2.imwrite(p,TEX)
 mt=bpy.data.materials.new(NAME); mt.use_nodes=True; n=mt.node_tree.nodes; t=n.new('ShaderNodeTexImage'); t.image=bpy.data.images.load(p)
-b=[k for k in n if k.type=='BSDF_PRINCIPLED'][0]; mt.node_tree.links.new(t.outputs[0],b.inputs['Base Color']); b.inputs['Roughness'].default_value=.95; me.materials.append(mt)
+b=[k for k in n if k.type=='BSDF_PRINCIPLED'][0]; mt.node_tree.links.new(t.outputs[0],b.inputs['Base Color']); b.inputs['Roughness'].default_value=.95
+for o in OBS.values(): o.data.materials.append(mt)
 # skeleton
 ad=bpy.data.armatures.new('rig'); rig=bpy.data.objects.new('rig',ad); sc.collection.objects.link(rig); bpy.context.view_layer.objects.active=rig; bpy.ops.object.mode_set(mode='EDIT')
 J=dict(hips=((290,712,610),(290,712,540),None),spine=((290,712,540),(290,708,300),'hips'),head=((290,712,285),(290,712,150),'spine'))
@@ -120,11 +138,13 @@ for k,(a,c,par) in J.items():
     e=ad.edit_bones.new(k); e.head=world(*a); e.tail=world(*c); e.parent=ad.edit_bones[par] if par else None
 e=ad.edit_bones.new('tool'); e.head=(0,0,0); e.tail=(0,0,.2)
 bpy.ops.object.mode_set(mode='OBJECT')
-for k in ad.bones.keys(): ob.vertex_groups.new(name=k)
-for i,w in enumerate(W):
-    for k,v in w.items():
-        if v>0.001: ob.vertex_groups[k].add([i],v,'REPLACE')
-ob.parent=rig; md=ob.modifiers.new('a','ARMATURE'); md.object=rig
+for n,ob in OBS.items():
+    for k in ad.bones.keys(): ob.vertex_groups.new(name=k)
+    a,b=PARTS[n]
+    for i in range(a,b):
+        for k,v in W[i].items():
+            if v>0.001: ob.vertex_groups[k].add([i-a],v,'REPLACE')
+    ob.parent=rig; md=ob.modifiers.new('a','ARMATURE'); md.object=rig
 # animation: rotations are given around world axes in the rest pose
 X,Y,Zx=Vector((1,0,0)),Vector((0,1,0)),Vector((0,0,1)); PB=rig.pose.bones
 def turn(name,*rots):
@@ -177,7 +197,30 @@ def reach(k,goal,start):
         if not better: d/=2
     cost(a); LAST[k]=a; m=(hand(k)-goal).length; WORST[0]=max(WORST[0],m); print('  hand',k,[round(v) for v in a],[round(v,2) for v in goal],[round(v,2) for v in PB['arm'+k].head],round(m,3)) if os.environ.get('DEBUG') else None
 WORST=[0]
-action('idle',48,idle,4); action('walk',24,walk); action('work',36,work)
+def hold(g,up):
+    """put the tool with its head at g and its handle towards up"""
+    up=up.normalized(); x=X-up*up.x; x.normalize(); put_tool(Matrix.Translation(g)@Matrix((x,up.cross(x),up)).transposed().to_4x4()); return up
+def chop(t):
+    k=np.interp(t,[0,.12,.55,.62,.8,1],[1,1,1,0,0,1]) if t<.62 else np.interp(t,[.62,.74,1],[0,0,1]); k=float(k); k=k*k*(3-2*k)   # 1 = raised, 0 = struck
+    turn('spine',(X,20-22*k),(Zx,-6*k)); turn('head',(X,4*k)); turn('thighL',(X,-20)); turn('shinL',(X,14)); turn('thighR',(X,12)); turn('shinR',(X,8)); hip_drop(-.02)
+    h=Vector((.0,-.27+.07*k,.47+.24*k)); a=math.radians(-18+128*k); d=Vector((0,-math.cos(a),math.sin(a))); g=h+d*.33; up=hold(g,-d)
+    reach('R',g+up*.27,(-DOWN+14,-30,-70,35)); reach('L',g+up*.45,(DOWN-14,-50,-40,-35))
+def shoot(t):
+    k=float(np.interp(t,[0,.35,.6,.65,1],[0,1,1,0,0]))
+    turn('spine',(Zx,-38)); turn('head',(Zx,38)); turn('thighL',(X,-14)); turn('shinL',(X,8)); turn('thighR',(X,14)); turn('shinR',(X,6)); hip_drop(-.012)
+    c=Vector((.03,-.36,.72)); put_tool(Matrix.Translation(c-Vector((0,0,.4)))); reach('L',c,(DOWN-14,-60,-12,-20)); reach('R',Vector((-.03,-.27+.12*k,.73)),(-DOWN+14,-50,-80,35))
+def eat(t):
+    k=.5-.5*math.cos(2*math.pi*t); turn('head',(X,8*k)); turn('armL',(Y,DOWN)); turn('foreL',(X,-8)); reach('R',Vector((-.05,-.2+.04*k,.6+.17*k)),(-DOWN+14,-30,-90,35))
+    h=hand('R'); put_tool(Matrix.Translation(h+Vector((.01,-.02,.02))))
+action('idle',48,idle,4); action('walk',24,walk); action('work',36,work); LAST.clear(); action('chop',30,chop,1); LAST.clear(); action('shoot',48,shoot); LAST.clear(); action('eat',24,eat)
 for b in PB: b.rotation_quaternion=(1,0,0,0); b.location=(0,0,0)
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/%s.glb'%NAME),export_image_format='JPEG',export_animation_mode='NLA_TRACKS',export_force_sampling=True)
 print(NAME,'faces',len(F),'worst hand miss',round(WORST[0],3))
+
+# waistcoats in other colours, one per trade: olive pixels of the vest get a new hue
+hsv=cv2.cvtColor(TEX,cv2.COLOR_BGR2HSV).astype(int); H,Sa,Va=hsv[...,0],hsv[...,1],hsv[...,2]
+vest=((H>=15)&(H<=30)&(Sa>88)&(Va<165)).astype(np.float32); vest[:300]=0; vest[518:]=0; vest[:,1700:]=0
+vest=cv2.GaussianBlur(cv2.morphologyEx(vest,cv2.MORPH_OPEN,np.ones((3,3))),(5,5),0)[...,None]
+for n,(h,sa,va) in dict(red=(4,1.25,1.0),blue=(106,1.0,1.05),green=(62,.95,.8)).items():
+    c=np.dstack([np.full_like(H,h),np.clip(Sa*sa,0,255),np.clip(Va*va,0,255)]).astype(np.uint8); c=cv2.cvtColor(c,cv2.COLOR_HSV2BGR)
+    cv2.imwrite('assets/models/farmer_%s.jpg'%n,(TEX*(1-vest)+c*vest).astype(np.uint8),[cv2.IMWRITE_JPEG_QUALITY,88])

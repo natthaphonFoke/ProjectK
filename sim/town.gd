@@ -56,22 +56,30 @@ func check_building(type: StringName, origin: Vector2i) -> BuildError:
 
 
 ## คืน null ถ้าวางไม่ได้
-func place_building(type: StringName, origin: Vector2i) -> Building:
+func place_building(type: StringName, origin: Vector2i, turned := -1) -> Building:
 	if check_building(type, origin) != BuildError.OK:
 		return null
 	stock.spend(BuildingTypes.cost_of(type))
+	var building := plan_building(type, origin, turned)
+	_next_id += 1
+	buildings[building.id] = building
+	for cell in cells_in(building.footprint()):
+		_building_at[cell] = building.id
+	_after_change()
+	return building
+
+
+## อาคารที่จะได้ถ้าวางตรงนี้ ใช้แสดงตัวอย่างก่อนวาง ยังไม่อยู่ในเมือง
+func plan_building(type: StringName, origin: Vector2i, turned := -1) -> Building:
 	var building := Building.new()
 	building.id = _next_id
-	_next_id += 1
 	building.type = type
 	building.origin = origin
 	building.size = BuildingTypes.SIZES[type]
 	if type == BuildingTypes.COTTAGE:
 		building.variant = _pick_variant(building)
-	buildings[building.id] = building
-	for cell in cells_in(building.footprint()):
-		_building_at[cell] = building.id
-	_after_change()
+	building.turned = turned
+	building.facing = _facing_of(building.footprint(), turned)
 	return building
 
 
@@ -155,7 +163,7 @@ func to_data() -> Dictionary:
 	for building: Building in buildings.values():
 		saved.append({
 			"id": building.id, "type": building.type, "origin": building.origin,
-			"variant": building.variant, "ready": building.ready,
+			"variant": building.variant, "ready": building.ready, "turned": building.turned,
 		})
 	return {"buildings": saved, "roads": road_cells(), "next_id": _next_id, "stock": stock.to_data()}
 
@@ -173,6 +181,8 @@ func load_data(data: Dictionary) -> void:
 		building.size = BuildingTypes.SIZES[building.type]
 		building.variant = saved.variant
 		building.ready = saved.ready
+		# ไฟล์ที่บันทึกก่อนมีการหมุนอาคารไม่มีค่านี้
+		building.turned = saved.get("turned", -1)
 		buildings[building.id] = building
 		for cell in cells_in(building.footprint()):
 			_building_at[cell] = building.id
@@ -211,6 +221,7 @@ func _refresh_blocks() -> void:
 	var cottages: Dictionary[Vector2i, Building] = {}
 	for building: Building in buildings.values():
 		building.block = Rect2i()
+		building.facing = _facing_of(building.footprint(), building.turned)
 		if building.type == BuildingTypes.COTTAGE:
 			cottages[building.origin] = building
 	var groups: Array[Array] = []
@@ -230,6 +241,22 @@ func _refresh_blocks() -> void:
 		for building: Building in group:
 			building.block = Rect2i(group[0].origin, Vector2i(size, size) * 2)
 			building.connected = any_connected
+			building.facing = _facing_of(building.block, group[0].turned)
+
+
+## หันหน้าไปด้านที่ติดถนนมากที่สุด ถ้าเท่ากันเลือกทิศใต้ก่อน
+func _facing_of(rect: Rect2i, turned: int) -> int:
+	if turned >= 0:
+		return turned
+	var roads: Array[int] = [0, 0, 0, 0]
+	for i in rect.size.x:
+		var x := rect.position.x + i
+		var y := rect.position.y + i
+		var sides: Array[Vector2i] = [Vector2i(x, rect.end.y), Vector2i(rect.end.x, y),
+			Vector2i(x, rect.position.y - 1), Vector2i(rect.position.x - 1, y)]
+		for side in 4:
+			roads[side] += int(has_road(sides[side]))
+	return roads.find(roads.max())
 
 
 ## ถ้าบ้านหลังเดียวทำให้ครบหลายกลุ่มพร้อมกัน กลุ่มที่อยู่บนซ้ายกว่าได้ก่อน
