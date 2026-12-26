@@ -23,6 +23,7 @@ var migration: Migration
 var _work: WorkSystem
 var _production: Production
 var _needs: Needs
+var neighbors: Neighbors
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -37,6 +38,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	_work = WorkSystem.new(world, town, zones, pathfinder, villagers)
 	_production = Production.new(town)
 	_needs = Needs.new(town, pathfinder)
+	neighbors = Neighbors.new(town, pathfinder, villagers)
 	town.changed.connect(_on_town_changed)
 	world.terrain_changed.connect(_on_terrain_changed)
 	zones.changed.connect(_work.drop_cancelled)
@@ -47,6 +49,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 			i % Skills.Kind.size(): Skills.rounds_for(_rng.randi_range(1, START_SKILL_MAX)),
 		}
 		_add_villager(Migration.NAMES[i], practice, start_cells[i])
+	Housing.settle(town, villagers)
 	migration = Migration.new(town, _rng)
 
 
@@ -58,6 +61,7 @@ func tick() -> void:
 		_welcome(newcomer)
 	for villager in villagers:
 		_needs.grow_hungry(villager, STEP)
+		neighbors.grow_lonely(villager, STEP)
 		villager.previous_position = villager.position
 		if villager.is_walking():
 			villager.walk(STEP, pathfinder)
@@ -65,6 +69,8 @@ func tick() -> void:
 				villager.rest_time = _rng.randf_range(REST_MIN, REST_MAX)
 		elif villager.task in [Villager.Task.GO_TO_EAT, Villager.Task.EAT]:
 			_needs.advance(villager, STEP)
+		elif villager.task in Neighbors.TASKS:
+			neighbors.advance(villager, STEP)
 		elif villager.task == Villager.Task.HAUL and villager.rest_time > 0.0 and _needs.seek_food(villager):
 			# คลังเต็มจนส่งของไม่ได้ ไปกินก่อนได้ ไม่ต้องยืนรอจนอดตาย
 			pass
@@ -72,11 +78,20 @@ func tick() -> void:
 			_work.advance(villager, STEP)
 		else:
 			villager.rest_time -= STEP
-			if villager.rest_time <= 0.0 and not _needs.seek_food(villager) and not _work.assign(villager):
+			if villager.rest_time <= 0.0 and not _decide(villager):
 				_wander(villager)
-	for villager: Villager in villagers.filter(_needs.is_dead):
+	var dead := villagers.filter(_needs.is_dead)
+	for villager: Villager in dead:
 		villagers.erase(villager)
 		villager_died.emit(villager)
+	if not dead.is_empty():
+		Housing.settle(town, villagers)
+
+
+## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
+func _decide(villager: Villager) -> bool:
+	return neighbors.seek_meal(villager) or _needs.seek_food(villager) \
+		or neighbors.seek_company(villager, true) or _work.assign(villager) or neighbors.seek_company(villager, false)
 
 
 func seconds_played() -> float:
@@ -103,6 +118,7 @@ static func from_data(data: Dictionary) -> Simulation:
 		var villager := Villager.new()
 		villager.load_data(saved)
 		sim.villagers.append(villager)
+	Housing.settle(sim.town, sim.villagers)
 	sim._next_villager_id = data.next_villager_id
 	sim.migration.load_data(data.migration)
 	sim.ticks = data.ticks
@@ -133,6 +149,7 @@ func _welcome(person: Migration.Applicant) -> void:
 		func(cell: Vector2i) -> bool: return _is_edge(cell) and pathfinder.is_reachable(home, cell))
 	var start := home if entrances.is_empty() else entrances[_rng.randi_range(0, entrances.size() - 1)]
 	var villager := _add_villager(person.name, person.practice, start)
+	Housing.settle(town, villagers)
 	villager.walk_to(home, pathfinder)
 	villager_joined.emit(villager)
 
@@ -174,5 +191,7 @@ func _on_town_changed() -> void:
 	pathfinder.rebuild(town)
 	for villager in villagers:
 		villager.map_changed(pathfinder)
+	Housing.settle(town, villagers)
+	neighbors.drop_cancelled()
 	_production.refresh()
 	_work.drop_cancelled()

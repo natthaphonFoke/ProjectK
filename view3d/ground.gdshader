@@ -3,7 +3,7 @@ render_mode diffuse_lambert, specular_disabled;
 // หนึ่งพิกเซลของ cells คือหนึ่งช่อง: r น้ำ, g ป่า, b หิน, a ถนน
 
 uniform sampler2D cells : filter_linear, repeat_disable;
-// ลานปูหิน
+// r ลานปูหิน g ลานดินรอบกองไฟ
 uniform sampler2D paved : filter_linear, repeat_disable;
 uniform sampler2D grass_paint : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D road_paint : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -49,6 +49,8 @@ void fragment() {
 	float shore = texture(cells, cell_uv(place)).r;
 	color = mix(color, sand, smoothstep(0.30, 0.46, shore + (middle - 0.5) * 0.25));
 	color = mix(color, sand * vec3(0.35, 0.55, 0.55), smoothstep(0.55, 0.85, shore));
+	float worn = texture(paved, cell_uv(place + wobble * 0.3)).g + (fine - 0.5) * 0.2;
+	color = mix(color, dirt * 0.82, smoothstep(0.22, 0.5, worn) * 0.85);
 	float road = exact.a + (fine - 0.5) * 0.16;
 	color = mix(color, mix(grass, dirt, 0.4) * 0.8, smoothstep(0.30, 0.46, road) * 0.8);
 	color = mix(color, dirt, smoothstep(0.44, 0.58, road));

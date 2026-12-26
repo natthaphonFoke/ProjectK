@@ -1,7 +1,8 @@
 class_name Villager
 extends RefCounted
 
-enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT }
+enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
+	FETCH_FOOD, BRING_FOOD, COOK, GO_TO_YARD, GATHERED, SUPPER }
 ## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
 enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL }
 
@@ -11,10 +12,14 @@ const SPEED := 3.0
 const SAVED_FIELDS: Array[String] = [
 	"id", "name", "position", "previous_position", "path", "rest_time", "task", "reason",
 	"work_cell", "work_kind", "work_building", "work_left", "carried_kind", "carried",
-	"hunger", "starving_time", "practice",
+	"hunger", "starving_time", "practice", "home", "loneliness",
 ]
 
 var id: int
+## หมายเลขบ้านที่อยู่ คนที่ยังไม่มีบ้านพักที่ศาลากลาง
+var home := 0
+## 0 เพิ่งพบเพื่อนบ้าน, 1 อยากพบเพื่อนที่สุด
+var loneliness := 0.0
 var name: String
 ## หน่วยเป็นช่อง จำนวนเต็มคือกึ่งกลางช่อง
 var position: Vector2
@@ -117,6 +122,9 @@ func to_data() -> Dictionary:
 
 func load_data(data: Dictionary) -> void:
 	for field in SAVED_FIELDS:
+		if not data.has(field):
+			# ไฟล์ที่บันทึกก่อนมีตัวแปรนี้ ใช้ค่าเริ่มต้น
+			continue
 		if field == "path":
 			path.assign(data.path)
 		elif field == "practice":

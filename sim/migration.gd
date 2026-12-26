@@ -62,13 +62,7 @@ func refuse() -> void:
 
 
 func housing() -> int:
-	var total := 0
-	for building: Building in _town.buildings.values():
-		if building.connected:
-			total += BuildingTypes.HOUSING.get(building.type, 0)
-			if building.is_merged():
-				total += BuildingTypes.BLOCK_HOUSING_BONUS
-	return total
+	return Housing.total(_town)
 
 
 ## เหตุผลที่ยังไม่มีใครมา

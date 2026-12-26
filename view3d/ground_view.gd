@@ -16,7 +16,7 @@ var _cells: Image
 ## ถนนที่วาดไว้แล้ว ใช้หาช่องที่เปลี่ยน
 var _roads: Dictionary[Vector2i, bool] = {}
 var _texture: ImageTexture
-## ลานปูหินใต้ศาลากลาง คลัง และบ้านใหญ่
+## r ลานปูหินใต้ศาลากลาง คลัง และบ้านใหญ่ g ลานดินรอบกองไฟ
 var _paved: Image
 var _paved_texture: ImageTexture
 var _ground := ShaderMaterial.new()
@@ -33,7 +33,7 @@ func setup(sim: Simulation) -> void:
 	for cell in sim.town.road_cells():
 		_roads[cell] = true
 	_texture = ImageTexture.create_from_image(_cells)
-	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_R8)
+	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_RG8)
 	_paint_yards()
 	_paved_texture = ImageTexture.create_from_image(_paved)
 	_ground.set_shader_parameter(&"paved", _paved_texture)
@@ -101,7 +101,12 @@ func _paint_yards() -> void:
 	for building: Building in _sim.town.buildings.values():
 		if building.type in PAVED_TYPES or building.is_merged():
 			var rect := building.footprint()
-			_paved.fill_rect(Rect2i(rect.position + Vector2i(PAD, PAD), rect.size), Color.WHITE)
+			_paved.fill_rect(Rect2i(rect.position + Vector2i(PAD, PAD), rect.size), Color(1, 0, 0))
+	for yard in _sim.town.yards:
+		var spot := yard.cell + Vector2i(PAD, PAD)
+		for around in Neighborhoods.around(spot):
+			_paved.set_pixelv(around, Color(_paved.get_pixelv(around).r, 0.5, 0))
+		_paved.set_pixelv(spot, Color(0, 1, 0))
 
 
 func _paint_all() -> void:

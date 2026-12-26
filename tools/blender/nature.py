@@ -81,4 +81,21 @@ for name,box,w,h in(('grass',(690,936,848,1048),.62,.42),('wheat',(888,908,1045,
     for k in range(3):
         a=math.pi*k/3+.3; d=Vector((math.cos(a),math.sin(a),0))*w/2; u=Vector((0,0,h)); p.face([-d,d,d+u,u-d],[(box[0],box[3]),(box[2],box[3]),(box[2],box[1]),(box[0],box[1])],[(0,0,1)]*4)
     p.done()
+# things for the shared yards: a ring of stones with logs, a log to sit on, a tripod
+BARK,STONE=(322,430,345,545),(1335,940,1445,1035)
+def pole(p,a,b,r0,r1,uv=BARK,n=6,cap=(330,470,340,480)):
+    a,b=Vector(a),Vector(b); d=(b-a).normalized(); s=d.cross(Vector((0,0,1)) if abs(d.z)<.9 else Vector((1,0,0))).normalized(); u=s.cross(d); x0,y0,x1,y1=uv
+    q=lambda k:s*math.cos(2*math.pi*k/n)+u*math.sin(2*math.pi*k/n)
+    for k in range(n): m=lambda j:x0+(x1-x0)*abs((j%n)*2/n-1); p.face([a+q(k)*r0,a+q(k+1)*r0,b+q(k+1)*r1,b+q(k)*r1],[(m(k),y1),(m(k+1),y1),(m(k+1),y0),(m(k),y0)],[q(k),q(k+1),q(k+1),q(k)])
+    for c,r,e in((a,r0,-d),(b,r1,d)): p.face([c+q(k)*r for k in range(n)],[(cap[0]+(cap[2]-cap[0])*(k%2),cap[1]) for k in range(n)],[e]*n)
+p=Plant('campfire'); vs,fs=ico(1)
+for k in range(11):
+    a=2*math.pi*k/11; c=Vector((.36*math.cos(a),.36*math.sin(a),.03)); s=Vector((rnd.uniform(.085,.12),rnd.uniform(.075,.1),rnd.uniform(.07,.1))); m=[c+Vector((v.x*s.x,v.y*s.y,v.z*s.z)) for v in vs]
+    for f in fs: q=[m[i] for i in f]; w=(q[1]-q[0]).cross(q[2]-q[0]); p.face(q,[(1390+(v-c).x/s.x*45,985-(v-c).z/s.z*40) for v in q],[w]*3)
+for k in range(5): a=2*math.pi*k/5+.3; pole(p,(.25*math.cos(a),.25*math.sin(a),.03),(-.03*math.cos(a+.5),-.03*math.sin(a+.5),.26),.045,.035)
+p.done()
+p=Plant('bench'); pole(p,(-.34,0,.13),(.34,.02,.13),.14,.125,n=9); p.done()
+p=Plant('tripod')
+for k in range(3): a=2*math.pi*k/3+.5; pole(p,(.42*math.cos(a),.42*math.sin(a),0),(-.04*math.cos(a),-.04*math.sin(a),.98),.022,.016,n=5)
+p.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/nature.glb'),export_materials='NONE')

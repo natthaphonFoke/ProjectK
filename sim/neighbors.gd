@@ -1,0 +1,216 @@
+class_name Neighbors
+extends RefCounted
+## ชีวิตที่ลานกองไฟ: ทำอาหารหม้อรวม กินด้วยกัน นั่งคุย และร้องเพลง
+
+enum Mood { SITTING, TALKING, SINGING, PLAYING }
+
+const TASKS: Array[Villager.Task] = [
+	Villager.Task.FETCH_FOOD, Villager.Task.BRING_FOOD, Villager.Task.COOK,
+	Villager.Task.GO_TO_YARD, Villager.Task.GATHERED, Villager.Task.SUPPER,
+]
+const COOKING: Array[Villager.Task] = [Villager.Task.FETCH_FOOD, Villager.Task.BRING_FOOD, Villager.Task.COOK]
+## วินาทีจากเพิ่งพบเพื่อนจนอยากพบเพื่อนที่สุด
+const SECONDS_TO_LONELY := 300.0
+## อยากพบเพื่อนถึงระดับนี้จะพักงานไปที่ลาน ถ้ามีคนอยู่ก่อนแล้วไปเร็วขึ้น ถ้าไม่มีงานไปได้เลย
+const LONELY := 0.8
+const JOIN := 0.4
+const IDLE := 0.15
+## วินาทีที่หายคิดถึงเพื่อนจากเต็มที่จนหมด
+const SECONDS_TO_CHEER := 15.0
+const COOK_TIME := 5.0
+const SUPPER_TIME := 4.0
+## หม้อรวมใช้อาหารคนละหน่วย ประหยัดกว่าแยกกันกินครึ่งหนึ่ง (Needs.MEAL)
+const POT := 4
+## หิวขนาดนี้แล้วไม่รอหม้อรวม ไปกินที่คลังเลย
+const TOO_HUNGRY := 0.95
+const SONG_GROUP := 3
+## สลับร้องเพลงกับคุยทุกกี่ tick
+const SONG_TICKS := 120
+
+var _town: Town
+var _pathfinder: Pathfinder
+var _villagers: Array[Villager]
+
+
+func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager]) -> void:
+	_town = town
+	_pathfinder = pathfinder
+	_villagers = villagers
+
+
+func grow_lonely(villager: Villager, delta: float) -> void:
+	if villager.task != Villager.Task.GATHERED:
+		villager.loneliness = minf(villager.loneliness + delta / SECONDS_TO_LONELY, 1.0)
+
+
+## ไปกินหรือทำหม้อรวม คืน false ถ้ายังไม่หิว ไม่มีลาน หรือไม่มีอาหาร
+func seek_meal(villager: Villager) -> bool:
+	if villager.hunger < Needs.HUNGRY or villager.hunger >= TOO_HUNGRY:
+		return false
+	var yard := _town.yard_of(villager.home)
+	if yard == null:
+		return false
+	var coming := yard.portions
+	var eaters := 0
+	for other in _members(yard):
+		if other != villager:
+			coming += POT if other.task in COOKING else 0
+			eaters += int(other.hunger >= Needs.HUNGRY and other.task in TASKS)
+	if coming > eaters:
+		return _go_to_yard(villager, yard, Villager.Task.GO_TO_YARD)
+	if coming > 0:
+		return false
+	var kind := _ingredient()
+	if kind == -1 or _free_seat(villager, yard) == Town.NOWHERE:
+		return false
+	var spot := _town.nearest_drop_spot(villager, kind, _pathfinder)
+	if spot == Town.NOWHERE:
+		return false
+	villager.task = Villager.Task.FETCH_FOOD
+	villager.work_cell = spot
+	villager.walk_to(spot, _pathfinder)
+	return true
+
+
+## ไปนั่งกับเพื่อนบ้าน คืน false ถ้ายังไม่อยากไปหรือทั้งเมืองกำลังขาดอาหาร
+func seek_company(villager: Villager, has_work: bool) -> bool:
+	var yard := _town.yard_of(villager.home)
+	if yard == null or villager.loneliness < IDLE or _town.stock.food() < _villagers.size() * Needs.MEAL:
+		return false
+	if has_work and villager.loneliness < LONELY:
+		if villager.loneliness < JOIN or _company(yard) == 0:
+			return false
+	return _go_to_yard(villager, yard, Villager.Task.GO_TO_YARD)
+
+
+## เรียกทุก tick เมื่อทำกิจกรรมที่ลานและไม่ได้กำลังเดิน
+func advance(villager: Villager, delta: float) -> void:
+	var yard := _town.yard_of(villager.home)
+	if yard == null:
+		villager.drop_task()
+		return
+	if villager.task in [Villager.Task.FETCH_FOOD, Villager.Task.BRING_FOOD, Villager.Task.GO_TO_YARD] \
+			and villager.cell() != villager.work_cell:
+		if not villager.walk_to(villager.work_cell, _pathfinder):
+			villager.drop_task()
+		return
+	match villager.task:
+		Villager.Task.FETCH_FOOD:
+			_take_food(villager, yard)
+		Villager.Task.BRING_FOOD:
+			villager.task = Villager.Task.COOK
+			villager.work_left = COOK_TIME
+		Villager.Task.COOK:
+			villager.work_left -= delta
+			if villager.work_left <= 0.0:
+				yard.portions += villager.carried
+				villager.carried = 0
+				villager.task = Villager.Task.GATHERED
+		Villager.Task.GO_TO_YARD:
+			villager.task = Villager.Task.GATHERED
+		Villager.Task.GATHERED:
+			_sit(villager, yard, delta)
+		Villager.Task.SUPPER:
+			villager.work_left -= delta
+			if villager.work_left <= 0.0:
+				villager.hunger = 0.0
+				villager.starving_time = 0.0
+				villager.task = Villager.Task.GATHERED
+
+
+## บรรยากาศของคนที่นั่งอยู่ คิดจากคนรอบกองไฟ คนที่มาก่อนตามลำดับเป็นคนเล่นพิณ
+func mood_of(villager: Villager, ticks: int) -> Mood:
+	var yard := _town.yard_of(villager.home)
+	if yard == null:
+		return Mood.SITTING
+	var seated := _members(yard).filter(func(v: Villager) -> bool: return v.task == Villager.Task.GATHERED)
+	if seated.size() < 2:
+		return Mood.SITTING
+	if seated.size() < SONG_GROUP or (ticks / SONG_TICKS + yard.cell.x) % 2 == 0:
+		return Mood.TALKING
+	return Mood.PLAYING if seated[0] == villager else Mood.SINGING
+
+
+## เรียกเมื่อเมืองเปลี่ยน คนที่ถืออาหารอยู่จะเอาไปคืนคลัง
+func drop_cancelled() -> void:
+	for villager in _villagers:
+		if villager.task not in TASKS or villager.task == Villager.Task.FETCH_FOOD:
+			continue
+		var yard := _town.yard_of(villager.home)
+		if yard == null or villager.work_cell not in yard.seats() or not Neighborhoods.is_seat(_town, villager.work_cell):
+			villager.drop_task()
+
+
+func _sit(villager: Villager, yard: Yard, delta: float) -> void:
+	if villager.hunger >= Needs.HUNGRY:
+		if yard.portions > 0:
+			yard.portions -= 1
+			villager.task = Villager.Task.SUPPER
+			villager.work_left = SUPPER_TIME
+		elif villager.hunger >= TOO_HUNGRY or not _members(yard).any(func(v: Villager) -> bool: return v.task in COOKING):
+			villager.drop_task()
+		return
+	villager.loneliness -= delta / SECONDS_TO_CHEER
+	if villager.loneliness <= 0.0:
+		villager.loneliness = 0.0
+		villager.drop_task()
+
+
+func _take_food(villager: Villager, yard: Yard) -> void:
+	var kind := _ingredient()
+	if kind == -1 or _town.nearest_drop_spot(villager, kind, _pathfinder) != villager.cell():
+		villager.drop_task()
+		return
+	_town.stock.spend({kind: POT})
+	villager.carried_kind = kind
+	villager.carried = POT
+	if not _go_to_yard(villager, yard, Villager.Task.BRING_FOOD):
+		villager.drop_task()
+
+
+func _go_to_yard(villager: Villager, yard: Yard, task: Villager.Task) -> bool:
+	var seat := _free_seat(villager, yard)
+	if seat == Town.NOWHERE:
+		return false
+	villager.task = task
+	villager.work_cell = seat
+	villager.rest_time = 0.0
+	villager.walk_to(seat, _pathfinder)
+	return true
+
+
+## ที่นั่งว่างที่ใกล้ที่สุด
+func _free_seat(villager: Villager, yard: Yard) -> Vector2i:
+	var taken: Dictionary[Vector2i, bool] = {}
+	for other in _members(yard):
+		if other != villager and other.task in TASKS:
+			taken[other.work_cell] = true
+	var best := Town.NOWHERE
+	for seat in yard.seats():
+		if not taken.has(seat) and Neighborhoods.is_seat(_town, seat) and _pathfinder.is_reachable(villager.cell(), seat) \
+				and (best == Town.NOWHERE or villager.position.distance_squared_to(seat) < villager.position.distance_squared_to(best)):
+			best = seat
+	return best
+
+
+## คนที่อยู่รอบกองไฟแล้ว
+func people_at(yard: Yard) -> Array[Villager]:
+	return _members(yard).filter(func(v: Villager) -> bool:
+		return v.task in [Villager.Task.COOK, Villager.Task.GATHERED, Villager.Task.SUPPER])
+
+
+func _members(yard: Yard) -> Array[Villager]:
+	return _villagers.filter(func(v: Villager) -> bool: return v.home in yard.homes)
+
+
+func _company(yard: Yard) -> int:
+	return _members(yard).filter(func(v: Villager) -> bool: return v.task in TASKS).size()
+
+
+## อาหารที่เหลือมากที่สุด คืน -1 ถ้าไม่พอหนึ่งหม้อ
+func _ingredient() -> int:
+	var best := -1
+	for kind in Goods.FOODS:
+		if _town.stock.amount(kind) >= POT and (best == -1 or _town.stock.amount(kind) > _town.stock.amount(best)):
+			best = kind
+	return best

@@ -12,6 +12,8 @@ const NEIGHBORS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT
 var world: WorldMap
 var stock := Stockpile.new(BuildingTypes.STORAGE[BuildingTypes.TOWN_HALL])
 var buildings: Dictionary[int, Building] = {}
+## ลานกองไฟของกลุ่มเพื่อนบ้าน
+var yards: Array[Yard] = []
 var _roads: Dictionary[Vector2i, bool] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
 var _next_id := 1
@@ -32,6 +34,18 @@ func road_cells() -> Array[Vector2i]:
 ## คืน null ถ้าไม่มีอาคารในช่องนั้น
 func building_at(cell: Vector2i) -> Building:
 	return buildings.get(_building_at.get(cell, 0))
+
+
+## ลานที่บ้านหลังนี้ใช้ร่วมกับเพื่อนบ้าน คืน null ถ้าไม่มี
+func yard_of(home: int) -> Yard:
+	for yard in yards:
+		if home in yard.homes:
+			return yard
+	return null
+
+
+func is_yard(cell: Vector2i) -> bool:
+	return yards.any(func(yard: Yard) -> bool: return yard.cell == cell)
 
 
 func check_cell(cell: Vector2i) -> BuildError:
@@ -165,7 +179,8 @@ func to_data() -> Dictionary:
 			"id": building.id, "type": building.type, "origin": building.origin,
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
 		})
-	return {"buildings": saved, "roads": road_cells(), "next_id": _next_id, "stock": stock.to_data()}
+	return {"buildings": saved, "roads": road_cells(), "next_id": _next_id, "stock": stock.to_data(),
+		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data())}
 
 
 ## สิ่งที่คำนวณได้จากตำแหน่ง เช่น การติดถนนและการรวมบ้าน ไม่ได้บันทึกแต่คิดใหม่
@@ -189,14 +204,20 @@ func load_data(data: Dictionary) -> void:
 	for cell: Vector2i in data.roads:
 		_roads[cell] = true
 	_next_id = data.next_id
-	_after_change()
+	yards.clear()
+	for saved: Dictionary in data.get("yards", []):
+		yards.append(Yard.from_data(saved))
+	_after_change(not data.has("yards"))
 	stock.load_data(data.stock)
 
 
-func _after_change() -> void:
+## ตอนโหลดใช้ลานตามที่บันทึก เพราะที่ว่างอาจเปลี่ยนไปหลังลานถูกเลือก
+func _after_change(find_yards := true) -> void:
 	_refresh_connections()
 	_refresh_blocks()
 	_refresh_capacity()
+	if find_yards:
+		yards = Neighborhoods.find_yards(self, yards)
 	changed.emit()
 
 

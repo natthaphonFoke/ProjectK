@@ -191,6 +191,8 @@ func _update_info() -> void:
 	var building := sim.town.building_at(cell)
 	if building and not BuildingTypes.PRODUCES.has(building.type):
 		_info.text += "\n" + BuildingTypes.NAMES[building.type]
+	if building and building.type == BuildingTypes.COTTAGE:
+		_info.text += _neighbors_text(building)
 	if building and BuildingTypes.PRODUCES.has(building.type):
 		_info.text += "\n%s: %sพร้อมเก็บ %d/%d" % [BuildingTypes.NAMES[building.type],
 			Goods.NAMES[BuildingTypes.PRODUCES[building.type]], int(building.ready), int(Production.MAX_READY)]
@@ -207,6 +209,18 @@ func _update_info() -> void:
 	var problem := _build.problem_text()
 	if problem:
 		_info.text += "\n" + problem
+
+
+func _neighbors_text(house: Building) -> String:
+	var names := PackedStringArray()
+	for villager in sim.villagers:
+		if villager.home == house.id:
+			names.append(villager.name)
+	var text := "\nคนในบ้าน: " + (", ".join(names) if names else "ยังไม่มี")
+	var yard := sim.town.yard_of(house.id)
+	if yard:
+		text += "\nใช้ลานกองไฟร่วมกัน %d หลัง" % yard.homes.size()
+	return text
 
 
 func _skills_text(villager: Villager) -> String:

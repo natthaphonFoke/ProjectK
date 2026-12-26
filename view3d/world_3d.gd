@@ -20,6 +20,7 @@ var _cursor := MarksView.new(0.045)
 var _cursor_cell := Vector2i(-9999, -9999)
 var _buildings: Dictionary[int, BuildingView3D] = {}
 var _villagers: Array[VillagerView3D] = []
+var _yards: Dictionary[Vector2i, YardView3D] = {}
 var _ghost: Node3D
 ## ชนิด แบบ และขนาดของตัวอย่างที่แสดงอยู่
 var _ghost_kind: Array = []
@@ -89,6 +90,8 @@ func show_villagers(fraction: float, delta: float) -> void:
 	for view in _villagers:
 		view.show_at(fraction, delta, camera.is_position_in_frustum(view.position))
 	daylight.follow(camera.distance)
+	for yard: YardView3D in _yards.values():
+		yard.show_at(get_process_delta_time())
 	var cell := hovered_cell()
 	if cell != _cursor_cell:
 		_cursor_cell = cell
@@ -102,6 +105,8 @@ func set_time(time: Daylight.Phase) -> void:
 	daylight.set_time(time)
 	for view: BuildingView3D in _buildings.values():
 		_light(view)
+	for yard: YardView3D in _yards.values():
+		yard.set_power(daylight.lamp_power)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -115,7 +120,7 @@ func _light(view: BuildingView3D) -> void:
 
 
 func _add_villager(villager: Villager) -> void:
-	var view := VillagerView3D.new(villager)
+	var view := VillagerView3D.new(villager, _sim)
 	_villagers.append(view)
 	add_child(view)
 
@@ -140,6 +145,14 @@ func _sync_buildings(animate: bool) -> void:
 		_light(_buildings[id])
 		if is_new and animate:
 			_buildings[id].rise()
+	for yard: YardView3D in _yards.values():
+		yard.queue_free()
+	_yards.clear()
+	for yard in _sim.town.yards:
+		var view := YardView3D.new(yard, _sim)
+		view.set_power(daylight.lamp_power)
+		_yards[yard.cell] = view
+		add_child(view)
 
 
 func _show_zones() -> void:

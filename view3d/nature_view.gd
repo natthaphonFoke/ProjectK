@@ -87,7 +87,7 @@ func setup(sim: Simulation) -> void:
 		_refresh_changed(before, _marked))
 
 
-## ช่องที่มีถนนหรืออาคาร
+## ช่องที่มีถนน อาคาร หรือลานกองไฟ
 func _find_occupied() -> Dictionary[Vector2i, bool]:
 	var found: Dictionary[Vector2i, bool] = {}
 	for cell in _sim.town.road_cells():
@@ -95,6 +95,11 @@ func _find_occupied() -> Dictionary[Vector2i, bool]:
 	for building: Building in _sim.town.buildings.values():
 		for cell in Town.cells_in(building.footprint()):
 			found[cell] = true
+	for yard in _sim.town.yards:
+		found[yard.cell] = true
+		for cell in yard.seats():
+			if _sim.world.in_bounds(cell) and _sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS:
+				found[cell] = true
 	return found
 
 

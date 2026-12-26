@@ -75,6 +75,18 @@ static func activity(villager: Villager) -> String:
 			return "กำลังไปกินข้าว"
 		Villager.Task.EAT:
 			return "กำลังกินข้าว"
+		Villager.Task.FETCH_FOOD:
+			return "กำลังไปเอาอาหารมาทำหม้อรวม"
+		Villager.Task.BRING_FOOD:
+			return "กำลังถืออาหารไปที่ลาน"
+		Villager.Task.COOK:
+			return "กำลังทำอาหารให้เพื่อนบ้าน"
+		Villager.Task.GO_TO_YARD:
+			return "กำลังไปที่ลานกองไฟ"
+		Villager.Task.GATHERED:
+			return "นั่งกับเพื่อนบ้าน"
+		Villager.Task.SUPPER:
+			return "กินข้าวกับเพื่อนบ้าน"
 	return "กำลังเดินเล่น" if villager.is_walking() else "ยืนพัก"
 
 
@@ -82,6 +94,8 @@ static func activity(villager: Villager) -> String:
 static func reason_text(villager: Villager) -> String:
 	if villager.task in [Villager.Task.GO_TO_EAT, Villager.Task.EAT]:
 		return "หิว"
+	if villager.task in Neighbors.TASKS:
+		return "หิว" if villager.hunger >= Needs.HUNGRY else "อยากพบเพื่อนบ้าน"
 	if villager.task == Villager.Task.HAUL and not villager.is_walking():
 		return "คลังเต็มหรือไม่มีทางไป"
 	var goods := Goods.NAMES[villager.work_kind]

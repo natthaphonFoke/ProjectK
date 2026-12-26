@@ -112,6 +112,22 @@ part('pick')
 for k in range(-6,7): box((0,-.10*(1-(k/6)**2)+.10,.4+k*.045),(.016,.02,.05),pole)
 box((0,.1,.4),(.003,.003,.54),iron); part('bow')
 box((0,-.02,0),(.075,.05,.05),(1040,470,1110,520)); part('bread')
+def egg(c,r,uv,lat=6,lon=10,z0=-1,z1=1):
+    """ellipsoid, or a slice of one, painted with one small rectangle"""
+    b=len(V); x0,y0,x1,y1=uv
+    for i in range(lat+1):
+        z=z0+(z1-z0)*i/lat; q=math.sqrt(max(0,1-z*z))
+        for j in range(lon): a=2*math.pi*j/lon; V.append((c[0]+r[0]*q*math.cos(a),c[1]+r[1]*q*math.sin(a),c[2]+r[2]*z)); W.append({'tool':1})
+    for i in range(lat):
+        for j in range(lon):
+            k=(j+1)%lon; F.append((b+i*lon+j,b+i*lon+k,b+i*lon+lon+k,b+i*lon+lon+j)); UV.append([(x0,y1),(x1,y1),(x1,y0),(x0,y0)])
+    for i in(0,lat): F.append(tuple(b+i*lon+j for j in range(lon))); UV.append([(x0+(x1-x0)*(j%2),y0) for j in range(lon)])
+bread=(1040,470,1110,520)
+egg((0,0,0),(.07,.07,.06),pole,4,10,-.9,.1); egg((0,0,.0),(.058,.058,.012),bread,2,10); part('bowl')
+box((0,0,.2),(.016,.016,.4),pole); egg((0,0,0),(.032,.032,.025),pole,3,8); part('ladle')
+egg((0,.02,0),(.088,.055,.115),pole,6,10); box((0,-.012,.2),(.03,.018,.22),(1829,250,1841,300)); box((0,.012,.325),(.036,.018,.06),pole); box((0,-.035,-.0),(.05,.006,.05),iron)
+for k in(-1,0,1): box((k*.008,-.034,.1),(.002,.002,.36),bread)
+part('lute')
 
 def mesh(name,a,b):
     fs=[(f,u) for f,u in zip(F,UV) if a<=f[0]<b]
@@ -212,7 +228,27 @@ def shoot(t):
 def eat(t):
     k=.5-.5*math.cos(2*math.pi*t); turn('head',(X,8*k)); turn('armL',(Y,DOWN)); turn('foreL',(X,-8)); reach('R',Vector((-.05,-.2+.04*k,.6+.17*k)),(-DOWN+14,-30,-90,35))
     h=hand('R'); put_tool(Matrix.Translation(h+Vector((.01,-.02,.02))))
+SEAT=-.18
+def legs(lean=0):
+    hip_drop(SEAT); turn('spine',(X,6+lean))
+    for k,d in(('R',-1),('L',1)): turn('thigh'+k,(X,-84),(Zx,7*d)); turn('shin'+k,(X,80))
+def rest_hand(k,dz=0): d=1 if k=='L' else -1; reach(k,Vector((d*.1,-.2,.315+dz)),(d*(DOWN-14),-30,-60,-35*d))
+def sit(t):
+    s=math.sin(2*math.pi*t); legs(1.5*s); turn('head',(X,-3+2*s),(Zx,16*math.sin(2*math.pi*t)))
+    g=max(0,math.sin(4*math.pi*t))*(1 if t<.5 else 0); reach('R',Vector((-.1,-.2-.03*g,.315+.12*g)),(-DOWN+14,-30,-60,35)); rest_hand('L')
+def sing(t):
+    s=math.sin(2*math.pi*t); c=abs(math.cos(2*math.pi*t)); legs(-4); turn('spine',(X,2),(Y,7*s)); turn('head',(X,-10),(Y,5*s))
+    for k,d in(('R',-1),('L',1)): reach(k,Vector((d*(.025+.09*c)+.05*s,-.24,.5)),(d*(DOWN-14),-50,-60,-35*d))
+def play(t):
+    s=math.sin(2*math.pi*t); st=math.sin(8*math.pi*t); legs(0); turn('head',(X,6+3*s),(Zx,-8)); g=Vector((-.03,-.175,.44)); up=Vector((.8,-.1,.42)).normalized(); x=Vector((0,1,0)).cross(up).normalized(); put_tool(Matrix.Translation(g)@Matrix((x,up.cross(x),up)).transposed().to_4x4())
+    reach('R',g+Vector((-.01,-.06,.03*st)),(-DOWN+14,-40,-80,50)); reach('L',g+up*(.24+.02*s)+Vector((0,-.02,-.01)),(DOWN-14,-40,-70,-35))
+def supper(t):
+    k=.5-.5*math.cos(2*math.pi*t); legs(2); turn('head',(X,10-6*k)); b=Vector((.05,-.21,.43)); put_tool(Matrix.Translation(b+Vector((0,-.01,.05)))); reach('L',b,(DOWN-14,-50,-70,-45)); reach('R',Vector((-.03,-.22+.03*k,.5+.13*k)),(-DOWN+14,-50,-90,45))
+def cook(t):
+    a=2*math.pi*t; turn('spine',(X,14)); turn('head',(X,6)); turn('thighL',(X,-10)); turn('shinL',(X,6)); turn('thighR',(X,8)); turn('shinR',(X,4)); hip_drop(-.01)
+    g=Vector((.05*math.cos(a),-.46+.04*math.sin(a),.4)); h=Vector((-.03,-.3,.68)); up=hold(g,h-g); reach('R',g+up*.36,(-DOWN+14,-40,-60,35)); turn('armL',(Y,DOWN-6)); turn('foreL',(X,-14))
 action('idle',48,idle,4); action('walk',24,walk); action('work',36,work); LAST.clear(); action('chop',30,chop,1); LAST.clear(); action('shoot',48,shoot); LAST.clear(); action('eat',24,eat)
+for n,l,f in(('sit',96,sit),('sing',48,sing),('play',48,play),('supper',36,supper),('cook',36,cook)): LAST.clear(); action(n,l,f)
 for b in PB: b.rotation_quaternion=(1,0,0,0); b.location=(0,0,0)
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/%s.glb'%NAME),export_image_format='JPEG',export_animation_mode='NLA_TRACKS',export_force_sampling=True)
 print(NAME,'faces',len(F),'worst hand miss',round(WORST[0],3))

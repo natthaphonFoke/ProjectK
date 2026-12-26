@@ -891,6 +891,139 @@ func test_every_villager_field_is_saved() -> void:
 			check(property.name in Villager.SAVED_FIELDS, "%s is saved" % property.name)
 
 
+func _houses(town: Town, origins: Array[Vector2i]) -> Array[Building]:
+	var houses: Array[Building] = []
+	for origin in origins:
+		houses.append(town.place_building(BuildingTypes.COTTAGE, origin))
+	return houses
+
+
+func test_near_houses_share_a_yard() -> void:
+	var town := _rich_town()
+	var houses := _houses(town, [Vector2i(32, 28)])
+	check(town.yards.is_empty(), "one house alone has no yard")
+	houses.append_array(_houses(town, [Vector2i(32, 30)]))
+	check(town.yards.size() == 1 and town.yards[0].homes.size() == 2, "touching houses share one")
+	var cell := town.yards[0].cell
+	check(town.check_cell(cell) == Town.BuildError.OK, "fire stands on open ground")
+	houses.append_array(_houses(town, [Vector2i(32, 32)]))
+	check(town.yards.size() == 1 and town.yards[0].homes.size() == 3, "a third joins")
+	check(town.yards[0].cell == cell, "the fire stays where it was")
+	town.demolish(Vector2i(32, 30))
+	check(town.yard_of(houses[0].id) == null or town.yard_of(houses[0].id) == town.yard_of(houses[2].id), "two cells apart still neighbours")
+	town.place_road(Town.road_path(Vector2i(32, 30), Vector2i(33, 30)))
+	check(town.yards.is_empty(), "a road between them ends it")
+
+
+func test_yard_is_on_the_same_side_of_the_road() -> void:
+	var sim := _village()
+	check(sim.town.yards[0].cell.x > 34, "no road between the houses and the fire")
+
+
+func test_yard_moves_when_built_over() -> void:
+	var town := _rich_town()
+	_houses(town, [Vector2i(32, 28), Vector2i(32, 30)])
+	var cell := town.yards[0].cell
+	town.place_road([cell])
+	check(town.yards.size() == 1 and town.yards[0].cell != cell, "fire moves off the road")
+
+
+func test_everyone_gets_a_home() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var hall: int = sim.town.buildings.keys()[0]
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.home == hall), "starts at the hall")
+	var village := _village()
+	var used: Dictionary[int, int] = {}
+	for villager in village.villagers:
+		used[villager.home] = used.get(villager.home, 0) + 1
+	for id in used:
+		check(used[id] <= Housing.capacity_of(village.town.buildings[id]), "house %d is not overfull" % id)
+	check(not used.has(village.town.buildings.keys()[0]), "nobody left at the hall")
+	var home := village.villagers[0].home
+	village.town.demolish(village.town.buildings[home].origin)
+	check(village.villagers.all(func(v: Villager) -> bool: return village.town.buildings.has(v.home)), "moves out of a torn down house")
+
+
+## บ้านสามหลังติดกัน มีอาหารเต็มคลังและไม่มีงาน
+func _village() -> Simulation:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.town.stock.capacity = 1000
+	for kind: Goods.Kind in Goods.Kind.values():
+		sim.town.stock.add(kind, 300)
+	sim.town.place_road(Town.road_path(Vector2i(34, 28), Vector2i(34, 36)))
+	_houses(sim.town, [Vector2i(35, 28), Vector2i(35, 30), Vector2i(35, 32)])
+	return sim
+
+
+func test_neighbours_cook_eat_and_sing() -> void:
+	var sim := _village()
+	var seen := {}
+	var moods := {}
+	var most := 0
+	var food := sim.town.stock.food()
+	for i in 6000:
+		sim.tick()
+		var seated: Dictionary[Vector2i, bool] = {}
+		var here := 0
+		for villager in sim.villagers:
+			seen[villager.task] = true
+			if villager.task in [Villager.Task.GATHERED, Villager.Task.SUPPER, Villager.Task.COOK]:
+				check(not seated.has(villager.work_cell), "one person per seat")
+				seated[villager.work_cell] = true
+				here += 1
+				check(villager.cell() == villager.work_cell, "sits on the seat")
+			if villager.task == Villager.Task.GATHERED:
+				moods[sim.neighbors.mood_of(villager, sim.ticks)] = true
+		most = maxi(most, here)
+	for task in Neighbors.TASKS:
+		check(seen.has(task), "someone does task %d" % task)
+	check(moods.size() == Neighbors.Mood.size(), "sits, talks, sings and plays")
+	check(most >= 4, "gathers together, most %d" % most)
+	check(sim.villagers.size() >= 10, "nobody starves")
+	var portions := 0
+	for yard in sim.town.yards:
+		portions += yard.portions
+	print("  food used in 10 minutes: %d, most at the fire: %d, left in pots %d" % [food - sim.town.stock.food(), most, portions])
+
+
+func test_yard_life_survives_saving_and_building() -> void:
+	var sim := _village()
+	for round_number in 5:
+		for i in 311:
+			sim.tick()
+		var bytes := var_to_bytes(sim.to_data())
+		var copy := Simulation.from_data(bytes_to_var(bytes))
+		check(var_to_bytes(copy.to_data()) == bytes, "round %d loads what was saved" % round_number)
+		for i in 400:
+			sim.tick()
+			copy.tick()
+		check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "round %d same future" % round_number)
+	var cook: Villager = null
+	for i in 5000:
+		sim.tick()
+		var cooks := sim.villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.BRING_FOOD)
+		if not cooks.is_empty():
+			cook = cooks[0]
+			break
+	check(cook != null, "found a cook")
+	for id: int in sim.town.yard_of(cook.home).homes.duplicate():
+		sim.town.demolish(sim.town.buildings[id].origin)
+	check(cook.task == Villager.Task.HAUL and cook.carried == Neighbors.POT, "takes the food back")
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.task not in Neighbors.TASKS or v.task == Villager.Task.FETCH_FOOD), "nobody sits at a missing yard")
+
+
+func test_saves_from_before_yards_still_load() -> void:
+	var sim := _village()
+	var data := sim.to_data()
+	data.town.erase("yards")
+	for saved: Dictionary in data.villagers:
+		saved.erase("home")
+		saved.erase("loneliness")
+	var loaded := Simulation.from_data(data)
+	check(loaded.town.yards.size() == 1, "finds the yard")
+	check(loaded.villagers.all(func(v: Villager) -> bool: return v.home > 0), "finds homes")
+
+
 func test_save_file_survives_damage() -> void:
 	var folder := "user://test_saves"
 	var path := folder.path_join("town.save")
