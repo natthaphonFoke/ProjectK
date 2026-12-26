@@ -1,0 +1,116 @@
+class_name BuildController
+extends Node2D
+## รับคำสั่งก่อสร้างจากเมาส์ และวาดตัวอย่างก่อนวาง
+
+signal tool_changed
+
+enum Tool { NONE, ROAD, BUILDING, DEMOLISH }
+
+const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
+const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
+const NO_CELL := Vector2i(-9999, -9999)
+const ERROR_TEXT: Dictionary[int, String] = {
+	Town.BuildError.OK: "",
+	Town.BuildError.OUT_OF_BOUNDS: "อยู่นอกแผนที่",
+	Town.BuildError.BAD_TERRAIN: "สร้างได้บนทุ่งหญ้าเท่านั้น",
+	Town.BuildError.OCCUPIED: "มีสิ่งก่อสร้างอยู่แล้ว",
+}
+
+var town: Town
+var tool := Tool.NONE
+var building_type: StringName
+var _hover := NO_CELL
+var _road_start := NO_CELL
+var _erasing_roads := false
+
+
+func select_tool(new_tool: Tool, type: StringName = &"") -> void:
+	tool = new_tool
+	building_type = type
+	_road_start = NO_CELL
+	_erasing_roads = false
+	queue_redraw()
+	tool_changed.emit()
+
+
+## เหตุผลที่วางตรงที่ชี้อยู่ไม่ได้ ว่างเปล่าถ้าวางได้
+func problem_text() -> String:
+	match tool:
+		Tool.BUILDING:
+			return ERROR_TEXT[town.check_building(building_type, _building_origin())]
+		Tool.ROAD:
+			for cell in _road_cells():
+				var error := town.check_road(cell)
+				if error != Town.BuildError.OK:
+					return ERROR_TEXT[error]
+	return ""
+
+
+func _process(_delta: float) -> void:
+	var cell := Iso.world_to_cell(get_global_mouse_position())
+	if cell == _hover:
+		return
+	_hover = cell
+	if _erasing_roads and town.has_road(cell):
+		town.demolish(cell)
+	queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		select_tool(Tool.NONE)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_hover = Iso.world_to_cell(get_global_mouse_position())
+		if event.pressed:
+			_press()
+		else:
+			_release()
+		queue_redraw()
+
+
+func _press() -> void:
+	match tool:
+		Tool.ROAD:
+			_road_start = _hover
+		Tool.BUILDING:
+			town.place_building(building_type, _building_origin())
+		Tool.DEMOLISH:
+			# ลากต่อเพื่อลบถนนได้ แต่อาคารต้องคลิกทีละหลัง กันลบพลาด
+			_erasing_roads = town.has_road(_hover)
+			town.demolish(_hover)
+
+
+func _release() -> void:
+	if tool == Tool.ROAD and _road_start != NO_CELL:
+		town.place_road(_road_cells())
+	_road_start = NO_CELL
+	_erasing_roads = false
+
+
+func _building_origin() -> Vector2i:
+	var half := BuildingTypes.SIZES[building_type] / 2
+	return _hover - Vector2i(half, half)
+
+
+func _road_cells() -> Array[Vector2i]:
+	return Town.road_path(_hover if _road_start == NO_CELL else _road_start, _hover)
+
+
+func _draw() -> void:
+	match tool:
+		Tool.ROAD:
+			for cell in _road_cells():
+				_fill(Rect2i(cell, Vector2i.ONE), town.check_road(cell) == Town.BuildError.OK)
+		Tool.BUILDING:
+			var origin := _building_origin()
+			var size := BuildingTypes.SIZES[building_type]
+			_fill(Rect2i(origin, Vector2i(size, size)),
+				town.check_building(building_type, origin) == Town.BuildError.OK)
+		Tool.DEMOLISH:
+			if town.can_demolish(_hover):
+				var building := town.building_at(_hover)
+				_fill(building.footprint() if building else Rect2i(_hover, Vector2i.ONE), false)
+
+
+func _fill(rect: Rect2i, ok: bool) -> void:
+	draw_colored_polygon(Iso.rect_corners(rect), OK_COLOR if ok else BAD_COLOR)

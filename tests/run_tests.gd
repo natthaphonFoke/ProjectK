@@ -69,3 +69,83 @@ func test_out_of_bounds() -> void:
 	check(not map.in_bounds(Vector2i(8, 5)), "x limit")
 	check(not map.in_bounds(Vector2i(-1, 0)), "negative")
 	check(map.terrain_at(Vector2i(-1, 0)) == WorldMap.Terrain.WATER, "outside is water")
+
+
+func _grass_town() -> Town:
+	# แผนที่เล็กที่ลานโล่งครอบคลุมช่อง 28-35 แน่นอน
+	return Town.new(WorldMap.new(Vector2i(64, 64), 1))
+
+
+func test_buildings_cannot_overlap() -> void:
+	var town := _grass_town()
+	var house := town.place_building(BuildingTypes.COTTAGE, Vector2i(30, 30))
+	check(house != null, "first house placed")
+	check(town.building_at(Vector2i(31, 31)) == house, "footprint covers far corner")
+	check(town.building_at(Vector2i(32, 31)) == null, "footprint ends")
+	check(town.place_building(BuildingTypes.COTTAGE, Vector2i(31, 31)) == null, "overlap refused")
+	check(town.buildings.size() == 1, "refused building not stored")
+	check(town.place_building(BuildingTypes.COTTAGE, Vector2i(32, 30)) != null, "side by side allowed")
+	check(not town.place_road([Vector2i(30, 30)]), "road on building refused")
+
+
+func test_terrain_and_bounds_block_building() -> void:
+	var town := _grass_town()
+	check(town.check_cell(Vector2i(64, 0)) == Town.BuildError.OUT_OF_BOUNDS, "outside refused")
+	check(town.check_building(BuildingTypes.FARM, Vector2i(62, 62)) != Town.BuildError.OK, "partly outside refused")
+	for y in 64:
+		for x in 64:
+			var cell := Vector2i(x, y)
+			var grass := town.world.terrain_at(cell) == WorldMap.Terrain.GRASS
+			check((town.check_cell(cell) == Town.BuildError.OK) == grass, "terrain rule at %s" % cell)
+
+
+func test_road_is_all_or_nothing() -> void:
+	var town := _grass_town()
+	town.place_building(BuildingTypes.COTTAGE, Vector2i(32, 30))
+	check(not town.place_road(Town.road_path(Vector2i(29, 30), Vector2i(34, 30))), "blocked road refused")
+	check(town.road_cells().is_empty(), "nothing placed")
+	check(town.place_road(Town.road_path(Vector2i(29, 30), Vector2i(31, 30))), "clear road placed")
+	check(town.place_road(Town.road_path(Vector2i(31, 30), Vector2i(31, 33))), "may overlap old road")
+	check(town.road_cells().size() == 6, "no duplicate cells")
+
+
+func test_road_path_shape() -> void:
+	for to: Vector2i in [Vector2i(5, 2), Vector2i(-2, 6), Vector2i(-4, -4), Vector2i(0, 3), Vector2i.ZERO]:
+		var path := Town.road_path(Vector2i.ZERO, to)
+		check(path[0] == Vector2i.ZERO and path[-1] == to, "ends of path to %s" % to)
+		check(path.size() == absi(to.x) + absi(to.y) + 1, "length of path to %s" % to)
+		for i in range(1, path.size()):
+			var step := path[i] - path[i - 1]
+			check(absi(step.x) + absi(step.y) == 1, "path to %s has no diagonal or gap" % to)
+
+
+func test_connection_follows_roads() -> void:
+	var town := _grass_town()
+	var hall := town.place_building(BuildingTypes.TOWN_HALL, Vector2i(28, 28))
+	var house := town.place_building(BuildingTypes.COTTAGE, Vector2i(34, 28))
+	check(hall.connected, "town hall always works")
+	check(not house.connected, "no road")
+	town.place_road([Vector2i(33, 28)])
+	check(not house.connected, "road that does not reach town hall")
+	town.place_road([Vector2i(31, 28), Vector2i(32, 28)])
+	check(house.connected, "road reaches town hall")
+	town.demolish(Vector2i(32, 28))
+	check(not house.connected, "cut road disconnects")
+	town.place_road([Vector2i(32, 28)])
+	check(house.connected, "repaired road reconnects")
+	var diagonal := town.place_building(BuildingTypes.COTTAGE, Vector2i(32, 29))
+	check(diagonal.connected, "touching a side counts")
+	var corner := town.place_building(BuildingTypes.COTTAGE, Vector2i(34, 30))
+	check(not corner.connected, "touching only another house does not count")
+
+
+func test_demolish() -> void:
+	var town := _grass_town()
+	town.place_building(BuildingTypes.TOWN_HALL, Vector2i(28, 28))
+	town.place_building(BuildingTypes.COTTAGE, Vector2i(32, 32))
+	check(not town.demolish(Vector2i(29, 29)), "town hall protected")
+	check(not town.demolish(Vector2i(35, 35)), "empty cell")
+	check(town.demolish(Vector2i(33, 33)), "house removed from any of its cells")
+	for cell in Town.cells_in(Rect2i(32, 32, 2, 2)):
+		check(town.check_cell(cell) == Town.BuildError.OK, "cell freed %s" % cell)
+	check(town.buildings.size() == 1, "only town hall remains")
