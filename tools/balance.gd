@@ -34,6 +34,12 @@ func _init() -> void:
 	sim.siege.planned.connect(func() -> void: told.append("⚔ วัน %d รู้ข่าวศึก" % sim.day()))
 	sim.siege.ended.connect(func(beaten: int) -> void: told.append("⚔ วัน %d จบศึก ล้มได้ %d" % [sim.day(), beaten]))
 	var tax := [0]
+	var asked := {"ขอ": 0, "ส่ง": 0, "พลาด": 0, "เหรียญ": 0}
+	sim.requests.arrived.connect(func(_r: Dictionary) -> void: asked["ขอ"] += 1)
+	sim.requests.filled.connect(func(r: Dictionary) -> void:
+		asked["ส่ง"] += 1
+		asked["เหรียญ"] += r.coins)
+	sim.requests.missed.connect(func(_r: Dictionary) -> void: asked["พลาด"] += 1)
 	sim.taxes.collected.connect(func(coins: int, _homes: int, _short: int) -> void: tax[0] += coins)
 	var forest := _forest(sim)
 	for day in days:
@@ -74,6 +80,7 @@ func _init() -> void:
 			sim.town.stock.amount(Goods.Kind.CLOTH), made[Goods.Kind.CLOTH], sim.town.stock.amount(Goods.Kind.ALE), made[Goods.Kind.ALE],
 			sim.town.buildings.values().filter(func(b: Building) -> bool: return b.tier > 0).size(), sim.trade.coins, visits[0]])
 	print("seed %d ภัย: " % map_seed, raids)
+	print("seed %d คำขอ: " % map_seed, asked, " ไมตรี ", sim.region.friendship)
 	print("seed %d เดินทาง: " % map_seed, journeys)
 	print("seed %d เหรียญ %d ภาษีรวม %d บ้านงาม %d คฤหาสน์ %d เป้าหมาย %s" % [map_seed, sim.trade.coins, tax[0], sim.town.homes_of_tier(1), sim.town.homes_of_tier(2), sim.eras.goals()])
 	print("seed %d จากไป: " % map_seed, sim.chronicle.entries.filter(func(entry: Dictionary) -> bool:

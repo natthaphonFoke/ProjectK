@@ -45,6 +45,9 @@ func _think() -> void:
 		sim.stories.choose(1)
 	sim.festival.hold(sim.day(), sim.hour(), sim.raids.is_calm())
 	sim.eras.advance()
+	for i in range(sim.requests.open.size() - 1, -1, -1):
+		if not sim.requests.send(i):
+			sim.requests.prepare(i)
 	if sim.villagers.size() >= TRAVEL_PEOPLE and sim.raids.is_calm():
 		_travel()
 	if sim.town.sites().size() >= 2:

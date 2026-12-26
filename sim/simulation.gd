@@ -61,6 +61,7 @@ var stories: Stories
 var eras: Eras
 var taxes: Taxes
 var siege: Siege
+var requests: Requests
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -105,6 +106,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	stories = Stories.new(self, _rng)
 	eras = Eras.new(self)
 	siege = Siege.new(self)
+	requests = Requests.new(self, _rng)
 	taxes = Taxes.new(town, trade)
 	expeditions.left_map.connect(func(who: Villager) -> void: villager_set_out.emit(who))
 	expeditions.came_back.connect(func(who: Villager) -> void: villager_returned.emit(who))
@@ -165,6 +167,7 @@ func tick() -> void:
 	expeditions.tick(ticks, STEP)
 	stories.tick(ticks, STEP)
 	siege.tick(ticks)
+	requests.tick(ticks, STEP)
 	eras.tick(ticks)
 	festival.tick(day(), now_hour, raids.is_calm())
 	battle.update(ticks, STEP, now_hour)
@@ -322,6 +325,7 @@ func to_data() -> Dictionary:
 		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
+		"requests": requests.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -359,6 +363,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.stories.load_data(data.get("stories", {}), sim.ticks)
 	sim.eras.load_data(data.get("eras", {}))
 	sim.siege.load_data(data.get("siege", {}))
+	sim.requests.load_data(data.get("requests", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):
@@ -529,6 +534,7 @@ func _on_town_changed() -> void:
 	battle.map_changed()
 	raids.map_changed()
 	trade.map_changed()
+	requests.map_changed()
 	neighbors.drop_cancelled()
 	rest.drop_cancelled()
 	construction.drop_cancelled()

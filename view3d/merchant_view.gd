@@ -1,6 +1,6 @@
 class_name MerchantView
 extends Node3D
-## พ่อค้าเดินจูงลาลากเกวียน เกวียนตามหลังแบบลากจริง จึงเลี้ยวกว้างกว่าคน
+## พ่อค้าหรือคนของเราเดินจูงลาลากเกวียน เกวียนตามหลังแบบลากจริง จึงเลี้ยวกว้างกว่าคน
 
 const COLORS: Array[Color] = [Color("3f7fa8"), Color("a8588c"), Color("7a7f8c"), Color("c8923e")]
 const FELTS: Array[Color] = [Color("e8c860"), Color("4f8f86"), Color("b5523f"), Color("5f8f4a")]
@@ -12,19 +12,18 @@ const SHAFT := 1.75
 const TURN_SPEED := 8.0
 const HOP := Vector2(2.6, 0.05)
 
-var _trade: Trade
 var _man := Node3D.new()
 var _donkey := Node3D.new()
 var _wagon := Node3D.new()
 var _player: AnimationPlayer
 var _pose: StringName
 var _place := -1
+var _shown: Traveler
 var _material := ShaderMaterial.new()
 var _steps := 0.0
 
 
-func _init(trade: Trade) -> void:
-	_trade = trade
+func _init() -> void:
 	for part: Node3D in [_man, _donkey, _wagon]:
 		part.top_level = true
 		add_child(part)
@@ -45,22 +44,21 @@ func _init(trade: Trade) -> void:
 	hide()
 
 
-## delta คือเวลาในเกม
-func show_at(fraction: float, delta: float) -> void:
-	visible = _trade.state != Trade.State.AWAY
+## delta คือเวลาในเกม merchant เป็น null เมื่อไม่มีใครเดินอยู่ place คือเมืองที่มาหรือจะไป
+func show_at(merchant: Traveler, place: Region.Place, is_chatting: bool, fraction: float, delta: float) -> void:
+	visible = merchant != null
 	for part: Node3D in [_man, _donkey, _wagon]:
 		part.visible = visible
 	if not visible:
 		_place = -1
 		return
-	var merchant := _trade.merchant
 	var at := Grid3D.to_world(merchant.previous_position.lerp(merchant.position, fraction))
-	if _place != _trade.place:
-		_dress(at)
+	if _place != place or _shown != merchant:
+		_dress(merchant, place, at)
 	var step := merchant.position - merchant.previous_position
 	var pose: StringName = &"walk" if merchant.is_walking() else &"idle"
 	# ชวนคุยระหว่างรอลูกค้า
-	if _trade.state == Trade.State.STAYING and fmod(_trade.time_left, 16.0) < 5.0:
+	if is_chatting:
 		pose = &"sing"
 	if pose != _pose:
 		_pose = pose
@@ -84,15 +82,16 @@ static func _pull(part: Node3D, front: Vector3, distance: float) -> void:
 		part.rotation.y = atan2(gap.x, gap.z)
 
 
-func _dress(at: Vector3) -> void:
-	_place = _trade.place
+func _dress(merchant: Traveler, place: Region.Place, at: Vector3) -> void:
+	_place = place
+	_shown = merchant
 	_material.set_shader_parameter(&"colors", PackedColorArray([VillagerView3D.SKINS[_place], COLORS[_place], Color("5d4c40"),
 		VillagerView3D.HAIRS[(_place + 1) % VillagerView3D.HAIRS.size()], FELTS[_place]]))
 	_material.set_shader_parameter(&"felt", FELTS[_place])
 	# ตั้งแถวให้อยู่ข้างหลังคนตั้งแต่แรก
 	var ahead := Vector3.FORWARD
-	if _trade.merchant.is_walking():
-		ahead = (Grid3D.to_world(Vector2(_trade.merchant.path[-1])) - at).normalized()
+	if merchant.is_walking():
+		ahead = (Grid3D.to_world(Vector2(merchant.path[-1])) - at).normalized()
 	_man.rotation.y = atan2(ahead.x, ahead.z)
 	_donkey.position = at - ahead * LEAD
 	_wagon.position = at - ahead * (LEAD + SHAFT)

@@ -46,6 +46,8 @@ var _sounds := TownSounds.new()
 var _nature: PaintedNature
 var _critters: Critters
 var _merchant: MerchantView
+## เกวียนที่ขนของไปให้เมืองเพื่อนบ้าน
+var _carts: Array[MerchantView] = []
 var _festival: FestivalView
 var _last_hour := -1
 var _footprints: Footprints
@@ -114,10 +116,12 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.villager_left.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
 	sim.memories.recorded.connect(_show_feeling)
 	_watch_battle()
-	_merchant = MerchantView.new(sim.trade)
+	_merchant = MerchantView.new()
 	add_child(_merchant)
 	sim.trade.arrived.connect(func(_place: Region.Place) -> void: _sounds.event(&"bell"))
 	sim.trade.dealt.connect(func(_is_sale: bool, _kind: Goods.Kind, _amount: int, _coins: int) -> void: _sounds.event(&"coins"))
+	sim.requests.arrived.connect(func(_request: Dictionary) -> void: _sounds.event(&"bell"))
+	sim.requests.filled.connect(func(_request: Dictionary) -> void: _sounds.event(&"coins"))
 	_festival = FestivalView.new(sim)
 	add_child(_festival)
 	sim.stories.came.connect(func() -> void: _sounds.event(&"bell"))
@@ -321,6 +325,19 @@ func hovered_villager() -> Villager:
 	return nearest
 
 
+func _show_carts(fraction: float, delta: float) -> void:
+	var trade := _sim.trade
+	var is_here := trade.state != Trade.State.AWAY
+	_merchant.show_at(trade.merchant if is_here else null, trade.place, trade.state == Trade.State.STAYING and fmod(trade.time_left, 16.0) < 5.0, fraction, delta)
+	var couriers := _sim.requests.couriers
+	while _carts.size() < couriers.size():
+		_carts.append(MerchantView.new())
+		add_child(_carts[-1])
+	for i in _carts.size():
+		var courier: Requests.Courier = couriers[i] if i < couriers.size() else null
+		_carts[i].show_at(courier, courier.place if courier else Region.Place.SALT_BAY, false, fraction, delta)
+
+
 func show_villagers(fraction: float, delta: float) -> void:
 	if not _chores.is_empty():
 		_chores.pop_front().call()
@@ -328,7 +345,7 @@ func show_villagers(fraction: float, delta: float) -> void:
 		# ดูทั้งเท้าและหัว คนที่ขอบจอล่างอาจเห็นแค่หัว
 		view.show_at(fraction, delta, camera.is_position_in_frustum(view.position) or camera.is_position_in_frustum(view.position + HEAD))
 	_show_foes(fraction, delta)
-	_merchant.show_at(fraction, delta)
+	_show_carts(fraction, delta)
 	_show_watched()
 	var real_delta := get_process_delta_time()
 	_pass_time(real_delta)

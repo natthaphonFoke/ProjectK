@@ -1409,6 +1409,37 @@ func test_ore_becomes_tools() -> void:
 	check(_comes(sim, 9000, func() -> bool: return stock.amount(Goods.Kind.TOOLS) > 0), "tools are made")
 
 
+func test_neighbours_ask_for_goods() -> void:
+	var sim := _open_town(0)
+	sim.raids.peaceful = true
+	var asks := sim.requests
+	_run(sim, 7000)
+	check(asks.open.is_empty(), "nobody asks a village")
+	sim.town.set_era(1)
+	check(_comes(sim, 14000, func() -> bool: return asks.open.size() == 1), "a town is asked")
+	var request := asks.open[0]
+	check(request.amount >= Requests.LOT and request.amount % Requests.LOT == 0 and request.coins > 0 and request.until > sim.ticks, "makes sense: %s" % [request])
+	check(request.kind in Region.WANTS[request.place] and asks._can_make(request.kind), "something we can make")
+	var stock := sim.town.stock
+	stock.spend({request.kind: stock.amount(request.kind)} as Dictionary[int, int])
+	check(asks.check_send(0) == Requests.SendError.NO_GOODS and not asks.send(0) and asks.open.size() == 1, "not enough yet")
+	stock.add(request.kind, request.amount + 5)
+	var coins := sim.trade.coins
+	check(asks.send(0) and stock.amount(request.kind) == 5 and sim.trade.coins == coins + request.coins and stock.wants(request.kind), "sent and paid")
+	check(sim.region.friendship[request.place] == Requests.FRIENDSHIP and asks.done == 1 and asks.open.is_empty(), "friends")
+	check(asks.couriers.size() == 1 and asks.couriers[0].is_walking(), "a cart leaves")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	for i in 3000:
+		sim.tick()
+		copy.tick()
+	check(var_to_str(sim.requests.to_data()) == var_to_str(copy.requests.to_data()), "saved and loaded")
+	check(sim.requests.couriers.is_empty(), "the cart is gone")
+	var missed: Array[Dictionary] = []
+	asks.missed.connect(func(late: Dictionary) -> void: missed.append(late))
+	check(_comes(sim, 14000, func() -> bool: return not asks.open.is_empty()), "asked again")
+	check(_comes(sim, 24000, func() -> bool: return not missed.is_empty()) and sim.ticks >= missed[0].until, "too late")
+
+
 func test_fine_homes_pay_taxes() -> void:
 	var sim := _open_town(1)
 	var town := sim.town

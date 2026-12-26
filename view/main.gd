@@ -115,6 +115,7 @@ func _ready() -> void:
 		_messages.post("%s %s" % [villager.name, "บาดเจ็บจนเสียชีวิต" if villager.health <= 0.0 else "อดอาหารจนเสียชีวิต"], Color("ff7a66")))
 	_watch_raids()
 	_watch_trade()
+	_watch_requests()
 	_watch_trips()
 	_watch_stories()
 	_watch_eras()
@@ -229,6 +230,18 @@ func _watch_trade() -> void:
 		_messages.post("พ่อค้าจาก%sมาถึงศาลากลางแล้ว" % Region.NAMES[place], Color("ffd98a")))
 	sim.trade.left.connect(func(place: Region.Place) -> void:
 		_messages.post("พ่อค้าจาก%sเดินทางกลับแล้ว" % Region.NAMES[place], Color("ffd98a")))
+
+
+func _watch_requests() -> void:
+	var panel: RequestPanel = $UI/Side/RequestPanel
+	panel.others = [$UI/Side/GuidePanel, $UI/Side/SettingsPanel, $UI/Side/TargetPanel, $UI/Side/VillagerPanel, $UI/Side/PersonPanel]
+	panel.setup(sim)
+	sim.requests.arrived.connect(func(request: Dictionary) -> void:
+		_messages.post("%sขอ%s %d ให้ %d เหรียญ" % [Region.NAMES[request.place], Goods.NAMES[request.kind], request.amount, request.coins], Color("ffd98a")))
+	sim.requests.filled.connect(func(request: Dictionary) -> void:
+		_messages.post("ส่ง%sให้%sแล้ว ได้ %d เหรียญ" % [Goods.NAMES[request.kind], Region.NAMES[request.place], request.coins], Color("9be27a")))
+	sim.requests.missed.connect(func(request: Dictionary) -> void:
+		_messages.post("ส่ง%sให้%sไม่ทัน ไมตรีลดลง" % [Goods.NAMES[request.kind], Region.NAMES[request.place]], Color("ff9a86")))
 
 
 func _watch_trips() -> void:
@@ -504,7 +517,9 @@ func _update_info() -> void:
 	# ป้ายจัดตัวอักษรใหม่ทุกครั้งที่ข้อความเปลี่ยน จึงต่อให้เสร็จก่อนค่อยตั้ง
 	_clock.text = time
 	var cell: Vector2i = _world.hovered_cell()
-	var info: String = TERRAIN_NAMES[sim.world.terrain_at(cell)] if sim.world.in_bounds(cell) else ""
+	# ทุ่งหญ้าเปล่าหรือพื้นใต้อาคารไม่ต้องบอก
+	var terrain := sim.world.terrain_at(cell)
+	var info: String = TERRAIN_NAMES[terrain] if sim.world.in_bounds(cell) and terrain != WorldMap.Terrain.GRASS else ""
 	if sim.world.remaining_at(cell) > 0:
 		info += " (%s เหลือ %d)" % [Goods.NAMES[sim.world.goods_at(cell)], sim.world.remaining_at(cell)]
 	var villager: Villager = _world.hovered_villager()
@@ -546,7 +561,7 @@ func _update_info() -> void:
 	var hint := _build.hint_text()
 	if hint:
 		info += "\n" + hint
-	_info.show_text(info, _build.problem_text())
+	_info.show_text(info.strip_edges(), _build.problem_text())
 	# แถบทรัพยากรสูงขึ้นเมื่อมีของมากชนิด สิ่งที่อยู่ใต้มันจึงเลื่อนตาม
 	var below := _stock_bar.position.y + _stock_bar.size.y
 	_alert.position.y = below + 4.0
