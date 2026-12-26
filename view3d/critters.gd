@@ -19,6 +19,11 @@ const HOME_RANGE := 13
 ## ไก่วิ่งหนีคนที่เข้าใกล้กว่านี้
 const SHY_DISTANCE := 1.1
 const HURRY := 3.0
+## แกะในคอก: คอกละกี่ตัว และแสดงได้มากสุดกี่คอก
+const FLOCK := 4
+const PENS := 6
+## ทุ่งหน้าคอกที่แกะเดินได้ เทียบกับกลางคอกที่หันหน้าไปทาง +Z
+const MEADOW := Rect2(-2.2, 0.35, 4.4, 1.9)
 
 
 class Critter:
@@ -33,6 +38,10 @@ class Critter:
 	var phase := 0.0
 	var hurry := 1.0
 	var place := Vector3.ZERO
+	## คอกที่อยู่ คืน null ถ้าเป็นสัตว์ที่เดินอิสระ
+	var pen: Building
+	## แกะในคอก แม้ยังไม่มีคอก
+	var is_kept := false
 
 
 var _sim: Simulation
@@ -44,16 +53,19 @@ var _critters: Array[Critter] = []
 func setup(sim: Simulation) -> void:
 	_sim = sim
 	_rng.seed = 12
+	sim.town.changed.connect(_fill_pens)
 	for kind in COUNTS:
 		var spots: Array[Transform3D] = []
 		var colors: Array[Color] = []
-		for i in COUNTS[kind]:
+		var count := COUNTS[kind] + (FLOCK * PENS if kind == &"p_sheep" else 0)
+		for i in count:
 			var critter := Critter.new()
 			critter.kind = kind
 			critter.index = i
 			critter.phase = _rng.randf() * TAU
 			critter.heading = _rng.randf() * TAU
 			critter.wait = _rng.randf() * 4.0
+			critter.is_kept = i >= COUNTS[kind]
 			critter.place = _first_place(kind, i)
 			critter.from = critter.place
 			critter.to = critter.place
@@ -63,6 +75,29 @@ func setup(sim: Simulation) -> void:
 		var node := Look.scatter(self, kind, spots, colors, Look.body())
 		_many[kind] = node.multimesh
 		node.custom_aabb = AABB(Vector3(-60, -2, -60), Vector3(_sim.world.size.x * Grid3D.CELL + 120, 24, _sim.world.size.y * Grid3D.CELL + 120))
+	_fill_pens()
+
+
+## แจกแกะให้คอกที่สร้างเสร็จ คอกที่ถูกรื้อแกะหายไป
+func _fill_pens() -> void:
+	var pens: Array = _sim.town.buildings.values().filter(func(b: Building) -> bool: return b.type == BuildingTypes.PASTURE and b.is_done())
+	for critter in _critters:
+		if not critter.is_kept:
+			continue
+		var number := (critter.index - COUNTS[critter.kind]) / FLOCK
+		var pen: Building = pens[number] if number < pens.size() else null
+		if pen != critter.pen:
+			critter.pen = pen
+			if pen:
+				critter.place = _pen_spot(pen)
+				critter.from = critter.place
+				critter.to = critter.place
+				critter.part = 1.0
+
+
+func _pen_spot(pen: Building) -> Vector3:
+	var spot := Vector3(_rng.randf_range(MEADOW.position.x, MEADOW.end.x), 0, _rng.randf_range(MEADOW.position.y, MEADOW.end.y))
+	return Grid3D.rect_center(pen.footprint()) + Basis(Vector3.UP, pen.facing * PI / 2.0) * spot
 
 
 func update(delta: float, footprints: Footprints) -> void:
@@ -97,6 +132,9 @@ func _suits(kind: StringName, cell: Vector2i) -> bool:
 
 
 func _roam(critter: Critter, delta: float) -> void:
+	if critter.is_kept and critter.pen == null:
+		_many[critter.kind].set_instance_transform(critter.index, Transform3D(Basis.from_scale(Vector3.ZERO), critter.place))
+		return
 	var swims := WAYS[critter.kind] == Way.SWIM
 	if critter.part >= 1.0:
 		critter.wait -= delta
@@ -136,10 +174,17 @@ func _roam(critter: Critter, delta: float) -> void:
 		# หายใจและก้มเล็มหญ้า
 		stretch = 1.0 + 0.018 * sin(Look.now * 2.2 + critter.phase)
 		turn *= Basis(Vector3.RIGHT, 0.10 + 0.07 * sin(Look.now * 0.8 + critter.phase))
-	_show(critter, at, turn, Vector3(2.0 - stretch, stretch, 2.0 - stretch))
+	# แกะในคอกขนฟูขึ้นจนถึงเวลาตัดขน
+	var wool := lerpf(0.86, 1.14, critter.pen.ready / Production.MAX_READY) if critter.pen else 1.0
+	_show(critter, at, turn, Vector3(2.0 - stretch, stretch, 2.0 - stretch) * wool)
 
 
 func _choose(critter: Critter) -> void:
+	if critter.pen:
+		critter.from = critter.place
+		critter.to = _pen_spot(critter.pen)
+		critter.part = 0.0
+		return
 	var cell := Grid3D.to_cell(critter.place)
 	var options: Array[Vector2i] = []
 	for next in Neighborhoods.around(cell):

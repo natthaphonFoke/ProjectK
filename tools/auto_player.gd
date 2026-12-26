@@ -8,6 +8,8 @@ const THINK_SECONDS := 5.0
 const FED_BY_ONE := 12
 const STREET_GAP := 7
 const ZONE_CELLS := 14
+## เริ่มทำโรงงานเมื่อมีคนเท่านี้
+const CRAFT_PEOPLE := 16
 
 var sim: Simulation
 ## จำนวนที่สร้างแต่ละชนิด
@@ -52,6 +54,21 @@ func _think() -> void:
 		_build(BuildingTypes.STOREHOUSE, Vector2i(5, 2))
 	elif _count(BuildingTypes.WOODCUTTER) < people / 18:
 		_build(BuildingTypes.WOODCUTTER, _nearest_zone() - _center)
+	elif people >= CRAFT_PEOPLE:
+		_craft(people)
+
+
+## โรงงานตามลำดับที่คุ้ม แล้วเพิ่มตามจำนวนคน จากนั้นยกระดับบ้าน
+func _craft(people: int) -> void:
+	var wishes: Array[Array] = [[BuildingTypes.BAKERY, Vector2i(3, 3), 45], [BuildingTypes.TAVERN, Vector2i(-3, -5), 70],
+		[BuildingTypes.PASTURE, Vector2i(10, -4), 45], [BuildingTypes.WEAVER, Vector2i(9, -2), 60]]
+	for wish in wishes:
+		if _count(wish[0]) < 1 + (people - CRAFT_PEOPLE) / wish[2]:
+			_build(wish[0], wish[1])
+			return
+	for home: Building in sim.town.buildings.values():
+		if home.type == BuildingTypes.COTTAGE and home.tier == 0 and sim.town.upgrade(home.origin):
+			return
 
 
 ## ถนนตามแนวนอนหลายสาย เชื่อมด้วยสายแนวตั้ง
@@ -120,7 +137,7 @@ func _mark(kind: Goods.Kind, wanted: int) -> void:
 	var have: int = sim.zones.cells_by_kind().get(kind, []).size()
 	if have >= wanted / 2:
 		return
-	var home := _center + Vector2i(3, 3)
+	var home: Vector2i = sim.pathfinder.nearest_walkable(_center, 1)[0]
 	var cells := sim.zones.harvestable_in(Rect2i(Vector2i.ZERO, sim.world.size), kind).filter(
 		func(cell: Vector2i) -> bool: return not sim.zones.has(cell) and sim.pathfinder.is_reachable(home, cell))
 	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:

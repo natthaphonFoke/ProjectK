@@ -6,7 +6,7 @@ extends Node
 signal tool_changed
 signal preview_changed
 
-enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST }
+enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE }
 
 const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
 const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
@@ -30,6 +30,13 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.BAD_TERRAIN: "สร้างได้บนทุ่งหญ้าเท่านั้น",
 	Town.BuildError.OCCUPIED: "มีสิ่งก่อสร้างอยู่แล้ว",
 	Town.BuildError.CANT_AFFORD: "ทรัพยากรไม่พอ",
+}
+const UPGRADE_TEXT: Dictionary[int, String] = {
+	Town.UpgradeError.OK: "",
+	Town.UpgradeError.NOT_HOME: "คลิกที่บ้านที่ติดถนน",
+	Town.UpgradeError.ALREADY_FINE: "บ้านหลังนี้งามแล้ว",
+	Town.UpgradeError.NO_TAVERN: "ต้องมีโรงเตี๊ยมก่อน",
+	Town.UpgradeError.CANT_AFFORD: "ทรัพยากรไม่พอ",
 }
 
 var sim: Simulation
@@ -66,6 +73,11 @@ func problem_text() -> String:
 				var missing := town.stock.missing(BuildingTypes.cost_of(building_type))
 				return "%s ขาด %s" % [ERROR_TEXT[error], Goods.describe(missing)]
 			return ERROR_TEXT[error]
+		Tool.UPGRADE:
+			var error := town.check_upgrade(_hover)
+			if error == Town.UpgradeError.CANT_AFFORD:
+				return "%s ขาด %s" % [UPGRADE_TEXT[error], Goods.describe(town.stock.missing(BuildingTypes.UPGRADE_COST))]
+			return UPGRADE_TEXT[error]
 		Tool.ROAD:
 			for cell in _road_cells():
 				var error := town.check_road(cell)
@@ -75,6 +87,11 @@ func problem_text() -> String:
 
 
 func hint_text() -> String:
+	if tool == Tool.UPGRADE and town.check_upgrade(_hover) == Town.UpgradeError.OK:
+		var home := town.building_at(_hover)
+		if home.is_merged():
+			return "คลิกเพื่อยกระดับ (%d/4)" % town.block_of(home).filter(func(part: Building) -> bool: return part.tier > 0).size()
+		return "คลิกเพื่อยกระดับ อยู่ได้เพิ่ม %d คน" % BuildingTypes.FINE_HOUSING_BONUS
 	if tool == Tool.FLAG_ATTACK:
 		return "คลิกที่จะให้บุก คนจะไล่ตามผู้บุกรุกในกรอบ"
 	if tool == Tool.FLAG_POST:
@@ -126,6 +143,8 @@ func _press() -> void:
 			_drag_start = _hover
 		Tool.BUILDING:
 			sim.build(building_type, _building_origin(), turned)
+		Tool.UPGRADE:
+			town.upgrade(_hover)
 		Tool.FLAG_ATTACK, Tool.FLAG_DEFEND:
 			if sim.battle.place_flag(FLAG_ORDERS[tool], _hover):
 				select_tool(Tool.NONE)
@@ -185,6 +204,10 @@ func marks() -> Array[Dictionary]:
 			for other in _noise_partners():
 				result.append({"rect": other.footprint().grow(1), "color": NOISE_COLOR, "filled": true})
 			result.append(_fill(_building_rect(), can_place()))
+		Tool.UPGRADE:
+			var home := town.building_at(_hover)
+			if home and home.type == BuildingTypes.COTTAGE:
+				result.append(_fill(home.block if home.is_merged() else home.footprint(), town.check_upgrade(_hover) == Town.UpgradeError.OK))
 		Tool.DEMOLISH:
 			if town.can_demolish(_hover):
 				var building := town.building_at(_hover)

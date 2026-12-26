@@ -1,35 +1,86 @@
 class_name BuildBar
-extends HBoxContainer
-## แถบเลือกเครื่องมือก่อสร้าง กดปุ่มเดิมซ้ำเพื่อยกเลิก
+extends VBoxContainer
+## แถบเลือกเครื่องมือก่อสร้างแบ่งเป็นหมวด ถนนและรื้อเลือกได้เสมอ กดปุ่มเดิมซ้ำเพื่อยกเลิก
 
+const ACTIVE_TAB := Color("ffd98a")
+## ชื่อหมวดและสิ่งที่อยู่ในหมวด ตัวเลขคือเครื่องมือ ชื่อคืออาคาร
+const GROUPS: Array[Array] = [
+	["บ้านเมือง", [BuildingTypes.COTTAGE, BuildController.Tool.UPGRADE, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.TRAINING_YARD]],
+	["ไม้และหิน", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY]],
+	["อาหารและงานช่าง", [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER]],
+]
+const TOOL_NAMES: Dictionary[int, String] = {
+	BuildController.Tool.ROAD: "ถนน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน",
+	BuildController.Tool.ZONE_WOOD: "เขตตัดไม้", BuildController.Tool.ZONE_STONE: "เขตขุดหิน", BuildController.Tool.ZONE_CLEAR: "ยกเลิกเขต",
+}
+
+var group := 0
 var _controller: BuildController
 var _buttons: Array[Button] = []
+var _tabs: Array[Button] = []
+## ปุ่มของแต่ละหมวด
+var _members: Array[Array] = []
 
 
 func setup(controller: BuildController) -> void:
 	_controller = controller
-	_add_button("ถนน", BuildController.Tool.ROAD)
-	for type in BuildingTypes.BUILDABLE:
-		_add_button(BuildingTypes.NAMES[type], BuildController.Tool.BUILDING, type)
-	_add_button("รื้อ", BuildController.Tool.DEMOLISH)
-	_add_button("เขตตัดไม้", BuildController.Tool.ZONE_WOOD)
-	_add_button("เขตขุดหิน", BuildController.Tool.ZONE_STONE)
-	_add_button("ยกเลิกเขต", BuildController.Tool.ZONE_CLEAR)
+	var tabs := HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	add_child(tabs)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	add_child(row)
+	_add_button(row, BuildController.Tool.ROAD)
+	for i in GROUPS.size():
+		var tab := Button.new()
+		tab.text = GROUPS[i][0]
+		tab.toggle_mode = true
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.add_theme_font_size_override(&"font_size", 14)
+		tab.custom_minimum_size = Vector2(120, 28)
+		tab.pressed.connect(show_group.bind(i))
+		tabs.add_child(tab)
+		_tabs.append(tab)
+		var members: Array[Button] = []
+		for item: Variant in GROUPS[i][1]:
+			members.append(_add_button(row, BuildController.Tool.BUILDING, item) if item is StringName else _add_button(row, item))
+		_members.append(members)
+	_add_button(row, BuildController.Tool.DEMOLISH)
 	controller.tool_changed.connect(_refresh)
 	controller.town.stock.changed.connect(_refresh)
+	show_group(0)
 	_refresh()
 
 
-func _add_button(text: String, tool: BuildController.Tool, type: StringName = &"") -> void:
-	var button := Button.new()
-	button.text = text
+func show_group(index: int) -> void:
+	group = index
+	for i in _tabs.size():
+		_tabs[i].set_pressed_no_signal(i == group)
+		_tabs[i].self_modulate = ACTIVE_TAB if i == group else Color.WHITE
+		for button: Button in _members[i]:
+			button.visible = i == group
+
+
+static func _cost(tool: BuildController.Tool, type: StringName) -> Dictionary[int, int]:
+	if tool == BuildController.Tool.UPGRADE:
+		return BuildingTypes.UPGRADE_COST
 	if type:
-		button.text += "\n" + Goods.describe(BuildingTypes.cost_of(type))
+		return BuildingTypes.cost_of(type)
+	return {}
+
+
+func _add_button(row: Control, tool: BuildController.Tool, type: StringName = &"") -> Button:
+	var button := Button.new()
+	button.text = BuildingTypes.NAMES[type] if type else TOOL_NAMES[tool]
+	var cost := _cost(tool, type)
+	if not cost.is_empty():
+		button.text += "\n" + Goods.describe(cost)
+	button.tooltip_text = BuildingTypes.HINTS.get(type if type else &"upgrade" if tool == BuildController.Tool.UPGRADE else &"", "")
 	button.add_theme_font_size_override(&"font_size", 14)
 	button.toggle_mode = true
 	# ไม่รับโฟกัส เพื่อให้ปุ่มลูกศรใช้เลื่อนกล้องได้เสมอ
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(96, 52)
+	button.custom_minimum_size = Vector2(112, 52)
 	button.set_meta(&"tool", tool)
 	button.set_meta(&"type", type)
 	button.pressed.connect(func() -> void:
@@ -37,8 +88,9 @@ func _add_button(text: String, tool: BuildController.Tool, type: StringName = &"
 			_controller.select_tool(BuildController.Tool.NONE)
 		else:
 			_controller.select_tool(tool, type))
-	add_child(button)
+	row.add_child(button)
 	_buttons.append(button)
+	return button
 
 
 func _is_active(button: Button) -> bool:
@@ -49,7 +101,5 @@ func _is_active(button: Button) -> bool:
 func _refresh() -> void:
 	for button in _buttons:
 		button.set_pressed_no_signal(_is_active(button))
-		var type: StringName = button.get_meta(&"type")
-		var affordable := type.is_empty() \
-			or _controller.town.stock.missing(BuildingTypes.cost_of(type)).is_empty()
-		button.modulate = Color.WHITE if affordable else Color(1.0, 0.55, 0.5)
+		var cost := _cost(button.get_meta(&"tool"), button.get_meta(&"type"))
+		button.modulate = Color.WHITE if _controller.town.stock.missing(cost).is_empty() else Color(1.0, 0.55, 0.5)

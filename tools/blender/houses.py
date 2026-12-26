@@ -515,5 +515,101 @@ for x in(1.05,1.40): h.bar((x,-2.55,0),(x,-2.0,2.35),.032,'plank')
 for k in range(8): h.bar((1.05,-2.50+.066*k,.22+.28*k),(1.40,-2.50+.066*k,.22+.28*k),.02,'timber')
 h.cloth((.2,-1.99,2.03),(.9,-1.99,2.03),.62,'cloth',0,1.0)
 h.done()
+# ===== bakery, 2 x 2: a stone house with a domed oven at its side and bread on a table
+def loaf(h,x,y,z,r=.085,long=1.5,turn=0.0): m=Matrix.Rotation(turn,3,'Z'); d=m@Vector((1,0,0)); h.limb([Vector((x,y,z+r*.7))-d*r*long,Vector((x,y,z+r*.8)),Vector((x,y,z+r*.7))+d*r*long],[r*.45,r,r*.45],'gold',8,R.uniform(.78,.95)); [h.dab(Vector((x,y,z+r*1.72))+d*k*r*.7,Z,r*.10,r*.5,'sand',1.1) for k in(-1,0,1)]
+def sign(h,w,u,v,shape):
+    """a painted board on an iron arm"""
+    h.bar(w.at(u,v,0),w.at(u,v,.62),.02,'iron'); h.bar(w.at(u,v-.22,0),w.at(u,v,.30),.014,'iron'); c=w.at(u,v-.30,.40); a,b=w.n,Z
+    for e in(-.12,.12): h.bar(c+a*e+Z*.20,c+a*e+Z*.30,.008,'iron')
+    for s2 in(-1,1):
+        n=w.d*s2; k=lambda x,y,o=.03:c+a*x*s2+b*y+n*o; h.quad([k(-.22,-.19),k(.22,-.19),k(.22,.20),k(-.22,.20)],'timber',.95,n); h.quad([k(-.18,-.15,.036),k(.18,-.15,.036),k(.18,.16,.036),k(-.18,.16,.036)],'plaster',1.0,n)
+        for p,col,l in shape: h.face([k(x,y,.044) for x,y in p],col,l,n)
+ell=lambda cx,cy,a,b,n=10:[(cx+a*math.cos(TAU*k/n),cy+b*math.sin(TAU*k/n)) for k in range(n)]
+h=House('h_bakery'); B=h.stone_box(-1.70,.65,-.55,1.40,0,1.55,'sand',5,'stone'); W=h.timber_box(-1.76,.71,-.62,1.46,1.55,2.35,.8,.0); h.gable(-1.76,.71,-.62,1.46,2.35,3.75,'x',.28,.24,.08,'roof','timber')
+h.door(B[0],.62,.72,1.30,'stone',True,True); h.window(B[0],1.62,.50,.86,.62,False); h.shed(B[0],1.02,2.24,1.30,1.62,.62,'cloth',False,0); h.window(h.gables[1],1.0,.38,.30,.38,False); h.window(B[3],1.0,.55,.40,.52,True,True); h.window(B[2],.7,.55,.40,.52); h.window(B[2],1.6,.55,.40,.52); h.dormer(-.55,-.58,.4,2.72,.60,.48)
+sign(h,B[0],.10,1.95,[(ell(0,.0,.13,.075),'gold',.85),(ell(-.05,.02,.02,.05,6),'sand',1.1),(ell(.03,.02,.02,.05,6),'sand',1.1)])
+# the oven
+c=Vector((1.22,.35,0))
+for k in range(16): a=TAU*k/16; h.block(c+Vector((.62*math.cos(a),.62*math.sin(a),0)),(.26,.22,.48),'stone',a+math.pi/2,R.uniform(.82,1.04))
+disc(h,c.x,c.y,.48,.70,'slate',.95,16)
+for j in range(5):
+    r0,r1=.60*math.cos(j/5*1.45),.60*math.cos((j+1)/5*1.45); z0,z1=.48+.58*math.sin(j/5*1.45),.48+.58*math.sin((j+1)/5*1.45); n=14-j*2
+    for k in range(n):
+        a,b=TAU*(k+.5*(j%2))/n,TAU*(k+.96+.5*(j%2))/n; p=lambda r,t,z:c+Vector((r*math.cos(t),r*math.sin(t),z)); m=(a+b)/2; h.quad([p(r0,a,z0),p(r0,b,z0),p(r1,b,z1),p(r1,a,z1)],'plaster' if (k+j)%5 else 'sand',R.uniform(.80,1.0),Vector((math.cos(m),math.sin(m),.4+j*.3)))
+f=c+Vector((0,-.60,.50)); n=8; h.face([f+Vector((.27*math.cos(math.pi*k/n),0,.36*math.sin(math.pi*k/n))) for k in range(n+1)],'glass',1.25,Vector((0,-1,.1)))
+for k in range(n): a,b=math.pi*k/n,math.pi*(k+1)/n; q=lambda r,t,o=-.03:f+Vector((r*math.cos(t),o,r*1.25*math.sin(t))); h.quad([q(.27,a),q(.27,b),q(.39,b),q(.39,a)],'stone',R.uniform(.86,1.1),Vector((0,-1,.1)))
+h.block(f+Vector((0,-.12,-.08)),(.70,.30,.09),'stone',0,1.05); h.chimney(1.22,.72,.8,2.55,.30,'stone')
+# table with bread, peel and flour sacks
+h.block((1.05,-1.25,.50),(1.05,.50,.06),'plank'); [h.bar((1.05+x*.46,-1.25+y*.19,0),(1.05+x*.46,-1.25+y*.19,.52),.035) for x in(-1,1) for y in(-1,1)]
+for x,y,t in((.68,-1.32,.2),(.92,-1.18,1.4),(1.14,-1.33,.1),(1.38,-1.20,1.2),(1.40,-1.38,.3)): loaf(h,x,y,.56,.085,1.5,t)
+loaf(h,1.02,-1.28,.70,.085,1.5,.7); h.bar((1.86,-.62,0),(1.72,-.35,1.25),.02,'plank'); h.block((1.70,-.32,1.22),(.24,.03,.30),'plank',.3,1.05)
+sack(h,-1.72,-1.02,.18,'plaster'); sack(h,-1.40,-1.15,.17,'plaster'); sack(h,-1.62,-1.32,.14,'sand'); h.logs(1.55,1.30,0,.62,2,.08,'x'); h.ivy(B[3],.5,1.6,.35,5); h.ivy(B[2],1.8,1.7,.5,6); h.shrub(-.35,-1.35,.18,14); h.lamp(B[0],1.06,1.12); h.done()
+# ===== pasture, 3 x 3: a fenced meadow with a shelter for the sheep; the animals are drawn by the game
+h=House('h_pasture'); e=2.78
+h.fence([(-.55,-e),(-e,-e),(-e,e),(e,e),(e,-e),(.55,-e)],.62)
+for x in(-.55,.55): h.bar((x,-e,0),(x,-e,1.45),.07)
+h.bar((-.72,-e,1.42),(.72,-e,1.42),.055); h.block((0,-e-.02,1.02),(.56,.05,.30),'plank'); h.bar((-.18,-e,1.30),(-.18,-e,1.42),.01,'iron'); h.bar((.18,-e,1.30),(.18,-e,1.42),.01,'iron')
+c=Vector((0,-e-.055,1.17)); h.face([c+Vector((x,0,y)) for x,y in ell(.0,.0,.12,.075)],'plaster',1.05,Vector((0,-1,0))); h.face([c+Vector((x,-.006,y)) for x,y in ell(-.13,.03,.05,.045,8)],'iron',.7,Vector((0,-1,0)))
+a=Vector((.55,-e,0)); b=Vector((1.25,-e-.62,0))   # the gate stands open
+for v in(.14,.34,.54): h.bar(a+Z*v,b+Z*v,.025)
+h.bar(b,b+Z*.60,.034); h.bar(a+Z*.14,b+Z*.54,.02)
+h.stone_box(-2.45,-.35,.95,2.45,0,.32,'stone',7); W=h.plank_box(-2.42,-.38,.98,2.42,.32,1.30); h.gable(-2.42,-.38,.98,2.42,1.30,2.35,'x',.34,.24,.10,'roof','plank')
+h.slab(W[0],.45,1.60,-.30,.80,.0,.05,'timber',.9); w=W[0]; h.quad([w.at(.53,-.28,.055),w.at(1.52,-.28,.055),w.at(1.52,.72,.055),w.at(.53,.72,.055)],'glass',.35,w.n)
+[h.dab(w.at(R.uniform(.55,1.5),R.uniform(-.28,-.12),R.uniform(.06,.18)),w.n+Z*.6,.11,.03,'hay',R.uniform(.75,1.05)) for _ in range(34)]; h.window(W[1],.72,.30,.30,.34,False); h.ivy(W[3],.7,1.3,.4,5); h.ivy(W[2],1.2,1.3,.6,6)
+# trough, hay rack, wool sacks and shears on a bench
+h.block((1.55,1.75,0),(1.25,.48,.30),'timber'); h.block((1.55,1.75,.26),(1.10,.34,.05),'glass',0,1.05)
+for x in(1.0,2.3): h.bar((x,.35,0),(x,.35,.92),.04)
+for z in(.42,.88): h.bar((1.0,.35,z),(2.3,.35,z),.03)
+for i in range(70): h.dab((R.uniform(1.05,2.25),.35+R.uniform(-.17,.17),R.uniform(.42,.96)),(R.gauss(0,.6),-1,.8),.13,.03,'hay',R.uniform(.70,1.08),(0,-.3,1))
+for x,y,r in((-1.95,.45,.22),(-1.55,.35,.24),(-1.72,.02,.20)): sack(h,x,y,r,'plaster'); [h.dab((x+R.uniform(-r,r)*.6,y+R.uniform(-r,r)*.6,r*1.75),Z,.07,.06,'plaster',1.05) for _ in range(7)]
+for i in range(120): x,y=R.uniform(-2.6,2.6),R.uniform(-2.6,2.6); 0 if -2.7<x<-.1 and y>.6 else h.dab((x,y,.05),(R.gauss(0,.3),R.gauss(0,.3),1),.06,.02,'leaf' if i%4 else R.choice(['gold','bloom','plaster']),R.uniform(.7,1.0),(R.gauss(0,.3),R.gauss(0,.3),1))
+h.shrub(-2.45,-2.35,.22,14,'gold'); h.shrub(2.40,-2.30,.24,18); h.done()
+# ===== weaver, 2 x 2: a loom under a roof, dyed cloth on lines and vats of colour
+h=House('h_weaver'); B=h.stone_box(-1.75,.35,-.30,1.40,0,.45,'stone',7); W=h.timber_box(-1.75,.35,-.30,1.40,.45,2.05,.7); h.gable(-1.75,.35,-.30,1.40,2.05,3.45,'y',.28,.26,.07,'roof','timber')
+h.door(W[0],.58,.66,1.28,'timber',False); h.block((-1.17,-.52,0),(.86,.42,.22),'stone'); h.block((-1.17,-.45,.22),(.74,.24,.18),'stone'); h.window(W[0],1.52,.48,.40,.54,True,True); h.window(h.gables[0],1.05,.34,.34,.44,True); h.window(W[3],.55,.48,.38,.52); h.window(W[3],1.2,.48,.38,.52); h.window(W[2],1.05,.48,.38,.52); h.chimney(-1.25,.95,2.2,3.85,.34)
+sign(h,W[0],1.98,1.36,[(ell(0,.0,.12,.11),'bloom',.95),(ell(-.03,.03,.06,.03,8),'plaster',1.0),(ell(.03,-.04,.05,.02,8),'plaster',.9)])
+h.shed(W[1],.10,1.62,1.12,1.62,1.38,'roof',True,0)
+# the loom
+for y in(.02,.98): h.bar((.62,y,0),(.62,y,1.18),.045); h.bar((1.36,y,0),(1.36,y,.72),.04); h.bar((.62,y,.50),(1.36,y,.50),.03)
+h.bar((.62,0,1.12),(.62,1.0,1.12),.05); h.bar((1.36,0,.70),(1.36,1.0,.70),.05); q=[Vector((.62,.10,1.14)),Vector((1.36,.10,.74)),Vector((1.36,.90,.74)),Vector((.62,.90,1.14))]; h.quad(q,'plaster',1.0,Vector((.5,0,1)))
+for i in range(5): a,b=.35+.13*i,.35+.13*i+.085; p=lambda t,y:Vector((.62+.74*t,y,1.147-.40*t)); h.quad([p(a,.10),p(b,.10),p(b,.90),p(a,.90)],('cloth','gold','shutter','cloth','bloom')[i],1,Vector((.5,0,1)))
+# lines with cloth
+for x in(-.55,1.75): h.bar((x,-1.35,0),(x,-1.35,1.50),.04)
+h.bar((-.55,-1.35,1.45),(1.75,-1.35,1.45),.012,'iron')
+for i,(x,l,col) in enumerate(((-.45,.92,'cloth'),(.12,.78,'gold'),(.66,.98,'shutter'),(1.20,.80,'bloom'))): h.cloth((x,-1.36,1.44),(x+.46,-1.36,1.44),l,col,.04)
+for i,(x,y,col) in enumerate(((-1.62,-1.15,'cloth'),(-1.18,-1.45,'shutter'),(1.72,-.75,'gold'))): h.limb([(x,y,0),(x,y,.20),(x,y,.40)],[.24,.26,.24],'timber',10,1); disc(h,x,y,.38,.22,col,1.0); [h.limb([(x,y,v-.02),(x,y,v+.02)],[.262,.262],'iron',10,.8) for v in(.09,.32)]
+for x,y,col in((1.05,1.28,'plaster'),(1.35,1.30,'cloth'),(1.62,1.24,'bloom')): h.solid((x,y,.14),(.15,.15,.14),col,lambda d:.82+.2*d.z,ICO2,.05)
+h.ivy(W[3],1.4,1.7,.4,5); h.ivy(W[2],.6,1.8,.6,6); h.shrub(-1.75,-.72,.18,12); h.done()
+# ===== tavern, 3 x 3: two floors of timber, a round corner tower, tables outside
+h=House('h_tavern'); B=h.stone_box(-2.45,1.75,-.75,2.30,0,1.60,'sand',4,'stone'); W=h.timber_box(-2.58,1.88,-.90,2.40,1.60,3.10,.82); h.gable(-2.58,1.88,-.90,2.40,3.10,5.05,'x',.32,.28,.12,'roof','timber')
+h.door(B[0],2.10,1.02,1.50,'stone',True,True); h.block((-.35,-1.12,0),(1.5,.52,.09),'stone')
+for u in(.62,3.42): h.window(B[0],u,.52,.72,.66,True,True)
+for u in(.62,1.50,2.40,3.30): h.window(W[0],u,.48,.42,.62,True,u in(.62,2.40))
+for w in(W[1],W[3]): [h.window(w,u,.48,.42,.60,True,u>1) for u in(.8,2.4)]
+for u in(.8,2.2,3.6): h.window(W[2],u,.48,.42,.60)
+for u in(1.0,2.4): h.window(B[3],u,.55,.44,.58,False)
+h.window(B[2],1.2,.55,.44,.58,False); h.window(B[2],3.0,.55,.44,.58,False); h.window(h.gables[0],1.65,.45,.36,.50,False)
+h.dormer(-1.45,-.70,.5,3.55,.70,.55,True); h.dormer(.70,-.70,.5,3.55,.70,.55,True); h.dormer(-.40,2.2,1.0,3.55,.66,.52)
+# the tower on the corner
+c=Vector((1.95,-.55,0))
+def ring(z0,z1,r0,r1,color,n=10,l=1.0): [h.quad([c+Vector((r0*math.cos(a),r0*math.sin(a),z0)),c+Vector((r0*math.cos(b),r0*math.sin(b),z0)),c+Vector((r1*math.cos(b),r1*math.sin(b),z1)),c+Vector((r1*math.cos(a),r1*math.sin(a),z1))],color,[.82*l,.82*l,l,l],Vector((math.cos((a+b)/2),math.sin((a+b)/2),0))) for a,b in((TAU*k/n,TAU*(k+1)/n) for k in range(n))]
+ring(0,1.70,.72,.72,'sand'); ring(1.70,1.84,.86,.86,'timber'); ring(1.84,3.55,.80,.80,'plaster'); ring(3.55,3.68,.88,.88,'timber')
+for k in range(10): a=TAU*k/10; h.bar(c+Vector((.80*math.cos(a),.80*math.sin(a),1.84)),c+Vector((.80*math.cos(a),.80*math.sin(a),3.55)),.05)
+for k in range(40): a=R.uniform(0,TAU); z=R.uniform(.05,1.5); h.block(c+Vector((.70*math.cos(a),.70*math.sin(a),z)),(.10,R.uniform(.18,.30),.14),'stone',a,R.uniform(.82,1.08))
+for k in(-3,-2,-1,0):
+    a=TAU*(k+.5)/10+0; d=Vector((math.cos(a),math.sin(a),0)); s0=Vector((-d.y,d.x,0)); p=c+d*.78; w=Side((p.x-s0.x*.24,p.y-s0.y*.24),(s0.x,s0.y),.48,2.35); h.window(w,.24,.0,.26,.62,False)
+h.spire(1.95,-.55,.86,3.68,5.95,8,.10,'roof',0)
+h.chimney(-1.9,1.5,3.7,5.55,.42); h.chimney(1.0,1.6,3.7,5.50,.40)
+sign(h,B[0],1.28,1.62,[(((-.075,-.11),(.075,-.11),(.075,.06),(-.075,.06)),'gold',.95),(((-.09,.05),(.09,.05),(.09,.12),(-.09,.12)),'plaster',1.15),(((.08,-.07),(.13,-.07),(.13,.03),(.08,.03)),'gold',.75)])
+h.banner(W[0],2.85,1.40,.40,.95); h.lamp(B[0],1.42,1.18); h.lamp(B[0],2.78,1.18)
+# tables, benches, mugs and barrels
+def table(x,y,turn):
+    m=Matrix.Rotation(turn,3,'Z'); at=lambda a,b,c2:Vector((x,y,0))+m@Vector((a,b,c2)); h.block(at(0,0,.46),(1.05,.46,.06),'plank',turn)
+    for e in(-1,1): h.bar(at(e*.42,-.16,0),at(e*.42,.16,.47),.03); h.bar(at(e*.42,.16,0),at(e*.42,-.16,.47),.03); h.block(at(0,e*.42,.25),(.98,.20,.05),'plank',turn,.95); [h.bar(at(k*.38,e*.42,0),at(k*.38,e*.42,.26),.028) for k in(-1,1)]
+    for a,b in((-.30,.08),(.10,-.10),(.34,.10)): p=at(a,b,.52); h.limb([p,p+Z*.12],[.045,.045],'gold',7,.85); h.limb([p+Z*.115,p+Z*.145],[.048,.044],'plaster',7,1.15)
+table(-1.75,-2.05,.08); table(.35,-2.20,-.10)
+h.barrel(-2.62,-1.15,.24,.56); h.barrel(-2.30,-1.40,.20,.46); h.barrel(2.55,-1.85,.24,.56); h.barrel(2.15,-2.15,.21,.48); h.limb([(2.05,.95,.40),(2.05,1.75,.40)],[.36,.36],'timber',12,1); [h.limb([(2.05,y-.03,.40),(2.05,y+.03,.40)],[.375,.375],'iron',12,.8) for y in(1.08,1.62)]
+h.face([Vector((2.05+.34*math.cos(TAU*k/12),.945,.40+.34*math.sin(TAU*k/12))) for k in range(12)],'plank',.95,Vector((0,-1,0))); h.block((2.05,1.35,0),(.60,.70,.10),'timber')
+h.ivy(B[0],.15,3.0,.16,6); h.ivy(B[3],1.6,2.6,.6,9); h.ivy(B[2],2.2,2.8,1.1,11); h.ivy(B[1],2.3,2.2,.5,6); h.shrub(-.95,-1.35,.20,18); h.shrub(1.05,-1.45,.20,16,'gold'); h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/houses.glb'),export_materials='NONE')
 for k,v in TOPS.items(): k[0]=='h' and print('	"%s": [%s],'%(k,', '.join('Vector3(%s, %s, %s)'%t for t in v)))

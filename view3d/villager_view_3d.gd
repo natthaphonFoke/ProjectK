@@ -11,6 +11,7 @@ const MODELS: Dictionary[int, PackedScene] = {
 	Skills.Kind.PICK: preload("res://assets/models/miner.glb"),
 	Skills.Kind.SICKLE: preload("res://assets/models/farmer.glb"),
 	Skills.Kind.BOW: preload("res://assets/models/hunter.glb"),
+	Skills.Kind.CRAFT: preload("res://assets/models/farmer.glb"),
 }
 const SIZE := 1.15
 ## ชาวบ้านตัวเล็กของแนวภาพวาด หนึ่งโมเดลมีผม หมวก และผ้าทุกแบบ เลือกแสดงตามตัวคน
@@ -20,7 +21,7 @@ const HAIR_STYLES: Array[StringName] = [&"hair_short", &"hair_bun", &"hair_long"
 const EXTRAS: Array[StringName] = [&"beard", &"hat_straw", &"hat_knit", &"hat_hunter", &"hat_miner", &"apron", &"scarf", &"hood", &"mask", &"bandage",
 	&"cape", &"robe", &"pauldrons", &"breastplate", &"helm", &"circlet", &"hat_wizard", &"cowl", &"shield", &"quiver"]
 const HATS: Dictionary[int, StringName] = {
-	Skills.Kind.AXE: &"hat_knit", Skills.Kind.PICK: &"hat_miner", Skills.Kind.SICKLE: &"hat_straw", Skills.Kind.BOW: &"hat_hunter"}
+	Skills.Kind.AXE: &"hat_knit", Skills.Kind.PICK: &"hat_miner", Skills.Kind.SICKLE: &"hat_straw", Skills.Kind.BOW: &"hat_hunter", Skills.Kind.CRAFT: &"apron"}
 ## ชุด อาวุธ ท่าสู้ และสีของฮีโร่แต่ละอาชีพ เรียงตาม Heroes.Kind
 const HERO_GEAR: Array[Array] = [
 	[&"pauldrons", &"cape", &"circlet"], [&"breastplate", &"pauldrons", &"helm", &"shield", &"cape"],
@@ -39,22 +40,23 @@ const PANTS: Array[Color] = [Color("5d4c40"), Color("4c5a48"), Color("7a6248"), 
 const HAIRS: Array[Color] = [Color("4a3226"), Color("7a4a2a"), Color("d9703a"), Color("e8c46c"), Color("2e2a30"), Color("d8d2c8")]
 const SCARVES: Array[Color] = [Color("e4b04a"), Color("f0e6d2"), Color("6aa7a0"), Color("d8706a")]
 const SACK_COLORS: Dictionary[int, Color] = {
-	Goods.Kind.WOOD: Color("a8743f"), Goods.Kind.STONE: Color("b4b4bb"), Goods.Kind.CROPS: Color("ecd27a"), Goods.Kind.MEAT: Color("c8786a")}
+	Goods.Kind.WOOD: Color("a8743f"), Goods.Kind.STONE: Color("b4b4bb"), Goods.Kind.CROPS: Color("ecd27a"), Goods.Kind.MEAT: Color("c8786a"),
+	Goods.Kind.BREAD: Color("d99a4e"), Goods.Kind.WOOL: Color("f4efe4"), Goods.Kind.CLOTH: Color("6f86c4"), Goods.Kind.ALE: Color("9a6a3c")}
 ## สปริงของตัว: แข็งและหน่วงแค่ไหน
 const SPRING := 170.0
 const DAMPING := 11.0
 ## จังหวะของท่าที่เครื่องมือกระทบ เป็นสัดส่วนของหนึ่งรอบ
-const STRIKE_AT: Dictionary[StringName, float] = {&"chop": 0.62, &"work": 0.3, &"shoot": 0.62}
+const STRIKE_AT: Dictionary[StringName, float] = {&"chop": 0.62, &"work": 0.3, &"shoot": 0.62, &"eat": 0.4}
 const TURN_SPEED := 10.0
 ## ก้าวหนึ่งรอบของท่าเดินไปได้กี่หน่วย และเร่งท่าได้มากสุดเท่าใด
 const STRIDE := 1.35
 const MAX_WALK_RATE := 2.4
-const TOOLS: Array[StringName] = [&"rake", &"axe", &"pick", &"bow", &"bread", &"bowl", &"ladle", &"lute", &"club", &"sword", &"great_axe", &"staff"]
+const TOOLS: Array[StringName] = [&"rake", &"axe", &"pick", &"bow", &"bread", &"bowl", &"ladle", &"lute", &"club", &"sword", &"great_axe", &"staff", &"mug"]
 const SKILL_TOOLS: Dictionary[int, StringName] = {
-	Skills.Kind.AXE: &"axe", Skills.Kind.PICK: &"pick", Skills.Kind.SICKLE: &"rake", Skills.Kind.BOW: &"bow",
+	Skills.Kind.AXE: &"axe", Skills.Kind.PICK: &"pick", Skills.Kind.SICKLE: &"rake", Skills.Kind.BOW: &"bow", Skills.Kind.CRAFT: &"ladle",
 }
 const WORK_POSES: Dictionary[int, StringName] = {
-	Skills.Kind.AXE: &"chop", Skills.Kind.PICK: &"chop", Skills.Kind.SICKLE: &"work", Skills.Kind.BOW: &"shoot",
+	Skills.Kind.AXE: &"chop", Skills.Kind.PICK: &"chop", Skills.Kind.SICKLE: &"work", Skills.Kind.BOW: &"shoot", Skills.Kind.CRAFT: &"cook",
 }
 const MOOD_POSES: Dictionary[int, StringName] = {
 	Neighbors.Mood.SITTING: &"sit", Neighbors.Mood.TALKING: &"sit",
@@ -71,6 +73,10 @@ const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.STONE: Color("b9b6b0"),
 	Goods.Kind.CROPS: Color("e6c84f"),
 	Goods.Kind.MEAT: Color("b0403a"),
+	Goods.Kind.BREAD: Color("c98a45"),
+	Goods.Kind.WOOL: Color("ece6d8"),
+	Goods.Kind.CLOTH: Color("5f74ac"),
+	Goods.Kind.ALE: Color("855c34"),
 }
 
 var villager: Villager
@@ -268,6 +274,15 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		var used: int = Skills.FOR_GOODS[villager.work_kind]
 		pose = WORK_POSES[used]
 		tool = SKILL_TOOLS[used]
+	elif villager.task == Villager.Task.CRAFT:
+		pose = &"work" if villager.work_kind == Goods.Kind.CLOTH else &"cook"
+		tool = &"" if villager.work_kind == Goods.Kind.CLOTH else &"ladle"
+		rate *= 0.8
+	elif villager.task == Villager.Task.DRINK:
+		# ดื่มสลับกับคุย
+		pose = &"eat" if fmod(villager.work_left, 9.0) > 4.5 else &"sing"
+		tool = &"mug"
+		rate *= 0.6
 	elif villager.task == Villager.Task.EAT:
 		pose = &"eat"
 		tool = &"bread"
@@ -328,7 +343,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 			var hit := STRIKE_AT[pose] * _player.current_animation_length
 			var after := _player.current_animation_position
 			if (before < hit and after >= hit) or (after < before and (before < hit or after >= hit)):
-				struck.emit(tool, position)
+				if pose != &"eat" or tool == &"mug":
+					struck.emit(&"loom" if villager.task == Villager.Task.CRAFT else tool, position)
 	if Look.painted and on_screen:
 		_bounce(delta)
 	if step.length_squared() > 0.0001:
@@ -342,7 +358,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.FISH:
 		var water := Leisure.water_beside(_sim.town, villager.cell())
 		rotation.y = lerp_angle(rotation.y, atan2(water.x, water.y), 1.0 - exp(-TURN_SPEED * delta))
-	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN] and _sim.town.buildings.has(villager.work_building):
+	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.CRAFT, Villager.Task.DRINK] and _sim.town.buildings.has(villager.work_building):
 		var target := _sim.town.buildings[villager.work_building].footprint()
 		var toward := Vector2(target.position) + Vector2(target.size - Vector2i.ONE) / 2.0 - place
 		rotation.y = lerp_angle(rotation.y, atan2(toward.x, toward.y), 1.0 - exp(-TURN_SPEED * delta))

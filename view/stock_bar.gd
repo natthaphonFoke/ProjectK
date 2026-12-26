@@ -11,26 +11,45 @@ const BLOCKER_TEXT: Dictionary[int, String] = {
 
 var _sim: Simulation
 var _population: Label
+var _capacity: Label
 var _hint: Label
 var _labels: Dictionary[int, Label] = {}
+## ของที่ต้องมีโรงงานก่อน แสดงเมื่อมีโรงงานหรือมีของแล้ว
+var _used: Dictionary[int, bool] = {}
 
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
+	sim.town.changed.connect(_find_used)
+	_find_used()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(column)
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override(&"separation", 14)
-	column.add_child(row)
+	var row := _add_row(column)
 	_population = _add_label(row)
+	var crafted := _add_row(column)
 	for kind: int in Goods.Kind.values():
-		_labels[kind] = _add_label(row)
+		_labels[kind] = _add_label(crafted if Goods.CRAFTED.has(kind) else row)
+	_capacity = _add_label(row)
+	_capacity.modulate = Color(1, 1, 1, 0.65)
 	_hint = _add_label(column)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.add_theme_font_size_override(&"font_size", 13)
+
+
+func _add_row(parent: Control) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override(&"separation", 14)
+	parent.add_child(row)
+	return row
+
+
+func _find_used() -> void:
+	for kind: int in Goods.Kind.values():
+		_used[kind] = _sim.town.can_get(kind)
 
 
 func _add_label(parent: Control) -> Label:
@@ -48,6 +67,8 @@ func _process(_delta: float) -> void:
 	_hint.text = BLOCKER_TEXT[_sim.migration.blocker(population)]
 	_hint.visible = not _hint.text.is_empty()
 	var stock := _sim.town.stock
+	_capacity.text = "เก็บได้ชนิดละ %d" % stock.capacity
 	for kind in _labels:
-		_labels[kind].text = "%s %d/%d" % [Goods.NAMES[kind], stock.amount(kind), stock.capacity]
+		_labels[kind].visible = _used[kind] or stock.amount(kind) > 0
+		_labels[kind].text = "%s %d" % [Goods.NAMES[kind], stock.amount(kind)]
 		_labels[kind].modulate = FULL_COLOR if stock.free_space(kind) == 0 else Color.WHITE

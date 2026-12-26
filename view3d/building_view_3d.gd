@@ -10,8 +10,9 @@ const GREEN := Color(0.42, 0.62, 0.34)
 const GOLD := Color(1.0, 0.86, 0.52)
 const LAMP_COLOR := Color("ffb35c")
 ## สีธงหน้าอาคาร
-const FLAGS: Dictionary[StringName, Color] = {BuildingTypes.TOWN_HALL: Color("c8463f"), BuildingTypes.STOREHOUSE: Color("3f7fa8")}
+const FLAGS: Dictionary[StringName, Color] = {BuildingTypes.TOWN_HALL: Color("c8463f"), BuildingTypes.STOREHOUSE: Color("3f7fa8"), BuildingTypes.TAVERN: Color("4a8a5e")}
 const HOME_FLAG := Color("d8923c")
+const FINE_FLAG := Color("3f8f8a")
 
 static var _unused_overlay: StandardMaterial3D
 
@@ -22,6 +23,7 @@ var _note := Label.new()
 var _model: Node3D
 ## สิ่งที่โมเดลปัจจุบันแสดงอยู่ เปลี่ยนเมื่อบ้านรวมหรือแยก
 var _shown := Rect2i()
+var _fine := false
 ## นั่งร้านและวัสดุของอาคารที่ยังสร้างไม่เสร็จ
 var _scaffold: MultiMeshInstance3D
 var _site_paint: Array[ShaderMaterial] = []
@@ -64,17 +66,20 @@ func _init(target: Building) -> void:
 	add_child(lamp)
 
 
-func refresh() -> void:
+## fine คือบ้านที่ยกระดับแล้ว
+func refresh(fine := false) -> void:
 	# บ้านใหญ่แสดงครั้งเดียวจากหลังที่เป็นตัวแทน
 	visible = not building.is_merged() or building.is_block_anchor()
 	var rect := building.block if building.is_merged() else building.footprint()
 	position = Grid3D.rect_center(rect)
 	var just_done := _scaffold != null and building.is_done()
-	if _model == null or _shown != rect or just_done:
+	var polished := fine and not _fine and _model != null
+	if _model == null or _shown != rect or just_done or fine != _fine:
 		if _model:
 			_model.queue_free()
 		_shown = rect
-		_model = BuildingModels.create(building)
+		_fine = fine
+		_model = BuildingModels.create(building, fine)
 		add_child(_model)
 		_set_up_site(rect)
 		if building.type == BuildingTypes.FARM:
@@ -87,7 +92,7 @@ func refresh() -> void:
 	_label.position = Vector3(0, half * 1.5 + 0.8, 0)
 	_raise_flags(half)
 	lamp.position = Basis(Vector3.UP, _model.rotation.y) * Vector3(0.2, 1.7, half + 0.5)
-	if just_done:
+	if just_done or polished:
 		rise()
 
 
@@ -122,15 +127,24 @@ func _raise_flags(half: float) -> void:
 	for flag in _flags:
 		flag.queue_free()
 	_flags.clear()
-	if not Look.painted or not building.is_done() or not (building.type in FLAGS or building.is_merged()):
+	if not Look.painted or not building.is_done() or not (building.type in FLAGS or building.is_merged() or _fine):
 		return
 	var turned := Basis(Vector3.UP, _model.rotation.y)
 	var along_wind := Basis(Vector3.UP, -atan2(Look.WIND.z, Look.WIND.x))
 	for side: float in ([-1.0, 1.0] if building.type == BuildingTypes.TOWN_HALL else [1.0]):
 		var spot := turned * Vector3(side * half * 0.86, 0, half * 0.98)
 		var flag := Look.scatter(self, &"p_flag", [Transform3D(along_wind.scaled(Vector3.ONE * 1.25), spot)] as Array[Transform3D],
-			[FLAGS.get(building.type, HOME_FLAG)] as Array[Color], Look.body())
+			[FLAGS.get(building.type, FINE_FLAG if _fine else HOME_FLAG)] as Array[Color], Look.body())
 		_flags.append(flag)
+	if _fine:
+		_decorate(turned, half)
+
+
+## กระถางดอกไม้และเสาตะเกียงหน้าบ้านที่ยกระดับแล้ว
+func _decorate(turned: Basis, half: float) -> void:
+	for piece: Array in [[&"planter", Vector3(-half * 0.80, 0, half * 0.98), 0.0], [&"urn", Vector3(half * 0.42, 0, half * 0.98), 0.0], [&"planter", Vector3(half * 0.98, 0, half * 0.35), 0.0]]:
+		_flags.append(Look.scatter_mesh(self, BuildingModels.thing(piece[0]), [Transform3D(turned, turned * piece[1])] as Array[Transform3D],
+			[Color.WHITE] as Array[Color], BuildingModels.thing_material()))
 
 
 ## ควันจากปล่องไฟ on คือมีคนก่อไฟอยู่

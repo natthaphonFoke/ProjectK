@@ -36,6 +36,10 @@ const PAINTED_MODELS: Dictionary[StringName, StringName] = {
 	BuildingTypes.FARM: &"h_farm_barn",
 	BuildingTypes.HUNTER: &"h_hunter",
 	BuildingTypes.TRAINING_YARD: &"h_training_yard",
+	BuildingTypes.BAKERY: &"h_bakery",
+	BuildingTypes.PASTURE: &"h_pasture",
+	BuildingTypes.WEAVER: &"h_weaver",
+	BuildingTypes.TAVERN: &"h_tavern",
 }
 const PAINTED_COTTAGES: Array[StringName] = [&"h_stone_cottage", &"h_forest_cottage", &"h_harbour_house", &"h_townhouse", &"h_house_arcade", &"h_house_old"]
 const PAINTED_BLOCK := &"h_house_merged"
@@ -52,6 +56,9 @@ const PAINTED_CHIMNEYS: Dictionary[StringName, Array] = {
 	&"h_woodcutter": [Vector3(-1.1, 3.65, -0.75)],
 	&"h_quarry": [Vector3(-1.18, 3.45, -0.95)],
 	&"h_hunter": [Vector3(0.3, 4.0, -0.75)],
+	&"h_bakery": [Vector3(1.22, 2.8, -0.72)],
+	&"h_weaver": [Vector3(-1.25, 4.1, -0.95)],
+	&"h_tavern": [Vector3(-1.9, 5.8, -1.5), Vector3(1.0, 5.75, -1.6)],
 }
 ## สีหลังคาและบานหน้าต่างของบ้าน แต่ละหลังได้คนละคู่
 const HOME_COLORS: Array[Array] = [
@@ -65,7 +72,15 @@ const WORK_COLORS: Dictionary[StringName, Array] = {
 	BuildingTypes.FARM: [Color("a8805a"), Color("a85a4a")],
 	BuildingTypes.HUNTER: [Color("77705a"), Color("5f7f55")],
 	BuildingTypes.TRAINING_YARD: [Color("8c5a52"), Color("b5433a")],
+	BuildingTypes.BAKERY: [Color("b07a50"), Color("c8923e")],
+	BuildingTypes.PASTURE: [Color("9a8a68"), Color("7a9a5a")],
+	BuildingTypes.WEAVER: [Color("7a6f98"), Color("5f6fae")],
+	BuildingTypes.TAVERN: [Color("9c5a48"), Color("4a7a5a")],
 }
+## บ้านที่ยกระดับแล้ว หลังคาสีสดและบานหน้าต่างเด่น
+const FINE_COLORS: Array[Array] = [
+	[Color("4a7f8c"), Color("e0a848")], [Color("b0524a"), Color("4a8f86")], [Color("5a6a9e"), Color("d88a5a")],
+	[Color("4f8a68"), Color("d8b050")], [Color("8a5a90"), Color("7fae6a")]]
 
 static var _glow := 0.0
 static var _materials: Dictionary[BaseMaterial3D, bool] = {}
@@ -75,10 +90,10 @@ static var _painted: Dictionary[Color, ShaderMaterial] = {}
 
 
 ## หน้าบ้านหันไปทาง +Z จุดศูนย์กลางอยู่กลางที่ดิน
-static func create(building: Building) -> Node3D:
-	# ลานฝึกมีแต่แบบภาพวาด
-	if Look.painted or building.type == BuildingTypes.TRAINING_YARD:
-		return _create_painted(building)
+static func create(building: Building, fine := false) -> Node3D:
+	# อาคารรุ่นหลังมีแต่แบบภาพวาด
+	if Look.painted or not (MODELS.has(building.type) or building.type == BuildingTypes.COTTAGE):
+		return _create_painted(building, fine)
 	var lot := building.size * Grid3D.CELL * FILL
 	var file := MODELS.get(building.type, "") as String
 	if building.type == BuildingTypes.COTTAGE:
@@ -118,9 +133,9 @@ static func smokes(model: Node3D) -> Array[Node]:
 
 
 ## โมเดลแนวภาพวาดสร้างตามขนาดจริงของที่ดินแล้ว จึงไม่ต้องปรับขนาด
-static func _create_painted(building: Building) -> Node3D:
+static func _create_painted(building: Building, fine: bool) -> Node3D:
 	var kind: StringName = PAINTED_MODELS.get(building.type, PAINTED_BLOCK)
-	var colors: Array = WORK_COLORS.get(building.type, HOME_COLORS[building.id % HOME_COLORS.size()])
+	var colors: Array = WORK_COLORS.get(building.type, (FINE_COLORS if fine else HOME_COLORS)[building.id % HOME_COLORS.size()])
 	if building.type == BuildingTypes.COTTAGE and not building.is_merged():
 		kind = PAINTED_COTTAGES[building.variant]
 	var holder := Node3D.new()

@@ -65,7 +65,7 @@ func _ready() -> void:
 	_build_bar.setup(_build)
 	_stock_bar.setup(sim)
 	_applicant_panel.setup(sim)
-	_target_panel.setup(sim.town.stock)
+	_target_panel.setup(sim.town)
 	_villager_panel.setup(sim)
 	_person_panel.setup(sim)
 	_villager_panel.person_chosen.connect(func(villager: Villager) -> void:

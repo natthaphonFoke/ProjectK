@@ -4,28 +4,43 @@ extends PanelContainer
 
 const CHANGE := 10
 
+var _town: Town
 var _stock: Stockpile
 var _grid := GridContainer.new()
 var _low: Dictionary[int, Label] = {}
 var _high: Dictionary[int, Label] = {}
 var _status: Dictionary[int, Label] = {}
+## ทุกช่องในแถวของของแต่ละชนิด
+var _rows: Dictionary[int, Array] = {}
 
 
-func setup(stock: Stockpile) -> void:
-	_stock = stock
+func setup(town: Town) -> void:
+	_town = town
+	_stock = town.stock
 	_grid.columns = 8
 	_grid.add_theme_constant_override(&"h_separation", 8)
 	add_child(_grid)
 	for text: String in ["", "", "เริ่มเมื่อต่ำกว่า", "", "", "หยุดเมื่อถึง", "", ""]:
 		_add_label(text)
 	for kind: int in Skills.FOR_GOODS:
+		var first := _grid.get_child_count()
 		_add_label(Goods.NAMES[kind])
 		_low[kind] = _add_stepper(kind, 1, 0)
 		_high[kind] = _add_stepper(kind, 0, 1)
 		_status[kind] = _add_label("")
 		_status[kind].custom_minimum_size.x = 70
-	stock.changed.connect(_refresh)
+		_rows[kind] = _grid.get_children().slice(first)
+	_stock.changed.connect(_refresh)
+	town.changed.connect(_show_rows)
+	_show_rows()
 	_refresh()
+
+
+## ของที่ต้องมีโรงงานก่อน แสดงเมื่อมีโรงงานแล้ว
+func _show_rows() -> void:
+	for kind in _rows:
+		for part: Control in _rows[kind]:
+			part.visible = _town.can_get(kind)
 
 
 func _add_label(text: String) -> Label:

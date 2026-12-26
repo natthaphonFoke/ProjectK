@@ -216,6 +216,16 @@ static func activity(villager: Villager) -> String:
 			return "กำลังสอนชาวบ้าน"
 		Villager.Task.LEARN:
 			return "กำลังเรียนกับฮีโร่"
+		Villager.Task.FETCH_INPUT:
+			return "กำลังไปเบิกของมาทำ" + Goods.NAMES[villager.work_kind]
+		Villager.Task.CARRY_INPUT:
+			return "กำลังขน%sไปทำ%s" % [Goods.NAMES[villager.carried_kind], Goods.NAMES[villager.work_kind]]
+		Villager.Task.CRAFT:
+			return "กำลังทำ" + Goods.NAMES[villager.work_kind]
+		Villager.Task.GO_TO_TAVERN:
+			return "กำลังไปโรงเตี๊ยม"
+		Villager.Task.DRINK:
+			return "นั่งดื่มและคุยที่โรงเตี๊ยม"
 		Villager.Task.FIGHT:
 			return "กำลังสู้"
 		Villager.Task.MUSTER:

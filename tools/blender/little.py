@@ -161,6 +161,9 @@ T=lambda p,f:{'tool':1}
 limb([(Vector((0,0,-.30)),.018),(Vector((0,0,.20)),.020),(Vector((0,0,.66)),.024)],'wood',T,8)
 for i in range(5): a=2.2+i*1.1; limb([(Vector((.030*math.cos(a),.030*math.sin(a),-.29)),.012),(Vector((.075*math.cos(a),.075*math.sin(a),-.37)),.011),(Vector((.060*math.cos(a),.060*math.sin(a),-.45)),.006)],'wood',T,5)
 ball(Vector((0,0,-.38)),(.056,.056,.062),'accent',T,7,12); part('staff')
+limb([(Vector((0,0,-.055)),.050),(Vector((0,0,.0)),.054),(Vector((0,0,.055)),.050)],'wood',T,9); ball(Vector((0,0,.062)),(.050,.050,.026),'white',T,5,9)
+for a,b in(((0,.050,.035),(0,.092,.022)),((0,.092,.022),(0,.092,-.022)),((0,.092,-.022),(0,.050,-.035))): limb([(Vector(a),.011),(Vector(b),.011)],'wood',T,5)
+part('mug')
 IW=IH=1; TEX=np.full((8,8,3),200,np.uint8); NAME='little'
 rest=SRC[SRC.index('def mesh('):].replace("if name=='body'","if name=='body' or name in STYLES")
 exec(rest)

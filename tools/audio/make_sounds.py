@@ -79,4 +79,7 @@ t=t_(.5); x=band(noise(.5),700,6500)*np.exp(-((t-.13)/.07)**2); x*=1+.4*np.sin(2
 t=t_(1.1); f=240+620*np.minimum(1,t/.25)**2; x=np.sin(2*np.pi*np.cumsum(f)/SR)*np.exp(-((t-.18)/.13)**2)*.7; b=band(noise(1.1),70,1500)*np.where(t>.26,np.exp(-(t-.26)/.22),0); write('magic',x+b/np.abs(b).max()*.9,.6)
 x=np.zeros(int(1.8*SR)); [add(x,bell(f,1.2)[:int(1.1*SR)]*a,at) for at,f,a in((0,659.3,.5),(.11,830.6,.5),(.22,987.8,.55),(.36,1318.5,.6))]; write('heal',x,.4)
 x=np.zeros(int(.8*SR)); add(x,horn(246.9,.62),0); write('horn_short',x,.4)
+# crafts: the clack of a loom and mugs that meet
+x=np.zeros(int(.6*SR)); [add(x,(modes(.3,(310*k,690*k,1450*k),(.035,.025,.012),(.8,.5,.3))+band(noise(.3),900,3800)*np.exp(-t_(.3)/.012)*.5)*a,at) for at,k,a in((0,1,.8),(.17,.82,1))]; write('loom',x,.4)
+x=np.zeros(int(.7*SR)); [add(x,modes(.5,(520*k,1130*k,2040*k),(.06,.045,.03),(.9,.5,.25))*a,at) for at,k,a in((0,1,1),(.055,1.13,.45))]; write('mug',x,.35)
 x=np.zeros(int(3.2*SR)); [add(x,horn(f,s)*a,at) for at,f,s,a in((0,293.7,.24,.8),(.24,293.7,.24,.8),(.48,392,.36,.9),(.86,493.9,.36,.95),(1.24,587.3,1.5,1),(1.24,392,1.5,.55),(1.24,493.9,1.5,.5))]; [add(x,bell(f,1.8)[:int(1.6*SR)]*.35,at) for at,f in((1.24,1174.7),(1.5,1568),(1.76,1975.5))]; write('glory',x,.55)

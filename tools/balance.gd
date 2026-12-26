@@ -2,7 +2,8 @@ extends SceneTree
 ## วัดสมดุลเกมด้วยผู้เล่นจำลอง พิมพ์สรุปทีละวัน
 ## godot --headless --path . --script res://tools/balance.gd -- <seed> <จำนวนวัน>
 
-const WORK: Array[Villager.Task] = [Villager.Task.GO_TO_WORK, Villager.Task.GATHER, Villager.Task.HAUL]
+const WORK: Array[Villager.Task] = [Villager.Task.GO_TO_WORK, Villager.Task.GATHER, Villager.Task.HAUL,
+	Villager.Task.FETCH_INPUT, Villager.Task.CARRY_INPUT, Villager.Task.CRAFT]
 
 
 func _init() -> void:
@@ -52,6 +53,10 @@ func _init() -> void:
 			sim.town.stock.amount(Goods.Kind.STONE), made[Goods.Kind.STONE],
 			sim.town.stock.food(), made[Goods.Kind.CROPS] + made[Goods.Kind.MEAT],
 			100 * working / awake, 100 * playing / awake, 100 * idle / awake, 100 * hungry / awake, mood, 100 * _forest(sim) / forest, lost, player.built.values()])
+		print("  ขนมปัง %d(+%d) ขนแกะ %d(+%d) ผ้า %d(+%d) เอล %d(+%d) บ้านงาม %d" % [
+			sim.town.stock.amount(Goods.Kind.BREAD), made[Goods.Kind.BREAD], sim.town.stock.amount(Goods.Kind.WOOL), made[Goods.Kind.WOOL],
+			sim.town.stock.amount(Goods.Kind.CLOTH), made[Goods.Kind.CLOTH], sim.town.stock.amount(Goods.Kind.ALE), made[Goods.Kind.ALE],
+			sim.town.buildings.values().filter(func(b: Building) -> bool: return b.tier > 0).size()])
 	print("seed %d ภัย: " % map_seed, raids)
 	print("seed %d ฮีโร่: " % map_seed, sim.villagers.filter(Heroes.is_hero).map(func(v: Villager) -> String:
 		return "%s %s %d %s" % [v.name, Heroes.NAMES[v.hero], Heroes.level_of(v), v.deeds]))

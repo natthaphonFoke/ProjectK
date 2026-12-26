@@ -7,6 +7,10 @@ const DISCONNECTED_COLOR := Color("77736e")
 const COLORS: Dictionary[StringName, Color] = {
 	BuildingTypes.FARM: Color("e0c04c"),
 	BuildingTypes.TRAINING_YARD: Color("cbb489"),
+	BuildingTypes.BAKERY: Color("d9a066"),
+	BuildingTypes.PASTURE: Color("a9c46c"),
+	BuildingTypes.WEAVER: Color("8f86c0"),
+	BuildingTypes.TAVERN: Color("b06a4a"),
 }
 const HEIGHTS: Dictionary[StringName, float] = {
 	BuildingTypes.TOWN_HALL: 110.0,
@@ -17,6 +21,10 @@ const HEIGHTS: Dictionary[StringName, float] = {
 	BuildingTypes.FARM: 6.0,
 	BuildingTypes.HUNTER: 28.0,
 	BuildingTypes.TRAINING_YARD: 8.0,
+	BuildingTypes.BAKERY: 34.0,
+	BuildingTypes.PASTURE: 6.0,
+	BuildingTypes.WEAVER: 32.0,
+	BuildingTypes.TAVERN: 60.0,
 }
 
 ## ความละเอียดของภาพเทียบกับขนาดในเกมที่ซูม 1 เท่า เผื่อให้คมตอนซูมเข้า

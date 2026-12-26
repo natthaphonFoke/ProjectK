@@ -201,8 +201,37 @@ func nearest_drop_spot(villager: Villager, kind: Goods.Kind, pathfinder: Pathfin
 	return best
 
 
-func check_upgrade(cell: Vector2i) -> UpgradeError:
+## เมืองนี้มีทางได้ของชนิดนี้ไหม ของบางอย่างต้องมีอาคารก่อน
+func can_get(kind: Goods.Kind) -> bool:
+	return not Goods.CRAFTED.has(kind) or buildings.values().any(func(b: Building) -> bool: return b.type == Goods.CRAFTED[kind])
+
+
+## บ้านใหญ่ยกระดับทีละหลังในสี่หลัง
+func home_to_upgrade(cell: Vector2i) -> Building:
 	var home := building_at(cell)
+	if home and home.is_merged():
+		for part in block_of(home):
+			if part.tier < BuildingTypes.MAX_TIER:
+				return part
+	return home
+
+
+## บ้านทุกหลังที่รวมเป็นหลังเดียวกัน
+func block_of(home: Building) -> Array[Building]:
+	var parts: Array[Building] = []
+	for other: Building in buildings.values():
+		if other == home or (home.is_merged() and other.block == home.block):
+			parts.append(other)
+	return parts
+
+
+## บ้านใหญ่งามเมื่อครบทั้งสี่หลัง
+func is_fine(home: Building) -> bool:
+	return home.tier > 0 and block_of(home).all(func(part: Building) -> bool: return part.tier > 0)
+
+
+func check_upgrade(cell: Vector2i) -> UpgradeError:
+	var home := home_to_upgrade(cell)
 	if home == null or home.type != BuildingTypes.COTTAGE or not home.connected:
 		return UpgradeError.NOT_HOME
 	if home.tier >= BuildingTypes.MAX_TIER:
@@ -219,7 +248,7 @@ func upgrade(cell: Vector2i) -> Building:
 	if check_upgrade(cell) != UpgradeError.OK:
 		return null
 	stock.spend(BuildingTypes.UPGRADE_COST)
-	var home := building_at(cell)
+	var home := home_to_upgrade(cell)
 	home.tier += 1
 	_after_change()
 	return home
