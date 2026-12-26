@@ -6,6 +6,8 @@ signal finished(building: Building)
 
 const TASKS: Array[Villager.Task] = [Villager.Task.GO_TO_BUILD, Villager.Task.BUILD]
 const MAX_BUILDERS := 4
+## อาคารใหญ่มีที่ให้คนช่วยมากขึ้น หนึ่งคนต่อที่ดินเท่านี้ช่อง
+const CELLS_PER_BUILDER := 3
 ## คนที่ไปก่อสร้างพร้อมกันได้ไม่เกินสัดส่วนนี้ของหมู่บ้าน
 const MAX_SHARE := 0.5
 
@@ -40,7 +42,7 @@ func seek(villager: Villager) -> bool:
 	var spot := Town.NOWHERE
 	var nearest := INF
 	for site in _town.sites():
-		if builders.get(site.id, 0) >= MAX_BUILDERS:
+		if builders.get(site.id, 0) >= crew_of(site):
 			continue
 		for cell in Town.adjacent_cells(site):
 			var distance := villager.position.distance_squared_to(cell)
@@ -57,6 +59,10 @@ func seek(villager: Villager) -> bool:
 	villager.rest_time = 0.0
 	villager.walk_to(spot, _pathfinder)
 	return true
+
+
+static func crew_of(site: Building) -> int:
+	return maxi(site.footprint().get_area() / CELLS_PER_BUILDER, MAX_BUILDERS)
 
 
 ## เรียกทุก tick เมื่อไม่ได้กำลังเดิน

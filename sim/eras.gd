@@ -18,6 +18,8 @@ const HOME_TIER: Array[int] = [0, 1, 2]
 const HOMES: Array[int] = [0, 3, 6]
 const COINS: Array[int] = [0, 300, 900]
 const TOOLS: Array[int] = [0, 0, 20]
+## คนมากสุดที่ยังมีคนย้ายเข้ามา หมู่บ้านเล็กดึงดูดคนได้จำกัด
+const CROWD: Array[int] = [50, 100, 150]
 const CHECK_TICKS := 10
 
 ## วันที่ปราสาทเสร็จ 0 คือยัง

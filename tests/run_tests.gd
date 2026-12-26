@@ -665,6 +665,7 @@ func test_migration_needs_housing_and_food() -> void:
 	sim.town.stock.spend({Goods.Kind.CROPS: sim.town.stock.amount(Goods.Kind.CROPS)})
 	check(sim.migration.blocker(10) == Migration.Blocker.NO_FOOD, "no food")
 	check(sim.migration.blocker(4) == Migration.Blocker.NONE, "small village still attracts pioneers")
+	check(sim.migration.blocker(Eras.CROWD[0]) == Migration.Blocker.CROWDED, "a village stays small until it becomes a town")
 
 
 func test_applicant_choice() -> void:
@@ -2176,6 +2177,53 @@ func test_open_ground_takes_sides() -> void:
 	check(sides[shop.origin + Vector2i(0, -1)] == Surroundings.Ground.WORK, "the workshop wins next to its wall")
 	for cell in sides:
 		check(town.check_cell(cell) == Town.BuildError.OK, "only open grass")
+
+
+func test_builders_stop_to_eat_and_sleep() -> void:
+	var sim := _open_town(2)
+	var spot := Town.NOWHERE
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		if sim.town.check_building(BuildingTypes.CASTLE, cell) == Town.BuildError.OK:
+			spot = cell
+			break
+	var site := sim.build(BuildingTypes.CASTLE, spot)
+	check(Construction.crew_of(site) > Construction.MAX_BUILDERS, "many hands for a castle")
+	site.labor_left = 1000000.0
+	var died := [0]
+	sim.villager_died.connect(func(_who: Villager) -> void: died[0] += 1)
+	var most := 0
+	var worst := 0.0
+	for i in roundi(Simulation.DAY_SECONDS * 1.5 / Simulation.STEP):
+		sim.tick()
+		if i % 20 == 0:
+			most = maxi(most, sim.villagers.filter(func(v: Villager) -> bool: return v.task in Construction.TASKS).size())
+			for who in sim.villagers:
+				if who.task == Villager.Task.BUILD:
+					worst = maxf(worst, who.starving_time)
+	check(most > 0 and died[0] == 0, "work without end kills nobody: %d builders %d died" % [most, died[0]])
+	check(worst < 30.0, "nobody works while starving: %.0f" % worst)
+
+
+func test_people_squeeze_out_of_a_ring_of_houses() -> void:
+	var sim := _village()
+	var town := sim.town
+	var rings: Array[Vector2i] = [Vector2i(-1, -2), Vector2i(1, -1), Vector2i(0, 1), Vector2i(-2, 0)]
+	var middle := Town.NOWHERE
+	for cell in Town.cells_in(Rect2i(sim.world.size / 2, Vector2i.ONE).grow(20)):
+		if rings.all(func(side: Vector2i) -> bool: return town.check_building(BuildingTypes.COTTAGE, cell + side) == Town.BuildError.OK) \
+				and town.building_at(cell) == null and sim.world.terrain_at(cell) != WorldMap.Terrain.WATER:
+			middle = cell
+			break
+	check(middle != Town.NOWHERE, "room for a ring")
+	var who := sim.villagers[0]
+	who.drop_task()
+	who.position = Vector2(middle)
+	for side in rings:
+		town.place_building(BuildingTypes.COTTAGE, middle + side)
+	check(sim.pathfinder.is_cut_off(middle) and who.cell() == middle, "walled in")
+	for i in 200:
+		sim.tick()
+	check(not sim.pathfinder.is_cut_off(who.cell()), "got out between the houses")
 
 
 func test_sites_need_builders() -> void:

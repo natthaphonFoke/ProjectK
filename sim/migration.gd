@@ -2,7 +2,7 @@ class_name Migration
 extends RefCounted
 ## คนที่อยากย้ายเข้าหมู่บ้าน มาทีละคนเมื่อมีบ้านว่างและอาหารพอ ผู้เล่นเลือกรับหรือปฏิเสธ
 
-enum Blocker { NONE, NO_HOUSING, NO_FOOD }
+enum Blocker { NONE, NO_HOUSING, NO_FOOD, CROWDED }
 
 const INTERVAL_MIN := 40.0
 const INTERVAL_MAX := 80.0
@@ -72,6 +72,8 @@ func housing() -> int:
 
 ## เหตุผลที่ยังไม่มีใครมา
 func blocker(population: int) -> Blocker:
+	if population >= Eras.CROWD[_town.era]:
+		return Blocker.CROWDED
 	if population >= housing():
 		return Blocker.NO_HOUSING
 	if population >= PIONEER_POPULATION and _town.stock.food() < Needs.MEAL * (population + 1):

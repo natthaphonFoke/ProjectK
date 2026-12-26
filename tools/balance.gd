@@ -74,6 +74,9 @@ func _init() -> void:
 	print("seed %d ภัย: " % map_seed, raids)
 	print("seed %d เดินทาง: " % map_seed, journeys)
 	print("seed %d เหรียญ %d ภาษีรวม %d บ้านงาม %d คฤหาสน์ %d เป้าหมาย %s" % [map_seed, sim.trade.coins, tax[0], sim.town.homes_of_tier(1), sim.town.homes_of_tier(2), sim.eras.goals()])
+	print("seed %d จากไป: " % map_seed, sim.chronicle.entries.filter(func(entry: Dictionary) -> bool:
+		return entry.kind in [Chronicle.Kind.STARVED, Chronicle.Kind.KILLED, Chronicle.Kind.LOST_FAR]).map(func(entry: Dictionary) -> String:
+			return "วัน %d %s" % [Simulation.day_at(entry.tick), Chronicle.text(entry)]))
 	print("seed %d เหตุการณ์: " % map_seed, told)
 	print("seed %d ฮีโร่: " % map_seed, sim.villagers.filter(Heroes.is_hero).map(func(v: Villager) -> String:
 		return "%s %s %d %s" % [v.name, Heroes.NAMES[v.hero], Heroes.level_of(v), v.deeds]))

@@ -7,6 +7,7 @@ const THINK_SECONDS := 5.0
 ## ไร่หรือกระท่อมพรานหนึ่งหลังเลี้ยงได้กี่คนตามที่ผู้เล่นคาด
 const FED_BY_ONE := 12
 const STREET_GAP := 7
+const AVENUES: Array[int] = [2, -9, 13]
 const ZONE_CELLS := 14
 ## เริ่มทำโรงงานเมื่อมีคนเท่านี้
 const CRAFT_PEOPLE := 16
@@ -57,7 +58,7 @@ func _think() -> void:
 			_build(BuildingTypes.FARM, Vector2i(8, 2))
 	elif sim.heroes.count() > 0 and _count(BuildingTypes.TRAINING_YARD) == 0 and _build(BuildingTypes.TRAINING_YARD, Vector2i(4, -5)):
 		pass
-	elif people >= sim.migration.housing() - 1:
+	elif people >= sim.migration.housing() - 1 and people < Eras.CROWD[sim.town.era]:
 		_build(BuildingTypes.COTTAGE, Vector2i(-6, 2))
 	elif _count(BuildingTypes.STOREHOUSE) < people / 20:
 		_build(BuildingTypes.STOREHOUSE, Vector2i(5, 2))
@@ -135,15 +136,14 @@ func _travel() -> void:
 ## ถนนตามแนวนอนหลายสาย เชื่อมด้วยสายแนวตั้ง
 func _pave() -> void:
 	for y in range(-_reach, _reach + 1):
-		for x: int in [2, -9, 13]:
+		for x in AVENUES:
 			if absi(x) <= _reach:
 				_road(_center + Vector2i(x, y))
 	for step in range(-_reach, _reach + 1):
 		for y in range(2 - STREET_GAP * 4, _reach + 1, STREET_GAP):
 			if absi(y) <= _reach:
 				_road(_center + Vector2i(step, y))
-
-
+	_linked.clear()
 	var frontier: Array[Vector2i] = sim.town.hall_cells().filter(sim.town.has_road)
 	while not frontier.is_empty():
 		var cell: Vector2i = frontier.pop_back()
@@ -151,6 +151,16 @@ func _pave() -> void:
 		for step in Town.NEIGHBORS:
 			if sim.town.has_road(cell + step) and not _linked.has(cell + step):
 				frontier.append(cell + step)
+
+
+## แนวถนนที่วางแผนไว้ กันที่ไว้แม้ยังมีป่าขวาง
+func _is_street(cell: Vector2i) -> bool:
+	var at := cell - _center
+	return at.x in AVENUES or posmod(at.y - 2, STREET_GAP) == 0
+
+
+func _blocks_street(plan: Building) -> bool:
+	return plan.type != BuildingTypes.CASTLE and Town.cells_in(plan.footprint()).any(_is_street)
 
 
 func _road(cell: Vector2i) -> void:
@@ -173,6 +183,8 @@ func _build(type: StringName, wish: Vector2i) -> bool:
 		if score >= best_score or sim.town.check_building(type, cell) != Town.BuildError.OK:
 			continue
 		var plan := sim.town.plan_building(type, cell)
+		if _blocks_street(plan):
+			continue
 		if not Town.adjacent_cells(plan).any(func(near: Vector2i) -> bool: return _linked.has(near)):
 			continue
 		if type == BuildingTypes.HUNTER and Production.hunting_efficiency(sim.world, plan.footprint()) < 0.6:
@@ -184,13 +196,66 @@ func _build(type: StringName, wish: Vector2i) -> bool:
 			best = cell
 			best_score = score
 	if best == Town.NOWHERE:
-		if type != BuildingTypes.HUNTER and _reach < 22:
-			_reach += 4
+		if type != BuildingTypes.HUNTER:
+			_reach = mini(_reach + 4, 23)
+			var before := _linked.size()
 			_pave()
-		return false
+			if _linked.size() > before:
+				return false
+		best = _reach_out(type, wish)
+		if best == Town.NOWHERE:
+			return false
 	sim.build(type, best)
 	built[type] = _count(type) + 1
 	return true
+
+
+## ไม่มีที่ว่างติดถนนแล้ว ต่อถนนอ้อมป่าและน้ำไปหาที่ใหม่ที่ใกล้ที่สุด คืนช่องที่วางได้
+func _reach_out(type: StringName, wish: Vector2i) -> Vector2i:
+	var from: Dictionary[Vector2i, Vector2i] = {}
+	var steps: Dictionary[Vector2i, int] = {}
+	var queue: Array[Vector2i] = []
+	for cell in _linked:
+		steps[cell] = 0
+		queue.append(cell)
+	var head := 0
+	while head < queue.size():
+		var cell := queue[head]
+		head += 1
+		for step in Town.NEIGHBORS:
+			var next := cell + step
+			if not steps.has(next) and sim.town.check_cell(next) == Town.BuildError.OK:
+				steps[next] = steps[cell] + 1
+				from[next] = cell
+				queue.append(next)
+	var best := Town.NOWHERE
+	var best_score := INF
+	var best_path: Array[Vector2i] = []
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		var far := Vector2(cell - _center - wish).length() * 0.5
+		if far >= best_score or sim.town.check_building(type, cell) != Town.BuildError.OK:
+			continue
+		var plan := sim.town.plan_building(type, cell)
+		if _blocks_street(plan) or type == BuildingTypes.HUNTER and Production.hunting_efficiency(sim.world, plan.footprint()) < 0.6:
+			continue
+		for door in Town.adjacent_cells(plan):
+			if not steps.has(door) or far + steps[door] >= best_score:
+				continue
+			var path: Array[Vector2i] = []
+			var at := door
+			while from.has(at):
+				path.append(at)
+				at = from[at]
+			if path.any(func(step: Vector2i) -> bool: return plan.footprint().has_point(step)):
+				continue
+			best = cell
+			best_score = far + steps[door]
+			best_path = path
+	if best != Town.NOWHERE:
+		sim.town.place_road(best_path)
+		for cell in best_path:
+			_linked[cell] = true
+	return best
 
 
 ## กำหนดเขตที่ช่องใกล้เมืองที่สุดให้มีครบ wanted ช่อง
@@ -202,9 +267,14 @@ func _mark(kind: Goods.Kind, wanted: int) -> void:
 	var cells := sim.zones.harvestable_in(Rect2i(Vector2i.ZERO, sim.world.size), kind).filter(
 		func(cell: Vector2i) -> bool: return not sim.zones.has(cell) and sim.pathfinder.is_reachable(home, cell))
 	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		return a.distance_squared_to(_center) < b.distance_squared_to(_center))
+		return _wood_order(a) < _wood_order(b))
 	for cell: Vector2i in cells.slice(0, wanted - have):
 		sim.mark_zone(Rect2i(cell, Vector2i.ONE), kind)
+
+
+## ตัดที่ขวางแนวถนนก่อน แล้วค่อยตัดที่ใกล้เมือง
+func _wood_order(cell: Vector2i) -> int:
+	return cell.distance_squared_to(_center) - (200 if _is_street(cell) else 0)
 
 
 func _nearest_zone() -> Vector2i:

@@ -8,6 +8,7 @@ const BLOCKER_TEXT: Dictionary[int, String] = {
 	Migration.Blocker.NONE: "",
 	Migration.Blocker.NO_HOUSING: "สร้างบ้านเพิ่มเพื่อให้มีคนย้ายเข้ามา",
 	Migration.Blocker.NO_FOOD: "อาหารน้อย จึงยังไม่มีใครย้ายเข้ามา",
+	Migration.Blocker.CROWDED: "คนเต็มยุคนี้แล้ว ทำเป้าหมายมุมขวาให้ครบเพื่อเติบโตต่อ",
 }
 
 var _sim: Simulation
@@ -64,11 +65,14 @@ func _add_label(parent: Control) -> Label:
 
 
 func _process(_delta: float) -> void:
-	var population := _sim.villagers.size()
+	var population := _sim.residents().size()
 	var housing := _sim.migration.housing()
 	_population.text = "คน %d/%d" % [population, housing]
 	_population.modulate = FULL_COLOR if population >= housing else Color.WHITE
-	_hint.text = BLOCKER_TEXT[_sim.migration.blocker(population)]
+	var blocker := _sim.migration.blocker(population)
+	_hint.text = BLOCKER_TEXT[blocker]
+	if blocker == Migration.Blocker.CROWDED and _sim.town.era == Eras.LAST:
+		_hint.text = "นครเต็มแล้ว อยู่ด้วยกัน %d คน" % population
 	_hint.visible = not _hint.text.is_empty()
 	_coins.text = "เหรียญ %d" % _sim.trade.coins
 	var stock := _sim.town.stock

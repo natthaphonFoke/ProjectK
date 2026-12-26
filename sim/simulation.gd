@@ -165,6 +165,7 @@ func tick() -> void:
 		if ticks % Memories.CHECK_TICKS == 0:
 			memories.update(villager)
 			departures.update(villager, Memories.CHECK_TICKS * STEP)
+			_free_if_trapped(villager)
 		villager.previous_position = villager.position
 		if villager.is_walking():
 			villager.walk(STEP, pathfinder)
@@ -176,6 +177,9 @@ func tick() -> void:
 			neighbors.advance(villager, STEP, hour())
 		elif villager.task in Rest.TASKS:
 			rest.advance(villager, STEP, hour())
+		elif villager.task == Villager.Task.BUILD and (_needs.seek_food(villager) or rest.seek_sleep(villager, hour())):
+			# งานใหญ่ใช้เวลาหลายวัน ต้องหยุดไปกินและนอน
+			pass
 		elif villager.task in Construction.TASKS:
 			construction.advance(villager, STEP)
 		elif villager.task in Leisure.TASKS:
@@ -223,6 +227,21 @@ func tick() -> void:
 ## ชาวเมืองทุกคนรวมคนที่เดินทางอยู่
 func residents() -> Array[Villager]:
 	return villagers if expeditions == null or expeditions.trips.is_empty() else villagers + expeditions.away()
+
+
+## คนที่ถูกอาคารล้อมเบียดออกมาเอง ไม่อย่างนั้นจะอดตายทั้งที่อาหารเต็มคลัง
+func _free_if_trapped(villager: Villager) -> void:
+	if villager.is_walking() or not pathfinder.is_cut_off(villager.cell()):
+		return
+	var way := pathfinder.way_out(villager.cell(), town)
+	if way.is_empty():
+		return
+	if villager.task == Villager.Task.DOWN:
+		villager.position = Vector2(way[-1])
+		villager.previous_position = villager.position
+		return
+	villager.drop_task()
+	villager.path = way
 
 
 func _bury(villager: Villager, how: Chronicle.Kind) -> void:

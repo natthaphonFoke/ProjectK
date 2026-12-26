@@ -15,6 +15,9 @@ const TERRAIN_COSTS: Dictionary[int, float] = {
 var _grid := AStarGrid2D.new()
 ## หมายเลขพื้นที่ที่เดินถึงกันได้ ใช้ตอบว่าไปถึงไหมโดยไม่ต้องหาเส้นทาง
 var _area_of: Dictionary[Vector2i, int] = {}
+## พื้นที่ใหญ่ที่สุดที่ติดศาลากลาง คนที่อยู่นอกนี้คือถูกล้อมไว้
+var _main_area := 0
+var _area_size: Dictionary[int, int] = {}
 
 
 func _init(town: Town) -> void:
@@ -42,6 +45,13 @@ func rebuild(town: Town) -> void:
 	# ถนนไม่กั้นทาง พื้นที่ที่เดินถึงกันจึงเหมือนเดิม
 	if is_moved:
 		_label_areas()
+	_main_area = 0
+	var largest := 0
+	for cell in town.hall_cells():
+		var area: int = _area_of.get(cell, 0)
+		if area > 0 and area != _main_area and _area_size[area] > largest:
+			_main_area = area
+			largest = _area_size[area]
 
 
 ## ใช้เมื่อพื้นเปลี่ยนชนิดแต่ยังเดินได้เหมือนเดิม
@@ -52,6 +62,34 @@ func refresh_cost(town: Town, cell: Vector2i) -> void:
 
 func is_reachable(from: Vector2i, to: Vector2i) -> bool:
 	return _area_of.has(from) and _area_of.get(to, -1) == _area_of[from]
+
+
+## ถูกอาคารล้อมจนเดินไปศาลากลางไม่ได้
+func is_cut_off(cell: Vector2i) -> bool:
+	return _main_area > 0 and _area_of.get(cell, _main_area) != _main_area
+
+
+## ทางเบียดผ่านระหว่างอาคารออกไปที่ใกล้ที่สุด ว่างเปล่าถ้ามีน้ำกั้น
+func way_out(from: Vector2i, town: Town) -> Array[Vector2i]:
+	var came: Dictionary[Vector2i, Vector2i] = {from: from}
+	var queue: Array[Vector2i] = [from]
+	var head := 0
+	while head < queue.size():
+		var cell := queue[head]
+		head += 1
+		if _area_of.get(cell, 0) == _main_area:
+			var way: Array[Vector2i] = []
+			while cell != from:
+				way.append(cell)
+				cell = came[cell]
+			way.reverse()
+			return way
+		for step in Town.NEIGHBORS:
+			var next := cell + step
+			if not came.has(next) and _grid.is_in_boundsv(next) and town.world.terrain_at(next) != WorldMap.Terrain.WATER:
+				came[next] = cell
+				queue.append(next)
+	return []
 
 
 func is_walkable(cell: Vector2i) -> bool:
@@ -91,12 +129,14 @@ func nearest_walkable(center: Vector2i, count := 1) -> Array[Vector2i]:
 ## เดินทแยงได้เฉพาะเมื่อสองข้างว่าง ดังนั้นไล่แค่สี่ทิศก็ครบ
 func _label_areas() -> void:
 	_area_of.clear()
+	_area_size.clear()
 	var area := 0
 	for start in Town.cells_in(_grid.region):
 		if _area_of.has(start) or _grid.is_point_solid(start):
 			continue
 		area += 1
 		_area_of[start] = area
+		_area_size[area] = 1
 		var frontier: Array[Vector2i] = [start]
 		while not frontier.is_empty():
 			var cell: Vector2i = frontier.pop_back()
@@ -104,4 +144,5 @@ func _label_areas() -> void:
 				var next := cell + step
 				if not _area_of.has(next) and is_walkable(next):
 					_area_of[next] = area
+					_area_size[area] += 1
 					frontier.append(next)
