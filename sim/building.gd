@@ -8,6 +8,10 @@ var origin: Vector2i
 var size: int
 ## ติดถนนที่เชื่อมไปถึงศาลากลางหรือไม่ ถ้าไม่ อาคารใช้งานไม่ได้
 var connected := false
+## แบบบ้าน 0 ถึง BuildingTypes.COTTAGE_VARIANTS - 1
+var variant := 0
+## พื้นที่บ้านใหญ่ที่รวมจากบ้าน 4 หลัง ขนาดเป็นศูนย์ถ้ายังเป็นบ้านเดี่ยว
+var block := Rect2i()
 ## อาหารที่พร้อมให้มาเก็บ ใช้กับไร่และกระท่อมพราน
 var ready := 0.0
 ## 0 ถึง 1 กระท่อมพรานที่มีป่ารอบน้อยจะได้น้อยลง
@@ -16,3 +20,12 @@ var efficiency := 1.0
 
 func footprint() -> Rect2i:
 	return Rect2i(origin, Vector2i(size, size))
+
+
+func is_merged() -> bool:
+	return block.has_area()
+
+
+## บ้านหลังบนสุดเป็นตัวแทนของบ้านใหญ่
+func is_block_anchor() -> bool:
+	return is_merged() and block.position == origin

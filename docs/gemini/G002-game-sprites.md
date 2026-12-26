@@ -35,8 +35,18 @@ BUILDING: <วางหนึ่งบรรทัดจากรายการ
 Everything must stay inside the diamond footprint. One single building, square image, centred, empty margin on every side, plain solid magenta (#FF00FF) background, no ground, no cast shadow, no smoke, no people, no text, no logos, no grid lines.
 ```
 - `town hall, 3 x 3 tiles, two storeys, white plaster and timber, red tiled roof, small bell tower`
-- `cottage, 2 x 2 tiles, one storey, white plaster and timber, golden thatched roof, small vegetable patch`
 - `storehouse, 3 x 3 tiles, wide wooden barn, dark brown plank roof, big open doors, barrels and sacks`
 - `quarry workshop, 2 x 2 tiles, grey stone walls, blue-grey slate roof, small wooden crane, cut stone blocks`
 - `hunter's hut, 2 x 2 tiles, dark timber walls, dark purple-brown hide roof, drying rack with hides, bow on the wall`
 - `wheat field, 3 x 3 tiles, no building, flat ripe golden wheat in neat rows, low wooden fence on the edges`
+
+### บ้านเดี่ยว 4 แบบ (2 x 2 ช่อง ระบบสลับแบบให้เองเมื่อวาง)
+- `cottage style 1, 2 x 2 tiles, one storey, cream plaster walls, golden thatched roof, small vegetable patch`
+- `cottage style 2, 2 x 2 tiles, one storey, honey-coloured log walls, green mossy plank roof, stacked firewood`
+- `cottage style 3, 2 x 2 tiles, one storey, light grey stone walls, blue-grey slate roof, small stone chimney`
+- `cottage style 4, 2 x 2 tiles, one and a half storeys, white plaster with dark timber frame, red-brown tiled roof, flower boxes`
+
+### บ้านใหญ่ 3 แบบ (4 x 4 ช่อง เกิดจากบ้านเดี่ยว 4 หลังติดกันเป็นสี่เหลี่ยม)
+- `large family house, 4 x 4 tiles, two storeys, white plaster with dark timber frame, wide red tiled roof with dormer windows, small front yard`
+- `craftsmen's longhouse around a small courtyard, 4 x 4 tiles, log walls, green plank roofs, well and workbench in the courtyard`
+- `stone manor, 4 x 4 tiles, two storeys, light grey stone, blue-grey slate roof, one small round corner tower, tidy hedge garden`

@@ -57,6 +57,10 @@ const HOUSING: Dictionary[StringName, int] = {
 	COTTAGE: 4,
 }
 
+const COTTAGE_VARIANTS := 4
+## คนที่อยู่เพิ่มได้ต่อบ้านหนึ่งหลังเมื่อรวมเป็นบ้านใหญ่ (รวมทั้งหลัง 20 คน)
+const BLOCK_HOUSING_BONUS := 1
+
 ## ของที่ส่งเข้าคลังรวมได้ที่อาคารนี้ โรงตัดไม้และโรงหินช่วยให้ไม่ต้องขนไกล
 const ACCEPTS: Dictionary[StringName, Array] = {
 	TOWN_HALL: [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS, Goods.Kind.MEAT],

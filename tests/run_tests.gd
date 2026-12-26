@@ -725,3 +725,54 @@ func test_famine_moves_workers_to_food() -> void:
 	for i in 9000:
 		sim.tick()
 	check(sim.villagers.size() == 10, "village survives by working the farm: %d left" % sim.villagers.size())
+
+
+## เมืองที่ไม้เหลือเฟือ มีศาลากลางและถนนที่ x = 31
+func _rich_town() -> Town:
+	var town := _grass_town()
+	town.stock = Stockpile.new(1000, {Goods.Kind.WOOD: 1000})
+	town.place_building(BuildingTypes.TOWN_HALL, Vector2i(28, 28))
+	town.place_road(Town.road_path(Vector2i(31, 28), Vector2i(31, 35)))
+	return town
+
+
+func test_four_cottages_merge() -> void:
+	var town := _rich_town()
+	var houses: Array[Building] = []
+	for origin: Vector2i in [Vector2i(32, 28), Vector2i(34, 28), Vector2i(32, 30)]:
+		houses.append(town.place_building(BuildingTypes.COTTAGE, origin))
+	check(not houses.any(func(b: Building) -> bool: return b.is_merged()), "three do not merge")
+	check(not houses[1].connected, "back house has no road of its own")
+	var migration := Migration.new(town, RandomNumberGenerator.new())
+	check(migration.housing() == 10 + 4 * 2, "homes before merging")
+	houses.append(town.place_building(BuildingTypes.COTTAGE, Vector2i(34, 30)))
+	for house in houses:
+		check(house.block == Rect2i(32, 28, 4, 4), "part of the big house")
+		check(house.connected, "whole house shares the road")
+	check(houses.filter(func(b: Building) -> bool: return b.is_block_anchor()).size() == 1, "drawn once")
+	check(migration.housing() == 10 + 20, "big house holds 20")
+	town.place_building(BuildingTypes.COTTAGE, Vector2i(32, 32))
+	town.place_building(BuildingTypes.COTTAGE, Vector2i(34, 32))
+	check(houses[0].block == Rect2i(32, 28, 4, 4), "more houses do not change the old block")
+	town.demolish(Vector2i(32, 28))
+	check(houses[3].block == Rect2i(32, 30, 4, 4), "remaining four form a new block")
+	check(not houses[1].is_merged() and not houses[1].connected, "left-over house is single again")
+
+
+func test_unaligned_cottages_do_not_merge() -> void:
+	var town := _rich_town()
+	for origin: Vector2i in [Vector2i(32, 28), Vector2i(34, 28), Vector2i(32, 30), Vector2i(34, 31)]:
+		check(not town.place_building(BuildingTypes.COTTAGE, origin).is_merged(), "no square, no merge")
+
+
+func test_neighbouring_cottages_differ() -> void:
+	var town := _rich_town()
+	var row: Array[Building] = []
+	for y in [28, 30, 32, 34]:
+		row.append(town.place_building(BuildingTypes.COTTAGE, Vector2i(32, y)))
+	for i in range(1, row.size()):
+		check(row[i].variant != row[i - 1].variant, "neighbours look different")
+	var seen := {}
+	for house in row:
+		seen[house.variant] = true
+	check(seen.size() >= 3, "several styles in one street")

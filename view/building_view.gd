@@ -23,6 +23,20 @@ const HEIGHTS: Dictionary[StringName, float] = {
 	BuildingTypes.HUNTER: 28.0,
 }
 
+## ชื่อ สีผนัง และสีหลังคาของบ้านแต่ละแบบ
+const COTTAGE_STYLES: Array[Array] = [
+	["บ้านมุงจาก", Color("ecdcb4"), Color("d9ac4a")],
+	["บ้านไม้ซุง", Color("a86f42"), Color("5f8a4a")],
+	["บ้านหิน", Color("aeb2b4"), Color("5b7391")],
+	["บ้านกรอบไม้", Color("f0e6d2"), Color("b8553a")],
+]
+## บ้านใหญ่ที่รวมจากบ้าน 4 หลัง
+const BLOCK_STYLES: Array[Array] = [
+	["เรือนใหญ่", Color("f0e6d2"), Color("a8432f")],
+	["บ้านตระกูลช่าง", Color("a86f42"), Color("3f7a5c")],
+	["คฤหาสน์หิน", Color("bcc0c2"), Color("43597d")],
+]
+
 var building: Building
 var _label := Node2D.new()
 var _drawn_ready := 0
@@ -30,12 +44,11 @@ var _drawn_ready := 0
 
 func _init(target: Building) -> void:
 	building = target
-	var corners := Iso.rect_corners(building.footprint())
-	position = (corners[0] + corners[2]) / 2.0
 	# ป้ายอยู่ชั้นบน เพื่อไม่ให้อาคารด้านหน้าบัง
 	_label.z_index = 1
 	_label.draw.connect(_draw_label)
 	add_child(_label)
+	refresh()
 
 
 ## ไร่เปลี่ยนจากสีดินเป็นสีรวงตามที่พืชโต
@@ -46,17 +59,32 @@ func _process(_delta: float) -> void:
 
 
 func refresh() -> void:
+	var corners := Iso.rect_corners(_rect())
+	position = (corners[0] + corners[2]) / 2.0
+	# บ้านใหญ่วาดครั้งเดียวจากหลังที่เป็นตัวแทน
+	visible = not building.is_merged() or building.is_block_anchor()
 	queue_redraw()
 	_label.queue_redraw()
 
 
+func _rect() -> Rect2i:
+	return building.block if building.is_merged() else building.footprint()
+
+
+func _style() -> Array:
+	if building.is_merged():
+		return BLOCK_STYLES[building.id % BLOCK_STYLES.size()]
+	return COTTAGE_STYLES[building.variant]
+
+
 func _draw() -> void:
+	if building.type == BuildingTypes.COTTAGE:
+		_draw_house()
+		return
 	var color := COLORS[building.type] if building.connected else DISCONNECTED_COLOR
 	if building.type == BuildingTypes.FARM and building.connected:
 		color = Color("8a6a42").lerp(color, _drawn_ready / Production.MAX_READY)
-	var base := Iso.rect_corners(building.footprint())
-	for i in base.size():
-		base[i] -= position
+	var base := _local_corners()
 	var up := Vector2(0, -HEIGHTS[building.type])
 	var top := PackedVector2Array([base[0] + up, base[1] + up, base[2] + up, base[3] + up])
 	# แสงมาจากซ้ายบน ด้านขวาจึงมืดกว่า
@@ -67,9 +95,40 @@ func _draw() -> void:
 	draw_polyline(top, color.darkened(0.55), 1.5)
 
 
+func _local_corners() -> PackedVector2Array:
+	var corners := Iso.rect_corners(_rect())
+	for i in corners.size():
+		corners[i] -= position
+	return corners
+
+
+## ผนังและหลังคาทรงปั้นหยา ถอยจากขอบที่ดินเล็กน้อยให้เห็นว่าเป็นคนละหลัง
+func _draw_house() -> void:
+	var style := _style()
+	var wall: Color = style[1] if building.connected else DISCONNECTED_COLOR
+	var roof: Color = style[2] if building.connected else DISCONNECTED_COLOR.darkened(0.2)
+	var base := _local_corners()
+	for i in base.size():
+		base[i] *= 0.86
+	var wall_height := Vector2(0, -30.0 if building.is_merged() else -16.0)
+	var apex := Vector2(0, -92.0 if building.is_merged() else -48.0)
+	var eaves := PackedVector2Array()
+	for corner in base:
+		eaves.append(corner * 1.12 + wall_height)
+	draw_colored_polygon(PackedVector2Array([base[3], base[2], base[2] + wall_height, base[3] + wall_height]), wall.darkened(0.1))
+	draw_colored_polygon(PackedVector2Array([base[2], base[1], base[1] + wall_height, base[2] + wall_height]), wall.darkened(0.3))
+	draw_colored_polygon(PackedVector2Array([eaves[0], eaves[3], apex]), roof.lightened(0.15))
+	draw_colored_polygon(PackedVector2Array([eaves[0], eaves[1], apex]), roof.darkened(0.15))
+	draw_colored_polygon(PackedVector2Array([eaves[3], eaves[2], apex]), roof)
+	draw_colored_polygon(PackedVector2Array([eaves[2], eaves[1], apex]), roof.darkened(0.25))
+	draw_polyline(PackedVector2Array([eaves[3], eaves[2], eaves[1]]), roof.darkened(0.5), 1.5)
+	draw_line(eaves[2], apex, roof.darkened(0.5), 1.5)
+
+
 func _draw_label() -> void:
 	var center := Vector2(0, -HEIGHTS[building.type])
-	_draw_text(center + Vector2(0, 5), BuildingTypes.NAMES[building.type], Color.WHITE)
+	var title: String = _style()[0] if building.type == BuildingTypes.COTTAGE else BuildingTypes.NAMES[building.type]
+	_draw_text(center + Vector2(0, 5), title, Color.WHITE)
 	if not building.connected:
 		_draw_text(center + Vector2(0, -13), "ไม่ติดถนน", Color("ffd24a"))
 

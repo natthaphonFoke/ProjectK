@@ -66,6 +66,8 @@ func place_building(type: StringName, origin: Vector2i) -> Building:
 	building.type = type
 	building.origin = origin
 	building.size = BuildingTypes.SIZES[type]
+	if type == BuildingTypes.COTTAGE:
+		building.variant = _pick_variant(building)
 	buildings[building.id] = building
 	for cell in cells_in(building.footprint()):
 		_building_at[cell] = building.id
@@ -150,8 +152,57 @@ func nearest_drop_spot(villager: Villager, kind: Goods.Kind, pathfinder: Pathfin
 
 func _after_change() -> void:
 	_refresh_connections()
+	_refresh_blocks()
 	_refresh_capacity()
 	changed.emit()
+
+
+## เลือกแบบที่บ้านติดกันยังไม่ใช้ เพื่อไม่ให้ซ้ำกันเป็นแถว
+func _pick_variant(building: Building) -> int:
+	var used: Dictionary[int, bool] = {}
+	for cell in adjacent_cells(building):
+		var other := building_at(cell)
+		if other and other.type == BuildingTypes.COTTAGE:
+			used[other.variant] = true
+	for i in BuildingTypes.COTTAGE_VARIANTS:
+		var variant := (building.id + i) % BuildingTypes.COTTAGE_VARIANTS
+		if not used.has(variant):
+			return variant
+	return building.id % BuildingTypes.COTTAGE_VARIANTS
+
+
+## บ้าน 4 หลังที่เรียงเป็นสี่เหลี่ยมพอดีจะรวมเป็นบ้านใหญ่ ถ้ารื้อหลังหนึ่งที่เหลือกลับเป็นบ้านเดี่ยว
+## กลุ่มที่ครบก่อนได้รวมก่อน การสร้างบ้านเพิ่มจึงไม่ทำให้บ้านใหญ่เดิมเปลี่ยน
+func _refresh_blocks() -> void:
+	var size := BuildingTypes.SIZES[BuildingTypes.COTTAGE]
+	var cottages: Dictionary[Vector2i, Building] = {}
+	for building: Building in buildings.values():
+		building.block = Rect2i()
+		if building.type == BuildingTypes.COTTAGE:
+			cottages[building.origin] = building
+	var groups: Array[Array] = []
+	for origin in cottages:
+		var group: Array[Building] = []
+		for step: Vector2i in [Vector2i.ZERO, Vector2i(size, 0), Vector2i(0, size), Vector2i(size, size)]:
+			if cottages.has(origin + step):
+				group.append(cottages[origin + step])
+		if group.size() == 4:
+			groups.append(group)
+	groups.sort_custom(func(a: Array, b: Array) -> bool: return _newest(a) < _newest(b))
+	for group in groups:
+		if group.any(func(b: Building) -> bool: return b.is_merged()):
+			continue
+		# หลังใดหลังหนึ่งติดถนนก็พอ เพราะเป็นบ้านหลังเดียวกันแล้ว
+		var any_connected := group.any(func(b: Building) -> bool: return b.connected)
+		for building: Building in group:
+			building.block = Rect2i(group[0].origin, Vector2i(size, size) * 2)
+			building.connected = any_connected
+
+
+## ถ้าบ้านหลังเดียวทำให้ครบหลายกลุ่มพร้อมกัน กลุ่มที่อยู่บนซ้ายกว่าได้ก่อน
+func _newest(group: Array) -> Vector3i:
+	var id: int = group.map(func(b: Building) -> int: return b.id).max()
+	return Vector3i(id, group[0].origin.y, group[0].origin.x)
 
 
 ## เมืองมีความจุพื้นฐานเท่าศาลากลางเสมอ คลังที่ไม่ติดถนนไม่นับ
