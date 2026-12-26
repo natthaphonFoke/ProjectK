@@ -4,11 +4,12 @@ extends RefCounted
 
 signal changed
 
-enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED }
+enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD }
 
 const NEIGHBORS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 
 var world: WorldMap
+var stock := Stockpile.new(BuildingTypes.STORAGE[BuildingTypes.TOWN_HALL])
 var buildings: Dictionary[int, Building] = {}
 var _roads: Dictionary[Vector2i, bool] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
@@ -48,6 +49,8 @@ func check_building(type: StringName, origin: Vector2i) -> BuildError:
 		var error := check_cell(cell)
 		if error != BuildError.OK:
 			return error
+	if not stock.missing(BuildingTypes.cost_of(type)).is_empty():
+		return BuildError.CANT_AFFORD
 	return BuildError.OK
 
 
@@ -55,6 +58,7 @@ func check_building(type: StringName, origin: Vector2i) -> BuildError:
 func place_building(type: StringName, origin: Vector2i) -> Building:
 	if check_building(type, origin) != BuildError.OK:
 		return null
+	stock.spend(BuildingTypes.cost_of(type))
 	var building := Building.new()
 	building.id = _next_id
 	_next_id += 1
@@ -96,12 +100,16 @@ func can_demolish(cell: Vector2i) -> bool:
 func demolish(cell: Vector2i) -> bool:
 	if not can_demolish(cell):
 		return false
+	var refund: Dictionary[int, int] = {}
 	if not _roads.erase(cell):
 		var building := building_at(cell)
 		for part in cells_in(building.footprint()):
 			_building_at.erase(part)
 		buildings.erase(building.id)
+		refund = BuildingTypes.refund_of(building.type)
 	_after_change()
+	for kind in refund:
+		stock.add(kind, refund[kind])
 	return true
 
 
@@ -129,7 +137,18 @@ static func cells_in(rect: Rect2i) -> Array[Vector2i]:
 
 func _after_change() -> void:
 	_refresh_connections()
+	_refresh_capacity()
 	changed.emit()
+
+
+## เมืองมีความจุพื้นฐานเท่าศาลากลางเสมอ คลังที่ไม่ติดถนนไม่นับ
+func _refresh_capacity() -> void:
+	var total := BuildingTypes.STORAGE[BuildingTypes.TOWN_HALL]
+	for building: Building in buildings.values():
+		if building.connected and building.type != BuildingTypes.TOWN_HALL:
+			total += BuildingTypes.STORAGE.get(building.type, 0)
+	if total != stock.capacity:
+		stock.capacity = total
 
 
 func _refresh_connections() -> void:

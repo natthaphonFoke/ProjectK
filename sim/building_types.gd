@@ -33,3 +33,34 @@ const SIZES: Dictionary[StringName, int] = {
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
 const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER]
+
+## ค่าก่อสร้าง ถนนสร้างฟรี
+const COSTS: Dictionary[StringName, Dictionary] = {
+	TOWN_HALL: {},
+	COTTAGE: {Goods.Kind.WOOD: 10},
+	STOREHOUSE: {Goods.Kind.WOOD: 20, Goods.Kind.STONE: 10},
+	WOODCUTTER: {Goods.Kind.WOOD: 10},
+	QUARRY: {Goods.Kind.WOOD: 15},
+	FARM: {Goods.Kind.WOOD: 15},
+	HUNTER: {Goods.Kind.WOOD: 10},
+}
+
+## ความจุต่อทรัพยากรหนึ่งชนิดที่อาคารเพิ่มให้คลังรวม
+const STORAGE: Dictionary[StringName, int] = {
+	TOWN_HALL: 100,
+	STOREHOUSE: 100,
+}
+
+
+static func cost_of(type: StringName) -> Dictionary[int, int]:
+	var cost: Dictionary[int, int] = {}
+	cost.assign(COSTS[type])
+	return cost
+
+
+## รื้อแล้วได้ของคืนครึ่งหนึ่ง ปัดเศษลง
+static func refund_of(type: StringName) -> Dictionary[int, int]:
+	var refund := cost_of(type)
+	for kind in refund:
+		refund[kind] /= 2
+	return refund

@@ -1,0 +1,98 @@
+class_name Stockpile
+extends RefCounted
+## ของในคลังรวมของเมือง ความจุคิดแยกแต่ละชนิด
+## ถ้าความจุลดลงจนน้อยกว่าของที่มี ของเดิมไม่หาย แต่รับเพิ่มไม่ได้จนกว่าจะใช้ออกไป
+
+signal changed
+
+const START: Dictionary[int, int] = {
+	Goods.Kind.WOOD: 80,
+	Goods.Kind.STONE: 20,
+}
+const DEFAULT_LOW := 30
+const DEFAULT_HIGH := 80
+
+var capacity := 0:
+	set(value):
+		capacity = maxi(value, 0)
+		_after_change()
+
+var _amounts: Dictionary[int, int] = {}
+var _low: Dictionary[int, int] = {}
+var _high: Dictionary[int, int] = {}
+var _wanted: Dictionary[int, bool] = {}
+
+
+func _init(start_capacity: int, start: Dictionary[int, int] = START) -> void:
+	for kind: int in Goods.Kind.values():
+		_amounts[kind] = mini(start.get(kind, 0), start_capacity)
+		_low[kind] = DEFAULT_LOW
+		_high[kind] = DEFAULT_HIGH
+		_wanted[kind] = true
+	capacity = start_capacity
+
+
+func amount(kind: Goods.Kind) -> int:
+	return _amounts[kind]
+
+
+func free_space(kind: Goods.Kind) -> int:
+	return maxi(capacity - _amounts[kind], 0)
+
+
+## คืนจำนวนที่รับเข้าได้จริง ส่วนที่เกินผู้เรียกต้องจัดการเอง
+func add(kind: Goods.Kind, count: int) -> int:
+	assert(count >= 0)
+	var accepted := mini(count, free_space(kind))
+	_amounts[kind] += accepted
+	_after_change()
+	return accepted
+
+
+## ส่วนที่ยังขาด ว่างเปล่าถ้าของพอ
+func missing(cost: Dictionary[int, int]) -> Dictionary[int, int]:
+	var lacking: Dictionary[int, int] = {}
+	for kind in cost:
+		if _amounts[kind] < cost[kind]:
+			lacking[kind] = cost[kind] - _amounts[kind]
+	return lacking
+
+
+## จ่ายครบทุกอย่างหรือไม่จ่ายเลย
+func spend(cost: Dictionary[int, int]) -> bool:
+	if not missing(cost).is_empty():
+		return false
+	for kind in cost:
+		_amounts[kind] -= cost[kind]
+	_after_change()
+	return true
+
+
+func low_target(kind: Goods.Kind) -> int:
+	return _low[kind]
+
+
+func high_target(kind: Goods.Kind) -> int:
+	return _high[kind]
+
+
+## เป้าสูงจะมากกว่าเป้าต่ำเสมออย่างน้อย 1
+func set_targets(kind: Goods.Kind, low: int, high: int) -> void:
+	_low[kind] = maxi(low, 0)
+	_high[kind] = maxi(high, _low[kind] + 1)
+	_after_change()
+
+
+## ควรหาของชนิดนี้เพิ่มหรือไม่ ถึงเป้าสูงแล้วหยุด และเริ่มใหม่เมื่อต่ำกว่าเป้าต่ำ
+## ระหว่างสองเป้าจะคงคำตอบเดิม คนงานจึงไม่สลับงานไปมา
+func wants(kind: Goods.Kind) -> bool:
+	return _wanted[kind]
+
+
+func _after_change() -> void:
+	for kind in _amounts:
+		if _amounts[kind] >= mini(_high[kind], capacity):
+			_wanted[kind] = false
+		elif _amounts[kind] < mini(_low[kind], capacity):
+			_wanted[kind] = true
+	changed.emit()

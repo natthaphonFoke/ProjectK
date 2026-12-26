@@ -149,3 +149,64 @@ func test_demolish() -> void:
 	for cell in Town.cells_in(Rect2i(32, 32, 2, 2)):
 		check(town.check_cell(cell) == Town.BuildError.OK, "cell freed %s" % cell)
 	check(town.buildings.size() == 1, "only town hall remains")
+
+
+func test_stock_limits() -> void:
+	var stock := Stockpile.new(50, {Goods.Kind.WOOD: 40})
+	check(stock.add(Goods.Kind.WOOD, 30) == 10, "only what fits is accepted")
+	check(stock.amount(Goods.Kind.WOOD) == 50, "full")
+	check(not stock.spend({Goods.Kind.WOOD: 20, Goods.Kind.STONE: 1}), "missing stone")
+	check(stock.amount(Goods.Kind.WOOD) == 50, "failed spend takes nothing")
+	check(stock.missing({Goods.Kind.WOOD: 60, Goods.Kind.STONE: 1}) == {Goods.Kind.WOOD: 10, Goods.Kind.STONE: 1}, "missing amounts")
+	check(stock.spend({Goods.Kind.WOOD: 50}) and stock.amount(Goods.Kind.WOOD) == 0, "spend to zero")
+	stock.add(Goods.Kind.WOOD, 50)
+	stock.capacity = 20
+	check(stock.amount(Goods.Kind.WOOD) == 50, "goods survive losing capacity")
+	check(stock.add(Goods.Kind.WOOD, 5) == 0, "over capacity accepts nothing")
+
+
+func test_stock_targets_do_not_flicker() -> void:
+	var wood := Goods.Kind.WOOD
+	var stock := Stockpile.new(100, {})
+	stock.set_targets(wood, 20, 60)
+	stock.add(wood, 59)
+	check(stock.wants(wood), "keeps going until high target")
+	stock.add(wood, 1)
+	check(not stock.wants(wood), "stops at high target")
+	stock.spend({wood: 40})
+	check(not stock.wants(wood), "still stopped at low target")
+	stock.spend({wood: 1})
+	check(stock.wants(wood), "restarts below low target")
+	stock.add(wood, 20)
+	check(stock.wants(wood), "keeps going between targets")
+	stock.set_targets(wood, 200, 500)
+	stock.add(wood, 100)
+	check(not stock.wants(wood), "target above capacity stops when full")
+	stock.set_targets(wood, 10, 5)
+	check(stock.high_target(wood) == 11, "high target stays above low")
+
+
+func test_building_costs_and_refund() -> void:
+	var town := _grass_town()
+	town.stock.spend({Goods.Kind.WOOD: 65})
+	check(town.place_building(BuildingTypes.COTTAGE, Vector2i(28, 28)) != null, "affordable")
+	check(town.stock.amount(Goods.Kind.WOOD) == 5, "cost taken once")
+	check(town.check_building(BuildingTypes.COTTAGE, Vector2i(31, 28)) == Town.BuildError.CANT_AFFORD, "too poor")
+	check(town.check_building(BuildingTypes.COTTAGE, Vector2i(28, 28)) == Town.BuildError.OCCUPIED, "place problem reported first")
+	check(town.place_building(BuildingTypes.COTTAGE, Vector2i(31, 28)) == null, "refused")
+	check(town.stock.amount(Goods.Kind.WOOD) == 5, "refused building is free")
+	town.demolish(Vector2i(28, 28))
+	check(town.stock.amount(Goods.Kind.WOOD) == 10, "half refunded")
+
+
+func test_storehouse_capacity_needs_road() -> void:
+	var town := _grass_town()
+	town.place_building(BuildingTypes.TOWN_HALL, Vector2i(28, 28))
+	check(town.stock.capacity == 100, "base capacity")
+	town.place_building(BuildingTypes.STOREHOUSE, Vector2i(32, 28))
+	check(town.stock.capacity == 100, "not connected yet")
+	town.place_road([Vector2i(31, 28)])
+	check(town.stock.capacity == 200, "connected storehouse adds room")
+	town.stock.add(Goods.Kind.WOOD, 200)
+	town.demolish(Vector2i(31, 28))
+	check(town.stock.capacity == 100 and town.stock.amount(Goods.Kind.WOOD) == 200, "cut road loses room, not goods")

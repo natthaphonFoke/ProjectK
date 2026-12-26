@@ -14,6 +14,7 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.OUT_OF_BOUNDS: "อยู่นอกแผนที่",
 	Town.BuildError.BAD_TERRAIN: "สร้างได้บนทุ่งหญ้าเท่านั้น",
 	Town.BuildError.OCCUPIED: "มีสิ่งก่อสร้างอยู่แล้ว",
+	Town.BuildError.CANT_AFFORD: "ทรัพยากรไม่พอ",
 }
 
 var town: Town
@@ -37,7 +38,11 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 func problem_text() -> String:
 	match tool:
 		Tool.BUILDING:
-			return ERROR_TEXT[town.check_building(building_type, _building_origin())]
+			var error := town.check_building(building_type, _building_origin())
+			if error == Town.BuildError.CANT_AFFORD:
+				var missing := town.stock.missing(BuildingTypes.cost_of(building_type))
+				return "%s ขาด %s" % [ERROR_TEXT[error], Goods.describe(missing)]
+			return ERROR_TEXT[error]
 		Tool.ROAD:
 			for cell in _road_cells():
 				var error := town.check_road(cell)

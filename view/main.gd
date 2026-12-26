@@ -16,6 +16,7 @@ var town := Town.new(world)
 @onready var _town_view: TownView = $Town
 @onready var _build: BuildController = $Build
 @onready var _build_bar: BuildBar = $UI/BuildBar
+@onready var _stock_bar: StockBar = $UI/StockBar
 @onready var _cursor: CellCursor = $Cursor
 @onready var _camera: GameCamera = $Camera
 @onready var _info: Label = $UI/Info
@@ -28,6 +29,7 @@ func _ready() -> void:
 	_town_view.town = town
 	_build.town = town
 	_build_bar.setup(_build)
+	_stock_bar.setup(town.stock)
 	_camera.position = Iso.cell_to_world(MAP_SIZE / 2)
 
 

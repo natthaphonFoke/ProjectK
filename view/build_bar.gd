@@ -13,15 +13,20 @@ func setup(controller: BuildController) -> void:
 		_add_button(BuildingTypes.NAMES[type], BuildController.Tool.BUILDING, type)
 	_add_button("รื้อ", BuildController.Tool.DEMOLISH)
 	controller.tool_changed.connect(_refresh)
+	controller.town.stock.changed.connect(_refresh)
+	_refresh()
 
 
 func _add_button(text: String, tool: BuildController.Tool, type: StringName = &"") -> void:
 	var button := Button.new()
 	button.text = text
+	if type:
+		button.text += "\n" + Goods.describe(BuildingTypes.cost_of(type))
+	button.add_theme_font_size_override(&"font_size", 14)
 	button.toggle_mode = true
 	# ไม่รับโฟกัส เพื่อให้ปุ่มลูกศรใช้เลื่อนกล้องได้เสมอ
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(88, 40)
+	button.custom_minimum_size = Vector2(96, 52)
 	button.set_meta(&"tool", tool)
 	button.set_meta(&"type", type)
 	button.pressed.connect(func() -> void:
@@ -41,3 +46,7 @@ func _is_active(button: Button) -> bool:
 func _refresh() -> void:
 	for button in _buttons:
 		button.set_pressed_no_signal(_is_active(button))
+		var type: StringName = button.get_meta(&"type")
+		var affordable := type.is_empty() \
+			or _controller.town.stock.missing(BuildingTypes.cost_of(type)).is_empty()
+		button.modulate = Color.WHITE if affordable else Color(1.0, 0.55, 0.5)
