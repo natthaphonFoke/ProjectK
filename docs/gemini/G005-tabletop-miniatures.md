@@ -12,7 +12,8 @@
 | ฮีโร่ | โลหะหล่อ รายละเอียดเต็ม ตัวใหญ่กว่าราว 1.3 เท่า | ฐานหินกลม ขอบสีตามสาย |
 
 ตอนชาวบ้านกลายเป็นฮีโร่ ตัวไม้เปลี่ยนเป็นโลหะ เห็นการเติบโตด้วยตา
-ตัวละครขยับแบบตัวหมาก (เด้งและเอียง) จึงไม่ต้องวาดท่าเดินหลายเฟรม
+ตัวละครต้องมีท่าแอคชั่นจริง (เจ้าของโปรเจคกำหนด) ทำแบบสต็อปโมชัน ใช้ภาพ 4 เฟรมต่อท่า
+จังหวะสะดุดนิดๆ เข้ากับมินิเอเจอร์ และช่วยกลบความต่างเล็กน้อยระหว่างเฟรม
 
 วิธีใช้: เปิดแชตใหม่ ส่ง A และ B ในแชตเดียวกัน บันทึกเป็น `assets/incoming/G005-A1.png`, `G005-B1.png`
 
@@ -55,6 +56,20 @@ Each model stands on a thin square base, which appears as a 2:1 diamond with its
 View: the same fixed orthographic isometric camera for all four. Light: soft warm light from the upper left.
 Layout: 2 x 2 arrangement, same scale, well separated. Background: plain solid magenta (#FF00FF). No ground, no cast shadow on the background, no people, no text, no letters, no logos.
 ```
+
+## C. ท่าแอคชั่น (หลังได้ A แล้ว ลองคนตัดไม้คนเดียวก่อน)
+แนบภาพ A ไปด้วย รอบนี้ตั้งใจให้ตัวละครเหมือนเดิม
+```text
+Using the wooden woodcutter figurine from the attached sheet, create an animation sprite sheet of that exact same figurine. Keep the face, body proportions, clothes, colours, axe, wooden disc, size, camera angle and light identical in every frame. Only the arms, legs, torso lean and axe move, like a stop-motion puppet.
+
+Layout: a strict grid of 4 columns and 2 rows, equal cells, one figure centred in each cell, the wooden disc at exactly the same place in every cell.
+Row 1, walking to the lower right with the axe resting on the shoulder: (1) left foot forward, (2) feet passing, body slightly higher, (3) right foot forward, (4) feet passing, body slightly higher.
+Row 2, chopping: (1) axe lifted to shoulder height, (2) axe raised high behind the head, body leaning back, (3) axe swung down in front, body leaning forward, (4) axe at the lowest point, body still leaning forward.
+
+Background: plain solid magenta (#FF00FF). No motion blur, no wood chips, no ground, no cast shadow on the background, no grid lines, no text, no numbers, no logos.
+```
+ถ้าหน้าตาหรือขนาดเปลี่ยนไปมาในแต่ละช่อง ให้ใช้แผนสำรอง: ขอภาพตัวละครกับแขนที่ถือเครื่องมือแยกชิ้น
+แล้วให้โค้ดหมุนแขนเหมือนที่ตัวชั่วคราวใน `view/villager_view.gd` ทำอยู่
 
 ## ตรวจเมื่อได้ภาพ
 - ย่อชาวบ้านเหลือสูง 28 px และฮีโร่ 40 px แล้วยังแยกออกจากกันและจากพื้นหญ้าได้
