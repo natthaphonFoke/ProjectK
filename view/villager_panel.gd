@@ -1,6 +1,8 @@
 class_name VillagerPanel
 extends PanelContainer
-## รายชื่อชาวบ้าน ทักษะ และสิ่งที่กำลังทำ
+## รายชื่อชาวบ้าน ทักษะ และสิ่งที่กำลังทำ กดชื่อเพื่อดูประวัติ อีกหน้าเป็นบันทึกของเมือง
+
+signal person_chosen(villager: Villager)
 
 const REFRESH_SECONDS := 0.25
 const MOOD_COLORS: Array[Color] = [Color("ff7a66"), Color("8fb8e8"), Color.WHITE, Color("c8e6a0"), Color("9be27a")]
@@ -11,15 +13,40 @@ var _scroll := ScrollContainer.new()
 var _grid := GridContainer.new()
 var _rows: Array[Array] = []
 var _until_refresh := 0.0
+var _log := VBoxContainer.new()
+var _title := HBoxContainer.new()
 
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
+	_log.custom_minimum_size.x = 300
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(_scroll)
+	var column := VBoxContainer.new()
+	add_child(column)
+	column.add_child(_title)
+	column.add_child(_scroll)
+	var pages := VBoxContainer.new()
+	_scroll.add_child(pages)
+	pages.add_child(_grid)
+	pages.add_child(_log)
+	_log.hide()
+	var group := ButtonGroup.new()
+	for page: Array in [["ชาวบ้าน", _grid], ["บันทึกของเมือง", _log]]:
+		var button := Button.new()
+		button.text = page[0]
+		button.toggle_mode = true
+		button.button_group = group
+		button.focus_mode = Control.FOCUS_NONE
+		button.button_pressed = page[1] == _grid
+		button.toggled.connect(func(on: bool) -> void:
+			page[1].visible = on
+			_fit())
+		_title.add_child(button)
+	sim.chronicle.added.connect(_write)
+	for entry in sim.chronicle.entries:
+		_write(entry)
 	_grid.columns = 8 + Skills.Kind.size()
 	_grid.add_theme_constant_override(&"h_separation", 18)
-	_scroll.add_child(_grid)
 	sim.villager_joined.connect(func(_villager: Villager) -> void: _rebuild())
 	sim.villager_died.connect(func(_villager: Villager) -> void: _rebuild())
 	sim.villager_left.connect(func(_villager: Villager) -> void: _rebuild())
@@ -43,17 +70,42 @@ func _rebuild() -> void:
 	_add_cell("เพราะ").custom_minimum_size.x = 170
 	for villager in _sim.villagers:
 		var row: Array[Label] = []
-		for column in _grid.columns:
+		var name_button := LinkButton.new()
+		name_button.text = villager.name
+		name_button.tooltip_text = "ดูประวัติ"
+		name_button.focus_mode = Control.FOCUS_NONE
+		name_button.add_theme_font_size_override(&"font_size", 14)
+		name_button.pressed.connect(func() -> void: person_chosen.emit(villager))
+		_grid.add_child(name_button)
+		# ช่องชื่อเป็นปุ่ม จึงเก็บป้ายเปล่าไว้ให้ลำดับคอลัมน์ตรง
+		row.append(null)
+		for column in _grid.columns - 1:
 			row.append(_add_cell(""))
-		row[0].text = villager.name
 		row[1].text = Traits.text(villager.traits)
 		row[1].tooltip_text = Traits.hint(villager.traits)
 		row[1].mouse_filter = Control.MOUSE_FILTER_PASS
 		row[2].mouse_filter = Control.MOUSE_FILTER_PASS
 		row[3].mouse_filter = Control.MOUSE_FILTER_PASS
 		_rows.append(row)
-	_scroll.custom_minimum_size.y = minf(_grid.get_combined_minimum_size().y, MAX_HEIGHT)
 	_until_refresh = 0.0
+	_fit()
+
+
+func _fit() -> void:
+	var page: Control = _grid if _grid.visible else _log
+	_scroll.custom_minimum_size.y = minf(page.get_combined_minimum_size().y, MAX_HEIGHT)
+	reset_size()
+
+
+## เรื่องใหม่อยู่บนสุด
+func _write(entry: Dictionary) -> void:
+	var line := _add_line("วันที่ %d  %s" % [Simulation.day_at(entry.tick), Chronicle.text(entry)])
+	_log.add_child(line)
+	_log.move_child(line, 0)
+	if _log.get_child_count() > Chronicle.MAX_ENTRIES:
+		_log.get_child(-1).queue_free()
+	if _log.visible:
+		_fit()
 
 
 func _process(delta: float) -> void:
@@ -184,8 +236,13 @@ static func reason_text(villager: Villager) -> String:
 
 
 func _add_cell(text: String) -> Label:
+	var label := _add_line(text)
+	_grid.add_child(label)
+	return label
+
+
+static func _add_line(text: String) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override(&"font_size", 14)
-	_grid.add_child(label)
 	return label

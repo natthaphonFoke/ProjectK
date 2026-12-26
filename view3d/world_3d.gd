@@ -43,6 +43,10 @@ var _road_count := 0
 var _ghost: Node3D
 ## ชนิด แบบ และขนาดของตัวอย่างที่แสดงอยู่
 var _ghost_kind: Array = []
+## คนที่ผู้เล่นเปิดประวัติดูอยู่ และกล้องตามเขาหรือไม่
+var _watched: Villager
+var _ring := MeshInstance3D.new()
+var _arrow := MeshInstance3D.new()
 var _ghost_overlay := StandardMaterial3D.new()
 
 
@@ -64,6 +68,12 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	add_child(_sounds)
 	for marks: MarksView in [_zones, _cursor, _preview]:
 		add_child(marks)
+	_ring.mesh = _ring_mesh()
+	_arrow.mesh = _arrow_mesh()
+	for mark: MeshInstance3D in [_ring, _arrow]:
+		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.hide()
+		add_child(mark)
 	_ghost_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ghost_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	camera.limit = Vector2(sim.world.size) * Grid3D.CELL
@@ -159,6 +169,7 @@ func hovered_villager() -> Villager:
 func show_villagers(fraction: float, delta: float) -> void:
 	for view in _villagers:
 		view.show_at(fraction, delta, camera.is_position_in_frustum(view.position))
+	_show_watched()
 	var real_delta := get_process_delta_time()
 	_pass_time(real_delta)
 	if Look.painted:
@@ -174,6 +185,58 @@ func show_villagers(fraction: float, delta: float) -> void:
 		if _sim.world.in_bounds(cell):
 			marks.append({"rect": Rect2i(cell, Vector2i.ONE), "color": Color(1, 1, 1, 0.8), "filled": false})
 		_cursor.show_marks(marks)
+
+
+## วงแหวนใต้คนที่เลือก null คือไม่เลือกใคร
+func watch(villager: Villager, following: bool) -> void:
+	_watched = villager
+	camera.following = following and villager != null
+
+
+func _show_watched() -> void:
+	_ring.hide()
+	_arrow.hide()
+	for view in _villagers:
+		if view.villager == _watched:
+			_ring.visible = view.visible
+			_ring.position = view.position + Vector3(0, 0.05, 0)
+			_arrow.visible = view.visible
+			_arrow.position = view.position + Vector3(0, 2.1 + 0.12 * sin(Time.get_ticks_msec() * 0.005), 0)
+			_arrow.scale = Vector3.ONE * maxf(camera.distance / 24.0, 0.6)
+			if camera.following:
+				camera.focus = Vector3(view.position.x, 0, view.position.z)
+
+
+static func _ring_mesh() -> Mesh:
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = 0.42
+	mesh.outer_radius = 0.5
+	mesh.rings = 28
+	mesh.ring_segments = 4
+	mesh.material = _mark_material()
+	return mesh
+
+
+## ลูกศรชี้ลงเหนือหัว
+static func _arrow_mesh() -> Mesh:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.2
+	mesh.bottom_radius = 0.0
+	mesh.height = 0.36
+	mesh.radial_segments = 6
+	mesh.rings = 0
+	mesh.material = _mark_material()
+	return mesh
+
+
+## เห็นได้แม้คนอยู่หลังต้นไม้หรืออาคาร
+static func _mark_material() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.no_depth_test = true
+	material.albedo_color = Color("ffe08a")
+	return material
 
 
 ## ให้เวลาอยู่กับที่ เริ่มเดินใหม่ด้วย release_time()

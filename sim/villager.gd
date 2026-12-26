@@ -15,7 +15,7 @@ const SAVED_FIELDS: Array[String] = [
 	"work_cell", "work_kind", "work_building", "work_left", "carried_kind", "carried",
 	"hunger", "starving_time", "practice", "home", "loneliness",
 	"tiredness", "indoors", "traits",
-	"memories", "mood", "misery_time",
+	"memories", "mood", "misery_time", "history",
 ]
 
 var id: int
@@ -27,6 +27,8 @@ var loneliness := 0.0
 var traits: Array[int] = []
 ## เรื่องที่จำได้ แต่ละเรื่องมี kind who tick times (Memories)
 var memories: Array[Dictionary] = []
+## เรื่องสำคัญในชีวิตเรียงตามเวลา ไม่หายไปแม้หมดผลต่ออารมณ์ แต่ละเรื่องมี kind who tick
+var history: Array[Dictionary] = []
 ## 0 ทุกข์ใจ, 1 มีความสุข
 var mood := Memories.CALM
 ## วินาทีที่ทุกข์ใจสะสม มากพอแล้วย้ายออก (Departures)
@@ -147,6 +149,8 @@ func load_data(data: Dictionary) -> void:
 			traits.assign(data.traits)
 		elif field == "memories":
 			memories.assign(data.memories.duplicate(true))
+		elif field == "history":
+			history.assign(data.history.duplicate(true))
 		elif field == "practice":
 			practice.assign(data.practice)
 		else:

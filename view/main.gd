@@ -40,6 +40,7 @@ var _pending_time := 0.0
 @onready var _messages: MessageLog = $UI/Messages
 @onready var _target_panel: TargetPanel = $UI/Side/TargetPanel
 @onready var _villager_panel: VillagerPanel = $UI/Side/VillagerPanel
+@onready var _person_panel: PersonPanel = $UI/Side/PersonPanel
 @onready var _clock: Label = $UI/Clock
 @onready var _info: Label = $UI/Info
 
@@ -63,6 +64,11 @@ func _ready() -> void:
 	_applicant_panel.setup(sim)
 	_target_panel.setup(sim.town.stock)
 	_villager_panel.setup(sim)
+	_person_panel.setup(sim)
+	_villager_panel.person_chosen.connect(func(villager: Villager) -> void:
+		$UI/Side/Toggles/Villagers.button_pressed = false
+		_person_panel.open(villager, true))
+	_person_panel.watched.connect(_world.watch)
 	$UI/Side/Toggles/Sound.toggled.connect($UI/Side/SoundPanel.set_visible)
 	# สลับแนวภาพโดยเปิดฉากใหม่จากเมืองเดียวกัน มีเฉพาะตัวเกม 3D
 	var painted: Button = $UI/Side/Toggles/Painted
@@ -83,7 +89,10 @@ func _ready() -> void:
 		_messages.post("%s ทุกข์ใจจนคิดจะย้ายออก%s" % [villager.name, " เพราะ" + causes[0].text if causes else ""], Color("ffd24a")))
 	sim.villager_left.connect(func(villager: Villager) -> void:
 		_messages.post("%s ย้ายออกจากหมู่บ้านแล้ว" % villager.name, Color("ff7a66")))
-	$UI/Side/Toggles/Villagers.toggled.connect(_villager_panel.set_visible)
+	$UI/Side/Toggles/Villagers.toggled.connect(func(on: bool) -> void:
+		_villager_panel.visible = on
+		if on:
+			_person_panel.close())
 	_save_menu.setup()
 	_save_menu.save_requested.connect(_save_by_hand)
 	_save_menu.load_requested.connect(_load_town)
@@ -144,6 +153,19 @@ func _state_hash() -> int:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_pressed() and not event.is_echo() and (event as InputEventKey).keycode == KEY_F5:
 		_save_by_hand()
+
+
+## คลิกคนเพื่อดูประวัติ คลิกที่ว่างเพื่อปิด
+func _unhandled_input(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT or _build.tool != BuildController.Tool.NONE:
+		return
+	var villager: Villager = _world.hovered_villager()
+	if villager:
+		$UI/Side/Toggles/Villagers.button_pressed = false
+		_person_panel.open(villager, false)
+	else:
+		_person_panel.close()
 
 
 func _save_by_hand() -> void:
@@ -210,21 +232,16 @@ func _update_info() -> void:
 	if _game_speed() > _speed_bar.speed:
 		_clock.text += "  กำลังข้ามคืน"
 	var cell: Vector2i = _world.hovered_cell()
-	_info.text = "%s  %s" % [cell, TERRAIN_NAMES[sim.world.terrain_at(cell)]] if sim.world.in_bounds(cell) else ""
+	_info.text = TERRAIN_NAMES[sim.world.terrain_at(cell)] if sim.world.in_bounds(cell) else ""
 	if sim.world.remaining_at(cell) > 0:
 		_info.text += " (%s เหลือ %d)" % [Goods.NAMES[sim.world.goods_at(cell)], sim.world.remaining_at(cell)]
 	var villager: Villager = _world.hovered_villager()
 	if villager:
-		_info.text += "\n%s: %s (%s)" % [
-			villager.name, VillagerPanel.activity(villager), _skills_text(villager)]
+		_info.text += "\n%s: %s" % [villager.name, VillagerPanel.activity(villager)]
 		var reason := VillagerPanel.reason_text(villager)
 		if reason:
 			_info.text += "\nเพราะ" + reason
-		_info.text += "\n%s\nอารมณ์: %s\n%s" % [Traits.text(villager.traits), Memories.level_name(villager.mood),
-			VillagerPanel.mood_text(sim, villager, 4)]
-		var bonds_text := VillagerPanel.bonds_text(sim, villager, 4)
-		if bonds_text:
-			_info.text += "\n" + bonds_text
+		_info.text += "\n%s\nอารมณ์: %s\nคลิกเพื่อดูประวัติ" % [Traits.text(villager.traits), Memories.level_name(villager.mood)]
 		if Departures.is_considering(villager):
 			_info.text += "\nกำลังคิดจะย้ายออก"
 	var building := sim.town.building_at(cell)
@@ -263,10 +280,3 @@ func _neighbors_text(house: Building) -> String:
 	if noise > 0.0:
 		text += "\n%s (%s)" % [sim.surroundings.reason_of(house.id), "รบกวนมาก" if noise >= 0.5 else "รบกวนเล็กน้อย"]
 	return text
-
-
-func _skills_text(villager: Villager) -> String:
-	var parts := PackedStringArray()
-	for skill: int in Skills.Kind.values():
-		parts.append("%s %d" % [Skills.NAMES[skill], villager.skill_level(skill)])
-	return " ".join(parts)

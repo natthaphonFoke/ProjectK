@@ -38,6 +38,7 @@ var memories: Memories
 var bonds: Bonds
 var departures: Departures
 var surroundings: Surroundings
+var chronicle := Chronicle.new()
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -71,6 +72,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 		}
 		_add_villager(Migration.NAMES[i], practice, Traits.pick(_rng), start_cells[i])
 		memories.record(villagers[i], Memories.Kind.FOUNDED)
+	chronicle.add(Chronicle.Kind.FOUNDED)
 	Housing.settle(town, villagers)
 	migration = Migration.new(town, _rng)
 
@@ -78,6 +80,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 func tick() -> void:
 	ticks += 1
 	memories.now = ticks
+	chronicle.now = ticks
 	_production.tick(STEP)
 	var newcomer := migration.tick(STEP, villagers, Rest.is_late(hour()))
 	if newcomer:
@@ -127,6 +130,7 @@ func tick() -> void:
 		villagers.erase(villager)
 		_mourn(villager)
 		bonds.forget(villager)
+		chronicle.add(Chronicle.Kind.STARVED, villager.name)
 		villager_died.emit(villager)
 	var gone := villagers.filter(departures.has_left)
 	for villager: Villager in gone:
@@ -134,6 +138,7 @@ func tick() -> void:
 		for friend in bonds.friends_of(villager):
 			memories.record(friend, Memories.Kind.MOVED_AWAY, villager.name)
 		bonds.forget(villager)
+		chronicle.add(Chronicle.Kind.MOVED_OUT, villager.name)
 		villager_left.emit(villager)
 	if not dead.is_empty() or not gone.is_empty():
 		_settle()
@@ -163,7 +168,11 @@ func is_winding_down() -> bool:
 
 ## วันที่เท่าใดนับจากวันแรก
 func day() -> int:
-	return 1 + int((START_HOUR + seconds_played() * 24.0 / DAY_SECONDS) / 24.0)
+	return day_at(ticks)
+
+
+static func day_at(tick_number: int) -> int:
+	return 1 + int((START_HOUR + tick_number * STEP * 24.0 / DAY_SECONDS) / 24.0)
 
 
 func seconds_played() -> float:
@@ -175,6 +184,7 @@ func to_data() -> Dictionary:
 		"ticks": ticks, "world": world.to_data(), "town": town.to_data(), "zones": zones.cells(),
 		"villagers": villagers.map(func(v: Villager) -> Dictionary: return v.to_data()),
 		"next_villager_id": _next_villager_id, "migration": migration.to_data(), "bonds": bonds.to_data(),
+		"chronicle": chronicle.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -191,6 +201,8 @@ static func from_data(data: Dictionary) -> Simulation:
 		villager.load_data(saved)
 		if villager.traits.is_empty():
 			villager.traits = Traits.for_id(villager.id)
+		if not saved.has("history"):
+			Memories.restore_history(villager)
 		sim.villagers.append(villager)
 	Housing.settle(sim.town, sim.villagers)
 	sim._next_villager_id = data.next_villager_id
@@ -198,6 +210,9 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.bonds.load_data(data.get("bonds", {}))
 	sim.ticks = data.ticks
 	sim.memories.now = sim.ticks
+	sim.chronicle.now = sim.ticks
+	if data.has("chronicle"):
+		sim.chronicle.load_data(data.chronicle)
 	# การสร้างเมืองใช้เลขสุ่มไปแล้ว จึงตั้งกลับเป็นลำดับสุดท้าย
 	sim._rng.seed = data.rng_seed
 	sim._rng.state = data.rng_state
@@ -226,6 +241,7 @@ func _welcome(person: Migration.Applicant) -> void:
 	var start := home if entrances.is_empty() else entrances[_rng.randi_range(0, entrances.size() - 1)]
 	var villager := _add_villager(person.name, person.practice, person.traits, start)
 	memories.record(villager, Memories.Kind.ARRIVED)
+	chronicle.add(Chronicle.Kind.ARRIVED, villager.name)
 	_settle()
 	villager.walk_to(home, pathfinder)
 	villager_joined.emit(villager)

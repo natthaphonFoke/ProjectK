@@ -1046,6 +1046,39 @@ func test_neighbours_mourn_and_recover() -> void:
 	check(copy.villagers.filter(func(v: Villager) -> bool: return v.id == neighbour.id)[0].mood < neighbour.mood, "but the pain fades")
 
 
+func test_life_stories_are_kept() -> void:
+	var sim := _village_of([])
+	var teller := sim.villagers[0]
+	check(teller.history.size() >= 1 and teller.history[0].kind == Memories.Kind.FOUNDED, "the story starts at the beginning")
+	sim.memories.record(teller, Memories.Kind.SHARED_MEAL)
+	check(teller.history.all(func(e: Dictionary) -> bool: return e.kind != Memories.Kind.SHARED_MEAL), "only what matters is written")
+	for i in 200:
+		sim.memories.now += 500
+		sim.memories.record(teller, Memories.Kind.MADE_FRIEND, "คน %d" % i)
+		if i == 5:
+			sim.memories.record(teller, Memories.Kind.LOST_FRIEND, "สหาย")
+	check(teller.history.size() == Memories.MAX_HISTORY, "the story has a limit")
+	check(teller.history[0].kind == Memories.Kind.FOUNDED, "the first line stays")
+	check(teller.history.any(func(e: Dictionary) -> bool: return e.kind == Memories.Kind.LOST_FRIEND), "big losses outlast small news")
+	sim.villagers[1].hunger = 1.0
+	sim.villagers[1].starving_time = Needs.SECONDS_TO_DEATH
+	var dead_name := sim.villagers[1].name
+	sim.tick()
+	var last: Dictionary = sim.chronicle.entries[-1]
+	check(last.kind == Chronicle.Kind.STARVED and dead_name in Chronicle.text(last), "the town remembers its dead")
+	var data: Dictionary = bytes_to_var(var_to_bytes(sim.to_data()))
+	var copy := Simulation.from_data(data)
+	check(copy.chronicle.entries == sim.chronicle.entries and copy.villagers[0].history == teller.history, "stories are saved")
+	for person: Dictionary in data.villagers:
+		person.erase("history")
+	data.erase("chronicle")
+	copy = Simulation.from_data(data)
+	check(copy.villagers[0].history.size() > 0 and copy.chronicle.entries.size() == 1, "old saves still load")
+	for i in 300:
+		sim.chronicle.add(Chronicle.Kind.ARRIVED, "คน")
+	check(sim.chronicle.entries.size() == Chronicle.MAX_ENTRIES and last in sim.chronicle.entries, "the town log has a limit but keeps the dead")
+
+
 func test_memory_is_limited_and_small_things_fade() -> void:
 	var sim := _village()
 	var villager := sim.villagers[0]

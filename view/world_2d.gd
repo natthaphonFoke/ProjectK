@@ -5,6 +5,7 @@ extends Node2D
 @onready var _cursor: CellCursor = $Cursor
 @onready var _camera: GameCamera = $Camera
 var _sim: Simulation
+var _followed: Villager
 
 
 ## info คือข้อมูลที่ view_state() เคยคืนไว้ ว่างเปล่าถ้าเป็นเมืองใหม่
@@ -33,9 +34,16 @@ func hovered_villager() -> Villager:
 
 func show_villagers(fraction: float, delta: float) -> void:
 	_town_view.show_villagers(fraction, delta)
+	if _followed:
+		_camera.position = Iso.cell_to_world(_followed.position)
 	var cell := hovered_cell()
 	_cursor.visible = _sim.world.in_bounds(cell)
 	_cursor.position = Iso.cell_to_world(cell)
+
+
+## ให้กล้องตามคน null คือเลิกตาม
+func watch(villager: Villager, following: bool) -> void:
+	_followed = villager if following else null
 
 
 ## เกม 2D ไม่มีแสงตามเวลา

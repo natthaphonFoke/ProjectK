@@ -1,0 +1,49 @@
+class_name Chronicle
+extends RefCounted
+## บันทึกของเมือง: ใครมา ใครจากไป และเหตุการณ์ใหญ่ เรียงจากเก่าไปใหม่
+
+signal added(entry: Dictionary)
+
+## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
+enum Kind { FOUNDED, ARRIVED, STARVED, MOVED_OUT }
+
+const TEXTS: Array[String] = [
+	"ก่อตั้งหมู่บ้าน", "%s ย้ายเข้ามาอยู่", "%s อดอาหารจนเสียชีวิต", "%s ย้ายออกจากหมู่บ้าน",
+]
+## เรื่องที่ไม่ลบแม้บันทึกเต็ม
+const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.STARVED]
+const MAX_ENTRIES := 200
+
+## tick ปัจจุบัน ตั้งโดย Simulation
+var now := 0
+## แต่ละเรื่องมี kind who tick
+var entries: Array[Dictionary] = []
+
+
+func add(kind: Kind, who := "") -> void:
+	var entry := {"kind": kind, "who": who, "tick": now}
+	entries.append(entry)
+	if entries.size() > MAX_ENTRIES:
+		_forget_one()
+	added.emit(entry)
+
+
+static func text(entry: Dictionary) -> String:
+	var line := TEXTS[entry.kind]
+	return line % entry.who if "%s" in line else line
+
+
+func to_data() -> Array[Dictionary]:
+	return entries.duplicate(true)
+
+
+func load_data(data: Array) -> void:
+	entries.assign(data.duplicate(true))
+
+
+func _forget_one() -> void:
+	for i in entries.size():
+		if entries[i].kind not in LASTING:
+			entries.remove_at(i)
+			return
+	entries.remove_at(1)

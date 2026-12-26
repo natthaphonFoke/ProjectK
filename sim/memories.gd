@@ -29,6 +29,9 @@ const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.ARRIVED, Kind.NEW_HOME, Kind.LO
 ## เรื่องที่ได้จากการอยู่กับคนอื่น
 const COMPANY: Array[Kind] = [Kind.SHARED_MEAL, Kind.COOKED, Kind.SANG]
 const MAX_MEMORIES := 24
+const MAX_HISTORY := 60
+## เรื่องที่ตัดออกจากประวัติก่อนเมื่อยาวเกินไป
+const COMMON: Array[Kind] = [Kind.MADE_FRIEND, Kind.MOVED_AWAY, Kind.LOST_NEIGHBOR]
 ## เรื่องเดิมที่เกิดซ้ำภายในเท่านี้ถือเป็นครั้งเดียวกัน
 const SAME_EVENT_TICKS := 400
 ## อารมณ์ของคนที่ไม่มีเรื่องอะไรเลย
@@ -68,12 +71,34 @@ func record(villager: Villager, kind: Kind, who := "") -> void:
 			memory.tick = now
 			if is_new:
 				memory.times += 1
+				_write_history(villager, kind, who)
 				recorded.emit(villager, kind)
 			return
 	villager.memories.append({"kind": kind, "who": who, "tick": now, "times": 1})
 	if villager.memories.size() > MAX_MEMORIES:
 		_forget_one(villager)
+	_write_history(villager, kind, who)
 	recorded.emit(villager, kind)
+
+
+## ไฟล์ที่บันทึกก่อนมีประวัติ เริ่มจากเรื่องสำคัญที่ยังจำได้
+static func restore_history(villager: Villager) -> void:
+	for memory in villager.memories:
+		if memory.kind in LASTING:
+			villager.history.append({"kind": memory.kind, "who": memory.who, "tick": memory.tick})
+	villager.history.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.tick < b.tick)
+
+
+func _write_history(villager: Villager, kind: Kind, who: String) -> void:
+	if kind not in LASTING:
+		return
+	villager.history.append({"kind": kind, "who": who, "tick": now})
+	if villager.history.size() > MAX_HISTORY:
+		for i in range(1, villager.history.size()):
+			if villager.history[i].kind in COMMON:
+				villager.history.remove_at(i)
+				return
+		villager.history.remove_at(1)
 
 
 ## เรียกทุก CHECK_TICKS

@@ -23,7 +23,7 @@ func setup(sim: Simulation) -> void:
 	add_child(column)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override(&"separation", 24)
+	row.add_theme_constant_override(&"separation", 14)
 	column.add_child(row)
 	_population = _add_label(row)
 	for kind: int in Goods.Kind.values():
@@ -35,6 +35,7 @@ func setup(sim: Simulation) -> void:
 
 func _add_label(parent: Control) -> Label:
 	var label := Label.new()
+	label.add_theme_font_size_override(&"font_size", 15)
 	parent.add_child(label)
 	return label
 
