@@ -40,7 +40,17 @@ const GLOW_SIZE := 5.0
 
 ## โมเดลของของตกแต่ง ต้นไม้ใช้แบบเดียวกับในป่า
 const DECOR_MODELS: Dictionary[StringName, StringName] = {
-	Decor.FLOWERS: &"flowerbed", Decor.SEAT: &"seat", Decor.TOPIARY: &"topiary", Decor.BANNER: &"banner", Decor.WELL: &"well", Decor.STATUE: &"statue"}
+	Decor.FLOWERS: &"flowerbed", Decor.SEAT: &"seat", Decor.TOPIARY: &"topiary", Decor.BANNER: &"banner", Decor.WELL: &"well", Decor.STATUE: &"statue",
+	Decor.LIGHTHOUSE: &"lighthouse", Decor.SILK_ARCH: &"silkarch", Decor.CRYSTAL: &"crystal", Decor.WINDMILL: &"windmill"}
+## ดุมใบพัดของกังหันน้อย
+const HUB := Vector3(0, 1.62, 0.62)
+const SAIL_SPEED := 0.9
+## ลำแสงประภาคารออกจากห้องตะเกียงสูงเท่านี้ กวาดช้าๆ รอบเมือง
+const BEAM_HEIGHT := 2.48
+const BEAM_LENGTH := 7.0
+const BEAM_SPEED := 0.45
+## ของที่ส่องแสงลงพื้นตอนกลางคืน และขนาดวงแสง
+const SHINING: Dictionary[StringName, float] = {Decor.LIGHTHOUSE: 9.0, Decor.CRYSTAL: 5.5, Decor.SILK_ARCH: 4.0, Decor.STATUE: 3.0}
 const TREE_SIZE := 0.72
 
 var _sim: Simulation
@@ -48,6 +58,13 @@ var _sim: Simulation
 var _standing: Dictionary[String, bool] = {}
 var _glass := StandardMaterial3D.new()
 var _pool := StandardMaterial3D.new()
+var _power := 0.0
+## แสงเย็นของผลึก
+var _cool := StandardMaterial3D.new()
+var _cool_pool: StandardMaterial3D
+var _ray := StandardMaterial3D.new()
+var _sails: Array[MeshInstance3D] = []
+var _beams: Array[Node3D] = []
 
 
 func setup(sim: Simulation) -> void:
@@ -60,6 +77,20 @@ func setup(sim: Simulation) -> void:
 	_pool.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_pool.disable_fog = true
 	_pool.albedo_texture = Puffs.soft_disc()
+	_cool_pool = _pool.duplicate()
+	for material: StandardMaterial3D in [_cool, _ray]:
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.disable_fog = true
+	_ray.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var fade := Gradient.new()
+	fade.colors = PackedColorArray([Color.WHITE, Color.BLACK])
+	var strip := GradientTexture2D.new()
+	strip.gradient = fade
+	# ด้านข้างของทรงกระบอกใช้ครึ่งบนของภาพ
+	strip.fill_to = Vector2(0, 0.5)
+	_ray.albedo_texture = strip
 	set_power(0.0)
 	refresh()
 
@@ -68,9 +99,24 @@ func set_power(power: float) -> void:
 	_glass.emission_energy_multiplier = power * 0.75
 	var strength := minf(power * 0.24, 0.32)
 	_pool.albedo_color = Color(strength, strength * 0.62, strength * 0.28)
+	_cool_pool.albedo_color = Color(strength * 0.30, strength * 0.85, strength * 0.80)
+	_cool.albedo_color = Color(0.10, 0.42, 0.38) * minf(power, 1.0)
+	_ray.albedo_color = Color(0.34, 0.27, 0.13) * minf(power, 1.0)
+	for beam in _beams:
+		beam.visible = power > 0.05
+	_power = power
+
+
+func _process(delta: float) -> void:
+	for sails in _sails:
+		sails.rotate_object_local(Vector3.BACK, delta * SAIL_SPEED)
+	for beam in _beams:
+		beam.rotate_y(delta * BEAM_SPEED)
 
 
 func refresh() -> void:
+	_sails.clear()
+	_beams.clear()
 	for child in get_children():
 		child.queue_free()
 	var places: Dictionary[StringName, Array] = {}
@@ -120,6 +166,53 @@ func _decorate(standing: Dictionary[String, bool]) -> void:
 			colors.append(tree_color(Grid3D.to_cell(spot.origin)) if type == Decor.TREE else Color.WHITE)
 		Look.scatter_mesh(self, decor_mesh(type), spots, colors, Look.leaf() if type == Decor.TREE else BuildingModels.thing_material(),
 			_births(type, spots, standing)).visibility_range_end = 160.0
+		if SHINING.has(type):
+			var disc := PlaneMesh.new()
+			disc.size = Vector2.ONE * SHINING[type]
+			disc.center_offset.y = 0.08
+			_add_light(disc, spots, _cool_pool if type == Decor.CRYSTAL else _pool)
+		if type == Decor.CRYSTAL:
+			_add_light(BuildingModels.thing(&"crystalglow"), spots, _cool)
+		if type == Decor.LIGHTHOUSE:
+			for spot in spots:
+				_add_beam(spot.origin + Vector3.UP * BEAM_HEIGHT)
+		if type == Decor.WINDMILL:
+			for spot in spots:
+				_add_sails(spot)
+
+
+func _add_beam(from: Vector3) -> void:
+	var beam := Node3D.new()
+	beam.position = from
+	beam.rotation.y = Time.get_ticks_msec() / 1000.0 * BEAM_SPEED
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.10
+	cone.bottom_radius = 0.75
+	cone.height = BEAM_LENGTH
+	cone.cap_top = false
+	cone.cap_bottom = false
+	cone.radial_segments = 16
+	var ray := MeshInstance3D.new()
+	ray.mesh = cone
+	ray.material_override = _ray
+	ray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# ปลายแคบอยู่ที่ตะเกียง ก้มลงเล็กน้อย
+	ray.rotation.x = -PI / 2.0 + 0.10
+	ray.position = ray.basis * Vector3.DOWN * (BEAM_LENGTH / 2.0 + 0.15)
+	beam.add_child(ray)
+	beam.visible = _power > 0.05
+	add_child(beam)
+	_beams.append(beam)
+
+
+func _add_sails(mill: Transform3D) -> void:
+	var sails := MeshInstance3D.new()
+	sails.mesh = BuildingModels.thing(&"sails")
+	sails.material_override = BuildingModels.thing_material()
+	sails.transform = mill * Transform3D(Basis.IDENTITY, HUB)
+	sails.rotate_object_local(Vector3.BACK, Time.get_ticks_msec() / 1000.0 * SAIL_SPEED)
+	add_child(sails)
+	_sails.append(sails)
 
 
 static func decor_mesh(type: StringName) -> Mesh:

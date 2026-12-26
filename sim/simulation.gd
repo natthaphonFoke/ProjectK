@@ -116,6 +116,8 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	battle.saved.connect(func(saved: Villager, helper: Villager) -> void:
 		chronicle.add(Chronicle.Kind.SAVED, "%s ช่วยชีวิต %s ไว้ได้" % [helper.name, saved.name]))
 	town.changed.connect(_on_town_changed)
+	# เหรียญคืนครึ่งหนึ่งเหมือนของอย่างอื่น
+	town.decor_removed.connect(func(type: StringName) -> void: trade.earn(Decor.COINS.get(type, 0) / 2))
 	world.terrain_changed.connect(_on_terrain_changed)
 	zones.changed.connect(_work.drop_cancelled)
 	var start_cells := pathfinder.nearest_walkable(map_size / 2 + Vector2i(3, 3), START_VILLAGERS)
@@ -399,6 +401,24 @@ func build(type: StringName, origin: Vector2i, turned := -1) -> Building:
 			if villager.task == Villager.Task.NONE or villager.task in Leisure.TASKS:
 				villager.drop_task()
 	return site
+
+
+## วางของตกแต่งได้หรือไม่ ของขวัญจากเพื่อนบ้านต้องสนิทกันก่อนและจ่ายเป็นเหรียญ
+func check_decor(type: StringName, cell: Vector2i) -> Town.BuildError:
+	if Decor.GIFTS.has(type) and not region.is_close(Decor.GIFTS[type]):
+		return Town.BuildError.NOT_CLOSE
+	var error := town.check_decor(type, cell)
+	if error == Town.BuildError.OK and trade.coins < Decor.COINS.get(type, 0):
+		return Town.BuildError.NO_COINS
+	return error
+
+
+func place_decor(type: StringName, cell: Vector2i, turned := -1) -> bool:
+	if check_decor(type, cell) != Town.BuildError.OK or not town.place_decor(type, cell, turned):
+		return false
+	if Decor.COINS.has(type):
+		trade.earn(-Decor.COINS[type])
+	return true
 
 
 func accept_applicant() -> void:

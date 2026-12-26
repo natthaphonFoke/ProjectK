@@ -32,6 +32,8 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.CANT_AFFORD: "ทรัพยากรไม่พอ",
 	Town.BuildError.TOO_EARLY: "ยังสร้างไม่ได้ในยุคนี้",
 	Town.BuildError.ONLY_ONE: "มีได้หลังเดียว",
+	Town.BuildError.NOT_CLOSE: "ต้องเป็นเมืองพี่เมืองน้องกันก่อน",
+	Town.BuildError.NO_COINS: "เหรียญไม่พอ",
 }
 const UPGRADE_TEXT: Dictionary[int, String] = {
 	Town.UpgradeError.OK: "",
@@ -88,7 +90,7 @@ func problem_text() -> String:
 				return "%s ขาด %s" % [ERROR_TEXT[error], Goods.describe(missing)]
 			return ERROR_TEXT[error]
 		Tool.DECOR:
-			var error := town.check_decor(building_type, _hover)
+			var error := sim.check_decor(building_type, _hover)
 			if error == Town.BuildError.CANT_AFFORD:
 				return "%s ขาด %s" % [ERROR_TEXT[error], Goods.describe(town.stock.missing(Decor.cost_of(building_type)))]
 			return ERROR_TEXT[error]
@@ -146,7 +148,7 @@ func _process(_delta: float) -> void:
 	if _erasing_roads and town.has_road(cell):
 		town.demolish(cell)
 	if _painting:
-		town.place_decor(building_type, cell, turned)
+		sim.place_decor(building_type, cell, turned)
 	preview_changed.emit()
 
 
@@ -174,7 +176,7 @@ func _press() -> void:
 			sim.build(building_type, _building_origin(), turned)
 		Tool.DECOR:
 			_painting = true
-			town.place_decor(building_type, _hover, turned)
+			sim.place_decor(building_type, _hover, turned)
 		Tool.UPGRADE:
 			town.upgrade(_hover)
 		Tool.FLAG_ATTACK, Tool.FLAG_DEFEND:
@@ -284,7 +286,7 @@ func hovered() -> Vector2i:
 
 func can_place() -> bool:
 	if tool == Tool.DECOR:
-		return town.check_decor(building_type, _hover) == Town.BuildError.OK
+		return sim.check_decor(building_type, _hover) == Town.BuildError.OK
 	return town.check_building(building_type, _building_origin()) == Town.BuildError.OK
 
 

@@ -10,6 +10,7 @@ const GROUPS: Array[Array] = [
 	["อาหารและงานช่าง", [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
 	["เมืองใหญ่", [BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.WATCHTOWER, BuildingTypes.CASTLE]],
 	["ตกแต่ง", [Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.WELL, Decor.STATUE]],
+	["ของขวัญ", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
 ]
 const TOOL_NAMES: Dictionary[int, String] = {
 	BuildController.Tool.ROAD: "ถนน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน",
@@ -56,6 +57,8 @@ func setup(controller: BuildController) -> void:
 	controller.tool_changed.connect(_refresh)
 	controller.town.stock.changed.connect(_refresh)
 	controller.town.changed.connect(_refresh)
+	controller.sim.region.changed.connect(_refresh)
+	controller.sim.trade.changed.connect(_refresh)
 	show_group(0)
 	_refresh()
 
@@ -142,6 +145,13 @@ func _refresh() -> void:
 		button.disabled = era > _controller.town.era
 		if era > 0:
 			button.text = "%s\n%s" % [_name_of(type), "เมื่อเป็น%s" % Eras.NAMES[era] if button.disabled else Goods.describe(cost)]
+		if Decor.GIFTS.has(type):
+			var region := _controller.sim.region
+			button.disabled = not region.is_close(Decor.GIFTS[type])
+			button.text = "%s\n%s" % [_name_of(type), "ไมตรี%s %d/%d" % [Region.NAMES[Decor.GIFTS[type]], floori(region.friendship[Decor.GIFTS[type]] * 100.0), roundi(Region.LEVELS[-1] * 100.0)]
+				if button.disabled else Decor.describe_cost(type)]
+			button.modulate = Color(1.0, 0.55, 0.5) if _controller.sim.trade.coins < Decor.COINS[type] else Color.WHITE
+			continue
 		if button.disabled:
 			button.modulate = Color(1, 1, 1, 0.6)
 			continue

@@ -3,8 +3,9 @@ extends RefCounted
 ## ถนนและอาคารทั้งหมดบนแผนที่
 
 signal changed
+signal decor_removed(type: StringName)
 
-enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE }
+enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE, NOT_CLOSE, NO_COINS }
 enum UpgradeError { OK, NOT_HOME, ALREADY_FINE, NO_TAVERN, CANT_AFFORD, TOO_EARLY }
 
 const NOWHERE := Vector2i(-1, -1)
@@ -217,6 +218,7 @@ func demolish(cell: Vector2i) -> bool:
 	if not can_demolish(cell):
 		return false
 	var refund: Dictionary[int, int] = {}
+	var gone := decor_at(cell)
 	if _decor.has(cell):
 		refund = Decor.cost_of(decor_at(cell))
 		for kind in refund:
@@ -231,6 +233,8 @@ func demolish(cell: Vector2i) -> bool:
 	_after_change()
 	for kind in refund:
 		stock.add(kind, refund[kind])
+	if gone:
+		decor_removed.emit(gone)
 	return true
 
 

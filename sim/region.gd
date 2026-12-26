@@ -4,6 +4,8 @@ extends RefCounted
 ## รังที่ปราบแล้วสงบไปหลายวัน ระหว่างนั้นพวกนั้นไม่มาบุกเมือง
 
 signal changed
+## ไมตรีเพิ่งถึงขั้นเมืองพี่เมืองน้อง
+signal became_close(place: Place)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
 enum Place { SALT_BAY, SILK_HILL, GREY_MINE, GRAIN_PLAIN, WOLF_GORGE, RED_CAMP, GOBLIN_DEN, OGRE_CAVE }
@@ -62,8 +64,15 @@ static func is_lair(place: Place) -> bool:
 
 
 func befriend(place: Place, amount: float) -> void:
+	var was_close := is_close(place)
 	friendship[place] = clampf(friendship[place] + amount, 0.0, 1.0)
 	changed.emit()
+	if is_close(place) and not was_close:
+		became_close.emit(place)
+
+
+func is_close(place: Place) -> bool:
+	return level_of(place) == LEVELS.size()
 
 
 func level_of(place: Place) -> int:

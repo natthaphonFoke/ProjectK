@@ -869,5 +869,67 @@ h.solid((0,-.01,base+1.12),(.155,.155,.17),'stone',grey,ICO2); h.limb([(0,.03,ba
 h.limb([(.20,.0,base+.84),(.34,-.12,base+.66),(.36,-.26,base+.78)],[.075,.065,.05],'stone',7,.9); h.bar((.36,-.29,base),(.36,-.29,base+1.52),.026,'stone',.85,6); h.solid((.36,-.29,base+1.58),(.075,.075,.09),'gold',lambda d:.85+.25*d.z,ICO1)
 h.limb([(-.20,.0,base+.84),(-.33,-.14,base+.70),(-.30,-.34,base+.80)],[.075,.065,.05],'stone',7,.9); h.bar((-.30,-.36,base+.80),(-.30,-.36,base+.70),.012,'iron'); h.block((-.30,-.36,base+.46),(.17,.17,.20),'glass',0,1.2); h.block((-.30,-.36,base+.66),(.21,.21,.045),'iron'); h.block((-.30,-.36,base+.43),(.20,.20,.03),'iron')
 h.ivy(W[3],.34,.7,.22,4); h.shrub(.42,.40,.15,8,'bloom'); h.shrub(-.44,-.36,.13,7,'gold'); h.done()
+# ===== gifts of the four neighbouring towns, one cell each (sim/decor.gd)
+# a little lighthouse from the salt bay
+h=House('q_lighthouse')
+for k in range(11): a=TAU*k/11+.2; rough(h,.60*math.cos(a),.60*math.sin(a),R.uniform(.17,.25),-.03,'stone',.9,R.uniform(.85,1.05))
+disc(h,0,0,.16,.58,'sand',.9,14); z0=.12
+for k,(a,b,c) in enumerate(((.46,.42,'plaster'),(.42,.38,'cloth'),(.38,.34,'plaster'),(.34,.305,'cloth'),(.305,.275,'plaster'))): h.limb([(0,0,z0+k*.42),(0,0,z0+(k+1)*.42)],[a,b],c,14,.93)
+top=z0+5*.42; band(h,0,0,.28,top-.02,.09,.14,14,'timber')
+for k in range(9): a=TAU*k/9; h.bar((.39*math.cos(a),.39*math.sin(a),top+.06),(.39*math.cos(a),.39*math.sin(a),top+.29),.014,'iron')
+for z in(.18,.29):
+    for k in range(9): a,b=TAU*k/9,TAU*(k+1)/9; h.bar((.39*math.cos(a),.39*math.sin(a),top+z),(.39*math.cos(b),.39*math.sin(b),top+z),.012,'iron')
+[h.quad([Vector((.19*math.cos(a),.19*math.sin(a),top+z)) for a,z in((TAU*k/10,.06),(TAU*(k+1)/10,.06),(TAU*(k+1)/10,.46),(TAU*k/10,.46))],'glass',1.2,Vector((math.cos(TAU*(k+.5)/10),math.sin(TAU*(k+.5)/10),0)),.5) for k in range(10)]
+for k in range(5): a=TAU*k/5; h.bar((.20*math.cos(a),.20*math.sin(a),top+.05),(.20*math.cos(a),.20*math.sin(a),top+.47),.018,'iron')
+h.spire(0,0,.21,top+.45,top+.86,10,.09,'roof',0); h.solid((0,0,top+.90),(.05,.05,.06),'gold',lambda d:.9+.2*d.z,ICO1)
+w=Side((-.20,-.455),(1,0),.40,.12); h.slab(w,.05,.35,.0,.56,0,.04,'timber',.9); h.slab(w,.09,.31,.03,.50,.03,.055,'door',1.0); h.block((0,-.62,.0),(.44,.30,.13),'stone')
+w=Side((-.1,-.375),(1,0),.2,1.15); h.slit(w,.1,.0,.09,.20,'timber')
+h.barrel(.58,-.42,.11,.27); h.limb([(-.62,-.44,.05),(-.50,-.52,.07),(-.44,-.42,.09),(-.55,-.35,.11),(-.62,-.44,.13)],[.026]*5,'hay',6,1.0); h.shrub(-.50,.42,.17,8,'gold'); h.done()
+# an arch hung with silk from the hill of the weavers
+h=House('q_silkarch')
+for x in(-.78,.78):
+    h.block((x,0,0),(.34,.40,.16),'stone',.05,.98); h.block((x,0,.16),(.24,.28,.08),'sand',0,1.05); h.bar((x,0,.2),(x,0,2.12),.062,'timber',1,8)
+    for z in(.62,1.5): h.limb([(x,0,z),(x,0,z+.07)],[.082,.082],'gold',8,1.0)
+A=[(.78*math.cos(math.pi*(1-t/10)),0,2.10+.46*math.sin(math.pi*t/10)) for t in range(11)]; h.limb(A,[.062]*11,'timber',8,1.0)
+h.bar((-.92,0,2.10),(.92,0,2.10),.045,'timber',1,7); [h.solid((x,0,2.10),(.06,.06,.06),'gold',lambda d:.9+.2*d.z,ICO1) for x in(-.95,.95)]
+h.solid((0,0,2.64),(.085,.085,.10),'gold',lambda d:.85+.25*d.z,ICO2)
+silks=['bloom','gold','shutter','plaster','bloom']
+for i,c in enumerate(silks): x=-.62+i*.31; h.cloth((x-.145,-.055,2.09),(x+.145,-.055,2.09),(.42,.60,.40,.60,.42)[i],c,.12,1.05,(0,-1,.2),4)
+for x,c in((-.70,'shutter'),(.70,'cloth')): h.cloth((x-.02,-.10,2.06),(x+.02+(.16 if x<0 else -.16),-.13,2.06),1.55,c,.10,1.0,(0,-1,.2),6); h.cloth((x-.02,.10,2.06),(x+.02+(.16 if x<0 else -.16),.13,2.06),1.40,'plaster',.10,1.0,(0,1,.2),6)
+for x in(-.40,0,.40): z=2.10+.46*math.sin(math.acos(max(-1,min(1,x/.78)))); h.bar((x,0,z),(x,0,z-.20),.008,'iron'); h.block((x,0,z-.34),(.10,.10,.14),'glass',.3,1.2); h.block((x,0,z-.21),(.13,.13,.03),'iron',.3)
+for x in(-.80,.80): h.shrub(x*.98,.26,.16,9,'bloom'); h.shrub(x*1.0,-.26,.13,8,'gold')
+h.done()
+# crystals of the grey mine on a mossy rock
+h=House('q_crystal')
+for k in range(12): a=TAU*k/12; rough(h,.56*math.cos(a),.50*math.sin(a),R.uniform(.18,.28),-.04,'stone' if k%3 else 'slate',.85,R.uniform(.85,1.0))
+rough(h,0,.02,.52,-.10,'stone',.85,.95)
+def shard(x,y,lean,turn,r,tall,color,z=.18):
+    d=Vector((math.sin(lean)*math.cos(turn),math.sin(lean)*math.sin(turn),math.cos(lean))); o=Vector((x,y,z)); a=d.cross(Vector((0,1,0))).normalized(); b=a.cross(d); R0=[o+(a*math.cos(TAU*k/6)+b*math.sin(TAU*k/6))*r*.86 for k in range(6)]; R1=[o+d*tall*.74+(a*math.cos(TAU*k/6)+b*math.sin(TAU*k/6))*r for k in range(6)]; tip=o+d*tall
+    for k in range(6):
+        j=(k+1)%6; n=((R0[k]+R0[j])/2-o); n=(n-d*n.dot(d)).normalized(); l=.70+.30*n.dot(Vector((-.4,-.6,.5)))+.12*(k%2); h.quad([R0[k],R0[j],R1[j],R1[k]],color,[l*.72,l*.72,l*1.08,l*1.08],n,.5); h.quad([R1[k],R1[j],tip],color,[l*1.15,l*1.15,1.12],(n+d*.8).normalized(),.5)
+SHARDS=((0,.02,.06,1.2,.20,1.62,'shutter'),(.24,-.10,.42,-.4,.14,1.02,'bloom'),(-.25,-.06,.46,3.4,.15,1.14,'shutter'),(.05,-.28,.50,-1.6,.11,.72,'bloom'),(-.08,.28,.42,1.8,.13,.92,'bloom'),(.36,.20,.62,.5,.09,.62,'shutter'),(-.38,.20,.66,2.6,.09,.60,'plaster'),(-.20,-.34,.70,-2.1,.075,.46,'plaster'),(.34,-.32,.74,-.8,.07,.42,'shutter')); [shard(*q) for q in SHARDS]
+h.block((-.46,-.52,.0),(.30,.20,.13),'timber',.5,.95); [h.solid((-.46+x,-.52+y,.16),(.06,.05,.05),c,lambda d:.8+.3*d.z,ICO1) for x,y,c in((-.07,.0,'bloom'),(.05,.03,'shutter'),(.0,-.04,'plaster'))]
+h.shrub(.55,-.42,.14,8,'gold'); h.shrub(-.56,.36,.15,7,'bloom'); h.done()
+# what shines around the crystals at night
+h=House('q_crystalglow'); [shard(x,y,lean,turn,r*1.07,tall*1.02,c) for x,y,lean,turn,r,tall,c in SHARDS]; h.done()
+# a small windmill of the grain plain; its sails turn on their own (view3d/props_view.gd)
+h=House('q_windmill')
+tower(h,0,0,.60,0,.42,8,'stone',5,1.0,math.pi/8); band(h,0,0,.58,.40,.07,.07,8,'timber',math.pi/8)
+for k in range(8):
+    a,b=math.pi/8+TAU*k/8,math.pi/8+TAU*(k+1)/8; lo,hi=.54,.36
+    for i in range(6):
+        t,u=i/6,(i+1)/6; r,q=lo+(hi-lo)*t,lo+(hi-lo)*u; l=.86+.10*((i+k)%2)+R.uniform(-.03,.03); z=lambda f:.46+1.22*f; o=Vector((math.cos((a+b)/2),math.sin((a+b)/2),.1)); h.quad([(Vector((r*math.cos(a),r*math.sin(a),z(t)))),(Vector((r*math.cos(b),r*math.sin(b),z(t)))),(Vector((q*math.cos(b)*.985,q*math.sin(b)*.985,z(u)))),(Vector((q*math.cos(a)*.985,q*math.sin(a)*.985,z(u))))],'plaster' if i<5 else 'timber',l,o)
+    h.bar((lo*math.cos(a),lo*math.sin(a),.46),(hi*math.cos(a),hi*math.sin(a),1.70),.028)
+band(h,0,0,.36,1.66,.07,.06,8,'timber',math.pi/8); h.spire(0,0,.38,1.72,2.36,8,.10,'roof',math.pi/8); h.solid((0,0,2.40),(.05,.05,.06),'gold',lambda d:.9+.2*d.z,ICO1)
+w=Side((-.17,-.545),(1,0),.34,.0); h.slab(w,.0,.34,.0,.66,-.04,.05,'timber',.95); h.slab(w,.05,.29,.02,.60,.04,.065,'door',1.0); h.block((0,-.70,0),(.44,.24,.08),'stone')
+w=Side((.505,-.12),(0,1),.24,.86); h.slab(w,.02,.22,.0,.26,-.08,.03,'timber',.95); h.quad([w.at(.05,.03,.035),w.at(.19,.03,.035),w.at(.19,.23,.035),w.at(.05,.23,.035)],'glass',1,w.n)
+h.bar((0,-.30,1.62),(0,-.60,1.62),.045,'timber',1,7); sack(h,.46,-.46,.15,'sand'); sack(h,.64,-.30,.13,'hay'); h.shrub(-.52,-.40,.15,8,'gold'); h.shrub(-.40,.52,.14,8,'bloom'); h.done()
+# the sails around their own middle, facing -Y
+h=House('q_sails'); h.solid((0,-.03,0),(.085,.07,.085),'gold',lambda d:.85+.25*d.z,ICO2)
+for k in range(4):
+    a=TAU*k/4+.35; d=Vector((math.cos(a),0,math.sin(a))); e=Vector((-math.sin(a),0,math.cos(a))); f=Vector((0,-1,0)); h.limb([d*.05,d*.98],[.030,.018],'timber',5,1.0)
+    p=lambda u,v,o:d*u+e*v+f*o
+    h.quad([p(.24,.02,.015),p(.94,.02,.015),p(.94,.27,.05),p(.24,.23,.05)],'plaster' if k%2 else 'cloth',1.04,f); [h.limb([p(u,.0,.02),p(u,.26,.055)],[.011,.011],'timber',4,1.0) for u in(.24,.47,.70,.94)]; h.limb([p(.24,.235,.055),p(.94,.27,.055)],[.011,.011],'timber',4,1.0)
+h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/houses.glb'),export_materials='NONE')
 for k,v in TOPS.items(): k[0]=='h' and print('	"%s": [%s],'%(k,', '.join('Vector3(%s, %s, %s)'%t for t in v)))

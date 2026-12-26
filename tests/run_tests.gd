@@ -1341,6 +1341,27 @@ func test_decorations() -> void:
 	check(town.demolish(spot + Vector2i(-1, 0)) and town.decor_at(spot + Vector2i(-1, 0)) == &"" and town.stock.amount(Goods.Kind.STONE) == stone + 6, "half comes back")
 
 
+func test_gifts_from_neighbours() -> void:
+	var sim := _village()
+	var spot := Vector2i(33, 29)
+	var close: Array[Region.Place] = []
+	sim.region.became_close.connect(func(place: Region.Place) -> void: close.append(place))
+	sim.trade.coins = 1000
+	check(sim.check_decor(Decor.LIGHTHOUSE, spot) == Town.BuildError.NOT_CLOSE and not sim.place_decor(Decor.LIGHTHOUSE, spot), "strangers send no gifts")
+	sim.region.befriend(Region.Place.SALT_BAY, Region.LEVELS[-1] - 0.01)
+	check(close.is_empty(), "almost")
+	sim.region.befriend(Region.Place.SALT_BAY, 0.02)
+	sim.region.befriend(Region.Place.SALT_BAY, 0.02)
+	check(close == [Region.Place.SALT_BAY], "told once")
+	check(sim.place_decor(Decor.LIGHTHOUSE, spot) and sim.trade.coins == 1000 - Decor.COINS[Decor.LIGHTHOUSE] and sim.town.decor_at(spot) == Decor.LIGHTHOUSE, "paid in coins")
+	check(sim.check_decor(Decor.WINDMILL, spot + Vector2i(0, 1)) == Town.BuildError.NOT_CLOSE, "each town has its own")
+	sim.trade.coins = 100
+	check(sim.check_decor(Decor.LIGHTHOUSE, spot + Vector2i(0, 1)) == Town.BuildError.NO_COINS, "no coins")
+	check(sim.town.demolish(spot) and sim.trade.coins == 100 + Decor.COINS[Decor.LIGHTHOUSE] / 2, "half the coins come back")
+	for type in Decor.NAMES:
+		check(Decor.HINTS.has(type) and Decor.BEAUTY.has(type) and Decor.COSTS.has(type) and (Decor.COINS.has(type) == Decor.GIFTS.has(type)), "complete: %s" % type)
+
+
 func test_seasons() -> void:
 	check(Seasons.of(1) == Seasons.Kind.SPRING and Seasons.of(3) == Seasons.Kind.SPRING and Seasons.of(4) == Seasons.Kind.SUMMER, "three days each")
 	check(Seasons.of(10) == Seasons.Kind.WINTER and Seasons.of(13) == Seasons.Kind.SPRING, "winter on day 10, then spring again")

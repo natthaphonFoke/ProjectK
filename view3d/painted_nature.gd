@@ -182,7 +182,7 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 				add.call(&"rock_small", Vector2.from_angle(angle + 1.4 + i * 1.2) * 0.38, rng.randf_range(0.6, 1.2), Color(1.35, 1.33, 1.36))
 		WorldMap.Terrain.GRASS when _sides.get(cell, -1) == Surroundings.Ground.DECOR:
 			# หญ้าไม่แทงทะลุแปลงดอกไม้และฐานหิน
-			if _sim.town.decor_at(cell) not in [Decor.FLOWERS, Decor.WELL, Decor.STATUE]:
+			if _sim.town.decor_at(cell) not in [Decor.FLOWERS, Decor.WELL, Decor.STATUE, Decor.LIGHTHOUSE, Decor.CRYSTAL, Decor.WINDMILL]:
 				tuft.call(&"p_grass")
 		WorldMap.Terrain.GRASS when _sides.has(cell) and _sides[cell] != Surroundings.Ground.FARM:
 			if _sides[cell] == Surroundings.Ground.WORK:

@@ -240,6 +240,8 @@ func _watch_requests() -> void:
 		_messages.post("%sขอ%s %d ให้ %d เหรียญ" % [Region.NAMES[request.place], Goods.NAMES[request.kind], request.amount, request.coins], Color("ffd98a")))
 	sim.requests.filled.connect(func(request: Dictionary) -> void:
 		_messages.post("ส่ง%sให้%sแล้ว ได้ %d เหรียญ" % [Goods.NAMES[request.kind], Region.NAMES[request.place], request.coins], Color("9be27a")))
+	sim.region.became_close.connect(func(place: Region.Place) -> void:
+		_messages.post("★ เป็นเมืองพี่เมืองน้องกับ%sแล้ว! สั่ง%sมาวางได้ที่หมวดของขวัญ" % [Region.NAMES[place], Decor.NAMES[Decor.GIFTS.find_key(place)]], Color("ffe08a")))
 	sim.requests.missed.connect(func(request: Dictionary) -> void:
 		_messages.post("ส่ง%sให้%sไม่ทัน ไมตรีลดลง" % [Goods.NAMES[request.kind], Region.NAMES[request.place]], Color("ff9a86")))
 
