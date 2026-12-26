@@ -8,6 +8,10 @@ var origin: Vector2i
 var size: int
 ## ติดถนนที่เชื่อมไปถึงศาลากลางหรือไม่ ถ้าไม่ อาคารใช้งานไม่ได้
 var connected := false
+## ติดถนนแล้วแต่อาจยังสร้างไม่เสร็จ
+var on_road := false
+## แรงงานที่เหลือกว่าจะสร้างเสร็จ หน่วยเป็นวินาทีของหนึ่งคน
+var labor_left := 0.0
 ## แบบบ้าน 0 ถึง BuildingTypes.COTTAGE_VARIANTS - 1
 var variant := 0
 ## ทิศที่ผู้เล่นหมุนไว้ -1 คือหันหาถนนเอง
@@ -20,6 +24,15 @@ var block := Rect2i()
 var ready := 0.0
 ## 0 ถึง 1 กระท่อมพรานที่มีป่ารอบน้อยจะได้น้อยลง
 var efficiency := 1.0
+
+
+func is_done() -> bool:
+	return labor_left <= 0.0
+
+
+## 0 เพิ่งวาง, 1 เสร็จแล้ว
+func progress() -> float:
+	return clampf(1.0 - labor_left / BuildingTypes.LABOR.get(type, 1.0), 0.0, 1.0)
 
 
 func footprint() -> Rect2i:

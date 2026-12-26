@@ -39,6 +39,10 @@ var bonds: Bonds
 var departures: Departures
 var surroundings: Surroundings
 var chronicle := Chronicle.new()
+var construction: Construction
+var leisure: Leisure
+var hearth: Hearth
+var regrowth: Regrowth
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -61,6 +65,11 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	bonds = Bonds.new(town, neighbors, villagers, memories)
 	neighbors.bonds = bonds
 	departures = Departures.new(world, pathfinder, villagers, bonds)
+	construction = Construction.new(town, pathfinder, villagers, memories)
+	leisure = Leisure.new(town, pathfinder, villagers, memories, _rng)
+	leisure.refresh()
+	hearth = Hearth.new(town, villagers, memories)
+	regrowth = Regrowth.new(world, town)
 	town.changed.connect(_on_town_changed)
 	world.terrain_changed.connect(_on_terrain_changed)
 	zones.changed.connect(_work.drop_cancelled)
@@ -93,6 +102,10 @@ func tick() -> void:
 		bonds.update()
 	if ticks % roundi(DAY_SECONDS / STEP) == 0:
 		bonds.fade()
+	if ticks % roundi(DAY_SECONDS / STEP) == roundi((Hearth.LIGHT_HOUR - START_HOUR) / 24.0 * DAY_SECONDS / STEP):
+		hearth.light_all()
+	if ticks % Regrowth.CHECK_TICKS == 0:
+		regrowth.update(ticks)
 	for villager in villagers:
 		_needs.grow_hungry(villager, STEP)
 		neighbors.grow_lonely(villager, STEP)
@@ -111,6 +124,10 @@ func tick() -> void:
 			neighbors.advance(villager, STEP, hour())
 		elif villager.task in Rest.TASKS:
 			rest.advance(villager, STEP, hour())
+		elif villager.task in Construction.TASKS:
+			construction.advance(villager, STEP)
+		elif villager.task in Leisure.TASKS:
+			leisure.advance(villager, STEP)
 		elif villager.task == Villager.Task.WATCH:
 			watch.advance(villager, STEP, hour())
 		elif villager.task == Villager.Task.LEAVE:
@@ -147,7 +164,9 @@ func tick() -> void:
 ## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
 func _decide(villager: Villager) -> bool:
 	return departures.seek_exit(villager, hour()) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, hour()) \
-		or neighbors.seek_company(villager, hour() < EVENING) or _work.assign(villager) or neighbors.seek_company(villager, false)
+		or neighbors.seek_company(villager, hour() < EVENING) \
+		or (hour() < EVENING and construction.seek(villager)) or _work.assign(villager) \
+		or neighbors.seek_company(villager, false) or (not Rest.is_late(hour()) and leisure.seek(villager))
 
 
 ## ชั่วโมงของวัน 0-24 คิดจากเวลาที่เล่น จึงไม่ต้องบันทึกเพิ่ม
@@ -184,7 +203,7 @@ func to_data() -> Dictionary:
 		"ticks": ticks, "world": world.to_data(), "town": town.to_data(), "zones": zones.cells(),
 		"villagers": villagers.map(func(v: Villager) -> Dictionary: return v.to_data()),
 		"next_villager_id": _next_villager_id, "migration": migration.to_data(), "bonds": bonds.to_data(),
-		"chronicle": chronicle.to_data(),
+		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -208,6 +227,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim._next_villager_id = data.next_villager_id
 	sim.migration.load_data(data.migration)
 	sim.bonds.load_data(data.get("bonds", {}))
+	sim.regrowth.load_data(data.get("cut", {}))
 	sim.ticks = data.ticks
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
@@ -224,8 +244,18 @@ func mark_zone(rect: Rect2i, kind: Goods.Kind) -> void:
 	zones.mark(rect, kind)
 	town.stock.request(kind)
 	for villager in villagers:
-		if villager.task == Villager.Task.NONE:
+		if villager.task == Villager.Task.NONE or villager.task in Leisure.TASKS:
 			villager.drop_task()
+
+
+## สร้างอาคาร คนที่ว่างอยู่มาช่วยทันที คืน null ถ้าวางไม่ได้
+func build(type: StringName, origin: Vector2i, turned := -1) -> Building:
+	var site := town.place_site(type, origin, turned)
+	if site:
+		for villager in villagers:
+			if villager.task == Villager.Task.NONE or villager.task in Leisure.TASKS:
+				villager.drop_task()
+	return site
 
 
 func accept_applicant() -> void:
@@ -297,12 +327,16 @@ func _wander(villager: Villager) -> void:
 	var offset := Vector2i(
 		_rng.randi_range(-WANDER_RADIUS, WANDER_RADIUS),
 		_rng.randi_range(-WANDER_RADIUS, WANDER_RADIUS))
-	if not villager.walk_to(world.size / 2 + offset, pathfinder) or not villager.is_walking():
+	# คนมีบ้านเดินเล่นแถวบ้านตัวเอง
+	var middle: Vector2i = town.buildings[villager.home].origin if _rng.randf() < 0.6 else world.size / 2
+	if not villager.walk_to(middle + offset, pathfinder) or not villager.is_walking():
 		villager.rest_time = REST_MIN
 
 
 func _on_terrain_changed(cell: Vector2i) -> void:
 	pathfinder.refresh_cost(town, cell)
+	if world.terrain_at(cell) == WorldMap.Terrain.GRASS:
+		regrowth.note_cut(cell, ticks)
 	zones.clear(Rect2i(cell, Vector2i.ONE))
 	_production.refresh()
 	surroundings.refresh()
@@ -316,5 +350,8 @@ func _on_town_changed() -> void:
 	_settle()
 	neighbors.drop_cancelled()
 	rest.drop_cancelled()
+	construction.drop_cancelled()
+	leisure.refresh()
+	leisure.drop_cancelled()
 	_production.refresh()
 	_work.drop_cancelled()

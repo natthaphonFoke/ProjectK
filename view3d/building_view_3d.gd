@@ -22,6 +22,10 @@ var _note := Label.new()
 var _model: Node3D
 ## สิ่งที่โมเดลปัจจุบันแสดงอยู่ เปลี่ยนเมื่อบ้านรวมหรือแยก
 var _shown := Rect2i()
+## นั่งร้านและวัสดุของอาคารที่ยังสร้างไม่เสร็จ
+var _scaffold: MultiMeshInstance3D
+var _site_paint: Array[ShaderMaterial] = []
+var _site_height := 0.0
 var _label := Label3D.new()
 var _crops: MultiMeshInstance3D
 var _drawn_ready := -1
@@ -65,22 +69,52 @@ func refresh() -> void:
 	visible = not building.is_merged() or building.is_block_anchor()
 	var rect := building.block if building.is_merged() else building.footprint()
 	position = Grid3D.rect_center(rect)
-	if _model == null or _shown != rect:
+	var just_done := _scaffold != null and building.is_done()
+	if _model == null or _shown != rect or just_done:
 		if _model:
 			_model.queue_free()
 		_shown = rect
 		_model = BuildingModels.create(building)
 		add_child(_model)
+		_set_up_site(rect)
 		if building.type == BuildingTypes.FARM:
 			_plant_field()
 	_model.rotation.y = building.facing * PI / 2.0
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
-		mesh.material_overlay = null if building.connected else _overlay()
-	_label.visible = not building.connected and not Look.painted
+		mesh.material_overlay = null if building.on_road else _overlay()
+	_label.visible = not building.on_road and not Look.painted
 	var half := rect.size.x * Grid3D.CELL / 2.0
 	_label.position = Vector3(0, half * 1.5 + 0.8, 0)
 	_raise_flags(half)
 	lamp.position = Basis(Vector3.UP, _model.rotation.y) * Vector3(0.2, 1.7, half + 0.5)
+	if just_done:
+		rise()
+
+
+## อาคารที่ยังไม่เสร็จสูงขึ้นทีละนิดในนั่งร้าน
+func _set_up_site(rect: Rect2i) -> void:
+	_site_paint.clear()
+	if _scaffold:
+		_scaffold.queue_free()
+		_scaffold = null
+	if building.is_done():
+		return
+	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
+		_site_height = maxf(_site_height, mesh.mesh.get_aabb().end.y)
+		if mesh.material_override is ShaderMaterial and Look.painted:
+			mesh.material_override = mesh.material_override.duplicate()
+			_site_paint.append(mesh.material_override)
+	var wide := rect.size.x / 2.0
+	_scaffold = Look.scatter_mesh(self, BuildingModels.thing(&"scaffold"), [Transform3D(Basis().scaled(Vector3(wide, maxf(_site_height / 3.0, 0.8), wide)), Vector3.ZERO)] as Array[Transform3D],
+		[Color.WHITE] as Array[Color], BuildingModels.thing_material())
+	_show_progress()
+
+
+func _show_progress() -> void:
+	for paint in _site_paint:
+		paint.set_shader_parameter(&"built_to", lerpf(0.25, _site_height + 0.4, building.progress()))
+	if _site_paint.is_empty():
+		_model.scale.y = lerpf(0.08, 1.0, building.progress())
 
 
 ## เสาธงสองข้างประตู ผืนธงชี้ไปตามลมเสมอไม่ว่าอาคารหันทางไหน
@@ -88,7 +122,7 @@ func _raise_flags(half: float) -> void:
 	for flag in _flags:
 		flag.queue_free()
 	_flags.clear()
-	if not Look.painted or not (building.type in FLAGS or building.is_merged()):
+	if not Look.painted or not building.is_done() or not (building.type in FLAGS or building.is_merged()):
 		return
 	var turned := Basis(Vector3.UP, _model.rotation.y)
 	var along_wind := Basis(Vector3.UP, -atan2(Look.WIND.z, Look.WIND.x))
@@ -119,6 +153,10 @@ func rise() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _scaffold:
+		_show_progress()
+		if _crops:
+			_crops.visible = false
 	if Look.painted:
 		_place_note()
 	if _crops and int(building.ready) != _drawn_ready:
@@ -130,8 +168,10 @@ func _process(_delta: float) -> void:
 func _place_note() -> void:
 	var camera := get_viewport().get_camera_3d()
 	var top := global_position + _label.position
-	_note.visible = visible and not building.connected and not camera.is_position_behind(top)
+	_note.visible = visible and not (building.on_road and building.is_done()) and not camera.is_position_behind(top)
 	if _note.visible:
+		_note.text = "สร้าง %d%%" % roundi(building.progress() * 100.0) if not building.is_done() else "ไม่ติดถนน"
+		_note.reset_size()
 		_note.position = camera.unproject_position(top) - _note.size / 2.0
 
 

@@ -175,7 +175,9 @@ func _draw_label() -> void:
 	# อาคารที่มีภาพดูออกอยู่แล้ว ชี้เมาส์ดูชื่อได้ที่มุมซ้ายบน
 	if _art() == null and building.type != BuildingTypes.FARM:
 		_draw_text(center + Vector2(0, 5), title, Color.WHITE)
-	if not building.connected:
+	if not building.is_done():
+		_draw_text(center + Vector2(0, -13), "กำลังสร้าง", Color("ffd24a"))
+	elif not building.on_road:
 		_draw_text(center + Vector2(0, -13), "ไม่ติดถนน", Color("ffd24a"))
 
 

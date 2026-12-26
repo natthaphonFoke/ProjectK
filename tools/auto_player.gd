@@ -1,0 +1,132 @@
+class_name AutoPlayer
+extends RefCounted
+## ผู้เล่นจำลองที่เล่นอย่างมีเหตุผล ใช้วัดสมดุลเกมโดยไม่ต้องนั่งเล่นเอง (tools/balance.gd)
+## บ้านอยู่ฝั่งตะวันตก โรงงานอยู่ฝั่งตะวันออก
+
+const THINK_SECONDS := 5.0
+## ไร่หรือกระท่อมพรานหนึ่งหลังเลี้ยงได้กี่คนตามที่ผู้เล่นคาด
+const FED_BY_ONE := 12
+const STREET_GAP := 7
+const ZONE_CELLS := 14
+
+var sim: Simulation
+## จำนวนที่สร้างแต่ละชนิด
+var built: Dictionary[StringName, int] = {}
+var _center: Vector2i
+var _until_think := 0.0
+var _reach := 7
+## ถนนที่ต่อถึงศาลากลาง
+var _linked: Dictionary[Vector2i, bool] = {}
+
+
+func _init(simulation: Simulation) -> void:
+	sim = simulation
+	sim.migration.auto_accept = true
+	_center = sim.world.size / 2
+	_pave()
+
+
+func tick() -> void:
+	sim.tick()
+	_until_think -= Simulation.STEP
+	if _until_think <= 0.0:
+		_until_think = THINK_SECONDS
+		_think()
+
+
+func _think() -> void:
+	if sim.town.sites().size() >= 2:
+		return
+	var people := sim.villagers.size()
+	_mark(Goods.Kind.WOOD, ZONE_CELLS + people / 4)
+	_mark(Goods.Kind.STONE, 4)
+	var food_places := _count(BuildingTypes.FARM) + _count(BuildingTypes.HUNTER)
+	if food_places * FED_BY_ONE < people + 4:
+		if _count(BuildingTypes.HUNTER) >= _count(BuildingTypes.FARM) or not _build(BuildingTypes.HUNTER, Vector2i(9, 2)):
+			_build(BuildingTypes.FARM, Vector2i(8, 2))
+	elif people >= sim.migration.housing() - 1:
+		_build(BuildingTypes.COTTAGE, Vector2i(-6, 2))
+	elif _count(BuildingTypes.STOREHOUSE) < people / 20:
+		_build(BuildingTypes.STOREHOUSE, Vector2i(5, 2))
+	elif _count(BuildingTypes.WOODCUTTER) < people / 18:
+		_build(BuildingTypes.WOODCUTTER, _nearest_zone() - _center)
+
+
+## ถนนตามแนวนอนหลายสาย เชื่อมด้วยสายแนวตั้ง
+func _pave() -> void:
+	for y in range(-_reach, _reach + 1):
+		for x: int in [2, -9, 13]:
+			if absi(x) <= _reach:
+				_road(_center + Vector2i(x, y))
+	for step in range(-_reach, _reach + 1):
+		for y in range(2 - STREET_GAP * 4, _reach + 1, STREET_GAP):
+			if absi(y) <= _reach:
+				_road(_center + Vector2i(step, y))
+
+
+	var frontier: Array[Vector2i] = sim.town.hall_cells().filter(sim.town.has_road)
+	while not frontier.is_empty():
+		var cell: Vector2i = frontier.pop_back()
+		_linked[cell] = true
+		for step in Town.NEIGHBORS:
+			if sim.town.has_road(cell + step) and not _linked.has(cell + step):
+				frontier.append(cell + step)
+
+
+func _road(cell: Vector2i) -> void:
+	if sim.town.check_cell(cell) == Town.BuildError.OK:
+		sim.town.place_road([cell] as Array[Vector2i])
+
+
+func _count(type: StringName) -> int:
+	return built.get(type, 0)
+
+
+## วางให้ใกล้จุดที่อยากได้ที่สุดและติดถนน คืน false ถ้าของไม่พอหรือไม่มีที่
+func _build(type: StringName, wish: Vector2i) -> bool:
+	if not sim.town.stock.missing(BuildingTypes.cost_of(type)).is_empty():
+		return false
+	var best := Town.NOWHERE
+	var best_score := INF
+	for cell in Town.cells_in(Rect2i(_center, Vector2i.ONE).grow(_reach + 8)):
+		var score := Vector2(cell - _center - wish).length()
+		if score >= best_score or sim.town.check_building(type, cell) != Town.BuildError.OK:
+			continue
+		var plan := sim.town.plan_building(type, cell)
+		if not Town.adjacent_cells(plan).any(func(near: Vector2i) -> bool: return _linked.has(near)):
+			continue
+		if type == BuildingTypes.HUNTER and Production.hunting_efficiency(sim.world, plan.footprint()) < 0.6:
+			continue
+		score += 3.0 * Surroundings.homes_near(sim.town, type, plan.footprint()).size()
+		if type == BuildingTypes.COTTAGE:
+			score += 3.0 * Surroundings.noise_near(sim.town, plan.footprint()).size()
+		if score < best_score:
+			best = cell
+			best_score = score
+	if best == Town.NOWHERE:
+		if type != BuildingTypes.HUNTER and _reach < 22:
+			_reach += 4
+			_pave()
+		return false
+	sim.build(type, best)
+	built[type] = _count(type) + 1
+	return true
+
+
+## กำหนดเขตที่ช่องใกล้เมืองที่สุดให้มีครบ wanted ช่อง
+func _mark(kind: Goods.Kind, wanted: int) -> void:
+	var have: int = sim.zones.cells_by_kind().get(kind, []).size()
+	if have >= wanted / 2:
+		return
+	var home := _center + Vector2i(3, 3)
+	var cells := sim.zones.harvestable_in(Rect2i(Vector2i.ZERO, sim.world.size), kind).filter(
+		func(cell: Vector2i) -> bool: return not sim.zones.has(cell) and sim.pathfinder.is_reachable(home, cell))
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.distance_squared_to(_center) < b.distance_squared_to(_center))
+	for cell: Vector2i in cells.slice(0, wanted - have):
+		sim.mark_zone(Rect2i(cell, Vector2i.ONE), kind)
+
+
+func _nearest_zone() -> Vector2i:
+	var cells: Array = sim.zones.cells_by_kind().get(Goods.Kind.WOOD, [])
+	return cells[0] if cells else _center

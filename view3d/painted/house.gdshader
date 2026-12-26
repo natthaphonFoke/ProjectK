@@ -9,6 +9,8 @@ uniform vec3 roof : source_color = vec3(0.6, 0.4, 0.35);
 uniform vec3 shutter : source_color = vec3(0.3, 0.5, 0.45);
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float glow = 0.0;
+// อาคารที่กำลังสร้างเห็นแค่ความสูงนี้
+uniform float built_to = 1000.0;
 const vec3 PALETTE[16] = {
 	vec3(0.62, 0.42, 0.36), vec3(0.95, 0.92, 0.86), vec3(0.70, 0.52, 0.39), vec3(0.67, 0.65, 0.62),
 	vec3(0.50, 0.53, 0.60), vec3(0.23, 0.26, 0.32), vec3(0.31, 0.52, 0.47), vec3(0.50, 0.38, 0.29),
@@ -40,6 +42,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (at.y > built_to + (texture(noise, at.xz * 0.35).r - 0.5) * 0.7) {
+		discard;
+	}
 	vec3 base = PALETTE[slot];
 	float mark = UV2.x;
 	if (slot == 0) {

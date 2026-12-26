@@ -5,9 +5,11 @@ extends RefCounted
 ## ทักษะถึงระดับเหล่านี้คือเรื่องน่าภูมิใจ
 const PROUD_LEVELS: Array[int] = [5, 10]
 ## ของที่ขนได้ต่อรอบ
-const LOAD := 5
+const LOAD := 4
 ## วินาทีที่คนไม่มีทักษะใช้เก็บของหนึ่งรอบ
-const GATHER_TIME := 3.0
+const GATHER_TIME: Dictionary[Goods.Kind, float] = {
+	Goods.Kind.WOOD: 20.0, Goods.Kind.STONE: 22.0, Goods.Kind.CROPS: 22.0, Goods.Kind.MEAT: 22.0,
+}
 ## ความเร็วที่เพิ่มต่อระดับทักษะ ระดับ 10 เร็วเป็นสองเท่า
 const SPEED_PER_LEVEL := 0.1
 ## ยิ่งมาก คนยิ่งเลือกงานที่ตัวเองถนัด
@@ -177,7 +179,7 @@ func advance(villager: Villager, delta: float) -> void:
 			if villager.cell() == villager.work_cell:
 				villager.task = Villager.Task.GATHER
 				var skill := Skills.FOR_GOODS[villager.work_kind]
-				villager.work_left = GATHER_TIME / (1.0 + SPEED_PER_LEVEL * villager.skill_level(skill))
+				villager.work_left = GATHER_TIME[villager.work_kind] / (1.0 + SPEED_PER_LEVEL * villager.skill_level(skill))
 			elif not villager.walk_to(villager.work_cell, _pathfinder):
 				villager.drop_task()
 		Villager.Task.GATHER:
@@ -214,7 +216,7 @@ func _pick_up(villager: Villager) -> void:
 func _haul(villager: Villager) -> void:
 	var spot := _town.nearest_drop_spot(villager, villager.carried_kind, _pathfinder)
 	if spot == villager.cell():
-		villager.carried -= _town.stock.add(villager.carried_kind, villager.carried)
+		villager.carried -= _town.stock.deliver(villager.carried_kind, villager.carried)
 		if villager.carried == 0:
 			villager.drop_task()
 			return

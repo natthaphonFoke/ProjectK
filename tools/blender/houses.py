@@ -466,5 +466,19 @@ h.done()
 h=House('q_rack')
 for x in(-.55,.55): h.bar((x,0,0),(x,0,1.20),.036)
 h.bar((-.66,0,1.14),(.66,0,1.14),.03); h.cloth((-.46,-.02,1.12),(-.06,-.02,1.12),.66,'sand',.10); h.cloth((.04,-.02,1.12),(.44,-.02,1.12),.56,'timber',.12); h.done()
+h=House('q_scaffold')   # stands around a 4 x 4 building site
+for x in(-1.95,0,1.95):
+    for y in(-1.95,1.95): h.bar((x,y,0),(x+R.uniform(-.03,.03),y,2.75+R.uniform(-.2,.15)),.045,'plank')
+for y in(-1.95,1.95):
+    for z in(1.0,2.05): h.bar((-2.1,y,z),(2.1,y,z+R.uniform(-.03,.03)),.036,'timber')
+    h.bar((-1.9,y,.15),(-.05,y,1.95),.03,'timber')
+for x in(-1.95,1.95):
+    for z in(1.0,2.05): h.bar((x,-2.05,z),(x,2.05,z),.036,'timber')
+for z in(1.05,2.10):
+    for k in range(4): h.block((-.98+R.uniform(-.02,.02),-2.02+.13*k,z),(1.9,.115,.03),'plank',R.uniform(-.015,.015),R.uniform(.85,1.08))
+for x in(1.05,1.40): h.bar((x,-2.55,0),(x,-2.0,2.35),.032,'plank')
+for k in range(8): h.bar((1.05,-2.50+.066*k,.22+.28*k),(1.40,-2.50+.066*k,.22+.28*k),.02,'timber')
+h.cloth((.2,-1.99,2.03),(.9,-1.99,2.03),.62,'cloth',0,1.0)
+h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/houses.glb'),export_materials='NONE')
 for k,v in TOPS.items(): k[0]=='h' and print('	"%s": [%s],'%(k,', '.join('Vector3(%s, %s, %s)'%t for t in v)))

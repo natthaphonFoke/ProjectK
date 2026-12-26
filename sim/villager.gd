@@ -3,12 +3,13 @@ extends RefCounted
 
 enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
 	FETCH_FOOD, BRING_FOOD, COOK, GO_TO_YARD, GATHERED, SUPPER,
-	GO_TO_BED, SLEEP, WATCH, LEAVE }
+	GO_TO_BED, SLEEP, WATCH, LEAVE, GO_TO_BUILD, BUILD,
+	GO_TO_REST_SPOT, GARDEN, FISH }
 ## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
-enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL }
+enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL, BUILDING }
 
 ## ช่องต่อวินาทีบนถนน
-const SPEED := 3.0
+const SPEED := 2.4
 ## ตัวแปรทั้งหมดที่ต้องบันทึก เพิ่มตัวแปรสถานะใหม่แล้วต้องเพิ่มที่นี่ด้วย (มีชุดทดสอบคอยเตือน)
 const SAVED_FIELDS: Array[String] = [
 	"id", "name", "position", "previous_position", "path", "rest_time", "task", "reason",

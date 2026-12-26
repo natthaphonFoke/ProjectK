@@ -191,6 +191,16 @@ static func activity(villager: Villager) -> String:
 			return "กินข้าวกับเพื่อนบ้าน"
 		Villager.Task.GO_TO_BED:
 			return "กำลังกลับไปนอน"
+		Villager.Task.GO_TO_REST_SPOT:
+			return "กำลังไปพักผ่อน"
+		Villager.Task.GARDEN:
+			return "กำลังดูแลสวนหน้าบ้าน"
+		Villager.Task.FISH:
+			return "กำลังตกปลา"
+		Villager.Task.GO_TO_BUILD:
+			return "กำลังไปช่วยก่อสร้าง"
+		Villager.Task.BUILD:
+			return "กำลังก่อสร้าง"
 		Villager.Task.LEAVE:
 			return "กำลังย้ายออกจากหมู่บ้าน"
 		Villager.Task.WATCH:
@@ -228,6 +238,8 @@ static func reason_text(villager: Villager) -> String:
 			return "ถนัดงานนี้"
 		Villager.Reason.NEAR:
 			return "อยู่ใกล้"
+		Villager.Reason.BUILDING:
+			return "มีอาคารที่ยังสร้างไม่เสร็จ"
 		Villager.Reason.NO_JOBS:
 			return "ไม่มีงานให้ทำ"
 		Villager.Reason.STOCK_FULL:

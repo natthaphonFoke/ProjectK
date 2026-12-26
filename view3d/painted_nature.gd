@@ -22,6 +22,8 @@ var _flowers := FastNoiseLite.new()
 var _sides: Dictionary[Vector2i, Surroundings.Ground] = {}
 ## ช่องที่เพิ่งกลายเป็นสวน และเวลาที่เปลี่ยน
 var _bloomed: Dictionary[Vector2i, float] = {}
+## ช่องที่ต้นไม้เพิ่งงอก
+var _sprouted: Dictionary[Vector2i, float] = {}
 ## ต้นไม้ของแต่ละช่อง: multimesh ลำดับ ชนิด ตำแหน่ง สี
 var _standing: Dictionary[Vector2i, Array] = {}
 
@@ -62,6 +64,9 @@ func strike(place: Vector3) -> void:
 
 
 func _fell(cell: Vector2i) -> void:
+	if _sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST:
+		_sprouted[cell] = Look.now
+		return
 	for tree: Array in _standing.get(cell, []):
 		var place: Transform3D = tree[3]
 		var pivot := Node3D.new()
@@ -103,14 +108,16 @@ func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints
 	var is_grass := kind in [&"p_grass", &"p_grass_tall"]
 	var material := Look.grass() if is_grass else Look.leaf()
 	var births: Array[float] = []
-	if not is_grass and kind not in BIG:
+	var newer := _sprouted if kind in BIG else _bloomed
+	if not is_grass:
 		for i in spots.size():
-			births.append(_bloomed.get(Grid3D.to_cell(spots[i].origin), 0.0) + (i % 5) * 0.08 if _bloomed.has(Grid3D.to_cell(spots[i].origin)) else 0.0)
+			var cell := Grid3D.to_cell(spots[i].origin)
+			births.append(newer[cell] + (i % 5) * 0.08 if newer.has(cell) else 0.0)
 	var many := Look.scatter(node, kind, spots, tints, material, births)
 	many.extra_cull_margin = 1.0
 	if is_grass or kind in BIG:
 		var near := NEAR_GRASS if is_grass else NEAR_TREES
-		var far := Look.scatter(node, StringName("far_" + kind), spots, tints, material)
+		var far := Look.scatter(node, StringName("far_" + kind), spots, tints, material, births)
 		far.extra_cull_margin = 1.0
 		far.visibility_range_begin = near
 		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -112,7 +112,7 @@ func _press() -> void:
 		Tool.ROAD, Tool.ZONE_WOOD, Tool.ZONE_STONE, Tool.ZONE_CLEAR:
 			_drag_start = _hover
 		Tool.BUILDING:
-			town.place_building(building_type, _building_origin(), turned)
+			sim.build(building_type, _building_origin(), turned)
 		Tool.DEMOLISH:
 			# ลากต่อเพื่อลบถนนได้ แต่อาคารต้องคลิกทีละหลัง กันลบพลาด
 			_erasing_roads = town.has_road(_hover)

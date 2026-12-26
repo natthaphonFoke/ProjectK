@@ -17,6 +17,7 @@ var yards: Array[Yard] = []
 var _roads: Dictionary[Vector2i, bool] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
 var _next_id := 1
+var _sites: Array[Building] = []
 
 
 func _init(world_map: WorldMap) -> void:
@@ -77,12 +78,31 @@ func check_building(type: StringName, origin: Vector2i) -> BuildError:
 	return BuildError.OK
 
 
-## คืน null ถ้าวางไม่ได้
-func place_building(type: StringName, origin: Vector2i, turned := -1) -> Building:
+## วางไซต์ก่อสร้าง ต้องมีคนมาสร้างจนเสร็จก่อนจึงใช้ได้ คืน null ถ้าวางไม่ได้
+func place_site(type: StringName, origin: Vector2i, turned := -1) -> Building:
+	return place_building(type, origin, turned, BuildingTypes.LABOR.get(type, 0.0))
+
+
+func sites() -> Array[Building]:
+	return _sites
+
+
+func has_sites() -> bool:
+	return not _sites.is_empty()
+
+
+func finish(building: Building) -> void:
+	building.labor_left = 0.0
+	_after_change()
+
+
+## อาคารที่เสร็จแล้วทันที หรือยังต้องใช้แรงงาน labor คืน null ถ้าวางไม่ได้
+func place_building(type: StringName, origin: Vector2i, turned := -1, labor := 0.0) -> Building:
 	if check_building(type, origin) != BuildError.OK:
 		return null
 	stock.spend(BuildingTypes.cost_of(type))
 	var building := plan_building(type, origin, turned)
+	building.labor_left = labor
 	_next_id += 1
 	buildings[building.id] = building
 	for cell in cells_in(building.footprint()):
@@ -186,6 +206,7 @@ func to_data() -> Dictionary:
 		saved.append({
 			"id": building.id, "type": building.type, "origin": building.origin,
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
+			"labor_left": building.labor_left,
 		})
 	return {"buildings": saved, "roads": road_cells(), "next_id": _next_id, "stock": stock.to_data(),
 		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data())}
@@ -206,6 +227,7 @@ func load_data(data: Dictionary) -> void:
 		building.ready = saved.ready
 		# ไฟล์ที่บันทึกก่อนมีการหมุนอาคารไม่มีค่านี้
 		building.turned = saved.get("turned", -1)
+		building.labor_left = saved.get("labor_left", 0.0)
 		buildings[building.id] = building
 		for cell in cells_in(building.footprint()):
 			_building_at[cell] = building.id
@@ -221,6 +243,7 @@ func load_data(data: Dictionary) -> void:
 
 ## ตอนโหลดใช้ลานตามที่บันทึก เพราะที่ว่างอาจเปลี่ยนไปหลังลานถูกเลือก
 func _after_change(find_yards := true) -> void:
+	_sites.assign(buildings.values().filter(func(building: Building) -> bool: return not building.is_done()))
 	_refresh_connections()
 	_refresh_blocks()
 	_refresh_capacity()
@@ -251,7 +274,7 @@ func _refresh_blocks() -> void:
 	for building: Building in buildings.values():
 		building.block = Rect2i()
 		building.facing = _facing_of(building.footprint(), building.turned)
-		if building.type == BuildingTypes.COTTAGE:
+		if building.type == BuildingTypes.COTTAGE and building.is_done():
 			cottages[building.origin] = building
 	var groups: Array[Array] = []
 	for origin in cottages:
@@ -270,6 +293,7 @@ func _refresh_blocks() -> void:
 		for building: Building in group:
 			building.block = Rect2i(group[0].origin, Vector2i(size, size) * 2)
 			building.connected = any_connected
+			building.on_road = any_connected
 			building.facing = _facing_of(building.block, group[0].turned)
 
 
@@ -321,8 +345,9 @@ func _refresh_connections() -> void:
 				reached[next] = true
 				frontier.append(next)
 	for building: Building in buildings.values():
-		building.connected = building.type == BuildingTypes.TOWN_HALL \
+		building.on_road = building.type == BuildingTypes.TOWN_HALL \
 			or adjacent_cells(building).any(func(cell: Vector2i) -> bool: return reached.has(cell))
+		building.connected = building.on_road and building.is_done()
 
 
 ## ช่องที่ติดด้านของอาคาร ไม่นับมุมทแยง

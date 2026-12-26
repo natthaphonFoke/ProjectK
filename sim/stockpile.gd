@@ -6,15 +6,20 @@ extends RefCounted
 signal changed
 
 const START: Dictionary[int, int] = {
-	Goods.Kind.WOOD: 80,
-	Goods.Kind.STONE: 20,
-	Goods.Kind.CROPS: 40,
+	Goods.Kind.WOOD: 90,
+	Goods.Kind.STONE: 30,
+	Goods.Kind.CROPS: 60,
 }
 const DEFAULT_LOW := 50
 const DEFAULT_HIGH := 100
 
 var capacity := 0:
 	set(value):
+		# เป้าหมายโตตามคลัง คลังใหม่จึงมีคนหาของมาเติมเอง
+		if capacity > 0 and value > 0:
+			for kind in _low:
+				_low[kind] = roundi(_low[kind] * float(value) / capacity)
+				_high[kind] = maxi(roundi(_high[kind] * float(value) / capacity), _low[kind] + 1)
 		capacity = maxi(value, 0)
 		_after_change()
 
@@ -55,6 +60,15 @@ func add(kind: Goods.Kind, count: int) -> int:
 	_amounts[kind] += accepted
 	_after_change()
 	return accepted
+
+
+## คนที่ขนมาถึงตอนยังมีที่ว่างวางได้หมดทั้งรอบแม้เกินไปนิด ไม่ต้องยืนถือเศษที่เหลือ
+func deliver(kind: Goods.Kind, count: int) -> int:
+	if free_space(kind) == 0:
+		return 0
+	_amounts[kind] += count
+	_after_change()
+	return count
 
 
 ## ส่วนที่ยังขาด ว่างเปล่าถ้าของพอ

@@ -1,0 +1,56 @@
+extends SceneTree
+## วัดสมดุลเกมด้วยผู้เล่นจำลอง พิมพ์สรุปทีละวัน
+## godot --headless --path . --script res://tools/balance.gd -- <seed> <จำนวนวัน>
+
+const WORK: Array[Villager.Task] = [Villager.Task.GO_TO_WORK, Villager.Task.GATHER, Villager.Task.HAUL]
+
+
+func _init() -> void:
+	var arguments := OS.get_cmdline_user_args()
+	var map_seed := int(arguments[0]) if arguments.size() > 0 else 1
+	var days := int(arguments[1]) if arguments.size() > 1 else 3
+	var player := AutoPlayer.new(Simulation.new(Vector2i(64, 64), map_seed))
+	var sim := player.sim
+	var lost := {"ตาย": 0, "ย้าย": 0}
+	sim.villager_died.connect(func(_who: Villager) -> void: lost["ตาย"] += 1)
+	sim.villager_left.connect(func(_who: Villager) -> void: lost["ย้าย"] += 1)
+	var forest := _forest(sim)
+	for day in days:
+		var working := 0
+		var idle := 0
+		var playing := 0
+		var hungry := 0
+		var awake := 0
+		var made := {}
+		var before := {}
+		for kind: int in Goods.Kind.values():
+			before[kind] = sim.town.stock.amount(kind)
+			made[kind] = 0
+		for i in roundi(Simulation.DAY_SECONDS / Simulation.STEP):
+			player.tick()
+			for kind: int in before:
+				made[kind] += maxi(sim.town.stock.amount(kind) - before[kind], 0)
+				before[kind] = sim.town.stock.amount(kind)
+			if i % 20 == 0:
+				for villager in sim.villagers:
+					awake += int(villager.task != Villager.Task.SLEEP)
+					working += int(villager.task in WORK)
+					playing += int(villager.task in Leisure.TASKS or villager.task in Neighbors.TASKS)
+					working += int(villager.task in Construction.TASKS or villager.task == Villager.Task.WATCH)
+					idle += int(villager.task == Villager.Task.NONE)
+					hungry += int(villager.hunger >= 1.0)
+		var mood := 0.0
+		for villager in sim.villagers:
+			mood += villager.mood / sim.villagers.size()
+		print("seed %d วัน %d คน %d/%d ไม้ %d(+%d) หิน %d(+%d) อาหาร %d(+%d) ทำงาน %d%% พักผ่อน %d%% ว่าง %d%% หิว %d%% อารมณ์ %.2f ป่า %d%% %s %s" % [
+			map_seed, day + 1, sim.villagers.size(), sim.migration.housing(),
+			sim.town.stock.amount(Goods.Kind.WOOD), made[Goods.Kind.WOOD],
+			sim.town.stock.amount(Goods.Kind.STONE), made[Goods.Kind.STONE],
+			sim.town.stock.food(), made[Goods.Kind.CROPS] + made[Goods.Kind.MEAT],
+			100 * working / awake, 100 * playing / awake, 100 * idle / awake, 100 * hungry / awake, mood, 100 * _forest(sim) / forest, lost, player.built.values()])
+	quit()
+
+
+static func _forest(sim: Simulation) -> int:
+	return Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)).filter(func(cell: Vector2i) -> bool:
+		return sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST).size()

@@ -87,6 +87,10 @@ func _ready() -> void:
 	sim.departures.warned.connect(func(villager: Villager) -> void:
 		var causes := sim.memories.causes(villager).filter(func(cause: Dictionary) -> bool: return cause.effect < 0.0)
 		_messages.post("%s ทุกข์ใจจนคิดจะย้ายออก%s" % [villager.name, " เพราะ" + causes[0].text if causes else ""], Color("ffd24a")))
+	sim.construction.finished.connect(func(building: Building) -> void:
+		_messages.post("สร้าง%sเสร็จแล้ว" % BuildingTypes.NAMES[building.type], Color("9be27a")))
+	sim.hearth.went_cold.connect(func(people: int) -> void:
+		_messages.post("ไม้ไม่พอก่อไฟ คืนนี้มีคนนอนหนาว %d คน" % people, Color("8fb8e8")))
 	sim.villager_left.connect(func(villager: Villager) -> void:
 		_messages.post("%s ย้ายออกจากหมู่บ้านแล้ว" % villager.name, Color("ff7a66")))
 	$UI/Side/Toggles/Villagers.toggled.connect(func(on: bool) -> void:
@@ -245,6 +249,9 @@ func _update_info() -> void:
 		if Departures.is_considering(villager):
 			_info.text += "\nกำลังคิดจะย้ายออก"
 	var building := sim.town.building_at(cell)
+	if building and not building.is_done():
+		_info.text += "\nกำลังสร้าง%s %d%%" % [BuildingTypes.NAMES[building.type], roundi(building.progress() * 100.0)]
+		building = null
 	if building and not BuildingTypes.PRODUCES.has(building.type):
 		_info.text += "\n" + BuildingTypes.NAMES[building.type]
 	if building and building.type == BuildingTypes.COTTAGE:

@@ -37,12 +37,21 @@ const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, F
 ## ค่าก่อสร้าง ถนนสร้างฟรี
 const COSTS: Dictionary[StringName, Dictionary] = {
 	TOWN_HALL: {},
-	COTTAGE: {Goods.Kind.WOOD: 10},
-	STOREHOUSE: {Goods.Kind.WOOD: 20, Goods.Kind.STONE: 10},
-	WOODCUTTER: {Goods.Kind.WOOD: 10},
-	QUARRY: {Goods.Kind.WOOD: 15},
-	FARM: {Goods.Kind.WOOD: 15},
-	HUNTER: {Goods.Kind.WOOD: 10},
+	COTTAGE: {Goods.Kind.WOOD: 15, Goods.Kind.STONE: 5},
+	STOREHOUSE: {Goods.Kind.WOOD: 30, Goods.Kind.STONE: 20},
+	WOODCUTTER: {Goods.Kind.WOOD: 15},
+	QUARRY: {Goods.Kind.WOOD: 20},
+	FARM: {Goods.Kind.WOOD: 20},
+	HUNTER: {Goods.Kind.WOOD: 15},
+}
+## แรงงานก่อสร้าง หน่วยเป็นวินาทีของหนึ่งคน
+const LABOR: Dictionary[StringName, float] = {
+	COTTAGE: 70.0,
+	STOREHOUSE: 110.0,
+	WOODCUTTER: 50.0,
+	QUARRY: 60.0,
+	FARM: 70.0,
+	HUNTER: 40.0,
 }
 
 ## ความจุต่อทรัพยากรหนึ่งชนิดที่อาคารเพิ่มให้คลังรวม

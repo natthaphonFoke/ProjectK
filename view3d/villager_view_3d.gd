@@ -71,6 +71,8 @@ var _model: Node3D
 var _tools: Dictionary[StringName, Node3D] = {}
 var _load := MeshInstance3D.new()
 var _lantern := _create_lantern()
+## คันเบ็ดของคนที่นั่งริมน้ำ
+var _rod := _create_rod()
 var _emote: Emote
 var _look := -1
 ## ตัวยืดหรือยุบอยู่เท่าใด และกำลังเปลี่ยนเร็วแค่ไหน
@@ -96,6 +98,8 @@ func _init(target: Villager, sim: Simulation) -> void:
 	_lantern.position = LANTERN_PLACE
 	_lantern.visible = false
 	add_child(_lantern)
+	_rod.visible = false
+	add_child(_rod)
 	rotation.y = villager.id * 2.4
 	if villager.indoors:
 		_seat = _into_home()
@@ -227,10 +231,21 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.GATHERED:
 		pose = MOOD_POSES[_current_mood()]
 		tool = &"lute" if pose == &"play" else &""
+	elif villager.task == Villager.Task.BUILD:
+		pose = &"chop"
+		tool = &"axe"
+	elif villager.task == Villager.Task.GARDEN:
+		pose = &"work"
+		tool = &"rake"
+		rate *= 0.7
+	elif villager.task == Villager.Task.FISH:
+		pose = &"sit"
+		tool = &""
 	elif villager.task == Villager.Task.SLEEP:
 		pose = &"walk" if villager.indoors else &"sit"
 		tool = &""
 	_lantern.visible = villager.task == Villager.Task.WATCH
+	_rod.visible = villager.task == Villager.Task.FISH
 	if _lantern.visible:
 		tool = &""
 	_hold(tool)
@@ -255,6 +270,13 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif yard:
 		var look := Vector2(yard.cell) - place
 		rotation.y = lerp_angle(rotation.y, atan2(look.x, look.y), 1.0 - exp(-TURN_SPEED * delta))
+	elif villager.task == Villager.Task.FISH:
+		var water := Leisure.water_beside(_sim.town, villager.cell())
+		rotation.y = lerp_angle(rotation.y, atan2(water.x, water.y), 1.0 - exp(-TURN_SPEED * delta))
+	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN] and _sim.town.buildings.has(villager.work_building):
+		var target := _sim.town.buildings[villager.work_building].footprint()
+		var toward := Vector2(target.position) + Vector2(target.size - Vector2i.ONE) / 2.0 - place
+		rotation.y = lerp_angle(rotation.y, atan2(toward.x, toward.y), 1.0 - exp(-TURN_SPEED * delta))
 	elif villager.indoors:
 		var inside := _into_home()
 		rotation.y = lerp_angle(rotation.y, atan2(inside.x, inside.y), 1.0 - exp(-TURN_SPEED * delta))
@@ -301,6 +323,43 @@ static func _create_lantern() -> Node3D:
 	light.position.y = 0.5
 	lantern.add_child(light)
 	return lantern
+
+
+## คันเบ็ดเอียงออกไปข้างหน้า สายห้อยลงน้ำ และทุ่นลอย
+static func _create_rod() -> Node3D:
+	var rod := Node3D.new()
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("7a5636")
+	var pale := StandardMaterial3D.new()
+	pale.albedo_color = Color("efe8d8")
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Color("d8584a")
+	var tip := Vector3(0.05, 0.95, 1.45)
+	for part: Array in [[Vector3(0.05, 0.42, 0.22), tip, 0.026, wood], [tip, Vector3(0.05, -0.30, 1.75), 0.008, pale]]:
+		var stick := MeshInstance3D.new()
+		var shape := CylinderMesh.new()
+		shape.top_radius = part[2]
+		shape.bottom_radius = part[2]
+		shape.height = (part[1] - part[0]).length()
+		shape.radial_segments = 5
+		shape.rings = 0
+		shape.material = part[3]
+		stick.mesh = shape
+		stick.position = (part[0] + part[1]) / 2.0
+		stick.quaternion = Quaternion(Vector3.UP, (part[1] - part[0]).normalized())
+		stick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		rod.add_child(stick)
+	var float_ball := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.05
+	ball.height = 0.1
+	ball.radial_segments = 8
+	ball.rings = 4
+	ball.material = red
+	float_ball.mesh = ball
+	float_ball.position = Vector3(0.05, -0.34, 1.75)
+	rod.add_child(float_ball)
+	return rod
 
 
 ## มีรูปเหนือหัวได้ทีละรูป เรื่องใหม่แทนเรื่องเก่า

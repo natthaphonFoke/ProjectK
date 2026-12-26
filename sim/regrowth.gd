@@ -1,0 +1,49 @@
+class_name Regrowth
+extends RefCounted
+## ป่าที่ถูกตัดค่อยๆ กลับมาจากชายป่า ช่องที่มีสิ่งก่อสร้างหรืออยู่กลางลานโล่งไม่งอก
+
+const DAYS := 4.0
+## ต้องมีป่ารอบช่องอย่างน้อยเท่านี้จากแปดช่อง
+const MIN_NEIGHBORS := 3
+const CHECK_TICKS := 100
+
+var _world: WorldMap
+var _town: Town
+## ช่องที่ถูกตัด และ tick ที่ตัด
+var _cut: Dictionary[Vector2i, int] = {}
+
+
+func _init(world: WorldMap, town: Town) -> void:
+	_world = world
+	_town = town
+
+
+func note_cut(cell: Vector2i, now: int) -> void:
+	_cut[cell] = now
+
+
+## เรียกทุก CHECK_TICKS
+func update(now: int) -> void:
+	var wait := roundi(DAYS * Simulation.DAY_SECONDS / Simulation.STEP)
+	for cell: Vector2i in _cut.keys():
+		if now - _cut[cell] < wait:
+			continue
+		if _town.check_cell(cell) != Town.BuildError.OK or _town.is_yard(cell) or not _is_by_forest(cell):
+			# ลองใหม่อีกครึ่งวัน เผื่อป่าข้างๆ กลับมาก่อน
+			_cut[cell] = now - wait + roundi(0.5 * Simulation.DAY_SECONDS / Simulation.STEP)
+			continue
+		_cut.erase(cell)
+		_world.grow(cell)
+
+
+func to_data() -> Dictionary:
+	return _cut.duplicate()
+
+
+func load_data(data: Dictionary) -> void:
+	_cut.assign(data)
+
+
+func _is_by_forest(cell: Vector2i) -> bool:
+	return Neighborhoods.around(cell).filter(func(near: Vector2i) -> bool:
+		return _world.terrain_at(near) == WorldMap.Terrain.FOREST).size() >= MIN_NEIGHBORS

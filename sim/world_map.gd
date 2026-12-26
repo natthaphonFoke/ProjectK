@@ -57,6 +57,14 @@ func take(cell: Vector2i, count: int) -> int:
 	return taken
 
 
+## ต้นไม้งอกบนทุ่งหญ้า
+func grow(cell: Vector2i) -> void:
+	var index := cell.y * size.x + cell.x
+	_cells[index] = Terrain.FOREST
+	_remaining[index] = YIELDS[Terrain.FOREST]
+	terrain_changed.emit(cell)
+
+
 func to_data() -> Dictionary:
 	return {"size": size, "cells": _cells.duplicate(), "remaining": _remaining.duplicate()}
 

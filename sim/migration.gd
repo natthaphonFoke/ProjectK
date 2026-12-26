@@ -27,6 +27,8 @@ var applicant: Applicant
 var _town: Town
 var _rng: RandomNumberGenerator
 var _next_arrival := 0.0
+## หมู่บ้านใหญ่มีคนรู้จักมาก จึงมีคนมาบ่อยขึ้น
+const KNOWN_AT := 40.0
 
 
 func _init(town: Town, rng: RandomNumberGenerator) -> void:
@@ -45,7 +47,7 @@ func tick(delta: float, villagers: Array[Villager], is_late := false) -> Applica
 		if applicant.patience <= 0.0:
 			refuse()
 	elif blocker(villagers.size()) == Blocker.NONE:
-		_next_arrival -= delta
+		_next_arrival -= delta * (1.0 + villagers.size() / KNOWN_AT)
 		if _next_arrival <= 0.0 and not is_late:
 			applicant = _create_applicant(villagers)
 	return null

@@ -90,6 +90,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.villager_joined.connect(_add_villager)
 	sim.villager_died.connect(_remove_villager)
 	sim.villager_left.connect(_remove_villager)
+	sim.construction.finished.connect(func(_done: Building) -> void: _sounds.event(&"build"))
 	sim.villager_joined.connect(func(_who: Villager) -> void: _sounds.event(&"welcome"))
 	sim.villager_died.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
 	sim.villager_left.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
@@ -335,7 +336,7 @@ func _sync_buildings(animate: bool) -> void:
 			add_child(_buildings[id])
 		_buildings[id].refresh()
 		_light(_buildings[id])
-		if is_new and animate:
+		if is_new and animate and _sim.town.buildings[id].is_done():
 			_buildings[id].rise()
 	for yard: YardView3D in _yards.values():
 		yard.queue_free()
