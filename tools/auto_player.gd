@@ -40,6 +40,9 @@ func tick() -> void:
 
 
 func _think() -> void:
+	if not sim.stories.pending.is_empty() and not sim.stories.choose(0):
+		sim.stories.choose(1)
+	sim.festival.hold(sim.day(), sim.hour(), sim.raids.is_calm())
 	if sim.villagers.size() >= TRAVEL_PEOPLE and sim.raids.is_calm():
 		_travel()
 	if sim.town.sites().size() >= 2:
