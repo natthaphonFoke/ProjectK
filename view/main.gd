@@ -41,6 +41,7 @@ var _until_autosave := AUTOSAVE_SECONDS
 var _pending_time := 0.0
 ## null เมื่อเข้าเมืองแล้ว
 var _title: TitleScreen
+var _music := Music.new()
 ## มุมกล้องของเมืองก่อนหน้าแรกเอาไปหมุน
 var _town_view: Dictionary = {}
 
@@ -150,6 +151,8 @@ func _ready() -> void:
 		_save_menu.hide()
 		new_town.show())
 	_watch_help()
+	_music.sim = null if on_title else sim
+	add_child(_music)
 	if on_title:
 		_show_title(not is_new)
 	elif not is_new:
@@ -193,6 +196,7 @@ func _show_title(has_town: bool) -> void:
 func _leave_title() -> void:
 	_title.queue_free()
 	_title = null
+	_music.sim = sim
 	$UI.show()
 	if _world is World3DView:
 		var camera: GameCamera3D = _world.camera

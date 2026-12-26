@@ -1,6 +1,6 @@
 class_name SettingsPanel
 extends PanelContainer
-## ความดัง เต็มจอ และแนวภาพ จำค่าไว้ข้ามการเปิดเกม
+## ความดังของเสียงทั้งหมดและเพลง เต็มจอ และแนวภาพ จำค่าไว้ข้ามการเปิดเกม
 
 signal painted_chosen(on: bool)
 
@@ -12,6 +12,7 @@ var can_choose_look := false:
 		can_choose_look = on
 		_painted.visible = on
 var _slider := HSlider.new()
+var _music := HSlider.new()
 var _full := CheckButton.new()
 var _painted := CheckButton.new()
 
@@ -20,21 +21,8 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 8)
 	add_child(column)
-	var row := HBoxContainer.new()
-	column.add_child(row)
-	var label := Label.new()
-	label.text = "ความดัง"
-	row.add_child(label)
-	_slider.max_value = 1.0
-	_slider.step = 0.05
-	_slider.custom_minimum_size = Vector2(180, 24)
-	_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_slider.focus_mode = Control.FOCUS_NONE
-	row.add_child(_slider)
-	_slider.value = Settings.read("sound", "volume", DEFAULT_VOLUME)
-	apply_volume(_slider.value)
-	_slider.value_changed.connect(apply_volume)
-	_slider.drag_ended.connect(func(_changed: bool) -> void: Settings.write("sound", "volume", _slider.value))
+	_add_slider(column, _slider, "เสียงทั้งหมด", "volume", DEFAULT_VOLUME, apply_volume)
+	_add_slider(column, _music, "เพลง", "music", Music.DEFAULT_VOLUME, Music.set_volume)
 	_full.text = "เต็มจอ (F11)"
 	_full.focus_mode = Control.FOCUS_NONE
 	_full.toggled.connect(set_full_screen)
@@ -47,6 +35,25 @@ func _ready() -> void:
 	column.add_child(_painted)
 	visibility_changed.connect(_show_state)
 	_show_state()
+
+
+static func _add_slider(column: Control, slider: HSlider, title: String, key: String, start: float, apply: Callable) -> void:
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	var label := Label.new()
+	label.text = title
+	label.custom_minimum_size.x = 96.0
+	row.add_child(label)
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.custom_minimum_size = Vector2(180, 24)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.focus_mode = Control.FOCUS_NONE
+	row.add_child(slider)
+	slider.value = Settings.read("sound", key, start)
+	apply.call(slider.value)
+	slider.value_changed.connect(apply)
+	slider.drag_ended.connect(func(_changed: bool) -> void: Settings.write("sound", key, slider.value))
 
 
 static func apply_volume(volume: float) -> void:

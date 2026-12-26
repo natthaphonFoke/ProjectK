@@ -1362,6 +1362,15 @@ func test_gifts_from_neighbours() -> void:
 		check(Decor.HINTS.has(type) and Decor.BEAUTY.has(type) and Decor.COSTS.has(type) and (Decor.COINS.has(type) == Decor.GIFTS.has(type)), "complete: %s" % type)
 
 
+func test_music_fits_the_moment() -> void:
+	check(Music.pick(22.0, Seasons.Kind.SUMMER) == Music.DUSK and Music.pick(3.0, Seasons.Kind.WINTER) == Music.DUSK, "evening")
+	check(Music.pick(9.0, Seasons.Kind.SPRING) in Music.DAY, "day")
+	check(Music.pick(9.0, Seasons.Kind.SPRING, Music.DAY[0]) != Music.DAY[0], "not the same twice")
+	check(Music.pick(9.0, Seasons.Kind.WINTER) == Music.SNOW and Music.pick(9.0, Seasons.Kind.WINTER, Music.SNOW) in Music.DAY, "winter")
+	for tune: StringName in Music.DAY + [Music.SNOW, Music.DUSK, Music.DANGER] as Array[StringName]:
+		check(ResourceLoader.exists(Music.FOLDER % tune), "there is a file: %s" % tune)
+
+
 func test_seasons() -> void:
 	check(Seasons.of(1) == Seasons.Kind.SPRING and Seasons.of(3) == Seasons.Kind.SPRING and Seasons.of(4) == Seasons.Kind.SUMMER, "three days each")
 	check(Seasons.of(10) == Seasons.Kind.WINTER and Seasons.of(13) == Seasons.Kind.SPRING, "winter on day 10, then spring again")
