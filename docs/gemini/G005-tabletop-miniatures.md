@@ -1,5 +1,7 @@
 # G005 โลกบนโต๊ะเกม: มินิเอเจอร์และฉากจำลอง
 
+**ข้อ A และแนวคิดไม้กับโลหะเลิกใช้แล้ว** ให้ใช้ `G006-painted-miniatures.md` แทน ข้อ B และ C ยังใช้อยู่
+
 ทิศทางจากเจ้าของโปรเจค: ฮีโร่เป็นมินิเอเจอร์โลหะ ชาวบ้านเด่นน้อยกว่า เมืองแนวเกมสวมบทบาทบนโต๊ะ
 ภาพอ้างอิงที่เจ้าของโปรเจคส่งมาใช้ดูวัสดุและอารมณ์เท่านั้น ห้ามลอกตัวละครในภาพ
 ห้ามใช้ชื่อ โลโก้ หรือมอนสเตอร์เฉพาะของ Dungeons & Dragons
@@ -60,7 +62,7 @@ Layout: 2 x 2 arrangement, same scale, well separated. Background: plain solid m
 ## C. ท่าแอคชั่น (หลังได้ A แล้ว ลองคนตัดไม้คนเดียวก่อน)
 แนบภาพ A ไปด้วย รอบนี้ตั้งใจให้ตัวละครเหมือนเดิม
 ```text
-Using the wooden woodcutter figurine from the attached sheet, create an animation sprite sheet of that exact same figurine. Keep the face, body proportions, clothes, colours, axe, wooden disc, size, camera angle and light identical in every frame. Only the arms, legs, torso lean and axe move, like a stop-motion puppet.
+Using the painted woodcutter villager miniature from the attached sheet, create an animation sprite sheet of that exact same figurine. Keep the face, body proportions, clothes, colours, axe, wooden disc, size, camera angle and light identical in every frame. Only the arms, legs, torso lean and axe move, like a stop-motion puppet.
 
 Layout: a strict grid of 4 columns and 2 rows, equal cells, one figure centred in each cell, the wooden disc at exactly the same place in every cell.
 Row 1, walking to the lower right with the axe resting on the shoulder: (1) left foot forward, (2) feet passing, body slightly higher, (3) right foot forward, (4) feet passing, body slightly higher.
