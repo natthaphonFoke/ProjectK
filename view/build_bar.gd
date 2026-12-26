@@ -63,7 +63,7 @@ func show_group(index: int) -> void:
 
 static func _cost(tool: BuildController.Tool, type: StringName) -> Dictionary[int, int]:
 	if tool == BuildController.Tool.UPGRADE:
-		return BuildingTypes.UPGRADE_COST
+		return BuildingTypes.upgrade_cost(1)
 	if type:
 		return BuildingTypes.cost_of(type)
 	return {}

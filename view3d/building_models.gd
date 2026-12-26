@@ -81,6 +81,10 @@ const WORK_COLORS: Dictionary[StringName, Array] = {
 const FINE_COLORS: Array[Array] = [
 	[Color("4a7f8c"), Color("e0a848")], [Color("b0524a"), Color("4a8f86")], [Color("5a6a9e"), Color("d88a5a")],
 	[Color("4f8a68"), Color("d8b050")], [Color("8a5a90"), Color("7fae6a")]]
+## คฤหาสน์ หลังคาสีเข้มหรูและบานหน้าต่างสีทอง
+const GRAND_COLORS: Array[Array] = [
+	[Color("3f5a8a"), Color("f0c050")], [Color("7a3f6a"), Color("f0b85a")], [Color("2f6f6a"), Color("f2c860")],
+	[Color("9a3a44"), Color("f0c878")], [Color("4a4f7a"), Color("e8a860")]]
 
 static var _glow := 0.0
 static var _materials: Dictionary[BaseMaterial3D, bool] = {}
@@ -90,10 +94,10 @@ static var _painted: Dictionary[Color, ShaderMaterial] = {}
 
 
 ## หน้าบ้านหันไปทาง +Z จุดศูนย์กลางอยู่กลางที่ดิน
-static func create(building: Building, fine := false) -> Node3D:
+static func create(building: Building, tier := 0) -> Node3D:
 	# อาคารรุ่นหลังมีแต่แบบภาพวาด
 	if Look.painted or not (MODELS.has(building.type) or building.type == BuildingTypes.COTTAGE):
-		return _create_painted(building, fine)
+		return _create_painted(building, tier)
 	var lot := building.size * Grid3D.CELL * FILL
 	var file := MODELS.get(building.type, "") as String
 	if building.type == BuildingTypes.COTTAGE:
@@ -133,9 +137,9 @@ static func smokes(model: Node3D) -> Array[Node]:
 
 
 ## โมเดลแนวภาพวาดสร้างตามขนาดจริงของที่ดินแล้ว จึงไม่ต้องปรับขนาด
-static func _create_painted(building: Building, fine: bool) -> Node3D:
+static func _create_painted(building: Building, tier: int) -> Node3D:
 	var kind: StringName = PAINTED_MODELS.get(building.type, PAINTED_BLOCK)
-	var colors: Array = WORK_COLORS.get(building.type, (FINE_COLORS if fine else HOME_COLORS)[building.id % HOME_COLORS.size()])
+	var colors: Array = WORK_COLORS.get(building.type, [HOME_COLORS, FINE_COLORS, GRAND_COLORS][tier][building.id % HOME_COLORS.size()])
 	if building.type == BuildingTypes.COTTAGE and not building.is_merged():
 		kind = PAINTED_COTTAGES[building.variant]
 	var holder := Node3D.new()

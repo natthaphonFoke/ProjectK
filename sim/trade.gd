@@ -16,6 +16,7 @@ const LOT := 10
 const PRICES: Dictionary[int, int] = {
 	Goods.Kind.WOOD: 8, Goods.Kind.STONE: 10, Goods.Kind.CROPS: 8, Goods.Kind.MEAT: 10,
 	Goods.Kind.BREAD: 12, Goods.Kind.WOOL: 14, Goods.Kind.CLOTH: 50, Goods.Kind.ALE: 16,
+	Goods.Kind.ORE: 18, Goods.Kind.TOOLS: 75,
 }
 ## พ่อค้าขายแพงกว่าราคากลาง
 const MARKUP := 1.6

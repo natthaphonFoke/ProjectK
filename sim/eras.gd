@@ -1,0 +1,97 @@
+class_name Eras
+extends RefCounted
+## ยุคของเมือง: หมู่บ้าน > เมือง > นคร แต่ละยุคปลดล็อกอาคารใหม่ เป้าหมายใหญ่คือสร้างปราสาท
+## ยุคปัจจุบันอยู่ใน Town.era เพราะเมืองต้องรู้ว่าสร้างอะไรได้
+
+signal advanced(era: int)
+## ปราสาทสร้างเสร็จครั้งแรก
+signal won
+
+enum Era { VILLAGE, TOWN, CITY }
+
+const NAMES: Array[String] = ["หมู่บ้าน", "เมือง", "นคร"]
+const LAST := Era.CITY
+## สิ่งที่ต้องมีก่อนขึ้นยุคนั้น เหรียญถูกใช้ไปตอนประกาศ
+const PEOPLE: Array[int] = [0, 35, 75]
+## บ้านที่ยกระดับถึงขั้นนี้ และจำนวนที่ต้องมี
+const HOME_TIER: Array[int] = [0, 1, 2]
+const HOMES: Array[int] = [0, 3, 6]
+const COINS: Array[int] = [0, 300, 900]
+const TOOLS: Array[int] = [0, 0, 20]
+const CHECK_TICKS := 10
+
+## วันที่ปราสาทเสร็จ 0 คือยัง
+var won_day := 0
+var _sim: Simulation
+
+
+func _init(sim: Simulation) -> void:
+	_sim = sim
+
+
+## สิ่งที่ต้องทำก่อนถึงขั้นถัดไป แต่ละข้อมี text have need
+func goals() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	var town := _sim.town
+	if town.era >= LAST:
+		var castle := _castle()
+		if won_day == 0:
+			found.append({"text": "วางปราสาท", "have": 0 if castle == null else 1, "need": 1})
+			found.append({"text": "ช่วยกันสร้างให้เสร็จ", "have": 0 if castle == null else floori(castle.progress() * 100.0), "need": 100})
+		return found
+	var next := town.era + 1
+	found.append({"text": "ชาวเมือง", "have": _sim.residents().size(), "need": PEOPLE[next]})
+	found.append({"text": "โรงเตี๊ยม", "have": mini(town.count_of(BuildingTypes.TAVERN), 1), "need": 1} if next == Era.TOWN
+		else {"text": "เครื่องมือในคลัง", "have": town.stock.amount(Goods.Kind.TOOLS), "need": TOOLS[next]})
+	found.append({"text": BuildingTypes.TIER_NAMES[HOME_TIER[next]], "have": town.homes_of_tier(HOME_TIER[next]), "need": HOMES[next]})
+	found.append({"text": "เหรียญ", "have": _sim.trade.coins, "need": COINS[next]})
+	return found
+
+
+func can_advance() -> bool:
+	return _sim.town.era < LAST and goals().all(func(goal: Dictionary) -> bool: return goal.have >= goal.need)
+
+
+## ประกาศขึ้นยุคใหม่ คืน false ถ้ายังไม่พร้อม
+func advance() -> bool:
+	if not can_advance():
+		return false
+	var era := _sim.town.era + 1
+	_sim.trade.earn(-COINS[era])
+	_sim.town.stock.spend({Goods.Kind.TOOLS: TOOLS[era]})
+	_sim.town.set_era(era)
+	_sim.chronicle.add(Chronicle.Kind.ERA, NAMES[era])
+	for villager in _sim.residents():
+		_sim.memories.record(villager, Memories.Kind.NEW_ERA, NAMES[era])
+	advanced.emit(era)
+	return true
+
+
+func tick(now: int) -> void:
+	if won_day > 0 or now % CHECK_TICKS != 0 or _sim.town.era < LAST:
+		return
+	var castle := _castle()
+	if castle == null or not castle.connected:
+		return
+	won_day = _sim.day()
+	_sim.chronicle.add(Chronicle.Kind.CASTLE)
+	for villager in _sim.residents():
+		_sim.memories.record(villager, Memories.Kind.CASTLE)
+	if not _sim.festival.is_on:
+		_sim.festival.plan(_sim.day(), _sim.hour())
+	won.emit()
+
+
+func to_data() -> Dictionary:
+	return {"won_day": won_day}
+
+
+func load_data(data: Dictionary) -> void:
+	won_day = data.get("won_day", 0)
+
+
+func _castle() -> Building:
+	for building: Building in _sim.town.buildings.values():
+		if building.type == BuildingTypes.CASTLE:
+			return building
+	return null

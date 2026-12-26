@@ -7,6 +7,7 @@ const RATES: Dictionary[StringName, float] = {
 	BuildingTypes.FARM: 0.2,
 	BuildingTypes.HUNTER: 0.17,
 	BuildingTypes.PASTURE: 0.12,
+	BuildingTypes.MINE: 0.12,
 }
 ## สะสมรอเก็บได้สูงสุดต่ออาคาร
 const MAX_READY := 30.0
@@ -14,6 +15,10 @@ const MAX_READY := 30.0
 const HUNT_RANGE := 6
 ## จำนวนช่องป่าในระยะที่ทำให้มีสัตว์เต็มที่ น้อยกว่านี้ได้ตามสัดส่วน
 const FULL_FOREST := 40
+## เหมืองได้แร่มากเมื่อมีหินรอบ แต่ขุดลึกลงไปได้เสมอแม้หินบนดินหมด
+const MINE_RANGE := 5
+const FULL_ROCK := 8
+const DEEP_MINE := 0.35
 
 var _town: Town
 
@@ -34,10 +39,18 @@ func refresh() -> void:
 	for building: Building in _town.buildings.values():
 		if building.type == BuildingTypes.HUNTER:
 			building.efficiency = hunting_efficiency(_town.world, building.footprint())
+		elif building.type == BuildingTypes.MINE:
+			building.efficiency = mining_efficiency(_town.world, building.footprint())
 
 
 static func hunting_efficiency(world: WorldMap, footprint: Rect2i) -> float:
 	return minf(float(forest_cells(world, footprint).size()) / FULL_FOREST, 1.0)
+
+
+static func mining_efficiency(world: WorldMap, footprint: Rect2i) -> float:
+	var rocks := Town.cells_in(footprint.grow(MINE_RANGE)).filter(func(cell: Vector2i) -> bool:
+		return world.terrain_at(cell) == WorldMap.Terrain.ROCK).size()
+	return clampf(float(rocks) / FULL_ROCK, DEEP_MINE, 1.0)
 
 
 static func forest_cells(world: WorldMap, footprint: Rect2i) -> Array[Vector2i]:

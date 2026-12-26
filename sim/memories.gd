@@ -13,7 +13,8 @@ enum Kind { FOUNDED, ARRIVED, NEW_HOME, LOST_HOME, SHARED_MEAL, COOKED, SANG, WE
 	GARDENED, WENT_FISHING,
 	FOUGHT, WOUNDED, FELL, RESCUED, SAVED_LIFE, FELLED, WON, RAIDED, ROBBED,
 	BECAME_HERO, PROUD_OF, TAUGHT_BY, FRESH_BREAD, TAVERN_NIGHT,
-	FESTIVAL, KIND_TOWN, TURNED_AWAY, NURSED, WORKED_SICK, WONDER, LEARNED, MADE_UP, FAIR, UNFAIR, TREASURE }
+	FESTIVAL, KIND_TOWN, TURNED_AWAY, NURSED, WORKED_SICK, WONDER, LEARNED, MADE_UP, FAIR, UNFAIR, TREASURE,
+	NEW_ERA, CASTLE, SAT_BY_FOUNTAIN }
 
 const TEXTS: Array[String] = [
 	"ร่วมก่อตั้งหมู่บ้าน", "ย้ายมาอยู่ที่นี่", "ได้บ้านเป็นของตัวเอง", "เสียบ้านไป",
@@ -26,23 +27,26 @@ const TEXTS: Array[String] = [
 	"กลายเป็น%sของหมู่บ้าน", "ภูมิใจที่ %s เป็นฮีโร่", "ได้เรียนกับ %s", "ได้กินขนมปังอบใหม่", "ไปนั่งเล่นที่โรงเตี๊ยม",
 	"ไปงานเทศกาล", "เมืองเราช่วย%s", "คนลำบากถูกไล่ไปที่อื่น", "มีคนดูแลตอนไม่สบาย", "ไม่สบายแต่ต้องทำงาน", "ได้เห็นสิ่งมหัศจรรย์",
 	"ได้เรียนใช้%sกับครูช่าง", "คืนดีกับเพื่อน", "ได้รับความเป็นธรรม", "ไม่ได้รับความเป็นธรรม", "ขุดเจอสมบัติ",
+	"ได้เห็นที่นี่เติบโตเป็น%s", "ได้ร่วมสร้างปราสาทของนคร", "นั่งเล่นริมน้ำพุ",
 ]
 ## ผลต่ออารมณ์ตอนเพิ่งเกิด
 const EFFECT: Array[float] = [0.10, 0.15, 0.25, -0.30, 0.10, 0.08, 0.15, -0.20, -0.35, -0.30, -0.12, 0.30, 0.10, -0.15,
 	-0.50, 0.20, -0.10, -0.20, 0.10, -0.15, 0.05, 0.07,
 	0.10, -0.15, -0.25, 0.35, 0.30, 0.20, 0.12, -0.12, -0.08,
 	0.40, 0.12, 0.08, 0.06, 0.12,
-	0.25, 0.08, -0.08, 0.12, -0.15, 0.10, 0.10, 0.12, 0.12, -0.20, 0.25]
+	0.25, 0.08, -0.08, 0.12, -0.15, 0.10, 0.10, 0.12, 0.12, -0.20, 0.25,
+	0.25, 0.35, 0.07]
 ## กี่วันจึงหมดผล
 const DAYS: Array[float] = [2.0, 2.0, 3.0, 3.0, 1.0, 1.0, 1.0, 2.0, 4.0, 4.0, 2.0, 3.0, 1.0, 1.0,
 	6.0, 3.0, 2.0, 3.0, 2.0, 1.0, 1.0, 1.0,
 	2.0, 2.0, 3.0, 5.0, 4.0, 3.0, 2.0, 2.0, 1.0,
 	6.0, 3.0, 1.5, 1.0, 1.5,
-	3.0, 2.0, 1.5, 2.0, 2.0, 3.0, 2.0, 2.0, 2.0, 3.0, 3.0]
+	3.0, 2.0, 1.5, 2.0, 2.0, 3.0, 2.0, 2.0, 2.0, 3.0, 3.0,
+	4.0, 6.0, 1.0]
 ## เรื่องสำคัญที่ไม่ลืม
 const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.ARRIVED, Kind.NEW_HOME, Kind.LOST_HOME, Kind.NEARLY_STARVED,
 	Kind.LOST_NEIGHBOR, Kind.MASTERED, Kind.LOST_FRIEND, Kind.MADE_FRIEND, Kind.MOVED_AWAY,
-	Kind.FELL, Kind.RESCUED, Kind.SAVED_LIFE, Kind.FELLED, Kind.BECAME_HERO]
+	Kind.FELL, Kind.RESCUED, Kind.SAVED_LIFE, Kind.FELLED, Kind.BECAME_HERO, Kind.NEW_ERA, Kind.CASTLE]
 ## เรื่องที่ได้จากการอยู่กับคนอื่น
 const COMPANY: Array[Kind] = [Kind.SHARED_MEAL, Kind.COOKED, Kind.SANG]
 const MAX_MEMORIES := 24
@@ -62,6 +66,8 @@ const TIRED_EFFECT := -0.1
 const NO_HOUSE_EFFECT := -0.08
 const LONELY_EFFECT := -0.08
 const FINE_HOME_EFFECT := 0.08
+## คฤหาสน์ดีกว่าบ้านงามอีกเท่านี้
+const GRAND_HOME_EFFECT := 0.05
 ## อารมณ์เปลี่ยนได้วินาทีละเท่านี้
 const CHANGE_SPEED := 0.02
 const CHECK_TICKS := 10
@@ -104,7 +110,7 @@ func record(villager: Villager, kind: Kind, who := "") -> void:
 ## ทำงานครบหนึ่งรอบแล้วเก่งขึ้น ถึงระดับสำคัญแล้วภูมิใจ
 func practice(villager: Villager, skill: Skills.Kind) -> void:
 	var level := villager.skill_level(skill)
-	villager.practice[skill] = villager.practice.get(skill, 0) + 1
+	villager.practice[skill] = villager.practice.get(skill, 0) + (2 if _town.has_school else 1)
 	if villager.skill_level(skill) > level and level + 1 in PROUD_LEVELS:
 		record(villager, Kind.MASTERED, Skills.NAMES[skill])
 
@@ -155,7 +161,10 @@ func causes(villager: Villager) -> Array[Dictionary]:
 	if _town.buildings.has(villager.home) and _town.buildings[villager.home].type != BuildingTypes.COTTAGE:
 		found.append({"text": "ยังไม่มีบ้านของตัวเอง", "effect": NO_HOUSE_EFFECT})
 	elif _town.buildings.has(villager.home) and _town.buildings[villager.home].tier > 0:
-		found.append({"text": "อยู่บ้านหลังงาม", "effect": FINE_HOME_EFFECT})
+		var tier := _town.buildings[villager.home].tier
+		found.append({"text": "อยู่%s" % ("คฤหาสน์หรู" if tier > 1 else "บ้านหลังงาม"), "effect": FINE_HOME_EFFECT + GRAND_HOME_EFFECT * (tier - 1)})
+	for liked: StringName in _surroundings.cheers_of(villager.home):
+		found.append({"text": Surroundings.CHEER_NAMES[liked], "effect": Surroundings.CHEER[liked]})
 	var noise := _surroundings.level_of(villager.home)
 	if noise > 0.0:
 		found.append({"text": _surroundings.reason_of(villager.home), "effect": Surroundings.MOOD_EFFECT * noise})

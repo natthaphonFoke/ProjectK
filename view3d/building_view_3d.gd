@@ -13,6 +13,7 @@ const LAMP_COLOR := Color("ffb35c")
 const FLAGS: Dictionary[StringName, Color] = {BuildingTypes.TOWN_HALL: Color("c8463f"), BuildingTypes.STOREHOUSE: Color("3f7fa8"), BuildingTypes.TAVERN: Color("4a8a5e")}
 const HOME_FLAG := Color("d8923c")
 const FINE_FLAG := Color("3f8f8a")
+const GRAND_FLAG := Color("8a4a9e")
 
 static var _unused_overlay: StandardMaterial3D
 
@@ -23,7 +24,7 @@ var _note := Label.new()
 var _model: Node3D
 ## สิ่งที่โมเดลปัจจุบันแสดงอยู่ เปลี่ยนเมื่อบ้านรวมหรือแยก
 var _shown := Rect2i()
-var _fine := false
+var _tier := 0
 ## นั่งร้านและวัสดุของอาคารที่ยังสร้างไม่เสร็จ
 var _scaffold: MultiMeshInstance3D
 var _site_paint: Array[ShaderMaterial] = []
@@ -66,20 +67,20 @@ func _init(target: Building) -> void:
 	add_child(lamp)
 
 
-## fine คือบ้านที่ยกระดับแล้ว
-func refresh(fine := false) -> void:
+## tier คือขั้นของบ้านที่ยกระดับแล้ว
+func refresh(tier := 0) -> void:
 	# บ้านใหญ่แสดงครั้งเดียวจากหลังที่เป็นตัวแทน
 	visible = not building.is_merged() or building.is_block_anchor()
 	var rect := building.block if building.is_merged() else building.footprint()
 	position = Grid3D.rect_center(rect)
 	var just_done := _scaffold != null and building.is_done()
-	var polished := fine and not _fine and _model != null
-	if _model == null or _shown != rect or just_done or fine != _fine:
+	var polished := tier > _tier and _model != null
+	if _model == null or _shown != rect or just_done or tier != _tier:
 		if _model:
 			_model.queue_free()
 		_shown = rect
-		_fine = fine
-		_model = BuildingModels.create(building, fine)
+		_tier = tier
+		_model = BuildingModels.create(building, tier)
 		add_child(_model)
 		_set_up_site(rect)
 		if building.type == BuildingTypes.FARM:
@@ -127,16 +128,16 @@ func _raise_flags(half: float) -> void:
 	for flag in _flags:
 		flag.queue_free()
 	_flags.clear()
-	if not Look.painted or not building.is_done() or not (building.type in FLAGS or building.is_merged() or _fine):
+	if not Look.painted or not building.is_done() or not (building.type in FLAGS or building.is_merged() or _tier > 0):
 		return
 	var turned := Basis(Vector3.UP, _model.rotation.y)
 	var along_wind := Basis(Vector3.UP, -atan2(Look.WIND.z, Look.WIND.x))
 	for side: float in ([-1.0, 1.0] if building.type == BuildingTypes.TOWN_HALL else [1.0]):
 		var spot := turned * Vector3(side * half * 0.86, 0, half * 0.98)
 		var flag := Look.scatter(self, &"p_flag", [Transform3D(along_wind.scaled(Vector3.ONE * 1.25), spot)] as Array[Transform3D],
-			[FLAGS.get(building.type, FINE_FLAG if _fine else HOME_FLAG)] as Array[Color], Look.body())
+			[FLAGS.get(building.type, [HOME_FLAG, FINE_FLAG, GRAND_FLAG][_tier])] as Array[Color], Look.body())
 		_flags.append(flag)
-	if _fine:
+	if _tier > 0:
 		_decorate(turned, half)
 
 

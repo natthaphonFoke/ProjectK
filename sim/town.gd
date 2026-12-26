@@ -4,8 +4,8 @@ extends RefCounted
 
 signal changed
 
-enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD }
-enum UpgradeError { OK, NOT_HOME, ALREADY_FINE, NO_TAVERN, CANT_AFFORD }
+enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE }
+enum UpgradeError { OK, NOT_HOME, ALREADY_FINE, NO_TAVERN, CANT_AFFORD, TOO_EARLY }
 
 const NOWHERE := Vector2i(-1, -1)
 const NEIGHBORS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
@@ -13,6 +13,10 @@ const NEIGHBORS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT
 var world: WorldMap
 var stock := Stockpile.new(BuildingTypes.STORAGE[BuildingTypes.TOWN_HALL])
 var buildings: Dictionary[int, Building] = {}
+## ยุคของเมือง (Eras.Era) เป็นตัวกำหนดว่าสร้างอะไรได้
+var era := 0
+## มีโรงเรียนที่ใช้งานได้ ทุกคนจึงเก่งขึ้นเร็ว
+var has_school := false
 ## ลานกองไฟของกลุ่มเพื่อนบ้าน
 var yards: Array[Yard] = []
 var _roads: Dictionary[Vector2i, bool] = {}
@@ -69,6 +73,10 @@ func check_cell(cell: Vector2i) -> BuildError:
 
 
 func check_building(type: StringName, origin: Vector2i) -> BuildError:
+	if BuildingTypes.ERAS.get(type, 0) > era:
+		return BuildError.TOO_EARLY
+	if type in BuildingTypes.SINGLE and has_any(type):
+		return BuildError.ONLY_ONE
 	var size := BuildingTypes.SIZES[type]
 	for cell in cells_in(Rect2i(origin, Vector2i(size, size))):
 		var error := check_cell(cell)
@@ -206,13 +214,32 @@ func can_get(kind: Goods.Kind) -> bool:
 	return not Goods.CRAFTED.has(kind) or buildings.values().any(func(b: Building) -> bool: return b.type == Goods.CRAFTED[kind])
 
 
-## บ้านใหญ่ยกระดับทีละหลังในสี่หลัง
+func has_any(type: StringName) -> bool:
+	return buildings.values().any(func(b: Building) -> bool: return b.type == type)
+
+
+## อาคารชนิดนี้ที่ใช้งานได้
+func count_of(type: StringName) -> int:
+	return buildings.values().filter(func(b: Building) -> bool: return b.type == type and b.connected).size()
+
+
+## บ้านที่ยกระดับถึงขั้นนี้แล้ว
+func homes_of_tier(tier: int) -> int:
+	return buildings.values().filter(func(b: Building) -> bool: return b.type == BuildingTypes.COTTAGE and b.tier >= tier).size()
+
+
+func set_era(new_era: int) -> void:
+	era = new_era
+	changed.emit()
+
+
+## บ้านใหญ่ยกระดับทีละหลังในสี่หลัง หลังที่ขั้นต่ำสุดก่อน
 func home_to_upgrade(cell: Vector2i) -> Building:
 	var home := building_at(cell)
 	if home and home.is_merged():
 		for part in block_of(home):
-			if part.tier < BuildingTypes.MAX_TIER:
-				return part
+			if part.tier < home.tier:
+				home = part
 	return home
 
 
@@ -225,9 +252,9 @@ func block_of(home: Building) -> Array[Building]:
 	return parts
 
 
-## บ้านใหญ่งามเมื่อครบทั้งสี่หลัง
-func is_fine(home: Building) -> bool:
-	return home.tier > 0 and block_of(home).all(func(part: Building) -> bool: return part.tier > 0)
+## ขั้นที่มองเห็นจากภายนอก บ้านใหญ่งามเมื่อครบทั้งสี่หลัง
+func tier_of(home: Building) -> int:
+	return home_to_upgrade(home.origin).tier
 
 
 func check_upgrade(cell: Vector2i) -> UpgradeError:
@@ -238,7 +265,9 @@ func check_upgrade(cell: Vector2i) -> UpgradeError:
 		return UpgradeError.ALREADY_FINE
 	if not buildings.values().any(func(b: Building) -> bool: return b.type == BuildingTypes.TAVERN and b.connected):
 		return UpgradeError.NO_TAVERN
-	if not stock.missing(BuildingTypes.UPGRADE_COST).is_empty():
+	if BuildingTypes.TIER_ERAS[home.tier + 1] > era:
+		return UpgradeError.TOO_EARLY
+	if not stock.missing(BuildingTypes.upgrade_cost(home.tier + 1)).is_empty():
 		return UpgradeError.CANT_AFFORD
 	return UpgradeError.OK
 
@@ -247,8 +276,8 @@ func check_upgrade(cell: Vector2i) -> UpgradeError:
 func upgrade(cell: Vector2i) -> Building:
 	if check_upgrade(cell) != UpgradeError.OK:
 		return null
-	stock.spend(BuildingTypes.UPGRADE_COST)
 	var home := home_to_upgrade(cell)
+	stock.spend(BuildingTypes.upgrade_cost(home.tier + 1))
 	home.tier += 1
 	_after_change()
 	return home
@@ -262,12 +291,13 @@ func to_data() -> Dictionary:
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
 			"labor_left": building.labor_left, "tier": building.tier,
 		})
-	return {"buildings": saved, "roads": road_cells(), "next_id": _next_id, "stock": stock.to_data(),
+	return {"era": era, "buildings": saved, "roads": road_cells(), "next_id": _next_id, "stock": stock.to_data(),
 		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data())}
 
 
 ## สิ่งที่คำนวณได้จากตำแหน่ง เช่น การติดถนนและการรวมบ้าน ไม่ได้บันทึกแต่คิดใหม่
 func load_data(data: Dictionary) -> void:
+	era = data.get("era", 0)
 	buildings.clear()
 	_building_at.clear()
 	_roads.clear()
@@ -403,6 +433,7 @@ func _refresh_connections() -> void:
 		building.on_road = building.type == BuildingTypes.TOWN_HALL \
 			or adjacent_cells(building).any(func(cell: Vector2i) -> bool: return reached.has(cell))
 		building.connected = building.on_road and building.is_done()
+	has_school = count_of(BuildingTypes.SCHOOL) > 0
 
 
 ## ช่องที่ติดด้านของอาคาร ไม่นับมุมทแยง

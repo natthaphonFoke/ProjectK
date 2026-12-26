@@ -6,12 +6,24 @@ extends RefCounted
 enum Ground { HOME, WORK, FARM }
 
 ## รบกวนไกลกี่ช่องและแรงแค่ไหนเมื่ออยู่ติดกัน อาคารที่ไม่มีในนี้ไม่รบกวนใคร
-const RANGES: Dictionary[StringName, int] = {BuildingTypes.QUARRY: 5, BuildingTypes.WOODCUTTER: 5, BuildingTypes.HUNTER: 3}
-const POWER: Dictionary[StringName, float] = {BuildingTypes.QUARRY: 1.0, BuildingTypes.WOODCUTTER: 0.8, BuildingTypes.HUNTER: 0.35}
+const RANGES: Dictionary[StringName, int] = {BuildingTypes.QUARRY: 5, BuildingTypes.WOODCUTTER: 5, BuildingTypes.HUNTER: 3,
+	BuildingTypes.MINE: 6, BuildingTypes.SMITHY: 4}
+const POWER: Dictionary[StringName, float] = {BuildingTypes.QUARRY: 1.0, BuildingTypes.WOODCUTTER: 0.8, BuildingTypes.HUNTER: 0.35,
+	BuildingTypes.MINE: 1.1, BuildingTypes.SMITHY: 0.7}
 const NOISE_NAMES: Dictionary[StringName, String] = {
 	BuildingTypes.QUARRY: "เสียงและฝุ่นจากโรงหินใกล้บ้าน",
 	BuildingTypes.WOODCUTTER: "เสียงจากโรงตัดไม้ใกล้บ้าน",
 	BuildingTypes.HUNTER: "กลิ่นจากกระท่อมพรานใกล้บ้าน",
+	BuildingTypes.MINE: "เสียงและฝุ่นจากเหมืองใกล้บ้าน",
+	BuildingTypes.SMITHY: "เสียงค้อนจากโรงตีเหล็กใกล้บ้าน",
+}
+## ของสวยงามที่บ้านรอบๆ ชอบ: ไกลกี่ช่อง ผลต่ออารมณ์ และข้อความ ชนิดเดียวกันหลายหลังไม่บวกกัน
+const CHEER_RANGES: Dictionary[StringName, int] = {BuildingTypes.CHAPEL: 14, BuildingTypes.FOUNTAIN: 7, BuildingTypes.CASTLE: 64}
+const CHEER: Dictionary[StringName, float] = {BuildingTypes.CHAPEL: 0.07, BuildingTypes.FOUNTAIN: 0.05, BuildingTypes.CASTLE: 0.05}
+const CHEER_NAMES: Dictionary[StringName, String] = {
+	BuildingTypes.CHAPEL: "ได้ยินเสียงระฆังวิหารจากบ้าน",
+	BuildingTypes.FOUNTAIN: "มีน้ำพุงามใกล้บ้าน",
+	BuildingTypes.CASTLE: "ภูมิใจในปราสาทของนคร",
 }
 ## ต้นไม้หนึ่งช่องที่คั่นอยู่ลดเสียงลงเท่าใด และลดได้มากสุดเท่าใด
 const TREE_SOFTENS := 0.2
@@ -27,6 +39,8 @@ const SIDES: Dictionary[StringName, Ground] = {
 	BuildingTypes.WOODCUTTER: Ground.WORK, BuildingTypes.QUARRY: Ground.WORK, BuildingTypes.STOREHOUSE: Ground.WORK,
 	BuildingTypes.HUNTER: Ground.WORK, BuildingTypes.FARM: Ground.FARM, BuildingTypes.TRAINING_YARD: Ground.HOME,
 	BuildingTypes.BAKERY: Ground.HOME, BuildingTypes.TAVERN: Ground.HOME, BuildingTypes.PASTURE: Ground.FARM, BuildingTypes.WEAVER: Ground.WORK,
+	BuildingTypes.MINE: Ground.WORK, BuildingTypes.SMITHY: Ground.WORK, BuildingTypes.SCHOOL: Ground.HOME, BuildingTypes.CHAPEL: Ground.HOME,
+	BuildingTypes.FOUNTAIN: Ground.HOME, BuildingTypes.WATCHTOWER: Ground.WORK, BuildingTypes.CASTLE: Ground.HOME,
 }
 ## สวนกว้างกว่าลานโรงงาน
 const REACH: Dictionary[Ground, int] = {Ground.HOME: 2, Ground.WORK: 1, Ground.FARM: 1}
@@ -35,6 +49,8 @@ var _town: Town
 ## บ้านที่ถูกรบกวน: ระดับรวม และชนิดที่รบกวนมากที่สุด
 var _levels: Dictionary[int, float] = {}
 var _worst: Dictionary[int, StringName] = {}
+## ของสวยงามที่แต่ละบ้านได้
+var _cheers: Dictionary[int, Array] = {}
 
 
 func _init(town: Town) -> void:
@@ -43,6 +59,7 @@ func _init(town: Town) -> void:
 
 func refresh() -> void:
 	_levels.clear()
+	_cheers.clear()
 	_worst.clear()
 	for house: Building in _town.buildings.values():
 		if house.type != BuildingTypes.COTTAGE:
@@ -50,7 +67,13 @@ func refresh() -> void:
 		var total := 0.0
 		var most := 0.0
 		for other: Building in _town.buildings.values():
-			if not other.connected or not RANGES.has(other.type):
+			if not other.connected:
+				continue
+			if CHEER.has(other.type) and Neighborhoods.gap_between(other.footprint(), house.footprint()) < CHEER_RANGES[other.type]:
+				var liked: Array = _cheers.get_or_add(house.id, [])
+				if other.type not in liked:
+					liked.append(other.type)
+			if not RANGES.has(other.type):
 				continue
 			var level := level_between(_town, other.type, other.footprint(), house.footprint())
 			total += level
@@ -59,6 +82,11 @@ func refresh() -> void:
 				_worst[house.id] = other.type
 		if total >= FELT:
 			_levels[house.id] = minf(total, MAX_LEVEL)
+
+
+## ชนิดของของสวยงามที่บ้านนี้ได้
+func cheers_of(home: int) -> Array:
+	return _cheers.get(home, [])
 
 
 ## 0 คือเงียบสงบ
@@ -87,6 +115,12 @@ static func homes_near(town: Town, type: StringName, rect: Rect2i) -> Array[Buil
 		if house.type == BuildingTypes.COTTAGE and level_between(town, type, rect, house.footprint()) >= FELT:
 			found.append(house)
 	return found
+
+
+## บ้านกี่หลังที่จะได้ชื่นชมของสวยงามถ้าวางตรงนี้
+static func homes_cheered(town: Town, type: StringName, rect: Rect2i) -> int:
+	return town.buildings.values().filter(func(house: Building) -> bool:
+		return house.type == BuildingTypes.COTTAGE and Neighborhoods.gap_between(rect, house.footprint()) < CHEER_RANGES[type]).size()
 
 
 ## โรงงานที่จะรบกวนบ้านถ้าวางบ้านตรงนี้

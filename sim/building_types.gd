@@ -15,6 +15,13 @@ const BAKERY := &"bakery"
 const PASTURE := &"pasture"
 const WEAVER := &"weaver"
 const TAVERN := &"tavern"
+const MINE := &"mine"
+const SMITHY := &"smithy"
+const SCHOOL := &"school"
+const CHAPEL := &"chapel"
+const FOUNTAIN := &"fountain"
+const WATCHTOWER := &"watchtower"
+const CASTLE := &"castle"
 
 const NAMES: Dictionary[StringName, String] = {
 	TOWN_HALL: "ศาลากลาง",
@@ -29,6 +36,13 @@ const NAMES: Dictionary[StringName, String] = {
 	PASTURE: "คอกแกะ",
 	WEAVER: "โรงทอผ้า",
 	TAVERN: "โรงเตี๊ยม",
+	MINE: "เหมืองเหล็ก",
+	SMITHY: "โรงตีเหล็ก",
+	SCHOOL: "โรงเรียน",
+	CHAPEL: "วิหารระฆัง",
+	FOUNTAIN: "น้ำพุ",
+	WATCHTOWER: "หอยาม",
+	CASTLE: "ปราสาท",
 }
 
 const SIZES: Dictionary[StringName, int] = {
@@ -44,10 +58,22 @@ const SIZES: Dictionary[StringName, int] = {
 	PASTURE: 3,
 	WEAVER: 2,
 	TAVERN: 3,
+	MINE: 3,
+	SMITHY: 2,
+	SCHOOL: 3,
+	CHAPEL: 3,
+	FOUNTAIN: 2,
+	WATCHTOWER: 2,
+	CASTLE: 5,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
-const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER, TRAINING_YARD, BAKERY, PASTURE, WEAVER, TAVERN]
+const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER, TRAINING_YARD, BAKERY, PASTURE, WEAVER, TAVERN,
+	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, WATCHTOWER, CASTLE]
+## สร้างได้ตั้งแต่ยุคไหน (Eras.Era) ที่ไม่มีในนี้สร้างได้ตั้งแต่เริ่ม
+const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, WATCHTOWER: 1, CASTLE: 2}
+## สร้างได้หลังเดียว
+const SINGLE: Array[StringName] = [TOWN_HALL, CASTLE]
 
 ## ค่าก่อสร้าง ถนนสร้างฟรี
 const COSTS: Dictionary[StringName, Dictionary] = {
@@ -63,6 +89,13 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	PASTURE: {Goods.Kind.WOOD: 25},
 	WEAVER: {Goods.Kind.WOOD: 30, Goods.Kind.STONE: 15},
 	TAVERN: {Goods.Kind.WOOD: 40, Goods.Kind.STONE: 25},
+	MINE: {Goods.Kind.WOOD: 60, Goods.Kind.STONE: 20},
+	SMITHY: {Goods.Kind.WOOD: 40, Goods.Kind.STONE: 50},
+	SCHOOL: {Goods.Kind.WOOD: 80, Goods.Kind.STONE: 50, Goods.Kind.TOOLS: 6},
+	CHAPEL: {Goods.Kind.WOOD: 60, Goods.Kind.STONE: 100, Goods.Kind.TOOLS: 8},
+	FOUNTAIN: {Goods.Kind.STONE: 60, Goods.Kind.TOOLS: 4},
+	WATCHTOWER: {Goods.Kind.WOOD: 50, Goods.Kind.STONE: 60},
+	CASTLE: {Goods.Kind.WOOD: 250, Goods.Kind.STONE: 300, Goods.Kind.CLOTH: 40, Goods.Kind.TOOLS: 60},
 }
 ## แรงงานก่อสร้าง หน่วยเป็นวินาทีของหนึ่งคน
 const LABOR: Dictionary[StringName, float] = {
@@ -77,6 +110,13 @@ const LABOR: Dictionary[StringName, float] = {
 	PASTURE: 60.0,
 	WEAVER: 80.0,
 	TAVERN: 120.0,
+	MINE: 130.0,
+	SMITHY: 110.0,
+	SCHOOL: 180.0,
+	CHAPEL: 240.0,
+	FOUNTAIN: 90.0,
+	WATCHTOWER: 140.0,
+	CASTLE: 2200.0,
 }
 
 ## ความจุต่อทรัพยากรหนึ่งชนิดที่อาคารเพิ่มให้คลังรวม
@@ -85,7 +125,6 @@ const STORAGE: Dictionary[StringName, int] = {
 	STOREHOUSE: 100,
 }
 
-## จำนวนคนที่อยู่ได้
 ## คำอธิบายสั้นๆ บนปุ่มก่อสร้าง
 const HINTS: Dictionary[StringName, String] = {
 	COTTAGE: "ที่อยู่ 5 คน วางชิดกัน 4 หลังรวมเป็นบ้านใหญ่",
@@ -99,8 +138,16 @@ const HINTS: Dictionary[StringName, String] = {
 	PASTURE: "เลี้ยงแกะเอาขนไปทอผ้า",
 	WEAVER: "ขนแกะ 4 ทอเป็นผ้า 2 ใช้ยกระดับบ้าน",
 	TAVERN: "หมักเอล ตอนเย็นคนมาคุยกัน ได้เพื่อนต่างบ้าน และยกระดับบ้านได้",
-	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คนและมีความสุขขึ้น ต้องมีโรงเตี๊ยมก่อน",
+	MINE: "ขุดแร่เหล็ก ยิ่งมีหินรอบมากยิ่งได้มาก เสียงดังมาก",
+	SMITHY: "แร่เหล็ก 4 ตีเป็นเครื่องมือ 2 ใช้สร้างอาคารยุคเมืองและขายได้แพง",
+	SCHOOL: "ทุกคนเก่งขึ้นเร็วสองเท่า",
+	CHAPEL: "เสียงระฆังทำให้บ้านรอบๆ สบายใจ",
+	FOUNTAIN: "ลานสวยที่บ้านใกล้ๆ ชอบ คนว่างมานั่งเล่น",
+	WATCHTOWER: "เห็นภัยจากไกลทั้งกลางวันกลางคืน และยิงธนูช่วยเมื่อเข้าใกล้",
+	CASTLE: "เป้าหมายใหญ่ของนคร ทั้งเมืองภูมิใจ และมีฮีโร่ได้เพิ่ม 2 คน",
+	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",
 }
+## จำนวนคนที่อยู่ได้
 const HOUSING: Dictionary[StringName, int] = {
 	TOWN_HALL: 10,
 	COTTAGE: 4,
@@ -111,15 +158,22 @@ const COTTAGE_VARIANTS := 6
 const BLOCK_HOUSING_BONUS := 1
 ## ยกระดับบ้านแล้วอยู่ได้เพิ่ม ต้องมีโรงเตี๊ยมในเมืองก่อน
 const FINE_HOUSING_BONUS := 2
-const MAX_TIER := 1
-const UPGRADE_COST: Dictionary[int, int] = {Goods.Kind.WOOD: 20, Goods.Kind.STONE: 15, Goods.Kind.CLOTH: 6}
+const MAX_TIER := 2
+const TIER_NAMES: Array[String] = ["บ้าน", "บ้านงาม", "คฤหาสน์"]
+## ยกระดับไปขั้นนั้นได้ตั้งแต่ยุคไหน
+const TIER_ERAS: Array[int] = [0, 0, 1]
+const UPGRADE_COSTS: Array[Dictionary] = [{},
+	{Goods.Kind.WOOD: 20, Goods.Kind.STONE: 15, Goods.Kind.CLOTH: 6},
+	{Goods.Kind.WOOD: 25, Goods.Kind.STONE: 30, Goods.Kind.CLOTH: 10, Goods.Kind.TOOLS: 4}]
 
 ## ของที่ส่งเข้าคลังรวมได้ที่อาคารนี้ โรงตัดไม้และโรงหินช่วยให้ไม่ต้องขนไกล
 const ACCEPTS: Dictionary[StringName, Array] = {
 	TOWN_HALL: [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS, Goods.Kind.MEAT,
-		Goods.Kind.BREAD, Goods.Kind.WOOL, Goods.Kind.CLOTH, Goods.Kind.ALE],
+		Goods.Kind.BREAD, Goods.Kind.WOOL, Goods.Kind.CLOTH, Goods.Kind.ALE,
+		Goods.Kind.ORE, Goods.Kind.TOOLS],
 	STOREHOUSE: [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS, Goods.Kind.MEAT,
-		Goods.Kind.BREAD, Goods.Kind.WOOL, Goods.Kind.CLOTH, Goods.Kind.ALE],
+		Goods.Kind.BREAD, Goods.Kind.WOOL, Goods.Kind.CLOTH, Goods.Kind.ALE,
+		Goods.Kind.ORE, Goods.Kind.TOOLS],
 	WOODCUTTER: [Goods.Kind.WOOD],
 	QUARRY: [Goods.Kind.STONE],
 	HUNTER: [Goods.Kind.MEAT],
@@ -130,12 +184,20 @@ const PRODUCES: Dictionary[StringName, Goods.Kind] = {
 	FARM: Goods.Kind.CROPS,
 	HUNTER: Goods.Kind.MEAT,
 	PASTURE: Goods.Kind.WOOL,
+	MINE: Goods.Kind.ORE,
 }
 
 
 static func cost_of(type: StringName) -> Dictionary[int, int]:
 	var cost: Dictionary[int, int] = {}
 	cost.assign(COSTS[type])
+	return cost
+
+
+## ค่ายกระดับจนถึงขั้น tier
+static func upgrade_cost(tier: int) -> Dictionary[int, int]:
+	var cost: Dictionary[int, int] = {}
+	cost.assign(UPGRADE_COSTS[mini(tier, MAX_TIER)])
 	return cost
 
 

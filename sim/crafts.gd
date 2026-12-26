@@ -7,6 +7,7 @@ const RECIPES: Dictionary[StringName, Dictionary] = {
 	BuildingTypes.BAKERY: {"uses": Goods.Kind.CROPS, "amount": 4, "makes": Goods.Kind.BREAD, "yield": 8, "time": 24.0},
 	BuildingTypes.WEAVER: {"uses": Goods.Kind.WOOL, "amount": 4, "makes": Goods.Kind.CLOTH, "yield": 2, "time": 28.0},
 	BuildingTypes.TAVERN: {"uses": Goods.Kind.CROPS, "amount": 4, "makes": Goods.Kind.ALE, "yield": 6, "time": 24.0},
+	BuildingTypes.SMITHY: {"uses": Goods.Kind.ORE, "amount": 4, "makes": Goods.Kind.TOOLS, "yield": 2, "time": 32.0},
 }
 const TASKS: Array[Villager.Task] = [Villager.Task.FETCH_INPUT, Villager.Task.CARRY_INPUT, Villager.Task.CRAFT]
 const MAX_WORKERS := 2

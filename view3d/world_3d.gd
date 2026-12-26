@@ -458,7 +458,7 @@ func _sync_buildings(animate: bool) -> void:
 		if is_new:
 			_buildings[id] = BuildingView3D.new(_sim.town.buildings[id])
 			add_child(_buildings[id])
-		_buildings[id].refresh(_sim.town.is_fine(_sim.town.buildings[id]))
+		_buildings[id].refresh(_sim.town.tier_of(_sim.town.buildings[id]))
 		_light(_buildings[id])
 		if is_new and animate and _sim.town.buildings[id].is_done():
 			_buildings[id].rise()

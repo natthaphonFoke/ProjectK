@@ -7,7 +7,7 @@ const LOAD := 4
 ## วินาทีที่คนไม่มีทักษะใช้เก็บของหนึ่งรอบ
 const GATHER_TIME: Dictionary[Goods.Kind, float] = {
 	Goods.Kind.WOOD: 20.0, Goods.Kind.STONE: 22.0, Goods.Kind.CROPS: 22.0, Goods.Kind.MEAT: 22.0,
-	Goods.Kind.WOOL: 22.0,
+	Goods.Kind.WOOL: 22.0, Goods.Kind.ORE: 26.0,
 }
 ## ความเร็วที่เพิ่มต่อระดับทักษะ ระดับ 10 เร็วเป็นสองเท่า
 const SPEED_PER_LEVEL := 0.1

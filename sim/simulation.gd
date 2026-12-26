@@ -56,6 +56,8 @@ var trade: Trade
 var expeditions: Expeditions
 var festival: Festival
 var stories: Stories
+var eras: Eras
+var taxes: Taxes
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -98,6 +100,8 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	festival = Festival.new(town, pathfinder, villagers, _rng, memories, bonds)
 	festival.ended.connect(func(guests: int) -> void: chronicle.add(Chronicle.Kind.FESTIVAL, str(guests)))
 	stories = Stories.new(self, _rng)
+	eras = Eras.new(self)
+	taxes = Taxes.new(town, trade)
 	expeditions.left_map.connect(func(who: Villager) -> void: villager_set_out.emit(who))
 	expeditions.came_back.connect(func(who: Villager) -> void: villager_returned.emit(who))
 	expeditions.lost.connect(_bury.bind(Chronicle.Kind.LOST_FAR))
@@ -140,12 +144,18 @@ func tick() -> void:
 		bonds.fade()
 	if ticks % roundi(DAY_SECONDS / STEP) == roundi((Hearth.LIGHT_HOUR - START_HOUR) / 24.0 * DAY_SECONDS / STEP):
 		hearth.light_all()
+	if ticks % roundi(DAY_SECONDS / STEP) == roundi((Taxes.HOUR - START_HOUR) / 24.0 * DAY_SECONDS / STEP):
+		var lived_in: Dictionary[int, bool] = {}
+		for villager in residents():
+			lived_in[villager.home] = true
+		taxes.collect(lived_in)
 	if ticks % Regrowth.CHECK_TICKS == 0:
 		regrowth.update(ticks)
 	raids.tick(ticks, STEP)
 	trade.tick(ticks, STEP, raids.is_calm())
 	expeditions.tick(ticks, STEP)
 	stories.tick(ticks, STEP)
+	eras.tick(ticks)
 	festival.tick(day(), hour(), raids.is_calm())
 	battle.update(ticks, STEP, hour())
 	for villager in villagers:
@@ -268,7 +278,7 @@ func to_data() -> Dictionary:
 		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(),
 		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
-		"festival": festival.to_data(), "stories": stories.to_data(),
+		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -303,6 +313,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.trade.load_data(data.get("trade", {}), sim.ticks)
 	sim.festival.load_data(data.get("festival", {}))
 	sim.stories.load_data(data.get("stories", {}), sim.ticks)
+	sim.eras.load_data(data.get("eras", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):

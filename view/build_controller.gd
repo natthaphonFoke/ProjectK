@@ -30,6 +30,8 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.BAD_TERRAIN: "สร้างได้บนทุ่งหญ้าเท่านั้น",
 	Town.BuildError.OCCUPIED: "มีสิ่งก่อสร้างอยู่แล้ว",
 	Town.BuildError.CANT_AFFORD: "ทรัพยากรไม่พอ",
+	Town.BuildError.TOO_EARLY: "ยังสร้างไม่ได้ในยุคนี้",
+	Town.BuildError.ONLY_ONE: "มีได้หลังเดียว",
 }
 const UPGRADE_TEXT: Dictionary[int, String] = {
 	Town.UpgradeError.OK: "",
@@ -37,6 +39,7 @@ const UPGRADE_TEXT: Dictionary[int, String] = {
 	Town.UpgradeError.ALREADY_FINE: "บ้านหลังนี้งามแล้ว",
 	Town.UpgradeError.NO_TAVERN: "ต้องมีโรงเตี๊ยมก่อน",
 	Town.UpgradeError.CANT_AFFORD: "ทรัพยากรไม่พอ",
+	Town.UpgradeError.TOO_EARLY: "ยกระดับต่อเป็นคฤหาสน์ได้ในยุคเมือง",
 }
 
 var sim: Simulation
@@ -76,7 +79,7 @@ func problem_text() -> String:
 		Tool.UPGRADE:
 			var error := town.check_upgrade(_hover)
 			if error == Town.UpgradeError.CANT_AFFORD:
-				return "%s ขาด %s" % [UPGRADE_TEXT[error], Goods.describe(town.stock.missing(BuildingTypes.UPGRADE_COST))]
+				return "%s ขาด %s" % [UPGRADE_TEXT[error], Goods.describe(town.stock.missing(BuildingTypes.upgrade_cost(town.home_to_upgrade(_hover).tier + 1)))]
 			return UPGRADE_TEXT[error]
 		Tool.ROAD:
 			for cell in _road_cells():
@@ -89,9 +92,11 @@ func problem_text() -> String:
 func hint_text() -> String:
 	if tool == Tool.UPGRADE and town.check_upgrade(_hover) == Town.UpgradeError.OK:
 		var home := town.building_at(_hover)
+		var next := town.home_to_upgrade(_hover).tier + 1
+		var text := "คลิกเพื่อยกระดับเป็น%s ใช้ %s" % [BuildingTypes.TIER_NAMES[next], Goods.describe(BuildingTypes.upgrade_cost(next))]
 		if home.is_merged():
-			return "คลิกเพื่อยกระดับ (%d/4)" % town.block_of(home).filter(func(part: Building) -> bool: return part.tier > 0).size()
-		return "คลิกเพื่อยกระดับ อยู่ได้เพิ่ม %d คน" % BuildingTypes.FINE_HOUSING_BONUS
+			text += " (%d/4)" % town.block_of(home).filter(func(part: Building) -> bool: return part.tier >= next).size()
+		return text
 	if tool == Tool.FLAG_ATTACK:
 		return "คลิกที่จะให้บุก คนจะไล่ตามผู้บุกรุกในกรอบ"
 	if tool == Tool.FLAG_POST:
@@ -103,6 +108,10 @@ func hint_text() -> String:
 	var lines := PackedStringArray()
 	if building_type == BuildingTypes.HUNTER:
 		lines.append("สัตว์ป่าในระยะ %d%%" % roundi(Production.hunting_efficiency(town.world, _building_rect()) * 100.0))
+	if building_type == BuildingTypes.MINE:
+		lines.append("แร่ในระยะ %d%%" % roundi(Production.mining_efficiency(town.world, _building_rect()) * 100.0))
+	if Surroundings.CHEER.has(building_type):
+		lines.append("บ้านที่จะได้ชื่นชม %d หลัง" % Surroundings.homes_cheered(town, building_type, _building_rect()))
 	var near := _noise_partners()
 	if building_type == BuildingTypes.COTTAGE and not near.is_empty():
 		lines.append("ใกล้%s คนในบ้านจะไม่ค่อยพอใจ" % BuildingTypes.NAMES[near[0].type])
@@ -201,6 +210,12 @@ func marks() -> Array[Dictionary]:
 				result.append(_outline(_building_rect().grow(Production.HUNT_RANGE), OK_COLOR))
 			if Surroundings.RANGES.has(building_type):
 				result.append(_outline(_building_rect().grow(Surroundings.RANGES[building_type] - 1), NOISE_COLOR))
+			if building_type == BuildingTypes.MINE:
+				result.append(_outline(_building_rect().grow(Production.MINE_RANGE), OK_COLOR))
+			if building_type == BuildingTypes.WATCHTOWER:
+				result.append(_outline(_building_rect().grow(roundi(Battle.TOWER_REACH)), FLAG_COLORS[Tool.FLAG_DEFEND]))
+			if building_type in [BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN]:
+				result.append(_outline(_building_rect().grow(Surroundings.CHEER_RANGES[building_type] - 1), OK_COLOR))
 			for other in _noise_partners():
 				result.append({"rect": other.footprint().grow(1), "color": NOISE_COLOR, "filled": true})
 			result.append(_fill(_building_rect(), can_place()))

@@ -1180,12 +1180,165 @@ func test_homes_can_be_made_finer() -> void:
 	check(town.check_upgrade(Vector2i(29, 35)) == Town.UpgradeError.NOT_HOME and town.check_upgrade(Vector2i(0, 0)) == Town.UpgradeError.NOT_HOME, "only homes")
 	town.stock.add(Goods.Kind.CLOTH, 20)
 	check(town.upgrade(Vector2i(35, 35)) == home and home.tier == 1, "finer")
-	check(town.stock.amount(Goods.Kind.CLOTH) == 20 - BuildingTypes.UPGRADE_COST[Goods.Kind.CLOTH], "paid for")
+	check(town.stock.amount(Goods.Kind.CLOTH) == 20 - BuildingTypes.upgrade_cost(1)[Goods.Kind.CLOTH], "paid for")
 	check(sim.migration.housing() == places + BuildingTypes.FINE_HOUSING_BONUS, "more room")
-	check(town.check_upgrade(Vector2i(35, 35)) == Town.UpgradeError.ALREADY_FINE, "once is enough")
+	check(town.check_upgrade(Vector2i(35, 35)) == Town.UpgradeError.TOO_EARLY, "grander homes come with the next age")
 	check(Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data()))).town.buildings[home.id].tier == 1, "saved")
 	town.demolish(Vector2i(37, 31))
 	check(town.check_upgrade(Vector2i(37, 35)) == Town.UpgradeError.NO_TAVERN, "needs a tavern")
+
+
+## เมืองที่มีของและที่ว่างพอทดสอบทุกยุค
+func _open_town(era: int) -> Simulation:
+	var sim := _craft_town()
+	sim.stories.enabled = false
+	sim.town.stock.capacity = 2000
+	for kind: Goods.Kind in Goods.Kind.values():
+		sim.town.stock.add(kind, 600)
+	sim.town.set_era(era)
+	return sim
+
+
+## ที่ว่างติดถนนที่ใกล้กลางเมืองที่สุด ต่อถนนให้ถ้าจำเป็น
+func _place(sim: Simulation, type: StringName, near := Vector2i(32, 32)) -> Building:
+	var best := Town.NOWHERE
+	for cell in Town.cells_in(Rect2i(near, Vector2i.ONE).grow(18)):
+		if (best == Town.NOWHERE or cell.distance_squared_to(near) < best.distance_squared_to(near)) and sim.town.check_building(type, cell) == Town.BuildError.OK \
+				and Town.adjacent_cells(sim.town.plan_building(type, cell)).any(sim.town.has_road):
+			best = cell
+	return sim.town.place_building(type, best) if best != Town.NOWHERE else null
+
+
+func test_a_village_becomes_a_town_and_a_city() -> void:
+	var sim := _open_town(0)
+	var town := sim.town
+	check(town.check_building(BuildingTypes.MINE, Vector2i(20, 20)) == Town.BuildError.TOO_EARLY, "locked at first")
+	check(not sim.eras.advance() and town.era == 0, "not ready")
+	while sim.residents().size() < Eras.PEOPLE[1]:
+		sim.take_in()
+	for home: Building in town.buildings.values():
+		if home.type == BuildingTypes.COTTAGE and town.homes_of_tier(1) < Eras.HOMES[1]:
+			town.upgrade(home.origin)
+	check(not sim.eras.can_advance(), "coins are missing: %s" % [sim.eras.goals()])
+	sim.trade.coins = 1000
+	var told: Array[int] = []
+	sim.eras.advanced.connect(func(era: int) -> void: told.append(era))
+	check(sim.eras.advance() and town.era == 1 and sim.trade.coins == 1000 - Eras.COINS[1] and told == [1], "a town: %s" % [sim.eras.goals()])
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.NEW_ERA)), "everyone remembers")
+	check(town.check_building(BuildingTypes.CASTLE, Vector2i(20, 20)) == Town.BuildError.TOO_EARLY, "the castle comes later")
+	check(_place(sim, BuildingTypes.FOUNTAIN) != null, "a fountain can be built")
+	var home: Building = town.buildings.values().filter(func(b: Building) -> bool: return b.type == BuildingTypes.COTTAGE and b.tier == 1)[0]
+	check(town.upgrade(home.origin) == home and home.tier == 2 and Housing.capacity_of(home) >= 8, "a grand home")
+	check(town.check_upgrade(home.origin) == Town.UpgradeError.ALREADY_FINE, "nothing finer")
+	town.set_era(2)
+	check(Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data()))).town.era == 2, "saved")
+	var data := sim.to_data()
+	data.town.erase("era")
+	data.erase("eras")
+	check(Simulation.from_data(bytes_to_var(var_to_bytes(data))).town.era == 0, "old saves are villages")
+
+
+func test_the_castle_is_the_great_goal() -> void:
+	var sim := _open_town(2)
+	var limit := sim.heroes.limit()
+	var spot := Town.NOWHERE
+	for cell in Town.cells_in(Rect2i(12, 12, 36, 36)):
+		if spot == Town.NOWHERE and sim.town.check_building(BuildingTypes.CASTLE, cell) == Town.BuildError.OK:
+			for door in Town.adjacent_cells(sim.town.plan_building(BuildingTypes.CASTLE, cell)):
+				if spot == Town.NOWHERE and sim.town.place_road(Town.road_path(Vector2i(34, 30), door)) \
+						and sim.town.check_building(BuildingTypes.CASTLE, cell) == Town.BuildError.OK:
+					spot = cell
+	var castle := sim.build(BuildingTypes.CASTLE, spot)
+	check(castle != null and sim.town.check_building(BuildingTypes.CASTLE, Vector2i(10, 10)) == Town.BuildError.ONLY_ONE, "one castle")
+	var wins := [0]
+	sim.eras.won.connect(func() -> void: wins[0] += 1)
+	_run(sim, 400)
+	check(castle.progress() > 0.0 and castle.progress() < 0.6 and wins[0] == 0, "takes a while: %s" % castle.progress())
+	castle.labor_left = 1.0
+	check(_comes(sim, 4000, func() -> bool: return wins[0] > 0), "won")
+	check(sim.eras.won_day > 0 and sim.festival.on_day > 0 and sim.heroes.limit() == limit + Heroes.CASTLE_HEROES, "a feast and more heroes")
+	check(sim.eras.goals().is_empty(), "nothing left to do")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	copy.eras.won.connect(func() -> void: wins[0] += 1)
+	_run(copy, 200)
+	check(copy.eras.won_day == sim.eras.won_day and wins[0] == 1, "won only once")
+
+
+func test_ore_becomes_tools() -> void:
+	var sim := _open_town(1)
+	var mine := _place(sim, BuildingTypes.MINE)
+	var smithy := _place(sim, BuildingTypes.SMITHY)
+	check(mine != null and smithy != null and sim.town.can_get(Goods.Kind.TOOLS), "both stand")
+	check(mine.efficiency >= Production.DEEP_MINE and mine.efficiency <= 1.0, "digs anywhere")
+	var stock := sim.town.stock
+	stock.spend({Goods.Kind.ORE: stock.amount(Goods.Kind.ORE), Goods.Kind.TOOLS: stock.amount(Goods.Kind.TOOLS)} as Dictionary[int, int])
+	mine.ready = 20.0
+	check(_comes(sim, 6000, func() -> bool: return stock.amount(Goods.Kind.ORE) > 0), "ore comes in")
+	check(_comes(sim, 9000, func() -> bool: return stock.amount(Goods.Kind.TOOLS) > 0), "tools are made")
+
+
+func test_fine_homes_pay_taxes() -> void:
+	var sim := _open_town(1)
+	var town := sim.town
+	var homes := town.buildings.values().filter(func(b: Building) -> bool: return b.type == BuildingTypes.COTTAGE)
+	town.upgrade(homes[0].origin)
+	town.upgrade(homes[1].origin)
+	town.upgrade(homes[1].origin)
+	check(homes[0].tier == 1 and homes[1].tier == 2, "one fine, one grand")
+	var got: Array[Array] = []
+	sim.taxes.collected.connect(func(coins: int, paid: int, short: int) -> void: got.append([coins, paid, short]))
+	var lived_in: Dictionary[int, bool] = {homes[0].id: true, homes[1].id: true}
+	var coins := sim.trade.coins
+	var cloth := town.stock.amount(Goods.Kind.CLOTH)
+	sim.taxes.collect(lived_in)
+	check(got == [[Taxes.COINS[1] + Taxes.COINS[2], 2, 0]] and sim.trade.coins == coins + got[0][0] and town.stock.amount(Goods.Kind.CLOTH) == cloth - 1, "both pay: %s" % [got])
+	town.stock.spend({Goods.Kind.ALE: town.stock.amount(Goods.Kind.ALE)} as Dictionary[int, int])
+	sim.taxes.collect(lived_in)
+	check(got[1] == [0, 0, 2] and sim.trade.coins == coins + got[0][0], "no ale, no taxes")
+	got.clear()
+	town.stock.add(Goods.Kind.ALE, 100)
+	_run(sim, 6000)
+	check(got.size() == 1, "once a day: %s" % [got])
+
+
+func test_schools_chapels_and_fountains_help() -> void:
+	var sim := _open_town(1)
+	var who := sim.villagers[0]
+	who.practice = {}
+	sim.memories.practice(who, Skills.Kind.AXE)
+	check(who.practice[Skills.Kind.AXE] == 1, "learns by doing")
+	check(_place(sim, BuildingTypes.SCHOOL) != null, "a school")
+	sim.memories.practice(who, Skills.Kind.AXE)
+	check(who.practice[Skills.Kind.AXE] == 3, "learns faster")
+	_wait_for(sim, 10, func() -> bool: return false)
+	var home: Building = sim.town.buildings.values().filter(func(b: Building) -> bool: return b.type == BuildingTypes.COTTAGE)[0]
+	check(sim.surroundings.cheers_of(home.id).is_empty(), "nothing yet")
+	var fountain := _place(sim, BuildingTypes.FOUNTAIN, home.origin)
+	check(fountain != null and _place(sim, BuildingTypes.CHAPEL, home.origin) != null, "a chapel and a fountain")
+	check(sim.surroundings.cheers_of(home.id).size() == 2, "both cheer: %s" % [sim.surroundings.cheers_of(home.id)])
+	who.home = home.id
+	check(sim.memories.causes(who).filter(func(cause: Dictionary) -> bool: return cause.text in Surroundings.CHEER_NAMES.values()).size() == 2, "felt")
+	for kind: Goods.Kind in Goods.Kind.values():
+		sim.town.stock.set_targets(kind, 0, 1)
+	sim.zones.clear(Rect2i(0, 0, 64, 64))
+	check(_comes(sim, 6000, func() -> bool: return sim.villagers.any(func(v: Villager) -> bool: return v.task == Villager.Task.SIT)), "sits by the water")
+	sim.town.demolish(fountain.origin)
+	check(not sim.villagers.any(func(v: Villager) -> bool: return v.task == Villager.Task.SIT), "gets up when it goes")
+
+
+func test_watchtowers_see_and_shoot() -> void:
+	var sim := _open_town(1)
+	var tower := _place(sim, BuildingTypes.WATCHTOWER)
+	sim.villagers.clear()
+	var shots := [0, 0]
+	sim.battle.tower_shot.connect(func(from: Building, _enemy: Foe, is_hit: bool) -> void: shots[int(is_hit)] += int(from == tower))
+	check(sim.raids.send(Foe.Kind.WOLF, 3), "wolves come")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	_run(sim, 260)
+	check(sim.raids.foes.all(func(enemy: Foe) -> bool: return enemy.spotted) and shots[0] + shots[1] >= 2, "sees and shoots: %s" % [shots])
+	check(sim.raids.foes.size() < 3 or sim.raids.foes.any(func(enemy: Foe) -> bool: return enemy.health < Foe.HEALTH[Foe.Kind.WOLF]), "arrows hurt")
+	_run(copy, 260)
+	check(copy.raids.foes.map(func(enemy: Foe) -> float: return enemy.health) == sim.raids.foes.map(func(enemy: Foe) -> float: return enemy.health), "a loaded town shoots the same")
 
 
 func test_old_saves_get_the_new_goods() -> void:

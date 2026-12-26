@@ -53,6 +53,8 @@ const TRAIN_LEVEL := 4
 const SPARK_LEVEL := 4
 const SPARK_DEEDS := 3.0
 const PEOPLE_PER_HERO := 14.0
+## ปราสาทรับฮีโร่ได้เพิ่ม
+const CASTLE_HEROES := 2
 const TASKS: Array[Villager.Task] = [Villager.Task.PATROL, Villager.Task.GO_TO_TRAIN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN]
 const TRAIN_SECONDS := Vector2(18.0, 32.0)
 const PATROL_LEGS := 5
@@ -126,7 +128,7 @@ func count() -> int:
 
 
 func limit() -> int:
-	return 1 + int(everyone.call().size() / PEOPLE_PER_HERO)
+	return 1 + int(everyone.call().size() / PEOPLE_PER_HERO) + (CASTLE_HEROES if _town.count_of(BuildingTypes.CASTLE) > 0 else 0)
 
 
 ## ความพร้อมของคนธรรมดาที่จะเป็นฮีโร่ 1 คือพร้อมแล้ว

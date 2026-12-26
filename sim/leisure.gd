@@ -2,12 +2,15 @@ class_name Leisure
 extends RefCounted
 ## เวลาว่างของคนที่ไม่มีงาน: ดูแลสวนหน้าบ้าน ตกปลา หรือเดินเล่นแถวบ้าน
 
-const TASKS: Array[Villager.Task] = [Villager.Task.GO_TO_REST_SPOT, Villager.Task.GARDEN, Villager.Task.FISH]
+const TASKS: Array[Villager.Task] = [Villager.Task.GO_TO_REST_SPOT, Villager.Task.GARDEN, Villager.Task.FISH, Villager.Task.SIT]
 const SECONDS := Vector2(14.0, 30.0)
 ## ไปตกปลาได้ไกลจากตัวกี่ช่อง
 const SHORE_RANGE := 14
 const GARDEN_CHANCE := 0.35
 const FISH_CHANCE := 0.3
+## ไปนั่งริมน้ำพุได้ไกลจากตัวกี่ช่อง
+const FOUNTAIN_CHANCE := 0.25
+const FOUNTAIN_RANGE := 16.0
 ## ทำงานอดิเรกครบเวลานี้จึงจำเป็นเรื่องดี
 const REMEMBER_SECONDS := 10.0
 
@@ -57,6 +60,8 @@ func seek(villager: Villager) -> bool:
 		return _go(villager, _garden_spot(villager), Villager.Task.GARDEN)
 	if roll < GARDEN_CHANCE + FISH_CHANCE:
 		return _go(villager, _shore_spot(villager), Villager.Task.FISH)
+	if roll < GARDEN_CHANCE + FISH_CHANCE + FOUNTAIN_CHANCE:
+		return _go_to_fountain(villager)
 	return false
 
 
@@ -66,11 +71,17 @@ func advance(villager: Villager, delta: float) -> void:
 		if villager.cell() != villager.work_cell:
 			villager.drop_task()
 			return
-		villager.task = Villager.Task.FISH if villager.work_building == 0 else Villager.Task.GARDEN
+		if villager.work_building == 0:
+			villager.task = Villager.Task.FISH
+		elif _town.buildings.has(villager.work_building) and _town.buildings[villager.work_building].type == BuildingTypes.FOUNTAIN:
+			villager.task = Villager.Task.SIT
+		else:
+			villager.task = Villager.Task.GARDEN
 		return
 	villager.work_left -= delta
 	if villager.work_left <= 0.0:
-		_memories.record(villager, Memories.Kind.WENT_FISHING if villager.task == Villager.Task.FISH else Memories.Kind.GARDENED)
+		_memories.record(villager, Memories.Kind.WENT_FISHING if villager.task == Villager.Task.FISH
+			else Memories.Kind.SAT_BY_FOUNTAIN if villager.task == Villager.Task.SIT else Memories.Kind.GARDENED)
 		villager.drop_task()
 
 
@@ -94,6 +105,18 @@ func _go(villager: Villager, spot: Vector2i, task: Villager.Task) -> bool:
 	villager.rest_time = 0.0
 	villager.walk_to(spot, _pathfinder)
 	return true
+
+
+func _go_to_fountain(villager: Villager) -> bool:
+	for building: Building in _town.buildings.values():
+		if building.type != BuildingTypes.FOUNTAIN or not building.connected or villager.position.distance_to(building.origin) > FOUNTAIN_RANGE:
+			continue
+		var spots := Town.adjacent_cells(building).filter(func(cell: Vector2i) -> bool:
+			return _is_free(villager, cell) and _pathfinder.is_reachable(villager.cell(), cell))
+		if spots and _go(villager, spots[_rng.randi_range(0, spots.size() - 1)], Villager.Task.SIT):
+			villager.work_building = building.id
+			return true
+	return false
 
 
 ## ช่องหญ้าข้างบ้านตัวเอง
