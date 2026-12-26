@@ -25,6 +25,8 @@ var carried_kind: Goods.Kind
 var carried := 0
 ## 0 อิ่ม, 1 หิวจัด
 var hunger := 0.0
+## วินาทีที่หิวจัดต่อเนื่องมา
+var starving_time := 0.0
 ## จำนวนรอบงานสะสมของแต่ละทักษะ
 var practice: Dictionary[int, int] = {}
 
@@ -33,8 +35,9 @@ func cell() -> Vector2i:
 	return Vector2i(position.round())
 
 
+## คนที่ยังถือของอยู่จะกลับไปส่งของต่อ ของจึงไม่หาย
 func drop_task() -> void:
-	task = Task.NONE
+	task = Task.HAUL if carried > 0 else Task.NONE
 	path.clear()
 	rest_time = 0.0
 

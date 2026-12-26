@@ -667,3 +667,61 @@ func test_names_never_repeat() -> void:
 		people.append(v)
 		names[v.name] = true
 	check(names.size() == 95, "95 different names")
+
+
+func test_starvation_kills_after_warning_time() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.town.stock.spend({Goods.Kind.CROPS: 40})
+	var dead: Array[Villager] = []
+	sim.villager_died.connect(func(v: Villager) -> void: dead.append(v))
+	var latest := int((Needs.SECONDS_TO_STARVE + Needs.SECONDS_TO_DEATH) / Simulation.STEP)
+	for i in int(latest * 0.7):
+		sim.tick()
+	check(dead.is_empty(), "nobody dies early")
+	for i in int(latest * 0.3) + 10:
+		sim.tick()
+	check(dead.size() == 10 and sim.villagers.is_empty(), "everyone without food dies: %d" % dead.size())
+	# หมู่บ้านร้างต้องฟื้นได้
+	sim.migration.auto_accept = true
+	for i in 900:
+		sim.tick()
+	check(not sim.villagers.is_empty(), "pioneers repopulate an empty village")
+
+
+func test_eating_resets_starvation() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var villager := sim.villagers[0]
+	villager.hunger = 1.0
+	villager.starving_time = Needs.SECONDS_TO_DEATH - 60.0
+	for i in 550:
+		sim.tick()
+	check(villager in sim.villagers and villager.starving_time == 0.0, "saved by a meal")
+
+
+func test_waiting_hauler_eats_without_losing_load() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var hauler := sim.villagers[0]
+	sim.town.stock.add(Goods.Kind.WOOD, 100)
+	hauler.task = Villager.Task.HAUL
+	hauler.carried_kind = Goods.Kind.WOOD
+	hauler.carried = 5
+	hauler.hunger = 0.9
+	for i in 400:
+		sim.tick()
+	check(hauler.hunger < 0.5, "eats while storage is full")
+	check(hauler.carried == 5 and hauler.task == Villager.Task.HAUL, "still holds the load")
+	sim.town.stock.spend({Goods.Kind.WOOD: 20})
+	for i in 200:
+		sim.tick()
+	check(hauler.carried == 0, "delivers once there is room")
+
+
+func test_famine_moves_workers_to_food() -> void:
+	var sim := _farm_sim()
+	var whole := Rect2i(Vector2i.ZERO, sim.world.size)
+	sim.mark_zone(whole, Goods.Kind.WOOD)
+	sim.mark_zone(whole, Goods.Kind.STONE)
+	sim.town.stock.spend({Goods.Kind.CROPS: 40, Goods.Kind.WOOD: 60})
+	for i in 9000:
+		sim.tick()
+	check(sim.villagers.size() == 10, "village survives by working the farm: %d left" % sim.villagers.size())

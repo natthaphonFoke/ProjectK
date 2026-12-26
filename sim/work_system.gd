@@ -12,6 +12,8 @@ const SPEED_PER_LEVEL := 0.1
 const SKILL_WEIGHT := 0.4
 ## ความสำคัญเพิ่มเท่านี้เมื่อของต่ำกว่าเป้าต่ำ
 const URGENT_FACTOR := 1.5
+## ความสำคัญเพิ่มของงานหาอาหาร เมื่ออาหารไม่พอให้ทุกคนกินคนละมื้อ
+const FAMINE_FACTOR := 3.0
 const MIN_NEED := 0.2
 ## ระยะกี่ช่องที่ทำให้คะแนนเหลือครึ่งหนึ่ง
 const DISTANCE_SCALE := 20.0
@@ -75,6 +77,8 @@ func score_of(villager: Villager, kind: Goods.Kind, expected: int, distance: flo
 	var need := maxf(1.0 - float(expected) / _town.stock.stop_amount(kind), MIN_NEED)
 	if expected < _town.stock.low_target(kind):
 		need *= URGENT_FACTOR
+	if kind in Goods.FOODS and _town.stock.food() < _villagers.size() * Needs.MEAL:
+		need *= FAMINE_FACTOR
 	var skill := 1.0 + SKILL_WEIGHT * villager.skill_level(Skills.FOR_GOODS[kind])
 	return need * skill / (1.0 + distance / DISTANCE_SCALE)
 

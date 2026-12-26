@@ -8,6 +8,8 @@ const SECONDS_TO_STARVE := 240.0
 const HUNGRY := 0.6
 const MEAL := 2
 const EAT_TIME := 2.0
+## วินาทีที่ทนหิวจัดได้ก่อนตาย
+const SECONDS_TO_DEATH := 240.0
 
 var _town: Town
 var _pathfinder: Pathfinder
@@ -20,6 +22,12 @@ func _init(town: Town, pathfinder: Pathfinder) -> void:
 
 func grow_hungry(villager: Villager, delta: float) -> void:
 	villager.hunger = minf(villager.hunger + delta / SECONDS_TO_STARVE, 1.0)
+	if villager.hunger >= 1.0:
+		villager.starving_time += delta
+
+
+func is_dead(villager: Villager) -> bool:
+	return villager.starving_time >= SECONDS_TO_DEATH
 
 
 ## ไปกินถ้าหิวและมีอาหาร คืน false ถ้ายังไม่ต้องกินหรือไม่มีอะไรกิน
@@ -54,6 +62,7 @@ func advance(villager: Villager, delta: float) -> void:
 	if food != -1:
 		_town.stock.spend({food: MEAL})
 		villager.hunger = 0.0
+		villager.starving_time = 0.0
 	villager.drop_task()
 
 

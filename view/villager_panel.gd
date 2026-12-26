@@ -20,6 +20,7 @@ func setup(sim: Simulation) -> void:
 	_grid.add_theme_constant_override(&"h_separation", 18)
 	_scroll.add_child(_grid)
 	sim.villager_joined.connect(func(_villager: Villager) -> void: _rebuild())
+	sim.villager_died.connect(func(_villager: Villager) -> void: _rebuild())
 	_rebuild()
 
 

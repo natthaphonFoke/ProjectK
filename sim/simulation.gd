@@ -3,6 +3,7 @@ extends RefCounted
 ## สถานะทั้งเกม เดินเวลาด้วย tick() ช่วงละ STEP วินาทีเสมอ ผลจึงเหมือนเดิมทุกเครื่อง
 
 signal villager_joined(villager: Villager)
+signal villager_died(villager: Villager)
 
 const STEP := 0.1
 const START_VILLAGERS := 10
@@ -61,12 +62,18 @@ func tick() -> void:
 				villager.rest_time = _rng.randf_range(REST_MIN, REST_MAX)
 		elif villager.task in [Villager.Task.GO_TO_EAT, Villager.Task.EAT]:
 			_needs.advance(villager, STEP)
+		elif villager.task == Villager.Task.HAUL and villager.rest_time > 0.0 and _needs.seek_food(villager):
+			# คลังเต็มจนส่งของไม่ได้ ไปกินก่อนได้ ไม่ต้องยืนรอจนอดตาย
+			pass
 		elif villager.task != Villager.Task.NONE:
 			_work.advance(villager, STEP)
 		else:
 			villager.rest_time -= STEP
 			if villager.rest_time <= 0.0 and not _needs.seek_food(villager) and not _work.assign(villager):
 				_wander(villager)
+	for villager: Villager in villagers.filter(_needs.is_dead):
+		villagers.erase(villager)
+		villager_died.emit(villager)
 
 
 ## สั่งเก็บของในกรอบ คนที่ว่างอยู่จะเลิกเดินเล่นแล้วมาทำทันที

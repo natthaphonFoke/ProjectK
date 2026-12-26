@@ -43,6 +43,8 @@ func _ready() -> void:
 	$UI/Side/Toggles/AutoAccept.toggled.connect(func(on: bool) -> void: sim.migration.auto_accept = on)
 	sim.villager_joined.connect(func(villager: Villager) -> void:
 		_messages.post("%s ย้ายเข้ามาอยู่แล้ว" % villager.name, Color("9be27a")))
+	sim.villager_died.connect(func(villager: Villager) -> void:
+		_messages.post("%s อดอาหารจนเสียชีวิต" % villager.name, Color("ff7a66")))
 	$UI/Side/Toggles/Villagers.toggled.connect(_villager_panel.set_visible)
 	_camera.position = Iso.cell_to_world(MAP_SIZE / 2)
 
@@ -74,9 +76,11 @@ func _update_info() -> void:
 			Goods.NAMES[BuildingTypes.PRODUCES[building.type]], int(building.ready), int(Production.MAX_READY)]
 		if building.efficiency < 1.0:
 			_info.text += " (ป่าน้อย ได้ %d%%)" % roundi(building.efficiency * 100.0)
-	var starving := sim.villagers.filter(func(v: Villager) -> bool: return v.hunger >= 1.0).size()
-	if starving > 0:
-		_info.text += "\nหิวจัด %d คน ทำงานช้าลงครึ่งหนึ่ง" % starving
+	var starving := sim.villagers.filter(func(v: Villager) -> bool: return v.hunger >= 1.0)
+	if not starving.is_empty():
+		var longest: float = starving.map(func(v: Villager) -> float: return v.starving_time).max()
+		_info.text += "\nหิวจัด %d คน! คนแรกจะอดตายใน %d วินาที" % [
+			starving.size(), ceili(Needs.SECONDS_TO_DEATH - longest)]
 	var hint := _build.hint_text()
 	if hint:
 		_info.text += "\n" + hint

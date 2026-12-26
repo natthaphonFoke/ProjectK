@@ -13,6 +13,7 @@ func setup(sim: Simulation) -> void:
 	for villager in sim.villagers:
 		_add_villager(villager)
 	sim.villager_joined.connect(_add_villager)
+	sim.villager_died.connect(_remove_villager)
 	sim.town.changed.connect(_sync_buildings)
 	_sync_buildings()
 
@@ -39,6 +40,12 @@ func _add_villager(villager: Villager) -> void:
 	var view := VillagerView.new(villager)
 	_villagers.append(view)
 	add_child(view)
+
+
+func _remove_villager(villager: Villager) -> void:
+	for view: VillagerView in _villagers.filter(func(v: VillagerView) -> bool: return v.villager == villager):
+		_villagers.erase(view)
+		view.queue_free()
 
 
 func _sync_buildings() -> void:
