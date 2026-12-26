@@ -54,6 +54,8 @@ const SHINING: Dictionary[StringName, float] = {Decor.LIGHTHOUSE: 9.0, Decor.CRY
 const TREE_SIZE := 0.72
 
 var _sim: Simulation
+## ช่องข้างบ้านที่มีของตั้งอยู่
+var furnished: Dictionary[Vector2i, bool] = {}
 ## ของที่ตั้งอยู่แล้ว ชิ้นที่เพิ่งมาจึงเด้งขึ้นจากพื้นได้
 var _standing: Dictionary[String, bool] = {}
 var _glass := StandardMaterial3D.new()
@@ -125,6 +127,7 @@ func refresh() -> void:
 		_furnish(building, places, taken)
 		if Look.painted and building.type == BuildingTypes.FARM:
 			_fence(building, places)
+	furnished = taken
 	var lamps := _lamp_places()
 	if not lamps.is_empty():
 		places[&"lamp"] = lamps

@@ -21,6 +21,8 @@ const SMALL_THINGS := 120.0
 var _flowers := FastNoiseLite.new()
 ## ช่องว่างรอบอาคาร สวนรอบบ้านมีดอกไม้ ลานโรงงานโล่ง
 var _sides: Dictionary[Vector2i, Surroundings.Ground] = {}
+## ช่องที่มีของตั้งข้างบ้าน ไม่ปลูกดอกไม้แทงทะลุ (PropsView.furnished)
+var furnished: Dictionary[Vector2i, bool] = {}
 ## ช่องที่เพิ่งกลายเป็นสวน และเวลาที่เปลี่ยน
 var _bloomed: Dictionary[Vector2i, float] = {}
 ## ช่องที่ต้นไม้เพิ่งงอก
@@ -39,11 +41,15 @@ func setup(sim: Simulation) -> void:
 	super(sim)
 
 
-## วาดใหม่เฉพาะผืนที่มีช่องเปลี่ยนฝั่ง
-func take_sides() -> void:
+## วาดใหม่เฉพาะผืนที่มีช่องเปลี่ยนฝั่งหรือมีของมาตั้ง
+func take_sides(now_furnished: Dictionary[Vector2i, bool]) -> void:
 	var before := _sides
 	_sides = Surroundings.sides(_sim.town)
 	var dirty: Dictionary[Vector2i, bool] = {}
+	for cell in furnished.merged(now_furnished):
+		if furnished.has(cell) != now_furnished.has(cell):
+			dirty[cell / chunk_size] = true
+	furnished = now_furnished
 	for cell in before.merged(_sides):
 		if before.get(cell, -1) != _sides.get(cell, -1):
 			dirty[cell / chunk_size] = true
@@ -188,6 +194,8 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			if _sides[cell] == Surroundings.Ground.WORK:
 				return
 			tuft.call(&"p_grass")
+			if furnished.has(cell):
+				return
 			# สวนหน้าบ้าน แต่ละบ้านปลูกดอกคนละสีเพราะสีเลือกเป็นหย่อม
 			for i in 2:
 				if rng.randf() < 0.55:

@@ -75,14 +75,16 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	add_child(daylight)
 	_ground.setup(sim)
 	add_child(_ground)
+	add_child(_props)
+	_props.setup(sim)
 	var nature := PaintedNature.new() if Look.painted else NatureView.new()
 	add_child(nature)
+	if Look.painted:
+		_nature = nature
+		_nature.furnished = _props.furnished
 	nature.setup(sim)
 	if Look.painted:
 		_paint_scene()
-		_nature = nature
-	add_child(_props)
-	_props.setup(sim)
 	add_child(_sounds)
 	for marks: MarksView in [_zones, _cursor, _preview]:
 		add_child(marks)
@@ -135,7 +137,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.town.changed.connect(_sync_buildings.bind(true))
 	var chores: Array[Callable] = [_props.refresh, _ground.refresh, nature.refresh]
 	if _nature:
-		chores.append(_nature.take_sides)
+		chores.append(func() -> void: _nature.take_sides(_props.furnished))
 	sim.town.changed.connect(func() -> void:
 		for chore in chores:
 			if chore not in _chores:
