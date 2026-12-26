@@ -30,9 +30,21 @@ func setup(world: WorldMap) -> void:
 func _draw_chunk(chunk: Node2D, area: Rect2i) -> void:
 	for cell in Town.cells_in(area):
 		var points := diamond(Iso.cell_to_world(cell))
-		chunk.draw_colored_polygon(points, COLORS[_world.terrain_at(cell)])
+		var terrain := _world.terrain_at(cell)
+		# ความต่างของแต่ละช่องมาจากพิกัด วาดใหม่กี่ครั้งก็เหมือนเดิม
+		var look := absi(hash(cell))
+		chunk.draw_colored_polygon(points, COLORS[terrain].darkened((look % 100) / 1600.0))
+		if terrain == WorldMap.Terrain.GRASS:
+			_draw_tufts(chunk, Iso.cell_to_world(cell), look)
 		points.append(points[0])
-		chunk.draw_polyline(points, Color(0, 0, 0, 0.12), 1.0)
+		chunk.draw_polyline(points, Color(0, 0, 0, 0.05), 1.0)
+
+
+func _draw_tufts(chunk: Node2D, center: Vector2, look: int) -> void:
+	for i in look % 4:
+		var spot := center + Vector2((look >> (4 + i * 6)) % 31 - 15, (look >> (7 + i * 6)) % 15 - 7)
+		for tip: Vector2 in [Vector2(-2, -4), Vector2(0, -5), Vector2(2, -4)]:
+			chunk.draw_line(spot, spot + tip, Color("638c3f"), 1.0)
 
 
 static func diamond(center: Vector2) -> PackedVector2Array:

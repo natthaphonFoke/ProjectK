@@ -1,22 +1,16 @@
 class_name BuildingView
 extends Node2D
-## วาดอาคารหนึ่งหลังเป็นกล่องสีชั่วคราว จนกว่าจะมีภาพจริง
+## วาดอาคารหนึ่งหลัง แบบที่ยังไม่มีภาพจริงวาดเป็นรูปทรงสี
 ## ตำแหน่งโหนดคือกึ่งกลางฐาน เพื่อให้ y-sort เรียงหน้าหลังกับชาวบ้านได้ถูก
 
 const DISCONNECTED_COLOR := Color("77736e")
 const COLORS: Dictionary[StringName, Color] = {
-	BuildingTypes.TOWN_HALL: Color("b5482f"),
-	BuildingTypes.COTTAGE: Color("d08a4e"),
-	BuildingTypes.STOREHOUSE: Color("8a5a3c"),
-	BuildingTypes.WOODCUTTER: Color("5f7f3a"),
-	BuildingTypes.QUARRY: Color("6d7f8f"),
 	BuildingTypes.FARM: Color("e0c04c"),
-	BuildingTypes.HUNTER: Color("8d4f6b"),
 }
 const HEIGHTS: Dictionary[StringName, float] = {
-	BuildingTypes.TOWN_HALL: 64.0,
+	BuildingTypes.TOWN_HALL: 110.0,
 	BuildingTypes.COTTAGE: 32.0,
-	BuildingTypes.STOREHOUSE: 40.0,
+	BuildingTypes.STOREHOUSE: 90.0,
 	BuildingTypes.WOODCUTTER: 28.0,
 	BuildingTypes.QUARRY: 28.0,
 	BuildingTypes.FARM: 6.0,
@@ -28,6 +22,11 @@ const ART_SCALE := 3.0
 ## ภาพจริง ใช้ชื่อชนิดอาคาร ส่วนบ้านต่อท้ายด้วยลำดับแบบใน COTTAGE_STYLES
 ## ภาพต้องผ่าน tools/cut_sprite.gd และเปิด mipmaps ในไฟล์ .import แบบที่ไม่มีภาพจะวาดเป็นรูปทรงสี
 const ART: Dictionary[StringName, Texture2D] = {
+	BuildingTypes.TOWN_HALL: preload("res://assets/buildings/town_hall.png"),
+	BuildingTypes.STOREHOUSE: preload("res://assets/buildings/storehouse.png"),
+	BuildingTypes.QUARRY: preload("res://assets/buildings/quarry.png"),
+	BuildingTypes.HUNTER: preload("res://assets/buildings/hunter.png"),
+	&"cottage_0": preload("res://assets/buildings/cottage_thatched.png"),
 	&"cottage_3": preload("res://assets/buildings/cottage_timber.png"),
 	BuildingTypes.WOODCUTTER: preload("res://assets/buildings/woodcutter.png"),
 }
@@ -113,6 +112,24 @@ func _draw() -> void:
 	draw_colored_polygon(top, color)
 	top.append(top[0])
 	draw_polyline(top, color.darkened(0.55), 1.5)
+	if building.type == BuildingTypes.FARM:
+		_draw_crops(up)
+
+
+## กอข้าวเป็นแถว สูงขึ้นและเหลืองขึ้นตามที่พร้อมเก็บ
+func _draw_crops(up: Vector2) -> void:
+	var growth := _drawn_ready / Production.MAX_READY
+	var color := Color("6f9a3c").lerp(Color("e8c552"), growth)
+	if not building.connected:
+		color = DISCONNECTED_COLOR.lightened(0.2)
+	var steps := building.size * 4
+	for i in range(1, steps * 2 - 1):
+		for x in range(maxi(0, i - steps + 1), mini(i, steps - 1) + 1):
+			var spot := (Vector2(x, i - x) + Vector2(0.5, 0.5)) / 4.0 - Vector2(building.size, building.size) / 2.0
+			var foot := Iso.point_to_world(spot) + up
+			var height := 3.0 + 8.0 * growth
+			draw_line(foot, foot + Vector2(-1.5, -height), color.darkened(0.25), 1.5)
+			draw_line(foot, foot + Vector2(1.5, -height), color, 1.5)
 
 
 ## มุมล่างของฐานอยู่กึ่งกลางขอบล่างของภาพ
@@ -156,7 +173,7 @@ func _draw_label() -> void:
 	var center := Vector2(0, -HEIGHTS[building.type])
 	var title: String = _style()[0] if building.type == BuildingTypes.COTTAGE else BuildingTypes.NAMES[building.type]
 	# อาคารที่มีภาพดูออกอยู่แล้ว ชี้เมาส์ดูชื่อได้ที่มุมซ้ายบน
-	if _art() == null:
+	if _art() == null and building.type != BuildingTypes.FARM:
 		_draw_text(center + Vector2(0, 5), title, Color.WHITE)
 	if not building.connected:
 		_draw_text(center + Vector2(0, -13), "ไม่ติดถนน", Color("ffd24a"))
