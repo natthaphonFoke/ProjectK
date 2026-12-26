@@ -2,6 +2,9 @@ class_name VillagerView3D
 extends Node3D
 ## ชาวบ้านหนึ่งคน รูปร่างและเครื่องมือมาจากทักษะที่เก่งที่สุด
 
+## เครื่องมือกระทบของ ใช้เล่นเสียง
+signal struck(tool: StringName, place: Vector3)
+
 ## ทุกโมเดลใช้กระดูก ท่าทาง และเครื่องมือชุดเดียวกัน (tools/blender/person.py)
 const MODELS: Dictionary[int, PackedScene] = {
 	Skills.Kind.AXE: preload("res://assets/models/woodcutter.glb"),
@@ -10,6 +13,8 @@ const MODELS: Dictionary[int, PackedScene] = {
 	Skills.Kind.BOW: preload("res://assets/models/hunter.glb"),
 }
 const SIZE := 1.15
+## จังหวะของท่าที่เครื่องมือกระทบ เป็นสัดส่วนของหนึ่งรอบ
+const STRIKE_AT: Dictionary[StringName, float] = {&"chop": 0.62, &"work": 0.3, &"shoot": 0.62}
 const TURN_SPEED := 10.0
 ## ก้าวหนึ่งรอบของท่าเดินไปได้กี่หน่วย และเร่งท่าได้มากสุดเท่าใด
 const STRIDE := 1.35
@@ -136,7 +141,13 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		# เริ่มไม่พร้อมกัน คนที่อยู่ใกล้กันจะได้ไม่ขยับเป็นจังหวะเดียว
 		_player.seek(fposmod(villager.id * 0.37, _player.current_animation_length), true)
 	if delta > 0.0 and on_screen:
+		var before := _player.current_animation_position
 		_player.advance(delta * rate)
+		if STRIKE_AT.has(pose):
+			var hit := STRIKE_AT[pose] * _player.current_animation_length
+			var after := _player.current_animation_position
+			if (before < hit and after >= hit) or (after < before and (before < hit or after >= hit)):
+				struck.emit(tool, position)
 	if step.length_squared() > 0.0001:
 		rotation.y = lerp_angle(rotation.y, atan2(step.x, step.y), 1.0 - exp(-TURN_SPEED * delta))
 	elif yard:

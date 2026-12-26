@@ -1,22 +1,29 @@
 class_name Daylight
 extends Node3D
-## ดวงอาทิตย์ ท้องฟ้า และหมอก ตามช่วงเวลาที่เลือก
+## ดวงอาทิตย์ ดวงจันทร์ ท้องฟ้า และหมอก ไล่ตามชั่วโมงของวัน
 
 enum Phase { DAY, EVENING, NIGHT }
 
-const SUN_COLORS: Array[Color] = [Color("fff0d2"), Color("ffb27a"), Color("7f9be0")]
-const SUN_POWER: Array[float] = [1.0, 0.95, 0.30]
-const SUN_ANGLES: Array[Vector3] = [Vector3(-48, -62, 0), Vector3(-22, -75, 0), Vector3(-50, 30, 0)]
-const AMBIENT: Array[Color] = [Color("c3d2ec"), Color("9a92c4"), Color("4a5a94")]
-const AMBIENT_POWER: Array[float] = [0.62, 0.55, 0.55]
-const SKY: Array[Color] = [Color("a9cfe0"), Color("e0a582"), Color("141b33")]
-const WINDOW_GLOW: Array[float] = [0.0, 0.7, 1.1]
-const LAMP_POWER: Array[float] = [0.0, 0.4, 1.5]
+## ชั่วโมงที่ใช้เมื่อผู้เล่นให้เวลาอยู่กับที่
+const PHASE_HOURS: Array[float] = [12.0, 18.0, 23.0]
+const SUNRISE := 5.2
+const SUNSET := 19.6
+const MOON_ANGLE := Vector3(-50, 30, 0)
+## ค่าที่ชั่วโมงต่างๆ ระหว่างนั้นไล่สีให้เนียน
+const HOURS: Array[float] = [0.0, 4.4, 5.2, 6.2, 7.8, 16.0, 18.0, 19.1, 19.6, 20.6, 24.0]
+const SUN_COLORS: Array[Color] = [Color("7f9be0"), Color("7f9be0"), Color("d59a94"), Color("ffc08c"), Color("fff0d2"),
+	Color("fff0d2"), Color("ffb27a"), Color("ff9a72"), Color("b08cb0"), Color("7f9be0"), Color("7f9be0")]
+const SUN_POWER: Array[float] = [0.30, 0.30, 0.0, 0.6, 1.0, 1.0, 0.95, 0.4, 0.0, 0.30, 0.30]
+const AMBIENT: Array[Color] = [Color("4a5a94"), Color("4a5a94"), Color("7a76a8"), Color("a8a0c4"), Color("c3d2ec"),
+	Color("c3d2ec"), Color("9a92c4"), Color("8078b0"), Color("6468a4"), Color("4a5a94"), Color("4a5a94")]
+const AMBIENT_POWER: Array[float] = [0.55, 0.55, 0.6, 0.6, 0.62, 0.62, 0.55, 0.6, 0.6, 0.55, 0.55]
+const SKY: Array[Color] = [Color("141b33"), Color("141b33"), Color("6a5f7c"), Color("e2b59a"), Color("a9cfe0"),
+	Color("a9cfe0"), Color("e0a582"), Color("a5707c"), Color("4c4668"), Color("141b33"), Color("141b33")]
+const WINDOW_GLOW: Array[float] = [1.1, 1.1, 1.0, 0.5, 0.0, 0.0, 0.6, 1.0, 1.1, 1.1, 1.1]
+const LAMP_POWER: Array[float] = [1.5, 1.5, 1.1, 0.4, 0.0, 0.0, 0.35, 0.9, 1.2, 1.5, 1.5]
 
-var time := Phase.DAY
-var lamp_power: float:
-	get:
-		return LAMP_POWER[time]
+var hour := 12.0
+var lamp_power := 0.0
 var _sun := DirectionalLight3D.new()
 var _environment := Environment.new()
 
@@ -37,19 +44,32 @@ func _ready() -> void:
 	var world := WorldEnvironment.new()
 	world.environment = _environment
 	add_child(world)
-	set_time(Phase.DAY)
+	set_hour(PHASE_HOURS[Phase.DAY])
 
 
-func set_time(value: Phase) -> void:
-	time = value
-	_sun.light_color = SUN_COLORS[time]
-	_sun.light_energy = SUN_POWER[time]
-	_sun.rotation_degrees = SUN_ANGLES[time]
-	_environment.ambient_light_color = AMBIENT[time]
-	_environment.ambient_light_energy = AMBIENT_POWER[time]
-	_environment.background_color = SKY[time]
-	_environment.fog_light_color = SKY[time]
-	BuildingModels.set_glow(WINDOW_GLOW[time])
+func set_hour(value: float) -> void:
+	hour = value
+	var next := 1
+	while HOURS[next] < hour:
+		next += 1
+	var part := inverse_lerp(HOURS[next - 1], HOURS[next], hour)
+	_sun.light_color = SUN_COLORS[next - 1].lerp(SUN_COLORS[next], part)
+	_sun.light_energy = lerpf(SUN_POWER[next - 1], SUN_POWER[next], part)
+	_sun.rotation_degrees = _light_angle()
+	_environment.ambient_light_color = AMBIENT[next - 1].lerp(AMBIENT[next], part)
+	_environment.ambient_light_energy = lerpf(AMBIENT_POWER[next - 1], AMBIENT_POWER[next], part)
+	_environment.background_color = SKY[next - 1].lerp(SKY[next], part)
+	_environment.fog_light_color = _environment.background_color
+	lamp_power = lerpf(LAMP_POWER[next - 1], LAMP_POWER[next], part)
+	BuildingModels.set_glow(lerpf(WINDOW_GLOW[next - 1], WINDOW_GLOW[next], part))
+
+
+## ดวงอาทิตย์เคลื่อนจากตะวันออกไปตะวันตก สลับกับดวงจันทร์ตอนที่แสงเป็นศูนย์พอดีจึงไม่เห็นเงากระโดด
+func _light_angle() -> Vector3:
+	if hour <= SUNRISE or hour >= SUNSET:
+		return MOON_ANGLE
+	var passed := inverse_lerp(SUNRISE, SUNSET, hour)
+	return Vector3(-10.0 - 44.0 * sin(PI * passed), lerpf(10.0, -110.0, passed), 0)
 
 
 ## เงาละเอียดเฉพาะระยะที่กล้องเห็น ซูมเข้าเงาจึงคมขึ้น

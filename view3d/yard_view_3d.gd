@@ -19,6 +19,8 @@ var _light := OmniLight3D.new()
 var _smoke: CPUParticles3D
 var _steam: CPUParticles3D
 var _notes: CPUParticles3D
+var _fire_sound := TownSounds.loop_at(&"loop_fire", -4.0)
+var _lute_sound := TownSounds.loop_at(&"loop_lute", -2.0)
 var _until_refresh := 0.0
 var _burning := false
 var _power := DAY_LIGHT
@@ -60,11 +62,17 @@ func _init(target: Yard, sim: Simulation) -> void:
 	_light.omni_range = 7.0
 	_light.position.y = 1.0
 	add_child(_light)
-	_smoke = _particles(10, 3.2, Color(0.75, 0.75, 0.78, 0.28), 0.5, null)
+	for sound: AudioStreamPlayer3D in [_fire_sound, _lute_sound]:
+		sound.position.y = 1.0
+		add_child(sound)
+	_smoke = Puffs.create(10, 3.2, Color(0.75, 0.75, 0.78, 0.28), 0.5, null)
+	add_child(_smoke)
 	_smoke.position.y = 0.9
-	_steam = _particles(6, 1.4, Color(1, 1, 1, 0.35), 0.22, null)
+	_steam = Puffs.create(6, 1.4, Color(1, 1, 1, 0.35), 0.22, null)
+	add_child(_steam)
 	_steam.position.y = 0.72
-	_notes = _particles(5, 2.4, Color("fff0b0"), 0.24, _note())
+	_notes = Puffs.create(5, 2.4, Color("fff0b0"), 0.24, _note())
+	add_child(_notes)
 	_notes.position.y = 1.2
 	_notes.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
 	_notes.emission_ring_axis = Vector3.UP
@@ -103,8 +111,15 @@ func _refresh() -> void:
 	_light.visible = _burning
 	_smoke.emitting = _burning
 	_steam.emitting = _burning and (cooking or yard.portions > 0)
+	_set_playing(_fire_sound, _burning)
 	_notes.emitting = people.any(func(v: Villager) -> bool:
 		return v.task == Villager.Task.GATHERED and _sim.neighbors.mood_of(v, _sim.ticks) == Neighbors.Mood.PLAYING)
+	_set_playing(_lute_sound, _notes.emitting)
+
+
+static func _set_playing(sound: AudioStreamPlayer3D, on: bool) -> void:
+	if sound.playing != on:
+		sound.playing = on
 
 
 func _add_prop(kind: StringName, at: Vector3, turn: float) -> void:
@@ -114,52 +129,6 @@ func _add_prop(kind: StringName, at: Vector3, turn: float) -> void:
 	prop.position = at
 	prop.rotation.y = turn
 	add_child(prop)
-
-
-func _particles(amount: int, life: float, color: Color, size: float, texture: Texture2D) -> CPUParticles3D:
-	var node := CPUParticles3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * size
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	material.billboard_keep_scale = true
-	material.vertex_color_use_as_albedo = true
-	material.albedo_texture = texture if texture else _puff()
-	quad.material = material
-	node.mesh = quad
-	node.amount = amount
-	node.lifetime = life
-	node.emitting = false
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.direction = Vector3(0.25, 1, 0)
-	node.spread = 12.0
-	node.gravity = Vector3.ZERO
-	node.initial_velocity_min = 0.35
-	node.initial_velocity_max = 0.6
-	node.scale_amount_min = 0.7
-	node.scale_amount_max = 1.2
-	var fade := Gradient.new()
-	fade.set_color(0, Color(color, 0.0))
-	fade.set_color(1, Color(color, 0.0))
-	fade.add_point(0.25, color)
-	node.color_ramp = fade
-	add_child(node)
-	return node
-
-
-static func _puff() -> GradientTexture2D:
-	var texture := GradientTexture2D.new()
-	texture.width = 32
-	texture.height = 32
-	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5, 0.5)
-	texture.fill_to = Vector2(1.0, 0.5)
-	texture.gradient = Gradient.new()
-	texture.gradient.set_color(0, Color.WHITE)
-	texture.gradient.set_color(1, Color(1, 1, 1, 0))
-	return texture
 
 
 ## ตัวโน้ตดนตรี วาดเองเพราะฟอนต์อาจไม่มีตัวนี้

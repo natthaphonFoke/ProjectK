@@ -36,3 +36,8 @@ func show_villagers(fraction: float, delta: float) -> void:
 	var cell := hovered_cell()
 	_cursor.visible = _sim.world.in_bounds(cell)
 	_cursor.position = Iso.cell_to_world(cell)
+
+
+## เกม 2D ไม่มีแสงตามเวลา
+func time_note() -> String:
+	return ""

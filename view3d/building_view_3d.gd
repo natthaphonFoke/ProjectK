@@ -42,7 +42,7 @@ func _init(target: Building) -> void:
 	lamp.light_color = LAMP_COLOR
 	lamp.light_energy = 0.0
 	lamp.visible = false
-	lamp.omni_range = 6.0
+	lamp.omni_range = 5.0
 	add_child(lamp)
 
 
@@ -66,6 +66,12 @@ func refresh() -> void:
 	var half := rect.size.x * Grid3D.CELL / 2.0
 	_label.position = Vector3(0, half * 1.5 + 0.8, 0)
 	lamp.position = Basis(Vector3.UP, _model.rotation.y) * Vector3(0.2, 1.7, half + 0.5)
+
+
+## ควันจากปล่องไฟ on คือมีคนก่อไฟอยู่
+func set_smoking(on: bool) -> void:
+	for smoke: CPUParticles3D in BuildingModels.smokes(_model):
+		smoke.emitting = on and visible
 
 
 ## โผล่ขึ้นจากพื้นตอนสร้าง

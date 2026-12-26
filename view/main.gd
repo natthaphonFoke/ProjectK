@@ -40,6 +40,7 @@ var _pending_time := 0.0
 @onready var _messages: MessageLog = $UI/Messages
 @onready var _target_panel: TargetPanel = $UI/Side/TargetPanel
 @onready var _villager_panel: VillagerPanel = $UI/Side/VillagerPanel
+@onready var _clock: Label = $UI/Clock
 @onready var _info: Label = $UI/Info
 
 
@@ -62,6 +63,7 @@ func _ready() -> void:
 	_applicant_panel.setup(sim)
 	_target_panel.setup(sim.town.stock)
 	_villager_panel.setup(sim)
+	$UI/Side/Toggles/Sound.toggled.connect($UI/Side/SoundPanel.set_visible)
 	$UI/Side/Toggles/Targets.toggled.connect(_target_panel.set_visible)
 	$UI/Side/Toggles/AutoAccept.button_pressed = sim.migration.auto_accept
 	$UI/Side/Toggles/AutoAccept.toggled.connect(func(on: bool) -> void: sim.migration.auto_accept = on)
@@ -177,6 +179,9 @@ func _switch_to(data: Dictionary) -> void:
 
 
 func _update_info() -> void:
+	# นาฬิกาแสดงทีละ 10 นาที จะได้อ่านทันตอนเร่งเวลา
+	var minutes := int(sim.hour() * 6.0) * 10
+	_clock.text = "วันที่ %d  %02d:%02d  %s" % [sim.day(), minutes / 60, minutes % 60, _world.time_note()]
 	var cell: Vector2i = _world.hovered_cell()
 	_info.text = "%s  %s" % [cell, TERRAIN_NAMES[sim.world.terrain_at(cell)]] if sim.world.in_bounds(cell) else ""
 	if sim.world.remaining_at(cell) > 0:

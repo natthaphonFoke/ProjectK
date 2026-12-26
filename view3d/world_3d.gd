@@ -1,11 +1,16 @@
 class_name World3DView
 extends Node3D
 ## ภาพ 3D ของเมือง มีเมธอดชุดเดียวกับ view/world_2d.gd ให้ view/main.gd เรียก
-## ปุ่ม T เปลี่ยนเวลากลางวัน เย็น กลางคืน (ยังเป็นแค่ภาพ ไม่มีผลกับเกม)
+## ปุ่ม T: เวลาเดินเอง > กลางวันตลอด > เย็นตลอด > กลางคืนตลอด (เวลาเป็นแค่ภาพและเสียง ไม่มีผลกับเกม)
 
 const ZONE_COLOR := Color(1.0, 0.85, 0.3)
 const GHOST_OK := Color(0.45, 1.0, 0.45, 0.45)
 const GHOST_BAD := Color(1.0, 0.25, 0.2, 0.5)
+const HELD_NAMES: Array[String] = ["กลางวันตลอด", "เย็นตลอด", "กลางคืนตลอด"]
+## ชั่วโมงที่บ้านก่อไฟทำอาหารหรือให้ความอบอุ่น และชั่วโมงที่โรงงานก่อไฟ
+const HOME_FIRE: Array[Vector2] = [Vector2(5.0, 9.0), Vector2(16.0, 23.5)]
+const WORK_FIRE: Array[Vector2] = [Vector2(6.5, 18.5)]
+const LAMP_STEP := 0.02
 ## ระยะบนจอที่ถือว่าชี้โดนคน
 const PICK_PIXELS := 26.0
 
@@ -21,6 +26,13 @@ var _cursor_cell := Vector2i(-9999, -9999)
 var _buildings: Dictionary[int, BuildingView3D] = {}
 var _villagers: Array[VillagerView3D] = []
 var _yards: Dictionary[Vector2i, YardView3D] = {}
+var _props := PropsView.new()
+var _sounds := TownSounds.new()
+## ช่วงเวลาที่ผู้เล่นให้อยู่กับที่ -1 คือเดินเองตามเกม
+var _held := -1
+var _shown_lamp := -1.0
+var _until_smoke := 0.0
+var _road_count := 0
 var _ghost: Node3D
 ## ชนิด แบบ และขนาดของตัวอย่างที่แสดงอยู่
 var _ghost_kind: Array = []
@@ -37,6 +49,9 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	var nature := NatureView.new()
 	add_child(nature)
 	nature.setup(sim)
+	add_child(_props)
+	_props.setup(sim)
+	add_child(_sounds)
 	for marks: MarksView in [_zones, _cursor, _preview]:
 		add_child(marks)
 	_ghost_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -54,6 +69,9 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 		_add_villager(villager)
 	sim.villager_joined.connect(_add_villager)
 	sim.villager_died.connect(_remove_villager)
+	sim.villager_joined.connect(func(_who: Villager) -> void: _sounds.event(&"welcome"))
+	sim.villager_died.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
+	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
 	sim.town.changed.connect(_sync_buildings.bind(true))
 	sim.zones.changed.connect(_show_zones)
@@ -89,9 +107,12 @@ func hovered_villager() -> Villager:
 func show_villagers(fraction: float, delta: float) -> void:
 	for view in _villagers:
 		view.show_at(fraction, delta, camera.is_position_in_frustum(view.position))
+	var real_delta := get_process_delta_time()
+	_pass_time(real_delta)
+	_sounds.update(daylight.hour, camera.distance, real_delta)
 	daylight.follow(camera.distance)
 	for yard: YardView3D in _yards.values():
-		yard.show_at(get_process_delta_time())
+		yard.show_at(real_delta)
 	var cell := hovered_cell()
 	if cell != _cursor_cell:
 		_cursor_cell = cell
@@ -101,8 +122,30 @@ func show_villagers(fraction: float, delta: float) -> void:
 		_cursor.show_marks(marks)
 
 
+## ให้เวลาอยู่กับที่ เริ่มเดินใหม่ด้วย release_time()
 func set_time(time: Daylight.Phase) -> void:
-	daylight.set_time(time)
+	_held = time
+
+
+func release_time() -> void:
+	_held = -1
+
+
+## ข้อความต่อท้ายนาฬิกา
+func time_note() -> String:
+	return "" if _held == -1 else "แสง: " + HELD_NAMES[_held]
+
+
+func _pass_time(delta: float) -> void:
+	daylight.set_hour(_sim.hour() if _held == -1 else Daylight.PHASE_HOURS[_held])
+	_until_smoke -= delta
+	if _until_smoke <= 0.0:
+		_until_smoke = 0.5
+		_refresh_smoke()
+	if absf(daylight.lamp_power - _shown_lamp) < LAMP_STEP:
+		return
+	_shown_lamp = daylight.lamp_power
+	_props.set_power(_shown_lamp)
 	for view: BuildingView3D in _buildings.values():
 		_light(view)
 	for yard: YardView3D in _yards.values():
@@ -111,7 +154,28 @@ func set_time(time: Daylight.Phase) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_pressed() and not event.is_echo() and (event as InputEventKey).physical_keycode == KEY_T:
-		set_time((daylight.time + 1) % Daylight.Phase.size() as Daylight.Phase)
+		_held = _held + 1 if _held + 1 < Daylight.Phase.size() else -1
+
+
+## บ้านที่มีคนอยู่ก่อไฟเช้าและเย็น โรงงานก่อไฟในเวลางาน
+func _refresh_smoke() -> void:
+	var lived_in: Dictionary[int, bool] = {}
+	for villager in _sim.villagers:
+		lived_in[villager.home] = true
+	for view: BuildingView3D in _buildings.values():
+		var building := view.building
+		var lit: bool
+		if building.type == BuildingTypes.COTTAGE:
+			var homes := _sim.town.buildings.values().filter(func(b: Building) -> bool:
+				return b == building or (building.is_merged() and b.is_merged() and b.block == building.block))
+			lit = _is_within(HOME_FIRE) and homes.any(func(b: Building) -> bool: return lived_in.has(b.id))
+		else:
+			lit = building.connected and _is_within(WORK_FIRE)
+		view.set_smoking(lit)
+
+
+func _is_within(spans: Array[Vector2]) -> bool:
+	return spans.any(func(span: Vector2) -> bool: return daylight.hour >= span.x and daylight.hour < span.y)
 
 
 func _light(view: BuildingView3D) -> void:
@@ -122,6 +186,7 @@ func _light(view: BuildingView3D) -> void:
 func _add_villager(villager: Villager) -> void:
 	var view := VillagerView3D.new(villager, _sim)
 	_villagers.append(view)
+	view.struck.connect(_sounds.strike)
 	add_child(view)
 
 
@@ -132,6 +197,8 @@ func _remove_villager(villager: Villager) -> void:
 
 
 func _sync_buildings(animate: bool) -> void:
+	if animate:
+		_play_change()
 	for id: int in _buildings.keys():
 		if not _sim.town.buildings.has(id):
 			_buildings[id].queue_free()
@@ -153,6 +220,18 @@ func _sync_buildings(animate: bool) -> void:
 		view.set_power(daylight.lamp_power)
 		_yards[yard.cell] = view
 		add_child(view)
+
+
+## เรียกก่อนปรับโมเดล จึงเทียบกับของเดิมได้
+func _play_change() -> void:
+	var roads := _sim.town.road_cells().size()
+	if _sim.town.buildings.keys().any(func(id: int) -> bool: return not _buildings.has(id)):
+		_sounds.event(&"build")
+	elif _buildings.keys().any(func(id: int) -> bool: return not _sim.town.buildings.has(id)):
+		_sounds.event(&"demolish")
+	elif roads != _road_count:
+		_sounds.event(&"road")
+	_road_count = roads
 
 
 func _show_zones() -> void:

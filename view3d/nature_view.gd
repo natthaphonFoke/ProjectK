@@ -8,6 +8,8 @@ const MODELS := preload("res://assets/models/nature.glb")
 const ATLAS := preload("res://assets/models/nature.png")
 const TREE_MODELS := preload("res://assets/models/trees.glb")
 const TREE_ATLAS := preload("res://assets/models/trees.png")
+const PROP_MODELS := preload("res://assets/models/props.glb")
+const PROP_ATLAS := preload("res://assets/models/props.png")
 const STILL: Array[StringName] = [&"rock_big", &"rock_small"]
 const TREES: Array[StringName] = [&"oak", &"birch", &"maple", &"apple", &"spruce", &"spruce_blue"]
 ## แบบที่อยู่ใน trees.glb
@@ -34,7 +36,7 @@ var _spruces := FastNoiseLite.new()
 static func mesh_of(kind: StringName) -> Mesh:
 	if _meshes.is_empty():
 		# trees.glb มาทีหลังจึงแทนต้นไม้ชื่อเดียวกันของชุดเก่า
-		for models: PackedScene in [MODELS, TREE_MODELS]:
+		for models: PackedScene in [MODELS, TREE_MODELS, PROP_MODELS]:
 			var scene := models.instantiate()
 			for node: Node in scene.find_children("*", "MeshInstance3D", true, false):
 				_meshes[StringName(node.name)] = (node as MeshInstance3D).mesh
@@ -44,12 +46,13 @@ static func mesh_of(kind: StringName) -> Mesh:
 
 static func material_of(kind: StringName) -> ShaderMaterial:
 	var painted := kind in PAINTED
-	var still := kind in STILL
-	var sort := 2 if painted else int(still)
+	var prop := kind in PropsView.KINDS
+	var still := prop or kind in STILL
+	var sort := 3 if prop else 2 if painted else int(still)
 	if not _materials.has(sort):
 		var material := ShaderMaterial.new()
 		material.shader = preload("res://view3d/nature.gdshader")
-		material.set_shader_parameter(&"atlas", TREE_ATLAS if painted else ATLAS)
+		material.set_shader_parameter(&"atlas", TREE_ATLAS if painted else PROP_ATLAS if prop else ATLAS)
 		material.set_shader_parameter(&"baked_light", 1.0 if painted else 0.0)
 		material.set_shader_parameter(&"sway", 0.0 if still else 0.006)
 		material.set_shader_parameter(&"brightness", 0.9 if still else (1.0 if painted else 1.12))

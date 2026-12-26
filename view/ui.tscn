@@ -9,6 +9,8 @@
 [ext_resource type="Script" path="res://view/speed_bar.gd" id="15"]
 [ext_resource type="Script" path="res://view/save_menu.gd" id="16"]
 
+[ext_resource type="Script" path="res://view/sound_panel.gd" id="17"]
+
 [node name="UI" type="CanvasLayer"]
 
 [node name="Info" type="Label" parent="."]
@@ -33,6 +35,8 @@ script = ExtResource("7")
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
+offset_left = -70.0
+offset_right = -70.0
 offset_top = 12.0
 grow_horizontal = 2
 script = ExtResource("8")
@@ -46,6 +50,15 @@ offset_top = -112.0
 offset_bottom = -80.0
 grow_vertical = 0
 script = ExtResource("15")
+
+[node name="Clock" type="Label" parent="."]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 240.0
+offset_top = -108.0
+offset_bottom = -84.0
+grow_vertical = 0
 
 [node name="Side" type="VBoxContainer" parent="."]
 anchors_preset = 1
@@ -85,6 +98,18 @@ layout_mode = 2
 focus_mode = 0
 toggle_mode = true
 text = "ชาวบ้าน"
+
+[node name="Sound" type="Button" parent="Side/Toggles"]
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+text = "เสียง"
+
+[node name="SoundPanel" type="PanelContainer" parent="Side"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 8
+script = ExtResource("17")
 
 [node name="TargetPanel" type="PanelContainer" parent="Side"]
 visible = false

@@ -1,0 +1,66 @@
+"""Synthesises every sound in assets/sounds, so nothing is borrowed from anywhere.
+usage (repo root): python tools/audio/make_sounds.py   (needs numpy and soundfile)"""
+import numpy as np, soundfile as sf
+R=np.random.default_rng(7); SR=32000
+t_=lambda s:np.arange(int(s*SR))/SR
+def band(x,lo,hi):
+    """keep only the frequencies between lo and hi, with soft edges"""
+    f=np.fft.rfftfreq(len(x),1/SR); g=1/(1+(lo/np.maximum(f,1))**6)/(1+(f/hi)**6); return np.fft.irfft(np.fft.rfft(x)*g,len(x))
+noise=lambda s:R.standard_normal(int(s*SR))
+def add(a,b,at):
+    """mix b into a at a time in seconds; past the end it wraps round, so loops have no seam"""
+    i=(int(at*SR)+np.arange(len(b)))%len(a); np.add.at(a,i,b)
+def write(name,x,peak=.8):
+    x=x-x.mean(); x=x/np.abs(x).max()*peak; k=int(.002*SR)
+    if not name.startswith('loop_'): x[:k]*=np.linspace(0,1,k); x[-k*8:]*=np.linspace(1,0,k*8)
+    sf.write('assets/sounds/%s.ogg'%name,x.astype(np.float32),SR,format='OGG',subtype='VORBIS'); print(name,round(len(x)/SR,2),'s rms',round(float(np.sqrt((x**2).mean())),3))
+def modes(s,fs,ds,am): t=t_(s); return sum(a*np.sin(2*np.pi*f*t)*np.exp(-t/d) for f,d,a in zip(fs,ds,am))
+def swell(x): n=len(x); return x*np.sin(np.pi*np.arange(n)/n)**2
+def loopnoise(s,lo,hi): return band(noise(s),lo,hi)      # filtering by fft is circular, so this loops cleanly
+# tools
+for i,k in enumerate((1,.9,1.12)):
+    c=band(noise(.3),300*k,3200)*np.exp(-t_(.3)/.012); write('axe_%d'%i,c/np.abs(c).max()*.8+modes(.3,(170*k,310*k,520*k),(.05,.035,.02),(.8,.5,.35)),.8)
+    c=band(noise(.35),2500,9000)*np.exp(-t_(.35)/.006); write('pick_%d'%i,c/np.abs(c).max()*.5+modes(.35,(1870*k,2960*k,4410*k,240*k),(.05,.035,.02,.03),(.35,.25,.15,.6)),.7)
+write('rake',swell(band(noise(.38),900,4200))*(1+.5*np.sin(2*np.pi*31*t_(.38))),.4)
+write('bow',modes(.35,(196,392,590),(.07,.05,.03),(.7,.4,.2))+.5*swell(band(noise(.35),1500,6000)),.5)
+# building
+x=np.zeros(int(1.1*SR))
+for at,k in((0,1),(.27,1.06),(.54,.97)): c=band(noise(.25),500,4500)*np.exp(-t_(.25)/.008); add(x,(c/np.abs(c).max()*.7+modes(.25,(235*k,480*k,890*k),(.05,.03,.02),(.8,.4,.25))),at)
+write('build',x)
+x=band(noise(.5),350,3000)*np.exp(-t_(.5)/.09)
+for i in range(14): add(x,band(noise(.05),1200,6000)*np.exp(-t_(.05)/.006)*R.uniform(.3,1),R.uniform(.02,.33))
+write('road',x[:int(.5*SR)],.6)
+x=band(noise(1.2),60,900)*np.exp(-t_(1.2)/.25)*2.2
+for i in range(26): k=R.uniform(.7,1.5); add(x,modes(.15,(210*k,420*k,900*k),(.03,.02,.01),(1,.5,.4))*R.uniform(.3,1),R.uniform(0,.75)**1.3)
+write('demolish',x)
+bell=lambda f,s:modes(s,[f*r for r in(.5,1,1.19,1.5,2,2.66,3.01)],[s*.35,s*.3,s*.2,s*.18,s*.14,s*.08,s*.06],(.35,1,.45,.25,.4,.18,.12))
+x=np.zeros(int(2.6*SR)); [add(x,bell(f,1.8)[:int(1.6*SR)]*a,at) for at,f,a in((0,587.3,.7),(.28,740,.7),(.56,880,.8))]; write('welcome',x,.5)
+write('farewell',bell(196,4.0),.6)
+# surroundings
+def bird(kind):
+    if kind==0: x=np.concatenate([np.concatenate([(lambda t:np.sin(2*np.pi*(3600+900*np.sin(t*np.pi/.09))*t)*np.sin(np.pi*t/.09)**2)(t_(.09)),np.zeros(int(.05*SR))]) for _ in range(R.integers(2,6))])
+    elif kind==1: t=t_(.55); f=4200-1700*t/.55+160*np.sin(2*np.pi*26*t); x=np.sin(2*np.pi*np.cumsum(f)/SR)*np.sin(np.pi*t/.55)**1.5
+    else: x=np.concatenate([(lambda t,f:np.sin(2*np.pi*f*t)*np.sin(np.pi*t/.16)**2)(t_(.16),f) for f in R.choice([2400,2700,3000,3200],R.integers(2,5))])
+    return x
+x=np.zeros(24*SR)
+for i in range(34): b=bird(int(R.integers(0,3))); at=R.uniform(0,24); a=R.uniform(.1,.7)**1.4; add(x,b*a,at); add(x,b*a*.25,at+.13); add(x,b*a*.12,at+.29)
+write('loop_birds',x+.004*loopnoise(24,500,3000),.5)
+t=t_(16); x=np.zeros(16*SR)
+for f,rate,a,ph in((4300,2.0,1,0),(4720,1.75,.6,.3),(3900,2.5,.4,.55)):      # whole numbers of chirps, so it loops
+    c=(t*rate+ph)%1; x+=a*np.sin(2*np.pi*f*t)*np.where(c<.36,np.abs(np.sin(np.pi*c/.36))**.5*(.5-.5*np.cos(2*np.pi*c/.12)),0)
+write('loop_crickets',x+.03*loopnoise(16,300,1500),.35)
+t=t_(20); write('loop_wind',loopnoise(20,90,520)*(1+.45*np.sin(2*np.pi*t/20*2)+.3*np.sin(2*np.pi*t/20*5+1)),.5)
+x=.05*loopnoise(10,120,900)/.3
+for i in range(150): s=R.uniform(.004,.02); add(x,band(noise(.06),900,7000)*np.exp(-t_(.06)/s*2.5)*R.uniform(.25,1)**2*1.2,R.uniform(0,10))
+write('loop_fire',x,.6)
+# a slow dance for the lute, written for this game: plucked strings (Karplus-Strong)
+def pluck(f,s,soft=.5):
+    n=int(SR/f); b=band(R.uniform(-1,1,n*8),40,3800)[:n]; b-=b.mean(); m=int(s*SR); y=np.zeros(m+n); y[:n]=b
+    for i in range(n,m+n,n): a=y[i-n:i]; y[i:i+n]=((a*(1-soft)+np.roll(a,1)*soft)*.996)[:len(y)-i]
+    return y[:m]*np.exp(-t_(s)*1.1)[:m]
+N={k:146.83*2**(i/12) for k,i in dict(D=0,E=2,F=3,G=5,A=7,B=9,C=10,d=12,e=14,f=15,g=17,a=19,b=21,c=22,dd=24).items()}
+tune='a - g f | e - d - | f g a c | a - - - | b - a g | f - e - | d e f e | d - - - | dd - c b | a - g - | f g a g | e - - - | f - e d | g f e d | e - C e | d - - -'.replace('|','').split()
+bass=[('D','A'),('C','G'),('F','A'),('D','A'),('G','d'),('F','A'),('C','G'),('D','A'),('D','A'),('F','A'),('F','A'),('C','E'),('D','A'),('G','B'),('A','E'),('D','A')]
+beat=.34; x=np.zeros(int(len(tune)*beat*SR)); [add(x,pluck(N[k],1.7)*.9,i*beat+R.uniform(0,.012)) for i,k in enumerate(tune) if k!='-']
+for i,(a,b) in enumerate(bass): add(x,pluck(N[a]/1,1.9,.45)*.55,i*4*beat); add(x,pluck(N[b],1.5,.45)*.38,(i*4+2)*beat)
+write('loop_lute',x,.7)

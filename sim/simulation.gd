@@ -6,6 +6,9 @@ signal villager_joined(villager: Villager)
 signal villager_died(villager: Villager)
 
 const STEP := 0.1
+## หนึ่งวันในเกมยาวกี่วินาทีที่ความเร็ว 1x และเมืองเริ่มตอนกี่โมง
+const DAY_SECONDS := 600.0
+const START_HOUR := 8.0
 const START_VILLAGERS := 10
 const START_SKILL_MAX := 3
 const WANDER_RADIUS := 9
@@ -92,6 +95,16 @@ func tick() -> void:
 func _decide(villager: Villager) -> bool:
 	return neighbors.seek_meal(villager) or _needs.seek_food(villager) \
 		or neighbors.seek_company(villager, true) or _work.assign(villager) or neighbors.seek_company(villager, false)
+
+
+## ชั่วโมงของวัน 0-24 คิดจากเวลาที่เล่น จึงไม่ต้องบันทึกเพิ่ม และยังไม่มีผลต่อการตัดสินใจของคน
+func hour() -> float:
+	return fposmod(START_HOUR + seconds_played() * 24.0 / DAY_SECONDS, 24.0)
+
+
+## วันที่เท่าใดนับจากวันแรก
+func day() -> int:
+	return 1 + int((START_HOUR + seconds_played() * 24.0 / DAY_SECONDS) / 24.0)
 
 
 func seconds_played() -> float:

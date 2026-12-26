@@ -19,6 +19,14 @@ const FILL := 0.95
 ## โรงนาของไร่อยู่มุมหลังซ้าย ที่เหลือเป็นแปลงข้าว
 const FARM_BARN_SIZE := 3.3
 
+## ปากปล่องไฟในพิกัดของโมเดล หลังที่ไม่มีชื่อคือไม่มีปล่อง
+const CHIMNEYS: Dictionary[String, Array] = {
+	"stone_cottage": [Vector3(1.48, 4.2, -0.12)], "forest_cottage": [Vector3(-0.51, 3.4, -0.69)],
+	"house_old": [Vector3(1.91, 4.75, 0)], "house_merged": [Vector3(-1.8, 4.95, 0), Vector3(1.79, 4.95, 0)],
+	"woodcutter_lodge": [Vector3(-1.72, 3.9, 0)], "stonecutter": [Vector3(-1.4, 3.8, -0.84)],
+	"hunter_lodge": [Vector3(-1.44, 4.17, -0.49)],
+}
+
 static var _glow := 0.0
 static var _materials: Dictionary[BaseMaterial3D, bool] = {}
 
@@ -45,6 +53,10 @@ static func create(building: Building) -> Node3D:
 	scene.transform = Transform3D(Basis.from_scale(Vector3.ONE * scale), Vector3(-middle.x, 0, -middle.z) * scale)
 	var holder := Node3D.new()
 	holder.add_child(scene)
+	for top: Vector3 in CHIMNEYS.get(file, []):
+		var smoke := Puffs.create(14, 4.5, Color(0.86, 0.86, 0.88, 0.55), 0.85, null)
+		smoke.position = scene.transform * top
+		holder.add_child(smoke)
 	if building.type == BuildingTypes.FARM:
 		var corner := (building.size * Grid3D.CELL - FARM_BARN_SIZE) / 2.0 - 0.15
 		scene.position += Vector3(-corner, 0, -corner)
@@ -53,6 +65,10 @@ static func create(building: Building) -> Node3D:
 
 static func meshes(model: Node3D) -> Array[Node]:
 	return model.find_children("*", "MeshInstance3D", true, false)
+
+
+static func smokes(model: Node3D) -> Array[Node]:
+	return model.find_children("*", "CPUParticles3D", false, false)
 
 
 ## แสงจากหน้าต่าง 0 คือกลางวัน

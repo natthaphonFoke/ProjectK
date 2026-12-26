@@ -898,6 +898,16 @@ func _houses(town: Town, origins: Array[Vector2i]) -> Array[Building]:
 	return houses
 
 
+func test_clock_follows_played_time() -> void:
+	var sim := Simulation.new(Vector2i(32, 32), 1)
+	check(is_equal_approx(sim.hour(), Simulation.START_HOUR) and sim.day() == 1, "starts in the morning")
+	sim.ticks = roundi(Simulation.DAY_SECONDS / 2.0 / Simulation.STEP)
+	check(is_equal_approx(sim.hour(), Simulation.START_HOUR + 12.0) and sim.day() == 1, "evening after half a day")
+	sim.ticks *= 2
+	check(is_equal_approx(sim.hour(), Simulation.START_HOUR) and sim.day() == 2, "next morning")
+	check(Simulation.from_data(sim.to_data()).day() == 2, "loading keeps the date")
+
+
 func test_near_houses_share_a_yard() -> void:
 	var town := _rich_town()
 	var houses := _houses(town, [Vector2i(32, 28)])
