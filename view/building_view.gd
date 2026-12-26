@@ -25,9 +25,12 @@ const HEIGHTS: Dictionary[StringName, float] = {
 
 ## ความละเอียดของภาพเทียบกับขนาดในเกมที่ซูม 1 เท่า เผื่อให้คมตอนซูมเข้า
 const ART_SCALE := 3.0
-## ภาพจริงของอาคารแต่ละชนิด เช่น BuildingTypes.WOODCUTTER: preload("res://assets/buildings/woodcutter.png")
-## ภาพต้องผ่าน tools/cut_sprite.gd และเปิด mipmaps ในไฟล์ .import ชนิดที่ไม่มีภาพจะวาดเป็นกล่องสี
-const ART: Dictionary[StringName, Texture2D] = {}
+## ภาพจริง ใช้ชื่อชนิดอาคาร ส่วนบ้านต่อท้ายด้วยลำดับแบบใน COTTAGE_STYLES
+## ภาพต้องผ่าน tools/cut_sprite.gd และเปิด mipmaps ในไฟล์ .import แบบที่ไม่มีภาพจะวาดเป็นรูปทรงสี
+const ART: Dictionary[StringName, Texture2D] = {
+	&"cottage_3": preload("res://assets/buildings/cottage_timber.png"),
+	BuildingTypes.WOODCUTTER: preload("res://assets/buildings/woodcutter.png"),
+}
 
 ## ชื่อ สีผนัง และสีหลังคาของบ้านแต่ละแบบ
 const COTTAGE_STYLES: Array[Array] = [
@@ -84,9 +87,16 @@ func _style() -> Array:
 	return COTTAGE_STYLES[building.variant]
 
 
+func _art() -> Texture2D:
+	if building.type == BuildingTypes.COTTAGE:
+		return null if building.is_merged() else ART.get(StringName("cottage_%d" % building.variant))
+	return ART.get(building.type)
+
+
 func _draw() -> void:
-	if ART.has(building.type):
-		_draw_art(ART[building.type])
+	var art := _art()
+	if art:
+		_draw_art(art)
 		return
 	if building.type == BuildingTypes.COTTAGE:
 		_draw_house()
@@ -146,7 +156,7 @@ func _draw_label() -> void:
 	var center := Vector2(0, -HEIGHTS[building.type])
 	var title: String = _style()[0] if building.type == BuildingTypes.COTTAGE else BuildingTypes.NAMES[building.type]
 	# อาคารที่มีภาพดูออกอยู่แล้ว ชี้เมาส์ดูชื่อได้ที่มุมซ้ายบน
-	if not ART.has(building.type):
+	if _art() == null:
 		_draw_text(center + Vector2(0, 5), title, Color.WHITE)
 	if not building.connected:
 		_draw_text(center + Vector2(0, -13), "ไม่ติดถนน", Color("ffd24a"))

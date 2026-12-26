@@ -2,6 +2,8 @@ extends SceneTree
 ## ตัดพื้นหลังสีชมพู (#FF00FF) แล้วย่อเป็นภาพอาคารสำหรับเกม
 ## godot --headless --path . --script res://tools/cut_sprite.gd -- <ภาพเข้า> <ภาพออก> <x> <y> <กว้าง> <จำนวนช่องต่อด้าน>
 ## x, y คือมุมล่างสุดของฐานข้าวหลามตัดในภาพเดิม และ กว้าง คือความกว้างของฐานนั้น หน่วยเป็นพิกเซล
+## ถ้าในภาพมีหลายชิ้น จะเก็บเฉพาะชิ้นที่อยู่เหนือจุด x, y ชิ้นส่วนที่ลอยแยกจากตัวจะหายไปด้วย
+## ต้นไม้และคนใช้จุดที่แตะพื้นเป็น x, y และใช้ กว้าง กับ จำนวนช่อง กำหนดอัตราย่อ
 ## ภาพออกมีมุมล่างของฐานอยู่กึ่งกลางขอบล่างเสมอ BuildingView จึงวางได้โดยไม่ต้องตั้งค่าเพิ่ม
 
 ## ความเป็นสีชมพูที่เริ่มโปร่งใส และที่โปร่งใสทั้งหมด
@@ -21,8 +23,9 @@ func _init() -> void:
 		return
 	source.convert(Image.FORMAT_RGBA8)
 	_remove_background(source)
-	source.fix_alpha_edges()
 	var corner := Vector2i(args[2].to_int(), args[3].to_int())
+	_keep_piece_above(source, corner)
+	source.fix_alpha_edges()
 	var used := source.get_used_rect()
 	if used.end.y > corner.y:
 		print("เตือน: มีส่วนที่ต่ำกว่ามุมล่างของฐาน %d พิกเซล จะถูกตัดทิ้ง" % (used.end.y - corner.y))
@@ -51,3 +54,32 @@ func _remove_background(image: Image) -> void:
 			color.b -= pink
 			color.a = 1.0 - clampf((pink - KEY_START) / (KEY_END - KEY_START), 0.0, 1.0)
 			image.set_pixel(x, y, color)
+
+
+## ลบทุกอย่างที่ไม่ต่อเนื่องกับชิ้นแรกที่เจอเมื่อไล่ขึ้นจากจุดนั้น
+func _keep_piece_above(image: Image, point: Vector2i) -> void:
+	var size := image.get_size()
+	var start := Vector2i(point.x, mini(point.y, size.y - 1))
+	while start.y >= 0 and image.get_pixelv(start).a < 0.5:
+		start.y -= 1
+	if start.y < 0:
+		printerr("ไม่พบภาพเหนือจุดที่กำหนด")
+		return
+	var kept := PackedByteArray()
+	kept.resize(size.x * size.y)
+	kept[start.y * size.x + start.x] = 1
+	var pending: Array[Vector2i] = [start]
+	while not pending.is_empty():
+		var at: Vector2i = pending.pop_back()
+		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next := at + step
+			if not Rect2i(Vector2i.ZERO, size).has_point(next):
+				continue
+			var index := next.y * size.x + next.x
+			if kept[index] == 0 and image.get_pixelv(next).a > 0.05:
+				kept[index] = 1
+				pending.append(next)
+	for y in size.y:
+		for x in size.x:
+			if kept[y * size.x + x] == 0:
+				image.set_pixel(x, y, Color.TRANSPARENT)

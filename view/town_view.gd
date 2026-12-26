@@ -10,6 +10,9 @@ var _villagers: Array[VillagerView] = []
 func setup(sim: Simulation) -> void:
 	_sim = sim
 	y_sort_enabled = true
+	var forest := ForestView.new()
+	add_child(forest)
+	forest.setup(sim.world, sim.zones)
 	for villager in sim.villagers:
 		_add_villager(villager)
 	sim.villager_joined.connect(_add_villager)

@@ -11,6 +11,8 @@
 ลำดับ: เปิดแชตใหม่ ส่ง A ให้ Claude ตรวจก่อน ผ่านแล้วแนบภาพ A กับ B และ C จากนั้นแนบภาพ C กับ D และ E
 บันทึกเป็น `assets/incoming/G007-A1.png` ไปเรื่อยๆ
 
+**สถานะ: ข้อ A ผ่านแล้ว** ภาพอ้างอิงคือ `assets/incoming/G007-A1.jpg` ให้แนบภาพนี้กับ B และ C
+
 ## A. ชุดทดสอบ: อาคาร ต้นไม้ ชาวบ้าน และฮีโร่ในภาพเดียว
 ```text
 Create one asset sheet for an original 2D isometric medieval fantasy city-building game. It shows five game assets that must look as if they were taken from the same game screen.
@@ -49,6 +51,26 @@ CAMERA: fixed orthographic isometric game camera, about 30 degrees above, no per
 BACKGROUND: plain solid magenta (#FF00FF), no magenta reflections, no ground, no cast shadow on the background, no user interface, no text, no letters, no logos. All designs are original and not taken from any existing game, film or anime.
 
 LAYOUT: 2 x 2 arrangement, well separated, not touching.
+```
+
+## F. อาคารที่เกมต้องใช้ตอนนี้ (แนบ A ส่งก่อน B)
+```text
+Using the attached sheet as the exact style reference, create five more buildings for the same game. Do not repeat the buildings in the sheet.
+
+STYLE (identical for every object): in-game 3D models from a polished modern PC strategy RPG, as seen in actual gameplay. Stylised but believable, slightly chunky proportions, hand-painted textures on real 3D geometry, rich natural colours, soft ambient occlusion, warm sunlight from the upper left. People are living people with real skin, hair, cloth, leather and steel. Buildings are real, lived-in buildings of stone, plaster, timber and roof tiles. Everything belongs to the same medieval fantasy world and shares the same level of detail, colour palette and light.
+NOT: physical toys, tabletop miniatures, figurines, statues, display bases, plastic, resin, clay, cardboard, paper craft, bare metal figures, photographs of models, flat drawings, black outlines.
+
+BUILDINGS, clearly different silhouettes, same scale as the attached sheet:
+1. town hall, one and a half times as wide as the villager's house: broad stone hall, square bell tower, dark red tiled roof, big arched double door, two plain banners
+2. storehouse, same width as the town hall: long low timber barn on stone feet, wide open doors, barrels, crates and sacks
+3. stonecutter's yard, same width as the villager's house: small open-sided stone shed, cut blocks, wooden crane
+4. hunter's lodge, same width as the villager's house: dark timber cabin, steep thatched roof, drying hides, antlers over the door
+5. villager's cottage: single-storey, round-cornered whitewashed walls, very thick golden thatched roof, small flower bed
+
+CAMERA: fixed orthographic isometric game camera, about 30 degrees above, no perspective distortion. Building footprints are 2:1 diamonds with the bottom corner pointing straight down.
+BACKGROUND: plain solid magenta (#FF00FF), no magenta reflections, no ground, no cast shadow on the background, no user interface, no text, no letters, no logos. All designs are original and not taken from any existing game, film or anime.
+
+LAYOUT: one row, well separated, not touching, nothing cropped.
 ```
 
 ## C. ชาวบ้านและฮีโร่ (แนบ A)
