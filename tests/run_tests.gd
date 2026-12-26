@@ -1296,6 +1296,19 @@ func test_a_great_battle_before_the_castle_is_safe() -> void:
 	check(_comes(copy, 100, func() -> bool: return copy.eras.won_day > 0), "no battle in a peaceful town")
 
 
+func test_new_maps_are_good_places() -> void:
+	var size := Vector2i(64, 64)
+	var found: Array[int] = []
+	for first in [1, 5000, 123456]:
+		var map_seed := MapFinder.find(size, first)
+		found.append(map_seed)
+		check(MapFinder.is_good(WorldMap.new(size, map_seed)), "a good place near %d" % first)
+		var sim := Simulation.new(size, map_seed)
+		check(sim.raids.send(Foe.Kind.WOLF, 1), "and roads from outside")
+	check(MapFinder.find(size, found[1]) == found[1], "the same map again")
+	check(not MapFinder.is_good(WorldMap.new(size, 7)) and MapFinder.find(size, 7) == 8, "a poor place is passed over")
+
+
 func test_goods_are_gathered_for_a_plan() -> void:
 	var sim := _village()
 	var stock := sim.town.stock

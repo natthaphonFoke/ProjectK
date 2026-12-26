@@ -9,7 +9,7 @@
 [ext_resource type="Script" path="res://view/speed_bar.gd" id="15"]
 [ext_resource type="Script" path="res://view/save_menu.gd" id="16"]
 
-[ext_resource type="Script" path="res://view/sound_panel.gd" id="17"]
+[ext_resource type="Script" path="res://view/settings_panel.gd" id="17"]
 [ext_resource type="Script" path="res://view/person_panel.gd" id="18"]
 [ext_resource type="Script" path="res://view/order_bar.gd" id="19"]
 [ext_resource type="Script" path="res://view/alert_panel.gd" id="20"]
@@ -19,6 +19,9 @@
 [ext_resource type="Script" path="res://view/story_panel.gd" id="24"]
 [ext_resource type="Script" path="res://view/goal_panel.gd" id="25"]
 [ext_resource type="Script" path="res://view/victory_panel.gd" id="26"]
+[ext_resource type="Script" path="res://view/help_panel.gd" id="27"]
+[ext_resource type="Script" path="res://view/guide_panel.gd" id="28"]
+[ext_resource type="Script" path="res://view/new_town_panel.gd" id="29"]
 
 [node name="UI" type="CanvasLayer"]
 
@@ -124,19 +127,18 @@ focus_mode = 0
 toggle_mode = true
 text = "รับคนอัตโนมัติ"
 
-[node name="Sound" type="Button" parent="Side/Toggles"]
+[node name="Settings" type="Button" parent="Side/Toggles"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 focus_mode = 0
 toggle_mode = true
-text = "เสียง"
+text = "ตั้งค่า"
 
-[node name="Painted" type="Button" parent="Side/Toggles"]
+[node name="Help" type="Button" parent="Side/Toggles"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 focus_mode = 0
-toggle_mode = true
-text = "ภาพวาด"
+text = "วิธีเล่น"
 
 [node name="Menu" type="Button" parent="Side/Toggles"]
 layout_mode = 2
@@ -144,12 +146,18 @@ theme_override_font_sizes/font_size = 14
 focus_mode = 0
 text = "บันทึก/โหลด"
 
+[node name="GuidePanel" type="PanelContainer" parent="Side"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 8
+script = ExtResource("28")
+
 [node name="GoalPanel" type="PanelContainer" parent="Side"]
 layout_mode = 2
 size_flags_horizontal = 8
 script = ExtResource("25")
 
-[node name="SoundPanel" type="PanelContainer" parent="Side"]
+[node name="SettingsPanel" type="PanelContainer" parent="Side"]
 visible = false
 layout_mode = 2
 size_flags_horizontal = 8
@@ -205,6 +213,28 @@ anchor_bottom = 0.5
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("26")
+
+[node name="HelpPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("27")
+
+[node name="NewTownPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("29")
 
 [node name="SaveMenu" type="PanelContainer" parent="."]
 visible = false

@@ -21,6 +21,8 @@ var _buttons: Array[Button] = []
 var _tabs: Array[Button] = []
 ## ปุ่มของแต่ละหมวด
 var _members: Array[Array] = []
+## ปุ่มที่กำลังชี้ให้ผู้เล่นใหม่เห็น
+var _pointed: Button
 
 
 func setup(controller: BuildController) -> void:
@@ -61,6 +63,27 @@ func show_group(index: int) -> void:
 		_tabs[i].self_modulate = ACTIVE_TAB if i == group else Color.WHITE
 		for button: Button in _members[i]:
 			button.visible = i == group
+
+
+## กะพริบปุ่มนี้ ถ้าอยู่หมวดอื่นจะกะพริบชื่อหมวด ไม่ใส่อะไรคือเลิกชี้
+func point_at(tool := BuildController.Tool.NONE, type: StringName = &"") -> void:
+	_pointed = null
+	for button in _buttons:
+		if button.get_meta(&"tool") == tool and button.get_meta(&"type") == type:
+			_pointed = button
+	show_group(group)
+	_refresh()
+
+
+func _process(_delta: float) -> void:
+	if _pointed == null:
+		return
+	var glow := Color("ffe08a").lerp(Color(1.5, 1.3, 0.8), 0.5 + 0.5 * sin(Time.get_ticks_msec() / 180.0))
+	for i in _tabs.size():
+		if _pointed in _members[i] and i != group:
+			_tabs[i].self_modulate = glow
+			return
+	_pointed.modulate = glow
 
 
 static func _cost(tool: BuildController.Tool, type: StringName) -> Dictionary[int, int]:

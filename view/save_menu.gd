@@ -6,6 +6,8 @@ signal save_requested
 signal load_requested(path: String)
 signal new_town_requested
 signal peace_chosen(on: bool)
+signal title_requested
+signal quit_requested
 
 const FOLDER := "user://saves"
 const EXTENSION := ".save"
@@ -52,15 +54,20 @@ static func saved_paths() -> Array[String]:
 	return paths
 
 
-func setup() -> void:
+## in_town เป็น false ที่หน้าแรก ซึ่งมีแต่รายชื่อเมืองให้โหลด
+func setup(in_town := true) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 10)
 	add_child(column)
 	var row := HBoxContainer.new()
 	column.add_child(row)
-	_add_button(row, "บันทึก (F5)", save_requested.emit)
-	_add_button(row, "เมืองใหม่", new_town_requested.emit)
+	if in_town:
+		_add_button(row, "บันทึก (F5)", save_requested.emit)
+		_add_button(row, "เมืองใหม่", new_town_requested.emit)
+		_add_button(row, "หน้าแรก", title_requested.emit)
+		_add_button(row, "ออกจากเกม", quit_requested.emit)
 	_add_button(row, "ปิด", hide)
+	_peace.visible = in_town
 	_peace.text = "เมืองสงบ ไม่มีสัตว์ร้ายและโจร"
 	_peace.focus_mode = Control.FOCUS_NONE
 	_peace.toggled.connect(peace_chosen.emit)

@@ -10,6 +10,11 @@ var _title := Button.new()
 var _rows := GridContainer.new()
 var _go := Button.new()
 var _open := true
+## ซ่อนไว้ระหว่างสอนผู้เล่นใหม่
+var muted := false:
+	set(on):
+		muted = on
+		_refresh()
 var _until_refresh := 0.0
 
 
@@ -49,7 +54,7 @@ func _refresh() -> void:
 	_until_refresh = REFRESH_SECONDS
 	var era := _sim.town.era
 	var goals := _sim.eras.goals()
-	visible = not goals.is_empty()
+	visible = not goals.is_empty() and not muted
 	if not visible:
 		return
 	var is_last := era >= Eras.LAST

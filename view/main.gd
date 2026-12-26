@@ -15,10 +15,17 @@ const TERRAIN_NAMES: Dictionary[int, String] = {
 const AUTOSAVE_SECONDS := 180.0
 ## เมืองใหม่ที่ยังไม่สั่งอะไรและเล่นไม่ถึงเท่านี้ไม่บันทึกอัตโนมัติ กันไฟล์รกจากการเปิดเกมดูเฉยๆ
 const AUTOSAVE_MIN_PLAYED := 60.0
+## หน้าแรก: กล้องหมุนกี่องศาต่อวินาที และใช้กี่วินาทีเลื่อนเข้าเมือง
+const TITLE_SPIN := 2.5
+const TITLE_SECONDS := 1.6
 
 ## ข้อมูลที่จะใช้หลังโหลดฉากใหม่ ว่างเปล่าคือเมืองใหม่
 static var _next_data: Dictionary = {}
 static var _started := false
+static var _next_seed := MAP_SEED
+static var _next_peaceful := false
+## ปิดไว้เมื่อสคริปต์ทดสอบเปิดฉากนี้ตรงๆ
+static var shows_title := true
 
 var sim: Simulation
 ## ชื่อไฟล์บันทึกของเมืองนี้
@@ -29,6 +36,10 @@ var _saved_hash := 0
 var _quit_failed := false
 var _until_autosave := AUTOSAVE_SECONDS
 var _pending_time := 0.0
+## null เมื่อเข้าเมืองแล้ว
+var _title: TitleScreen
+## มุมกล้องของเมืองก่อนหน้าแรกเอาไปหมุน
+var _town_view: Dictionary = {}
 
 @onready var _world: Node = $World
 @onready var _build: BuildController = $Build
@@ -49,14 +60,22 @@ var _pending_time := 0.0
 @onready var _story_panel: StoryPanel = $UI/StoryPanel
 @onready var _festival_button: Button = $UI/Side/Toggles/Festival
 @onready var _clock: Label = $UI/Clock
+@onready var _guide: GuidePanel = $UI/Side/GuidePanel
 @onready var _info: Label = $UI/Info
 
 
 func _ready() -> void:
 	var data := _next_data
 	_next_data = {}
-	if data.is_empty():
-		sim = Simulation.new(MAP_SIZE, MAP_SEED)
+	var on_title := shows_title and not _started
+	if on_title and Settings.read("view", "full_screen", false):
+		SettingsPanel.set_full_screen(true)
+	if on_title:
+		data = _latest_town()
+	var is_new := data.is_empty()
+	if is_new:
+		sim = Simulation.new(MAP_SIZE, _next_seed)
+		sim.raids.peaceful = _next_peaceful
 		_town_id = _new_id()
 	else:
 		sim = Simulation.from_data(data.sim)
@@ -76,12 +95,11 @@ func _ready() -> void:
 		$UI/Side/Toggles/Villagers.button_pressed = false
 		_person_panel.open(villager, true))
 	_person_panel.watched.connect(_world.watch)
-	$UI/Side/Toggles/Sound.toggled.connect($UI/Side/SoundPanel.set_visible)
+	var settings: SettingsPanel = $UI/Side/SettingsPanel
+	$UI/Side/Toggles/Settings.toggled.connect(settings.set_visible)
 	# สลับแนวภาพโดยเปิดฉากใหม่จากเมืองเดียวกัน มีเฉพาะตัวเกม 3D
-	var painted: Button = $UI/Side/Toggles/Painted
-	painted.visible = _world is World3DView
-	painted.button_pressed = Look.painted
-	painted.toggled.connect(func(on: bool) -> void:
+	settings.can_choose_look = _world is World3DView
+	settings.painted_chosen.connect(func(on: bool) -> void:
 		Look.choose(on)
 		_switch_to({"sim": sim.to_data(), "info": {"town_id": _town_id}.merged(_world.view_state())}))
 	$UI/Side/Toggles/Targets.toggled.connect(_target_panel.set_visible)
@@ -112,15 +130,90 @@ func _ready() -> void:
 	_save_menu.setup()
 	_save_menu.save_requested.connect(_save_by_hand)
 	_save_menu.load_requested.connect(_load_town)
-	_save_menu.new_town_requested.connect(_switch_to.bind({}))
+	_save_menu.title_requested.connect(func() -> void:
+		if _autosave():
+			_started = false
+			get_tree().reload_current_scene())
+	_save_menu.quit_requested.connect(_quit)
 	$UI/Side/Toggles/Menu.pressed.connect(func() -> void: _save_menu.visible = not _save_menu.visible)
-	if not data.is_empty():
+	var new_town: NewTownPanel = $UI/NewTownPanel
+	new_town.setup(MAP_SIZE)
+	new_town.chosen.connect(_start_new_town)
+	_save_menu.new_town_requested.connect(func() -> void:
+		_save_menu.hide()
+		new_town.show())
+	_watch_help()
+	if on_title:
+		_show_title(not is_new)
+	elif not is_new:
 		_speed_bar.pause()
 		_messages.post("โหลดแล้ว กดเว้นวรรคเพื่อเล่นต่อ", Color("9be27a"))
-	elif not _started and not SaveMenu.saved_paths().is_empty():
-		_speed_bar.pause()
-		_save_menu.show()
+	elif shows_title and not Settings.read("game", "guide_done", false):
+		_guide.start()
+		$UI/Side/GoalPanel.muted = true
 	_started = true
+
+
+## เมืองที่เล่นล่าสุดและยังเปิดได้ ว่างเปล่าถ้าไม่มี
+static func _latest_town() -> Dictionary:
+	for path in SaveMenu.saved_paths():
+		var result := SaveFile.read(path)
+		if not result.data.is_empty():
+			return result.data
+	return {}
+
+
+func _show_title(has_town: bool) -> void:
+	_speed_bar.pause()
+	$UI.hide()
+	_town_view = _world.view_state()
+	_title = TitleScreen.new()
+	add_child(_title)
+	_title.setup(MAP_SIZE, has_town)
+	_title.continue_requested.connect(_leave_title)
+	_title.new_town_requested.connect(_start_new_town)
+	_title.load_requested.connect(_load_town)
+	_title.quit_requested.connect(_quit)
+	if _world is World3DView:
+		_world.camera.pitch = 24.0
+		_world.camera.distance = 46.0
+		_world.camera.focus = Vector3(_world.camera.limit.x, 0, _world.camera.limit.y) / 2.0
+		# เมืองอยู่ขวาของปุ่ม
+		_world.camera.h_offset = -7.0
+		_world.camera.snap()
+
+
+func _leave_title() -> void:
+	_title.queue_free()
+	_title = null
+	$UI.show()
+	if _world is World3DView:
+		var camera: GameCamera3D = _world.camera
+		var view: Dictionary = _town_view.camera3d
+		var tween := create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tween.tween_property(camera, "yaw", view.yaw + 360.0 * roundf((camera.yaw - view.yaw) / 360.0), TITLE_SECONDS)
+		tween.tween_property(camera, "pitch", view.pitch, TITLE_SECONDS)
+		tween.tween_property(camera, "distance", view.distance, TITLE_SECONDS)
+		tween.tween_property(camera, "focus", view.focus, TITLE_SECONDS)
+		tween.tween_property(camera, "h_offset", 0.0, TITLE_SECONDS)
+	_messages.post("กดเว้นวรรคเพื่อเดินเวลาต่อ", Color("9be27a"))
+
+
+func _start_new_town(map_seed: int, peaceful: bool) -> void:
+	_next_seed = map_seed
+	_next_peaceful = peaceful
+	_switch_to({})
+
+
+func _watch_help() -> void:
+	var help: HelpPanel = $UI/HelpPanel
+	help.setup()
+	$UI/Side/Toggles/Help.pressed.connect(func() -> void: help.visible = not help.visible)
+	_guide.setup(sim, _build_bar, _world, _person_panel)
+	help.guide_requested.connect(func() -> void:
+		_guide.start()
+		$UI/Side/GoalPanel.muted = true)
+	_guide.finished.connect(func() -> void: $UI/Side/GoalPanel.muted = false)
 
 
 func _watch_trade() -> void:
@@ -185,7 +278,7 @@ func _watch_eras() -> void:
 	sim.eras.won.connect(_speed_bar.slow_down)
 	sim.siege.planned.connect(func() -> void:
 		_speed_bar.slow_down()
-		_messages.post("⚠ ข่าวด่วน: กองทัพก็อบลินกับยักษ์เห็นปราสาทของเราแล้ว จะมาถึงวันพรุ่งนี้ %d:00" % int(Siege.HOUR), Color("ff9a86")))
+		_messages.post("ข่าวด่วน: กองทัพก็อบลินกับยักษ์เห็นปราสาทของเราแล้ว จะมาถึงวันพรุ่งนี้ %d:00" % int(Siege.HOUR), Color("ff9a86")))
 	sim.siege.began.connect(func(count: int) -> void:
 		_messages.post("ศึกใหญ่เริ่มแล้ว! ผู้บุกรุก %d ตัว ปักธงบุกหรือธงป้องกันเพื่อรวมคน" % count, Color("ff7a66")))
 	sim.siege.ended.connect(func(beaten: int) -> void:
@@ -269,6 +362,8 @@ func _process(delta: float) -> void:
 	_until_autosave -= delta
 	if _until_autosave <= 0.0:
 		_autosave()
+	if _title and _world is World3DView:
+		_world.camera.yaw += delta * TITLE_SPIN
 	_world.show_villagers(_pending_time / Simulation.STEP, game_delta)
 	_update_info()
 
@@ -285,13 +380,17 @@ func _game_speed() -> float:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
-		# บันทึกไม่ได้ให้ผู้เล่นรู้ก่อน กดปิดอีกครั้งจึงออกจริง
-		if _autosave() or _quit_failed:
-			get_tree().quit()
-		else:
-			_quit_failed = true
-			_speed_bar.pause()
-			_messages.post("กดปิดอีกครั้งเพื่อออกโดยไม่บันทึก", Color("ff7a66"))
+		_quit()
+
+
+func _quit() -> void:
+	# บันทึกไม่ได้ให้ผู้เล่นรู้ก่อน กดปิดอีกครั้งจึงออกจริง
+	if _title or _autosave() or _quit_failed:
+		get_tree().quit()
+	else:
+		_quit_failed = true
+		_speed_bar.pause()
+		_messages.post("กดปิดอีกครั้งเพื่อออกโดยไม่บันทึก", Color("ff7a66"))
 
 
 static func _new_id() -> String:
@@ -307,10 +406,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if (event as InputEventKey).keycode == KEY_F5:
 		_save_by_hand()
+	elif (event as InputEventKey).keycode == KEY_F1:
+		$UI/HelpPanel.visible = not $UI/HelpPanel.visible
+	elif (event as InputEventKey).keycode == KEY_F11:
+		SettingsPanel.set_full_screen(not SettingsPanel.is_full_screen())
 	elif (event as InputEventKey).physical_keycode == KEY_M:
 		_map_panel.visible = not _map_panel.visible
 	elif (event as InputEventKey).keycode == KEY_ESCAPE:
 		_map_panel.hide()
+		$UI/HelpPanel.hide()
+		$UI/NewTownPanel.hide()
 
 
 ## คลิกคนเพื่อดูประวัติ คลิกที่ว่างเพื่อปิด
