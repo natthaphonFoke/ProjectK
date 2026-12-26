@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bl8678grm8l2h"
-path="res://.godot/imported/farmer_farmer.jpg-051e50fac93e9b8341988ca1e1001dd2.ctex"
+path.s3tc="res://.godot/imported/farmer_farmer.jpg-051e50fac93e9b8341988ca1e1001dd2.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0a9e59a5ff11b5f22bd9412fa8fa1849"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/farmer_farmer.jpg"
-dest_files=["res://.godot/imported/farmer_farmer.jpg-051e50fac93e9b8341988ca1e1001dd2.ctex"]
+dest_files=["res://.godot/imported/farmer_farmer.jpg-051e50fac93e9b8341988ca1e1001dd2.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

@@ -39,7 +39,7 @@ func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager]) -> vo
 
 
 func grow_lonely(villager: Villager, delta: float) -> void:
-	if villager.task != Villager.Task.GATHERED:
+	if villager.task not in [Villager.Task.GATHERED, Villager.Task.SLEEP]:
 		villager.loneliness = minf(villager.loneliness + delta / SECONDS_TO_LONELY, 1.0)
 
 

@@ -6,6 +6,8 @@ signal villager_joined(villager: Villager)
 signal villager_died(villager: Villager)
 
 const STEP := 0.1
+## หลังเวลานี้เลิกงานไปนั่งกับเพื่อนบ้านได้ก่อนเข้านอน
+const EVENING := 18.5
 ## หนึ่งวันในเกมยาวกี่วินาทีที่ความเร็ว 1x และเมืองเริ่มตอนกี่โมง
 const DAY_SECONDS := 600.0
 const START_HOUR := 8.0
@@ -27,6 +29,7 @@ var _work: WorkSystem
 var _production: Production
 var _needs: Needs
 var neighbors: Neighbors
+var rest: Rest
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -42,6 +45,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	_production = Production.new(town)
 	_needs = Needs.new(town, pathfinder)
 	neighbors = Neighbors.new(town, pathfinder, villagers)
+	rest = Rest.new(town, pathfinder, villagers)
 	town.changed.connect(_on_town_changed)
 	world.terrain_changed.connect(_on_terrain_changed)
 	zones.changed.connect(_work.drop_cancelled)
@@ -65,6 +69,7 @@ func tick() -> void:
 	for villager in villagers:
 		_needs.grow_hungry(villager, STEP)
 		neighbors.grow_lonely(villager, STEP)
+		rest.grow_tired(villager, STEP)
 		villager.previous_position = villager.position
 		if villager.is_walking():
 			villager.walk(STEP, pathfinder)
@@ -74,8 +79,11 @@ func tick() -> void:
 			_needs.advance(villager, STEP)
 		elif villager.task in Neighbors.TASKS:
 			neighbors.advance(villager, STEP)
-		elif villager.task == Villager.Task.HAUL and villager.rest_time > 0.0 and _needs.seek_food(villager):
-			# คลังเต็มจนส่งของไม่ได้ ไปกินก่อนได้ ไม่ต้องยืนรอจนอดตาย
+		elif villager.task in Rest.TASKS:
+			rest.advance(villager, STEP, hour())
+		elif villager.task == Villager.Task.HAUL and villager.rest_time > 0.0 \
+				and (_needs.seek_food(villager) or rest.seek_sleep(villager, hour())):
+			# คลังเต็มจนส่งของไม่ได้ ไปกินหรือนอนก่อนได้ ไม่ต้องยืนรอจนอดตาย
 			pass
 		elif villager.task != Villager.Task.NONE:
 			_work.advance(villager, STEP)
@@ -93,11 +101,11 @@ func tick() -> void:
 
 ## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
 func _decide(villager: Villager) -> bool:
-	return neighbors.seek_meal(villager) or _needs.seek_food(villager) \
-		or neighbors.seek_company(villager, true) or _work.assign(villager) or neighbors.seek_company(villager, false)
+	return neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, hour()) \
+		or neighbors.seek_company(villager, hour() < EVENING) or _work.assign(villager) or neighbors.seek_company(villager, false)
 
 
-## ชั่วโมงของวัน 0-24 คิดจากเวลาที่เล่น จึงไม่ต้องบันทึกเพิ่ม และยังไม่มีผลต่อการตัดสินใจของคน
+## ชั่วโมงของวัน 0-24 คิดจากเวลาที่เล่น จึงไม่ต้องบันทึกเพิ่ม
 func hour() -> float:
 	return fposmod(START_HOUR + seconds_played() * 24.0 / DAY_SECONDS, 24.0)
 
@@ -206,5 +214,6 @@ func _on_town_changed() -> void:
 		villager.map_changed(pathfinder)
 	Housing.settle(town, villagers)
 	neighbors.drop_cancelled()
+	rest.drop_cancelled()
 	_production.refresh()
 	_work.drop_cancelled()

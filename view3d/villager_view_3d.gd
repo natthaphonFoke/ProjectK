@@ -32,6 +32,8 @@ const MOOD_POSES: Dictionary[int, StringName] = {
 }
 ## ความเร็วที่ขยับจากกลางช่องไปนั่งที่ม้านั่ง
 const SEAT_SPEED := 5.0
+## ขยับเข้าบ้านได้ใกล้ขนาดนี้แล้วซ่อนตัว หน่วยเป็นช่อง
+const INSIDE := 0.1
 const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.WOOD: Color("8a5a2e"),
 	Goods.Kind.STONE: Color("b9b6b0"),
@@ -68,6 +70,8 @@ func _init(target: Villager, sim: Simulation) -> void:
 	_load.rotation_degrees = Vector3(0, 0, 90)
 	_load.visible = false
 	rotation.y = villager.id * 2.4
+	if villager.indoors:
+		_seat = _into_home()
 
 
 ## เปลี่ยนโมเดลตามทักษะ ใช้เมื่อเกิดและเมื่อเก่งทักษะอื่นแทน
@@ -103,7 +107,12 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	if yard:
 		var distance := YardView3D.COOK_DISTANCE if villager.task == Villager.Task.COOK else YardView3D.SEAT_DISTANCE
 		seat = Vector2(yard.cell) + YardView3D.seat_offset(yard, villager.work_cell, distance) - villager.position
+	elif villager.indoors:
+		seat = _into_home()
 	_seat = _seat.lerp(seat, 1.0 - exp(-SEAT_SPEED * delta))
+	visible = not villager.indoors or _seat.distance_to(seat) > INSIDE
+	if not visible:
+		return
 	var place := villager.previous_position.lerp(villager.position, fraction) + _seat
 	position = Grid3D.to_world(place)
 	var skill := villager.best_skill()
@@ -134,6 +143,9 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.GATHERED:
 		pose = MOOD_POSES[_current_mood()]
 		tool = &"lute" if pose == &"play" else &""
+	elif villager.task == Villager.Task.SLEEP:
+		pose = &"walk" if villager.indoors else &"sit"
+		tool = &""
 	_hold(tool)
 	if pose != _pose:
 		_pose = pose
@@ -153,6 +165,9 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif yard:
 		var look := Vector2(yard.cell) - place
 		rotation.y = lerp_angle(rotation.y, atan2(look.x, look.y), 1.0 - exp(-TURN_SPEED * delta))
+	elif villager.indoors:
+		var inside := _into_home()
+		rotation.y = lerp_angle(rotation.y, atan2(inside.x, inside.y), 1.0 - exp(-TURN_SPEED * delta))
 	_load.visible = villager.carried > 0 and villager.task != Villager.Task.COOK
 	if _load.visible:
 		(_load.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color = LOAD_COLORS[villager.carried_kind]
@@ -166,6 +181,12 @@ func _hold(tool: StringName) -> void:
 	_tool = tool
 	if tool:
 		_tools[tool].visible = true
+
+
+## จากช่องหน้าบ้านเข้าไปในตัวบ้าน หนึ่งช่องพอดี
+func _into_home() -> Vector2:
+	var rect := _sim.town.buildings[villager.home].footprint()
+	return Vector2(villager.cell().clamp(rect.position, rect.end - Vector2i.ONE) - villager.cell())
 
 
 ## ลานที่กำลังนั่งหรือทำอาหารอยู่ คืน null ถ้าไม่ได้อยู่ที่ลาน

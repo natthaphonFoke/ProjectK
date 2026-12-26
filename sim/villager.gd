@@ -2,7 +2,8 @@ class_name Villager
 extends RefCounted
 
 enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
-	FETCH_FOOD, BRING_FOOD, COOK, GO_TO_YARD, GATHERED, SUPPER }
+	FETCH_FOOD, BRING_FOOD, COOK, GO_TO_YARD, GATHERED, SUPPER,
+	GO_TO_BED, SLEEP }
 ## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
 enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL }
 
@@ -13,6 +14,7 @@ const SAVED_FIELDS: Array[String] = [
 	"id", "name", "position", "previous_position", "path", "rest_time", "task", "reason",
 	"work_cell", "work_kind", "work_building", "work_left", "carried_kind", "carried",
 	"hunger", "starving_time", "practice", "home", "loneliness",
+	"tiredness", "indoors",
 ]
 
 var id: int
@@ -20,6 +22,10 @@ var id: int
 var home := 0
 ## 0 เพิ่งพบเพื่อนบ้าน, 1 อยากพบเพื่อนที่สุด
 var loneliness := 0.0
+## 0 สดชื่น, 1 เหนื่อยจัด
+var tiredness := 0.0
+## หลับอยู่ในบ้าน มองไม่เห็นจากข้างนอก
+var indoors := false
 var name: String
 ## หน่วยเป็นช่อง จำนวนเต็มคือกึ่งกลางช่อง
 var position: Vector2
@@ -52,6 +58,7 @@ func cell() -> Vector2i:
 ## คนที่ยังถือของอยู่จะกลับไปส่งของต่อ ของจึงไม่หาย
 func drop_task() -> void:
 	task = Task.HAUL if carried > 0 else Task.NONE
+	indoors = false
 	path.clear()
 	rest_time = 0.0
 
@@ -69,9 +76,9 @@ func best_skill() -> int:
 	return best
 
 
-## หิวจัดแล้วเดินและทำงานช้าลงครึ่งหนึ่ง
+## หิวจัดแล้วเดินและทำงานช้าลงครึ่งหนึ่ง เหนื่อยจัดช้าลงหนึ่งในสี่
 func pace() -> float:
-	return 0.5 if hunger >= 1.0 else 1.0
+	return (0.5 if hunger >= 1.0 else 1.0) * (0.75 if tiredness >= 1.0 else 1.0)
 
 
 func is_walking() -> bool:

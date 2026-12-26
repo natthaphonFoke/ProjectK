@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cguwaaot64ylp"
-path="res://.godot/imported/farm_barn_farm_barn.jpg-0897a900d97cb4e07cfa8220fb148a01.ctex"
+path.s3tc="res://.godot/imported/farm_barn_farm_barn.jpg-0897a900d97cb4e07cfa8220fb148a01.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "fb95c3f13fe1a169ad893e788965362c"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/farm_barn_farm_barn.jpg"
-dest_files=["res://.godot/imported/farm_barn_farm_barn.jpg-0897a900d97cb4e07cfa8220fb148a01.ctex"]
+dest_files=["res://.godot/imported/farm_barn_farm_barn.jpg-0897a900d97cb4e07cfa8220fb148a01.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

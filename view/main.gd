@@ -182,6 +182,9 @@ func _update_info() -> void:
 	# นาฬิกาแสดงทีละ 10 นาที จะได้อ่านทันตอนเร่งเวลา
 	var minutes := int(sim.hour() * 6.0) * 10
 	_clock.text = "วันที่ %d  %02d:%02d  %s" % [sim.day(), minutes / 60, minutes % 60, _world.time_note()]
+	var asleep := sim.rest.sleeping()
+	if asleep > 0:
+		_clock.text += "  หลับอยู่ %d คน" % asleep
 	var cell: Vector2i = _world.hovered_cell()
 	_info.text = "%s  %s" % [cell, TERRAIN_NAMES[sim.world.terrain_at(cell)]] if sim.world.in_bounds(cell) else ""
 	if sim.world.remaining_at(cell) > 0:

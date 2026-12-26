@@ -33,7 +33,7 @@ func villager_near(point: Vector2) -> Villager:
 	var best := 18.0
 	for view in _villagers:
 		var distance := point.distance_to(view.position + VillagerView.CENTER)
-		if distance < best:
+		if view.visible and distance < best:
 			best = distance
 			nearest = view.villager
 	return nearest

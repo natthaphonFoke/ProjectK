@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rr5wbl40kxf0"
-path="res://.godot/imported/house_old_house_old_glow.jpg-1dff370158e587f2af56c7ec192e8726.ctex"
+path.s3tc="res://.godot/imported/house_old_house_old_glow.jpg-1dff370158e587f2af56c7ec192e8726.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e3aa77cf7c67f6ebd29ab6a8a541b1d1"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/house_old_house_old_glow.jpg"
-dest_files=["res://.godot/imported/house_old_house_old_glow.jpg-1dff370158e587f2af56c7ec192e8726.ctex"]
+dest_files=["res://.godot/imported/house_old_house_old_glow.jpg-1dff370158e587f2af56c7ec192e8726.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +44,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

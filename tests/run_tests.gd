@@ -908,6 +908,82 @@ func test_clock_follows_played_time() -> void:
 	check(Simulation.from_data(sim.to_data()).day() == 2, "loading keeps the date")
 
 
+func test_everyone_sleeps_at_night() -> void:
+	var sim := _village()
+	sim.mark_zone(Rect2i(20, 20, 30, 30), Goods.Kind.WOOD)
+	var asleep_at := {}
+	var most_tired := 0.0
+	var most_hungry := 0.0
+	for i in roundi(Simulation.DAY_SECONDS * 2.0 / Simulation.STEP):
+		sim.tick()
+		var hour := int(sim.hour())
+		if sim.day() > 1:
+			asleep_at[hour] = maxi(asleep_at.get(hour, 0), sim.rest.sleeping())
+		for villager in sim.villagers:
+			most_tired = maxf(most_tired, villager.tiredness)
+			most_hungry = maxf(most_hungry, villager.hunger)
+			check(villager.indoors == (villager.task == Villager.Task.SLEEP), "sleeps indoors")
+			if villager.indoors:
+				check(villager.cell() in Town.adjacent_cells(sim.town.buildings[villager.home]), "at the own house")
+	check(asleep_at[1] == sim.villagers.size(), "all asleep at one: %d" % asleep_at[1])
+	check(asleep_at[10] == 0 and asleep_at[15] == 0, "all awake by day")
+	check(most_tired < 1.0, "nights are enough: %f" % most_tired)
+	check(most_hungry < 1.0, "nobody starves in bed: %f" % most_hungry)
+
+
+func test_sleep_needs_a_home_and_a_full_stomach() -> void:
+	var sim := _village()
+	var villager := sim.villagers[0]
+	villager.tiredness = 0.6
+	check(not sim.rest.seek_sleep(villager, 14.0), "not by day")
+	check(not sim.rest.seek_sleep(sim.villagers[1], 23.0), "not when fresh")
+	villager.hunger = 1.0
+	check(not sim.rest.seek_sleep(villager, 23.0), "starving people look for food")
+	villager.tiredness = 1.0
+	check(villager.pace() == 0.375, "tired and starving is slowest")
+	check(sim.rest.seek_sleep(villager, 14.0), "until exhausted")
+	villager.drop_task()
+	villager.hunger = 0.0
+	# นอนที่บ้านหายเหนื่อยเร็วกว่าที่ศาลากลาง
+	var left := {}
+	for at_hall: bool in [false, true]:
+		var town := Simulation.new(Vector2i(64, 64), 1) if at_hall else _village()
+		var sleeper := town.villagers[0]
+		sleeper.tiredness = 1.0
+		sleeper.hunger = 0.0
+		sleeper.rest_time = 0.0
+		for i in 1000:
+			town.tick()
+		check(sleeper.indoors, "sleeps by day when exhausted")
+		left[at_hall] = sleeper.tiredness
+	check(left[true] > left[false] + 0.05, "a house is a better bed")
+
+
+func test_sleepers_wake_when_the_house_goes() -> void:
+	var sim := _village()
+	for villager in sim.villagers:
+		villager.tiredness = 0.9
+	sim.ticks = 3700
+	for i in 600:
+		sim.tick()
+	check(sim.rest.sleeping() == sim.villagers.size(), "asleep: %d" % sim.rest.sleeping())
+	var bytes := var_to_bytes(sim.to_data())
+	var copy := Simulation.from_data(bytes_to_var(bytes))
+	check(var_to_bytes(copy.to_data()) == bytes, "sleep is saved")
+	for i in 1500:
+		sim.tick()
+		copy.tick()
+	check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "same morning after loading")
+	copy = Simulation.from_data(bytes_to_var(bytes))
+	var sleeper := copy.villagers[0]
+	var lost := sleeper.home
+	copy.town.demolish(copy.town.buildings[lost].origin)
+	check(not sleeper.indoors and sleeper.task == Villager.Task.NONE, "wakes up outside")
+	for i in 300:
+		copy.tick()
+	check(sleeper.indoors and sleeper.home != lost, "sleeps somewhere else")
+
+
 func test_near_houses_share_a_yard() -> void:
 	var town := _rich_town()
 	var houses := _houses(town, [Vector2i(32, 28)])
@@ -1029,6 +1105,8 @@ func test_saves_from_before_yards_still_load() -> void:
 	for saved: Dictionary in data.villagers:
 		saved.erase("home")
 		saved.erase("loneliness")
+		saved.erase("tiredness")
+		saved.erase("indoors")
 	var loaded := Simulation.from_data(data)
 	check(loaded.town.yards.size() == 1, "finds the yard")
 	check(loaded.villagers.all(func(v: Villager) -> bool: return v.home > 0), "finds homes")

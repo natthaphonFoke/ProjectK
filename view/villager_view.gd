@@ -65,6 +65,7 @@ func _init(target: Villager) -> void:
 
 ## delta คือเวลาในเกม ท่าทางจึงหยุดและเร็วตามความเร็วเกม
 func show_at(fraction: float, delta: float) -> void:
+	visible = not villager.indoors
 	position = Iso.point_to_world(villager.previous_position.lerp(villager.position, fraction))
 	var pose := _current_pose()
 	_time += delta * villager.pace()

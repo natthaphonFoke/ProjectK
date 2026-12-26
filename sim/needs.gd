@@ -21,7 +21,8 @@ func _init(town: Town, pathfinder: Pathfinder) -> void:
 
 
 func grow_hungry(villager: Villager, delta: float) -> void:
-	villager.hunger = minf(villager.hunger + delta / SECONDS_TO_STARVE, 1.0)
+	var rate := Rest.SLEEPING_HUNGER if villager.task == Villager.Task.SLEEP else 1.0
+	villager.hunger = minf(villager.hunger + delta * rate / SECONDS_TO_STARVE, 1.0)
 	if villager.hunger >= 1.0:
 		villager.starving_time += delta
 

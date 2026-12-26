@@ -16,7 +16,7 @@ func setup(sim: Simulation) -> void:
 	_sim = sim
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(_scroll)
-	_grid.columns = 4 + Skills.Kind.size()
+	_grid.columns = 5 + Skills.Kind.size()
 	_grid.add_theme_constant_override(&"h_separation", 18)
 	_scroll.add_child(_grid)
 	sim.villager_joined.connect(func(_villager: Villager) -> void: _rebuild())
@@ -33,6 +33,7 @@ func _rebuild() -> void:
 	for skill: int in Skills.Kind.values():
 		_add_cell(Skills.NAMES[skill])
 	_add_cell("หิว")
+	_add_cell("เหนื่อย")
 	_add_cell("กำลังทำ").custom_minimum_size.x = 150
 	_add_cell("เพราะ").custom_minimum_size.x = 170
 	for villager in _sim.villagers:
@@ -56,10 +57,16 @@ func _process(delta: float) -> void:
 			var label: Label = _rows[i][1 + skill]
 			label.text = str(villager.skill_level(skill))
 			label.modulate = Color("ffd24a") if villager.best_skill() == skill else Color.WHITE
-		_rows[i][-3].text = "%d%%" % roundi(villager.hunger * 100.0)
-		_rows[i][-3].modulate = Color("ff7a66") if villager.hunger >= Needs.HUNGRY else Color.WHITE
+		_show_percent(_rows[i][-4], villager.hunger, Needs.HUNGRY)
+		_show_percent(_rows[i][-3], villager.tiredness, 1.0)
 		_rows[i][-2].text = activity(villager)
 		_rows[i][-1].text = reason_text(villager)
+
+
+## ตัวเลขเป็นสีแดงเมื่อถึงระดับ warning
+static func _show_percent(label: Label, value: float, warning: float) -> void:
+	label.text = "%d%%" % roundi(value * 100.0)
+	label.modulate = Color("ff7a66") if value >= warning else Color.WHITE
 
 
 static func activity(villager: Villager) -> String:
@@ -87,6 +94,10 @@ static func activity(villager: Villager) -> String:
 			return "นั่งกับเพื่อนบ้าน"
 		Villager.Task.SUPPER:
 			return "กินข้าวกับเพื่อนบ้าน"
+		Villager.Task.GO_TO_BED:
+			return "กำลังกลับไปนอน"
+		Villager.Task.SLEEP:
+			return "หลับอยู่" if villager.indoors else "หลับอยู่กลางแจ้ง"
 	return "กำลังเดินเล่น" if villager.is_walking() else "ยืนพัก"
 
 
@@ -94,6 +105,10 @@ static func activity(villager: Villager) -> String:
 static func reason_text(villager: Villager) -> String:
 	if villager.task in [Villager.Task.GO_TO_EAT, Villager.Task.EAT]:
 		return "หิว"
+	if villager.task == Villager.Task.GO_TO_BED:
+		return "เหนื่อยจนทำงานต่อไม่ไหว" if villager.tiredness >= 1.0 else "ดึกแล้ว"
+	if villager.task == Villager.Task.SLEEP:
+		return "" if villager.indoors else "ไปไม่ถึงบ้าน"
 	if villager.task in Neighbors.TASKS:
 		return "หิว" if villager.hunger >= Needs.HUNGRY else "อยากพบเพื่อนบ้าน"
 	if villager.task == Villager.Task.HAUL and not villager.is_walking():

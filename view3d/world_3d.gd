@@ -1,7 +1,7 @@
 class_name World3DView
 extends Node3D
 ## ภาพ 3D ของเมือง มีเมธอดชุดเดียวกับ view/world_2d.gd ให้ view/main.gd เรียก
-## ปุ่ม T: เวลาเดินเอง > กลางวันตลอด > เย็นตลอด > กลางคืนตลอด (เวลาเป็นแค่ภาพและเสียง ไม่มีผลกับเกม)
+## ปุ่ม T: เวลาเดินเอง > กลางวันตลอด > เย็นตลอด > กลางคืนตลอด (เปลี่ยนแค่ภาพและเสียง คนยังตื่นและนอนตามนาฬิกา)
 
 const ZONE_COLOR := Color(1.0, 0.85, 0.3)
 const GHOST_OK := Color(0.45, 1.0, 0.45, 0.45)
@@ -95,7 +95,7 @@ func hovered_villager() -> Villager:
 	var best := PICK_PIXELS
 	for view in _villagers:
 		var middle := view.position + Vector3(0, 0.6, 0)
-		if camera.is_position_behind(middle):
+		if not view.visible or camera.is_position_behind(middle):
 			continue
 		var gap := camera.unproject_position(middle).distance_to(mouse)
 		if gap < best:
