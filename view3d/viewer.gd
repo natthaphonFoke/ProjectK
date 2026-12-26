@@ -2,8 +2,13 @@ extends Node3D
 ## ฉากทดลอง 3D: ดูโมเดลบ้านรอบด้าน ยังไม่ต่อกับตัวเกม
 ## ลากเมาส์กลางหรือขวา / Q E = หมุน, ลูกกลิ้ง = ซูม, WASD = เลื่อน, T = เปลี่ยนเวลา, Home = มุมเดิม
 
-const HOUSES: Array[String] = ["stone_cottage", "harbour_house", "townhouse"]
-const SPACING: float = 6.4
+const HOUSES: Dictionary[String, Vector3] = {
+	"stone_cottage": Vector3(-6.8, 0, 0),
+	"harbour_house": Vector3(-0.4, 0, 0),
+	"townhouse": Vector3(5.6, 0, 0),
+	"inn": Vector3(-3.6, 0, 9.0),
+	"forest_cottage": Vector3(4.0, 0, 9.0),
+}
 const TIMES: Array[String] = ["กลางวัน", "เย็น", "กลางคืน"]
 
 var yaw: float = 35.0
@@ -34,17 +39,19 @@ func _ready() -> void:
 	world.environment = _environment
 	add_child(world)
 	_add_ground(Vector2(80, 80), Color("74934a"), 0.0)
-	_add_ground(Vector2(80, 1.8), Color("b59a6e"), 0.01, 3.2)
-	for i: int in HOUSES.size():
-		var scene: PackedScene = load("res://assets/models/%s.glb" % HOUSES[i])
+	_add_ground(Vector2(80, 1.8), Color("b59a6e"), 0.01, 4.3)
+	for house_name: String in HOUSES:
+		var scene: PackedScene = load("res://assets/models/%s.glb" % house_name)
 		var house: Node3D = scene.instantiate()
-		house.position.x = (i - 1) * SPACING
+		house.position = HOUSES[house_name]
+		if house.position.z > 4.5:
+			house.rotation.y = PI
 		add_child(house)
 		for node: Node in house.find_children("*", "MeshInstance3D"):
 			var material: BaseMaterial3D = (node as MeshInstance3D).mesh.surface_get_material(0)
 			_materials.append(material)
 		var lamp: OmniLight3D = OmniLight3D.new()
-		lamp.position = house.position + Vector3(0.1, 1.5, 2.5)
+		lamp.position = house.position + house.basis * Vector3(0.1, 1.5, 2.7)
 		lamp.light_color = Color("ffb35c")
 		lamp.omni_range = 4.5
 		add_child(lamp)
@@ -64,7 +71,7 @@ func set_time(index: int) -> void:
 	time_index = index % TIMES.size()
 	var sun_colors: Array[Color] = [Color("fff0d2"), Color("ffb27a"), Color("7f9be0")]
 	var sun_power: Array[float] = [0.72, 0.75, 0.22]
-	var sun_angles: Array[Vector3] = [Vector3(-48, -40, 0), Vector3(-20, -62, 0), Vector3(-50, 30, 0)]
+	var sun_angles: Array[Vector3] = [Vector3(-46, -72, 0), Vector3(-20, -80, 0), Vector3(-50, 30, 0)]
 	var ambient: Array[Color] = [Color("c3d2ec"), Color("8f8fc4"), Color("4a5a94")]
 	var ambient_power: Array[float] = [0.5, 0.42, 0.5]
 	var sky: Array[Color] = [Color("a9cfe8"), Color("e8a878"), Color("141b33")]

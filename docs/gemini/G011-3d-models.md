@@ -4,56 +4,25 @@
 
 - เปิดแชตใหม่ต่อหนึ่งภาพ แนบภาพที่ระบุ (อยู่ใน `assets/incoming/`) แล้วก๊อปทั้งกล่อง
 - บันทึกผลตามชื่อที่บอกใน `assets/incoming/` หรือส่งให้ Claude ในแชต
-- ทำทีละชุด ส่งชุดที่ 1 มาก่อน
+- ภาพ 01 บ้านป่า และ 02 โรงเตี๊ยม ได้แล้ว
+- คนยึดสไตล์จาก `G011-people-*.jpg` ไม่ใช้คนชุดเก่า (G007) แล้ว
 - ต้นไม้ ดอกไม้ หิน และของตกแต่ง **ไม่ต้องขอเพิ่ม**
 
-## ชุดที่ 1: ทดสอบก่อน
+## ชุดที่ 1: ทดสอบปั้นคน 1 ภาพ
 
-### 01 บ้านป่าสองจั่ว
-แนบ: `G010-houses.jpg`  
-บันทึกเป็น: `G011-01-forest-cottage.jpg`
-
-```text
-Draw an architectural turnaround sheet for 3D modelling of ONE building: a forest cottage with two gables, a grey slate roof and a small raised porch between the gables. The porch side is the FRONT.
-
-It is in the attached G010-houses.jpg (bottom left). Take only that building. Match the clean hand-painted style, warm cheerful colours and line quality of the attached sheet.
-
-LAYOUT: wide 16:9 image, plain light grey background. Five views at the same scale, clear space between them. Upper row on one ground line, in this order: FRONT, RIGHT SIDE, BACK, LEFT SIDE. Lower row, directly below the FRONT view: TOP, the roof seen from straight above, front of the building facing the bottom of the image.
-
-VIEWS: flat orthographic elevations like an architect's drawing. No perspective, no tilt. Ridge, eaves and floor levels line up exactly across the upper row. Doors, windows, chimneys and porches are in matching positions in every view. Invent simple, plausible walls for any side the attached picture does not show.
-
-Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, people, text, labels or watermarks. Even light, no cast shadows on the ground. Original design, not taken from any existing film, anime or game.
-```
-
-### 02 โรงเตี๊ยมหอกลม
-แนบ: `G010-landmarks.jpg`  
-บันทึกเป็น: `G011-02-inn.jpg`
+### 03 ชาวไร่ (ทดสอบปั้นคน)
+แนบ: `G011-people-villagers.jpg`  
+บันทึกเป็น: `G011-03-farmer.jpg`
 
 ```text
-Draw an architectural turnaround sheet for 3D modelling of ONE building: an inn with a round stone tower with a cone roof and a two-storey timber-framed wing. The side with the arched door is the FRONT. Leave out the raised terrace.
-
-It is in the attached G010-landmarks.jpg (bottom left). Take only that building. Match the clean hand-painted style, warm cheerful colours and line quality of the attached sheet.
-
-LAYOUT: wide 16:9 image, plain light grey background. Five views at the same scale, clear space between them. Upper row on one ground line, in this order: FRONT, RIGHT SIDE, BACK, LEFT SIDE. Lower row, directly below the FRONT view: TOP, the roof seen from straight above, front of the building facing the bottom of the image.
-
-VIEWS: flat orthographic elevations like an architect's drawing. No perspective, no tilt. Ridge, eaves and floor levels line up exactly across the upper row. Doors, windows, chimneys and porches are in matching positions in every view. Invent simple, plausible walls for any side the attached picture does not show.
-
-Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, people, text, labels or watermarks. Even light, no cast shadows on the ground. Original design, not taken from any existing film, anime or game.
-```
-
-### 03 คนตัดไม้
-แนบ: `G007-C1.jpg`  
-บันทึกเป็น: `G011-03-woodcutter.jpg`
-
-```text
-Draw a character turnaround sheet for 3D modelling of ONE person from the attached sheet: the woodcutter in the green shirt (top row, first).
+Draw a character turnaround sheet for 3D modelling of ONE person from the attached sheet: the smiling young man in the olive vest (first from the left).
 Keep the same face, hair, clothes and colours. Clean hand-painted game art.
 
 LAYOUT: wide 16:9 image, plain light grey background. Four full-body views in one row at the same scale on one ground line, in this order: FRONT, RIGHT SIDE, BACK, LEFT SIDE. Head, shoulders, belt, hands and feet line up exactly across all views.
 
 POSE: relaxed A-pose, arms straight and held about 45 degrees away from the body, legs slightly apart, hands open and empty. The same pose in every view. Flat orthographic views, no perspective.
 
-Separately at the far right: his axe alone, seen flat from the side.
+Separately at the far right: his rake alone, seen flat from the side.
 
 Even light, no cast shadows, no text, labels or watermarks.
 ```
@@ -206,55 +175,55 @@ VIEWS: flat orthographic elevations like an architect's drawing. No perspective,
 Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, people, text, labels or watermarks. Even light, no cast shadows on the ground. Original design, not taken from any existing film, anime or game.
 ```
 
-## ชุดที่ 4: ชาวบ้าน (รอผลคนตัดไม้ก่อน)
+## ชุดที่ 4: ชาวบ้าน (รอผลปั้นคนชุดที่ 1 ก่อน)
 
-### 13 คนขุดหิน
-แนบ: `G007-C1.jpg`  
-บันทึกเป็น: `G011-13-miner.jpg`
+### 13 คนตัดไม้ (ออกแบบใหม่)
+แนบ: `G011-people-villagers.jpg`  
+บันทึกเป็น: `G011-13-woodcutter.jpg`
 
 ```text
-Draw a character turnaround sheet for 3D modelling of ONE person from the attached sheet: the miner in the blue shirt and leather apron (top row, second).
-Keep the same face, hair, clothes and colours. Clean hand-painted game art.
+Draw a character turnaround sheet for 3D modelling of ONE new person who belongs to the same game as the people in the attached sheet: a woodcutter: a sturdy man of about forty with short dark blond hair and a trimmed beard, rust-red wool shirt with rolled sleeves, dark brown leather vest, wide belt, grey-brown trousers, work boots.
+Same drawing style, proportions and level of detail as the attached sheet, but do not copy any person in it.
 
 LAYOUT: wide 16:9 image, plain light grey background. Four full-body views in one row at the same scale on one ground line, in this order: FRONT, RIGHT SIDE, BACK, LEFT SIDE. Head, shoulders, belt, hands and feet line up exactly across all views.
 
 POSE: relaxed A-pose, arms straight and held about 45 degrees away from the body, legs slightly apart, hands open and empty. The same pose in every view. Flat orthographic views, no perspective.
 
-Separately at the far right: his pickaxe alone, seen flat from the side.
+Separately at the far right: his felling axe alone, seen flat from the side.
 
 Even light, no cast shadows, no text, labels or watermarks.
 ```
 
-### 14 ชาวไร่
-แนบ: `G007-C1.jpg`  
-บันทึกเป็น: `G011-14-farmer.jpg`
+### 14 คนขุดหิน
+แนบ: `G011-people-villagers.jpg`  
+บันทึกเป็น: `G011-14-miner.jpg`
 
 ```text
-Draw a character turnaround sheet for 3D modelling of ONE person from the attached sheet: the farmer with the straw hat and apron (top row, third).
+Draw a character turnaround sheet for 3D modelling of ONE person from the attached sheet: the woman with the brown braid, teal shirt and leather apron (fourth from the left).
 Keep the same face, hair, clothes and colours. Clean hand-painted game art.
 
 LAYOUT: wide 16:9 image, plain light grey background. Four full-body views in one row at the same scale on one ground line, in this order: FRONT, RIGHT SIDE, BACK, LEFT SIDE. Head, shoulders, belt, hands and feet line up exactly across all views.
 
 POSE: relaxed A-pose, arms straight and held about 45 degrees away from the body, legs slightly apart, hands open and empty. The same pose in every view. Flat orthographic views, no perspective.
 
-Separately at the far right: her sickle alone, seen flat from the side.
+Separately at the far right: a pickaxe alone, seen flat from the side.
 
 Even light, no cast shadows, no text, labels or watermarks.
 ```
 
 ### 15 นายพราน
-แนบ: `G007-C1.jpg`  
+แนบ: `G011-people-fighters.jpg`  
 บันทึกเป็น: `G011-15-hunter.jpg`
 
 ```text
-Draw a character turnaround sheet for 3D modelling of ONE person from the attached sheet: the hooded hunter (top row, fourth). Leave out the quiver.
+Draw a character turnaround sheet for 3D modelling of ONE person from the attached sheet: the archer in the green hooded cloak (fifth from the left). Hood down, no quiver on the back.
 Keep the same face, hair, clothes and colours. Clean hand-painted game art.
 
 LAYOUT: wide 16:9 image, plain light grey background. Four full-body views in one row at the same scale on one ground line, in this order: FRONT, RIGHT SIDE, BACK, LEFT SIDE. Head, shoulders, belt, hands and feet line up exactly across all views.
 
 POSE: relaxed A-pose, arms straight and held about 45 degrees away from the body, legs slightly apart, hands open and empty. The same pose in every view. Flat orthographic views, no perspective.
 
-Separately at the far right: his bow and his quiver of arrows, each seen flat from the side.
+Separately at the far right: the bow and the quiver of arrows, each seen flat from the side.
 
 Even light, no cast shadows, no text, labels or watermarks.
 ```

@@ -1,16 +1,19 @@
-"""Builds textured 3D houses from the G009 turnaround sheets and exports GLB files.
-usage (repo root): python tools/blender/turnaround.py <townhouse|harbour_house|stone_cottage>
+"""Builds textured 3D houses from the G009 and G011 turnaround sheets and exports GLB files.
+usage (repo root): python tools/blender/turnaround.py <townhouse|harbour_house|stone_cottage|inn|forest_cottage>
 All numbers are pixels in the sheet; 100 px = 1 model unit."""
 import bpy, math, random, sys, cv2, numpy as np
 from mathutils import Vector
-NAME=sys.argv[1]; SRC='assets/incoming/G009-%s.jpg'%NAME.replace('_','-'); R=random.Random(3)
+NAME=sys.argv[1]; SRC='assets/incoming/%s-%s.jpg'%('G011' if NAME in('inn','forest_cottage') else 'G009',NAME.replace('_','-')); R=random.Random(3)
 IMG=cv2.imread(SRC); IH,IW=IMG.shape[:2]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 GLASS=[]
 V,F,UV=[],[],[]           # one mesh, one texture per house
 def setup(cf,cr,cb,cl,g,wood):
     globals().update(C=dict(F=cf,R=cr,B=cb,L=cl),G=g,WOOD=wood)
+AXIS=[0,0,False]          # where roof() and barge() stand; True turns the ridge front to back
+def place(x=0,y=0,turn=False): AXIS[:]=[x,y,turn]
 def quad(ps,uvs):
+    if AXIS!=[0,0,False]: x,y,t=AXIS; ps=[(x+p[1],y+p[0],p[2]) if t else (x+p[0],y+p[1],p[2]) for p in ps]
     b=len(V); V.extend(tuple(p) for p in ps); F.append(tuple(range(b,b+len(ps)))); UV.append([tuple(u) for u in uvs])
 Z=lambda py:(G-py)/100
 def pt(view,px,py,out):
@@ -190,13 +193,150 @@ def stone_cottage():
     frame('F',204,420,275,541,149,5,5)
     # chimney
     x,y=1.48,.12; t=(1202,918,1256,985)
-    bar((x,y,Z(255)),(x,y,Z(152)),.46,.46,(1202,985,1256,920)); 
-    block((x,y,Z(147)),(.58,.58,.17),(1203,902,1255,916)); block((x,y,Z(138.6)),(.34,.34,.02),(380,470,386,474))
+    chimney(x,y,.46,255,148,(1204,918,1254,980),(1203,902,1255,914)); block((x,y,Z(138.6)),(.34,.34,.02),(380,470,386,474))
     # canopy and steps
     a,b=(180-313)/100,(300-313)/100
     for i in range(3): bar((a,-1.52-i*.19,Z(392+i*9)),(b,-1.52-i*.19,Z(392+i*9)),.24,.05,(120,300+i*15,240,314+i*15),(0,-.42,1))
     for x in(a+.1,b-.1): bar((x,-1.47,Z(448)),(x,-1.9,Z(416)),.08,.08); bar((x,-1.52,Z(400)),(x,-1.52,Z(450)),.09,.09)
     bar(((192-313)/100,-1.72,.05),((288-313)/100,-1.72,.05),.5,.11,(194,554,286,564)); bar(((196-313)/100,-1.62,.15),((284-313)/100,-1.62,.15),.3,.11,(194,543,286,553))
+def gable_at(view,cx,prof,hw,y1,out,src=None,t=6,mirror=1):
+    """gable wall anywhere: cx = ridge pixel in the view; src = (view, ridge pixel) to borrow paint from"""
+    top=[(d,z+t) for d,z in prof if d<hw]
+    for (d0,z0),(d1,z1) in zip(prof,prof[1:]):
+        if d0<hw<=d1: top.append((hw,z0+(z1-z0)*(hw-d0)/(d1-d0)+t))
+    ring=[(-d,z) for d,z in top[::-1]]+top[1:]+[(hw,y1),(-hw,y1)]; u=src if src else cx
+    quad([pt(view,cx+d,z,out/100) for d,z in ring],[(u+mirror*max(-hw+2,min(hw-2,d)),z+1) for d,z in ring])
+def dormer(view,cx,hw,peak,eave,base,rhw,out,depth,slate,tx=None):
+    """cx = pixel of its position, tx = pixel of its painting; depth = how far its ridge runs back into the roof"""
+    tx=tx or cx; P=lambda x,y,o:pt(view,cx+x,y,o/100); f=[(-hw,base),(hw,base),(hw,eave),(0,peak+8),(-hw,eave)]
+    quad([P(x,y,out) for x,y in f],[(tx+x*.92,y-1) for x,y in f]); x0,y0,x1,y1=slate; w=WOOD
+    for s in(-1,1):
+        quad([P(s*hw,base,out),P(s*hw,base,out-depth),P(s*hw,eave,out-depth),P(s*hw,eave,out)],[(tx-hw*.8,eave+3),(tx-hw*.7,eave+3),(tx-hw*.7,eave+6),(tx-hw*.8,eave+6)])
+        for d,uv in((0,[(x0,y0),(x1,y0),(x1,y1),(x0,y1)]),(5,[(w[0],w[1]),(w[2],w[1]),(w[2],w[3]),(w[0],w[3])])):
+            quad([P(0,peak+d,out+9),P(0,peak+d,out-depth),P(s*rhw,eave+8+d,out-depth),P(s*rhw,eave+8+d,out+9)],uv)
+        bar(P(0,peak+4,out+9),P(s*rhw,eave+12,out+9),.06,.08)
+def rail(a,b,z0,z1,cross=0,n=8):
+    """balustrade from a to b (x, y); z0 floor row, z1 rail row; cross = number of X panels"""
+    a=Vector((*a,0)); b=Vector((*b,0)); q=lambda t,z:tuple(a.lerp(b,t)[:2])+(Z(z),)
+    bar(q(0,z1),q(1,z1),.07,.06); bar(q(0,z0-6),q(1,z0-6),.05,.05)
+    k=cross or 1
+    for i in range(k+1): bar(q(i/k,z0),q(i/k,z1-5),.08,.08)
+    if cross:
+        for i in range(k): bar(q(i/k,z0-6),q((i+1)/k,z1),.04,.04); bar(q(i/k,z1),q((i+1)/k,z0-6),.04,.04)
+    else:
+        for i in range(1,n): bar(q(i/n,z0),q(i/n,z1),.04,.04)
+def chimney(x,y,w,z0,z1,uv,cap,pots=None):
+    c=[(x+a*w/2,y+b*w/2) for a,b in((-1,-1),(1,-1),(1,1),(-1,1))]; x0,y0,x1,y1=uv; n=max(1,round((Z(z1)-Z(z0))/((y1-y0)/(x1-x0)*w)))
+    for k in range(4):
+        for i in range(n):
+            a,b=c[k],c[(k+1)%4]; l=Z(z0)+(Z(z1)-Z(z0))*i/n; h=Z(z0)+(Z(z1)-Z(z0))*(i+1)/n
+            quad([(*a,l),(*b,l),(*b,h),(*a,h)],[(x0,y1),(x1,y1),(x1,y0),(x0,y0)])
+    block((x,y,Z(z1)),(w+.09,w+.09,.1),cap)
+    for d in(-.08,.08) if pots else (): bar((x+d,y,Z(z1)+.04),(x+d,y,Z(z1)+.2),.11,.11,pots)
+
+def inn():
+    setup(383,832.5,1215,1701,609,(1060,487,1370,495))
+    IMG[232:300,1064:1108]=IMG[232:300,1116:1160]; IMG[232:300,1294:1338]=IMG[232:300,1236:1280]   # roof without painted chimneys
+    chim=(876,226,904,290)
+    IMG[446:484,300:552]=IMG[446:484,1056:1308]; d=IMG[425:446,818:846].copy(); IMG[446:484,714:952]=IMG[446:484,1060:1298]; IMG[446:484,818:846]=cv2.resize(d,(28,38))
+    IMG[395:609,1680:1712]=IMG[395:609,1640:1672]
+    W=170; body(W,122,386,497); body(162,117,497,609)
+    P=[(0,232),(70,303),(146,386)]
+    gable_at('R',832.5,P,122,387,170); gable_at('L',1701,P,122,387,170,832.5,mirror=-1)
+    roof(P,184,(1034,1392,236,1032,1393,384)); barge(P,180,9,13,10)
+    for i in range(12): block((-1.68+i*.306,0,Z(230)),(.295,.17,.12),(1130,235,1150,240))
+    # tower: every quarter is painted from the view that faces it
+    cx,cy=(194-383)/100,-1.0; TX=dict(F=194,L=1780,B=1404)
+    def ring(r0,y0,r1,y1,n=48,tr=None):
+        for k in range(n):
+            q=[]; t=[]; m=(k+.5)*360/n-180; v='F' if -45<m<90 else 'L' if -135<m<=-45 else 'B'
+            for a,(rr,yy) in((k,(r0,y0)),(k+1,(r0,y0)),(k+1,(r1,y1)),(k,(r1,y1))):
+                h=math.radians(a*360/n-180); q.append((cx+rr/100*math.sin(h),cy-rr/100*math.cos(h),Z(yy)))
+                e=min(tr or 97,97); t.append((TX[v]+e*{'F':math.sin(h),'L':math.cos(h),'B':-math.sin(h)}[v],yy))
+            quad(q,t)
+    ring(98,352,98,472); ring(98,472,102,473); ring(102,473,102,480); ring(102,480,99,481); ring(99,481,99,588); ring(99,588,103,590); ring(103,590,103,609)
+    C8=[(114,350),(86,315),(55,262),(30,210),(15,176),(2,146)]
+    for k in range(8):
+        A=[math.radians(k*45-22.5+j*11.25) for j in range(5)]
+        for (r0,y0),(r1,y1) in zip(C8,C8[1:]):
+            for j in range(4):
+                p=lambda a,rr,yy:(cx+rr/100*math.sin(a),cy-rr/100*math.cos(a),Z(yy)); u=lambda j,rr,yy:(194+rr*.95*math.sin(math.radians(20+j*10)),yy-1)
+                quad([p(A[j],r0,y0),p(A[j+1],r0,y0),p(A[j+1],r1,y1),p(A[j],r1,y1)],[u(j,r0,y0),u(j+1,r0,y0),u(j+1,r1,y1),u(j,r1,y1)])
+        for (r0,y0),(r1,y1) in zip(C8,C8[1:]): a=A[0]; bar((cx+r0/100*math.sin(a),cy-r0/100*math.cos(a),Z(y0)),(cx+r1/100*math.sin(a),cy-r1/100*math.cos(a),Z(y1)),.05,.05,(1130,300,1160,306))
+    for k in range(24):
+        a=math.radians(k*15); f=lambda rr,yy:(cx+rr/100*math.sin(a),cy-rr/100*math.cos(a),Z(yy)); bar(f(96,357),f(110,354),.08,.08)
+        b=a+math.radians(15); g=lambda t:(cx+1.0*math.sin(t),cy-1.0*math.cos(t),Z(355)); bar(g(a),g(b),.06,.08)
+    iron=(191,112,195,116); slate=(1130,300,1230,372)
+    bar((cx,cy,Z(150)),(cx,cy,Z(98)),.03,.03,iron); bar((cx-.17,cy,Z(130)),(cx+.17,cy,Z(130)),.025,.025,iron); bar((cx,cy-.17,Z(130)),(cx,cy+.17,Z(130)),.025,.025,iron)
+    block((cx+.03,cy,Z(113)),(.15,.03,.09),iron); block((cx+.1,cy,Z(108)),(.05,.03,.12),iron); block((cx-.06,cy,Z(108)),(.05,.03,.12),iron)
+    dormer('F',194,17,250,282,319,24,190,55,slate); dormer('L',1801,17,250,282,319,24,279,55,slate,1780)
+    for x in(360,471): dormer('F',x,23,275,314,353,34,118,80,slate)
+    for x in(284,513): chimney((x-383)/100,.59,.32,310,205,chim,(877,211,904,215),(877,200,882,206))
+    for e in(-1,1): bar((e*1.82,0,Z(238)),(e*1.82,0,Z(198)),.035,.035,iron)
+    # balconies on the front and the right end
+    x0,x1=(296-383)/100,1.7
+    block(((x0+x1+.3)/2,-1.37,Z(490)),(x1+.3-x0,.42,.12),None); bar((1.85,-1.2,Z(490)),(1.85,1.2,Z(490)),.32,.12)
+    rail((x0,-1.55),(x1+.27,-1.55),484,449,5); rail((x1+.27,-1.55),(x1+.27,1.18),484,449,5); rail((x1+.27,1.18),(x1,1.18),484,449)
+    for x in(x0+.1,.32,x1-.08): bar((x,-1.17,Z(545)),(x,-1.52,Z(497)),.08,.08)
+    for y in(-1.1,0,1.1): bar((1.62,y,Z(545)),(1.98,y,Z(497)),.08,.08)
+    relief('B',1041,484,1389,498,122,6); 
+    for v,xs in(('B',(1060,1370)),('R',(720,941)),('F',(537,))):
+        for x in xs: relief(v,x-6,500,x+6,597,162 if v=='R' else 117,4)
+    for v,xs in(('B',(1050,1378)),('R',(715,950)),('F',(546,))):
+        for x in xs: relief(v,x-6,390,x+6,482,170 if v=='R' else 122,4)
+    for a in((339,406,381,451),(449,406,491,451)): frame('F',*a,122,3,4)
+    for a in((340,522,380,566),): frame('F',*a,117,3,4)
+    for v,o,l in(('F',122,((322,408,340,450),(381,408,398,450),(432,408,450,450),(491,408,508,450))),('F',117,((321,526,340,569),(381,526,400,569))),('R',170,((796,306,815,346),(850,306,869,346))),('R',162,((738,526,757,567),(797,526,815,567),(848,526,866,567),(906,526,924,567)))):
+        for a in l: relief(v,*a,o,5)
+    for a in((758,522,796,566),(867,522,905,566),(817,305,849,346)): frame('R',*a,170 if a[1]<500 else 162,3,4)
+    for a in((1101,406,1138,452),(1227,406,1251,440),(1306,406,1331,452),(1101,516,1139,566)): frame('B',*a,122 if a[1]<500 else 117,3,4)
+    frame('B',1288,527,1338,606,117,5,7)
+    for k in range(9): t=math.pi*(k+.5)/9; block(pt('F',455+29*math.cos(t),541-26*math.sin(t),1.2),(.13,.12,.13),(424,560,430,575))
+    for s in(-1,1):
+        for y in(543,563,583): block(pt('F',455+s*29,y+11,1.2),(.12,.12,.19),(424,560,430,575))
+    GLASS.extend([(112,388,134,440),(180,388,206,440),(255,388,275,440),(112,512,140,562),(176,512,212,562),(182,280,204,316),(1769,280,1791,316),(345,310,374,346),(457,310,486,346),(1700,388,1719,440),(1766,388,1794,440),(1842,388,1862,440),(1836,512,1862,562),(757,406,792,452),(873,406,908,452)])
+
+def forest_cottage():
+    setup(298,825.5,1262,1690.5,509,(692,465,960,470))
+    IMG[198:270,1600:1643]=IMG[198:270,1650:1693]; plas=IMG[374:426,1328:1464].copy()
+    def pl(x0,y0,x1,y1): IMG[y0:y1,x0:x1]=cv2.resize(plas[:min(52,y1-y0),:min(136,x1-x0)],(x1-x0,y1-y0))
+    door=IMG[380:470,411:461].copy(); pl(370,338,507,380); pl(386,376,411,470); pl(461,376,508,470); pl(282,430,392,470); IMG[380:470,411:461]=door
+    IMG[462:474,282:520]=cv2.resize(IMG[462:474,84:276],(238,12)); IMG[472:509,282:520]=cv2.resize(IMG[472:509,84:276],(238,37)); IMG[336:372,508:512]=IMG[336:372,512:516]
+    L=[(0,199),(60,277),(121,357)]; Q=[(0,213),(50,284),(99,357)]
+    for a,b,o in((80,279,138),(360,519,138),(279,360,111)): face('F',a,352,b,474,o/100); face('F',a-1,472,b+1,509,(o+3)/100)
+    for a,b,o in((1283,1480,138),(1042,1204,138),(1204,1283,85)): face('B',a,352,b,474,o/100); face('B',a-1,472,b+1,509,(o+3)/100)
+    for v,a,b,o in(('R',688,963,221),('L',1553,1828,218),('R',688,963,-19),('L',1553,1828,-62)): face(v,a,352,b,474,o/100); face(v,a-1,472,b+1,509,(o+(3 if o>0 else 1))/100)
+    gable_at('F',179,L,99,353,138); gable_at('B',1381,L,99,353,138); gable_at('F',439,Q,79,353,138); gable_at('B',1121,Q,79,353,138)
+    R1=(676,975,206,674,976,353); L1=(1541,1840,206,1541,1840,353)
+    cap=(700,199,720,204)
+    place(-1.19,0,True); roof(L,150,L1); barge(L,148,8,12,8); [block((-1.36+i*.302,0,Z(197)),(.29,.16,.12),cap) for i in range(10)]
+    place(1.41,0,True); roof(Q,150,R1); barge(Q,148,8,12,8); [block((-1.36+i*.302,0,Z(211)),(.29,.16,.12),cap) for i in range(10)]
+    place(.14,0); roof([(0,239),(126,357)],104,(700,900,206,700,900,353)); [block((-.85+i*.3,0,Z(237)),(.29,.15,.11),cap) for i in range(7)]
+    place()
+    chimney(-.51,.69,.34,290,176,(1301,184,1329,262),(1298,169,1330,181)); block((-.51,.69,Z(170.5)),(.22,.22,.02),(1112,386,1114,390))
+    iron=(174,166,182,169); bar((-1.19,-1.4,Z(200)),(-1.19,-1.4,Z(158)),.03,.03,iron); bar((-1.36,-1.4,Z(181)),(-1.02,-1.4,Z(181)),.025,.025,iron); block((-1.19,-1.4,Z(167)),(.15,.03,.06),iron)
+    # timber that stands off the walls
+    for v,a,b,o in(('F',80,279,138),('F',360,519,138),('B',1283,1480,138),('B',1042,1204,138),('R',688,963,221),('L',1553,1828,218)):
+        relief(v,a-1,463,b+1,473,o,5)
+        for x in(a+5,b-5): relief(v,x-6,362,x+6,463,o,4)
+        if v in 'FB': relief(v,a+6 if b-a>180 else a+4,325,b-6,334,o,5)
+    W=[('F',160,374,200,428,138),('F',303,374,333,427,111),('F',165,286,192,324,138),('F',426,286,452,324,138),('B',1108,372,1138,430,138),('B',1111,286,1136,322,138),('B',1368,286,1395,322,138),('B',1228,374,1257,428,85),('R',748,373,783,427,221),('R',868,373,904,427,221),('L',1671,373,1707,427,218)]
+    for v,x0,y0,x1,y1,o in W: frame(v,x0,y0,x1,y1,o,4,4)
+    for v,o,l in(('F',138,((136,374,158,428),(202,374,222,428))),('F',111,((283,376,301,427),(336,376,353,427))),('R',221,((728,375,746,428),(785,375,803,428),(848,375,866,428),(906,375,924,428))),('L',218,((1647,375,1669,428),(1709,375,1731,428)))):
+        for a in l: relief(v,*a,o,6)
+    frame('F',408,378,464,470,138,5,5)
+    # porch
+    x0,x1=(284-298)/100,(519-298)/100
+    for i in range(14): x=x0+(i+.5)*(x1-x0)/14; bar((x,-1.12,Z(475)),(x,-2.06,Z(475)),(x1-x0)/14*.94,.07)
+    bar((x0,-2.04,Z(481)),(x1,-2.04,Z(481)),.07,.1); a,b=(394-298)/100,(472-298)/100
+    for x in(x0+.06,a,b,x1-.06): bar((x,-2.0,0),(x,-2.0,Z(480)),.09,.09)
+    rail((x0+.03,-2.02),(a,-2.02),471,433,2); rail((b,-2.02),(x1-.04,-2.02),471,433,1); rail((x1-.04,-2.02),(x1-.04,-1.4),471,433,1); rail((x0+.03,-2.02),(x0+.03,-1.44),471,433,1)
+    for i in range(4): bar((a+.04,-2.14-i*.11,Z(478+i*8)),(b-.04,-2.14-i*.11,Z(478+i*8)),.13,.05)
+    for x in(a,b): bar((x,-2.06,Z(476)),(x,-2.5,Z(507)),.05,.12); bar((x,-2.06,Z(433)),(x,-2.47,Z(460)),.06,.06); bar((x,-2.47,Z(509)),(x,-2.47,Z(456)),.08,.08)
+    c0,c1=(384-298)/100,(504-298)/100; plank=(1330,433,1460,437)
+    for i in range(8): x=c0+(i+.5)*(c1-c0)/8; bar((x,-1.36,Z(341)),(x,-2.14,Z(374)),(c1-c0)/8*.94,.05)
+    for x in(c0+.1,c1-.1): bar((x,-2.0,Z(472)),(x,-2.0,Z(372)),.08,.08); bar((x,-1.4,Z(376)),(x,-2.02,Z(376)),.06,.07)
+    bar((c0+.04,-2.0,Z(373)),(c1-.04,-2.0,Z(373)),.07,.08)
 globals()[NAME]()
 if NAME=='townhouse':
     GLASS+=[(328,540,434,610),(676,540,782,610),(1252,540,1358,612),(1697,540,1803,612),(295,200,341,249),(698,418,733,458),(829,418,863,458),(1616,418,1650,458),(1747,418,1782,458),(755,192,805,242),(1675,192,1725,242)]
