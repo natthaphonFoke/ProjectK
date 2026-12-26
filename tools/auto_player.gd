@@ -24,6 +24,7 @@ var _linked: Dictionary[Vector2i, bool] = {}
 func _init(simulation: Simulation) -> void:
 	sim = simulation
 	sim.migration.auto_accept = true
+	sim.trade.auto_sell = true
 	_center = sim.world.size / 2
 	_pave()
 

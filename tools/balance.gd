@@ -15,6 +15,8 @@ func _init() -> void:
 	var lost := {"ตาย": 0, "ย้าย": 0}
 	sim.villager_died.connect(func(_who: Villager) -> void: lost["ตาย"] += 1)
 	sim.villager_left.connect(func(_who: Villager) -> void: lost["ย้าย"] += 1)
+	var visits: Array[int] = [0]
+	sim.trade.arrived.connect(func(_place: Region.Place) -> void: visits[0] += 1)
 	var raids: Array[String] = []
 	sim.battle.fell.connect(func(_who: Villager) -> void: lost["ล้ม"] = lost.get("ล้ม", 0) + 1)
 	sim.raids.ended.connect(func(kind: Foe.Kind, beaten: int, taken: Dictionary) -> void:
@@ -53,10 +55,10 @@ func _init() -> void:
 			sim.town.stock.amount(Goods.Kind.STONE), made[Goods.Kind.STONE],
 			sim.town.stock.food(), made[Goods.Kind.CROPS] + made[Goods.Kind.MEAT],
 			100 * working / awake, 100 * playing / awake, 100 * idle / awake, 100 * hungry / awake, mood, 100 * _forest(sim) / forest, lost, player.built.values()])
-		print("  ขนมปัง %d(+%d) ขนแกะ %d(+%d) ผ้า %d(+%d) เอล %d(+%d) บ้านงาม %d" % [
+		print("  ขนมปัง %d(+%d) ขนแกะ %d(+%d) ผ้า %d(+%d) เอล %d(+%d) บ้านงาม %d เหรียญ %d พ่อค้ามา %d ครั้ง" % [
 			sim.town.stock.amount(Goods.Kind.BREAD), made[Goods.Kind.BREAD], sim.town.stock.amount(Goods.Kind.WOOL), made[Goods.Kind.WOOL],
 			sim.town.stock.amount(Goods.Kind.CLOTH), made[Goods.Kind.CLOTH], sim.town.stock.amount(Goods.Kind.ALE), made[Goods.Kind.ALE],
-			sim.town.buildings.values().filter(func(b: Building) -> bool: return b.tier > 0).size()])
+			sim.town.buildings.values().filter(func(b: Building) -> bool: return b.tier > 0).size(), sim.trade.coins, visits[0]])
 	print("seed %d ภัย: " % map_seed, raids)
 	print("seed %d ฮีโร่: " % map_seed, sim.villagers.filter(Heroes.is_hero).map(func(v: Villager) -> String:
 		return "%s %s %d %s" % [v.name, Heroes.NAMES[v.hero], Heroes.level_of(v), v.deeds]))

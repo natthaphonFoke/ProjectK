@@ -44,6 +44,7 @@ var _pending_time := 0.0
 @onready var _order_bar: OrderBar = $UI/OrderBar
 @onready var _hero_bar: HeroBar = $UI/HeroBar
 @onready var _alert: AlertPanel = $UI/AlertPanel
+@onready var _trade_panel: TradePanel = $UI/TradePanel
 @onready var _clock: Label = $UI/Clock
 @onready var _info: Label = $UI/Info
 
@@ -88,6 +89,7 @@ func _ready() -> void:
 	sim.villager_died.connect(func(villager: Villager) -> void:
 		_messages.post("%s %s" % [villager.name, "บาดเจ็บจนเสียชีวิต" if Battle.is_dead(villager) else "อดอาหารจนเสียชีวิต"], Color("ff7a66")))
 	_watch_raids()
+	_watch_trade()
 	sim.departures.warned.connect(func(villager: Villager) -> void:
 		var causes := sim.memories.causes(villager).filter(func(cause: Dictionary) -> bool: return cause.effect < 0.0)
 		_messages.post("%s ทุกข์ใจจนคิดจะย้ายออก%s" % [villager.name, " เพราะ" + causes[0].text if causes else ""], Color("ffd24a")))
@@ -113,6 +115,15 @@ func _ready() -> void:
 		_speed_bar.pause()
 		_save_menu.show()
 	_started = true
+
+
+func _watch_trade() -> void:
+	_trade_panel.setup(sim)
+	_trade_panel.look_requested.connect(_world.look_at_cell)
+	sim.trade.arrived.connect(func(place: Region.Place) -> void:
+		_messages.post("พ่อค้าจาก%sมาถึงศาลากลางแล้ว" % Region.NAMES[place], Color("ffd98a")))
+	sim.trade.left.connect(func(place: Region.Place) -> void:
+		_messages.post("พ่อค้าจาก%sเดินทางกลับแล้ว" % Region.NAMES[place], Color("ffd98a")))
 
 
 func _watch_raids() -> void:

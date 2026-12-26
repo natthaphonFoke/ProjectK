@@ -129,4 +129,14 @@ def cloth(i,j): x=1.15*i/A; cut=.24*(1-abs(j/B*2-1)) if i==A else 0; return (x-c
 for i in range(A):
     for j in range(B): t.face([cloth(i,j),cloth(i+1,j),cloth(i+1,j+1),cloth(i,j+1)],'gold' if j in(0,B-1) else 'tint',.95,(0,-1,.4),[i/A,(i+1)/A,(i+1)/A,i/A],1)
 t.done()
+# donkey of the merchants: long ears, a pale muzzle, a saddle cloth and two sacks
+t=Shape('p_donkey'); legs(t,(-.10,.10),(-.23,.23),.36,.042,'tint'); [t.limb([(x,y,.05),(x,y,0)],[.046,.05],'dark',6,.9) for x in(-.10,.10) for y in(-.23,.23)]
+t.solid((0,.02,.54),(.185,.37,.19),'tint',belly,ICO2,.05); t.limb([(0,-.26,.60),(0,-.42,.84)],[.12,.085],'tint',8,.88); t.solid((0,-.50,.90),(.085,.15,.095),'tint',belly,ICO2); t.solid((0,-.61,.86),(.068,.07,.065),'snow',belly,ICO2)
+for x in(-1,1):
+    t.limb([(x*.05,-.43,.97),(x*.10,-.41,1.12),(x*.085,-.42,1.26)],[.026,.036,.006],'tint',6,.95); t.face([(x*.075,-.447,1.02),(x*.125,-.440,1.10),(x*.088,-.445,1.21)],'face',.8,(0,-1,.2)); t.solid((x*.074,-.55,.925),(.014,.016,.02),'dark'); t.solid((x*.028,-.678,.868),(.010,.008,.012),'dark')
+for k in range(9): f=k/8; t.dab((0,-.44+.24*f,1.02-.30*f),(0,.5,1),.030,.085,'dark',.9,(0,-.4,1))
+t.limb([(0,.38,.62),(0,.46,.44),(0,.46,.32)],[.020,.014,.034],'dark',5)
+for i in range(8): a,b=-1.25+2.5*i/8,-1.25+2.5*(i+1)/8; q=lambda t2,y:(.20*math.sin(t2),y,.545+.205*math.cos(t2)); t.face([q(a,-.12),q(b,-.12),q(b,.20),q(a,.20)],'comb' if i in(0,7) else 'gold',.75+.25*math.cos((a+b)/2),(math.sin((a+b)/2),0,math.cos((a+b)/2)))
+for x in(-1,1): t.solid((x*.255,.05,.50),(.085,.15,.13),'brown' if x>0 else 'wood',belly,ICO2,.10)
+t.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/painted.glb'),export_materials='NONE')

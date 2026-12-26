@@ -1,5 +1,5 @@
 class_name Foe
-extends RefCounted
+extends Traveler
 ## ผู้บุกรุกหนึ่งตัว ค่าพลังของแต่ละชนิดรวมอยู่ที่นี่
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
@@ -25,9 +25,6 @@ const SAVED_FIELDS: Array[String] = [
 var id: int
 var kind := Kind.WOLF
 var mode := Mode.COMING
-var position: Vector2
-var previous_position: Vector2
-var path: Array[Vector2i] = []
 var health := 1.0
 ## วินาทีก่อนโจมตีครั้งต่อไป
 var cooldown := 0.0
@@ -44,34 +41,8 @@ var is_struck := false
 var taunted_by := 0
 
 
-func cell() -> Vector2i:
-	return Vector2i(position.round())
-
-
-func is_walking() -> bool:
-	return not path.is_empty()
-
-
-func walk_to(goal: Vector2i, pathfinder: Pathfinder, is_chasing := false) -> bool:
-	path = pathfinder.redirect(path, cell(), goal) if is_chasing else pathfinder.find_path(cell(), goal)
-	var reachable := not path.is_empty()
-	if reachable and position == Vector2(path[0]):
-		path.pop_front()
-	return reachable
-
-
-func walk(delta: float, pathfinder: Pathfinder) -> void:
-	var time := delta
-	while time > 0.0 and is_walking():
-		var target := Vector2(path[0])
-		var speed := SPEED[kind] * (RUN if mode == Mode.LEAVING else 1.0) / pathfinder.cost_at(path[0])
-		var needed := position.distance_to(target) / speed
-		if needed > time:
-			position = position.move_toward(target, speed * time)
-			return
-		position = target
-		path.pop_front()
-		time -= needed
+func speed() -> float:
+	return SPEED[kind] * (RUN if mode == Mode.LEAVING else 1.0)
 
 
 func to_data() -> Dictionary:

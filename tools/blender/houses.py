@@ -611,5 +611,24 @@ table(-1.75,-2.05,.08); table(.35,-2.20,-.10)
 h.barrel(-2.62,-1.15,.24,.56); h.barrel(-2.30,-1.40,.20,.46); h.barrel(2.55,-1.85,.24,.56); h.barrel(2.15,-2.15,.21,.48); h.limb([(2.05,.95,.40),(2.05,1.75,.40)],[.36,.36],'timber',12,1); [h.limb([(2.05,y-.03,.40),(2.05,y+.03,.40)],[.375,.375],'iron',12,.8) for y in(1.08,1.62)]
 h.face([Vector((2.05+.34*math.cos(TAU*k/12),.945,.40+.34*math.sin(TAU*k/12))) for k in range(12)],'plank',.95,Vector((0,-1,0))); h.block((2.05,1.35,0),(.60,.70,.10),'timber')
 h.ivy(B[0],.15,3.0,.16,6); h.ivy(B[3],1.6,2.6,.6,9); h.ivy(B[2],2.2,2.8,1.1,11); h.ivy(B[1],2.3,2.2,.5,6); h.shrub(-.95,-1.35,.20,18); h.shrub(1.05,-1.45,.20,16,'gold'); h.done()
+# ===== the merchant's cart: goods under a striped cloth, the shafts reach forward (-Y)
+h=House('q_wagon'); h.block((0,.10,.36),(.86,1.30,.06),'plank'); [h.block((x,.10,.42),(.04,1.30,.26),'plank',0,1.05) for x in(-.42,.42)]; [h.block((0,y,.42),(.86,.04,.26),'plank',0,.95) for y in(-.54,.74)]
+def side_wheel(h,x,y,r):
+    n=12
+    for k in range(n):
+        a,b=TAU*k/n,TAU*(k+1)/n; q=lambda t,m,o:Vector((x+o,y+r*m*math.cos(t),r+r*m*math.sin(t)))
+        for o in(-.03,.03): h.face([q(a,1,o),q(b,1,o),q(b,.78,o),q(a,.78,o)],'timber',.95,Vector((o,0,0)))
+        h.face([q(a,1,-.03),q(b,1,-.03),q(b,1,.03),q(a,1,.03)],'iron',1,q(a,1,0)-q(a,0,0))
+        if k%2==0: h.bar(q(a,0,0),q(a,.85,0),.018)
+    h.solid((x,y,r),.055,'iron')
+[side_wheel(h,x,.16,.34) for x in(-.52,.52)]
+for x in(-.24,.24): h.bar((x,-.50,.40),(x,-1.55,.46),.026)
+for y in(-.50,.10,.70):
+    p=[Vector((.44*math.cos(math.pi*k/8),y,.66+.62*math.sin(math.pi*k/8))) for k in range(9)]; [h.bar(a,b,.016) for a,b in zip(p,p[1:])]
+for i in range(8):
+    a,b=math.pi*i/8,math.pi*(i+1)/8; m=(a+b)/2
+    for j in range(6): y0,y1=-.54+1.28*j/6,-.54+1.28*(j+1)/6; q=lambda t,y:Vector((.46*math.cos(t),y,.67+.64*math.sin(t))); h.quad([q(a,y0),q(b,y0),q(b,y1),q(a,y1)],'cloth' if j%2 else 'plaster',.72+.30*math.sin(m),Vector((math.cos(m),0,math.sin(m))))
+crate(h,-.20,.50,.56,.34,.1); crate(h,.20,.05,.54,.30,-.2); crate(h,-.16,-.25,.56,.36,.2); h.solid((.19,.52,.53),(.17,.16,.18),'sand',lambda d:.74+.25*d.z,ICO2,.12); h.solid((.0,.20,.54),(.17,.16,.19),'cloth',lambda d:.74+.25*d.z,ICO2,.12)
+h.bar((.40,-.60,.62),(.40,-.72,.62),.014,'iron'); h.block((.40,-.72,.44),(.10,.10,.14),'glass',0,1.2); h.block((.40,-.72,.58),(.13,.13,.03),'iron'); h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/houses.glb'),export_materials='NONE')
 for k,v in TOPS.items(): k[0]=='h' and print('	"%s": [%s],'%(k,', '.join('Vector3(%s, %s, %s)'%t for t in v)))

@@ -38,6 +38,7 @@ var _sounds := TownSounds.new()
 ## ของที่มีเฉพาะแนวภาพวาด
 var _nature: PaintedNature
 var _critters: Critters
+var _merchant: MerchantView
 var _footprints: Footprints
 var _petals: CPUParticles3D
 var _brush: ShaderMaterial
@@ -102,6 +103,10 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.villager_left.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
 	sim.memories.recorded.connect(_show_feeling)
 	_watch_battle()
+	_merchant = MerchantView.new(sim.trade)
+	add_child(_merchant)
+	sim.trade.arrived.connect(func(_place: Region.Place) -> void: _sounds.event(&"bell"))
+	sim.trade.dealt.connect(func(_is_sale: bool, _kind: Goods.Kind, _amount: int, _coins: int) -> void: _sounds.event(&"coins"))
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
 	sim.town.changed.connect(_sync_buildings.bind(true))
@@ -280,6 +285,7 @@ func show_villagers(fraction: float, delta: float) -> void:
 	for view in _villagers:
 		view.show_at(fraction, delta, camera.is_position_in_frustum(view.position))
 	_show_foes(fraction, delta)
+	_merchant.show_at(fraction, delta)
 	_show_watched()
 	var real_delta := get_process_delta_time()
 	_pass_time(real_delta)

@@ -48,6 +48,8 @@ var raids: Raids
 var heroes: Heroes
 var crafts: Crafts
 var tavern: Tavern
+var region := Region.new()
+var trade: Trade
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -83,6 +85,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	tavern = Tavern.new(town, pathfinder, villagers, _rng, memories, bonds)
 	heroes = Heroes.new(town, pathfinder, villagers, _rng, memories, bonds)
 	battle.heroes = heroes
+	trade = Trade.new(town, pathfinder, _rng, region)
 	heroes.risen.connect(func(hero: Villager) -> void:
 		chronicle.add(Chronicle.Kind.HERO, "%s กลายเป็น%sของหมู่บ้าน" % [hero.name, Heroes.NAMES[hero.hero]]))
 	battle.saved.connect(func(saved: Villager, helper: Villager) -> void:
@@ -125,6 +128,7 @@ func tick() -> void:
 	if ticks % Regrowth.CHECK_TICKS == 0:
 		regrowth.update(ticks)
 	raids.tick(ticks, STEP)
+	trade.tick(ticks, STEP, raids.is_calm())
 	battle.update(ticks, STEP, hour())
 	for villager in villagers:
 		_needs.grow_hungry(villager, STEP)
@@ -234,6 +238,7 @@ func to_data() -> Dictionary:
 		"next_villager_id": _next_villager_id, "migration": migration.to_data(), "bonds": bonds.to_data(),
 		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(),
 		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
+		"region": region.to_data(), "trade": trade.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -263,6 +268,8 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.raids.load_data(data.get("raids", {}), sim.ticks)
 	sim.battle.load_data(data.get("battle", {}))
 	sim.heroes.load_data(data.get("heroes", {}))
+	sim.region.load_data(data.get("region", {}))
+	sim.trade.load_data(data.get("trade", {}), sim.ticks)
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):
@@ -412,6 +419,7 @@ func _on_town_changed() -> void:
 	_settle()
 	battle.map_changed()
 	raids.map_changed()
+	trade.map_changed()
 	neighbors.drop_cancelled()
 	rest.drop_cancelled()
 	construction.drop_cancelled()

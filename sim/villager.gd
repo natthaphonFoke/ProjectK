@@ -1,5 +1,5 @@
 class_name Villager
-extends RefCounted
+extends Traveler
 
 enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
 	FETCH_FOOD, BRING_FOOD, COOK, GO_TO_YARD, GATHERED, SUPPER,
@@ -64,11 +64,6 @@ var spirit := 0.0
 ## สิ่งที่จะทำเมื่อถึงลานฝึก
 var next_task := 0
 var name: String
-## หน่วยเป็นช่อง จำนวนเต็มคือกึ่งกลางช่อง
-var position: Vector2
-## ตำแหน่งก่อน tick ล่าสุด ให้ส่วนแสดงผลใช้เกลี่ยการเคลื่อนไหว
-var previous_position: Vector2
-var path: Array[Vector2i] = []
 ## วินาทีที่เหลือก่อนคิดว่าจะทำอะไรต่อ
 var rest_time := 0.0
 var task := Task.NONE
@@ -86,10 +81,6 @@ var hunger := 0.0
 var starving_time := 0.0
 ## จำนวนรอบงานสะสมของแต่ละทักษะ
 var practice: Dictionary[int, int] = {}
-
-
-func cell() -> Vector2i:
-	return Vector2i(position.round())
 
 
 ## คนที่ยังถือของอยู่จะกลับไปส่งของต่อ ของจึงไม่หาย
@@ -120,32 +111,8 @@ func pace() -> float:
 	return (0.5 if hunger >= 1.0 else 1.0) * (0.75 if tiredness >= 1.0 else 1.0) * lerpf(0.6, 1.0, health)
 
 
-func is_walking() -> bool:
-	return not path.is_empty()
-
-
-## คืน false ถ้าไปไม่ถึง และจะหยุดเดิน
-func walk_to(goal: Vector2i, pathfinder: Pathfinder, is_chasing := false) -> bool:
-	path = pathfinder.redirect(path, cell(), goal) if is_chasing else pathfinder.find_path(cell(), goal)
-	var reachable := not path.is_empty()
-	# อยู่กลางช่องเริ่มแล้วไม่ต้องเดินซ้ำ แต่ถ้าอยู่ระหว่างช่องให้กลับเข้ากลางช่องก่อน กันเดินตัดมุมอาคาร
-	if reachable and position == Vector2(path[0]):
-		path.pop_front()
-	return reachable
-
-
-func walk(delta: float, pathfinder: Pathfinder) -> void:
-	var time := delta
-	while time > 0.0 and is_walking():
-		var target := Vector2(path[0])
-		var speed := SPEED * pace() * _hurry() / pathfinder.cost_at(path[0])
-		var needed := position.distance_to(target) / speed
-		if needed > time:
-			position = position.move_toward(target, speed * time)
-			return
-		position = target
-		path.pop_front()
-		time -= needed
+func speed() -> float:
+	return SPEED * pace() * _hurry()
 
 
 func _hurry() -> float:
@@ -159,16 +126,6 @@ func _hurry() -> float:
 		Task.PATROL:
 			return Heroes.PATROL_PACE
 	return 1.0
-
-
-## เรียกเมื่อถนนหรืออาคารเปลี่ยน
-func map_changed(pathfinder: Pathfinder) -> void:
-	if not pathfinder.is_walkable(cell()):
-		# มีอาคารมาสร้างทับ ย้ายออกมาที่ช่องว่างใกล้สุด
-		position = Vector2(pathfinder.nearest_walkable(cell())[0])
-		previous_position = position
-	if is_walking():
-		walk_to(path[-1], pathfinder)
 
 
 func to_data() -> Dictionary:

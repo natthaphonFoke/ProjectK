@@ -3,6 +3,7 @@ extends PanelContainer
 ## แถบแสดงประชากรและทรัพยากร สีเหลืองคือเต็ม
 
 const FULL_COLOR := Color("ffd24a")
+const COIN_COLOR := Color("ffe9a8")
 const BLOCKER_TEXT: Dictionary[int, String] = {
 	Migration.Blocker.NONE: "",
 	Migration.Blocker.NO_HOUSING: "สร้างบ้านเพิ่มเพื่อให้มีคนย้ายเข้ามา",
@@ -11,6 +12,7 @@ const BLOCKER_TEXT: Dictionary[int, String] = {
 
 var _sim: Simulation
 var _population: Label
+var _coins: Label
 var _capacity: Label
 var _hint: Label
 var _labels: Dictionary[int, Label] = {}
@@ -28,9 +30,11 @@ func setup(sim: Simulation) -> void:
 	add_child(column)
 	var row := _add_row(column)
 	_population = _add_label(row)
-	var crafted := _add_row(column)
+	_coins = _add_label(row)
+	_coins.modulate = COIN_COLOR
+	var second := _add_row(column)
 	for kind: int in Goods.Kind.values():
-		_labels[kind] = _add_label(crafted if Goods.CRAFTED.has(kind) else row)
+		_labels[kind] = _add_label(row if kind in [Goods.Kind.WOOD, Goods.Kind.STONE] else second)
 	_capacity = _add_label(row)
 	_capacity.modulate = Color(1, 1, 1, 0.65)
 	_hint = _add_label(column)
@@ -66,6 +70,7 @@ func _process(_delta: float) -> void:
 	_population.modulate = FULL_COLOR if population >= housing else Color.WHITE
 	_hint.text = BLOCKER_TEXT[_sim.migration.blocker(population)]
 	_hint.visible = not _hint.text.is_empty()
+	_coins.text = "เหรียญ %d" % _sim.trade.coins
 	var stock := _sim.town.stock
 	_capacity.text = "เก็บได้ชนิดละ %d" % stock.capacity
 	for kind in _labels:

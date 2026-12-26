@@ -61,7 +61,7 @@ func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: 
 	_rng = rng
 	_battle = battle
 	battle.raids = self
-	next_tick = _tick_of(FIRST_DAY, FIRST_HOUR)
+	next_tick = tick_of(FIRST_DAY, FIRST_HOUR)
 
 
 func is_calm() -> bool:
@@ -156,11 +156,7 @@ func notice(enemy: Foe) -> void:
 
 func map_changed() -> void:
 	for enemy in foes:
-		if not _pathfinder.is_walkable(enemy.cell()):
-			enemy.position = Vector2(_pathfinder.nearest_walkable(enemy.cell())[0])
-			enemy.previous_position = enemy.position
-		if enemy.is_walking():
-			enemy.walk_to(enemy.path[-1], _pathfinder)
+		enemy.map_changed(_pathfinder)
 
 
 func to_data() -> Dictionary:
@@ -174,7 +170,7 @@ func to_data() -> Dictionary:
 ## ไฟล์ที่บันทึกก่อนมีภัย จะเจอครั้งแรกในคืนถัดไป
 func load_data(data: Dictionary, now: int) -> void:
 	if data.is_empty():
-		next_tick = maxi(_tick_of(FIRST_DAY, FIRST_HOUR), _tick_of(Simulation.day_at(now) + 1, FIRST_HOUR))
+		next_tick = maxi(tick_of(FIRST_DAY, FIRST_HOUR), tick_of(Simulation.day_at(now) + 1, FIRST_HOUR))
 		return
 	peaceful = data.peaceful
 	foes.clear()
@@ -192,7 +188,8 @@ func load_data(data: Dictionary, now: int) -> void:
 	_age = data.age
 
 
-static func _tick_of(day: int, hour: float) -> int:
+## tick ของเวลานั้นในวันที่ day
+static func tick_of(day: int, hour: float) -> int:
 	return roundi(((day - 1) * 24.0 + hour - Simulation.START_HOUR) / 24.0 * Simulation.DAY_SECONDS / Simulation.STEP)
 
 
@@ -222,7 +219,7 @@ func _plan(now: int) -> void:
 			break
 	var earliest := now + int(_rng.randf_range(GAP_MIN, GAP_MAX) * Simulation.DAY_SECONDS / Simulation.STEP)
 	var hour := _rng.randf_range(HOURS[next_kind].x, HOURS[next_kind].y)
-	next_tick = _tick_of(Simulation.day_at(earliest), hour)
+	next_tick = tick_of(Simulation.day_at(earliest), hour)
 	if next_tick < earliest:
 		next_tick += roundi(Simulation.DAY_SECONDS / Simulation.STEP)
 

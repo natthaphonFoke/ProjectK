@@ -1199,6 +1199,62 @@ func test_old_saves_get_the_new_goods() -> void:
 		old.tick()
 
 
+func test_merchants_come_and_trade() -> void:
+	var sim := _village()
+	var trade := sim.trade
+	sim.town.stock.capacity = 300
+	for kind: Goods.Kind in Goods.Kind.values():
+		sim.town.stock.add(kind, 100)
+	check(trade.come(Region.Place.GREY_MINE) and trade.state == Trade.State.COMING, "on the way")
+	check(not trade.deal_with(0), "no deals from far away")
+	for i in 100:
+		sim.tick()
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	for i in 1500:
+		if trade.state == Trade.State.STAYING:
+			break
+		sim.tick()
+		copy.tick()
+	check(trade.state == Trade.State.STAYING, "arrived")
+	check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "same future with a merchant")
+	check(sim.town.hall_cells().has(trade.merchant.cell()), "stands at the town hall")
+	var sale := trade.deals.find_custom(func(deal: Dictionary) -> bool: return deal.is_sale)
+	var purchase := trade.deals.find_custom(func(deal: Dictionary) -> bool: return not deal.is_sale)
+	var sold: Goods.Kind = trade.deals[sale].kind
+	var bought: Goods.Kind = trade.deals[purchase].kind
+	check(trade.check_deal(purchase) == Trade.DealError.NO_COINS and not trade.deal_with(purchase), "no money yet")
+	var before := sim.town.stock.amount(sold)
+	check(trade.deal_with(sale) and trade.coins == trade.deals[sale].price and sim.town.stock.amount(sold) == before - Trade.LOT, "sold")
+	check(sim.region.friendship[Region.Place.GREY_MINE] > 0.0, "a deal makes friends")
+	trade.coins = 500
+	sim.town.stock.capacity = 999
+	before = sim.town.stock.amount(bought)
+	check(trade.deal_with(purchase) and sim.town.stock.amount(bought) == before + Trade.LOT and trade.coins == 500 - trade.deals[purchase].price, "bought")
+	trade.deals[sale].lots = 0
+	check(trade.check_deal(sale) == Trade.DealError.SOLD_OUT, "sold out")
+	sim.town.stock.spend({sold: sim.town.stock.amount(sold)})
+	trade.deals[sale].lots = 3
+	check(trade.check_deal(sale) == Trade.DealError.NO_GOODS, "nothing to sell")
+	sim.town.stock.add(sold, sim.town.stock.capacity)
+	sim.town.stock.set_targets(sold, 10, 280)
+	trade.auto_sell = true
+	for deal in trade.deals:
+		deal.lots = 0
+	trade.deals[sale].lots = 3
+	for i in Trade.AUTO_TICKS:
+		sim.tick()
+	check(trade.deals[sale].lots == 2, "sells what is spare by itself")
+	for i in 6000:
+		if trade.state == Trade.State.AWAY:
+			break
+		sim.tick()
+	check(trade.state == Trade.State.AWAY and trade.next_tick > sim.ticks, "gone, and another will come")
+	var old := sim.to_data()
+	old.erase("trade")
+	old.erase("region")
+	check(Simulation.from_data(bytes_to_var(var_to_bytes(old))).trade.next_tick > sim.ticks, "old saves get merchants")
+
+
 ## เตือนเมื่อเพิ่มตัวแปรใหม่ในชาวบ้านแล้วลืมบันทึก
 func test_every_villager_field_is_saved() -> void:
 	for property in Villager.new().get_property_list():
