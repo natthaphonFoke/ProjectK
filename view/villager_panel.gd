@@ -3,8 +3,10 @@ extends PanelContainer
 ## รายชื่อชาวบ้าน ทักษะ และสิ่งที่กำลังทำ
 
 const REFRESH_SECONDS := 0.25
+const MAX_HEIGHT := 380.0
 
 var _sim: Simulation
+var _scroll := ScrollContainer.new()
 var _grid := GridContainer.new()
 var _rows: Array[Array] = []
 var _until_refresh := 0.0
@@ -12,20 +14,33 @@ var _until_refresh := 0.0
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_scroll)
 	_grid.columns = 3 + Skills.Kind.size()
 	_grid.add_theme_constant_override(&"h_separation", 18)
-	add_child(_grid)
+	_scroll.add_child(_grid)
+	sim.villager_joined.connect(func(_villager: Villager) -> void: _rebuild())
+	_rebuild()
+
+
+func _rebuild() -> void:
+	for child in _grid.get_children():
+		_grid.remove_child(child)
+		child.queue_free()
+	_rows.clear()
 	_add_cell("ชื่อ")
 	for skill: int in Skills.Kind.values():
 		_add_cell(Skills.NAMES[skill])
 	_add_cell("หิว")
 	_add_cell("กำลังทำ").custom_minimum_size.x = 150
-	for villager in sim.villagers:
+	for villager in _sim.villagers:
 		var row: Array[Label] = []
 		for column in _grid.columns:
 			row.append(_add_cell(""))
 		row[0].text = villager.name
 		_rows.append(row)
+	_scroll.custom_minimum_size.y = minf(_grid.get_combined_minimum_size().y, MAX_HEIGHT)
+	_until_refresh = 0.0
 
 
 func _process(delta: float) -> void:

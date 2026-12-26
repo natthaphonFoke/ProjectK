@@ -1,17 +1,27 @@
 extends SceneTree
 ## godot --headless --path . --script res://tests/run_tests.gd
 ## รันทุกเมธอด test_* แล้วออกด้วยรหัส 1 ถ้ามีข้อใดไม่ผ่าน
+## แบ่งรันพร้อมกันได้โดยเติม "-- ส่วนที่/จำนวนส่วน" เช่น -- 0/4 ถึง -- 3/4
 
 var _failures := 0
 var _checks := 0
 
 
 func _init() -> void:
+	var part := 0
+	var parts := 1
+	for argument in OS.get_cmdline_user_args():
+		if "/" in argument:
+			part = argument.get_slice("/", 0).to_int()
+			parts = maxi(argument.get_slice("/", 1).to_int(), 1)
+	var index := 0
 	var count := 0
 	for method in get_method_list():
 		if method.name.begins_with("test_"):
-			count += 1
-			call(method.name)
+			if index % parts == part:
+				count += 1
+				call(method.name)
+			index += 1
 	print("%d tests, %d checks, %d failures" % [count, _checks, _failures])
 	quit(1 if _failures > 0 or _checks == 0 else 0)
 
@@ -587,3 +597,73 @@ func test_hunting_depends_on_forest() -> void:
 	for cell in Production.forest_cells(sim.world, hut.footprint()):
 		sim.world.take(cell, 1000)
 	check(hut.efficiency == 0.0, "no forest, no game")
+
+
+## เมืองที่มีบ้านว่างหนึ่งหลังและไร่หนึ่งแห่ง
+func _growing_sim() -> Simulation:
+	var sim := _farm_sim()
+	check(sim.town.place_building(BuildingTypes.COTTAGE, Vector2i(32, 34)).connected, "cottage connected")
+	return sim
+
+
+func test_migration_needs_housing_and_food() -> void:
+	var sim := _farm_sim()
+	check(sim.migration.blocker(10) == Migration.Blocker.NO_HOUSING, "no spare home")
+	for i in 1500:
+		sim.tick()
+		if sim.migration.applicant:
+			check(false, "nobody comes without a home")
+	var house := sim.town.place_building(BuildingTypes.COTTAGE, Vector2i(38, 28))
+	check(not house.connected and sim.migration.housing() == 10, "house without road does not count")
+	check(sim.town.place_building(BuildingTypes.COTTAGE, Vector2i(32, 34)).connected, "second house has a road")
+	check(sim.migration.housing() == 14, "house adds room")
+	check(sim.migration.blocker(10) == Migration.Blocker.NONE, "ready")
+	sim.town.stock.spend({Goods.Kind.CROPS: sim.town.stock.amount(Goods.Kind.CROPS)})
+	check(sim.migration.blocker(10) == Migration.Blocker.NO_FOOD, "no food")
+	check(sim.migration.blocker(4) == Migration.Blocker.NONE, "small village still attracts pioneers")
+
+
+func test_applicant_choice() -> void:
+	var sim := _growing_sim()
+	var ticks := 0
+	while sim.migration.applicant == null and ticks < 1000:
+		sim.tick()
+		ticks += 1
+	var person := sim.migration.applicant
+	check(person != null, "someone asks to join")
+	check(sim.villagers.size() == 10, "waits for an answer")
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.name != person.name), "new name")
+	sim.accept_applicant()
+	check(sim.villagers.size() == 11 and sim.migration.applicant == null, "joined")
+	var newcomer := sim.villagers[-1]
+	check(newcomer.name == person.name and newcomer.practice == person.practice, "same person")
+	check(sim._is_edge(newcomer.cell()) and newcomer.is_walking(), "walks in from the edge")
+	sim.accept_applicant()
+	check(sim.villagers.size() == 11, "nothing to accept")
+	for i in 1200:
+		sim.tick()
+	check(sim.villagers.size() == 11, "ignored applicants leave")
+	var ids := {}
+	for v in sim.villagers:
+		ids[v.id] = true
+	check(ids.size() == 11, "unique ids")
+
+
+func test_auto_accept_fills_homes_only() -> void:
+	var sim := _growing_sim()
+	sim.migration.auto_accept = true
+	for i in 6000:
+		sim.tick()
+	check(sim.villagers.size() == 14, "fills every home and no more: %d" % sim.villagers.size())
+
+
+func test_names_never_repeat() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var names := {}
+	var people: Array[Villager] = []
+	for i in 95:
+		var v := Villager.new()
+		v.name = sim.migration._unused_name(people)
+		people.append(v)
+		names[v.name] = true
+	check(names.size() == 95, "95 different names")

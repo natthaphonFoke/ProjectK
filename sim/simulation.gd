@@ -2,24 +2,25 @@ class_name Simulation
 extends RefCounted
 ## สถานะทั้งเกม เดินเวลาด้วย tick() ช่วงละ STEP วินาทีเสมอ ผลจึงเหมือนเดิมทุกเครื่อง
 
+signal villager_joined(villager: Villager)
+
 const STEP := 0.1
 const START_VILLAGERS := 10
 const START_SKILL_MAX := 3
 const WANDER_RADIUS := 9
 const REST_MIN := 1.0
 const REST_MAX := 4.0
-const NAMES: Array[String] = [
-	"บุญ", "แก้ว", "ทองดี", "มะลิ", "สิงห์", "จันทร์", "เพชร", "ดาว", "ขาม", "พิกุล",
-]
 
 var world: WorldMap
 var town: Town
 var pathfinder: Pathfinder
 var villagers: Array[Villager] = []
 var zones: WorkZones
+var migration: Migration
 var _work: WorkSystem
 var _production: Production
 var _needs: Needs
+var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
 
@@ -36,12 +37,21 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	town.changed.connect(_on_town_changed)
 	world.terrain_changed.connect(_on_terrain_changed)
 	zones.changed.connect(_work.drop_cancelled)
-	for cell in pathfinder.nearest_walkable(map_size / 2 + Vector2i(3, 3), START_VILLAGERS):
-		_add_villager(cell)
+	var start_cells := pathfinder.nearest_walkable(map_size / 2 + Vector2i(3, 3), START_VILLAGERS)
+	for i in START_VILLAGERS:
+		# ทุกคนถนัดมาหนึ่งอย่าง สลับกันไปเพื่อให้เริ่มเกมมีครบทุกทักษะ
+		var practice: Dictionary[int, int] = {
+			i % Skills.Kind.size(): Skills.rounds_for(_rng.randi_range(1, START_SKILL_MAX)),
+		}
+		_add_villager(Migration.NAMES[i], practice, start_cells[i])
+	migration = Migration.new(town, _rng)
 
 
 func tick() -> void:
 	_production.tick(STEP)
+	var newcomer := migration.tick(STEP, villagers)
+	if newcomer:
+		_welcome(newcomer)
 	for villager in villagers:
 		_needs.grow_hungry(villager, STEP)
 		villager.previous_position = villager.position
@@ -68,18 +78,38 @@ func mark_zone(rect: Rect2i, kind: Goods.Kind) -> void:
 			villager.drop_task()
 
 
-func _add_villager(cell: Vector2i) -> void:
+func accept_applicant() -> void:
+	if migration.applicant:
+		_welcome(migration.accept())
+
+
+## คนใหม่เดินเข้ามาจากขอบแผนที่
+func _welcome(person: Migration.Applicant) -> void:
+	var home := pathfinder.nearest_walkable(world.size / 2 + Vector2i(3, 3))[0]
+	var entrances: Array[Vector2i] = Town.cells_in(Rect2i(Vector2i.ZERO, world.size)).filter(
+		func(cell: Vector2i) -> bool: return _is_edge(cell) and pathfinder.is_reachable(home, cell))
+	var start := home if entrances.is_empty() else entrances[_rng.randi_range(0, entrances.size() - 1)]
+	var villager := _add_villager(person.name, person.practice, start)
+	villager.walk_to(home, pathfinder)
+	villager_joined.emit(villager)
+
+
+func _is_edge(cell: Vector2i) -> bool:
+	return cell.x == 0 or cell.y == 0 or cell.x == world.size.x - 1 or cell.y == world.size.y - 1
+
+
+func _add_villager(villager_name: String, practice: Dictionary[int, int], cell: Vector2i) -> Villager:
 	var villager := Villager.new()
-	villager.id = villagers.size() + 1
-	villager.name = NAMES[villagers.size() % NAMES.size()]
+	villager.id = _next_villager_id
+	_next_villager_id += 1
+	villager.name = villager_name
+	villager.practice = practice
 	villager.position = Vector2(cell)
 	villager.previous_position = villager.position
 	villager.rest_time = _rng.randf_range(0.0, REST_MAX)
 	villager.hunger = _rng.randf_range(0.0, 0.4)
-	# ทุกคนถนัดมาหนึ่งอย่าง สลับกันไปเพื่อให้เริ่มเกมมีครบทุกทักษะ
-	var talent := villager.id % Skills.Kind.size()
-	villager.practice[talent] = Skills.rounds_for(_rng.randi_range(1, START_SKILL_MAX))
 	villagers.append(villager)
+	return villager
 
 
 ## เดินเล่นแถวศาลากลางเมื่อไม่มีงาน

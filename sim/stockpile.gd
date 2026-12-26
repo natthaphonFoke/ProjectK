@@ -37,6 +37,13 @@ func amount(kind: Goods.Kind) -> int:
 	return _amounts[kind]
 
 
+func food() -> int:
+	var total := 0
+	for kind in Goods.FOODS:
+		total += _amounts[kind]
+	return total
+
+
 func free_space(kind: Goods.Kind) -> int:
 	return maxi(capacity - _amounts[kind], 0)
 

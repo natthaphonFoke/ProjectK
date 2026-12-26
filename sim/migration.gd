@@ -1,0 +1,117 @@
+class_name Migration
+extends RefCounted
+## คนที่อยากย้ายเข้าหมู่บ้าน มาทีละคนเมื่อมีบ้านว่างและอาหารพอ ผู้เล่นเลือกรับหรือปฏิเสธ
+
+enum Blocker { NONE, NO_HOUSING, NO_FOOD }
+
+const INTERVAL_MIN := 40.0
+const INTERVAL_MAX := 80.0
+## วินาทีที่ผู้มาขออยู่รอคำตอบ
+const PATIENCE := 60.0
+## ถ้าคนเหลือน้อยกว่านี้ จะมีคนมาแม้อาหารไม่พอ เพื่อให้หมู่บ้านที่เกือบร้างฟื้นได้
+const PIONEER_POPULATION := 5
+const COMMON_SKILL := Vector2i(1, 4)
+const EXPERT_SKILL := Vector2i(5, 7)
+const EXPERT_CHANCE := 0.12
+const NAMES: Array[String] = [
+	"บุญ", "แก้ว", "ทองดี", "มะลิ", "สิงห์", "จันทร์", "เพชร", "ดาว", "ขาม", "พิกุล",
+	"คำ", "อิน", "แสง", "ปราง", "เมฆ", "ฟ้า", "ภูผา", "ลำดวน", "ชบา", "กล้า",
+	"หาญ", "มั่น", "ศรี", "นวล", "ทอง", "เงิน", "ไผ่", "สน", "ตาล", "บัว",
+	"จำปา", "พลอย", "หยก", "เดือน", "ตะวัน", "น้ำผึ้ง", "ยอด", "ขวัญ", "สาย", "ธาร",
+]
+
+## เปิดแล้วรับทุกคนทันทีโดยไม่ถาม
+var auto_accept := false
+## null ถ้าไม่มีใครรออยู่
+var applicant: Applicant
+var _town: Town
+var _rng: RandomNumberGenerator
+var _next_arrival := 0.0
+
+
+func _init(town: Town, rng: RandomNumberGenerator) -> void:
+	_town = town
+	_rng = rng
+	_schedule()
+
+
+## คืนผู้ที่ถูกรับเข้าหมู่บ้านอัตโนมัติใน tick นี้ หรือ null
+func tick(delta: float, villagers: Array[Villager]) -> Applicant:
+	if applicant:
+		applicant.patience -= delta
+		if auto_accept:
+			return accept()
+		if applicant.patience <= 0.0:
+			refuse()
+	elif blocker(villagers.size()) == Blocker.NONE:
+		_next_arrival -= delta
+		if _next_arrival <= 0.0:
+			applicant = _create_applicant(villagers)
+	return null
+
+
+func accept() -> Applicant:
+	var accepted := applicant
+	refuse()
+	return accepted
+
+
+func refuse() -> void:
+	applicant = null
+	_schedule()
+
+
+func housing() -> int:
+	var total := 0
+	for building: Building in _town.buildings.values():
+		if building.connected:
+			total += BuildingTypes.HOUSING.get(building.type, 0)
+	return total
+
+
+## เหตุผลที่ยังไม่มีใครมา
+func blocker(population: int) -> Blocker:
+	if population >= housing():
+		return Blocker.NO_HOUSING
+	if population >= PIONEER_POPULATION and _town.stock.food() < Needs.MEAL * (population + 1):
+		return Blocker.NO_FOOD
+	return Blocker.NONE
+
+
+func _schedule() -> void:
+	_next_arrival = _rng.randf_range(INTERVAL_MIN, INTERVAL_MAX)
+
+
+func _create_applicant(villagers: Array[Villager]) -> Applicant:
+	var person := Applicant.new()
+	person.name = _unused_name(villagers)
+	person.patience = PATIENCE
+	var skill := _rng.randi_range(0, Skills.Kind.size() - 1)
+	var levels := EXPERT_SKILL if _rng.randf() < EXPERT_CHANCE else COMMON_SKILL
+	person.practice[skill] = Skills.rounds_for(_rng.randi_range(levels.x, levels.y))
+	return person
+
+
+## ชื่อไม่ซ้ำกับคนที่อยู่ ถ้าใช้ครบทุกชื่อแล้วจะเติมเลข
+func _unused_name(villagers: Array[Villager]) -> String:
+	var used: Dictionary[String, bool] = {}
+	for villager in villagers:
+		used[villager.name] = true
+	var suffix := ""
+	var number := 1
+	while true:
+		var free: Array[String] = []
+		for candidate in NAMES:
+			if not used.has(candidate + suffix):
+				free.append(candidate + suffix)
+		if not free.is_empty():
+			return free[_rng.randi_range(0, free.size() - 1)]
+		number += 1
+		suffix = " %d" % number
+	return ""
+
+
+class Applicant:
+	var name: String
+	var practice: Dictionary[int, int] = {}
+	var patience: float

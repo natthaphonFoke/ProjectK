@@ -19,6 +19,8 @@ var _pending_time := 0.0
 @onready var _build: BuildController = $Build
 @onready var _build_bar: BuildBar = $UI/BuildBar
 @onready var _stock_bar: StockBar = $UI/StockBar
+@onready var _applicant_panel: ApplicantPanel = $UI/ApplicantPanel
+@onready var _messages: MessageLog = $UI/Messages
 @onready var _target_panel: TargetPanel = $UI/Side/TargetPanel
 @onready var _villager_panel: VillagerPanel = $UI/Side/VillagerPanel
 @onready var _cursor: CellCursor = $Cursor
@@ -33,10 +35,14 @@ func _ready() -> void:
 	_town_view.setup(sim)
 	_build.sim = sim
 	_build_bar.setup(_build)
-	_stock_bar.setup(sim.town.stock)
+	_stock_bar.setup(sim)
+	_applicant_panel.setup(sim)
 	_target_panel.setup(sim.town.stock)
 	_villager_panel.setup(sim)
 	$UI/Side/Toggles/Targets.toggled.connect(_target_panel.set_visible)
+	$UI/Side/Toggles/AutoAccept.toggled.connect(func(on: bool) -> void: sim.migration.auto_accept = on)
+	sim.villager_joined.connect(func(villager: Villager) -> void:
+		_messages.post("%s ย้ายเข้ามาอยู่แล้ว" % villager.name, Color("9be27a")))
 	$UI/Side/Toggles/Villagers.toggled.connect(_villager_panel.set_visible)
 	_camera.position = Iso.cell_to_world(MAP_SIZE / 2)
 

@@ -11,9 +11,8 @@ func setup(sim: Simulation) -> void:
 	_sim = sim
 	y_sort_enabled = true
 	for villager in sim.villagers:
-		var view := VillagerView.new(villager)
-		_villagers.append(view)
-		add_child(view)
+		_add_villager(villager)
+	sim.villager_joined.connect(_add_villager)
 	sim.town.changed.connect(_sync_buildings)
 	_sync_buildings()
 
@@ -34,6 +33,12 @@ func villager_near(point: Vector2) -> Villager:
 			best = distance
 			nearest = view.villager
 	return nearest
+
+
+func _add_villager(villager: Villager) -> void:
+	var view := VillagerView.new(villager)
+	_villagers.append(view)
+	add_child(view)
 
 
 func _sync_buildings() -> void:

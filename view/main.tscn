@@ -12,6 +12,8 @@
 [ext_resource type="Script" path="res://view/zone_view.gd" id="10"]
 [ext_resource type="Script" path="res://view/target_panel.gd" id="11"]
 [ext_resource type="Script" path="res://view/villager_panel.gd" id="12"]
+[ext_resource type="Script" path="res://view/applicant_panel.gd" id="13"]
+[ext_resource type="Script" path="res://view/message_log.gd" id="14"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1")
@@ -80,6 +82,12 @@ layout_mode = 2
 mouse_filter = 2
 alignment = 2
 
+[node name="AutoAccept" type="Button" parent="UI/Side/Toggles"]
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+text = "รับคนอัตโนมัติ"
+
 [node name="Targets" type="Button" parent="UI/Side/Toggles"]
 layout_mode = 2
 focus_mode = 0
@@ -103,3 +111,27 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 8
 script = ExtResource("12")
+
+[node name="ApplicantPanel" type="PanelContainer" parent="UI"]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_top = -124.0
+offset_bottom = -80.0
+grow_horizontal = 2
+grow_vertical = 0
+script = ExtResource("13")
+
+[node name="Messages" type="VBoxContainer" parent="UI"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -140.0
+offset_bottom = -140.0
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("14")
