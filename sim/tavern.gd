@@ -1,0 +1,105 @@
+class_name Tavern
+extends RefCounted
+## โรงเตี๊ยม: ตอนเย็นคนที่ว่างมาดื่มและคุยกัน หายเหงาและได้เพื่อนต่างบ้าน
+
+const TASKS: Array[Villager.Task] = [Villager.Task.GO_TO_TAVERN, Villager.Task.DRINK]
+const OPEN := 16.0
+const CLOSE := 22.5
+const SEATS := 8
+const SECONDS := Vector2(22.0, 40.0)
+## เพิ่งไปมาไม่ถึงเท่านี้ยังไม่ไปอีก
+const REST_TICKS := 3000
+const CHANCE := 0.4
+const BOND := 0.05
+
+var _town: Town
+var _pathfinder: Pathfinder
+var _villagers: Array[Villager]
+var _rng: RandomNumberGenerator
+var _memories: Memories
+var _bonds: Bonds
+
+
+func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: RandomNumberGenerator, memories: Memories, bonds: Bonds) -> void:
+	_town = town
+	_pathfinder = pathfinder
+	_villagers = villagers
+	_rng = rng
+	_memories = memories
+	_bonds = bonds
+
+
+func seek(villager: Villager, hour: float) -> bool:
+	if hour < OPEN or hour >= CLOSE or _town.stock.amount(Goods.Kind.ALE) < 1:
+		return false
+	var place := _nearest(villager)
+	if place == null or _was_here(villager):
+		return false
+	var chance := CHANCE * Traits.factor(villager.traits, Traits.LONELINESS)
+	if Traits.Kind.LAZY in villager.traits:
+		chance *= 1.5
+	if villager.mood < Memories.SAD:
+		chance *= 1.5
+	if _rng.randf() >= chance:
+		return false
+	var taken: Dictionary[Vector2i, bool] = {}
+	for other in _villagers:
+		if other != villager and other.task in TASKS:
+			taken[other.work_cell] = true
+	if taken.size() >= SEATS:
+		return false
+	var seats := Town.adjacent_cells(place).filter(func(cell: Vector2i) -> bool:
+		return not taken.has(cell) and _pathfinder.is_reachable(villager.cell(), cell))
+	if seats.is_empty():
+		return false
+	villager.task = Villager.Task.GO_TO_TAVERN
+	villager.work_building = place.id
+	villager.work_cell = seats[_rng.randi_range(0, seats.size() - 1)]
+	villager.rest_time = 0.0
+	villager.walk_to(villager.work_cell, _pathfinder)
+	return true
+
+
+## เรียกทุก tick เมื่อไม่ได้กำลังเดิน
+func advance(villager: Villager, delta: float) -> void:
+	if villager.task == Villager.Task.GO_TO_TAVERN:
+		if villager.cell() != villager.work_cell or not _town.stock.spend({Goods.Kind.ALE: 1}):
+			villager.drop_task()
+			return
+		villager.task = Villager.Task.DRINK
+		villager.work_left = _rng.randf_range(SECONDS.x, SECONDS.y)
+		return
+	villager.work_left -= delta
+	villager.loneliness = maxf(villager.loneliness - delta / SECONDS.x, 0.0)
+	if villager.work_left > 0.0:
+		return
+	for other in guests(villager.work_building):
+		if other != villager:
+			_bonds.bring_closer(villager, other, BOND)
+	_memories.record(villager, Memories.Kind.TAVERN_NIGHT)
+	villager.drop_task()
+
+
+## คนที่กำลังดื่มอยู่ที่โรงเตี๊ยมนี้
+func guests(building: int) -> Array[Villager]:
+	return _villagers.filter(func(other: Villager) -> bool: return other.task == Villager.Task.DRINK and other.work_building == building)
+
+
+func drop_cancelled() -> void:
+	for villager in _villagers:
+		if villager.task in TASKS and not _town.buildings.has(villager.work_building):
+			villager.drop_task()
+
+
+func _was_here(villager: Villager) -> bool:
+	return villager.memories.any(func(memory: Dictionary) -> bool:
+		return memory.kind == Memories.Kind.TAVERN_NIGHT and _memories.now - memory.tick < REST_TICKS)
+
+
+func _nearest(villager: Villager) -> Building:
+	var best: Building = null
+	for building: Building in _town.buildings.values():
+		if building.type == BuildingTypes.TAVERN and building.connected and (best == null
+				or villager.position.distance_squared_to(building.origin) < villager.position.distance_squared_to(best.origin)):
+			best = building
+	return best

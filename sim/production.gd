@@ -1,11 +1,12 @@
 class_name Production
 extends RefCounted
-## อาหารที่งอกเองในไร่และในป่ารอบกระท่อมพราน ชาวบ้านต้องมาเก็บเองจึงจะเข้าคลัง
+## ของที่เกิดเองในไร่ คอกแกะ และในป่ารอบกระท่อมพราน ชาวบ้านต้องมาเก็บเองจึงจะเข้าคลัง
 
 ## หน่วยต่อวินาทีเมื่อสภาพสมบูรณ์
 const RATES: Dictionary[StringName, float] = {
 	BuildingTypes.FARM: 0.2,
 	BuildingTypes.HUNTER: 0.17,
+	BuildingTypes.PASTURE: 0.12,
 }
 ## สะสมรอเก็บได้สูงสุดต่ออาคาร
 const MAX_READY := 30.0

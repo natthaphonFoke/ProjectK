@@ -2,13 +2,12 @@ class_name WorkSystem
 extends RefCounted
 ## พาชาวบ้านทำงานครบวงจร: ไปที่เขตงาน เก็บของ ขนกลับ แล้วส่งเข้าคลัง
 
-## ทักษะถึงระดับเหล่านี้คือเรื่องน่าภูมิใจ
-const PROUD_LEVELS: Array[int] = [5, 10]
 ## ของที่ขนได้ต่อรอบ
 const LOAD := 4
 ## วินาทีที่คนไม่มีทักษะใช้เก็บของหนึ่งรอบ
 const GATHER_TIME: Dictionary[Goods.Kind, float] = {
 	Goods.Kind.WOOD: 20.0, Goods.Kind.STONE: 22.0, Goods.Kind.CROPS: 22.0, Goods.Kind.MEAT: 22.0,
+	Goods.Kind.WOOL: 22.0,
 }
 ## ความเร็วที่เพิ่มต่อระดับทักษะ ระดับ 10 เร็วเป็นสองเท่า
 const SPEED_PER_LEVEL := 0.1
@@ -29,6 +28,7 @@ var _zones: WorkZones
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
 var _memories: Memories
+var crafts: Crafts
 
 
 func _init(world: WorldMap, town: Town, zones: WorkZones, pathfinder: Pathfinder, villagers: Array[Villager],
@@ -57,6 +57,10 @@ func assign(villager: Villager) -> bool:
 				expected[other.work_kind] += LOAD
 			Villager.Task.HAUL:
 				expected[other.carried_kind] += other.carried
+			Villager.Task.FETCH_INPUT, Villager.Task.CARRY_INPUT, Villager.Task.CRAFT:
+				claimed[other.work_cell] = true
+				workers_at[other.work_building] = workers_at.get(other.work_building, 0) + 1
+				expected[other.work_kind] += LOAD
 	var jobs := _nearest_zone_jobs(villager, claimed)
 	_add_building_jobs(jobs, villager, claimed, workers_at)
 	var best: Job = null
@@ -79,6 +83,8 @@ func assign(villager: Villager) -> bool:
 		villager.reason = Villager.Reason.NO_JOBS if jobs.is_empty() else Villager.Reason.STOCK_FULL
 		return false
 	villager.reason = _reason_for(villager, best, second, expected)
+	if best.building_id and Crafts.RECIPES.has(_town.buildings[best.building_id].type):
+		return crafts.start(villager, _town.buildings[best.building_id], best.cell)
 	villager.task = Villager.Task.GO_TO_WORK
 	villager.work_kind = best.kind
 	villager.work_cell = best.cell
@@ -146,15 +152,17 @@ func _nearest_zone_jobs(villager: Villager, claimed: Dictionary[Vector2i, bool])
 	return jobs
 
 
-## ไร่และกระท่อมพรานที่มีของพอให้คนเพิ่มอีกหนึ่งคนไปเก็บ
+## ไร่ คอกแกะ และกระท่อมพรานที่มีของพอให้คนเพิ่มอีกหนึ่งคนไปเก็บ และโรงงานที่ยังรับคนได้
 func _add_building_jobs(jobs: Dictionary[int, Job], villager: Villager,
 		claimed: Dictionary[Vector2i, bool], workers_at: Dictionary[int, int]) -> void:
 	for building: Building in _town.buildings.values():
-		if not building.connected or not BuildingTypes.PRODUCES.has(building.type):
+		var is_workshop := Crafts.RECIPES.has(building.type)
+		if not building.connected or not (is_workshop or BuildingTypes.PRODUCES.has(building.type)):
 			continue
-		if building.ready < LOAD * (workers_at.get(building.id, 0) + 1):
+		var workers: int = workers_at.get(building.id, 0)
+		if not crafts.can_run(building, workers) if is_workshop else building.ready < LOAD * (workers + 1):
 			continue
-		var kind := BuildingTypes.PRODUCES[building.type]
+		var kind: Goods.Kind = Crafts.RECIPES[building.type].makes if is_workshop else BuildingTypes.PRODUCES[building.type]
 		for cell in _work_cells(building):
 			var distance := villager.position.distance_to(cell)
 			if (not jobs.has(kind) or distance < jobs[kind].distance) and not claimed.has(cell) \
@@ -206,11 +214,7 @@ func _pick_up(villager: Villager) -> void:
 	else:
 		_town.buildings[villager.work_building].ready -= LOAD
 		villager.carried = LOAD
-	var skill := Skills.FOR_GOODS[villager.carried_kind]
-	var level := villager.skill_level(skill)
-	villager.practice[skill] = villager.practice.get(skill, 0) + 1
-	if villager.skill_level(skill) > level and level + 1 in PROUD_LEVELS:
-		_memories.record(villager, Memories.Kind.MASTERED, Skills.NAMES[skill])
+	_memories.practice(villager, Skills.FOR_GOODS[villager.carried_kind])
 
 
 func _haul(villager: Villager) -> void:

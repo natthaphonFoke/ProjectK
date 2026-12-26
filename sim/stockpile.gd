@@ -131,10 +131,11 @@ func to_data() -> Dictionary:
 
 ## ต้องเรียกหลังตั้งความจุแล้ว เพราะความจุมีผลกับ _wanted
 func load_data(data: Dictionary) -> void:
-	_amounts.assign(data.amounts)
-	_low.assign(data.low)
-	_high.assign(data.high)
-	_wanted.assign(data.wanted)
+	# ไฟล์เก่าไม่มีของชนิดใหม่ ใช้ค่าเริ่มต้นของชนิดนั้น
+	_amounts.merge(data.amounts, true)
+	_low.merge(data.low, true)
+	_high.merge(data.high, true)
+	_wanted.merge(data.wanted, true)
 	changed.emit()
 
 

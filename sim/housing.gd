@@ -6,7 +6,8 @@ extends RefCounted
 static func capacity_of(building: Building) -> int:
 	if not building.connected:
 		return 0
-	return BuildingTypes.HOUSING.get(building.type, 0) + (BuildingTypes.BLOCK_HOUSING_BONUS if building.is_merged() else 0)
+	return BuildingTypes.HOUSING.get(building.type, 0) + (BuildingTypes.BLOCK_HOUSING_BONUS if building.is_merged() else 0) \
+		+ BuildingTypes.FINE_HOUSING_BONUS * building.tier
 
 
 static func total(town: Town) -> int:

@@ -46,6 +46,8 @@ var regrowth: Regrowth
 var battle: Battle
 var raids: Raids
 var heroes: Heroes
+var crafts: Crafts
+var tavern: Tavern
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -60,6 +62,8 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	surroundings = Surroundings.new(town)
 	memories = Memories.new(town, surroundings)
 	_work = WorkSystem.new(world, town, zones, pathfinder, villagers, memories)
+	crafts = Crafts.new(town, pathfinder, villagers, memories)
+	_work.crafts = crafts
 	_production = Production.new(town)
 	_needs = Needs.new(town, pathfinder, memories)
 	neighbors = Neighbors.new(town, pathfinder, villagers, memories)
@@ -76,6 +80,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	battle = Battle.new(town, pathfinder, villagers, _rng, memories, bonds, rest)
 	raids = Raids.new(town, pathfinder, villagers, _rng, battle)
 	raids.ended.connect(_on_raid_ended)
+	tavern = Tavern.new(town, pathfinder, villagers, _rng, memories, bonds)
 	heroes = Heroes.new(town, pathfinder, villagers, _rng, memories, bonds)
 	battle.heroes = heroes
 	heroes.risen.connect(func(hero: Villager) -> void:
@@ -89,7 +94,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	for i in START_VILLAGERS:
 		# ทุกคนถนัดมาหนึ่งอย่าง สลับกันไปเพื่อให้เริ่มเกมมีครบทุกทักษะ
 		var practice: Dictionary[int, int] = {
-			i % Skills.Kind.size(): Skills.rounds_for(_rng.randi_range(1, START_SKILL_MAX)),
+			i % Skills.GATHERING: Skills.rounds_for(_rng.randi_range(1, START_SKILL_MAX)),
 		}
 		_add_villager(Migration.NAMES[i], practice, Traits.pick(_rng), start_cells[i])
 		memories.record(villagers[i], Memories.Kind.FOUNDED)
@@ -143,6 +148,10 @@ func tick() -> void:
 			construction.advance(villager, STEP)
 		elif villager.task in Leisure.TASKS:
 			leisure.advance(villager, STEP)
+		elif villager.task in Crafts.TASKS:
+			crafts.advance(villager, STEP)
+		elif villager.task in Tavern.TASKS:
+			tavern.advance(villager, STEP)
 		elif villager.task in Battle.TASKS:
 			battle.advance(villager, STEP)
 		elif villager.task in Heroes.TASKS:
@@ -184,7 +193,7 @@ func tick() -> void:
 func _decide(villager: Villager) -> bool:
 	return departures.seek_exit(villager, hour()) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, hour()) \
 		or neighbors.seek_company(villager, hour() < EVENING) \
-		or heroes.seek(villager, hour()) \
+		or tavern.seek(villager, hour()) or heroes.seek(villager, hour()) \
 		or (hour() < EVENING and construction.seek(villager)) or _work.assign(villager) \
 		or neighbors.seek_company(villager, false) or (not Rest.is_late(hour()) and (heroes.seek_lesson(villager) or leisure.seek(villager)))
 
@@ -409,5 +418,7 @@ func _on_town_changed() -> void:
 	leisure.refresh()
 	leisure.drop_cancelled()
 	heroes.drop_cancelled()
+	crafts.drop_cancelled()
+	tavern.drop_cancelled()
 	_production.refresh()
 	_work.drop_cancelled()

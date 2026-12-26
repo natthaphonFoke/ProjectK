@@ -107,7 +107,8 @@ func _create_applicant(villagers: Array[Villager]) -> Applicant:
 	var person := Applicant.new()
 	person.name = _unused_name(villagers)
 	person.patience = PATIENCE
-	var skill := _rng.randi_range(0, Skills.Kind.size() - 1)
+	# ช่างฝีมือมาเมื่อเมืองมีโรงงานให้ทำ
+	var skill := _rng.randi_range(0, (Skills.Kind.size() if Crafts.has_workshop(_town) else Skills.GATHERING) - 1)
 	var levels := EXPERT_SKILL if _rng.randf() < EXPERT_CHANCE else COMMON_SKILL
 	person.practice[skill] = Skills.rounds_for(_rng.randi_range(levels.x, levels.y))
 	person.traits = Traits.pick(_rng)

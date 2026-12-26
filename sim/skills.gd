@@ -2,13 +2,18 @@ class_name Skills
 extends RefCounted
 ## ทักษะของชาวบ้าน เพิ่มจากการลงมือทำจริงเท่านั้น
 
-enum Kind { AXE, PICK, SICKLE, BOW }
+## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
+enum Kind { AXE, PICK, SICKLE, BOW, CRAFT }
+
+## ทักษะเก็บของจากธรรมชาติ ใช้ได้ตั้งแต่เริ่มเมือง
+const GATHERING := 4
 
 const NAMES: Dictionary[int, String] = {
 	Kind.AXE: "ขวาน",
 	Kind.PICK: "อีเต้อ",
 	Kind.SICKLE: "เคียว",
 	Kind.BOW: "ธนู",
+	Kind.CRAFT: "งานช่าง",
 }
 ## ทักษะที่ใช้เก็บของแต่ละชนิด
 const FOR_GOODS: Dictionary[int, Kind] = {
@@ -16,6 +21,10 @@ const FOR_GOODS: Dictionary[int, Kind] = {
 	Goods.Kind.STONE: Kind.PICK,
 	Goods.Kind.CROPS: Kind.SICKLE,
 	Goods.Kind.MEAT: Kind.BOW,
+	Goods.Kind.BREAD: Kind.CRAFT,
+	Goods.Kind.WOOL: Kind.SICKLE,
+	Goods.Kind.CLOTH: Kind.CRAFT,
+	Goods.Kind.ALE: Kind.CRAFT,
 }
 const MAX_LEVEL := 10
 

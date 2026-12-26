@@ -19,9 +19,10 @@ const HINTS: Array[String] = [
 	"กวาดขวานโดนศัตรูรอบตัวทุกตัว", "ดึงศัตรูมาหาตัวเองและทนกว่าใคร", "แทงทะลวงแรงเป็นพิเศษเป็นระยะ",
 	"ยิงไกลและแม่น", "ลูกไฟระเบิดใส่ศัตรูเป็นกลุ่ม", "รักษาคนเจ็บรอบตัวระหว่างสู้ และดูแลคนป่วยให้หายเร็ว",
 ]
-## ฮีโร่ที่เกิดจากทักษะของชาวบ้าน จอมเวทและผู้รักษามาจากฮีโร่พเนจร
+## ฮีโร่ที่เกิดจากทักษะของชาวบ้าน จอมเวทมาจากฮีโร่พเนจรเท่านั้น
 const FROM_SKILL: Dictionary[int, Kind] = {
-	Skills.Kind.AXE: Kind.AXEMAN, Skills.Kind.PICK: Kind.GUARDIAN, Skills.Kind.SICKLE: Kind.SWORDSMAN, Skills.Kind.BOW: Kind.RANGER}
+	Skills.Kind.AXE: Kind.AXEMAN, Skills.Kind.PICK: Kind.GUARDIAN, Skills.Kind.SICKLE: Kind.SWORDSMAN, Skills.Kind.BOW: Kind.RANGER,
+	Skills.Kind.CRAFT: Kind.HEALER}
 const DAMAGE: Array[float] = [0.20, 0.14, 0.18, 0.16, 0.15, 0.09]
 ## โดนโจมตีแล้วเจ็บเหลือเท่าใด
 const TOUGH: Array[float] = [0.70, 0.40, 0.60, 0.75, 0.85, 0.80]

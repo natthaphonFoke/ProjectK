@@ -16,7 +16,7 @@ const TASKS: Array[Villager.Task] = [Villager.Task.FIGHT, Villager.Task.MUSTER, 
 	Villager.Task.DOWN, Villager.Task.GO_TO_RESCUE, Villager.Task.CARRY, Villager.Task.RECOVER]
 ## งานที่ยังเปลี่ยนใจตามเหตุการณ์ได้
 const LOOSE: Array[Villager.Task] = [Villager.Task.FIGHT, Villager.Task.MUSTER, Villager.Task.FLEE, Villager.Task.HIDE]
-const DAMAGE: Dictionary[int, float] = {-1: 0.05, Skills.Kind.AXE: 0.11, Skills.Kind.PICK: 0.10, Skills.Kind.SICKLE: 0.07, Skills.Kind.BOW: 0.09}
+const DAMAGE: Dictionary[int, float] = {-1: 0.05, Skills.Kind.AXE: 0.11, Skills.Kind.PICK: 0.10, Skills.Kind.SICKLE: 0.07, Skills.Kind.BOW: 0.09, Skills.Kind.CRAFT: 0.06}
 const LEVEL_BONUS := 0.12
 const STRIKE_TIME := 1.2
 const HIT_CHANCE := 0.85

@@ -5,6 +5,7 @@ extends RefCounted
 signal changed
 
 enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD }
+enum UpgradeError { OK, NOT_HOME, ALREADY_FINE, NO_TAVERN, CANT_AFFORD }
 
 const NOWHERE := Vector2i(-1, -1)
 const NEIGHBORS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
@@ -200,13 +201,37 @@ func nearest_drop_spot(villager: Villager, kind: Goods.Kind, pathfinder: Pathfin
 	return best
 
 
+func check_upgrade(cell: Vector2i) -> UpgradeError:
+	var home := building_at(cell)
+	if home == null or home.type != BuildingTypes.COTTAGE or not home.connected:
+		return UpgradeError.NOT_HOME
+	if home.tier >= BuildingTypes.MAX_TIER:
+		return UpgradeError.ALREADY_FINE
+	if not buildings.values().any(func(b: Building) -> bool: return b.type == BuildingTypes.TAVERN and b.connected):
+		return UpgradeError.NO_TAVERN
+	if not stock.missing(BuildingTypes.UPGRADE_COST).is_empty():
+		return UpgradeError.CANT_AFFORD
+	return UpgradeError.OK
+
+
+## ยกระดับบ้านที่ช่องนี้ คืนบ้านหลังนั้น หรือ null ถ้าทำไม่ได้
+func upgrade(cell: Vector2i) -> Building:
+	if check_upgrade(cell) != UpgradeError.OK:
+		return null
+	stock.spend(BuildingTypes.UPGRADE_COST)
+	var home := building_at(cell)
+	home.tier += 1
+	_after_change()
+	return home
+
+
 func to_data() -> Dictionary:
 	var saved: Array[Dictionary] = []
 	for building: Building in buildings.values():
 		saved.append({
 			"id": building.id, "type": building.type, "origin": building.origin,
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
-			"labor_left": building.labor_left,
+			"labor_left": building.labor_left, "tier": building.tier,
 		})
 	return {"buildings": saved, "roads": road_cells(), "next_id": _next_id, "stock": stock.to_data(),
 		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data())}
@@ -228,6 +253,7 @@ func load_data(data: Dictionary) -> void:
 		# ไฟล์ที่บันทึกก่อนมีการหมุนอาคารไม่มีค่านี้
 		building.turned = saved.get("turned", -1)
 		building.labor_left = saved.get("labor_left", 0.0)
+		building.tier = saved.get("tier", 0)
 		buildings[building.id] = building
 		for cell in cells_in(building.footprint()):
 			_building_at[cell] = building.id

@@ -12,7 +12,7 @@ enum Kind { FOUNDED, ARRIVED, NEW_HOME, LOST_HOME, SHARED_MEAL, COOKED, SANG, WE
 	LOST_FRIEND, MADE_FRIEND, QUARREL, MOVED_AWAY, BUILT, COLD_NIGHT,
 	GARDENED, WENT_FISHING,
 	FOUGHT, WOUNDED, FELL, RESCUED, SAVED_LIFE, FELLED, WON, RAIDED, ROBBED,
-	BECAME_HERO, PROUD_OF, TAUGHT_BY }
+	BECAME_HERO, PROUD_OF, TAUGHT_BY, FRESH_BREAD, TAVERN_NIGHT }
 
 const TEXTS: Array[String] = [
 	"ร่วมก่อตั้งหมู่บ้าน", "ย้ายมาอยู่ที่นี่", "ได้บ้านเป็นของตัวเอง", "เสียบ้านไป",
@@ -22,18 +22,18 @@ const TEXTS: Array[String] = [
 	"ช่วยสร้าง%s", "บ้านหนาวเพราะไม่มีฟืน", "ดูแลสวนหน้าบ้าน", "ไปตกปลา",
 	"สู้กับ%s", "ถูก%sทำร้าย", "บาดเจ็บสาหัสจาก%s", "%s ช่วยชีวิตไว้", "ช่วยชีวิต %s ไว้", "ล้ม%sได้",
 	"หมู่บ้านไล่%sไปได้", "%sบุกหมู่บ้าน", "ของในคลังถูกขโมย",
-	"กลายเป็น%sของหมู่บ้าน", "ภูมิใจที่ %s เป็นฮีโร่", "ได้เรียนกับ %s",
+	"กลายเป็น%sของหมู่บ้าน", "ภูมิใจที่ %s เป็นฮีโร่", "ได้เรียนกับ %s", "ได้กินขนมปังอบใหม่", "ไปนั่งเล่นที่โรงเตี๊ยม",
 ]
 ## ผลต่ออารมณ์ตอนเพิ่งเกิด
 const EFFECT: Array[float] = [0.10, 0.15, 0.25, -0.30, 0.10, 0.08, 0.15, -0.20, -0.35, -0.30, -0.12, 0.30, 0.10, -0.15,
 	-0.50, 0.20, -0.10, -0.20, 0.10, -0.15, 0.05, 0.07,
 	0.10, -0.15, -0.25, 0.35, 0.30, 0.20, 0.12, -0.12, -0.08,
-	0.40, 0.12, 0.08]
+	0.40, 0.12, 0.08, 0.06, 0.12]
 ## กี่วันจึงหมดผล
 const DAYS: Array[float] = [2.0, 2.0, 3.0, 3.0, 1.0, 1.0, 1.0, 2.0, 4.0, 4.0, 2.0, 3.0, 1.0, 1.0,
 	6.0, 3.0, 2.0, 3.0, 2.0, 1.0, 1.0, 1.0,
 	2.0, 2.0, 3.0, 5.0, 4.0, 3.0, 2.0, 2.0, 1.0,
-	6.0, 3.0, 1.5]
+	6.0, 3.0, 1.5, 1.0, 1.5]
 ## เรื่องสำคัญที่ไม่ลืม
 const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.ARRIVED, Kind.NEW_HOME, Kind.LOST_HOME, Kind.NEARLY_STARVED,
 	Kind.LOST_NEIGHBOR, Kind.MASTERED, Kind.LOST_FRIEND, Kind.MADE_FRIEND, Kind.MOVED_AWAY,
@@ -41,6 +41,8 @@ const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.ARRIVED, Kind.NEW_HOME, Kind.LO
 ## เรื่องที่ได้จากการอยู่กับคนอื่น
 const COMPANY: Array[Kind] = [Kind.SHARED_MEAL, Kind.COOKED, Kind.SANG]
 const MAX_MEMORIES := 24
+## ทักษะถึงระดับเหล่านี้คือเรื่องน่าภูมิใจ
+const PROUD_LEVELS: Array[int] = [5, 10]
 const MAX_HISTORY := 60
 ## เรื่องที่ตัดออกจากประวัติก่อนเมื่อยาวเกินไป
 const COMMON: Array[Kind] = [Kind.MADE_FRIEND, Kind.MOVED_AWAY, Kind.LOST_NEIGHBOR, Kind.FELLED]
@@ -54,6 +56,7 @@ const STARVING_EFFECT := -0.3
 const TIRED_EFFECT := -0.1
 const NO_HOUSE_EFFECT := -0.08
 const LONELY_EFFECT := -0.08
+const FINE_HOME_EFFECT := 0.08
 ## อารมณ์เปลี่ยนได้วินาทีละเท่านี้
 const CHANGE_SPEED := 0.02
 const CHECK_TICKS := 10
@@ -91,6 +94,14 @@ func record(villager: Villager, kind: Kind, who := "") -> void:
 		_forget_one(villager)
 	_write_history(villager, kind, who)
 	recorded.emit(villager, kind)
+
+
+## ทำงานครบหนึ่งรอบแล้วเก่งขึ้น ถึงระดับสำคัญแล้วภูมิใจ
+func practice(villager: Villager, skill: Skills.Kind) -> void:
+	var level := villager.skill_level(skill)
+	villager.practice[skill] = villager.practice.get(skill, 0) + 1
+	if villager.skill_level(skill) > level and level + 1 in PROUD_LEVELS:
+		record(villager, Kind.MASTERED, Skills.NAMES[skill])
 
 
 ## ไฟล์ที่บันทึกก่อนมีประวัติ เริ่มจากเรื่องสำคัญที่ยังจำได้
@@ -138,6 +149,8 @@ func causes(villager: Villager) -> Array[Dictionary]:
 		found.append({"text": "เหนื่อยจัด", "effect": TIRED_EFFECT})
 	if _town.buildings.has(villager.home) and _town.buildings[villager.home].type != BuildingTypes.COTTAGE:
 		found.append({"text": "ยังไม่มีบ้านของตัวเอง", "effect": NO_HOUSE_EFFECT})
+	elif _town.buildings.has(villager.home) and _town.buildings[villager.home].tier > 0:
+		found.append({"text": "อยู่บ้านหลังงาม", "effect": FINE_HOME_EFFECT})
 	var noise := _surroundings.level_of(villager.home)
 	if noise > 0.0:
 		found.append({"text": _surroundings.reason_of(villager.home), "effect": Surroundings.MOOD_EFFECT * noise})

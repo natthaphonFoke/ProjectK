@@ -1122,6 +1122,83 @@ func test_wandering_heroes_hear_of_the_town() -> void:
 		check(sim.heroes.wanderer() == -1, "no room for another")
 
 
+func _craft_town() -> Simulation:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.raids.peaceful = true
+	sim.town.stock.capacity = 1000
+	for kind: Goods.Kind in [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS, Goods.Kind.MEAT]:
+		sim.town.stock.add(kind, 400)
+	sim.town.place_road(Town.road_path(Vector2i(26, 34), Vector2i(46, 34)))
+	_houses(sim.town, [Vector2i(35, 35), Vector2i(37, 35), Vector2i(39, 35)])
+	for place: Array in [[BuildingTypes.BAKERY, Vector2i(29, 35)], [BuildingTypes.PASTURE, Vector2i(31, 35)], [BuildingTypes.WEAVER, Vector2i(26, 35)], [BuildingTypes.TAVERN, Vector2i(37, 31)]]:
+		check(sim.town.place_building(place[0], place[1]) != null, "%s fits" % place[0])
+	return sim
+
+
+func test_workshops_turn_goods_into_better_ones() -> void:
+	var sim := _craft_town()
+	var stock := sim.town.stock
+	var crops := stock.amount(Goods.Kind.CROPS)
+	var seen: Dictionary[int, bool] = {}
+	var copy: Simulation = null
+	for i in 7000:
+		sim.tick()
+		for villager in sim.villagers:
+			seen[villager.task] = true
+		if i == 1500:
+			copy = Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+		if copy and i > 1500 and i <= 2100:
+			copy.tick()
+		if i == 2100:
+			check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "same future with workshops")
+	for task: Villager.Task in [Villager.Task.FETCH_INPUT, Villager.Task.CARRY_INPUT, Villager.Task.CRAFT, Villager.Task.DRINK]:
+		check(seen.has(task), "seen: %s" % Villager.Task.find_key(task))
+	for kind: Goods.Kind in [Goods.Kind.BREAD, Goods.Kind.CLOTH, Goods.Kind.ALE]:
+		check(stock.amount(kind) > 0, "%s in the store: %d" % [Goods.NAMES[kind], stock.amount(kind)])
+	check(stock.amount(Goods.Kind.CROPS) < crops, "made from crops")
+	check(sim.villagers.any(func(v: Villager) -> bool: return v.skill_level(Skills.Kind.CRAFT) > 0), "somebody learned the craft")
+	check(sim.villagers.any(func(v: Villager) -> bool: return v.memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.TAVERN_NIGHT)), "an evening at the tavern")
+	check(sim.villagers.any(func(v: Villager) -> bool: return v.memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.FRESH_BREAD)), "bread is eaten first")
+
+
+func test_input_goes_back_when_the_workshop_goes() -> void:
+	var sim := _craft_town()
+	var worker := func() -> Array[Villager]: return sim.villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.CRAFT)
+	_wait_for(sim, 3000, func() -> bool: return not worker.call().is_empty())
+	var who: Villager = worker.call()[0]
+	check(sim.town.demolish(sim.town.buildings[who.work_building].origin), "workshop demolished")
+	check(who.task == Villager.Task.HAUL and who.carried > 0, "brings the goods back")
+
+
+func test_homes_can_be_made_finer() -> void:
+	var sim := _craft_town()
+	var town := sim.town
+	var home := town.building_at(Vector2i(35, 35))
+	var places := sim.migration.housing()
+	check(town.check_upgrade(Vector2i(35, 35)) == Town.UpgradeError.CANT_AFFORD, "needs cloth")
+	check(town.check_upgrade(Vector2i(29, 35)) == Town.UpgradeError.NOT_HOME and town.check_upgrade(Vector2i(0, 0)) == Town.UpgradeError.NOT_HOME, "only homes")
+	town.stock.add(Goods.Kind.CLOTH, 20)
+	check(town.upgrade(Vector2i(35, 35)) == home and home.tier == 1, "finer")
+	check(town.stock.amount(Goods.Kind.CLOTH) == 20 - BuildingTypes.UPGRADE_COST[Goods.Kind.CLOTH], "paid for")
+	check(sim.migration.housing() == places + BuildingTypes.FINE_HOUSING_BONUS, "more room")
+	check(town.check_upgrade(Vector2i(35, 35)) == Town.UpgradeError.ALREADY_FINE, "once is enough")
+	check(Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data()))).town.buildings[home.id].tier == 1, "saved")
+	town.demolish(Vector2i(37, 31))
+	check(town.check_upgrade(Vector2i(37, 35)) == Town.UpgradeError.NO_TAVERN, "needs a tavern")
+
+
+func test_old_saves_get_the_new_goods() -> void:
+	var sim := _village()
+	var data := sim.to_data()
+	for table: String in ["amounts", "low", "high", "wanted"]:
+		for kind: int in [Goods.Kind.BREAD, Goods.Kind.WOOL, Goods.Kind.CLOTH, Goods.Kind.ALE]:
+			data.town.stock[table].erase(kind)
+	var old := Simulation.from_data(bytes_to_var(var_to_bytes(data)))
+	check(old.town.stock.amount(Goods.Kind.BREAD) == 0 and old.town.stock.wants(Goods.Kind.BREAD), "new goods start empty")
+	for i in 100:
+		old.tick()
+
+
 ## เตือนเมื่อเพิ่มตัวแปรใหม่ในชาวบ้านแล้วลืมบันทึก
 func test_every_villager_field_is_saved() -> void:
 	for property in Villager.new().get_property_list():
