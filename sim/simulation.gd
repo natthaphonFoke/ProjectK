@@ -69,7 +69,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	departures = Departures.new(world, pathfinder, villagers, bonds)
 	construction = Construction.new(town, pathfinder, villagers, memories)
 	leisure = Leisure.new(town, pathfinder, villagers, memories, _rng)
-	leisure.refresh()
+	leisure.map_loaded()
 	hearth = Hearth.new(town, villagers, memories)
 	regrowth = Regrowth.new(world, town)
 	battle = Battle.new(town, pathfinder, villagers, _rng, memories, bonds, rest)
@@ -225,6 +225,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	# คนเริ่มเกมต้องออกก่อน ไม่อย่างนั้นการเปลี่ยนแผนที่จะไปยุ่งกับเส้นทางของเขา
 	sim.villagers.clear()
 	sim.world.load_data(data.world)
+	sim.leisure.map_loaded()
 	sim.town.load_data(data.town)
 	sim.zones.load_cells(data.zones)
 	for saved: Dictionary in data.villagers:

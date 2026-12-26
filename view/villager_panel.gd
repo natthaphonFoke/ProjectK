@@ -205,6 +205,22 @@ static func activity(villager: Villager) -> String:
 			return "กำลังย้ายออกจากหมู่บ้าน"
 		Villager.Task.WATCH:
 			return "กำลังเฝ้ายาม"
+		Villager.Task.FIGHT:
+			return "กำลังสู้"
+		Villager.Task.MUSTER:
+			return "ยืนประจำที่ธง"
+		Villager.Task.FLEE:
+			return "กำลังหนีกลับบ้าน"
+		Villager.Task.HIDE:
+			return "หลบอยู่ในบ้าน"
+		Villager.Task.DOWN:
+			return "บาดเจ็บสาหัส มีคนกำลังหามกลับบ้าน" if villager.partner else "บาดเจ็บสาหัส รอคนมาช่วย"
+		Villager.Task.GO_TO_RESCUE:
+			return "กำลังไปช่วยคนเจ็บ"
+		Villager.Task.CARRY:
+			return "กำลังหามคนเจ็บกลับบ้าน"
+		Villager.Task.RECOVER:
+			return "นอนพักรักษาตัว"
 		Villager.Task.SLEEP:
 			return "หลับอยู่" if villager.indoors else "หลับอยู่กลางแจ้ง"
 	return "กำลังเดินเล่น" if villager.is_walking() else "ยืนพัก"
@@ -218,6 +234,8 @@ static func reason_text(villager: Villager) -> String:
 		return "เหนื่อยจนทำงานต่อไม่ไหว" if villager.tiredness >= 1.0 else "ดึกแล้ว"
 	if villager.task == Villager.Task.SLEEP:
 		return "" if villager.indoors else "ไปไม่ถึงบ้าน"
+	if villager.task in Battle.TASKS:
+		return ""
 	if villager.task == Villager.Task.LEAVE:
 		return "ทุกข์ใจมานานเกินไป"
 	if villager.task == Villager.Task.WATCH:

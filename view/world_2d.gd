@@ -6,6 +6,7 @@ extends Node2D
 @onready var _camera: GameCamera = $Camera
 var _sim: Simulation
 var _followed: Villager
+var _danger := DangerView.new()
 
 
 ## info คือข้อมูลที่ view_state() เคยคืนไว้ ว่างเปล่าถ้าเป็นเมืองใหม่
@@ -16,6 +17,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	$Roads.town = sim.town
 	_town_view.setup(sim)
 	$Preview.controller = build
+	_danger.sim = sim
+	add_child(_danger)
 	_camera.position = info.get("camera", Iso.cell_to_world(sim.world.size / 2))
 	_camera.zoom = info.get("zoom", Vector2.ONE)
 
@@ -44,6 +47,11 @@ func show_villagers(fraction: float, delta: float) -> void:
 ## ให้กล้องตามคน null คือเลิกตาม
 func watch(villager: Villager, following: bool) -> void:
 	_followed = villager if following else null
+
+
+func look_at_cell(cell: Vector2i) -> void:
+	_followed = null
+	_camera.position = Iso.cell_to_world(cell)
 
 
 ## เกม 2D ไม่มีแสงตามเวลา

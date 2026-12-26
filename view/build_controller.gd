@@ -6,13 +6,19 @@ extends Node
 signal tool_changed
 signal preview_changed
 
-enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR }
+enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND }
 
 const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
 const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
 const ZONE_GOODS: Dictionary[int, Goods.Kind] = {
 	Tool.ZONE_WOOD: Goods.Kind.WOOD,
 	Tool.ZONE_STONE: Goods.Kind.STONE,
+}
+const FLAG_ORDERS: Dictionary[int, Battle.Order] = {
+	Tool.FLAG_ATTACK: Battle.Order.ATTACK, Tool.FLAG_DEFEND: Battle.Order.DEFEND,
+}
+const FLAG_COLORS: Dictionary[int, Color] = {
+	Tool.FLAG_ATTACK: Color(1.0, 0.4, 0.3, 0.55), Tool.FLAG_DEFEND: Color(0.4, 0.65, 1.0, 0.55),
 }
 ## ระยะรบกวนของโรงงาน และบ้านหรือโรงงานที่เกี่ยวข้อง
 const NOISE_COLOR := Color(1.0, 0.62, 0.2, 0.55)
@@ -68,6 +74,10 @@ func problem_text() -> String:
 
 
 func hint_text() -> String:
+	if tool == Tool.FLAG_ATTACK:
+		return "คลิกที่จะให้บุก คนจะไล่ตามผู้บุกรุกในกรอบ"
+	if tool == Tool.FLAG_DEFEND:
+		return "คลิกที่จะให้ป้องกัน คนจะยืนรอบธงและสู้ในกรอบ"
 	if tool != Tool.BUILDING:
 		return ""
 	var lines := PackedStringArray()
@@ -113,6 +123,9 @@ func _press() -> void:
 			_drag_start = _hover
 		Tool.BUILDING:
 			sim.build(building_type, _building_origin(), turned)
+		Tool.FLAG_ATTACK, Tool.FLAG_DEFEND:
+			if sim.battle.place_flag(FLAG_ORDERS[tool], _hover):
+				select_tool(Tool.NONE)
 		Tool.DEMOLISH:
 			# ลากต่อเพื่อลบถนนได้ แต่อาคารต้องคลิกทีละหลัง กันลบพลาด
 			_erasing_roads = town.has_road(_hover)
@@ -174,6 +187,10 @@ func marks() -> Array[Dictionary]:
 			result.append(_outline(_drag_rect(), OK_COLOR))
 			for cell in sim.zones.harvestable_in(_drag_rect(), ZONE_GOODS[tool]):
 				result.append(_fill(Rect2i(cell, Vector2i.ONE), true))
+		Tool.FLAG_ATTACK, Tool.FLAG_DEFEND:
+			var reach := roundi(Battle.ATTACK_RANGE if tool == Tool.FLAG_ATTACK else Battle.DEFEND_RANGE)
+			result.append(_outline(Rect2i(_hover, Vector2i.ONE).grow(reach), FLAG_COLORS[tool]))
+			result.append({"rect": Rect2i(_hover, Vector2i.ONE).grow(1), "color": FLAG_COLORS[tool], "filled": true})
 		Tool.ZONE_CLEAR:
 			result.append(_outline(_drag_rect(), BAD_COLOR))
 	return result

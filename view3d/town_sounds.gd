@@ -5,7 +5,7 @@ extends Node3D
 
 const FOLDER := "res://assets/sounds/%s.ogg"
 ## เครื่องมือที่มีเสียง และจำนวนเสียงที่สลับกัน
-const STRIKES: Dictionary[StringName, int] = {&"axe": 3, &"pick": 3, &"rake": 1, &"bow": 1}
+const STRIKES: Dictionary[StringName, int] = {&"axe": 3, &"pick": 3, &"rake": 1, &"bow": 1, &"hit": 3, &"bite": 1}
 const VOICES := 12
 ## เสียงทำงานพร้อมกันหลายคนเว้นอย่างน้อยเท่านี้ กันเสียงซ้อนจนดัง
 const STRIKE_GAP_MS := 45
@@ -20,6 +20,8 @@ var _voices: Array[AudioStreamPlayer3D] = []
 var _events := AudioStreamPlayer.new()
 var _next_voice := 0
 var _last_strike := 0
+## เสียงเตือนภัย แยกจากเสียงเหตุการณ์อื่นเพื่อไม่ให้ถูกตัด
+var _alarm := AudioStreamPlayer.new()
 
 
 func _ready() -> void:
@@ -38,6 +40,8 @@ func _ready() -> void:
 	_events.max_polyphony = 4
 	_events.volume_db = -5.0
 	add_child(_events)
+	_alarm.volume_db = -7.0
+	add_child(_alarm)
 
 
 ## เสียงวนที่อยู่กับที่ เช่นกองไฟ ยังไม่เริ่มเล่น
@@ -76,6 +80,11 @@ func strike(tool: StringName, place: Vector3) -> void:
 func event(kind: StringName) -> void:
 	_events.stream = load(FOLDER % kind)
 	_events.play()
+
+
+func alarm(kind: StringName) -> void:
+	_alarm.stream = load(FOLDER % kind)
+	_alarm.play()
 
 
 static func _tune(player: AudioStreamPlayer3D) -> void:

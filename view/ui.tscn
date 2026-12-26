@@ -11,6 +11,8 @@
 
 [ext_resource type="Script" path="res://view/sound_panel.gd" id="17"]
 [ext_resource type="Script" path="res://view/person_panel.gd" id="18"]
+[ext_resource type="Script" path="res://view/order_bar.gd" id="19"]
+[ext_resource type="Script" path="res://view/alert_panel.gd" id="20"]
 
 [node name="UI" type="CanvasLayer"]
 
@@ -181,3 +183,27 @@ offset_bottom = -180.0
 grow_vertical = 0
 mouse_filter = 2
 script = ExtResource("14")
+
+[node name="OrderBar" type="HBoxContainer" parent="."]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -16.0
+offset_top = -112.0
+offset_right = -16.0
+offset_bottom = -80.0
+grow_horizontal = 0
+grow_vertical = 0
+script = ExtResource("19")
+
+[node name="AlertPanel" type="PanelContainer" parent="."]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -170.0
+offset_right = -170.0
+offset_top = 82.0
+grow_horizontal = 2
+script = ExtResource("20")

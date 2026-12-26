@@ -27,15 +27,21 @@ func _init(town: Town) -> void:
 
 
 func rebuild(town: Town) -> void:
+	var is_moved := _area_of.is_empty()
+	var world := town.world
 	for cell in Town.cells_in(_grid.region):
-		var terrain := town.world.terrain_at(cell)
+		var terrain := world.terrain_at(cell)
 		var solid := terrain == WorldMap.Terrain.WATER or town.building_at(cell) != null
-		_grid.set_point_solid(cell, solid)
+		if solid != _grid.is_point_solid(cell):
+			_grid.set_point_solid(cell, solid)
+			is_moved = true
 		if not solid:
-			refresh_cost(town, cell)
+			_grid.set_point_weight_scale(cell, ROAD_COST if town.has_road(cell) else TERRAIN_COSTS[terrain])
 	for yard in town.yards:
 		_grid.set_point_weight_scale(yard.cell, YARD_COST)
-	_label_areas()
+	# ถนนไม่กั้นทาง พื้นที่ที่เดินถึงกันจึงเหมือนเดิม
+	if is_moved:
+		_label_areas()
 
 
 ## ใช้เมื่อพื้นเปลี่ยนชนิดแต่ยังเดินได้เหมือนเดิม

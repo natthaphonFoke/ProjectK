@@ -52,6 +52,12 @@ func pause() -> void:
 	_select(0)
 
 
+## มีเรื่องด่วน กลับมาความเร็วปกติให้ผู้เล่นตั้งตัวทัน
+func slow_down() -> void:
+	if _selected > 1:
+		_select(1)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:

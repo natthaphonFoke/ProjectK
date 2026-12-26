@@ -5,6 +5,7 @@ extends PanelContainer
 signal save_requested
 signal load_requested(path: String)
 signal new_town_requested
+signal peace_chosen(on: bool)
 
 const FOLDER := "user://saves"
 const EXTENSION := ".save"
@@ -12,6 +13,11 @@ const AUTO_MARK := "_auto_"
 const MAX_AUTOSAVES := 5
 const LIST_HEIGHT := 260.0
 
+## เมืองนี้ไม่มีภัย
+var peaceful: bool:
+	set(on):
+		_peace.set_pressed_no_signal(on)
+var _peace := CheckButton.new()
 var _list := VBoxContainer.new()
 
 
@@ -55,6 +61,10 @@ func setup() -> void:
 	_add_button(row, "บันทึก (F5)", save_requested.emit)
 	_add_button(row, "เมืองใหม่", new_town_requested.emit)
 	_add_button(row, "ปิด", hide)
+	_peace.text = "เมืองสงบ ไม่มีสัตว์ร้ายและโจร"
+	_peace.focus_mode = Control.FOCUS_NONE
+	_peace.toggled.connect(peace_chosen.emit)
+	column.add_child(_peace)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(520, LIST_HEIGHT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

@@ -14,6 +14,10 @@ func _init() -> void:
 	var lost := {"ตาย": 0, "ย้าย": 0}
 	sim.villager_died.connect(func(_who: Villager) -> void: lost["ตาย"] += 1)
 	sim.villager_left.connect(func(_who: Villager) -> void: lost["ย้าย"] += 1)
+	var raids: Array[String] = []
+	sim.battle.fell.connect(func(_who: Villager) -> void: lost["ล้ม"] = lost.get("ล้ม", 0) + 1)
+	sim.raids.ended.connect(func(kind: Foe.Kind, beaten: int, taken: Dictionary) -> void:
+		raids.append("%s วัน %d ล้มได้ %d เสีย %s" % [Foe.NAMES[kind], sim.day(), beaten, taken]))
 	var forest := _forest(sim)
 	for day in days:
 		var working := 0
@@ -48,6 +52,7 @@ func _init() -> void:
 			sim.town.stock.amount(Goods.Kind.STONE), made[Goods.Kind.STONE],
 			sim.town.stock.food(), made[Goods.Kind.CROPS] + made[Goods.Kind.MEAT],
 			100 * working / awake, 100 * playing / awake, 100 * idle / awake, 100 * hungry / awake, mood, 100 * _forest(sim) / forest, lost, player.built.values()])
+	print("seed %d ภัย: " % map_seed, raids)
 	quit()
 
 

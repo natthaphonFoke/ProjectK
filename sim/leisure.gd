@@ -18,6 +18,7 @@ var _memories: Memories
 var _rng: RandomNumberGenerator
 ## ช่องริมน้ำที่ยืนตกปลาได้ คิดครั้งเดียวต่อการเปลี่ยนเมือง
 var _shore: Array[Vector2i] = []
+var _beside_water: Array[Vector2i] = []
 
 
 func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], memories: Memories, rng: RandomNumberGenerator) -> void:
@@ -28,9 +29,17 @@ func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], memor
 	_rng = rng
 
 
+## เรียกเมื่อเมืองเปลี่ยน
 func refresh() -> void:
-	_shore.assign(Town.cells_in(Rect2i(Vector2i.ZERO, _town.world.size)).filter(func(cell: Vector2i) -> bool:
-		return _pathfinder.is_walkable(cell) and not _town.has_road(cell) and water_beside(_town, cell) != Vector2i.ZERO))
+	_shore.assign(_beside_water.filter(func(cell: Vector2i) -> bool:
+		return _pathfinder.is_walkable(cell) and not _town.has_road(cell)))
+
+
+## เรียกเมื่อได้แผนที่ใหม่ น้ำไม่เปลี่ยนระหว่างเล่น จึงหาครั้งเดียว
+func map_loaded() -> void:
+	_beside_water.assign(Town.cells_in(Rect2i(Vector2i.ZERO, _town.world.size)).filter(func(cell: Vector2i) -> bool:
+		return _town.world.terrain_at(cell) != WorldMap.Terrain.WATER and water_beside(_town, cell) != Vector2i.ZERO))
+	refresh()
 
 
 ## ทิศที่มีน้ำติดกับช่องนี้ ZERO ถ้าไม่มี

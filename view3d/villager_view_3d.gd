@@ -17,7 +17,7 @@ const SIZE := 1.15
 const LITTLE := preload("res://assets/models/little.glb")
 const LITTLE_SIZE := 1.22
 const HAIR_STYLES: Array[StringName] = [&"hair_short", &"hair_bun", &"hair_long", &"hair_braids", &"hair_short"]
-const EXTRAS: Array[StringName] = [&"beard", &"hat_straw", &"hat_knit", &"hat_hunter", &"hat_miner", &"apron", &"scarf"]
+const EXTRAS: Array[StringName] = [&"beard", &"hat_straw", &"hat_knit", &"hat_hunter", &"hat_miner", &"apron", &"scarf", &"hood", &"mask", &"bandage"]
 const HATS: Dictionary[int, StringName] = {
 	Skills.Kind.AXE: &"hat_knit", Skills.Kind.PICK: &"hat_miner", Skills.Kind.SICKLE: &"hat_straw", Skills.Kind.BOW: &"hat_hunter"}
 const SKINS: Array[Color] = [Color("f6cda6"), Color("eab88c"), Color("d79a6c"), Color("f9d8bb"), Color("b97c54")]
@@ -36,7 +36,7 @@ const TURN_SPEED := 10.0
 ## ก้าวหนึ่งรอบของท่าเดินไปได้กี่หน่วย และเร่งท่าได้มากสุดเท่าใด
 const STRIDE := 1.35
 const MAX_WALK_RATE := 2.4
-const TOOLS: Array[StringName] = [&"rake", &"axe", &"pick", &"bow", &"bread", &"bowl", &"ladle", &"lute"]
+const TOOLS: Array[StringName] = [&"rake", &"axe", &"pick", &"bow", &"bread", &"bowl", &"ladle", &"lute", &"club", &"sword"]
 const SKILL_TOOLS: Dictionary[int, StringName] = {
 	Skills.Kind.AXE: &"axe", Skills.Kind.PICK: &"pick", Skills.Kind.SICKLE: &"rake", Skills.Kind.BOW: &"bow",
 }
@@ -74,6 +74,11 @@ var _lantern := _create_lantern()
 ## คันเบ็ดของคนที่นั่งริมน้ำ
 var _rod := _create_rod()
 var _emote: Emote
+var _bar := HealthBar.new(1.75)
+var _call := _create_call()
+var _bandage: Node3D
+var _skin: ShaderMaterial
+var _shown_hurt := 0.0
 var _look := -1
 ## ตัวยืดหรือยุบอยู่เท่าใด และกำลังเปลี่ยนเร็วแค่ไหน
 var _stretch := 0.0
@@ -100,6 +105,8 @@ func _init(target: Villager, sim: Simulation) -> void:
 	add_child(_lantern)
 	_rod.visible = false
 	add_child(_rod)
+	add_child(_bar)
+	add_child(_call)
 	rotation.y = villager.id * 2.4
 	if villager.indoors:
 		_seat = _into_home()
@@ -117,7 +124,8 @@ func _dress(skill: int) -> void:
 	add_child(_model)
 	for tool in TOOLS:
 		_tools[tool] = _model.find_child(tool)
-		_tools[tool].visible = false
+		if _tools[tool]:
+			_tools[tool].visible = false
 	_player = _model.find_child("AnimationPlayer")
 	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for pose in _player.get_animation_list():
@@ -157,6 +165,9 @@ func _dress_little(skill: int) -> void:
 		part.material_override = material
 		if part.name in EXTRAS or part.name in HAIR_STYLES:
 			part.visible = part.name in worn
+	_skin = material
+	_bandage = _model.find_child("bandage")
+	_shown_hurt = 0.0
 	# กระสอบบนหลัง
 	var sack := SphereMesh.new()
 	sack.radius = 0.15
@@ -182,7 +193,7 @@ func _bounce(delta: float) -> void:
 		lift = absf(sin(beat)) * 0.055
 		roll = sin(beat) * 0.075
 		squash += (absf(sin(beat)) - 0.5) * 0.07
-	_model.position.y = lift
+	_model.position.y = lift if villager.task != Villager.Task.DOWN else 0.14
 	_model.rotation.z = roll
 	_model.scale = Vector3(1.0 - squash * 0.5, 1.0 + squash, 1.0 - squash * 0.5) * LITTLE_SIZE
 
@@ -197,6 +208,9 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		seat = Vector2(yard.cell) + YardView3D.seat_offset(yard, villager.work_cell, distance) - villager.position
 	elif villager.indoors:
 		seat = _into_home()
+	if villager.task == Villager.Task.DOWN and villager.partner:
+		_show_carried(fraction)
+		return
 	_seat = _seat.lerp(seat, 1.0 - exp(-SEAT_SPEED * delta))
 	visible = not villager.indoors or _seat.distance_to(seat) > INSIDE
 	if not visible:
@@ -208,6 +222,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		skill = villager.id % Skills.Kind.size()
 	if skill != _look:
 		_dress(skill)
+	_model.rotation = Vector3.ZERO
+	_model.position.z = 0.0
 	var pose: StringName = &"idle"
 	var tool: StringName = SKILL_TOOLS[skill]
 	var rate := villager.pace()
@@ -241,9 +257,19 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.FISH:
 		pose = &"sit"
 		tool = &""
-	elif villager.task == Villager.Task.SLEEP:
+	elif villager.task == Villager.Task.FIGHT:
+		pose = &"shoot" if skill == Skills.Kind.BOW else &"chop"
+		rate *= 1.25
+	elif villager.task == Villager.Task.DOWN:
+		pose = &"idle"
+		tool = &""
+		_model.rotation.x = -PI * 0.5
+	elif villager.task in [Villager.Task.SLEEP, Villager.Task.RECOVER, Villager.Task.HIDE]:
 		pose = &"walk" if villager.indoors else &"sit"
 		tool = &""
+	if villager.task in [Villager.Task.CARRY, Villager.Task.FLEE]:
+		tool = &""
+	_show_health()
 	_lantern.visible = villager.task == Villager.Task.WATCH
 	_rod.visible = villager.task == Villager.Task.FISH
 	if _lantern.visible:
@@ -270,6 +296,9 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif yard:
 		var look := Vector2(yard.cell) - place
 		rotation.y = lerp_angle(rotation.y, atan2(look.x, look.y), 1.0 - exp(-TURN_SPEED * delta))
+	elif villager.target and _sim.raids.foe(villager.target):
+		var enemy := _sim.raids.foe(villager.target).position - place
+		rotation.y = lerp_angle(rotation.y, atan2(enemy.x, enemy.y), 1.0 - exp(-TURN_SPEED * 1.5 * delta))
 	elif villager.task == Villager.Task.FISH:
 		var water := Leisure.water_beside(_sim.town, villager.cell())
 		rotation.y = lerp_angle(rotation.y, atan2(water.x, water.y), 1.0 - exp(-TURN_SPEED * delta))
@@ -323,6 +352,58 @@ static func _create_lantern() -> Node3D:
 	light.position.y = 0.5
 	lantern.add_child(light)
 	return lantern
+
+
+## นอนพาดอยู่เหนือไหล่ของคนที่หาม
+func _show_carried(fraction: float) -> void:
+	if _model == null:
+		return
+	visible = true
+	var helper := _sim.battle.villager(villager.partner)
+	var place := helper.previous_position.lerp(helper.position, fraction) if helper else villager.position
+	position = Grid3D.to_world(place)
+	if helper and helper.is_walking():
+		var step := helper.position - helper.previous_position
+		rotation.y = atan2(step.x, step.y) + PI * 0.5
+	_model.rotation = Vector3(-PI * 0.5, 0, 0)
+	_model.position = Vector3(0, 1.42, 0.55)
+	_show_health()
+	_bar.hide()
+
+
+## แถบเลือดตอนสู้หรือเจ็บ เสียงเรียกตอนล้ม และร่องรอยบนตัว
+func _show_health() -> void:
+	_call.visible = villager.task == Villager.Task.DOWN and villager.partner == 0
+	if _call.visible:
+		_call.position.y = 1.25 + 0.08 * sin(Time.get_ticks_msec() * 0.008)
+		_bar.show_part(villager.down_time / Battle.RESCUE_TIME, HealthBar.HELP)
+	elif villager.health < 0.995 and villager.task == Villager.Task.FIGHT or villager.health < Battle.FIT and not villager.indoors:
+		_bar.show_part(villager.health, HealthBar.PEOPLE)
+	else:
+		_bar.hide()
+	if _skin and absf(villager.health - 1.0 + _shown_hurt) > 0.02:
+		_shown_hurt = 1.0 - villager.health
+		_skin.set_shader_parameter(&"hurt", _shown_hurt)
+	if _bandage:
+		_bandage.visible = villager.health < Battle.HEALED and villager.task not in [Villager.Task.FIGHT, Villager.Task.DOWN]
+
+
+func be_hit() -> void:
+	_stretch_speed = -5.0
+
+
+static func _create_call() -> Label3D:
+	var label := Label3D.new()
+	label.text = "ช่วยด้วย!"
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.fixed_size = true
+	label.pixel_size = 0.0011
+	label.font_size = 26
+	label.outline_size = 9
+	label.modulate = Color("ffd24a")
+	label.hide()
+	return label
 
 
 ## คันเบ็ดเอียงออกไปข้างหน้า สายห้อยลงน้ำ และทุ่นลอย

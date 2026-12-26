@@ -95,10 +95,22 @@ for i in range(len(ap)-1):
     for k in range(6): F.append((b+i*7+k,b+i*7+k+1,b+i*7+8+k,b+i*7+7+k)); UV.append([tone('white',.9+.02*i)]*4)
 part('apron')
 rings(rows_of([(.735,.112,.098,-.004),(.745,.132,.118,-.006),(.780,.128,.114,-.006),(.795,.10,.092,-.004)]),'accent',SPINE,18); ball((.05,-.125,.70),(.030,.018,.070),'accent',SPINE,6,8); part('scarf')
+# outlaws, and a bandage for the wounded
+cap((.176,.170,.176),-.35,'felt',(0,.022,.012),-10,9,lambda f:.62+.38*f)
+rings(rows_of([(.690,.150,.128,.004),(.735,.176,.152,.006),(.775,.168,.148,.008),(.815,.140,.128,.014)]),'felt',SPINE,18,(False,True),lambda f:.7+.3*f); part('hood')
+b=len(V); mk=[(.735,.086,.112),(.790,.124,.128),(.835,.150,.142),(.872,.1535,.1455)]
+for z,x,y in mk:
+    for p in front(z,x,y,1.05,.006): V.append(tuple(p)); W.append({'head':1})
+for i in range(3):
+    for k in range(6): F.append((b+i*7+k,b+i*7+k+1,b+i*7+8+k,b+i*7+7+k)); UV.append([tone('accent',.78+.09*i)]*4)
+part('mask')
+rings([(HC+Vector((0,.004,.046)),.1555,.1475),(HC+Vector((0,.004,.052)),.166,.158),(HC+Vector((0,.006,.088)),.160,.153),(HC+Vector((0,.006,.094)),.148,.142)],'white',HEAD,22); ball(HC+Vector((.145,-.02,.07)),(.022,.03,.026),'white',HEAD,5,8,light=lambda f:.85); part('bandage')
 STYLES=[k for k in PARTS if k!='body']
 # tools keep their shapes from person.py and take flat colours from this palette
 first=len(F); tools=SRC[SRC.index('pole=(1828'):SRC.index('def mesh(')]
 exec(SRC[SRC.index('def pipe('):SRC.index("if NAME=='hunter':\n    # cloak")]); exec(SRC[SRC.index('def box('):SRC.index('pole=(1828')]); exec(tools)
+pipe((0,0,-.10),(0,0,.12),.062,.052,pole,{'tool':1},8); pipe((0,0,.12),(0,0,.52),.050,.020,pole,{'tool':1},8); [pipe((d*.052,0,z),(d*.092,0,z),.012,.003,iron,{'tool':1},5) for d in(-1,1) for z in(-.05,.05)]; part('club')
+wedge([(-.034,-.30,.30,.002),(0,-.36,.32,.020),(.034,-.30,.30,.002)],plain); box((0,0,.33),(.03,.19,.032),(1930,470,2000,520)); box((0,0,.42),(.026,.032,.15),pole); part('sword')
 for i in range(first,len(F)):
     x=UV[i][0][0]; UV[i]=[tone('wood' if x>1822 and x<1850 else 'iron' if x<1822 else 'straw')]*len(F[i])
 IW=IH=1; TEX=np.full((8,8,3),200,np.uint8); NAME='little'

@@ -41,6 +41,8 @@ var _pending_time := 0.0
 @onready var _target_panel: TargetPanel = $UI/Side/TargetPanel
 @onready var _villager_panel: VillagerPanel = $UI/Side/VillagerPanel
 @onready var _person_panel: PersonPanel = $UI/Side/PersonPanel
+@onready var _order_bar: OrderBar = $UI/OrderBar
+@onready var _alert: AlertPanel = $UI/AlertPanel
 @onready var _clock: Label = $UI/Clock
 @onready var _info: Label = $UI/Info
 
@@ -83,7 +85,8 @@ func _ready() -> void:
 	sim.villager_joined.connect(func(villager: Villager) -> void:
 		_messages.post("%s ย้ายเข้ามาอยู่แล้ว" % villager.name, Color("9be27a")))
 	sim.villager_died.connect(func(villager: Villager) -> void:
-		_messages.post("%s อดอาหารจนเสียชีวิต" % villager.name, Color("ff7a66")))
+		_messages.post("%s %s" % [villager.name, "บาดเจ็บจนเสียชีวิต" if Battle.is_dead(villager) else "อดอาหารจนเสียชีวิต"], Color("ff7a66")))
+	_watch_raids()
 	sim.departures.warned.connect(func(villager: Villager) -> void:
 		var causes := sim.memories.causes(villager).filter(func(cause: Dictionary) -> bool: return cause.effect < 0.0)
 		_messages.post("%s ทุกข์ใจจนคิดจะย้ายออก%s" % [villager.name, " เพราะ" + causes[0].text if causes else ""], Color("ffd24a")))
@@ -109,6 +112,43 @@ func _ready() -> void:
 		_speed_bar.pause()
 		_save_menu.show()
 	_started = true
+
+
+func _watch_raids() -> void:
+	_order_bar.setup(_build)
+	_alert.setup(sim)
+	_alert.look_requested.connect(_world.look_at_cell)
+	_save_menu.peaceful = sim.raids.peaceful
+	_save_menu.peace_chosen.connect(func(on: bool) -> void: sim.raids.peaceful = on)
+	sim.raids.started.connect(func(kind: Foe.Kind, count: int, from: Vector2i) -> void:
+		_speed_bar.slow_down()
+		var side := _direction(from)
+		_messages.post("ได้ยินเสียงหมาป่าหอนทาง%s" % side if kind == Foe.Kind.WOLF
+			else "%s %d คนกำลังมาทาง%s!" % [Foe.NAMES[kind], count, side], Color("ff9a86")))
+	sim.raids.spotted.connect(func(enemy: Foe) -> void:
+		if enemy.kind == Foe.Kind.THIEF:
+			_speed_bar.slow_down()
+			_messages.post("มีคนเห็นหัวขโมย!", Color("ff9a86")))
+	sim.battle.fell.connect(func(villager: Villager) -> void:
+		_messages.post("%s บาดเจ็บสาหัส ต้องมีคนไปช่วย" % villager.name, Color("ff7a66")))
+	sim.battle.saved.connect(func(villager: Villager, helper: Villager) -> void:
+		_messages.post("%s พา %s กลับถึงบ้านทันเวลา" % [helper.name, villager.name], Color("9be27a")))
+	sim.raids.ended.connect(func(kind: Foe.Kind, beaten: int, lost: Dictionary) -> void:
+		if not lost.is_empty():
+			var taken := " ".join(lost.keys().map(func(goods: int) -> String: return "%s %d" % [Goods.NAMES[goods], lost[goods]]))
+			_messages.post("%sเอา%s ไปจากคลัง" % [Foe.NAMES[kind], taken], Color("ff7a66"))
+		elif beaten > 0:
+			_messages.post("ล้ม%sได้ %d ที่เหลือหนีไปแล้ว" % [Foe.NAMES[kind], beaten], Color("9be27a"))
+		else:
+			_messages.post("%sไปแล้ว" % Foe.NAMES[kind], Color("9be27a")))
+
+
+## ทิศบนแผนที่ แถวบนสุดคือทิศเหนือ
+func _direction(cell: Vector2i) -> String:
+	var way := Vector2(cell) - Vector2(sim.world.size) / 2.0
+	if absf(way.x) > absf(way.y):
+		return "ทิศตะวันออก" if way.x > 0.0 else "ทิศตะวันตก"
+	return "ทิศใต้" if way.y > 0.0 else "ทิศเหนือ"
 
 
 func _process(delta: float) -> void:

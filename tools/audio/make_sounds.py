@@ -64,3 +64,13 @@ bass=[('D','A'),('C','G'),('F','A'),('D','A'),('G','d'),('F','A'),('C','G'),('D'
 beat=.34; x=np.zeros(int(len(tune)*beat*SR)); [add(x,pluck(N[k],1.7)*.9,i*beat+R.uniform(0,.012)) for i,k in enumerate(tune) if k!='-']
 for i,(a,b) in enumerate(bass): add(x,pluck(N[a]/1,1.9,.45)*.55,i*4*beat); add(x,pluck(N[b],1.5,.45)*.38,(i*4+2)*beat)
 write('loop_lute',x,.7)
+# danger: a wolf's howl, a hit with a weapon, a bite and the alarm horn
+def howl(f,s,peak):
+    t=t_(s); g=f*(.72+.28*np.minimum(1,t/(s*.22)))*np.where(t>s*.62,1-.22*((t-s*.62)/(s*.38)),1)*(1+.010*np.sin(2*np.pi*5.2*t)*np.minimum(1,t)); p=2*np.pi*np.cumsum(g)/SR
+    return (np.sin(p)+.38*np.sin(2*p)+.16*np.sin(3*p)+.05*band(noise(s),300,1400))*np.minimum(1,t/.18)*np.minimum(1,(s-t)/.55)*peak
+x=np.zeros(int(4.6*SR)); [add(x,howl(f,s,a),at) for at,f,s,a in((0,430,2.6,1),(1.1,365,2.4,.55),(1.9,505,2.3,.35))]; e=np.exp(-t_(1.2)/.35)*noise(1.2)*.04; write('howl',np.convolve(x,e)[:len(x)]*.5+x,.6)
+for i,k in enumerate((1,1.13,.9)):
+    c=band(noise(.4),1200,7000)*np.exp(-t_(.4)/.007); write('hit_%d'%i,c/np.abs(c).max()*.6+modes(.4,(145*k,262*k,1240*k,2310*k),(.07,.045,.05,.03),(.9,.4,.18,.10)),.75)
+x=band(noise(.45),120,900)*np.exp(-((t_(.45)-.14)/.09)**2)*(1+.8*np.sin(2*np.pi*38*t_(.45))); c=band(noise(.45),1800,5200)*np.exp(-np.abs(t_(.45)-.2)/.008); write('bite',x/np.abs(x).max()+c/np.abs(c).max()*.35,.55)
+def horn(f,s): t=t_(s); return sum(np.sin(2*np.pi*f*n*t+.4*np.sin(2*np.pi*4.6*t))/n**1.25 for n in range(1,9))*np.minimum(1,t/.07)*np.minimum(1,(s-t)/.22)
+x=np.zeros(int(2.0*SR)); add(x,horn(220,.55),0); add(x,horn(293.7,1.15),.6); write('horn',x,.5)

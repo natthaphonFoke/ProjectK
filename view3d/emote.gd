@@ -5,7 +5,10 @@ extends Sprite3D
 const HEART := preload("res://assets/icons/heart.svg")
 const TEAR := preload("res://assets/icons/tear.svg")
 const STAR := preload("res://assets/icons/star.svg")
-const PROUD: Array[Memories.Kind] = [Memories.Kind.MASTERED, Memories.Kind.NEW_HOME, Memories.Kind.KEPT_WATCH]
+const PROUD: Array[Memories.Kind] = [Memories.Kind.MASTERED, Memories.Kind.NEW_HOME, Memories.Kind.KEPT_WATCH,
+	Memories.Kind.FELLED, Memories.Kind.SAVED_LIFE, Memories.Kind.WON]
+## เรื่องระหว่างสู้มีแถบเลือดบอกอยู่แล้ว
+const SILENT: Array[Memories.Kind] = [Memories.Kind.FOUGHT, Memories.Kind.WOUNDED, Memories.Kind.FELL]
 const SECONDS := 2.6
 const HEAD := 1.3
 const RISE := 0.45

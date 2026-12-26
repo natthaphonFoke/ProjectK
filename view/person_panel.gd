@@ -9,6 +9,9 @@ const REFRESH_SECONDS := 0.5
 const WIDTH := 330.0
 const HISTORY_HEIGHT := 190.0
 
+const DEED_NAMES: Dictionary[int, String] = {
+	Battle.Deed.FOUGHT: "สู้ %d ครั้ง", Battle.Deed.FELLED: "ล้มศัตรู %d", Battle.Deed.SAVED: "ช่วยชีวิต %d คน"}
+
 var person: Villager
 var _sim: Simulation
 var _name := Label.new()
@@ -100,6 +103,14 @@ func _about_text() -> String:
 		skills.append("%s %d" % [Skills.NAMES[skill], person.skill_level(skill)])
 	lines.append("ทักษะ: %s" % "  ".join(skills))
 	lines.append("หิว %d%%  เหนื่อย %d%%" % [roundi(person.hunger * 100.0), roundi(person.tiredness * 100.0)])
+	if person.health < 0.995:
+		lines.append("พลังชีวิต %d%%" % roundi(person.health * 100.0))
+	var deeds := PackedStringArray()
+	for deed: int in DEED_NAMES:
+		if person.deeds.has(deed):
+			deeds.append(DEED_NAMES[deed] % person.deeds[deed])
+	if deeds:
+		lines.append("วีรกรรม: " + "  ".join(deeds))
 	var housemates := _sim.villagers.filter(func(v: Villager) -> bool: return v.home == person.home and v != person)
 	if _sim.town.buildings[person.home].type != BuildingTypes.COTTAGE:
 		lines.append("พักที่ศาลากลาง ยังไม่มีบ้าน")

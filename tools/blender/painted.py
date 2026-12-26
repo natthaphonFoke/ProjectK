@@ -85,6 +85,18 @@ for c,r in(((.20,.10,.62),(.09,.17,.13)),((-.19,-.12,.60),(.10,.14,.14)),((0,.32
 t.solid((0,-.56,.72),(.13,.19,.15),'brown',belly,ICO2); t.solid((0,-.71,.67),(.105,.09,.085),'white',belly,ICO2); t.solid((0,-.60,.80),(.045,.12,.09),'white',belly)
 for x in(-1,1): t.solid((x*.18,-.50,.80),(.085,.03,.045),'brown',belly); t.limb([(x*.08,-.52,.85),(x*.13,-.53,.93),(x*.11,-.55,.98)],[.022,.016,.004],'beak',5); t.solid((x*.105,-.68,.77),(.016,.016,.022),'dark')
 t.limb([(0,.47,.66),(0,.55,.50),(.02,.55,.34)],[.02,.014,.03],'dark',5); t.done()
+# wolf: long legs, pointed ears, a ruff and a bushy tail; its fur is the colour of the instance
+t=Shape('p_wolf'); [t.limb([(x,y,.36),(x*1.05,y+.03,.18),(x*1.05,y-.01,0)],[.062,.042,.036],'tint',6,.72) for x in(-.10,.10) for y in(-.24,.26)]
+[t.solid((x*1.05,y-.035,.022),(.042,.062,.026),'tint',lambda d:.6) for x in(-.10,.10) for y in(-.24,.26)]
+t.solid((0,.05,.47),(.155,.34,.165),'tint',belly,ICO2,.08); t.solid((0,-.20,.54),(.175,.19,.20),'tint',belly,ICO2,.08); t.solid((0,-.20,.42),(.115,.17,.12),'snow',belly,ICO1)
+for k in range(40): z=1-1.75*(k+.5)/40; a=k*2.4; q=math.sqrt(1-z*z); d=Vector((q*math.cos(a),q*math.sin(a),z)); t.dab(Vector((0,-.19,.555))+Vector((d.x*.185,d.y*.185,d.z*.205)),(d+Vector((0,.8,-.2))).normalized(),.055,.11,'tint',belly(d)*R.uniform(.88,1.05),d)
+for k in range(26): a=math.pi*(k/25-.5)*.9; y=R.uniform(-.05,.36); t.dab((.155*math.sin(a),y,.47+.17*math.cos(a)),(0,1,-.15),.05,.12,'tint',.82+.2*math.cos(a)*R.uniform(.7,1),(math.sin(a),0,math.cos(a)))
+t.solid((0,-.42,.70),(.125,.135,.115),'tint',belly,ICO2,.04); t.solid((0,-.555,.655),(.062,.115,.052),'tint',belly,ICO2); t.solid((0,-.545,.620),(.050,.10,.036),'snow',belly,ICO1); t.solid((0,-.665,.672),(.026,.022,.022),'dark')
+for x in(-1,1):
+    t.solid((x*.085,-.45,.655),(.055,.075,.060),'snow',belly,ICO1); t.solid((x*.056,-.535,.725),(.019,.012,.022),'gold',lambda d:1); t.solid((x*.055,-.546,.725),(.008,.007,.017),'dark')
+    t.face([(x*.115,-.40,.765),(x*.030,-.40,.795),(x*.092,-.375,.945)],'tint',.95,(0,-1,.2)); t.face([(x*.115,-.40,.765),(x*.092,-.375,.945),(x*.095,-.32,.765)],'tint',.7,(x,0,.2)); t.face([(x*.030,-.40,.795),(x*.092,-.375,.945),(x*.095,-.32,.765)],'tint',.6,(-x,1,.2)); t.face([(x*.100,-.405,.785),(x*.050,-.405,.800),(x*.088,-.384,.895)],'face',.9,(0,-1,.2))
+for k in range(9): p=Vector((0,.36+.055*k,.52-.030*k)); r=.055+.055*math.sin(math.pi*min(1,(k+1)/9)); t.solid(p,(r,r*1.1,r),'snow' if k>6 else 'tint',belly,ICO1,.18)
+t.done()
 t=Shape('p_hen'); legs(t,(-.035,.035),(0,),.09,.010,'beak'); t.solid((0,.015,.155),(.085,.12,.085),'tint',belly,ICO2); t.solid((0,-.085,.255),(.048,.050,.056),'tint',belly); t.limb([(0,-.06,.17),(0,-.085,.25)],[.06,.042],'tint',7); t.solid((0,-.138,.250),(.014,.026,.012),'beak')
 for i in range(3): t.solid((0,-.105+.026*i,.312-.004*i),(.010,.018,.022),'comb')
 for i in range(5): t.dab((.022*(i-2),.135,.235-.012*abs(i-2)),(.3*(i-2),.6,.3),.040,.075,'tint',.75,None,0)

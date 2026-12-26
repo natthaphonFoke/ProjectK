@@ -24,9 +24,9 @@ const HOURS: Array[Vector2] = [Vector2(20.5, 26.0), Vector2(10.0, 17.0), Vector2
 const MIN_PEOPLE: Array[int] = [6, 24, 10]
 const MIN_DAY: Array[int] = [2, 5, 3]
 ## สัดส่วนความบ่อยเมื่อมาได้หลายชนิด
-const CHANCE: Array[float] = [1.0, 0.9, 0.7]
-const PEOPLE_PER_FOE: Array[float] = [12.0, 13.0, 1000.0]
-const MAX_FOES := 9
+const CHANCE: Array[float] = [1.0, 1.3, 0.7]
+const PEOPLE_PER_FOE: Array[float] = [11.0, 10.0, 1000.0]
+const MAX_FOES := 12
 ## ล้มไปเท่าสัดส่วนนี้แล้วที่เหลือหนี
 const BREAKS := 0.5
 const WEAK := 0.3

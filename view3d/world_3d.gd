@@ -27,6 +27,10 @@ var _cursor_cell := Vector2i(-9999, -9999)
 var _buildings: Dictionary[int, BuildingView3D] = {}
 var _villagers: Array[VillagerView3D] = []
 var _yards: Dictionary[Vector2i, YardView3D] = {}
+var _foes: Dictionary[int, FoeView3D] = {}
+## กำลังล้มลง ไม่อยู่ในเกมแล้ว
+var _fallen_foes: Array[FoeView3D] = []
+var _flag := FlagView.new()
 var _props := PropsView.new()
 var _sounds := TownSounds.new()
 ## ของที่มีเฉพาะแนวภาพวาด
@@ -95,12 +99,67 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.villager_died.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
 	sim.villager_left.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
 	sim.memories.recorded.connect(_show_feeling)
+	_watch_battle()
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
 	sim.town.changed.connect(_sync_buildings.bind(true))
 	sim.zones.changed.connect(_show_zones)
 	_show_zones()
 	build.preview_changed.connect(_show_preview)
+
+
+func _watch_battle() -> void:
+	add_child(_flag)
+	_flag.refresh(_sim.battle)
+	_sim.battle.flag_changed.connect(func() -> void:
+		_flag.refresh(_sim.battle)
+		if _sim.battle.order != Battle.Order.NONE:
+			_sounds.alarm(&"horn"))
+	_sim.raids.started.connect(func(kind: Foe.Kind, _count: int, _from: Vector2i) -> void:
+		_sounds.alarm(&"howl" if kind == Foe.Kind.WOLF else &"horn"))
+	_sim.raids.fell.connect(func(enemy: Foe) -> void:
+		if _foes.has(enemy.id):
+			_foes[enemy.id].fall()
+			_fallen_foes.append(_foes[enemy.id])
+			_foes.erase(enemy.id))
+	_sim.raids.struck.connect(func(enemy: Foe, victim: Villager) -> void:
+		var place := Grid3D.to_world(victim.position)
+		if _foes.has(enemy.id):
+			_foes[enemy.id].strike(place)
+		_sounds.strike(&"bite" if enemy.kind == Foe.Kind.WOLF else &"hit", place)
+		for view in _villagers:
+			if view.villager == victim:
+				view.be_hit())
+	_sim.battle.struck.connect(func(_who: Villager, enemy: Foe, is_hit: bool) -> void:
+		if is_hit and _foes.has(enemy.id):
+			_foes[enemy.id].be_hit()
+			_sounds.strike(&"hit", _foes[enemy.id].position))
+
+
+## สร้างและลบภาพผู้บุกรุกให้ตรงกับเกม
+func _show_foes(fraction: float, delta: float) -> void:
+	for enemy in _sim.raids.foes:
+		if not _foes.has(enemy.id):
+			_foes[enemy.id] = FoeView3D.new(enemy)
+			add_child(_foes[enemy.id])
+		_foes[enemy.id].show_at(fraction, delta)
+	if _foes.size() > _sim.raids.foes.size():
+		for id: int in _foes.keys():
+			if _sim.raids.foe(id) == null:
+				_foes[id].queue_free()
+				_foes.erase(id)
+	for view: FoeView3D in _fallen_foes.duplicate():
+		if view.is_queued_for_deletion():
+			_fallen_foes.erase(view)
+		else:
+			view.show_at(fraction, delta)
+
+
+## ย้ายกล้องไปดูช่องนั้น
+func look_at_cell(cell: Vector2i) -> void:
+	camera.following = false
+	camera.focus = Grid3D.to_world(Vector2(cell))
+	camera.distance = minf(camera.distance, 40.0)
 
 
 func _paint_scene() -> void:
@@ -170,6 +229,7 @@ func hovered_villager() -> Villager:
 func show_villagers(fraction: float, delta: float) -> void:
 	for view in _villagers:
 		view.show_at(fraction, delta, camera.is_position_in_frustum(view.position))
+	_show_foes(fraction, delta)
 	_show_watched()
 	var real_delta := get_process_delta_time()
 	_pass_time(real_delta)
@@ -312,7 +372,7 @@ func _add_villager(villager: Villager) -> void:
 
 func _show_feeling(villager: Villager, kind: Memories.Kind) -> void:
 	for view in _villagers:
-		if view.villager == villager and view.visible:
+		if view.villager == villager and view.visible and kind not in Emote.SILENT:
 			view.feel(kind)
 
 
