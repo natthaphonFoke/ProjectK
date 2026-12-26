@@ -76,6 +76,8 @@ var posts: Array[Vector2i] = []
 var fame := 0
 ## ฮีโร่พเนจรที่เคยมาอยู่แล้ว
 var settled := 0
+## ชาวเมืองทุกคนรวมคนที่เดินทางอยู่ ตั้งโดย Simulation
+var everyone: Callable
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
@@ -120,11 +122,11 @@ static func soften(villager: Villager, damage: float) -> float:
 
 
 func count() -> int:
-	return _villagers.filter(is_hero).size()
+	return everyone.call().filter(is_hero).size()
 
 
 func limit() -> int:
-	return 1 + int(_villagers.size() / PEOPLE_PER_HERO)
+	return 1 + int(everyone.call().size() / PEOPLE_PER_HERO)
 
 
 ## ความพร้อมของคนธรรมดาที่จะเป็นฮีโร่ 1 คือพร้อมแล้ว
@@ -258,7 +260,7 @@ func wanderer() -> int:
 	# อาชีพที่เมืองยังไม่มีมาก่อน
 	var missing: Array[int] = []
 	for kind: int in Kind.values():
-		if not _villagers.any(func(v: Villager) -> bool: return v.hero == kind):
+		if not everyone.call().any(func(v: Villager) -> bool: return v.hero == kind):
 			missing.append(kind)
 	return missing[_rng.randi_range(0, missing.size() - 1)] if missing else _rng.randi_range(0, Kind.size() - 1)
 

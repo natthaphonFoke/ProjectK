@@ -2,6 +2,9 @@ class_name Simulation
 extends RefCounted
 ## สถานะทั้งเกม เดินเวลาด้วย tick() ช่วงละ STEP วินาทีเสมอ ผลจึงเหมือนเดิมทุกเครื่อง
 
+## ออกจากแผนที่ไปกับกลุ่มเดินทาง และกลับเข้ามา
+signal villager_set_out(villager: Villager)
+signal villager_returned(villager: Villager)
 signal villager_joined(villager: Villager)
 signal villager_died(villager: Villager)
 signal villager_left(villager: Villager)
@@ -50,6 +53,7 @@ var crafts: Crafts
 var tavern: Tavern
 var region := Region.new()
 var trade: Trade
+var expeditions: Expeditions
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -86,6 +90,12 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	heroes = Heroes.new(town, pathfinder, villagers, _rng, memories, bonds)
 	battle.heroes = heroes
 	trade = Trade.new(town, pathfinder, _rng, region)
+	raids.region = region
+	heroes.everyone = residents
+	expeditions = Expeditions.new(self, _rng)
+	expeditions.left_map.connect(func(who: Villager) -> void: villager_set_out.emit(who))
+	expeditions.came_back.connect(func(who: Villager) -> void: villager_returned.emit(who))
+	expeditions.lost.connect(_bury.bind(Chronicle.Kind.LOST_FAR))
 	heroes.risen.connect(func(hero: Villager) -> void:
 		chronicle.add(Chronicle.Kind.HERO, "%s กลายเป็น%sของหมู่บ้าน" % [hero.name, Heroes.NAMES[hero.hero]]))
 	battle.saved.connect(func(saved: Villager, helper: Villager) -> void:
@@ -112,7 +122,7 @@ func tick() -> void:
 	memories.now = ticks
 	chronicle.now = ticks
 	_production.tick(STEP)
-	var newcomer := migration.tick(STEP, villagers, Rest.is_late(hour()))
+	var newcomer := migration.tick(STEP, residents(), Rest.is_late(hour()))
 	if newcomer:
 		_welcome(newcomer)
 	neighbors.is_late = Rest.is_late(hour())
@@ -129,6 +139,7 @@ func tick() -> void:
 		regrowth.update(ticks)
 	raids.tick(ticks, STEP)
 	trade.tick(ticks, STEP, raids.is_calm())
+	expeditions.tick(ticks, STEP)
 	battle.update(ticks, STEP, hour())
 	for villager in villagers:
 		_needs.grow_hungry(villager, STEP)
@@ -177,10 +188,7 @@ func tick() -> void:
 	var dead := villagers.filter(func(v: Villager) -> bool: return _needs.is_dead(v) or Battle.is_dead(v))
 	for villager: Villager in dead:
 		villagers.erase(villager)
-		_mourn(villager)
-		bonds.forget(villager)
-		chronicle.add(Chronicle.Kind.KILLED if Battle.is_dead(villager) else Chronicle.Kind.STARVED, villager.name)
-		villager_died.emit(villager)
+		_bury(villager, Chronicle.Kind.KILLED if Battle.is_dead(villager) else Chronicle.Kind.STARVED)
 	var gone := villagers.filter(departures.has_left)
 	for villager: Villager in gone:
 		villagers.erase(villager)
@@ -191,6 +199,18 @@ func tick() -> void:
 		villager_left.emit(villager)
 	if not dead.is_empty() or not gone.is_empty():
 		_settle()
+
+
+## ชาวเมืองทุกคนรวมคนที่เดินทางอยู่
+func residents() -> Array[Villager]:
+	return villagers if expeditions == null or expeditions.trips.is_empty() else villagers + expeditions.away()
+
+
+func _bury(villager: Villager, how: Chronicle.Kind) -> void:
+	_mourn(villager)
+	bonds.forget(villager)
+	chronicle.add(how, villager.name)
+	villager_died.emit(villager)
 
 
 ## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
@@ -238,7 +258,7 @@ func to_data() -> Dictionary:
 		"next_villager_id": _next_villager_id, "migration": migration.to_data(), "bonds": bonds.to_data(),
 		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(),
 		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
-		"region": region.to_data(), "trade": trade.to_data(),
+		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -259,7 +279,8 @@ static func from_data(data: Dictionary) -> Simulation:
 		if not saved.has("history"):
 			Memories.restore_history(villager)
 		sim.villagers.append(villager)
-	Housing.settle(sim.town, sim.villagers)
+	sim.expeditions.load_data(data.get("expeditions", {}))
+	Housing.settle(sim.town, sim.residents())
 	sim._next_villager_id = data.next_villager_id
 	sim.migration.load_data(data.migration)
 	sim.bonds.load_data(data.get("bonds", {}))
@@ -326,7 +347,7 @@ func _welcome(person: Migration.Applicant) -> void:
 ## จัดบ้าน และจำว่าใครได้หรือเสียบ้าน
 func _settle() -> void:
 	var before := villagers.map(func(v: Villager) -> int: return v.home)
-	Housing.settle(town, villagers)
+	Housing.settle(town, residents())
 	for i in villagers.size():
 		if before[i] == 0 or before[i] == villagers[i].home:
 			continue

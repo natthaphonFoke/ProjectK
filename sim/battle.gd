@@ -205,7 +205,13 @@ func _reach_wounded(who: Villager) -> void:
 			who.partner = 0
 			who.drop_task()
 		return
+	carry_home(who, wounded)
+
+
+## หามคนเจ็บที่อยู่ตรงนี้กลับบ้าน
+func carry_home(who: Villager, wounded: Villager) -> void:
 	who.task = Villager.Task.CARRY
+	who.partner = wounded.id
 	wounded.partner = who.id
 	wounded.position = who.position
 	var door := _rest.door_of(wounded)
@@ -324,7 +330,7 @@ func _give_orders() -> void:
 			attackers[who.target] = attackers.get(who.target, 0) + 1
 	var militia := _militia()
 	for who in _villagers:
-		if who.task in [Villager.Task.DOWN, Villager.Task.GO_TO_RESCUE, Villager.Task.CARRY, Villager.Task.RECOVER, Villager.Task.LEAVE]:
+		if who.task in [Villager.Task.DOWN, Villager.Task.GO_TO_RESCUE, Villager.Task.CARRY, Villager.Task.RECOVER, Villager.Task.LEAVE, Villager.Task.SET_OUT]:
 			continue
 		var post := militia.find(who)
 		if post != -1:
@@ -497,7 +503,7 @@ func _militia() -> Array[Villager]:
 	found = _villagers.filter(func(who: Villager) -> bool:
 		var is_ready := _may_go_on(who) if who.task in [Villager.Task.FIGHT, Villager.Task.MUSTER] else can_fight(who)
 		return is_ready and who.task not in [Villager.Task.DOWN, Villager.Task.GO_TO_RESCUE, Villager.Task.CARRY,
-			Villager.Task.RECOVER, Villager.Task.LEAVE] and _pathfinder.is_reachable(who.cell(), flag))
+			Villager.Task.RECOVER, Villager.Task.LEAVE, Villager.Task.SET_OUT] and _pathfinder.is_reachable(who.cell(), flag))
 	var strength: Dictionary[int, float] = {}
 	for who in found:
 		if Heroes.is_hero(who):
@@ -534,7 +540,7 @@ func _send_help() -> void:
 				best = null
 				break
 			if who == wounded or who.health < FIT or who.task in [Villager.Task.DOWN, Villager.Task.RECOVER, Villager.Task.GO_TO_RESCUE,
-					Villager.Task.CARRY, Villager.Task.FIGHT, Villager.Task.LEAVE]:
+					Villager.Task.CARRY, Villager.Task.FIGHT, Villager.Task.LEAVE, Villager.Task.SET_OUT]:
 				continue
 			var bond := _bonds.between(who, wounded)
 			if is_risky and not is_brave(who) and bond < Bonds.CLOSE or not _pathfinder.is_reachable(who.cell(), wounded.cell()):

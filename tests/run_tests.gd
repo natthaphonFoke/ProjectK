@@ -1255,6 +1255,177 @@ func test_merchants_come_and_trade() -> void:
 	check(Simulation.from_data(bytes_to_var(var_to_bytes(old))).trade.next_tick > sim.ticks, "old saves get merchants")
 
 
+## เมืองพร้อมออกเดินทาง มีของและคนครบ
+func _travel_town(people := 20) -> Simulation:
+	var sim := _village()
+	sim.raids.peaceful = true
+	sim.migration.auto_accept = false
+	sim.town.stock.capacity = 900
+	for kind: Goods.Kind in Goods.Kind.values():
+		sim.town.stock.add(kind, 400 - sim.town.stock.amount(kind))
+	while sim.villagers.size() < people:
+		sim._add_villager("นักเดินทาง %d" % sim.villagers.size(), {Skills.Kind.AXE: Skills.rounds_for(4)} as Dictionary[int, int], [Traits.Kind.BRAVE] as Array[int], sim.villagers[0].cell())
+	sim._settle()
+	return sim
+
+
+func _wait_trip(sim: Simulation, trip: Trip, state: Trip.State, limit := 8000) -> bool:
+	return _comes(sim, limit, func() -> bool: return trip.state == state)
+
+
+func _comes(sim: Simulation, limit: int, is_done: Callable) -> bool:
+	return _wait_for(sim, limit, is_done) < limit
+
+
+func test_caravan_sells_far_away() -> void:
+	var sim := _travel_town()
+	var trips := sim.expeditions
+	var left := [0, 0]
+	sim.villager_set_out.connect(func(_who: Villager) -> void: left[0] += 1)
+	sim.villager_returned.connect(func(_who: Villager) -> void: left[1] += 1)
+	sim.region.quiet_until[Region.Place.RED_CAMP] = 999999
+	var people := trips.candidates(Trip.Kind.TRADE).slice(0, 2)
+	var cargo: Dictionary[int, int] = {Goods.Kind.BREAD: 30}
+	check(trips.check_send(Trip.Kind.TRADE, Region.Place.GREY_MINE, people) == Expeditions.SendError.NO_GOODS, "nothing to sell")
+	check(trips.check_send(Trip.Kind.TRADE, Region.Place.GREY_MINE, people.slice(0, 1), cargo) == Expeditions.SendError.TOO_HEAVY, "too much for one")
+	check(trips.check_send(Trip.Kind.TRADE, Region.Place.GREY_MINE, [] as Array[Villager], cargo) == Expeditions.SendError.NOBODY, "nobody goes")
+	check(trips.check_send(Trip.Kind.TRADE, Region.Place.GREY_MINE, sim.villagers.slice(0, 11), cargo) == Expeditions.SendError.TOO_MANY, "too many")
+	var worth := trips.worth(Region.Place.GREY_MINE, cargo)
+	var stone := sim.town.stock.amount(Goods.Kind.STONE)
+	var trip := trips.send(Trip.Kind.TRADE, Region.Place.GREY_MINE, people, sim.ticks, cargo, Goods.Kind.STONE)
+	check(trip != null and sim.town.stock.amount(Goods.Kind.BREAD) == 370, "packed: %d" % sim.town.stock.amount(Goods.Kind.BREAD))
+	check(_wait_trip(sim, trip, Trip.State.GOING, 3000), "on the road")
+	check(sim.villagers.size() == 18 and trip.members.size() == 2 and sim.residents().size() == 20 and left[0] == 2, "gone from the map")
+	for i in 300:
+		sim.tick()
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	copy.town.stock.capacity = sim.town.stock.capacity
+	copy.town.stock.load_data(sim.town.stock.to_data())
+	for i in 200:
+		sim.tick()
+		copy.tick()
+	check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "same future with people away")
+	check(_wait_trip(sim, trip, Trip.State.RETURNING), "sold, on the way back")
+	check(trip.coins < worth and trip.cargo.get(Goods.Kind.STONE, 0) > 0, "bought stone with the money")
+	check(sim.region.friendship[Region.Place.GREY_MINE] > 0.05, "friends")
+	check(_comes(sim, 8000, func() -> bool: return trips.trips.is_empty()), "home")
+	check(sim.villagers.size() == 20 and left[1] == 2 and sim.trade.coins == trip.coins, "everyone is back with the coins")
+	check(sim.town.stock.amount(Goods.Kind.STONE) >= mini(stone + trip.cargo[Goods.Kind.STONE], 400), "and the stone")
+
+
+func test_beating_a_lair_keeps_the_town_safe() -> void:
+	var sim := _travel_town()
+	var trips := sim.expeditions
+	var place := Region.Place.WOLF_GORGE
+	var people := trips.candidates(Trip.Kind.FIGHT).slice(0, 8)
+	check(Expeditions.odds_level(trips.odds(place, people)) == 3, "clear advantage: %.2f" % trips.odds(place, people))
+	check(Expeditions.odds_level(trips.odds(Region.Place.OGRE_CAVE, people.slice(0, 2))) == 0, "two against ogres is mad")
+	var trip := trips.send(Trip.Kind.FIGHT, place, people, sim.ticks)
+	check(trips.check_send(Trip.Kind.FIGHT, place, trips.candidates(Trip.Kind.FIGHT).slice(0, 3)) == Expeditions.SendError.ALREADY_THERE, "one party at a time")
+	check(_wait_trip(sim, trip, Trip.State.FIGHTING), "fighting")
+	for i in 40:
+		sim.tick()
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	copy.town.stock.capacity = sim.town.stock.capacity
+	copy.town.stock.load_data(sim.town.stock.to_data())
+	for i in 200:
+		sim.tick()
+		copy.tick()
+	check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "same future in the middle of a fight")
+	check(_wait_trip(sim, trip, Trip.State.RETURNING) and trip.has_won, "won")
+	check(not sim.region.sends(Foe.Kind.WOLF, sim.ticks) and sim.region.sends(Foe.Kind.GOBLIN, sim.ticks), "no wolves for some days")
+	check(trips.check_send(Trip.Kind.FIGHT, place, trips.candidates(Trip.Kind.FIGHT).slice(0, 3), {} as Dictionary[int, int], sim.ticks) == Expeditions.SendError.QUIET, "nobody left to fight")
+	check(sim.region.foes_at(place) > Region.LAIR_COUNT[place], "they come back stronger")
+	check(_comes(sim, 8000, func() -> bool: return trips.trips.is_empty()), "home")
+	check(sim.trade.coins == Region.LAIR_COINS[place] and sim.villagers.size() == 20, "treasure")
+	check(sim.villagers.any(func(v: Villager) -> bool: return v.deeds.get(Battle.Deed.FELLED, 0) > 0), "deeds remembered")
+
+
+func test_stranded_party_can_be_saved_or_lost() -> void:
+	for is_saved: bool in [true, false]:
+		var sim := _travel_town()
+		var trips := sim.expeditions
+		var place := Region.Place.OGRE_CAVE
+		var stuck := [0]
+		var died: Array[Villager] = []
+		trips.got_stranded.connect(func(_trip: Trip) -> void: stuck[0] += 1)
+		sim.villager_died.connect(func(who: Villager) -> void: died.append(who))
+		var trip := trips.send(Trip.Kind.FIGHT, place, trips.candidates(Trip.Kind.FIGHT).slice(0, 3), sim.ticks)
+		check(_wait_trip(sim, trip, Trip.State.FIGHTING), "ogres")
+		for who in trip.members:
+			who.health = 0.05
+		check(_wait_trip(sim, trip, Trip.State.RETURNING, 100) and not trip.has_won, "all hurt but standing: they come back")
+		trip.state = Trip.State.FIGHTING
+		trip.foes.assign([5.0])
+		for who in trip.members:
+			who.health = 0.0
+		check(_wait_trip(sim, trip, Trip.State.STRANDED, 100) and stuck[0] == 1, "all down: stranded")
+		var names := trip.members.map(func(v: Villager) -> String: return v.name)
+		if is_saved:
+			check(trips.check_send(Trip.Kind.RESCUE, place, trips.candidates(Trip.Kind.FIGHT).slice(0, 2)) == Expeditions.SendError.NOT_ENOUGH_HANDS, "needs three to carry three")
+			var helpers := trips.send(Trip.Kind.RESCUE, place, trips.candidates(Trip.Kind.FIGHT).slice(0, 3), sim.ticks)
+			check(helpers != null and _wait_trip(sim, helpers, Trip.State.RETURNING) and helpers.members.size() == 6 and trips.trips.size() == 1, "found them")
+			check(_comes(sim, 9000, func() -> bool: return trips.trips.is_empty()), "home")
+			check(sim.villagers.size() == 20 and died.is_empty(), "nobody died")
+			check(_comes(sim, 6000, func() -> bool: return sim.villagers.filter(func(v: Villager) -> bool: return v.name in names).all(
+				func(v: Villager) -> bool: return v.task != Villager.Task.DOWN)), "carried to bed")
+		else:
+			check(_comes(sim, 6200, func() -> bool: return trips.trips.is_empty()), "too late")
+			check(died.size() == 3 and sim.residents().size() == 17, "three lost for good")
+			check(sim.chronicle.entries.any(func(e: Dictionary) -> bool: return e.kind == Chronicle.Kind.LOST_FAR), "written down")
+
+
+## คำบอกโอกาสชนะต้องตรงกับผลจริง
+func test_odds_are_honest() -> void:
+	var wins: Array[int] = [0, 0, 0, 0]
+	var fights: Array[int] = [0, 0, 0, 0]
+	var sim := _travel_town(24)
+	var trips := sim.expeditions
+	for size in range(1, 11):
+		for place: Region.Place in Region.LAIRS:
+			var people := trips.candidates(Trip.Kind.FIGHT).slice(0, size)
+			var level := Expeditions.odds_level(trips.odds(place, people))
+			for attempt in 12:
+				var trip := Trip.new()
+				trip.kind = Trip.Kind.TRADE
+				trip.place = place
+				for who in people:
+					var fighter := Villager.new()
+					fighter.load_data(who.to_data())
+					trip.members.append(fighter)
+				trips._start_fight(trip, Region.LAIR_FOES[place], sim.region.foes_at(place))
+				while trip.state == Trip.State.FIGHTING:
+					trips._fight(trip, 0)
+				fights[level] += 1
+				wins[level] += int(trip.has_won)
+	print("  wins by odds: %s of %s" % [wins, fights])
+	check(wins[0] < fights[0] * 0.35, "very risky")
+	check(wins[2] > fights[2] * 0.7, "advantage")
+	check(wins[3] >= fights[3] * 0.97, "clear advantage")
+
+
+func test_people_called_back_and_old_saves() -> void:
+	var sim := _travel_town()
+	var trips := sim.expeditions
+	var trip := trips.send(Trip.Kind.FIGHT, Region.Place.GOBLIN_DEN, trips.candidates(Trip.Kind.FIGHT).slice(0, 4), sim.ticks)
+	for i in 20:
+		sim.tick()
+	trips.call_back(trip)
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.task != Villager.Task.SET_OUT), "nobody walks out")
+	check(_comes(sim, 100, func() -> bool: return trips.trips.is_empty()) and sim.villagers.size() == 20, "called off")
+	sim.raids.peaceful = false
+	sim.raids.send(Foe.Kind.GOBLIN, 3)
+	sim.raids.send(Foe.Kind.OGRE, 1)
+	for i in 3000:
+		sim.tick()
+	check(sim.raids.foes.all(func(f: Foe) -> bool: return f.kind != Foe.Kind.GOBLIN), "goblins gone or beaten")
+	var old := sim.to_data()
+	old.erase("expeditions")
+	old.region = {"friendship": [0.1, 0.0, 0.0, 0.0]}
+	var loaded := Simulation.from_data(bytes_to_var(var_to_bytes(old)))
+	check(loaded.expeditions.trips.is_empty() and loaded.region.sends(Foe.Kind.WOLF, 0), "old saves open")
+
+
 ## เตือนเมื่อเพิ่มตัวแปรใหม่ในชาวบ้านแล้วลืมบันทึก
 func test_every_villager_field_is_saved() -> void:
 	for property in Villager.new().get_property_list():

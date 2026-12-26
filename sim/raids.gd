@@ -20,12 +20,12 @@ const FIRST_HOUR := 21.0
 const GAP_MIN := 0.8
 const GAP_MAX := 1.7
 ## ชั่วโมงที่แต่ละชนิดมา
-const HOURS: Array[Vector2] = [Vector2(20.5, 26.0), Vector2(10.0, 17.0), Vector2(23.0, 27.0)]
-const MIN_PEOPLE: Array[int] = [6, 24, 10]
-const MIN_DAY: Array[int] = [2, 5, 3]
+const HOURS: Array[Vector2] = [Vector2(20.5, 26.0), Vector2(10.0, 17.0), Vector2(23.0, 27.0), Vector2(17.0, 21.0), Vector2(12.0, 17.0)]
+const MIN_PEOPLE: Array[int] = [6, 24, 10, 18, 70]
+const MIN_DAY: Array[int] = [2, 5, 3, 4, 9]
 ## สัดส่วนความบ่อยเมื่อมาได้หลายชนิด
-const CHANCE: Array[float] = [1.0, 1.3, 0.7]
-const PEOPLE_PER_FOE: Array[float] = [11.0, 10.0, 1000.0]
+const CHANCE: Array[float] = [1.0, 1.3, 0.7, 1.1, 0.4]
+const PEOPLE_PER_FOE: Array[float] = [11.0, 10.0, 1000.0, 8.0, 80.0]
 const MAX_FOES := 12
 ## ล้มไปเท่าสัดส่วนนี้แล้วที่เหลือหนี
 const BREAKS := 0.5
@@ -35,6 +35,8 @@ const HUNT_RANGE := 18.0
 const PATIENCE := 150.0
 const THINK_TICKS := 5
 const HIT_CHANCE := 0.8
+## ชนิดที่มาคนเดียว
+const LONERS: Array[Foe.Kind] = [Foe.Kind.THIEF, Foe.Kind.OGRE]
 
 ## เมืองสงบ: ผู้เล่นเลือกให้ไม่มีภัย
 var peaceful := false
@@ -52,6 +54,7 @@ var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
 var _rng: RandomNumberGenerator
 var _battle: Battle
+var region: Region
 
 
 func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: RandomNumberGenerator, battle: Battle) -> void:
@@ -195,9 +198,9 @@ static func tick_of(day: int, hour: float) -> int:
 
 func _start(now: int) -> void:
 	var day := Simulation.day_at(now)
-	if _villagers.size() >= MIN_PEOPLE[next_kind] and day >= MIN_DAY[next_kind]:
+	if _villagers.size() >= MIN_PEOPLE[next_kind] and day >= MIN_DAY[next_kind] and region.sends(next_kind, now):
 		var many := _villagers.size() / PEOPLE_PER_FOE[next_kind] * _rng.randf_range(0.8, 1.25)
-		send(next_kind, 1 if next_kind == Foe.Kind.THIEF else clampi(1 + roundi(many), 2, MAX_FOES))
+		send(next_kind, 1 if next_kind in LONERS else clampi(1 + roundi(many), 2, MAX_FOES))
 	_plan(now)
 
 
@@ -207,7 +210,7 @@ func _plan(now: int) -> void:
 	var total := 0.0
 	var possible: Array[int] = []
 	for kind: int in Foe.Kind.values():
-		if _villagers.size() >= MIN_PEOPLE[kind] and day + 1 >= MIN_DAY[kind]:
+		if _villagers.size() >= MIN_PEOPLE[kind] and day + 1 >= MIN_DAY[kind] and region.sends(kind, now):
 			possible.append(kind)
 			total += CHANCE[kind]
 	var pick := _rng.randf() * total

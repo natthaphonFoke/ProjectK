@@ -2,7 +2,7 @@ class_name DangerView
 extends Node2D
 ## ผู้บุกรุก พ่อค้า ธง และคนเจ็บของเกม 2D วาดเป็นรูปง่ายๆ
 
-const FOE_COLORS: Array[Color] = [Color("7c8496"), Color("7a3a34"), Color("4a3a56")]
+const FOE_COLORS: Array[Color] = [Color("7c8496"), Color("7a3a34"), Color("4a3a56"), Color("7ba05b"), Color("b0785a")]
 const FLAG_COLORS: Dictionary[int, Color] = {
 	Battle.Order.DEFEND: Color("4f86c6"), Battle.Order.ATTACK: Color("d8483c"), Battle.Order.RETREAT: Color("f3ead2")}
 
