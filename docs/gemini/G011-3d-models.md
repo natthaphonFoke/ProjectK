@@ -5,6 +5,7 @@
 - เปิดแชตใหม่ต่อหนึ่งภาพ แนบภาพที่ระบุ (อยู่ใน `assets/incoming/`) แล้วก๊อปทั้งกล่อง
 - บันทึกผลตามชื่อที่บอกใน `assets/incoming/` หรือส่งให้ Claude ในแชต
 - ภาพ 01 บ้านป่า และ 02 โรงเตี๊ยม ได้แล้ว
+- อาคารชุดเก่า (G007) เลิกใช้แล้วเช่นกัน ทุกหลังออกแบบใหม่ให้เข้ากับ `G010-houses.jpg`
 - คนยึดสไตล์จาก `G011-people-*.jpg` ไม่ใช้คนชุดเก่า (G007) แล้ว
 - ต้นไม้ ดอกไม้ หิน และของตกแต่ง **ไม่ต้องขอเพิ่ม**
 
@@ -30,13 +31,13 @@ Even light, no cast shadows, no text, labels or watermarks.
 ## ชุดที่ 2: อาคารที่เกมใช้ตอนนี้
 
 ### 04 ศาลากลาง
-แนบ: `G007-F1.jpg` และ `G010-houses.jpg`  
+แนบ: `G010-houses.jpg`  
 บันทึกเป็น: `G011-04-town-hall.jpg`
 
 ```text
-Draw an architectural turnaround sheet for 3D modelling of ONE building: a small town hall with grey stone walls, a timber-framed front gable, a red tiled roof and a square bell tower on the ridge. Square footprint. The gable with the big arched door is the FRONT. No banners.
+Draw an architectural turnaround sheet for 3D modelling of ONE building: the town hall of a small medieval town, the most important building in the town. Pale cream stone ground floor with an open arcade of three round arches on the front, timber-framed upper floor with cream plaster and tall windows, steep orange-red tiled roof, and a slim square clock tower with a pointed blue slate roof rising from the centre of the front. Square footprint. The arcade side is the FRONT. No banners, no writing on the clock.
 
-The attached G007-F1.jpg shows this building (first from the left). Keep its shape and materials. Match the clean hand-painted style, warm cheerful colours and line quality of the attached G010-houses.jpg.
+Match the clean hand-painted style, warm cheerful colours and line quality of the attached G010-houses.jpg.
 
 LAYOUT: wide 16:9 image, plain light grey background. Five views at the same scale, clear space between them. Upper row on one ground line, in this order: FRONT, RIGHT SIDE, BACK, LEFT SIDE. Lower row, directly below the FRONT view: TOP, the roof seen from straight above, front of the building facing the bottom of the image.
 
@@ -46,13 +47,13 @@ Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, pe
 ```
 
 ### 05 โกดัง
-แนบ: `G007-F1.jpg` และ `G010-houses.jpg`  
+แนบ: `G010-houses.jpg`  
 บันทึกเป็น: `G011-05-storehouse.jpg`
 
 ```text
-Draw an architectural turnaround sheet for 3D modelling of ONE building: a log storehouse with a brown shingle roof on low stone feet. The gable with the wide double doors is the FRONT, doors closed.
+Draw an architectural turnaround sheet for 3D modelling of ONE building: a town storehouse for wood, stone and food. Sturdy warm fieldstone ground floor, timber-planked upper loft that juts out slightly, orange-brown tiled roof with a gable at each end. Wide double doors in the front gable, a loft hatch above them with a wooden hoist beam and pulley, small barred windows on the long sides. Square footprint. The gable with the double doors is the FRONT, doors closed.
 
-The attached G007-F1.jpg shows this building (second from the left). Keep its shape and materials. Match the clean hand-painted style, warm cheerful colours and line quality of the attached G010-houses.jpg.
+Match the clean hand-painted style, warm cheerful colours and line quality of the attached G010-houses.jpg.
 
 LAYOUT: wide 16:9 image, plain light grey background. Five views at the same scale, clear space between them. Upper row on one ground line, in this order: FRONT, RIGHT SIDE, BACK, LEFT SIDE. Lower row, directly below the FRONT view: TOP, the roof seen from straight above, front of the building facing the bottom of the image.
 
@@ -62,13 +63,13 @@ Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, pe
 ```
 
 ### 06 โรงขุดหิน
-แนบ: `G007-F1.jpg` และ `G010-houses.jpg`  
+แนบ: `G010-houses.jpg`  
 บันทึกเป็น: `G011-06-quarry.jpg`
 
 ```text
-Draw an architectural turnaround sheet for 3D modelling of ONE building: a quarry workshop: an open timber shed with a slate roof, stone back wall and small chimney. The open side is the FRONT. Leave out the crane and all stone blocks.
+Draw an architectural turnaround sheet for 3D modelling of ONE building: a stonecutter's workshop. The left half is a small closed room of pale rough stone blocks with a door and one window; the right half is an open work shelter on thick timber posts with a stone back wall. One low grey slate roof covers both halves, with a short stone chimney over the closed room. Square footprint. The long side showing both halves is the FRONT. No crane and no loose stone blocks.
 
-The attached G007-F1.jpg shows this building (third from the left). Keep its shape and materials. Match the clean hand-painted style, warm cheerful colours and line quality of the attached G010-houses.jpg.
+Match the clean hand-painted style, warm cheerful colours and line quality of the attached G010-houses.jpg.
 
 LAYOUT: wide 16:9 image, plain light grey background. Five views at the same scale, clear space between them. Upper row on one ground line, in this order: FRONT, RIGHT SIDE, BACK, LEFT SIDE. Lower row, directly below the FRONT view: TOP, the roof seen from straight above, front of the building facing the bottom of the image.
 
@@ -78,13 +79,13 @@ Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, pe
 ```
 
 ### 07 บ้านนายพราน
-แนบ: `G007-F1.jpg` และ `G010-houses.jpg`  
+แนบ: `G010-houses.jpg`  
 บันทึกเป็น: `G011-07-hunter.jpg`
 
 ```text
-Draw an architectural turnaround sheet for 3D modelling of ONE building: a hunter's log cabin with a thick straw roof, stone chimney and a lean-to on the right side. The gable with the door and antlers is the FRONT.
+Draw an architectural turnaround sheet for 3D modelling of ONE building: a hunter's lodge at the edge of the forest. Low fieldstone base, dark brown timber walls with small panels of cream plaster, steep mossy brown shingle roof reaching low on both sides, carved crossed beam ends at the top of the gables, a stone chimney on the left side and a small open drying porch on the right side. A pair of antlers above the arched front door. Square footprint. The gable with the door is the FRONT.
 
-The attached G007-F1.jpg shows this building (fourth from the left). Keep its shape and materials. Match the clean hand-painted style, warm cheerful colours and line quality of the attached G010-houses.jpg.
+Match the clean hand-painted style, warm cheerful colours and line quality of the attached G010-houses.jpg.
 
 LAYOUT: wide 16:9 image, plain light grey background. Five views at the same scale, clear space between them. Upper row on one ground line, in this order: FRONT, RIGHT SIDE, BACK, LEFT SIDE. Lower row, directly below the FRONT view: TOP, the roof seen from straight above, front of the building facing the bottom of the image.
 
