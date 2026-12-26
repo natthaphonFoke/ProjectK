@@ -5,6 +5,8 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 uniform sampler2D atlas : source_color, filter_linear_mipmap;
 uniform float sway = 0.0;
 uniform float brightness = 1.0;
+// 1 ใช้ความสว่างในพุ่มจาก UV2.x ที่คำนวณไว้ตอนสร้างโมเดล
+uniform float baked_light = 0.0;
 varying vec3 leaf_normal;
 
 void vertex() {
@@ -17,7 +19,7 @@ void vertex() {
 
 void fragment() {
 	vec4 paint = texture(atlas, UV);
-	ALBEDO = paint.rgb * COLOR.rgb * brightness;
+	ALBEDO = paint.rgb * COLOR.rgb * brightness * mix(1.0, UV2.x, baked_light);
 	ALPHA = paint.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.35;
 	// แผ่นใบไม้มองจากด้านหลังต้องรับแสงเหมือนด้านหน้า

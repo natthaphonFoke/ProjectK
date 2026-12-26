@@ -6,8 +6,12 @@ extends Node3D
 const CHUNK := 16
 const MODELS := preload("res://assets/models/nature.glb")
 const ATLAS := preload("res://assets/models/nature.png")
+const TREE_MODELS := preload("res://assets/models/trees.glb")
+const TREE_ATLAS := preload("res://assets/models/trees.png")
 const STILL: Array[StringName] = [&"rock_big", &"rock_small"]
-const TREES: Array[StringName] = [&"oak", &"maple", &"spruce"]
+const TREES: Array[StringName] = [&"oak", &"birch", &"maple", &"apple", &"spruce", &"spruce_blue"]
+## แบบที่อยู่ใน trees.glb
+const PAINTED: Array[StringName] = [&"oak", &"birch", &"maple", &"apple", &"spruce", &"spruce_blue", &"bush"]
 const FLOWERS: Array[StringName] = [&"pink", &"yellow", &"purple"]
 ## สีของต้นที่อยู่ในเขตตัดไม้หรือขุดหิน
 const MARKED := Color(1.25, 1.0, 0.62)
@@ -16,7 +20,7 @@ const MARKED_ROCK := Color(1.12, 1.0, 0.78)
 const SMALL_TINT := Color(0.62, 0.66, 0.55)
 
 static var _meshes: Dictionary[StringName, Mesh] = {}
-static var _materials: Dictionary[bool, ShaderMaterial] = {}
+static var _materials: Dictionary[int, ShaderMaterial] = {}
 
 var _sim: Simulation
 var _chunks: Dictionary[Vector2i, Node3D] = {}
@@ -29,23 +33,28 @@ var _spruces := FastNoiseLite.new()
 ## โมเดลต้นไม้หนึ่งแบบ
 static func mesh_of(kind: StringName) -> Mesh:
 	if _meshes.is_empty():
-		var scene := MODELS.instantiate()
-		for node: Node in scene.find_children("*", "MeshInstance3D", true, false):
-			_meshes[StringName(node.name)] = (node as MeshInstance3D).mesh
-		scene.free()
+		# trees.glb มาทีหลังจึงแทนต้นไม้ชื่อเดียวกันของชุดเก่า
+		for models: PackedScene in [MODELS, TREE_MODELS]:
+			var scene := models.instantiate()
+			for node: Node in scene.find_children("*", "MeshInstance3D", true, false):
+				_meshes[StringName(node.name)] = (node as MeshInstance3D).mesh
+			scene.free()
 	return _meshes[kind]
 
 
 static func material_of(kind: StringName) -> ShaderMaterial:
+	var painted := kind in PAINTED
 	var still := kind in STILL
-	if not _materials.has(still):
+	var sort := 2 if painted else int(still)
+	if not _materials.has(sort):
 		var material := ShaderMaterial.new()
 		material.shader = preload("res://view3d/nature.gdshader")
-		material.set_shader_parameter(&"atlas", ATLAS)
+		material.set_shader_parameter(&"atlas", TREE_ATLAS if painted else ATLAS)
+		material.set_shader_parameter(&"baked_light", 1.0 if painted else 0.0)
 		material.set_shader_parameter(&"sway", 0.0 if still else 0.006)
-		material.set_shader_parameter(&"brightness", 0.9 if still else 1.12)
-		_materials[still] = material
-	return _materials[still]
+		material.set_shader_parameter(&"brightness", 0.9 if still else (1.0 if painted else 1.12))
+		_materials[sort] = material
+	return _materials[sort]
 
 
 static func scatter(parent: Node3D, kind: StringName, places: Array[Transform3D], colors: Array[Color]) -> MultiMeshInstance3D:
@@ -163,9 +172,10 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			for i in 2:
 				var spot := Vector2.from_angle(angle + PI * i) * rng.randf_range(0.26, 0.40)
 				var leafy := _spruces.get_noise_2dv(cell) + rng.randf_range(-0.2, 0.2) < 0.05
-				var kind: StringName = &"spruce"
+				var pick := rng.randf()
+				var kind: StringName = &"spruce" if pick < 0.75 else &"spruce_blue"
 				if leafy:
-					kind = &"oak" if rng.randf() < 0.4 else &"maple"
+					kind = _leafy(pick)
 				add.call(kind, spot, rng.randf_range(0.72, 1.1))
 			if rng.randf() < 0.3:
 				add.call(&"bush", _spot(rng), rng.randf_range(0.7, 1.1))
@@ -185,6 +195,15 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 					add.call(kind, _spot(rng), rng.randf_range(0.7, 1.05))
 			elif rng.randf() < 0.025:
 				add.call(&"bush" if rng.randf() < 0.6 else &"rosebush", _spot(rng), rng.randf_range(0.8, 1.2))
+
+
+## โอ๊กเป็นหลัก ต้นอื่นแซม
+func _leafy(pick: float) -> StringName:
+	if pick < 0.45:
+		return &"oak"
+	if pick < 0.72:
+		return &"birch"
+	return &"maple" if pick < 0.93 else &"apple"
 
 
 func _spot(rng: RandomNumberGenerator) -> Vector2:
