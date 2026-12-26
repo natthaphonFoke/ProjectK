@@ -33,4 +33,6 @@ func _process(_delta: float) -> void:
 	var skills := PackedStringArray()
 	for skill in person.practice:
 		skills.append("%s ระดับ %d" % [Skills.NAMES[skill], Skills.level_for(person.practice[skill])])
-	_text.text = "%s (%s, %s) ขอย้ายเข้ามาอยู่  รออีก %d วินาที" % [person.name, ", ".join(skills), Traits.text(person.traits), ceili(person.patience)]
+	var title := "★ ฮีโร่พเนจร %s: " % Heroes.NAMES[person.hero] if person.hero != -1 else ""
+	_text.modulate = Color("ffe08a") if title else Color.WHITE
+	_text.text = title + "%s (%s, %s) ขอย้ายเข้ามาอยู่  รออีก %d วินาที" % [person.name, ", ".join(skills), Traits.text(person.traits), ceili(person.patience)]

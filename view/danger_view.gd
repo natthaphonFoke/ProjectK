@@ -23,8 +23,14 @@ func _draw() -> void:
 		var head := Iso.point_to_world(villager.position) + Vector2(0, -46)
 		if villager.task == Villager.Task.DOWN:
 			_bar(head, villager.down_time / Battle.RESCUE_TIME, Color("ffd24a"))
-		elif villager.health < 0.9 and not villager.indoors:
+		if Heroes.is_hero(villager) and not villager.indoors:
+			draw_circle(head + Vector2(0, -9), 4.0, Color("ffd75e"))
+		if villager.health < 0.9 and villager.task != Villager.Task.DOWN and not villager.indoors:
 			_bar(head, villager.health, Color("7fce6a"))
+	for post in sim.heroes.posts:
+		var foot := Iso.cell_to_world(post)
+		draw_line(foot, foot + Vector2(0, -34), Color("5d4c40"), 2.5)
+		draw_colored_polygon([foot + Vector2(0, -34), foot + Vector2(18, -28), foot + Vector2(0, -21)], Color("e0a83c"))
 	if sim.battle.order != Battle.Order.NONE:
 		var foot := Iso.cell_to_world(sim.battle.flag)
 		draw_line(foot, foot + Vector2(0, -46), Color("5d4c40"), 3.0)

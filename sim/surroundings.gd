@@ -25,7 +25,7 @@ const MOOD_EFFECT := -0.18
 const SIDES: Dictionary[StringName, Ground] = {
 	BuildingTypes.COTTAGE: Ground.HOME, BuildingTypes.TOWN_HALL: Ground.HOME,
 	BuildingTypes.WOODCUTTER: Ground.WORK, BuildingTypes.QUARRY: Ground.WORK, BuildingTypes.STOREHOUSE: Ground.WORK,
-	BuildingTypes.HUNTER: Ground.WORK, BuildingTypes.FARM: Ground.FARM,
+	BuildingTypes.HUNTER: Ground.WORK, BuildingTypes.FARM: Ground.FARM, BuildingTypes.TRAINING_YARD: Ground.HOME,
 }
 ## สวนกว้างกว่าลานโรงงาน
 const REACH: Dictionary[Ground, int] = {Ground.HOME: 2, Ground.WORK: 1, Ground.FARM: 1}

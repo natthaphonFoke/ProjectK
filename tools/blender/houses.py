@@ -466,6 +466,41 @@ h.done()
 h=House('q_rack')
 for x in(-.55,.55): h.bar((x,0,0),(x,0,1.20),.036)
 h.bar((-.66,0,1.14),(.66,0,1.14),.03); h.cloth((-.46,-.02,1.12),(-.06,-.02,1.12),.66,'sand',.10); h.cloth((.04,-.02,1.12),(.44,-.02,1.12),.56,'timber',.12); h.done()
+# ===== training yard, 3 x 3: sand ring with straw dummies, targets and an open shed for weapons
+h=House('h_training_yard')
+disc(h,0,0,.03,2.62,'sand',.98,26); disc(h,0,0,.036,1.75,'gold',.62,22); disc(h,0,0,.042,1.62,'sand',.92,22)
+for k in range(46):
+    a=TAU*k/46
+    if abs(math.sin(a/1)+1)>.05: s2=R.uniform(.20,.32); h.block((2.66*math.cos(a),2.66*math.sin(a),0),(s2,s2*.75,R.uniform(.10,.20)),'stone',a+R.uniform(-.3,.3),R.uniform(.82,1.08))
+def dummy(x,y,turn,hat):
+    q=Matrix.Rotation(turn,3,'Z'); at=lambda a,b,c:Vector((x,y,0))+q@Vector((a,b,c))
+    h.bar(at(0,0,0),at(0,0,1.0),.055); h.limb([at(-.44,0,.92),at(.44,0,.92)],[.05,.05],'timber',6,.95)
+    h.solid(at(0,0,.78),(.25,.21,.34),'hay',lambda d:.74+.26*d.z,ICO2,.10); h.solid(at(0,0,1.26),(.19,.18,.20),'sand',lambda d:.80+.2*d.z,ICO2,.06)
+    for z in(.62,.92): h.limb([at(0,0,z),at(0,0,z+.06)],[.262,.255],'timber',10,.8)
+    for e in(-1,1): h.solid(at(e*.42,0,.92),(.09,.09,.09),'hay',lambda d:.8+.2*d.z); h.dab(at(e*.07,-.185,1.30),q@Vector((0,-1,0)),.035,.035,'iron',.4,Z)
+    if hat==1: h.limb([at(0,0,1.36),at(0,0,1.46),at(0,0,1.54)],[.215,.18,.05],'iron',10,1.0)
+    if hat==2: h.limb([at(0,0,1.36),at(0,0,1.40),at(0,0,1.56)],[.33,.20,.10],'hay',12,1.0)
+    for _ in range(10): a=R.uniform(0,TAU); r=R.uniform(.15,.42); h.dab((x+r*math.cos(a),y+r*math.sin(a),.05),Z,.09,.03,'hay',R.uniform(.7,1))
+dummy(-1.75,-2.0,0,1); dummy(1.75,-2.0,0,2); dummy(-2.15,.15,-math.pi/2,2); dummy(2.15,.15,math.pi/2,1)
+def target(x,y,turn):
+    q=Matrix.Rotation(turn,3,'Z'); at=lambda a,b,c:Vector((x,y,0))+q@Vector((a,b,c)); h.limb([at(0,.09,.86),at(0,-.07,.86)],[.44,.44],'hay',14,.9)
+    for i,(r,c) in enumerate(((.42,'plaster'),(.31,'cloth'),(.20,'plaster'),(.10,'gold'))): h.face([at(r*math.cos(TAU*k/14),-.075-.007*i,.86+r*math.sin(TAU*k/14)) for k in range(14)],c,1,q@Vector((0,-1,.15)))
+    for e in(-1,1): h.bar(at(e*.36,.24,0),at(e*.10,.10,1.42),.038)
+    h.bar(at(.06,-.42,.98),at(.02,-.08,.88),.012,'plank'); h.dab(at(.065,-.43,.985),Vector((0,0,1)),.06,.05,'bloom',1)
+target(0,-2.05,0)
+# the shed: four posts, a tiled roof, a rack with swords, spears and shields
+for x in(-1.35,1.35):
+    for y in(1.15,2.45): h.bar((x,y,0),(x,y,1.62),.075); h.block((x,y,0),(.26,.26,.16),'stone')
+for y in(1.15,2.45): h.bar((-1.55,y,1.60),(1.55,y,1.60),.065)
+h.gable(-1.42,1.42,1.08,2.52,1.62,2.72,'x',.30,.24,.05,'roof','plank')
+h.bar((-1.2,2.30,.55),(1.2,2.30,.55),.04); h.bar((-1.2,2.30,1.15),(1.2,2.30,1.15),.04)
+for i,x in enumerate((-1.0,-.72,-.44)): h.bar((x,2.10,.05),(x+.02,2.26,1.50),.022,'plank'); h.limb([(x+.02,2.26,1.48),(x+.023,2.27,1.60),(x+.025,2.28,1.74)],[.02,.055,.004],'iron',4,1.05)
+for x in(-.12,.12): h.limb([(x,2.16,.12),(x,2.22,.95)],[.012,.045],'iron',4,1.05); h.block((x,2.22,.94),(.22,.05,.05),'gold'); h.bar((x,2.22,.98),(x,2.23,1.18),.026,'timber')
+for x,c in((.58,'cloth'),(1.02,'shutter')):
+    for i,(r,k) in enumerate(((.25,'iron'),(.215,c),(.07,'gold'))): h.face([Vector((x+r*math.cos(TAU*j/12),2.20-.02*i,.72+r*1.15*math.sin(TAU*j/12))) for j in range(12)],k,1,Vector((0,-1,.2)))
+h.barrel(-1.75,1.55,.21,.48); crate(h,1.86,1.62,0,.44,.3)
+for x in(-2.35,2.35): h.bar((x,1.05,0),(x,1.05,2.75),.055); h.bar((x-.30,1.02,2.60),(x+.30,1.02,2.60),.03); h.cloth((x-.26,1.0,2.58),(x+.26,1.0,2.58),1.15,'shutter',.22); h.solid((x,1.05,2.80),(.09,.09,.09),'gold')
+h.shrub(-2.55,-2.55,.26,10); h.shrub(2.55,2.6,.28,8,'gold'); h.shrub(2.5,-2.55,.22); h.done()
 h=House('q_scaffold')   # stands around a 4 x 4 building site
 for x in(-1.95,0,1.95):
     for y in(-1.95,1.95): h.bar((x,y,0),(x+R.uniform(-.03,.03),y,2.75+R.uniform(-.2,.15)),.045,'plank')

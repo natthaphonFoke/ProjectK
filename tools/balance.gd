@@ -53,6 +53,8 @@ func _init() -> void:
 			sim.town.stock.food(), made[Goods.Kind.CROPS] + made[Goods.Kind.MEAT],
 			100 * working / awake, 100 * playing / awake, 100 * idle / awake, 100 * hungry / awake, mood, 100 * _forest(sim) / forest, lost, player.built.values()])
 	print("seed %d ภัย: " % map_seed, raids)
+	print("seed %d ฮีโร่: " % map_seed, sim.villagers.filter(Heroes.is_hero).map(func(v: Villager) -> String:
+		return "%s %s %d %s" % [v.name, Heroes.NAMES[v.hero], Heroes.level_of(v), v.deeds]))
 	quit()
 
 

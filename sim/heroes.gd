@@ -14,6 +14,7 @@ signal posts_changed
 enum Kind { AXEMAN, GUARDIAN, SWORDSMAN, RANGER, MAGE, HEALER }
 
 const NAMES: Array[String] = ["นักรบขวาน", "ผู้พิทักษ์", "นักดาบ", "นักธนู", "จอมเวท", "ผู้รักษา"]
+const SKILL_NAMES: Array[String] = ["กวาดขวาน", "ท้าประจัญ", "แทงทะลวง", "ยิงเจาะ", "ลูกไฟ", "แสงรักษา"]
 const HINTS: Array[String] = [
 	"กวาดขวานโดนศัตรูรอบตัวทุกตัว", "ดึงศัตรูมาหาตัวเองและทนกว่าใคร", "แทงทะลวงแรงเป็นพิเศษเป็นระยะ",
 	"ยิงไกลและแม่น", "ลูกไฟระเบิดใส่ศัตรูเป็นกลุ่ม", "รักษาคนเจ็บรอบตัวระหว่างสู้ และดูแลคนป่วยให้หายเร็ว",
@@ -64,7 +65,7 @@ const LESSON_ROUNDS := 3
 const LESSON_SPIRIT := 0.4
 const MAX_SPIRIT := 1.2
 const MAX_STUDENTS := 3
-## ฮีโร่พเนจรมาเมื่อเมืองชนะภัยครบเท่านี้
+## ฮีโร่พเนจรมาหนึ่งคนต่อการชนะภัยเท่านี้ครั้ง ฮีโร่ส่วนใหญ่จึงยังเป็นชาวบ้านของเมือง
 const FAME_NEEDED := 2
 const WANDERER_CHANCE := 0.3
 
@@ -72,6 +73,8 @@ const WANDERER_CHANCE := 0.3
 var posts: Array[Vector2i] = []
 ## จำนวนครั้งที่เมืองไล่ภัยไปได้
 var fame := 0
+## ฮีโร่พเนจรที่เคยมาอยู่แล้ว
+var settled := 0
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
@@ -238,17 +241,18 @@ func drop_cancelled() -> void:
 
 
 func to_data() -> Dictionary:
-	return {"posts": posts.duplicate(), "fame": fame}
+	return {"posts": posts.duplicate(), "fame": fame, "settled": settled}
 
 
 func load_data(data: Dictionary) -> void:
 	posts.assign(data.get("posts", []))
 	fame = data.get("fame", 0)
+	settled = data.get("settled", 0)
 
 
 ## ฮีโร่พเนจรที่อยากมาอยู่ -1 ถ้ายังไม่มีใครสนใจเมืองนี้
 func wanderer() -> int:
-	if fame < FAME_NEEDED or count() >= limit() or _rng.randf() >= WANDERER_CHANCE:
+	if fame < FAME_NEEDED * (settled + 1) or count() >= limit() or _rng.randf() >= WANDERER_CHANCE:
 		return -1
 	# อาชีพที่เมืองยังไม่มีมาก่อน
 	var missing: Array[int] = []

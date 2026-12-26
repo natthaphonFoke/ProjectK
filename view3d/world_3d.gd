@@ -31,6 +31,8 @@ var _foes: Dictionary[int, FoeView3D] = {}
 ## กำลังล้มลง ไม่อยู่ในเกมแล้ว
 var _fallen_foes: Array[FoeView3D] = []
 var _flag := FlagView.new()
+## ธงเฝ้าย่านของฮีโร่
+var _posts := Node3D.new()
 var _props := PropsView.new()
 var _sounds := TownSounds.new()
 ## ของที่มีเฉพาะแนวภาพวาด
@@ -130,13 +132,61 @@ func _watch_battle() -> void:
 		for view in _villagers:
 			if view.villager == victim:
 				view.be_hit())
-	_sim.battle.struck.connect(func(_who: Villager, enemy: Foe, is_hit: bool) -> void:
+	_watch_heroes()
+	_sim.battle.struck.connect(func(who: Villager, enemy: Foe, is_hit: bool) -> void:
+		if Battle.reach_of(who) > Battle.REACH:
+			_shoot(who, Grid3D.to_world(enemy.position))
 		if is_hit and _foes.has(enemy.id):
 			_foes[enemy.id].be_hit()
 			_sounds.strike(&"hit", _foes[enemy.id].position))
 
 
 ## สร้างและลบภาพผู้บุกรุกให้ตรงกับเกม
+func _watch_heroes() -> void:
+	add_child(_posts)
+	_show_posts()
+	_sim.heroes.posts_changed.connect(_show_posts)
+	_sim.heroes.used_skill.connect(func(who: Villager, at: Vector2) -> void:
+		var place := Grid3D.to_world(at)
+		if who.hero in [Heroes.Kind.MAGE, Heroes.Kind.RANGER]:
+			_shoot(who, place, true).landed.connect(func() -> void: add_child(SkillEffect.at_target(place, who.hero)))
+		else:
+			add_child(SkillEffect.at_target(place, who.hero))
+		_sounds.strike([&"slash", &"horn_short", &"slash", &"bow", &"magic", &"heal"][who.hero], place)
+		_view_of(who).shout(Heroes.SKILL_NAMES[who.hero]))
+	for change: Signal in [_sim.heroes.risen, _sim.heroes.leveled]:
+		change.connect(func(who: Villager) -> void:
+			add_child(SkillEffect.glory(Grid3D.to_world(who.position))))
+	_sim.heroes.risen.connect(func(_who: Villager) -> void: _sounds.event(&"glory"))
+
+
+func _view_of(who: Villager) -> VillagerView3D:
+	for view in _villagers:
+		if view.villager == who:
+			return view
+	return null
+
+
+## ท่าของจอมเวทและนักธนูมีสี การยิงธรรมดาเป็นลูกธนู
+func _shoot(who: Villager, target: Vector3, is_skill := false) -> ShotView:
+	var is_magic := is_skill or who.hero in [Heroes.Kind.MAGE, Heroes.Kind.HEALER]
+	var shot := ShotView.new(Grid3D.to_world(who.position), target, SkillEffect.COLORS[who.hero] if is_magic else Color.TRANSPARENT)
+	add_child(shot)
+	return shot
+
+
+func _show_posts() -> void:
+	for child in _posts.get_children():
+		child.queue_free()
+	var places: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	for post in _sim.heroes.posts:
+		places.append(Transform3D(Basis.from_scale(Vector3.ONE * 0.85), Grid3D.to_world(Vector2(post))))
+		colors.append(Color("e0a83c"))
+	if places:
+		Look.scatter(_posts, &"p_flag", places, colors, Look.body())
+
+
 func _show_foes(fraction: float, delta: float) -> void:
 	for enemy in _sim.raids.foes:
 		if not _foes.has(enemy.id):

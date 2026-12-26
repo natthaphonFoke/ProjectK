@@ -5,7 +5,8 @@ extends Node3D
 
 const FOLDER := "res://assets/sounds/%s.ogg"
 ## เครื่องมือที่มีเสียง และจำนวนเสียงที่สลับกัน
-const STRIKES: Dictionary[StringName, int] = {&"axe": 3, &"pick": 3, &"rake": 1, &"bow": 1, &"hit": 3, &"bite": 1}
+const STRIKES: Dictionary[StringName, int] = {&"axe": 3, &"pick": 3, &"rake": 1, &"bow": 1, &"hit": 3, &"bite": 1,
+	&"slash": 1, &"magic": 1, &"heal": 1, &"horn_short": 1}
 const VOICES := 12
 ## เสียงทำงานพร้อมกันหลายคนเว้นอย่างน้อยเท่านี้ กันเสียงซ้อนจนดัง
 const STRIKE_GAP_MS := 45

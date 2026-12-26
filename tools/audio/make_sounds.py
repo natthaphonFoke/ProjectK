@@ -74,3 +74,9 @@ for i,k in enumerate((1,1.13,.9)):
 x=band(noise(.45),120,900)*np.exp(-((t_(.45)-.14)/.09)**2)*(1+.8*np.sin(2*np.pi*38*t_(.45))); c=band(noise(.45),1800,5200)*np.exp(-np.abs(t_(.45)-.2)/.008); write('bite',x/np.abs(x).max()+c/np.abs(c).max()*.35,.55)
 def horn(f,s): t=t_(s); return sum(np.sin(2*np.pi*f*n*t+.4*np.sin(2*np.pi*4.6*t))/n**1.25 for n in range(1,9))*np.minimum(1,t/.07)*np.minimum(1,(s-t)/.22)
 x=np.zeros(int(2.0*SR)); add(x,horn(220,.55),0); add(x,horn(293.7,1.15),.6); write('horn',x,.5)
+# heroes: a sweeping blade, a spell, a healing chime, a short call and the fanfare of a new hero
+t=t_(.5); x=band(noise(.5),700,6500)*np.exp(-((t-.13)/.07)**2); x*=1+.4*np.sin(2*np.pi*(9+30*t)*t); write('slash',x/np.abs(x).max()+.25*modes(.5,(1870,2930,4210),(.16,.10,.06),(.5,.3,.2)),.55)
+t=t_(1.1); f=240+620*np.minimum(1,t/.25)**2; x=np.sin(2*np.pi*np.cumsum(f)/SR)*np.exp(-((t-.18)/.13)**2)*.7; b=band(noise(1.1),70,1500)*np.where(t>.26,np.exp(-(t-.26)/.22),0); write('magic',x+b/np.abs(b).max()*.9,.6)
+x=np.zeros(int(1.8*SR)); [add(x,bell(f,1.2)[:int(1.1*SR)]*a,at) for at,f,a in((0,659.3,.5),(.11,830.6,.5),(.22,987.8,.55),(.36,1318.5,.6))]; write('heal',x,.4)
+x=np.zeros(int(.8*SR)); add(x,horn(246.9,.62),0); write('horn_short',x,.4)
+x=np.zeros(int(3.2*SR)); [add(x,horn(f,s)*a,at) for at,f,s,a in((0,293.7,.24,.8),(.24,293.7,.24,.8),(.48,392,.36,.9),(.86,493.9,.36,.95),(1.24,587.3,1.5,1),(1.24,392,1.5,.55),(1.24,493.9,1.5,.5))]; [add(x,bell(f,1.8)[:int(1.6*SR)]*.35,at) for at,f in((1.24,1174.7),(1.5,1568),(1.76,1975.5))]; write('glory',x,.55)

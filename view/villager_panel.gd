@@ -49,6 +49,7 @@ func setup(sim: Simulation) -> void:
 	_grid.add_theme_constant_override(&"h_separation", 18)
 	sim.villager_joined.connect(func(_villager: Villager) -> void: _rebuild())
 	sim.villager_died.connect(func(_villager: Villager) -> void: _rebuild())
+	sim.heroes.risen.connect(func(_villager: Villager) -> void: _rebuild())
 	sim.villager_left.connect(func(_villager: Villager) -> void: _rebuild())
 	_rebuild()
 
@@ -71,7 +72,7 @@ func _rebuild() -> void:
 	for villager in _sim.villagers:
 		var row: Array[Label] = []
 		var name_button := LinkButton.new()
-		name_button.text = villager.name
+		name_button.text = ("★ " if Heroes.is_hero(villager) else "") + villager.name
 		name_button.tooltip_text = "ดูประวัติ"
 		name_button.focus_mode = Control.FOCUS_NONE
 		name_button.add_theme_font_size_override(&"font_size", 14)
@@ -205,6 +206,16 @@ static func activity(villager: Villager) -> String:
 			return "กำลังย้ายออกจากหมู่บ้าน"
 		Villager.Task.WATCH:
 			return "กำลังเฝ้ายาม"
+		Villager.Task.PATROL:
+			return "กำลังลาดตระเวน"
+		Villager.Task.GO_TO_TRAIN:
+			return "กำลังไปลานฝึก"
+		Villager.Task.TRAIN:
+			return "กำลังฝึกฝีมือ"
+		Villager.Task.TEACH:
+			return "กำลังสอนชาวบ้าน"
+		Villager.Task.LEARN:
+			return "กำลังเรียนกับฮีโร่"
 		Villager.Task.FIGHT:
 			return "กำลังสู้"
 		Villager.Task.MUSTER:
@@ -234,7 +245,7 @@ static func reason_text(villager: Villager) -> String:
 		return "เหนื่อยจนทำงานต่อไม่ไหว" if villager.tiredness >= 1.0 else "ดึกแล้ว"
 	if villager.task == Villager.Task.SLEEP:
 		return "" if villager.indoors else "ไปไม่ถึงบ้าน"
-	if villager.task in Battle.TASKS:
+	if villager.task in Battle.TASKS or villager.task in Heroes.TASKS:
 		return ""
 	if villager.task == Villager.Task.LEAVE:
 		return "ทุกข์ใจมานานเกินไป"

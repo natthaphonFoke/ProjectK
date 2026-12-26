@@ -44,6 +44,8 @@ func _think() -> void:
 	if food_places * FED_BY_ONE < people + 4:
 		if _count(BuildingTypes.HUNTER) >= _count(BuildingTypes.FARM) or not _build(BuildingTypes.HUNTER, Vector2i(9, 2)):
 			_build(BuildingTypes.FARM, Vector2i(8, 2))
+	elif sim.heroes.count() > 0 and _count(BuildingTypes.TRAINING_YARD) == 0 and _build(BuildingTypes.TRAINING_YARD, Vector2i(4, -5)):
+		pass
 	elif people >= sim.migration.housing() - 1:
 		_build(BuildingTypes.COTTAGE, Vector2i(-6, 2))
 	elif _count(BuildingTypes.STOREHOUSE) < people / 20:

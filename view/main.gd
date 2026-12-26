@@ -42,6 +42,7 @@ var _pending_time := 0.0
 @onready var _villager_panel: VillagerPanel = $UI/Side/VillagerPanel
 @onready var _person_panel: PersonPanel = $UI/Side/PersonPanel
 @onready var _order_bar: OrderBar = $UI/OrderBar
+@onready var _hero_bar: HeroBar = $UI/HeroBar
 @onready var _alert: AlertPanel = $UI/AlertPanel
 @onready var _clock: Label = $UI/Clock
 @onready var _info: Label = $UI/Info
@@ -118,6 +119,12 @@ func _watch_raids() -> void:
 	_order_bar.setup(_build)
 	_alert.setup(sim)
 	_alert.look_requested.connect(_world.look_at_cell)
+	_hero_bar.setup(sim)
+	_hero_bar.hero_chosen.connect(_person_panel.open.bind(true))
+	sim.heroes.risen.connect(func(villager: Villager) -> void:
+		_messages.post("★ %s กลายเป็น%sของหมู่บ้าน!" % [villager.name, Heroes.NAMES[villager.hero]], Color("ffe08a")))
+	sim.heroes.leveled.connect(func(villager: Villager) -> void:
+		_messages.post("★ %s เก่งขึ้นเป็นระดับ %d" % [villager.name, Heroes.level_of(villager)], Color("ffe08a")))
 	_save_menu.peaceful = sim.raids.peaceful
 	_save_menu.peace_chosen.connect(func(on: bool) -> void: sim.raids.peaceful = on)
 	sim.raids.started.connect(func(kind: Foe.Kind, count: int, from: Vector2i) -> void:

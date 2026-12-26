@@ -6,7 +6,7 @@ extends Node
 signal tool_changed
 signal preview_changed
 
-enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND }
+enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST }
 
 const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
 const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
@@ -20,6 +20,7 @@ const FLAG_ORDERS: Dictionary[int, Battle.Order] = {
 const FLAG_COLORS: Dictionary[int, Color] = {
 	Tool.FLAG_ATTACK: Color(1.0, 0.4, 0.3, 0.55), Tool.FLAG_DEFEND: Color(0.4, 0.65, 1.0, 0.55),
 }
+const POST_COLOR := Color(0.95, 0.72, 0.25, 0.55)
 ## ระยะรบกวนของโรงงาน และบ้านหรือโรงงานที่เกี่ยวข้อง
 const NOISE_COLOR := Color(1.0, 0.62, 0.2, 0.55)
 const NO_CELL := Vector2i(-9999, -9999)
@@ -76,6 +77,8 @@ func problem_text() -> String:
 func hint_text() -> String:
 	if tool == Tool.FLAG_ATTACK:
 		return "คลิกที่จะให้บุก คนจะไล่ตามผู้บุกรุกในกรอบ"
+	if tool == Tool.FLAG_POST:
+		return "คลิกย่านที่ให้ฮีโร่ลาดตระเวน (%d/%d) คลิกธงเดิมเพื่อถอน" % [sim.heroes.posts.size(), Heroes.MAX_POSTS]
 	if tool == Tool.FLAG_DEFEND:
 		return "คลิกที่จะให้ป้องกัน คนจะยืนรอบธงและสู้ในกรอบ"
 	if tool != Tool.BUILDING:
@@ -125,6 +128,9 @@ func _press() -> void:
 			sim.build(building_type, _building_origin(), turned)
 		Tool.FLAG_ATTACK, Tool.FLAG_DEFEND:
 			if sim.battle.place_flag(FLAG_ORDERS[tool], _hover):
+				select_tool(Tool.NONE)
+		Tool.FLAG_POST:
+			if sim.heroes.toggle_post(_hover):
 				select_tool(Tool.NONE)
 		Tool.DEMOLISH:
 			# ลากต่อเพื่อลบถนนได้ แต่อาคารต้องคลิกทีละหลัง กันลบพลาด
@@ -191,6 +197,10 @@ func marks() -> Array[Dictionary]:
 			var reach := roundi(Battle.ATTACK_RANGE if tool == Tool.FLAG_ATTACK else Battle.DEFEND_RANGE)
 			result.append(_outline(Rect2i(_hover, Vector2i.ONE).grow(reach), FLAG_COLORS[tool]))
 			result.append({"rect": Rect2i(_hover, Vector2i.ONE).grow(1), "color": FLAG_COLORS[tool], "filled": true})
+		Tool.FLAG_POST:
+			for post: Vector2i in sim.heroes.posts + [_hover]:
+				result.append(_outline(Rect2i(post, Vector2i.ONE).grow(roundi(Heroes.POST_RANGE)), POST_COLOR))
+			result.append({"rect": Rect2i(_hover, Vector2i.ONE), "color": POST_COLOR, "filled": true})
 		Tool.ZONE_CLEAR:
 			result.append(_outline(_drag_rect(), BAD_COLOR))
 	return result

@@ -35,6 +35,7 @@ const PAINTED_MODELS: Dictionary[StringName, StringName] = {
 	BuildingTypes.QUARRY: &"h_quarry",
 	BuildingTypes.FARM: &"h_farm_barn",
 	BuildingTypes.HUNTER: &"h_hunter",
+	BuildingTypes.TRAINING_YARD: &"h_training_yard",
 }
 const PAINTED_COTTAGES: Array[StringName] = [&"h_stone_cottage", &"h_forest_cottage", &"h_harbour_house", &"h_townhouse", &"h_house_arcade", &"h_house_old"]
 const PAINTED_BLOCK := &"h_house_merged"
@@ -63,6 +64,7 @@ const WORK_COLORS: Dictionary[StringName, Array] = {
 	BuildingTypes.QUARRY: [Color("77788a"), Color("5f7f98")],
 	BuildingTypes.FARM: [Color("a8805a"), Color("a85a4a")],
 	BuildingTypes.HUNTER: [Color("77705a"), Color("5f7f55")],
+	BuildingTypes.TRAINING_YARD: [Color("8c5a52"), Color("b5433a")],
 }
 
 static var _glow := 0.0
@@ -74,7 +76,8 @@ static var _painted: Dictionary[Color, ShaderMaterial] = {}
 
 ## หน้าบ้านหันไปทาง +Z จุดศูนย์กลางอยู่กลางที่ดิน
 static func create(building: Building) -> Node3D:
-	if Look.painted:
+	# ลานฝึกมีแต่แบบภาพวาด
+	if Look.painted or building.type == BuildingTypes.TRAINING_YARD:
 		return _create_painted(building)
 	var lot := building.size * Grid3D.CELL * FILL
 	var file := MODELS.get(building.type, "") as String

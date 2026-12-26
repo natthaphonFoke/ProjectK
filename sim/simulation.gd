@@ -300,6 +300,7 @@ func _welcome(person: Migration.Applicant) -> void:
 		chronicle.add(Chronicle.Kind.ARRIVED, villager.name)
 	else:
 		heroes.raise(villager, person.hero as Heroes.Kind)
+		heroes.settled += 1
 		chronicle.add(Chronicle.Kind.WANDERER, villager.name)
 	_settle()
 	villager.walk_to(home, pathfinder)

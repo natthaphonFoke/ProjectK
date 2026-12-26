@@ -95,6 +95,11 @@ func _refresh() -> void:
 
 func _about_text() -> String:
 	var lines := PackedStringArray()
+	if Heroes.is_hero(person):
+		lines.append("★ %s ระดับ %d  (%s)" % [Heroes.NAMES[person.hero], Heroes.level_of(person), Heroes.SKILL_NAMES[person.hero]])
+		lines.append(Heroes.HINTS[person.hero])
+	elif Heroes.readiness(person) > 0.0:
+		lines.append("เส้นทางสู่ฮีโร่ %d%%" % floori(Heroes.readiness(person) * 100.0))
 	var reason := VillagerPanel.reason_text(person)
 	lines.append(VillagerPanel.activity(person) + (" เพราะ" + reason if reason else ""))
 	lines.append("นิสัย: %s" % Traits.text(person.traits))

@@ -17,9 +17,22 @@ const SIZE := 1.15
 const LITTLE := preload("res://assets/models/little.glb")
 const LITTLE_SIZE := 1.22
 const HAIR_STYLES: Array[StringName] = [&"hair_short", &"hair_bun", &"hair_long", &"hair_braids", &"hair_short"]
-const EXTRAS: Array[StringName] = [&"beard", &"hat_straw", &"hat_knit", &"hat_hunter", &"hat_miner", &"apron", &"scarf", &"hood", &"mask", &"bandage"]
+const EXTRAS: Array[StringName] = [&"beard", &"hat_straw", &"hat_knit", &"hat_hunter", &"hat_miner", &"apron", &"scarf", &"hood", &"mask", &"bandage",
+	&"cape", &"robe", &"pauldrons", &"breastplate", &"helm", &"circlet", &"hat_wizard", &"cowl", &"shield", &"quiver"]
 const HATS: Dictionary[int, StringName] = {
 	Skills.Kind.AXE: &"hat_knit", Skills.Kind.PICK: &"hat_miner", Skills.Kind.SICKLE: &"hat_straw", Skills.Kind.BOW: &"hat_hunter"}
+## ชุด อาวุธ ท่าสู้ และสีของฮีโร่แต่ละอาชีพ เรียงตาม Heroes.Kind
+const HERO_GEAR: Array[Array] = [
+	[&"pauldrons", &"cape", &"circlet"], [&"breastplate", &"pauldrons", &"helm", &"shield", &"cape"],
+	[&"breastplate", &"circlet", &"cape"], [&"cape", &"cowl", &"quiver"], [&"robe", &"hat_wizard", &"cape"], [&"robe", &"cowl"]]
+const HERO_TOOLS: Array[StringName] = [&"great_axe", &"sword", &"sword", &"bow", &"staff", &"staff"]
+## อาวุธในโมเดลแบบเดิม
+const HERO_OLD_TOOLS: Array[StringName] = [&"axe", &"pick", &"axe", &"bow", &"rake", &"rake"]
+const HERO_POSES: Array[StringName] = [&"chop", &"chop", &"chop", &"shoot", &"chop", &"chop"]
+const HERO_FELT: Array[Color] = [Color("b5433a"), Color("3f6fa8"), Color("7a4f96"), Color("4f8052"), Color("4b4a94"), Color("efe6d0")]
+const HERO_ACCENT: Array[Color] = [Color("f0b64a"), Color("e85a4a"), Color("6fd0d8"), Color("e8c860"), Color("ff9a4a"), Color("7fe0a0")]
+const HERO_SIZE := 1.12
+const HERO_HEIGHT := 1.95
 const SKINS: Array[Color] = [Color("f6cda6"), Color("eab88c"), Color("d79a6c"), Color("f9d8bb"), Color("b97c54")]
 const CLOTHS: Array[Color] = [Color("9c3f3f"), Color("5f7a45"), Color("e6d5a4"), Color("2f8a8a"), Color("d39a3a"), Color("c5653c"), Color("8a78b8"), Color("4f78a8")]
 const PANTS: Array[Color] = [Color("5d4c40"), Color("4c5a48"), Color("7a6248"), Color("4a4f66")]
@@ -36,7 +49,7 @@ const TURN_SPEED := 10.0
 ## ก้าวหนึ่งรอบของท่าเดินไปได้กี่หน่วย และเร่งท่าได้มากสุดเท่าใด
 const STRIDE := 1.35
 const MAX_WALK_RATE := 2.4
-const TOOLS: Array[StringName] = [&"rake", &"axe", &"pick", &"bow", &"bread", &"bowl", &"ladle", &"lute", &"club", &"sword"]
+const TOOLS: Array[StringName] = [&"rake", &"axe", &"pick", &"bow", &"bread", &"bowl", &"ladle", &"lute", &"club", &"sword", &"great_axe", &"staff"]
 const SKILL_TOOLS: Dictionary[int, StringName] = {
 	Skills.Kind.AXE: &"axe", Skills.Kind.PICK: &"pick", Skills.Kind.SICKLE: &"rake", Skills.Kind.BOW: &"bow",
 }
@@ -80,6 +93,10 @@ var _bandage: Node3D
 var _skin: ShaderMaterial
 var _shown_hurt := 0.0
 var _look := -1
+var _hero := -1
+## ชื่อและระดับเหนือหัวฮีโร่
+var _title: Label3D
+var _title_text := ""
 ## ตัวยืดหรือยุบอยู่เท่าใด และกำลังเปลี่ยนเร็วแค่ไหน
 var _stretch := 0.0
 var _stretch_speed := 0.0
@@ -115,6 +132,7 @@ func _init(target: Villager, sim: Simulation) -> void:
 ## เปลี่ยนโมเดลตามทักษะ ใช้เมื่อเกิดและเมื่อเก่งทักษะอื่นแทน
 func _dress(skill: int) -> void:
 	_look = skill
+	_hero = villager.hero
 	if _load.get_parent():
 		_load.get_parent().remove_child(_load)
 	if _model:
@@ -156,9 +174,19 @@ func _dress_little(skill: int) -> void:
 		worn.append(&"apron")
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://view3d/painted/person.gdshader")
+	if villager.hero != -1:
+		worn = [&"body", hair]
+		if &"beard" in worn or hair == &"hair_short" and villager.id % 3 == 0:
+			worn.append(&"beard")
+		worn.append_array(HERO_GEAR[villager.hero])
+		# ผมอยู่ใต้ฮู้ดและหมวกเกราะ
+		if &"cowl" in worn or &"helm" in worn:
+			worn.erase(hair)
+		material.set_shader_parameter(&"felt", HERO_FELT[villager.hero])
 	material.set_shader_parameter(&"colors", PackedColorArray([
-		SKINS[dice.randi() % SKINS.size()], CLOTHS[dice.randi() % CLOTHS.size()], PANTS[dice.randi() % PANTS.size()],
-		HAIRS[dice.randi() % HAIRS.size()], SCARVES[dice.randi() % SCARVES.size()]]))
+		SKINS[dice.randi() % SKINS.size()], HERO_FELT[villager.hero] if &"robe" in worn else CLOTHS[dice.randi() % CLOTHS.size()], PANTS[dice.randi() % PANTS.size()],
+		HAIRS[dice.randi() % HAIRS.size()],
+		SCARVES[dice.randi() % SCARVES.size()] if villager.hero == -1 else HERO_ACCENT[villager.hero]]))
 	for part: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		if part == _load:
 			continue
@@ -195,7 +223,7 @@ func _bounce(delta: float) -> void:
 		squash += (absf(sin(beat)) - 0.5) * 0.07
 	_model.position.y = lift if villager.task != Villager.Task.DOWN else 0.14
 	_model.rotation.z = roll
-	_model.scale = Vector3(1.0 - squash * 0.5, 1.0 + squash, 1.0 - squash * 0.5) * LITTLE_SIZE
+	_model.scale = Vector3(1.0 - squash * 0.5, 1.0 + squash, 1.0 - squash * 0.5) * LITTLE_SIZE * (HERO_SIZE if _hero != -1 else 1.0)
 
 
 ## delta คือเวลาในเกม ท่าทางจึงหยุดและเร็วตามความเร็วเกม
@@ -220,12 +248,17 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	var skill := villager.best_skill()
 	if skill == -1:
 		skill = villager.id % Skills.Kind.size()
-	if skill != _look:
+	if skill != _look or villager.hero != _hero:
 		_dress(skill)
 	_model.rotation = Vector3.ZERO
 	_model.position.z = 0.0
 	var pose: StringName = &"idle"
-	var tool: StringName = SKILL_TOOLS[skill]
+	var weapon: StringName = SKILL_TOOLS[skill]
+	var fight_pose: StringName = &"shoot" if skill == Skills.Kind.BOW else &"chop"
+	if _hero != -1:
+		weapon = HERO_TOOLS[_hero] if Look.painted else HERO_OLD_TOOLS[_hero]
+		fight_pose = HERO_POSES[_hero]
+	var tool := weapon
 	var rate := villager.pace()
 	var step := villager.position - villager.previous_position
 	if villager.is_walking():
@@ -258,8 +291,14 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		pose = &"sit"
 		tool = &""
 	elif villager.task == Villager.Task.FIGHT:
-		pose = &"shoot" if skill == Skills.Kind.BOW else &"chop"
+		pose = fight_pose
 		rate *= 1.25
+	elif villager.task in [Villager.Task.TRAIN, Villager.Task.LEARN]:
+		pose = fight_pose
+		rate *= 0.9 if villager.task == Villager.Task.TRAIN else 0.65
+	elif villager.task == Villager.Task.TEACH:
+		# อธิบายสลับกับทำให้ดู
+		pose = fight_pose if fmod(villager.work_left, 7.0) > 4.0 else &"sing"
 	elif villager.task == Villager.Task.DOWN:
 		pose = &"idle"
 		tool = &""
@@ -270,6 +309,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	if villager.task in [Villager.Task.CARRY, Villager.Task.FLEE]:
 		tool = &""
 	_show_health()
+	_show_title()
 	_lantern.visible = villager.task == Villager.Task.WATCH
 	_rod.visible = villager.task == Villager.Task.FISH
 	if _lantern.visible:
@@ -302,7 +342,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.FISH:
 		var water := Leisure.water_beside(_sim.town, villager.cell())
 		rotation.y = lerp_angle(rotation.y, atan2(water.x, water.y), 1.0 - exp(-TURN_SPEED * delta))
-	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN] and _sim.town.buildings.has(villager.work_building):
+	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN] and _sim.town.buildings.has(villager.work_building):
 		var target := _sim.town.buildings[villager.work_building].footprint()
 		var toward := Vector2(target.position) + Vector2(target.size - Vector2i.ONE) / 2.0 - place
 		rotation.y = lerp_angle(rotation.y, atan2(toward.x, toward.y), 1.0 - exp(-TURN_SPEED * delta))
@@ -388,6 +428,39 @@ func _show_health() -> void:
 		_bandage.visible = villager.health < Battle.HEALED and villager.task not in [Villager.Task.FIGHT, Villager.Task.DOWN]
 
 
+## ชื่อเหนือหัวฮีโร่ ซ่อนเมื่ออยู่ในบ้าน
+func _show_title() -> void:
+	if villager.hero == -1:
+		return
+	if _title == null:
+		_title = _create_call()
+		_title.modulate = Color("ffe9b0")
+		_title.font_size = 20
+		_title.position.y = HERO_HEIGHT
+		add_child(_title)
+	var text := "★ %s %d" % [villager.name, Heroes.level_of(villager)]
+	if text != _title_text:
+		_title_text = text
+		_title.text = text
+	_title.visible = not villager.indoors and villager.task != Villager.Task.DOWN
+
+
+## ชื่อท่าลอยขึ้นจากหัว
+func shout(text: String) -> void:
+	var label := _create_call()
+	label.text = text
+	label.font_size = 24
+	label.modulate = SkillEffect.COLORS[villager.hero].lightened(0.35)
+	label.position.y = HERO_HEIGHT + 0.25
+	add_child(label)
+	label.show()
+	var tween := label.create_tween()
+	tween.tween_property(label, "position:y", HERO_HEIGHT + 0.85, 1.1).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.35).set_delay(0.75)
+	tween.tween_callback(label.queue_free)
+	_stretch_speed = 4.0
+
+
 func be_hit() -> void:
 	_stretch_speed = -5.0
 
@@ -401,6 +474,9 @@ static func _create_call() -> Label3D:
 	label.pixel_size = 0.0011
 	label.font_size = 26
 	label.outline_size = 9
+	# อยู่หน้าแถบเลือดเสมอ
+	label.render_priority = 3
+	label.outline_render_priority = 2
 	label.modulate = Color("ffd24a")
 	label.hide()
 	return label
@@ -454,10 +530,10 @@ func feel(kind: Memories.Kind) -> void:
 func _hold(tool: StringName) -> void:
 	if tool == _tool:
 		return
-	if _tool:
+	if _tool and _tools[_tool]:
 		_tools[_tool].visible = false
 	_tool = tool
-	if tool:
+	if tool and _tools[tool]:
 		_tools[tool].visible = true
 
 
