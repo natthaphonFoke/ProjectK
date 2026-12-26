@@ -9,7 +9,20 @@ const TERRAIN_NAMES: Dictionary[int, String] = {
 	WorldMap.Terrain.WATER: "น้ำ",
 }
 
-var sim := Simulation.new(MAP_SIZE, MAP_SEED)
+## วินาทีจริงระหว่างบันทึกอัตโนมัติ
+const AUTOSAVE_SECONDS := 180.0
+## เมืองที่เล่นยังไม่ถึงเท่านี้ไม่บันทึกอัตโนมัติ กันไฟล์รกจากการเปิดเกมดูเฉยๆ
+const AUTOSAVE_MIN_PLAYED := 60.0
+
+## ข้อมูลที่จะใช้หลังโหลดฉากใหม่ ว่างเปล่าคือเมืองใหม่
+static var _next_data: Dictionary = {}
+static var _started := false
+
+var sim: Simulation
+## ชื่อไฟล์บันทึกของเมืองนี้
+var _town_id: String
+var _saved_ticks := 0
+var _until_autosave := AUTOSAVE_SECONDS
 var _pending_time := 0.0
 
 @onready var _map: MapView = $Map
@@ -19,6 +32,7 @@ var _pending_time := 0.0
 @onready var _build: BuildController = $Build
 @onready var _build_bar: BuildBar = $UI/BuildBar
 @onready var _stock_bar: StockBar = $UI/StockBar
+@onready var _save_menu: SaveMenu = $UI/SaveMenu
 @onready var _speed_bar: SpeedBar = $UI/SpeedBar
 @onready var _applicant_panel: ApplicantPanel = $UI/ApplicantPanel
 @onready var _messages: MessageLog = $UI/Messages
@@ -30,6 +44,15 @@ var _pending_time := 0.0
 
 
 func _ready() -> void:
+	var data := _next_data
+	_next_data = {}
+	if data.is_empty():
+		sim = Simulation.new(MAP_SIZE, MAP_SEED)
+		_town_id = "%d" % (Time.get_unix_time_from_system() * 1000.0)
+	else:
+		sim = Simulation.from_data(data.sim)
+		_town_id = data.info.town_id
+	_saved_ticks = sim.ticks
 	_map.setup(sim.world)
 	_zones.zones = sim.zones
 	_roads.town = sim.town
@@ -41,6 +64,7 @@ func _ready() -> void:
 	_target_panel.setup(sim.town.stock)
 	_villager_panel.setup(sim)
 	$UI/Side/Toggles/Targets.toggled.connect(_target_panel.set_visible)
+	$UI/Side/Toggles/AutoAccept.button_pressed = sim.migration.auto_accept
 	$UI/Side/Toggles/AutoAccept.toggled.connect(func(on: bool) -> void: sim.migration.auto_accept = on)
 	sim.villager_joined.connect(func(villager: Villager) -> void:
 		_messages.post("%s ย้ายเข้ามาอยู่แล้ว" % villager.name, Color("9be27a")))
@@ -48,6 +72,20 @@ func _ready() -> void:
 		_messages.post("%s อดอาหารจนเสียชีวิต" % villager.name, Color("ff7a66")))
 	$UI/Side/Toggles/Villagers.toggled.connect(_villager_panel.set_visible)
 	_camera.position = Iso.cell_to_world(MAP_SIZE / 2)
+	_save_menu.setup()
+	_save_menu.save_requested.connect(_save_by_hand)
+	_save_menu.load_requested.connect(_load_town)
+	_save_menu.new_town_requested.connect(_switch_to.bind({}))
+	$UI/Side/Toggles/Menu.pressed.connect(func() -> void: _save_menu.visible = not _save_menu.visible)
+	if not data.is_empty():
+		_camera.position = data.info.camera
+		_camera.zoom = data.info.zoom
+		_speed_bar.pause()
+		_messages.post("โหลดแล้ว กดเว้นวรรคเพื่อเล่นต่อ", Color("9be27a"))
+	elif not _started and not SaveMenu.saved_paths().is_empty():
+		_speed_bar.pause()
+		_save_menu.show()
+	_started = true
 
 
 func _process(delta: float) -> void:
@@ -57,8 +95,68 @@ func _process(delta: float) -> void:
 	while _pending_time >= Simulation.STEP:
 		_pending_time -= Simulation.STEP
 		sim.tick()
+	_until_autosave -= delta
+	if _until_autosave <= 0.0:
+		_autosave()
 	_town_view.show_villagers(_pending_time / Simulation.STEP, game_delta)
 	_update_info()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
+		_autosave()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_pressed() and not event.is_echo() and (event as InputEventKey).keycode == KEY_F5:
+		_save_by_hand()
+
+
+func _save_by_hand() -> void:
+	if _save(false):
+		_messages.post("บันทึกแล้ว", Color("9be27a"))
+		_save_menu.refresh()
+
+
+## คืน false ถ้าบันทึกไม่สำเร็จ เมืองที่ไม่มีอะไรเปลี่ยนถือว่าสำเร็จ
+func _autosave() -> bool:
+	_until_autosave = AUTOSAVE_SECONDS
+	if sim.ticks == _saved_ticks or sim.seconds_played() < AUTOSAVE_MIN_PLAYED:
+		return true
+	return _save(true)
+
+
+func _save(automatic: bool) -> bool:
+	var error := SaveFile.write(SaveMenu.path_for(_town_id, automatic), {
+		"sim": sim.to_data(),
+		"info": {
+			"town_id": _town_id, "camera": _camera.position, "zoom": _camera.zoom,
+			"population": sim.villagers.size(), "minutes": int(sim.seconds_played() / 60.0),
+			"saved_at": Time.get_datetime_string_from_system(false, true).left(16),
+		},
+	})
+	if error != OK:
+		_messages.post("บันทึกไม่สำเร็จ: %s" % error_string(error), Color("ff7a66"))
+		return false
+	_saved_ticks = sim.ticks
+	return true
+
+
+func _load_town(path: String) -> void:
+	# อ่านให้เสร็จก่อนบันทึกเมืองปัจจุบัน เพราะอาจเป็นไฟล์เดียวกัน
+	var result := SaveFile.read(path)
+	if result.data.is_empty():
+		_messages.post("เปิดไฟล์นี้ไม่ได้", Color("ff7a66"))
+		return
+	_switch_to(result.data)
+
+
+## ถ้าบันทึกเมืองปัจจุบันไม่ได้จะไม่เปลี่ยนเมือง ความคืบหน้าจึงไม่หาย
+func _switch_to(data: Dictionary) -> void:
+	if not _autosave():
+		return
+	_next_data = data
+	get_tree().reload_current_scene()
 
 
 func _update_info() -> void:

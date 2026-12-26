@@ -12,6 +12,8 @@ const WANDER_RADIUS := 9
 const REST_MIN := 1.0
 const REST_MAX := 4.0
 
+## จำนวน tick ตั้งแต่เริ่มเมือง
+var ticks := 0
 var world: WorldMap
 var town: Town
 var pathfinder: Pathfinder
@@ -49,6 +51,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 
 
 func tick() -> void:
+	ticks += 1
 	_production.tick(STEP)
 	var newcomer := migration.tick(STEP, villagers)
 	if newcomer:
@@ -74,6 +77,39 @@ func tick() -> void:
 	for villager: Villager in villagers.filter(_needs.is_dead):
 		villagers.erase(villager)
 		villager_died.emit(villager)
+
+
+func seconds_played() -> float:
+	return ticks * STEP
+
+
+func to_data() -> Dictionary:
+	return {
+		"ticks": ticks, "world": world.to_data(), "town": town.to_data(), "zones": zones.cells(),
+		"villagers": villagers.map(func(v: Villager) -> Dictionary: return v.to_data()),
+		"next_villager_id": _next_villager_id, "migration": migration.to_data(),
+		"rng_seed": _rng.seed, "rng_state": _rng.state,
+	}
+
+
+static func from_data(data: Dictionary) -> Simulation:
+	var sim := Simulation.new(data.world.size, 0)
+	# คนเริ่มเกมต้องออกก่อน ไม่อย่างนั้นการเปลี่ยนแผนที่จะไปยุ่งกับเส้นทางของเขา
+	sim.villagers.clear()
+	sim.world.load_data(data.world)
+	sim.town.load_data(data.town)
+	sim.zones.load_cells(data.zones)
+	for saved: Dictionary in data.villagers:
+		var villager := Villager.new()
+		villager.load_data(saved)
+		sim.villagers.append(villager)
+	sim._next_villager_id = data.next_villager_id
+	sim.migration.load_data(data.migration)
+	sim.ticks = data.ticks
+	# การสร้างเมืองใช้เลขสุ่มไปแล้ว จึงตั้งกลับเป็นลำดับสุดท้าย
+	sim._rng.seed = data.rng_seed
+	sim._rng.state = data.rng_state
+	return sim
 
 
 ## สั่งเก็บของในกรอบ คนที่ว่างอยู่จะเลิกเดินเล่นแล้วมาทำทันที

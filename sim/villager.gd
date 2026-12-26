@@ -7,6 +7,12 @@ enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL
 
 ## ช่องต่อวินาทีบนถนน
 const SPEED := 3.0
+## ตัวแปรทั้งหมดที่ต้องบันทึก เพิ่มตัวแปรสถานะใหม่แล้วต้องเพิ่มที่นี่ด้วย (มีชุดทดสอบคอยเตือน)
+const SAVED_FIELDS: Array[String] = [
+	"id", "name", "position", "previous_position", "path", "rest_time", "task", "reason",
+	"work_cell", "work_kind", "work_building", "work_left", "carried_kind", "carried",
+	"hunger", "starving_time", "practice",
+]
 
 var id: int
 var name: String
@@ -99,3 +105,21 @@ func map_changed(pathfinder: Pathfinder) -> void:
 		previous_position = position
 	if is_walking():
 		walk_to(path[-1], pathfinder)
+
+
+func to_data() -> Dictionary:
+	var data := {}
+	for field in SAVED_FIELDS:
+		var value: Variant = get(field)
+		data[field] = value.duplicate() if value is Array or value is Dictionary else value
+	return data
+
+
+func load_data(data: Dictionary) -> void:
+	for field in SAVED_FIELDS:
+		if field == "path":
+			path.assign(data.path)
+		elif field == "practice":
+			practice.assign(data.practice)
+		else:
+			set(field, data[field])

@@ -801,3 +801,88 @@ func test_villager_reports_why() -> void:
 	done.town.stock.add(Goods.Kind.WOOD, 100)
 	done.town.stock.add(Goods.Kind.STONE, 100)
 	check(_reason_after_choice(done) == Villager.Reason.STOCK_FULL, "targets reached")
+
+
+## เมืองที่มีทุกระบบทำงานอยู่ รวมถึงบ้านใหญ่ คนรอเข้าเมือง และของที่กำลังขน
+func _busy_sim() -> Simulation:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.town.stock.capacity = 1000
+	for kind: Goods.Kind in Goods.Kind.values():
+		sim.town.stock.add(kind, 300)
+		sim.town.stock.set_targets(kind, 400, 600)
+	sim.town.place_road(Town.road_path(Vector2i(34, 26), Vector2i(34, 40)))
+	for origin: Vector2i in [Vector2i(35, 26), Vector2i(37, 26), Vector2i(35, 28), Vector2i(37, 28), Vector2i(32, 27)]:
+		sim.town.place_building(BuildingTypes.COTTAGE, origin)
+	sim.town.place_building(BuildingTypes.FARM, Vector2i(35, 31))
+	sim.town.place_building(BuildingTypes.STOREHOUSE, Vector2i(35, 34))
+	# ให้คลังพร่อง จะได้มีงานขนของ
+	sim.town.stock.spend({Goods.Kind.WOOD: 150, Goods.Kind.STONE: 250, Goods.Kind.CROPS: 200})
+	sim.mark_zone(Rect2i(20, 20, 30, 30), Goods.Kind.WOOD)
+	sim.mark_zone(Rect2i(20, 20, 30, 30), Goods.Kind.STONE)
+	return sim
+
+
+func test_loaded_game_continues_identically() -> void:
+	var sim := _busy_sim()
+	var saw_applicant := false
+	var saw_load := false
+	for round_number in 4:
+		for i in 233:
+			sim.tick()
+		saw_applicant = saw_applicant or sim.migration.applicant != null
+		saw_load = saw_load or sim.villagers.any(func(v: Villager) -> bool: return v.carried > 0)
+		var bytes := var_to_bytes(sim.to_data())
+		var copy := Simulation.from_data(bytes_to_var(bytes))
+		check(var_to_bytes(copy.to_data()) == bytes, "round %d: loads what was saved" % round_number)
+		for i in 300:
+			sim.tick()
+			copy.tick()
+		check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "round %d: same future" % round_number)
+		for id in sim.town.buildings:
+			var a := sim.town.buildings[id]
+			var b := copy.town.buildings[id]
+			check(a.connected == b.connected and a.block == b.block and a.efficiency == b.efficiency, "derived state")
+		check(copy.town.stock.capacity == sim.town.stock.capacity, "capacity")
+	check(saw_applicant and saw_load, "covers an applicant and carried goods")
+
+
+## เตือนเมื่อเพิ่มตัวแปรใหม่ในชาวบ้านแล้วลืมบันทึก
+func test_every_villager_field_is_saved() -> void:
+	for property in Villager.new().get_property_list():
+		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			check(property.name in Villager.SAVED_FIELDS, "%s is saved" % property.name)
+
+
+func test_save_file_survives_damage() -> void:
+	var folder := "user://test_saves"
+	var path := folder.path_join("town.save")
+	for file in [path, path + ".bak", path + ".tmp"]:
+		DirAccess.remove_absolute(file)
+	check(SaveFile.read(path).status == SaveFile.Status.MISSING, "nothing yet")
+	check(SaveFile.write(path, {"n": 1}) == OK and SaveFile.write(path, {"n": 2}) == OK, "writes")
+	check(SaveFile.read(path).data == {"n": 2}, "newest")
+	var bytes := FileAccess.get_file_as_bytes(path)
+	bytes[-1] = bytes[-1] ^ 1
+	_write_bytes(path, bytes)
+	var result := SaveFile.read(path)
+	check(result.status == SaveFile.Status.FROM_BACKUP and result.data == {"n": 1}, "falls back")
+	check(SaveFile.write(path, {"n": 3}) == OK, "writes over a damaged file")
+	check(SaveFile._read_one(path + ".bak").data == {"n": 1}, "damaged file does not replace the backup")
+	DirAccess.remove_absolute(path)
+	check(SaveFile.read(path).data == {"n": 1}, "crash between renames")
+	_write_bytes(path, PackedByteArray([1, 2, 3]))
+	DirAccess.remove_absolute(path + ".bak")
+	check(SaveFile.read(path).status == SaveFile.Status.DAMAGED, "too short")
+	SaveFile.write(path, {"n": 4})
+	bytes = FileAccess.get_file_as_bytes(path)
+	bytes.encode_u32(4, SaveFile.VERSION + 1)
+	_write_bytes(path, bytes)
+	check(SaveFile.read(path).status == SaveFile.Status.OTHER_VERSION, "other version")
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(folder)
+
+
+func _write_bytes(path: String, bytes: PackedByteArray) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_buffer(bytes)
+	file.close()

@@ -31,6 +31,10 @@ func _ready() -> void:
 	_select(_selected)
 
 
+func pause() -> void:
+	_select(0)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:

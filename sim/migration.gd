@@ -80,6 +80,24 @@ func blocker(population: int) -> Blocker:
 	return Blocker.NONE
 
 
+func to_data() -> Dictionary:
+	var waiting := {}
+	if applicant:
+		waiting = {"name": applicant.name, "practice": applicant.practice.duplicate(), "patience": applicant.patience}
+	return {"auto_accept": auto_accept, "next_arrival": _next_arrival, "applicant": waiting}
+
+
+func load_data(data: Dictionary) -> void:
+	auto_accept = data.auto_accept
+	_next_arrival = data.next_arrival
+	applicant = null
+	if not data.applicant.is_empty():
+		applicant = Applicant.new()
+		applicant.name = data.applicant.name
+		applicant.practice.assign(data.applicant.practice)
+		applicant.patience = data.applicant.patience
+
+
 func _schedule() -> void:
 	_next_arrival = _rng.randf_range(INTERVAL_MIN, INTERVAL_MAX)
 

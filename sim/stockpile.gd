@@ -108,6 +108,22 @@ func wants(kind: Goods.Kind) -> bool:
 	return _wanted[kind]
 
 
+func to_data() -> Dictionary:
+	return {
+		"amounts": _amounts.duplicate(), "low": _low.duplicate(),
+		"high": _high.duplicate(), "wanted": _wanted.duplicate(),
+	}
+
+
+## ต้องเรียกหลังตั้งความจุแล้ว เพราะความจุมีผลกับ _wanted
+func load_data(data: Dictionary) -> void:
+	_amounts.assign(data.amounts)
+	_low.assign(data.low)
+	_high.assign(data.high)
+	_wanted.assign(data.wanted)
+	changed.emit()
+
+
 func _after_change() -> void:
 	for kind in _amounts:
 		if _amounts[kind] >= stop_amount(kind):

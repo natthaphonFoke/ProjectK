@@ -57,6 +57,15 @@ func take(cell: Vector2i, count: int) -> int:
 	return taken
 
 
+func to_data() -> Dictionary:
+	return {"size": size, "cells": _cells.duplicate(), "remaining": _remaining.duplicate()}
+
+
+func load_data(data: Dictionary) -> void:
+	_cells = data.cells.duplicate()
+	_remaining = data.remaining.duplicate()
+
+
 func _generate(map_seed: int) -> void:
 	var height := FastNoiseLite.new()
 	height.seed = map_seed

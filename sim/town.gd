@@ -150,6 +150,39 @@ func nearest_drop_spot(villager: Villager, kind: Goods.Kind, pathfinder: Pathfin
 	return best
 
 
+func to_data() -> Dictionary:
+	var saved: Array[Dictionary] = []
+	for building: Building in buildings.values():
+		saved.append({
+			"id": building.id, "type": building.type, "origin": building.origin,
+			"variant": building.variant, "ready": building.ready,
+		})
+	return {"buildings": saved, "roads": road_cells(), "next_id": _next_id, "stock": stock.to_data()}
+
+
+## สิ่งที่คำนวณได้จากตำแหน่ง เช่น การติดถนนและการรวมบ้าน ไม่ได้บันทึกแต่คิดใหม่
+func load_data(data: Dictionary) -> void:
+	buildings.clear()
+	_building_at.clear()
+	_roads.clear()
+	for saved: Dictionary in data.buildings:
+		var building := Building.new()
+		building.id = saved.id
+		building.type = saved.type
+		building.origin = saved.origin
+		building.size = BuildingTypes.SIZES[building.type]
+		building.variant = saved.variant
+		building.ready = saved.ready
+		buildings[building.id] = building
+		for cell in cells_in(building.footprint()):
+			_building_at[cell] = building.id
+	for cell: Vector2i in data.roads:
+		_roads[cell] = true
+	_next_id = data.next_id
+	_after_change()
+	stock.load_data(data.stock)
+
+
 func _after_change() -> void:
 	_refresh_connections()
 	_refresh_blocks()

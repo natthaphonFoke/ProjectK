@@ -40,3 +40,10 @@ func clear(rect: Rect2i) -> void:
 		if rect.has_point(cell):
 			_cells.erase(cell)
 	changed.emit()
+
+
+func load_cells(saved: Array) -> void:
+	_cells.clear()
+	for cell: Vector2i in saved:
+		_cells[cell] = true
+	changed.emit()
