@@ -46,6 +46,8 @@ var _pending_time := 0.0
 @onready var _alert: AlertPanel = $UI/AlertPanel
 @onready var _trade_panel: TradePanel = $UI/TradePanel
 @onready var _map_panel: WorldMapPanel = $UI/WorldMapPanel
+@onready var _story_panel: StoryPanel = $UI/StoryPanel
+@onready var _festival_button: Button = $UI/Side/Toggles/Festival
 @onready var _clock: Label = $UI/Clock
 @onready var _info: Label = $UI/Info
 
@@ -92,6 +94,7 @@ func _ready() -> void:
 	_watch_raids()
 	_watch_trade()
 	_watch_trips()
+	_watch_stories()
 	sim.departures.warned.connect(func(villager: Villager) -> void:
 		var causes := sim.memories.causes(villager).filter(func(cause: Dictionary) -> bool: return cause.effect < 0.0)
 		_messages.post("%s ทุกข์ใจจนคิดจะย้ายออก%s" % [villager.name, " เพราะ" + causes[0].text if causes else ""], Color("ffd24a")))
@@ -157,6 +160,37 @@ func _watch_trips() -> void:
 	trips.returned.connect(func(trip: Trip) -> void:
 		var brought := " ".join(trip.cargo.keys().map(func(goods: int) -> String: return "%s %d" % [Goods.NAMES[goods], trip.cargo[goods]]))
 		_messages.post("%sกลับถึงเมืองแล้ว ได้ เหรียญ %d %s" % [_trip_name(trip), trip.coins, brought], Color("9be27a")))
+
+
+func _watch_stories() -> void:
+	_story_panel.setup(sim)
+	sim.stories.came.connect(_speed_bar.slow_down)
+	sim.stories.ended.connect(func(_kind: Stories.Kind, _choice: int, result: String) -> void:
+		_messages.post(result, Color("ffe08a")))
+	_festival_button.pressed.connect(func() -> void: sim.festival.hold(sim.day(), sim.hour(), sim.raids.is_calm()))
+	sim.festival.planned.connect(func() -> void:
+		_messages.post("%sนี้มีงานเทศกาลที่ลานกลางเมือง" % ("เย็น" if sim.festival.on_day == sim.day() else "เย็นวันพรุ่ง"), Color("ffe08a")))
+	sim.festival.began.connect(func() -> void: _messages.post("งานเทศกาลเริ่มแล้ว!", Color("ffe08a")))
+	sim.festival.ended.connect(func(guests: int) -> void:
+		if guests > 0:
+			_messages.post("งานเลิกแล้ว ทุกคนกลับบ้านอย่างมีความสุข", Color("ffe08a")))
+
+
+func _refresh_festival() -> void:
+	var festival := sim.festival
+	var error := festival.check_hold(sim.day(), sim.raids.is_calm())
+	_festival_button.disabled = error != Festival.HoldError.OK
+	var price := "ใช้ %s" % Goods.describe(festival.cost())
+	match error:
+		Festival.HoldError.ALREADY:
+			price = "มีงานอยู่แล้ว"
+		Festival.HoldError.TOO_SOON:
+			price = "เพิ่งจัดไป จัดได้อีกวันที่ %d" % (festival.last_day + Festival.GAP_DAYS)
+		Festival.HoldError.DANGER:
+			price = "มีภัยอยู่ จัดงานไม่ได้"
+		Festival.HoldError.NO_GOODS:
+			price = "ของไม่พอ %s" % price
+	_festival_button.tooltip_text = "งานเลี้ยงเย็นนี้ที่ลานกลางเมือง ทุกคนสนุกและสนิทกันมากขึ้น\n" + price
 
 
 static func _trip_name(trip: Trip) -> String:
@@ -330,6 +364,7 @@ func _switch_to(data: Dictionary) -> void:
 func _update_info() -> void:
 	# นาฬิกาแสดงทีละ 10 นาที จะได้อ่านทันตอนเร่งเวลา
 	var minutes := int(sim.hour() * 6.0) * 10
+	_refresh_festival()
 	_clock.text = "วันที่ %d  %02d:%02d  %s" % [sim.day(), minutes / 60, minutes % 60, _world.time_note()]
 	var asleep := sim.rest.sleeping()
 	if asleep > 0:

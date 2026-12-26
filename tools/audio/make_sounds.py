@@ -86,3 +86,17 @@ x=np.zeros(int(.8*SR)); [add(x,modes(.4,(3150*k,4720*k,6890*k),(.10,.07,.04),(.7
 x=np.zeros(int(.6*SR)); [add(x,(modes(.3,(310*k,690*k,1450*k),(.035,.025,.012),(.8,.5,.3))+band(noise(.3),900,3800)*np.exp(-t_(.3)/.012)*.5)*a,at) for at,k,a in((0,1,.8),(.17,.82,1))]; write('loom',x,.4)
 x=np.zeros(int(.7*SR)); [add(x,modes(.5,(520*k,1130*k,2040*k),(.06,.045,.03),(.9,.5,.25))*a,at) for at,k,a in((0,1,1),(.055,1.13,.45))]; write('mug',x,.35)
 x=np.zeros(int(3.2*SR)); [add(x,horn(f,s)*a,at) for at,f,s,a in((0,293.7,.24,.8),(.24,293.7,.24,.8),(.48,392,.36,.9),(.86,493.9,.36,.95),(1.24,587.3,1.5,1),(1.24,392,1.5,.55),(1.24,493.9,1.5,.5))]; [add(x,bell(f,1.8)[:int(1.6*SR)]*.35,at) for at,f in((1.24,1174.7),(1.5,1568),(1.76,1975.5))]; write('glory',x,.55)
+# festival: a quick round dance for lute, whistle and hand drum, written for this game; the beat is .4 s
+whistle=lambda f,s:(lambda t:(np.sin(2*np.pi*f*t+.25*np.sin(2*np.pi*5.5*t))+.22*np.sin(4*np.pi*f*t)+.10*band(noise(s),1500,5000))*np.minimum(1,t/.03)*np.minimum(1,(s-t)/.06))(t_(s))
+drum=lambda k:modes(.3,(92*k,151*k,238*k),(.09,.05,.03),(1,.5,.25))+band(noise(.3),300,2500)*np.exp(-t_(.3)/.012)*.35
+M={k:293.66*2**(i/12) for k,i in dict(D=0,E=2,G=5,A=7,B=9,C=10,d=12,e=14,g=17,a=19).items()}; M['F']=293.66*2**(4/12); M['f']=293.66*2**(16/12)
+dance='D F A F G B d B | A F D F E - - - | D F A F G B d e | f d A F E F D - | f - d f e - A - | B d B G A - F - | G B d B A F D F | E G F E D - - -'.replace('|','').split()
+half=.2; x=np.zeros(int(len(dance)*2*half*SR)); wrap=lambda s,at,a: [add(x,s[:int((len(x)/SR-at)*SR)]*a,at)]
+for turn in(0,1):
+    for i,k in enumerate(dance):
+        at=(turn*len(dance)+i)*half
+        if k!='-': wrap(pluck(M[k],.9,.4),at,.75); turn and wrap(whistle(M[k]*2,half*(1.9 if i+1<len(dance) and dance[i+1]=='-' else .95)),at,.16)
+        if i%8 in(0,3,4,6): wrap(drum(1 if i%8 in(0,4) else 1.5),at,.8 if i%8 in(0,4) else .42)
+    for b,(p,q) in enumerate([('D','A'),('G','B'),('D','A'),('E','A'),('D','A'),('G','B'),('D','F'),('E','A'),('D','A'),('A','E'),('G','B'),('D','A'),('G','B'),('D','A'),('A','E'),('D','A')]):
+        at=(turn*len(dance)+b*4)*half; wrap(pluck(M[p]/2,1.1,.45),at,.6); wrap(pluck(M[q]/2,.9,.45),at+2*half,.4)
+write('loop_dance',x,.6)

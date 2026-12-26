@@ -630,5 +630,29 @@ for i in range(8):
     for j in range(6): y0,y1=-.54+1.28*j/6,-.54+1.28*(j+1)/6; q=lambda t,y:Vector((.46*math.cos(t),y,.67+.64*math.sin(t))); h.quad([q(a,y0),q(b,y0),q(b,y1),q(a,y1)],'cloth' if j%2 else 'plaster',.72+.30*math.sin(m),Vector((math.cos(m),0,math.sin(m))))
 crate(h,-.20,.50,.56,.34,.1); crate(h,.20,.05,.54,.30,-.2); crate(h,-.16,-.25,.56,.36,.2); h.solid((.19,.52,.53),(.17,.16,.18),'sand',lambda d:.74+.25*d.z,ICO2,.12); h.solid((.0,.20,.54),(.17,.16,.19),'cloth',lambda d:.74+.25*d.z,ICO2,.12)
 h.bar((.40,-.60,.62),(.40,-.72,.62),.014,'iron'); h.block((.40,-.72,.44),(.10,.10,.14),'glass',0,1.2); h.block((.40,-.72,.58),(.13,.13,.03),'iron'); h.done()
+# ===== festival: a tall pole with ribbons and a wreath, strings of little flags, posts and tables
+h=House('q_maypole'); h.block((0,0,0),(.86,.86,.16),'stone',.2); h.block((0,0,.16),(.60,.60,.14),'stone',.5,1.05); h.bar((0,0,.2),(0,0,5.0),.075,'plaster',1,8)
+for k in range(26):
+    a=TAU*k/9; z=.45+k*.165; d=lambda t:Vector((math.cos(t),math.sin(t),0)); q=[d(a)*.085+Z*z,d(a+.72)*.085+Z*(z+.13),d(a+.72)*.085+Z*(z+.23),d(a)*.085+Z*(z+.10)]; h.quad(q,'cloth',1.05,d(a+.35))
+for k in range(16): a=TAU*k/16; h.solid((.40*math.cos(a),.40*math.sin(a),4.55),(.13,.13,.12),'leaf',lambda d:.72+.3*d.z,ICO1,.15)
+for k in range(12): a=TAU*k/12+.2; h.solid((.45*math.cos(a),.45*math.sin(a),4.62),(.075,.075,.07),('bloom','gold','plaster')[k%3],lambda d:.9+.2*d.z,ICO1)
+for k in range(4): a=TAU*k/4; h.bar((0,0,4.75),(.38*math.cos(a),.38*math.sin(a),4.57),.018)
+for k in range(8):
+    a=TAU*k/8+.15; c=Vector((.42*math.cos(a),.42*math.sin(a),4.48)); n=Vector((math.cos(a),math.sin(a),0)); s0=Vector((-n.y,n.x,0))*.055; col=('cloth','bloom','gold','shutter')[k%4]
+    for i in range(6): u,v=i/6,(i+1)/6; f=lambda t:c+n*.55*t*t-Z*2.3*t; h.face([f(u)-s0,f(u)+s0,f(v)+s0,f(v)-s0],col,1.05-.15*u,n,[u,u,v,v],1.0)
+h.solid((0,0,5.06),(.12,.12,.14),'gold'); h.cloth((.06,0,5.42),(.72,0,5.38),.34,'cloth',.25); h.bar((0,0,5.0),(0,0,5.46),.022,'iron'); h.done()
+h=House('q_festpost'); h.block((0,0,0),(.24,.24,.10),'stone',.3); h.bar((0,0,0),(0,0,2.75),.045); h.solid((0,0,2.80),(.07,.07,.08),'gold'); h.bar((0,0,2.35),(0,-.30,2.42),.018,'iron'); h.block((0,-.30,2.12),(.15,.15,.20),'glass',0,1.2); h.block((0,-.30,2.32),(.19,.19,.04),'iron')
+for k in range(7): a=TAU*k/7; h.solid((.07*math.cos(a),.07*math.sin(a),2.60+.05*(k%2)),(.055,.055,.05),('bloom','leaf','gold')[k%3],lambda d:.85+.2*d.z,ICO1)
+h.done()
+# from the top of the pole (0,0,4.3) to a post five units away along X
+h=House('q_bunting'); L=5.0; line=lambda t:Vector((L*t,0,4.30+(2.62-4.30)*t-.85*4*t*(1-t)*.5)); [h.bar(line(i/14),line((i+1)/14),.012,'plaster') for i in range(14)]
+for i in range(15):
+    t=(i+.7)/15.6; c=line(t); d=(line(t+.01)-line(t-.01)).normalized()*.13
+    if i%5==4: h.bar(c,c-Z*.10,.010,'iron'); h.solid(c-Z*.22,(.12,.12,.13),'glass',lambda d:1.15,ICO1)
+    else: h.face([c-d,c+d,c+d*.05-Z*.30,c-d*.05-Z*.30],('cloth','gold','shutter','bloom','plaster')[i%5 if i%5<4 else 4],1.05,Vector((0,-1,.2)),[0,0,.8,.8],1.0)
+h.done()
+h=House('q_feast'); table(0,0,0); h.solid((-.05,.06,.58),(.17,.12,.09),'gold',lambda d:.75+.3*d.z,ICO2); h.limb([(.18,.0,.52),(.18,.0,.55)],[.13,.15],'plaster',9,1.0)
+for k in range(5): a=TAU*k/5; h.solid((.18+.06*math.cos(a),.06*math.sin(a),.60),(.045,.045,.045),('cloth','gold','leaf')[k%3],lambda d:.85+.2*d.z,ICO1)
+h.solid((-.42,-.05,.56),(.10,.08,.06),'timber',lambda d:.9+.2*d.z,ICO1); h.barrel(.78,.05,.18,.44); h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/houses.glb'),export_materials='NONE')
 for k,v in TOPS.items(): k[0]=='h' and print('	"%s": [%s],'%(k,', '.join('Vector3(%s, %s, %s)'%t for t in v)))

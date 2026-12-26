@@ -39,6 +39,7 @@ var _sounds := TownSounds.new()
 var _nature: PaintedNature
 var _critters: Critters
 var _merchant: MerchantView
+var _festival: FestivalView
 var _footprints: Footprints
 var _petals: CPUParticles3D
 var _brush: ShaderMaterial
@@ -109,6 +110,10 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	add_child(_merchant)
 	sim.trade.arrived.connect(func(_place: Region.Place) -> void: _sounds.event(&"bell"))
 	sim.trade.dealt.connect(func(_is_sale: bool, _kind: Goods.Kind, _amount: int, _coins: int) -> void: _sounds.event(&"coins"))
+	_festival = FestivalView.new(sim)
+	add_child(_festival)
+	sim.stories.came.connect(func() -> void: _sounds.event(&"bell"))
+	sim.festival.began.connect(func() -> void: _sounds.event(&"glory"))
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
 	sim.town.changed.connect(_sync_buildings.bind(true))
@@ -295,6 +300,7 @@ func show_villagers(fraction: float, delta: float) -> void:
 		_move_scene(real_delta)
 	_sounds.update(daylight.hour, camera.distance, real_delta)
 	daylight.follow(camera.distance)
+	_festival.show_at(clampf(daylight.lamp_power / 1.5, 0.0, 1.0), real_delta)
 	for yard: YardView3D in _yards.values():
 		yard.show_at(real_delta)
 	var cell := hovered_cell()

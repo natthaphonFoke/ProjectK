@@ -206,6 +206,10 @@ static func activity(villager: Villager) -> String:
 			return "กำลังย้ายออกจากหมู่บ้าน"
 		Villager.Task.SET_OUT:
 			return "กำลังออกเดินทางไกล"
+		Villager.Task.GO_TO_FESTIVAL:
+			return "กำลังไปงานเทศกาล"
+		Villager.Task.CELEBRATE:
+			return "กำลังสนุกในงานเทศกาล"
 		Villager.Task.WATCH:
 			return "กำลังเฝ้ายาม"
 		Villager.Task.PATROL:
@@ -258,6 +262,8 @@ static func reason_text(villager: Villager) -> String:
 	if villager.task == Villager.Task.SLEEP:
 		return "" if villager.indoors else "ไปไม่ถึงบ้าน"
 	if villager.task in Battle.TASKS or villager.task in Heroes.TASKS:
+		return ""
+	if villager.task in Festival.TASKS:
 		return ""
 	if villager.task == Villager.Task.LEAVE:
 		return "ทุกข์ใจมานานเกินไป"

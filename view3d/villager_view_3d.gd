@@ -33,6 +33,8 @@ const HERO_POSES: Array[StringName] = [&"chop", &"chop", &"chop", &"shoot", &"ch
 const HERO_FELT: Array[Color] = [Color("b5433a"), Color("3f6fa8"), Color("7a4f96"), Color("4f8052"), Color("4b4a94"), Color("efe6d0")]
 const HERO_ACCENT: Array[Color] = [Color("f0b64a"), Color("e85a4a"), Color("6fd0d8"), Color("e8c860"), Color("ff9a4a"), Color("7fe0a0")]
 const HERO_SIZE := 1.12
+## จังหวะต่อวินาทีของเพลงเต้นรำ (loop_dance)
+const DANCE_BEATS := 2.5
 const HERO_HEIGHT := 1.95
 const SKINS: Array[Color] = [Color("f6cda6"), Color("eab88c"), Color("d79a6c"), Color("f9d8bb"), Color("b97c54")]
 const CLOTHS: Array[Color] = [Color("9c3f3f"), Color("5f7a45"), Color("e6d5a4"), Color("2f8a8a"), Color("d39a3a"), Color("c5653c"), Color("8a78b8"), Color("4f78a8")]
@@ -98,6 +100,8 @@ var _call := _create_call()
 var _bandage: Node3D
 var _skin: ShaderMaterial
 var _shown_hurt := 0.0
+## วินาทีที่เต้นมาแล้ว
+var _beat := 0.0
 var _look := -1
 var _hero := -1
 ## ชื่อและระดับเหนือหัวฮีโร่
@@ -283,6 +287,19 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		pose = &"eat" if fmod(villager.work_left, 9.0) > 4.5 else &"sing"
 		tool = &"mug"
 		rate *= 0.6
+	elif villager.task == Villager.Task.CELEBRATE:
+		if _sim.festival.is_musician(villager):
+			pose = &"play"
+			tool = &"lute"
+			rate *= 1.5
+		elif _is_dancing():
+			pose = &"sing"
+			tool = &""
+			rate *= 1.6
+		else:
+			pose = &"eat"
+			tool = &"mug"
+			rate *= 0.6
 	elif villager.task == Villager.Task.EAT:
 		pose = &"eat"
 		tool = &"bread"
@@ -347,7 +364,9 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 					struck.emit(&"loom" if villager.task == Villager.Task.CRAFT else tool, position)
 	if Look.painted and on_screen:
 		_bounce(delta)
-	if step.length_squared() > 0.0001:
+	if villager.task == Villager.Task.CELEBRATE:
+		_dance(place, delta)
+	elif step.length_squared() > 0.0001:
 		rotation.y = lerp_angle(rotation.y, atan2(step.x, step.y), 1.0 - exp(-TURN_SPEED * delta))
 	elif yard:
 		var look := Vector2(yard.cell) - place
@@ -368,6 +387,26 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	_load.visible = villager.carried > 0 and villager.task != Villager.Task.COOK
 	if _load.visible:
 		(_load.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color = (SACK_COLORS if Look.painted else LOAD_COLORS)[villager.carried_kind]
+
+
+## สลับเต้นกับดื่ม แต่ละคนไม่พร้อมกัน
+func _is_dancing() -> bool:
+	return fmod(villager.work_left + villager.id * 1.7, 11.0) > 3.5
+
+
+## หันหาเสา โยกและกระโดดตามจังหวะ แล้วหมุนตัวเป็นครั้งคราว
+func _dance(place: Vector2, delta: float) -> void:
+	var toward := Vector2(_sim.festival.pole) - place
+	_beat += delta
+	if _sim.festival.is_musician(villager) or not _is_dancing():
+		rotation.y = lerp_angle(rotation.y, atan2(toward.x, toward.y), 1.0 - exp(-TURN_SPEED * delta))
+		return
+	var beat := (_beat + villager.id * 0.31) * DANCE_BEATS
+	var bar := fposmod(beat, 8.0)
+	var spin := smoothstep(6.0, 8.0, bar) * TAU * (1.0 if villager.id % 2 else -1.0)
+	rotation.y = atan2(toward.x, toward.y) + sin(beat * PI * 0.5) * 0.45 + spin
+	_model.position.y += absf(sin(beat * PI)) * 0.13
+	_model.rotation.z = sin(beat * PI) * 0.10
 
 
 static func _create_lantern() -> Node3D:

@@ -23,6 +23,8 @@ const BOND := 0.05
 const SECONDS_TO_FILL := 12.0
 ## คนแรกๆ ที่มาถึงเล่นดนตรี
 const MUSICIANS := 3
+## ช่องที่ตั้งโต๊ะอาหาร นับจากเสา ไม่มีใครยืนตรงนั้น
+const TABLES: Array[Vector2i] = [Vector2i(-2, 1), Vector2i(2, 1), Vector2i(0, -2)]
 
 ## วันที่จะจัด เป็น 0 ถ้ายังไม่มี
 var on_day := 0
@@ -81,6 +83,8 @@ func hold(day: int, hour: float, is_calm: bool) -> bool:
 ## งานที่มีคนอื่นออกของให้ เริ่มเย็นนี้ ถ้าเย็นเกินไปแล้วเป็นพรุ่งนี้
 func plan(day: int, hour: float) -> void:
 	on_day = day if hour < OPEN else day + 1
+	pole = Town.NOWHERE
+	_choose_spots()
 	planned.emit()
 
 
@@ -137,8 +141,13 @@ func is_musician(villager: Villager) -> bool:
 	return villager.task == Villager.Task.CELEBRATE and spots.find(villager.work_cell) in range(MUSICIANS)
 
 
+## ที่ตั้งเสา NOWHERE ถ้าวันนี้ไม่มีงาน
+func stage(day: int) -> Vector2i:
+	return pole if on_day == day else Town.NOWHERE
+
+
 func drop_cancelled() -> void:
-	if not is_on:
+	if on_day == 0:
 		return
 	_choose_spots()
 	for villager in _villagers:
@@ -160,7 +169,6 @@ func load_data(data: Dictionary) -> void:
 
 func _begin() -> void:
 	is_on = true
-	pole = Town.NOWHERE
 	_choose_spots()
 	# คนที่ว่างอยู่มาทันที คนที่ทำงานค้างมาเมื่อเสร็จ
 	for villager in _villagers:
@@ -192,6 +200,8 @@ func _choose_spots() -> void:
 	if pole == Town.NOWHERE or not _pathfinder.is_walkable(pole):
 		pole = cells[0]
 	cells.erase(pole)
+	for step in TABLES:
+		cells.erase(pole + step)
 	spots.assign(cells.slice(0, _villagers.size() + 12))
 
 
