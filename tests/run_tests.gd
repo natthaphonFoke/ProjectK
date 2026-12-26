@@ -1356,7 +1356,7 @@ func test_stranded_party_can_be_saved_or_lost() -> void:
 			who.health = 0.05
 		check(_wait_trip(sim, trip, Trip.State.RETURNING, 100) and not trip.has_won, "all hurt but standing: they come back")
 		trip.state = Trip.State.FIGHTING
-		trip.foes.assign([5.0])
+		trip.foes.assign([5.0, 5.0, 5.0])
 		for who in trip.members:
 			who.health = 0.0
 		check(_wait_trip(sim, trip, Trip.State.STRANDED, 100) and stuck[0] == 1, "all down: stranded")

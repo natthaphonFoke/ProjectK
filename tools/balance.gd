@@ -21,6 +21,11 @@ func _init() -> void:
 	sim.battle.fell.connect(func(_who: Villager) -> void: lost["ล้ม"] = lost.get("ล้ม", 0) + 1)
 	sim.raids.ended.connect(func(kind: Foe.Kind, beaten: int, taken: Dictionary) -> void:
 		raids.append("%s วัน %d ล้มได้ %d เสีย %s" % [Foe.NAMES[kind], sim.day(), beaten, taken]))
+	var journeys: Array[String] = []
+	sim.expeditions.fought.connect(func(trip: Trip) -> void:
+		journeys.append("วัน %d %s %s" % [sim.day(), Region.NAMES[trip.place], "ชนะ" if trip.has_won else "แพ้"]))
+	sim.expeditions.sold.connect(func(trip: Trip, coins: int) -> void: journeys.append("วัน %d %s +%d" % [sim.day(), Region.NAMES[trip.place], coins]))
+	sim.expeditions.lost.connect(func(who: Villager) -> void: journeys.append("วัน %d เสีย %s" % [sim.day(), who.name]))
 	var forest := _forest(sim)
 	for day in days:
 		var working := 0
@@ -60,6 +65,7 @@ func _init() -> void:
 			sim.town.stock.amount(Goods.Kind.CLOTH), made[Goods.Kind.CLOTH], sim.town.stock.amount(Goods.Kind.ALE), made[Goods.Kind.ALE],
 			sim.town.buildings.values().filter(func(b: Building) -> bool: return b.tier > 0).size(), sim.trade.coins, visits[0]])
 	print("seed %d ภัย: " % map_seed, raids)
+	print("seed %d เดินทาง: " % map_seed, journeys)
 	print("seed %d ฮีโร่: " % map_seed, sim.villagers.filter(Heroes.is_hero).map(func(v: Villager) -> String:
 		return "%s %s %d %s" % [v.name, Heroes.NAMES[v.hero], Heroes.level_of(v), v.deeds]))
 	quit()

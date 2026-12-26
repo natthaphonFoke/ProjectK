@@ -132,6 +132,12 @@ func _watch_trips() -> void:
 	_map_panel.setup(sim)
 	$UI/Side/Toggles/WorldMap.pressed.connect(func() -> void: _map_panel.visible = not _map_panel.visible)
 	var trips := sim.expeditions
+	var update := func() -> void:
+		var button: Button = $UI/Side/Toggles/WorldMap
+		button.text = "แผนที่โลก" if trips.trips.is_empty() else "แผนที่โลก (%d)" % trips.trips.size()
+		button.modulate = Color("ff8a76") if trips.trips.any(func(trip: Trip) -> bool: return trip.state == Trip.State.STRANDED) else Color.WHITE
+	trips.changed.connect(update)
+	update.call()
 	trips.set_out.connect(func(trip: Trip) -> void:
 		_messages.post("%sออกเดินทางแล้ว" % _trip_name(trip), Color("ffd98a")))
 	trips.sold.connect(func(trip: Trip, coins: int) -> void:
@@ -250,6 +256,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_save_by_hand()
 	elif (event as InputEventKey).physical_keycode == KEY_M:
 		_map_panel.visible = not _map_panel.visible
+	elif (event as InputEventKey).keycode == KEY_ESCAPE:
+		_map_panel.hide()
 
 
 ## คลิกคนเพื่อดูประวัติ คลิกที่ว่างเพื่อปิด

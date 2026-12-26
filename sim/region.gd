@@ -15,7 +15,7 @@ const HINTS: Array[String] = [
 	"เมืองท่าริมทะเล มีปลาเค็มและผ้าจากแดนไกล", "เมืองช่างทอบนเนินเขา",
 	"เมืองขุดแร่ในหุบเขา คนงานหิวอยู่เสมอ", "ทุ่งข้าวกว้างไกล ขาดไม้และหิน",
 	"ฝูงหมาป่าอาศัยอยู่ในโตรกหินทางเหนือ", "พวกโจรซ่อนของที่ปล้นมาไว้ที่นี่",
-	"ก็อบลินขุดโพรงใต้เนิน ออกมาขโมยของเป็นฝูง", "ยักษ์สามพี่น้องเฝ้าสมบัติเก่า ใครไปต้องพร้อมจริงๆ",
+	"ก็อบลินขุดโพรงใต้เนิน ออกมาขโมยของเป็นฝูง", "ครอบครัวยักษ์เฝ้าสมบัติเก่า ชาวบ้านธรรมดาสู้ไม่ไหว ต้องมีฮีโร่ไปด้วยหลายคน",
 ]
 ## วินาทีที่เดินไปถึงหนึ่งเที่ยว
 const TRAVEL: Array[float] = [150.0, 110.0, 180.0, 130.0, 70.0, 130.0, 95.0, 200.0]
@@ -34,8 +34,8 @@ const OFFERS: Array[Array] = [
 ## ใครอยู่ในรัง กี่ตัว และมีอะไรให้เก็บ
 const LAIR_FOES: Dictionary[int, Foe.Kind] = {
 	Place.WOLF_GORGE: Foe.Kind.WOLF, Place.RED_CAMP: Foe.Kind.BANDIT, Place.GOBLIN_DEN: Foe.Kind.GOBLIN, Place.OGRE_CAVE: Foe.Kind.OGRE}
-const LAIR_COUNT: Dictionary[int, int] = {Place.WOLF_GORGE: 4, Place.RED_CAMP: 6, Place.GOBLIN_DEN: 8, Place.OGRE_CAVE: 3}
-const LAIR_COINS: Dictionary[int, int] = {Place.WOLF_GORGE: 30, Place.RED_CAMP: 120, Place.GOBLIN_DEN: 70, Place.OGRE_CAVE: 350}
+const LAIR_COUNT: Dictionary[int, int] = {Place.WOLF_GORGE: 5, Place.RED_CAMP: 8, Place.GOBLIN_DEN: 12, Place.OGRE_CAVE: 5}
+const LAIR_COINS: Dictionary[int, int] = {Place.WOLF_GORGE: 30, Place.RED_CAMP: 150, Place.GOBLIN_DEN: 90, Place.OGRE_CAVE: 500}
 const LAIR_LOOT: Dictionary[int, Dictionary] = {
 	Place.WOLF_GORGE: {Goods.Kind.MEAT: 30}, Place.RED_CAMP: {Goods.Kind.ALE: 20, Goods.Kind.CLOTH: 10},
 	Place.GOBLIN_DEN: {Goods.Kind.WOOD: 30, Goods.Kind.STONE: 30}, Place.OGRE_CAVE: {Goods.Kind.STONE: 60, Goods.Kind.CLOTH: 30}}

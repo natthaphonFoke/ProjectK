@@ -10,6 +10,8 @@ const STREET_GAP := 7
 const ZONE_CELLS := 14
 ## เริ่มทำโรงงานเมื่อมีคนเท่านี้
 const CRAFT_PEOPLE := 16
+## เริ่มส่งคนออกนอกเมืองเมื่อมีคนเท่านี้
+const TRAVEL_PEOPLE := 24
 
 var sim: Simulation
 ## จำนวนที่สร้างแต่ละชนิด
@@ -38,6 +40,8 @@ func tick() -> void:
 
 
 func _think() -> void:
+	if sim.villagers.size() >= TRAVEL_PEOPLE and sim.raids.is_calm():
+		_travel()
 	if sim.town.sites().size() >= 2:
 		return
 	var people := sim.villagers.size()
@@ -69,6 +73,35 @@ func _craft(people: int) -> void:
 			return
 	for home: Building in sim.town.buildings.values():
 		if home.type == BuildingTypes.COTTAGE and home.tier == 0 and sim.town.upgrade(home.origin):
+			return
+
+
+## ช่วยคนที่ล้มก่อน แล้วปราบรังที่ได้เปรียบ แล้วส่งคาราวานทีละกลุ่ม
+func _travel() -> void:
+	var trips := sim.expeditions
+	for trip in trips.trips:
+		if trip.state == Trip.State.STRANDED:
+			trips.send(Trip.Kind.RESCUE, trip.place, trips.candidates(Trip.Kind.RESCUE).slice(0, trip.hands_needed()), sim.ticks)
+			return
+	if trips.trips.size() >= 1:
+		return
+	for lair: Region.Place in Region.LAIRS:
+		if sim.region.is_quiet(lair, sim.ticks):
+			continue
+		var fighters := trips.candidates(Trip.Kind.FIGHT)
+		for count in range(2, mini(fighters.size(), Expeditions.MAX_PARTY) + 1):
+			var party := fighters.slice(0, count)
+			if Expeditions.odds_level(trips.odds(lair, party)) >= 3 and trips.send(Trip.Kind.FIGHT, lair, party, sim.ticks):
+				return
+	var towns := Region.TOWNS.duplicate()
+	towns.sort_custom(func(a: Region.Place, b: Region.Place) -> bool: return sim.region.friendship[a] < sim.region.friendship[b])
+	for place: Region.Place in towns:
+		var cargo: Dictionary[int, int] = {}
+		for goods: int in Region.WANTS[place]:
+			var spare := sim.town.stock.amount(goods) - int(sim.town.stock.capacity * Trade.KEEP)
+			if spare >= Trade.LOT and cargo.is_empty():
+				cargo[goods] = mini(spare / Trade.LOT * Trade.LOT, 40)
+		if not cargo.is_empty() and trips.send(Trip.Kind.TRADE, place, trips.candidates(Trip.Kind.TRADE).slice(0, 2), sim.ticks, cargo, Region.OFFERS[place][0]):
 			return
 
 
