@@ -1010,6 +1010,118 @@ func test_guards_stop_thieves() -> void:
 	check(lost[true] < lost[false] and lost[false] >= Foe.LOOT[Foe.Kind.THIEF], "stolen: %s" % lost)
 
 
+func _foe_beside(sim: Simulation, who: Villager, health := 1.0) -> Foe:
+	sim.raids.send(Foe.Kind.BANDIT, 1)
+	var enemy: Foe = sim.raids.foes[-1]
+	enemy.position = who.position
+	enemy.previous_position = enemy.position
+	enemy.path.clear()
+	enemy.health = health
+	enemy.spotted = true
+	return enemy
+
+
+func test_a_brave_deed_makes_a_hero() -> void:
+	var sim := _village_of([])
+	var who := sim.villagers[0]
+	who.practice.assign({Skills.Kind.AXE: Skills.rounds_for(Heroes.SPARK_LEVEL)})
+	check(Heroes.readiness(who) == 0.0 and not sim.heroes.spark(who), "skill alone is not enough")
+	who.deeds.assign({Battle.Deed.FELLED: 2, Battle.Deed.FOUGHT: 2})
+	who.traits.assign([Traits.Kind.TIMID])
+	check(not sim.heroes.spark(who), "a timid person never becomes one")
+	who.traits.assign([Traits.Kind.BRAVE])
+	var names := []
+	sim.heroes.risen.connect(func(hero: Villager) -> void: names.append(hero.name))
+	sim.villagers[1].practice.assign({Skills.Kind.BOW: Skills.rounds_for(6)})
+	sim.villagers[1].deeds.assign({Battle.Deed.SAVED: 3})
+	check(sim.heroes.spark(who) and who.hero == Heroes.Kind.AXEMAN and names == [who.name], "an axe hero")
+	check(sim.heroes.limit() == 1 and not sim.heroes.spark(sim.villagers[1]), "a small village has one hero")
+	check(who.history.any(func(e: Dictionary) -> bool: return e.kind == Memories.Kind.BECAME_HERO), "in the life story")
+	check(sim.chronicle.entries.any(func(e: Dictionary) -> bool: return e.kind == Chronicle.Kind.HERO), "in the chronicle")
+	check(Heroes.level_of(who) == 1, "starts at the first level")
+	sim.heroes.gain(who, Heroes.LEVEL_COST)
+	check(Heroes.level_of(who) == 2 and Heroes.power_of(who) > 1.0, "grows with valor")
+	sim.heroes.gain(sim.villagers[1], 100.0)
+	check(sim.villagers[1].valor == 0.0, "only heroes do")
+	who.valor = 1.0e6
+	check(Heroes.level_of(who) == Heroes.MAX_LEVEL, "up to a limit")
+
+
+func test_heroes_use_their_skills() -> void:
+	for kind: Heroes.Kind in Heroes.Kind.values():
+		var sim := _village_of([Traits.Kind.TIMID])
+		var hero := sim.villagers[0]
+		sim.heroes.raise(hero, kind)
+		sim.villagers[1].position = hero.position + Vector2(4, 0)
+		sim.villagers[1].health = 0.4
+		var foes: Array[Foe] = []
+		for i in 3:
+			foes.append(_foe_beside(sim, hero))
+		var used := []
+		sim.heroes.used_skill.connect(func(who: Villager, _at: Vector2) -> void: used.append(who.id))
+		_wait_for(sim, 60, func() -> bool: return not used.is_empty())
+		check(used == [hero.id], "%s uses a skill" % Heroes.NAMES[kind])
+		var hurt := foes.filter(func(enemy: Foe) -> bool: return enemy.health < 1.0).size()
+		match kind:
+			Heroes.Kind.AXEMAN, Heroes.Kind.MAGE:
+				check(hurt == 3, "%s hits all: %d" % [Heroes.NAMES[kind], hurt])
+			Heroes.Kind.GUARDIAN:
+				check(foes.all(func(enemy: Foe) -> bool: return enemy.taunted_by == hero.id), "all look at the guardian")
+			Heroes.Kind.HEALER:
+				check(sim.villagers[1].health > 0.5, "the wounded feel better: %f" % sim.villagers[1].health)
+			_:
+				check(hurt == 1, "%s hits one: %d" % [Heroes.NAMES[kind], hurt])
+		check(Heroes.soften(hero, 1.0) < 1.0 and Heroes.soften(sim.villagers[1], 1.0) == 1.0, "heroes are tougher")
+		var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+		for i in 200:
+			sim.tick()
+			copy.tick()
+		check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "same future with a %s" % Heroes.NAMES[kind])
+
+
+func test_heroes_have_a_life_in_peace() -> void:
+	var sim := _village_of([Traits.Kind.SOCIABLE])
+	check(sim.town.place_building(BuildingTypes.TRAINING_YARD, Vector2i(31, 28)) != null, "there is room for a yard")
+	var hero := sim.villagers[0]
+	sim.heroes.raise(hero, Heroes.Kind.SWORDSMAN)
+	check(sim.heroes.toggle_post(Vector2i(34, 40)) and sim.heroes.posts.size() == 1, "a post to watch")
+	var seen: Dictionary[int, bool] = {}
+	var near_post := false
+	for i in 9000:
+		sim.tick()
+		for villager in sim.villagers:
+			seen[villager.task] = true
+			check(villager == hero or villager.task not in [Villager.Task.PATROL, Villager.Task.TRAIN, Villager.Task.TEACH], "only heroes patrol, train and teach")
+		if hero.task == Villager.Task.PATROL and hero.position.distance_to(Vector2(34, 40)) < Heroes.POST_RANGE:
+			near_post = true
+	for task: Villager.Task in [Villager.Task.PATROL, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.SLEEP]:
+		check(seen.has(task), "seen: %s" % Villager.Task.find_key(task))
+	check(near_post, "watches the post")
+	check(hero.valor > 0.0 and Heroes.level_of(hero) <= Heroes.TRAIN_LEVEL, "training helps: %f" % hero.valor)
+	check(sim.villagers.any(func(v: Villager) -> bool: return v.spirit > 0.0), "someone was taught")
+	check(sim.heroes.toggle_post(Vector2i(34, 41)) and sim.heroes.posts.is_empty(), "taken down again")
+
+
+func test_wandering_heroes_hear_of_the_town() -> void:
+	var sim := _village()
+	for i in 40:
+		check(sim.heroes.wanderer() == -1, "nobody knows this town yet")
+	sim.heroes.fame = Heroes.FAME_NEEDED
+	var kinds: Array = range(60).map(func(_i: int) -> int: return sim.heroes.wanderer())
+	check(kinds.any(func(kind: int) -> bool: return kind != -1) and kinds.has(-1), "now and then")
+	var person: Migration.Applicant = null
+	while person == null or person.hero == -1:
+		person = sim.migration._create_applicant(sim.villagers)
+	check(Traits.Kind.TIMID not in person.traits, "not timid")
+	sim.migration.applicant = person
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.migration.applicant.hero == person.hero and copy.heroes.fame == sim.heroes.fame, "saved")
+	sim.accept_applicant()
+	check(sim.villagers[-1].hero == person.hero and sim.heroes.count() == 1, "moves in")
+	for i in 40:
+		check(sim.heroes.wanderer() == -1, "no room for another")
+
+
 ## เตือนเมื่อเพิ่มตัวแปรใหม่ในชาวบ้านแล้วลืมบันทึก
 func test_every_villager_field_is_saved() -> void:
 	for property in Villager.new().get_property_list():

@@ -5,14 +5,15 @@ extends RefCounted
 signal added(entry: Dictionary)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
-enum Kind { FOUNDED, ARRIVED, STARVED, MOVED_OUT, RAID_WON, RAIDED, ROBBED, KILLED, SAVED }
+enum Kind { FOUNDED, ARRIVED, STARVED, MOVED_OUT, RAID_WON, RAIDED, ROBBED, KILLED, SAVED, HERO, WANDERER }
 
 const TEXTS: Array[String] = [
 	"ก่อตั้งหมู่บ้าน", "%s ย้ายเข้ามาอยู่", "%s อดอาหารจนเสียชีวิต", "%s ย้ายออกจากหมู่บ้าน",
 	"ช่วยกันไล่%sไปได้", "%sบุกเข้ามา", "%s", "%s เสียชีวิตจากการต่อสู้", "%s",
+	"%s", "%s ฮีโร่พเนจรมาอยู่ด้วย",
 ]
 ## เรื่องที่ไม่ลบแม้บันทึกเต็ม
-const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.STARVED, Kind.KILLED]
+const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.STARVED, Kind.KILLED, Kind.HERO, Kind.WANDERER]
 const MAX_ENTRIES := 200
 
 ## tick ปัจจุบัน ตั้งโดย Simulation

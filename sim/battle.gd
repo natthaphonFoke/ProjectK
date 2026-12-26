@@ -30,6 +30,8 @@ const GUARD_SIGHT := 10.0
 const SNEAK := 0.6
 const DANGER := 7.0
 const BOLD_RANGE := 15.0
+## ฮีโร่ได้ข่าวแล้วไปทุกที่ในเมือง
+const HERO_RANGE := 45.0
 const SAFE := 11.0
 const FIT := 0.5
 const GIVE_UP := 0.35
@@ -69,6 +71,7 @@ var _rng: RandomNumberGenerator
 var _memories: Memories
 var _bonds: Bonds
 var _rest: Rest
+var heroes: Heroes
 
 
 func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: RandomNumberGenerator, memories: Memories,
@@ -123,16 +126,22 @@ static func is_brave(who: Villager) -> bool:
 
 
 static func damage_of(who: Villager) -> float:
+	if Heroes.is_hero(who):
+		return Heroes.damage_of(who)
 	var skill := who.best_skill()
 	var level := who.skill_level(skill as Skills.Kind) if skill != -1 else 0
 	return DAMAGE[skill] * (1.0 + LEVEL_BONUS * level) * (0.7 + 0.3 * who.pace())
 
 
 static func reach_of(who: Villager) -> float:
+	if Heroes.is_hero(who):
+		return Heroes.REACH[who.hero]
 	return BOW_REACH if who.best_skill() == Skills.Kind.BOW else REACH
 
 
 static func can_fight(who: Villager) -> bool:
+	if Heroes.is_hero(who):
+		return who.health >= FIT
 	return Traits.Kind.TIMID not in who.traits and who.health >= FIT and who.hunger < 1.0
 
 
@@ -143,10 +152,13 @@ func update(now: int, delta: float, hour: float) -> void:
 		_flag_rest = FLAG_REST if has_foes else _flag_rest - delta
 		if _flag_rest <= 0.0:
 			clear_flag()
+	var has_healer := _villagers.any(func(who: Villager) -> bool: return who.hero == Heroes.Kind.HEALER and is_target(who))
 	for who in _villagers:
+		if who.skill_wait > 0.0:
+			who.skill_wait -= delta
 		if who.health < 1.0 and who.task != Villager.Task.DOWN and who.task != Villager.Task.FIGHT:
 			var time := HEAL_IN_BED if who.task == Villager.Task.RECOVER else HEAL_ASLEEP if who.task == Villager.Task.SLEEP else HEAL_AWAKE
-			who.health = minf(who.health + delta / time, 1.0)
+			who.health = minf(who.health + delta * (Heroes.CARE if has_healer and who.task == Villager.Task.RECOVER else 1.0) / time, 1.0)
 		if who.task == Villager.Task.FIGHT:
 			_strike(who, delta)
 	if now % THINK_TICKS == 0:
@@ -222,6 +234,8 @@ func _bring_home(who: Villager) -> void:
 	_memories.record(who, Memories.Kind.SAVED_LIFE, wounded.name)
 	_bonds.bring_closer(who, wounded, RESCUE_BOND)
 	saved.emit(wounded, who)
+	heroes.gain(who, Heroes.SAVE_VALOR)
+	heroes.spark(who)
 
 
 ## คนในบ้านป้อนข้าวให้ จึงกินโดยไม่ต้องลุก
@@ -240,7 +254,7 @@ func _recover(who: Villager) -> void:
 
 ## เรียกโดย Raids เมื่อผู้บุกรุกโจมตีถูก
 func wound(who: Villager, damage: float, enemy: Foe) -> void:
-	who.health -= damage
+	who.health -= Heroes.soften(who, damage)
 	_memories.record(who, Memories.Kind.WOUNDED, Foe.NAMES[enemy.kind])
 	if who.health > 0.0:
 		if who.task not in TASKS:
@@ -287,7 +301,7 @@ func _look_out(is_night: bool) -> void:
 			if who.indoors or who.task in [Villager.Task.SLEEP, Villager.Task.DOWN]:
 				continue
 			var sight := NIGHT_SIGHT if is_night else SIGHT
-			if who.task == Villager.Task.WATCH:
+			if who.task == Villager.Task.WATCH or who.task == Villager.Task.PATROL:
 				sight = GUARD_SIGHT
 			elif enemy.kind == Foe.Kind.THIEF:
 				sight *= SNEAK
@@ -337,9 +351,10 @@ func _choose_alone(who: Villager, seen: Array[Foe], attackers: Dictionary[int, i
 			_flee(who)
 		return
 	var is_fighting := who.task == Villager.Task.FIGHT
-	var is_bold := is_brave(who) or who.task == Villager.Task.WATCH or is_fighting \
+	var is_hero := Heroes.is_hero(who)
+	var is_bold := is_hero or is_brave(who) or who.task == Villager.Task.WATCH or is_fighting \
 		or who.best_skill() != -1 and who.skill_level(who.best_skill() as Skills.Kind) >= BOLD_LEVEL
-	var range := BOLD_RANGE if is_bold else DANGER
+	var range := HERO_RANGE if is_hero else BOLD_RANGE if is_bold else DANGER
 	if nearest <= range and (_may_go_on(who) if is_fighting else can_fight(who)) and (is_bold or not who.indoors):
 		_fight(who, _choose(who, seen, attackers, range))
 	elif nearest <= DANGER and not who.indoors:
@@ -350,7 +365,7 @@ func _choose_alone(who: Villager, seen: Array[Foe], attackers: Dictionary[int, i
 
 
 static func _may_go_on(who: Villager) -> bool:
-	return who.health > (BRAVE_GIVE_UP if is_brave(who) else GIVE_UP)
+	return who.health > (BRAVE_GIVE_UP if is_brave(who) or Heroes.is_hero(who) else GIVE_UP)
 
 
 ## ใกล้ที่สุดก่อน แต่กระจายกันไปถ้ามีคนรุมอยู่แล้ว
@@ -411,12 +426,55 @@ func _strike(who: Villager, delta: float) -> void:
 	_memories.record(who, Memories.Kind.FOUGHT, Foe.NAMES[enemy.kind])
 	if is_first:
 		who.deeds[Deed.FOUGHT] = who.deeds.get(Deed.FOUGHT, 0) + 1
-	if is_hit:
-		raids.hurt(enemy, damage_of(who))
-		if enemy.health <= 0.0:
-			who.deeds[Deed.FELLED] = who.deeds.get(Deed.FELLED, 0) + 1
-			_memories.record(who, Memories.Kind.FELLED, Foe.NAMES[enemy.kind])
+	var power := damage_of(who)
+	if Heroes.is_hero(who) and who.skill_wait <= 0.0:
+		who.skill_wait = Heroes.SKILL_TIME[who.hero]
+		power = _use_skill(who, enemy, power)
+		is_hit = true
 	struck.emit(who, enemy, is_hit)
+	if is_hit:
+		_hurt(who, enemy, power)
+
+
+func _hurt(who: Villager, enemy: Foe, power: float) -> void:
+	if enemy.health <= 0.0:
+		return
+	raids.hurt(enemy, power)
+	heroes.gain(who, Heroes.FIGHT_VALOR)
+	if enemy.health <= 0.0:
+		who.deeds[Deed.FELLED] = who.deeds.get(Deed.FELLED, 0) + 1
+		_memories.record(who, Memories.Kind.FELLED, Foe.NAMES[enemy.kind])
+		heroes.gain(who, Heroes.FELL_VALOR)
+		heroes.spark(who)
+
+
+## ความสามารถของฮีโร่แต่ละอาชีพ คืนแรงที่ใช้กับเป้าหมายหลัก
+func _use_skill(who: Villager, enemy: Foe, power: float) -> float:
+	var center := who.position
+	match who.hero:
+		Heroes.Kind.AXEMAN, Heroes.Kind.MAGE:
+			var is_mage := who.hero == Heroes.Kind.MAGE
+			center = enemy.position if is_mage else who.position
+			var reach := Heroes.BLAST if is_mage else Heroes.SWEEP
+			power *= Heroes.BLAST_POWER if is_mage else 1.2
+			for other: Foe in raids.foes.duplicate():
+				if other != enemy and other.position.distance_to(center) <= reach:
+					_hurt(who, other, power * 0.8)
+		Heroes.Kind.GUARDIAN:
+			for other in raids.foes:
+				if other.position.distance_to(who.position) <= Heroes.TAUNT and other.mode != Foe.Mode.LEAVING:
+					other.taunted_by = who.id
+		Heroes.Kind.SWORDSMAN:
+			power *= Heroes.PIERCE
+		Heroes.Kind.RANGER:
+			power *= Heroes.AIMED
+			center = enemy.position
+		Heroes.Kind.HEALER:
+			for other in _villagers:
+				if other.health < 1.0 and is_target(other) and other.position.distance_to(who.position) <= Heroes.HEAL_RANGE:
+					other.health = minf(other.health + Heroes.HEAL * Heroes.power_of(who), 1.0)
+	heroes.used_skill.emit(who, center)
+	return power
 
 
 func _muster(who: Villager, post: int) -> void:
@@ -442,6 +500,9 @@ func _militia() -> Array[Villager]:
 			Villager.Task.RECOVER, Villager.Task.LEAVE] and _pathfinder.is_reachable(who.cell(), flag))
 	var strength: Dictionary[int, float] = {}
 	for who in found:
+		if Heroes.is_hero(who):
+			strength[who.id] = 1.0 + Heroes.level_of(who)
+			continue
 		strength[who.id] = DAMAGE[who.best_skill()] * (1.0 + LEVEL_BONUS * who.skill_level(who.best_skill() as Skills.Kind) if who.best_skill() != -1 else 1.0) \
 			* (1.3 if is_brave(who) else 1.0)
 	found.sort_custom(func(a: Villager, b: Villager) -> bool:

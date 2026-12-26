@@ -10,6 +10,7 @@ const WOODCUTTER := &"woodcutter"
 const QUARRY := &"quarry"
 const FARM := &"farm"
 const HUNTER := &"hunter"
+const TRAINING_YARD := &"training_yard"
 
 const NAMES: Dictionary[StringName, String] = {
 	TOWN_HALL: "ศาลากลาง",
@@ -19,6 +20,7 @@ const NAMES: Dictionary[StringName, String] = {
 	QUARRY: "โรงหิน",
 	FARM: "ไร่",
 	HUNTER: "กระท่อมพราน",
+	TRAINING_YARD: "ลานฝึก",
 }
 
 const SIZES: Dictionary[StringName, int] = {
@@ -29,10 +31,11 @@ const SIZES: Dictionary[StringName, int] = {
 	QUARRY: 2,
 	FARM: 3,
 	HUNTER: 2,
+	TRAINING_YARD: 3,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
-const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER]
+const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER, TRAINING_YARD]
 
 ## ค่าก่อสร้าง ถนนสร้างฟรี
 const COSTS: Dictionary[StringName, Dictionary] = {
@@ -43,6 +46,7 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	QUARRY: {Goods.Kind.WOOD: 20},
 	FARM: {Goods.Kind.WOOD: 20},
 	HUNTER: {Goods.Kind.WOOD: 15},
+	TRAINING_YARD: {Goods.Kind.WOOD: 30, Goods.Kind.STONE: 15},
 }
 ## แรงงานก่อสร้าง หน่วยเป็นวินาทีของหนึ่งคน
 const LABOR: Dictionary[StringName, float] = {
@@ -52,6 +56,7 @@ const LABOR: Dictionary[StringName, float] = {
 	QUARRY: 60.0,
 	FARM: 70.0,
 	HUNTER: 40.0,
+	TRAINING_YARD: 80.0,
 }
 
 ## ความจุต่อทรัพยากรหนึ่งชนิดที่อาคารเพิ่มให้คลังรวม

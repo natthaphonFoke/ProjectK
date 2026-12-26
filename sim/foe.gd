@@ -19,7 +19,7 @@ const LOOT_TIME: Array[float] = [5.0, 4.0, 6.0]
 const REACH := 1.5
 const SAVED_FIELDS: Array[String] = [
 	"id", "kind", "mode", "position", "previous_position", "path", "health", "cooldown", "victim",
-	"loot_kind", "loot", "wait", "spotted", "is_struck",
+	"loot_kind", "loot", "wait", "spotted", "is_struck", "taunted_by",
 ]
 
 var id: int
@@ -40,6 +40,8 @@ var wait := 0.0
 ## มีชาวบ้านเห็นแล้ว
 var spotted := false
 var is_struck := false
+## หมายเลขผู้พิทักษ์ที่ดึงความสนใจไว้
+var taunted_by := 0
 
 
 func cell() -> Vector2i:

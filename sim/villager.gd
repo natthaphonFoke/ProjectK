@@ -5,7 +5,8 @@ enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
 	FETCH_FOOD, BRING_FOOD, COOK, GO_TO_YARD, GATHERED, SUPPER,
 	GO_TO_BED, SLEEP, WATCH, LEAVE, GO_TO_BUILD, BUILD,
 	GO_TO_REST_SPOT, GARDEN, FISH,
-	FIGHT, MUSTER, FLEE, HIDE, DOWN, GO_TO_RESCUE, CARRY, RECOVER }
+	FIGHT, MUSTER, FLEE, HIDE, DOWN, GO_TO_RESCUE, CARRY, RECOVER,
+	PATROL, GO_TO_TRAIN, TRAIN, TEACH, LEARN }
 ## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
 enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL, BUILDING }
 
@@ -19,6 +20,7 @@ const SAVED_FIELDS: Array[String] = [
 	"tiredness", "indoors", "traits",
 	"memories", "mood", "misery_time", "history",
 	"health", "down_time", "partner", "target", "deeds",
+	"hero", "valor", "skill_wait", "spirit", "next_task",
 ]
 
 var id: int
@@ -50,6 +52,16 @@ var partner := 0
 var target := 0
 ## จำนวนครั้งของแต่ละวีรกรรม (Battle.Deed)
 var deeds: Dictionary[int, int] = {}
+## อาชีพฮีโร่ (Heroes.Kind) -1 คือชาวบ้านธรรมดา
+var hero := -1
+## ประสบการณ์ของฮีโร่
+var valor := 0.0
+## วินาทีก่อนใช้ความสามารถได้อีก
+var skill_wait := 0.0
+## แรงบันดาลใจจากการเรียนกับฮีโร่
+var spirit := 0.0
+## สิ่งที่จะทำเมื่อถึงลานฝึก
+var next_task := 0
 var name: String
 ## หน่วยเป็นช่อง จำนวนเต็มคือกึ่งกลางช่อง
 var position: Vector2
@@ -81,6 +93,8 @@ func cell() -> Vector2i:
 
 ## คนที่ยังถือของอยู่จะกลับไปส่งของต่อ ของจึงไม่หาย
 func drop_task() -> void:
+	if task in Heroes.TASKS:
+		partner = 0
 	task = Task.HAUL if carried > 0 else Task.NONE
 	indoors = false
 	path.clear()
@@ -141,6 +155,8 @@ func _hurry() -> float:
 			return Battle.RUN
 		Task.CARRY:
 			return Battle.CARRY_PACE
+		Task.PATROL:
+			return Heroes.PATROL_PACE
 	return 1.0
 
 

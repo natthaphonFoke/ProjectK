@@ -24,6 +24,8 @@ const NAMES: Array[String] = [
 var auto_accept := false
 ## null ถ้าไม่มีใครรออยู่
 var applicant: Applicant
+## บอกว่ามีฮีโร่พเนจรสนใจเมืองหรือไม่ คืนอาชีพหรือ -1
+var find_hero: Callable
 var _town: Town
 var _rng: RandomNumberGenerator
 var _next_arrival := 0.0
@@ -80,7 +82,7 @@ func blocker(population: int) -> Blocker:
 func to_data() -> Dictionary:
 	var waiting := {}
 	if applicant:
-		waiting = {"name": applicant.name, "practice": applicant.practice.duplicate(), "traits": applicant.traits.duplicate(), "patience": applicant.patience}
+		waiting = {"name": applicant.name, "practice": applicant.practice.duplicate(), "traits": applicant.traits.duplicate(), "patience": applicant.patience, "hero": applicant.hero}
 	return {"auto_accept": auto_accept, "next_arrival": _next_arrival, "applicant": waiting}
 
 
@@ -94,6 +96,7 @@ func load_data(data: Dictionary) -> void:
 		applicant.practice.assign(data.applicant.practice)
 		applicant.traits.assign(data.applicant.get("traits", Traits.for_id(hash(applicant.name))))
 		applicant.patience = data.applicant.patience
+		applicant.hero = data.applicant.get("hero", -1)
 
 
 func _schedule() -> void:
@@ -108,6 +111,10 @@ func _create_applicant(villagers: Array[Villager]) -> Applicant:
 	var levels := EXPERT_SKILL if _rng.randf() < EXPERT_CHANCE else COMMON_SKILL
 	person.practice[skill] = Skills.rounds_for(_rng.randi_range(levels.x, levels.y))
 	person.traits = Traits.pick(_rng)
+	if find_hero:
+		person.hero = find_hero.call()
+		if person.hero != -1 and Traits.Kind.TIMID in person.traits:
+			person.traits[person.traits.find(Traits.Kind.TIMID)] = Traits.Kind.BRAVE
 	return person
 
 
@@ -131,6 +138,8 @@ func _unused_name(villagers: Array[Villager]) -> String:
 
 
 class Applicant:
+	## อาชีพถ้าเป็นฮีโร่พเนจร (Heroes.Kind)
+	var hero := -1
 	var name: String
 	var practice: Dictionary[int, int] = {}
 	var traits: Array[int] = []

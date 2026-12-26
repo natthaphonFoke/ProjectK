@@ -238,6 +238,12 @@ func _think(enemy: Foe) -> void:
 		return
 	enemy.victim = 0
 	var prey := _nearest_prey(enemy, HUNT_RANGE if enemy.kind == Foe.Kind.WOLF else Foe.REACH)
+	if enemy.taunted_by:
+		var guardian := _battle.villager(enemy.taunted_by)
+		if guardian and Battle.is_target(guardian) and _pathfinder.is_reachable(enemy.cell(), guardian.cell()):
+			prey = guardian
+		else:
+			enemy.taunted_by = 0
 	if prey:
 		enemy.victim = prey.id
 		if enemy.position.distance_to(prey.position) > Foe.REACH:

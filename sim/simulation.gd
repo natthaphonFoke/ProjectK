@@ -45,6 +45,7 @@ var hearth: Hearth
 var regrowth: Regrowth
 var battle: Battle
 var raids: Raids
+var heroes: Heroes
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -75,6 +76,10 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	battle = Battle.new(town, pathfinder, villagers, _rng, memories, bonds, rest)
 	raids = Raids.new(town, pathfinder, villagers, _rng, battle)
 	raids.ended.connect(_on_raid_ended)
+	heroes = Heroes.new(town, pathfinder, villagers, _rng, memories, bonds)
+	battle.heroes = heroes
+	heroes.risen.connect(func(hero: Villager) -> void:
+		chronicle.add(Chronicle.Kind.HERO, "%s กลายเป็น%sของหมู่บ้าน" % [hero.name, Heroes.NAMES[hero.hero]]))
 	battle.saved.connect(func(saved: Villager, helper: Villager) -> void:
 		chronicle.add(Chronicle.Kind.SAVED, "%s ช่วยชีวิต %s ไว้ได้" % [helper.name, saved.name]))
 	town.changed.connect(_on_town_changed)
@@ -91,6 +96,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	chronicle.add(Chronicle.Kind.FOUNDED)
 	Housing.settle(town, villagers)
 	migration = Migration.new(town, _rng)
+	migration.find_hero = heroes.wanderer
 
 
 func tick() -> void:
@@ -139,6 +145,8 @@ func tick() -> void:
 			leisure.advance(villager, STEP)
 		elif villager.task in Battle.TASKS:
 			battle.advance(villager, STEP)
+		elif villager.task in Heroes.TASKS:
+			heroes.advance(villager, STEP)
 		elif villager.task == Villager.Task.WATCH:
 			watch.advance(villager, STEP, hour())
 		elif villager.task == Villager.Task.LEAVE:
@@ -176,8 +184,9 @@ func tick() -> void:
 func _decide(villager: Villager) -> bool:
 	return departures.seek_exit(villager, hour()) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, hour()) \
 		or neighbors.seek_company(villager, hour() < EVENING) \
+		or heroes.seek(villager, hour()) \
 		or (hour() < EVENING and construction.seek(villager)) or _work.assign(villager) \
-		or neighbors.seek_company(villager, false) or (not Rest.is_late(hour()) and leisure.seek(villager))
+		or neighbors.seek_company(villager, false) or (not Rest.is_late(hour()) and (heroes.seek_lesson(villager) or leisure.seek(villager)))
 
 
 ## ชั่วโมงของวัน 0-24 คิดจากเวลาที่เล่น จึงไม่ต้องบันทึกเพิ่ม
@@ -215,7 +224,7 @@ func to_data() -> Dictionary:
 		"villagers": villagers.map(func(v: Villager) -> Dictionary: return v.to_data()),
 		"next_villager_id": _next_villager_id, "migration": migration.to_data(), "bonds": bonds.to_data(),
 		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(),
-		"raids": raids.to_data(), "battle": battle.to_data(),
+		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -244,6 +253,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.ticks = data.ticks
 	sim.raids.load_data(data.get("raids", {}), sim.ticks)
 	sim.battle.load_data(data.get("battle", {}))
+	sim.heroes.load_data(data.get("heroes", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):
@@ -286,7 +296,11 @@ func _welcome(person: Migration.Applicant) -> void:
 	var start := home if entrances.is_empty() else entrances[_rng.randi_range(0, entrances.size() - 1)]
 	var villager := _add_villager(person.name, person.practice, person.traits, start)
 	memories.record(villager, Memories.Kind.ARRIVED)
-	chronicle.add(Chronicle.Kind.ARRIVED, villager.name)
+	if person.hero == -1:
+		chronicle.add(Chronicle.Kind.ARRIVED, villager.name)
+	else:
+		heroes.raise(villager, person.hero as Heroes.Kind)
+		chronicle.add(Chronicle.Kind.WANDERER, villager.name)
 	_settle()
 	villager.walk_to(home, pathfinder)
 	villager_joined.emit(villager)
@@ -310,6 +324,8 @@ func _settle() -> void:
 ## ทุกคนจำว่าหมู่บ้านไล่ภัยไปได้ หรือถูกบุก
 func _on_raid_ended(kind: Foe.Kind, beaten: int, lost: Dictionary) -> void:
 	var enemy := Foe.NAMES[kind]
+	if beaten > 0:
+		heroes.fame += 1
 	var has_wounded := villagers.any(func(v: Villager) -> bool: return v.task == Villager.Task.DOWN)
 	if not lost.is_empty():
 		var goods := " ".join(lost.keys().map(func(k: int) -> String: return "%s %d" % [Goods.NAMES[k], lost[k]]))
@@ -391,5 +407,6 @@ func _on_town_changed() -> void:
 	construction.drop_cancelled()
 	leisure.refresh()
 	leisure.drop_cancelled()
+	heroes.drop_cancelled()
 	_production.refresh()
 	_work.drop_cancelled()
