@@ -37,11 +37,10 @@ func setup(sim: Simulation) -> void:
 	sim.world.terrain_changed.connect(_fell)
 	_sides = Surroundings.sides(sim.town)
 	super(sim)
-	sim.town.changed.connect(_take_sides)
 
 
 ## วาดใหม่เฉพาะผืนที่มีช่องเปลี่ยนฝั่ง
-func _take_sides() -> void:
+func take_sides() -> void:
 	var before := _sides
 	_sides = Surroundings.sides(_sim.town)
 	var dirty: Dictionary[Vector2i, bool] = {}

@@ -29,6 +29,8 @@ var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
 var _memories: Memories
 var crafts: Crafts
+## ช่องที่คนงานของแต่ละอาคารยืนได้ จำไว้จนกว่าเมืองหรือป่าจะเปลี่ยน
+var _cells_of: Dictionary[int, Array] = {}
 
 
 func _init(world: WorldMap, town: Town, zones: WorkZones, pathfinder: Pathfinder, villagers: Array[Villager],
@@ -155,6 +157,8 @@ func _nearest_zone_jobs(villager: Villager, claimed: Dictionary[Vector2i, bool])
 ## ไร่ คอกแกะ และกระท่อมพรานที่มีของพอให้คนเพิ่มอีกหนึ่งคนไปเก็บ และโรงงานที่ยังรับคนได้
 func _add_building_jobs(jobs: Dictionary[int, Job], villager: Villager,
 		claimed: Dictionary[Vector2i, bool], workers_at: Dictionary[int, int]) -> void:
+	var here := villager.cell()
+	var place := villager.position
 	for building: Building in _town.buildings.values():
 		var is_workshop := Crafts.RECIPES.has(building.type)
 		if not building.connected or not (is_workshop or BuildingTypes.PRODUCES.has(building.type)):
@@ -163,11 +167,17 @@ func _add_building_jobs(jobs: Dictionary[int, Job], villager: Villager,
 		if not crafts.can_run(building, workers) if is_workshop else building.ready < LOAD * (workers + 1):
 			continue
 		var kind: Goods.Kind = Crafts.RECIPES[building.type].makes if is_workshop else BuildingTypes.PRODUCES[building.type]
-		for cell in _work_cells(building):
-			var distance := villager.position.distance_to(cell)
-			if (not jobs.has(kind) or distance < jobs[kind].distance) and not claimed.has(cell) \
-					and _pathfinder.is_reachable(villager.cell(), cell):
-				jobs[kind] = Job.new(kind, cell, distance, building.id)
+		if not _cells_of.has(building.id):
+			_cells_of[building.id] = _work_cells(building)
+		var best := Town.NOWHERE
+		var nearest: float = jobs[kind].distance if jobs.has(kind) else INF
+		for cell: Vector2i in _cells_of[building.id]:
+			var distance := place.distance_to(cell)
+			if distance < nearest and not claimed.has(cell) and _pathfinder.is_reachable(here, cell):
+				nearest = distance
+				best = cell
+		if best != Town.NOWHERE:
+			jobs[kind] = Job.new(kind, best, nearest, building.id)
 
 
 ## ชาวไร่ยืนข้างไร่ พรานเข้าไปในป่ารอบกระท่อม
@@ -175,6 +185,11 @@ func _work_cells(building: Building) -> Array[Vector2i]:
 	if building.type == BuildingTypes.HUNTER:
 		return Production.forest_cells(_world, building.footprint())
 	return Town.adjacent_cells(building)
+
+
+## เรียกเมื่อเมืองหรือป่าเปลี่ยน
+func forget_cells() -> void:
+	_cells_of.clear()
 
 
 ## เรียกทุก tick เมื่อมีงานและไม่ได้กำลังเดิน

@@ -80,10 +80,13 @@ func setup(sim: Simulation) -> void:
 	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void:
 		_paint(cell)
 		_texture.update(_cells))
-	sim.town.changed.connect(func() -> void:
-		_refresh_roads()
-		_paint_yards()
-		_paved_texture.update(_paved))
+
+
+## เรียกเมื่อเมืองเปลี่ยน
+func refresh() -> void:
+	_refresh_roads()
+	_paint_yards()
+	_paved_texture.update(_paved)
 
 
 func show_grid(on: bool) -> void:

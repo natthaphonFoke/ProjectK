@@ -3,6 +3,8 @@ extends Node3D
 ## ภาพ 3D ของเมือง มีเมธอดชุดเดียวกับ view/world_2d.gd ให้ view/main.gd เรียก
 ## ปุ่ม T: เวลาเดินเอง > กลางวันตลอด > เย็นตลอด > กลางคืนตลอด (เปลี่ยนแค่ภาพและเสียง คนยังตื่นและนอนตามนาฬิกา)
 
+## หัวของคนสูงจากพื้นเท่านี้
+const HEAD := Vector3(0, 1.6, 0)
 const ZONE_COLOR := Color(1.0, 0.85, 0.3)
 const GHOST_OK := Color(0.45, 1.0, 0.45, 0.45)
 const GHOST_BAD := Color(1.0, 0.25, 0.2, 0.5)
@@ -29,6 +31,8 @@ var _cursor := MarksView.new(0.045)
 var _cursor_cell := Vector2i(-9999, -9999)
 var _buildings: Dictionary[int, BuildingView3D] = {}
 var _villagers: Array[VillagerView3D] = []
+## งานวาดที่ค้างหลังเมืองเปลี่ยน ทำเฟรมละอย่าง เกมจึงไม่กระตุกตอนวางของ
+var _chores: Array[Callable] = []
 var _yards: Dictionary[Vector2i, YardView3D] = {}
 var _foes: Dictionary[int, FoeView3D] = {}
 ## กำลังล้มลง ไม่อยู่ในเกมแล้ว
@@ -125,6 +129,13 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
 	sim.town.changed.connect(_sync_buildings.bind(true))
+	var chores: Array[Callable] = [_props.refresh, _ground.refresh, nature.refresh]
+	if _nature:
+		chores.append(_nature.take_sides)
+	sim.town.changed.connect(func() -> void:
+		for chore in chores:
+			if chore not in _chores:
+				_chores.append(chore))
 	sim.zones.changed.connect(_show_zones)
 	_show_zones()
 	build.preview_changed.connect(_show_preview)
@@ -311,8 +322,11 @@ func hovered_villager() -> Villager:
 
 
 func show_villagers(fraction: float, delta: float) -> void:
+	if not _chores.is_empty():
+		_chores.pop_front().call()
 	for view in _villagers:
-		view.show_at(fraction, delta, camera.is_position_in_frustum(view.position))
+		# ดูทั้งเท้าและหัว คนที่ขอบจอล่างอาจเห็นแค่หัว
+		view.show_at(fraction, delta, camera.is_position_in_frustum(view.position) or camera.is_position_in_frustum(view.position + HEAD))
 	_show_foes(fraction, delta)
 	_merchant.show_at(fraction, delta)
 	_show_watched()

@@ -28,6 +28,8 @@ const CHEER_NAMES: Dictionary[StringName, String] = {
 ## ต้นไม้หนึ่งช่องที่คั่นอยู่ลดเสียงลงเท่าใด และลดได้มากสุดเท่าใด
 const TREE_SOFTENS := 0.2
 const MAX_SOFTENED := 0.7
+## ต้นไม้ไกลจากบ้านกว่านี้ไม่คั่นเสียงใด: ระยะรบกวนไกลสุดบวกขนาดโรงงาน
+const TREES_MATTER := 10
 ## หลายโรงงานรวมกันไม่เกินนี้
 const MAX_LEVEL := 1.4
 ## ต่ำกว่านี้ไม่รู้สึก
@@ -66,24 +68,37 @@ func refresh() -> void:
 	for house: Building in _town.buildings.values():
 		if house.type != BuildingTypes.COTTAGE:
 			continue
-		var total := 0.0
-		var most := 0.0
 		for other: Building in _town.buildings.values():
-			if not other.connected:
-				continue
-			if CHEER.has(other.type) and Neighborhoods.gap_between(other.footprint(), house.footprint()) < CHEER_RANGES[other.type]:
+			if other.connected and CHEER.has(other.type) and Neighborhoods.gap_between(other.footprint(), house.footprint()) < CHEER_RANGES[other.type]:
 				var liked: Array = _cheers.get_or_add(house.id, [])
 				if other.type not in liked:
 					liked.append(other.type)
-			if not RANGES.has(other.type):
-				continue
-			var level := level_between(_town, other.type, other.footprint(), house.footprint())
-			total += level
-			if level > most:
-				most = level
-				_worst[house.id] = other.type
-		if total >= FELT:
-			_levels[house.id] = minf(total, MAX_LEVEL)
+		_listen(house)
+
+
+## เรียกเมื่อป่าช่องหนึ่งเปลี่ยน คิดใหม่เฉพาะบ้านที่ต้นไม้ช่องนั้นอาจคั่นอยู่
+func refresh_near(cell: Vector2i) -> void:
+	for house: Building in _town.buildings.values():
+		if house.type == BuildingTypes.COTTAGE and house.footprint().grow(TREES_MATTER).has_point(cell):
+			_listen(house)
+
+
+## เสียงรวมที่บ้านหลังนี้ได้ยิน
+func _listen(house: Building) -> void:
+	_levels.erase(house.id)
+	_worst.erase(house.id)
+	var total := 0.0
+	var most := 0.0
+	for other: Building in _town.buildings.values():
+		if not other.connected or not RANGES.has(other.type):
+			continue
+		var level := level_between(_town, other.type, other.footprint(), house.footprint())
+		total += level
+		if level > most:
+			most = level
+			_worst[house.id] = other.type
+	if total >= FELT:
+		_levels[house.id] = minf(total, MAX_LEVEL)
 
 
 ## เรียกเมื่อเมืองเปลี่ยน ป่าที่เปลี่ยนไม่มีผลกับของตกแต่ง

@@ -21,6 +21,8 @@ var has_school := false
 var yards: Array[Yard] = []
 var _roads: Dictionary[Vector2i, bool] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
+## ช่องรับและจ่ายของแต่ละชนิด จำไว้จนกว่าเมืองจะเปลี่ยน
+var _drop_cells: Dictionary[int, Array] = {}
 ## ของตกแต่งแต่ละช่อง: ชนิด (Decor) และทิศที่หัน
 var _decor: Dictionary[Vector2i, Array] = {}
 var _next_id := 1
@@ -64,6 +66,16 @@ func is_yard(cell: Vector2i) -> bool:
 	return yards.any(func(yard: Yard) -> bool: return yard.cell == cell)
 
 
+## ทุกช่องที่ไม่ใช่พื้นเดิม: ถนน อาคาร ของตกแต่ง และกองไฟ
+func used_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = _roads.keys()
+	cells.append_array(_building_at.keys())
+	cells.append_array(_decor.keys())
+	for yard in yards:
+		cells.append(yard.cell)
+	return cells
+
+
 func decor_cells() -> Array[Vector2i]:
 	return _decor.keys()
 
@@ -99,7 +111,8 @@ func place_decor(type: StringName, cell: Vector2i, turned := -1) -> bool:
 		return false
 	stock.spend(Decor.cost_of(type))
 	_decor[cell] = [type, planned_facing(cell, turned)]
-	_after_change()
+	# ช่องว่างน้อยลงหนึ่งช่องและไม่ใช่ที่กองไฟเดิม ลานจึงไม่เปลี่ยน
+	_after_change(false)
 	return true
 
 
@@ -245,13 +258,21 @@ static func cells_in(rect: Rect2i) -> Array[Vector2i]:
 
 ## ช่องข้างอาคารที่รับและจ่ายของชนิดนี้ ซึ่งใกล้ชาวบ้านที่สุด คืน NOWHERE ถ้าไปไม่ถึงสักที่
 func nearest_drop_spot(villager: Villager, kind: Goods.Kind, pathfinder: Pathfinder) -> Vector2i:
+	if not _drop_cells.has(kind):
+		var found: Array[Vector2i] = []
+		for building: Building in buildings.values():
+			if building.connected and kind in BuildingTypes.ACCEPTS.get(building.type, []):
+				found.append_array(adjacent_cells(building))
+		_drop_cells[kind] = found
 	var best := NOWHERE
-	for building: Building in buildings.values():
-		if building.connected and kind in BuildingTypes.ACCEPTS.get(building.type, []):
-			for cell in adjacent_cells(building):
-				if pathfinder.is_reachable(villager.cell(), cell) and (best == NOWHERE \
-						or villager.position.distance_squared_to(cell) < villager.position.distance_squared_to(best)):
-					best = cell
+	var nearest := INF
+	var here := villager.cell()
+	var place := villager.position
+	for cell: Vector2i in _drop_cells[kind]:
+		var distance := place.distance_squared_to(cell)
+		if distance < nearest and pathfinder.is_reachable(here, cell):
+			nearest = distance
+			best = cell
 	return best
 
 
@@ -375,6 +396,7 @@ func load_data(data: Dictionary) -> void:
 
 ## ตอนโหลดใช้ลานตามที่บันทึก เพราะที่ว่างอาจเปลี่ยนไปหลังลานถูกเลือก
 func _after_change(find_yards := true) -> void:
+	_drop_cells.clear()
 	_sites.assign(buildings.values().filter(func(building: Building) -> bool: return not building.is_done()))
 	_refresh_connections()
 	_refresh_blocks()

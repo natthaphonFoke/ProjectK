@@ -196,7 +196,7 @@ func _choose_spots() -> void:
 		return
 	var center := _town.world.size / 2 + Vector2i(0, 4)
 	var cells := _pathfinder.nearest_walkable(center, _villagers.size() + 40).filter(
-		func(cell: Vector2i) -> bool: return _pathfinder.is_reachable(halls[0], cell))
+		func(cell: Vector2i) -> bool: return _pathfinder.is_reachable(halls[0], cell) and not _town.decor_at(cell))
 	if pole == Town.NOWHERE or not _pathfinder.is_walkable(pole):
 		pole = cells[0]
 	cells.erase(pole)

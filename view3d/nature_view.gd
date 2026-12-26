@@ -92,16 +92,19 @@ func setup(sim: Simulation) -> void:
 		for x in ceili(sim.world.size.x / float(chunk_size)):
 			_refresh_chunk(Vector2i(x, y))
 	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void: _refresh_chunk(cell / chunk_size))
-	sim.town.changed.connect(func() -> void:
-		var before := _occupied
-		_occupied = _find_occupied()
-		_refresh_changed(before, _occupied))
 	sim.zones.changed.connect(func() -> void:
 		var before := _marked
 		_marked = {}
 		for cell in _sim.zones.cells():
 			_marked[cell] = true
 		_refresh_changed(before, _marked))
+
+
+## เรียกเมื่อเมืองเปลี่ยน
+func refresh() -> void:
+	var before := _occupied
+	_occupied = _find_occupied()
+	_refresh_changed(before, _occupied)
 
 
 ## ช่องที่มีถนน อาคาร หรือลานกองไฟ

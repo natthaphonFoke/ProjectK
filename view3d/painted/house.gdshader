@@ -75,16 +75,22 @@ void fragment() {
 	vec3 bright = min(base * vec3(1.08, 1.05, 0.98), vec3(1.0));
 	vec3 color = mix(dim, bright, clamp(light, 0.0, 1.12));
 	ALBEDO = paint(max(color, vec3(0.0))) * COLOR.rgb;
+	vec3 lit = seen_normal;
 	// หิมะบนหลังคาและของทุกชิ้นที่หงายขึ้น ขอบเป็นปื้นไม่เรียบ
 	if (season.w > 0.0 && slot != 5) {
 		float up = facing.y;
-		float cover = smoothstep(0.34, 0.50, up + blot * 0.5 + stroke * 0.25) * smoothstep(0.05, 0.75, season.w + blot * 0.6);
+		float cover = smoothstep(0.34, 0.50, up + blot * 0.5 + stroke * 0.25);
+		// หิมะอุดร่องระหว่างกระเบื้องด้วย ไม่อย่างนั้นขอบแผ่นเห็นเป็นจุดดำทั้งหลังคา
+		bool under_roof = facing.y < -0.5 && dot(facing, CAMERA_POSITION_WORLD - at) < 0.0;
+		cover = slot == 0 || under_roof ? max(cover, 0.72 + blot * 0.4) : cover;
+		cover *= smoothstep(0.05, 0.75, season.w + blot * 0.6);
+		lit = under_roof ? mix(lit, -lit, step(0.5, cover)) : lit;
 		ALBEDO = mix(ALBEDO, paint(SNOW * mix(0.80, 1.0, clamp(light, 0.0, 1.0))), cover * 0.94);
 	}
 	if (slot == 5) {
 		// บานกระจกสว่างไม่เท่ากัน บางบานมืด
 		EMISSION = paint(vec3(1.0, 0.74, 0.36)) * glow * mix(0.25, 1.3, step(0.22, fract(mark * 7.0))) * (0.8 + 0.5 * stroke);
 	}
-	NORMAL = normalize(seen_normal);
+	NORMAL = normalize(lit);
 	ROUGHNESS = 1.0;
 }

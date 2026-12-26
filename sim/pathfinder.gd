@@ -18,6 +18,8 @@ var _area_of: Dictionary[Vector2i, int] = {}
 ## พื้นที่ใหญ่ที่สุดที่ติดศาลากลาง คนที่อยู่นอกนี้คือถูกล้อมไว้
 var _main_area := 0
 var _area_size: Dictionary[int, int] = {}
+## ช่องที่เมืองใช้เมื่อคิดครั้งก่อน
+var _used: Array[Vector2i] = []
 
 
 func _init(town: Town) -> void:
@@ -29,10 +31,20 @@ func _init(town: Town) -> void:
 	rebuild(town)
 
 
+## เรียกหลังเปลี่ยนแผนที่ทั้งแผ่น ครั้งต่อไปจะคิดใหม่ทุกช่อง
+func forget() -> void:
+	_area_of.clear()
+
+
+## คิดใหม่เฉพาะช่องที่เมืองใช้อยู่ตอนนี้หรือเคยใช้ครั้งก่อน พื้นที่เปลี่ยนเองผ่าน refresh_cost แล้ว
 func rebuild(town: Town) -> void:
 	var is_moved := _area_of.is_empty()
 	var world := town.world
-	for cell in Town.cells_in(_grid.region):
+	var cells: Array[Vector2i] = Town.cells_in(_grid.region) if is_moved else _used
+	_used = town.used_cells()
+	if not is_moved:
+		cells.append_array(_used)
+	for cell in cells:
 		var terrain := world.terrain_at(cell)
 		var solid := terrain == WorldMap.Terrain.WATER or town.building_at(cell) != null
 		if solid != _grid.is_point_solid(cell):
@@ -120,7 +132,13 @@ func redirect(path: Array[Vector2i], from: Vector2i, to: Vector2i) -> Array[Vect
 
 ## ช่องเดินได้ที่ใกล้ที่สุดจำนวน count ช่อง เรียงจากใกล้ไปไกล
 func nearest_walkable(center: Vector2i, count := 1) -> Array[Vector2i]:
-	var cells: Array[Vector2i] = Town.cells_in(_grid.region).filter(is_walkable)
+	# ขยายวงไปจนพอ จะได้ไม่ต้องเรียงทั้งแผนที่
+	var reach := 4
+	var cells: Array[Vector2i] = []
+	while cells.size() < count and reach < _grid.region.size.length() * 2.0:
+		reach *= 2
+		cells = Town.cells_in(Rect2i(center, Vector2i.ONE).grow(reach).intersection(_grid.region)).filter(func(cell: Vector2i) -> bool:
+			return cell.distance_squared_to(center) <= reach * reach and is_walkable(cell))
 	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		var da := a.distance_squared_to(center)
 		var db := b.distance_squared_to(center)

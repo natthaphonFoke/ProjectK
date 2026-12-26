@@ -97,9 +97,12 @@ var _player: AnimationPlayer
 var _model: Node3D
 var _tools: Dictionary[StringName, Node3D] = {}
 var _load := MeshInstance3D.new()
-var _lantern := _create_lantern()
-## คันเบ็ดของคนที่นั่งริมน้ำ
-var _rod := _create_rod()
+## สร้างเมื่อเข้าเวรครั้งแรก คนส่วนใหญ่ไม่เคยถือ
+var _lantern: Node3D
+## คันเบ็ดของคนที่นั่งริมน้ำ สร้างเมื่อไปตกปลาครั้งแรก
+var _rod: Node3D
+## เวลาในเกมที่อยู่นอกจอ กลับมาแล้วหันตัวให้ทันทันที
+var _missed := 0.0
 var _emote: Emote
 var _bar := HealthBar.new(1.75)
 var _call := _create_call()
@@ -133,11 +136,6 @@ func _init(target: Villager, sim: Simulation) -> void:
 	_load.mesh = bundle
 	_load.rotation_degrees = Vector3(0, 0, 90)
 	_load.visible = false
-	_lantern.position = LANTERN_PLACE
-	_lantern.visible = false
-	add_child(_lantern)
-	_rod.visible = false
-	add_child(_rod)
 	add_child(_bar)
 	add_child(_call)
 	rotation.y = villager.id * 2.4
@@ -208,7 +206,11 @@ func _dress_little(skill: int) -> void:
 			continue
 		part.material_override = material
 		if part.name in EXTRAS or part.name in HAIR_STYLES:
-			part.visible = part.name in worn
+			if part.name in worn or part.name == &"bandage":
+				part.visible = part.name in worn
+			else:
+				# ชิ้นที่ไม่ได้ใส่ก็ยังต้องขยับตามตัวทุกเฟรม
+				part.free()
 	_skin = material
 	_bandage = _model.find_child("bandage")
 	_shown_hurt = 0.0
@@ -237,14 +239,18 @@ func _bounce(delta: float) -> void:
 		lift = absf(sin(beat)) * 0.055
 		roll = sin(beat) * 0.075
 		squash += (absf(sin(beat)) - 0.5) * 0.07
-	_model.position.y = lift if villager.task != Villager.Task.DOWN else 0.14
-	_model.rotation.z = roll
-	_model.scale = Vector3(1.0 - squash * 0.5, 1.0 + squash, 1.0 - squash * 0.5) * LITTLE_SIZE * (HERO_SIZE if _hero != -1 else 1.0)
+	var is_down := villager.task == Villager.Task.DOWN
+	var size := Vector3(1.0 - squash * 0.5, 1.0 + squash, 1.0 - squash * 0.5) * LITTLE_SIZE * (HERO_SIZE if _hero != -1 else 1.0)
+	# ตั้งครั้งเดียว ทุกครั้งที่ตั้งต้องขยับทุกชิ้นในตัว
+	_model.transform = Transform3D(Basis.from_euler(Vector3(-PI * 0.5 if is_down else 0.0, 0.0, roll)).scaled_local(size), Vector3(0.0, 0.14 if is_down else lift, 0.0))
 
 
 ## delta คือเวลาในเกม ท่าทางจึงหยุดและเร็วตามความเร็วเกม
-## on_screen เป็น false จะข้ามการขยับกระดูก คนที่มองไม่เห็นจึงไม่กินเครื่อง
+## on_screen เป็น false จะขยับแค่ตำแหน่ง คนที่มองไม่เห็นจึงไม่กินเครื่อง
 func show_at(fraction: float, delta: float, on_screen := true) -> void:
+	# หลับอยู่ในบ้านแล้ว ไม่มีอะไรให้ขยับ
+	if not visible and villager.indoors and villager.task == Villager.Task.SLEEP:
+		return
 	var yard := _yard()
 	var seat := Vector2.ZERO
 	if yard:
@@ -260,14 +266,22 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	if not visible:
 		return
 	var place := villager.previous_position.lerp(villager.position, fraction) + _seat
-	position = Grid3D.to_world(place)
+	var spot := Grid3D.to_world(place)
+	if spot != position:
+		position = spot
+	if not on_screen and _model:
+		_missed += delta
+		return
+	var turn := 1.0 - exp(-TURN_SPEED * (delta + _missed))
+	_missed = 0.0
 	var skill := villager.best_skill()
 	if skill == -1:
 		skill = villager.id % Skills.Kind.size()
 	if skill != _look or villager.hero != _hero:
 		_dress(skill)
-	_model.rotation = Vector3.ZERO
-	_model.position.z = 0.0
+	if not Look.painted:
+		_model.rotation = Vector3.ZERO
+		_model.position.z = 0.0
 	var pose: StringName = &"idle"
 	var weapon: StringName = SKILL_TOOLS[skill]
 	var fight_pose: StringName = &"shoot" if skill == Skills.Kind.BOW else &"chop"
@@ -340,7 +354,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.DOWN:
 		pose = &"idle"
 		tool = &""
-		_model.rotation.x = -PI * 0.5
+		if not Look.painted:
+			_model.rotation.x = -PI * 0.5
 	elif villager.task in [Villager.Task.SLEEP, Villager.Task.RECOVER, Villager.Task.HIDE]:
 		pose = &"walk" if villager.indoors else &"sit"
 		tool = &""
@@ -348,9 +363,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		tool = &""
 	_show_health()
 	_show_title()
-	_lantern.visible = villager.task == Villager.Task.WATCH
-	_rod.visible = villager.task == Villager.Task.FISH
-	if _lantern.visible:
+	_carry_gear()
+	if villager.task == Villager.Task.WATCH:
 		tool = &""
 	_hold(tool)
 	if pose != _pose:
@@ -359,7 +373,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		_player.play(pose, 0.15)
 		# เริ่มไม่พร้อมกัน คนที่อยู่ใกล้กันจะได้ไม่ขยับเป็นจังหวะเดียว
 		_player.seek(fposmod(villager.id * 0.37, _player.current_animation_length), true)
-	if delta > 0.0 and on_screen:
+	if delta > 0.0:
 		var before := _player.current_animation_position
 		_player.advance(delta * rate)
 		if STRIKE_AT.has(pose):
@@ -368,33 +382,53 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 			if (before < hit and after >= hit) or (after < before and (before < hit or after >= hit)):
 				if pose != &"eat" or tool == &"mug":
 					struck.emit(&"loom" if villager.task == Villager.Task.CRAFT and villager.work_kind != Goods.Kind.TOOLS else tool, position)
-	if Look.painted and on_screen:
+	if Look.painted:
 		_bounce(delta)
 	if villager.task == Villager.Task.CELEBRATE:
 		_dance(place, delta)
 	elif step.length_squared() > 0.0001:
-		rotation.y = lerp_angle(rotation.y, atan2(step.x, step.y), 1.0 - exp(-TURN_SPEED * delta))
+		_face(atan2(step.x, step.y), turn)
 	elif yard:
 		var look := Vector2(yard.cell) - place
-		rotation.y = lerp_angle(rotation.y, atan2(look.x, look.y), 1.0 - exp(-TURN_SPEED * delta))
+		_face(atan2(look.x, look.y), turn)
 	elif villager.target and _sim.raids.foe(villager.target):
 		var enemy := _sim.raids.foe(villager.target).position - place
-		rotation.y = lerp_angle(rotation.y, atan2(enemy.x, enemy.y), 1.0 - exp(-TURN_SPEED * 1.5 * delta))
+		_face(atan2(enemy.x, enemy.y), minf(turn * 1.4, 1.0))
 	elif villager.task == Villager.Task.FISH:
 		var water := Leisure.water_beside(_sim.town, villager.cell())
-		rotation.y = lerp_angle(rotation.y, atan2(water.x, water.y), 1.0 - exp(-TURN_SPEED * delta))
+		_face(atan2(water.x, water.y), turn)
 	elif villager.task == Villager.Task.SIT and _sim.town.decor_at(villager.cell()):
-		rotation.y = lerp_angle(rotation.y, _sim.town.decor_facing(villager.cell()) * PI / 2.0, 1.0 - exp(-TURN_SPEED * delta))
+		_face(_sim.town.decor_facing(villager.cell()) * PI / 2.0, turn)
 	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.CRAFT, Villager.Task.DRINK, Villager.Task.SIT] and _sim.town.buildings.has(villager.work_building):
 		var target := _sim.town.buildings[villager.work_building].footprint()
 		var toward := Vector2(target.position) + Vector2(target.size - Vector2i.ONE) / 2.0 - place
-		rotation.y = lerp_angle(rotation.y, atan2(toward.x, toward.y), 1.0 - exp(-TURN_SPEED * delta))
+		_face(atan2(toward.x, toward.y), turn)
 	elif villager.indoors:
 		var inside := _into_home()
-		rotation.y = lerp_angle(rotation.y, atan2(inside.x, inside.y), 1.0 - exp(-TURN_SPEED * delta))
+		_face(atan2(inside.x, inside.y), turn)
 	_load.visible = villager.carried > 0 and villager.task != Villager.Task.COOK
 	if _load.visible:
 		(_load.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color = (SACK_COLORS if Look.painted else LOAD_COLORS)[villager.carried_kind]
+
+
+func _carry_gear() -> void:
+	if villager.task == Villager.Task.WATCH and _lantern == null:
+		_lantern = _create_lantern()
+		_lantern.position = LANTERN_PLACE
+		add_child(_lantern)
+	if villager.task == Villager.Task.FISH and _rod == null:
+		_rod = _create_rod()
+		add_child(_rod)
+	if _lantern:
+		_lantern.visible = villager.task == Villager.Task.WATCH
+	if _rod:
+		_rod.visible = villager.task == Villager.Task.FISH
+
+
+## ไม่ตั้งค่าซ้ำเมื่อหันตรงแล้ว
+func _face(angle: float, weight: float) -> void:
+	if absf(angle_difference(rotation.y, angle)) > 0.0005:
+		rotation.y = lerp_angle(rotation.y, angle, weight)
 
 
 ## สลับเต้นกับดื่ม แต่ละคนไม่พร้อมกัน

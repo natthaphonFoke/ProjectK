@@ -60,6 +60,8 @@ const COMMON: Array[Kind] = [Kind.MADE_FRIEND, Kind.MOVED_AWAY, Kind.LOST_NEIGHB
 const SAME_EVENT_TICKS := 400
 ## อารมณ์ของคนที่ไม่มีเรื่องอะไรเลย
 const CALM := 0.6
+## ผลน้อยกว่านี้ถือว่าไม่รู้สึก
+const FELT := 0.01
 ## ผลจากสภาพตอนนี้
 const HUNGRY_EFFECT := -0.08
 const STARVING_EFFECT := -0.3
@@ -138,12 +140,24 @@ func _write_history(villager: Villager, kind: Kind, who: String) -> void:
 
 ## เรียกทุก CHECK_TICKS
 func update(villager: Villager) -> void:
+	var goal := goal_of(villager)
 	villager.memories.assign(villager.memories.filter(func(memory: Dictionary) -> bool:
-		return memory.kind in LASTING or _strength(memory) > 0.0))
-	var goal := CALM
-	for cause in causes(villager):
-		goal += cause.effect
+		return _strength(memory) > 0.0 or memory.kind in LASTING))
 	villager.mood = move_toward(villager.mood, clampf(goal, 0.0, 1.0), CHANGE_SPEED * CHECK_TICKS * Simulation.STEP)
+
+
+## อารมณ์ที่กำลังมุ่งไป เท่ากับ CALM รวมทุกข้อใน causes แต่ไม่สร้างข้อความ เพราะคิดให้ทุกคนทุกวินาที
+func goal_of(villager: Villager) -> float:
+	var goal := CALM
+	for memory in villager.memories:
+		# เรื่องเก่าที่จำไว้แต่หมดผลแล้วมีมากที่สุด
+		if _strength(memory) > 0.0:
+			var effect := _effect(villager, memory)
+			if absf(effect) >= FELT:
+				goal += effect
+	for cause in _conditions(villager):
+		goal += cause.effect
+	return goal
 
 
 ## ทุกเรื่องที่มีผลต่ออารมณ์ตอนนี้ แรงที่สุดก่อน แต่ละข้อมี text และ effect
@@ -151,8 +165,16 @@ func causes(villager: Villager) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for memory in villager.memories:
 		var effect := _effect(villager, memory)
-		if absf(effect) >= 0.01:
+		if absf(effect) >= FELT:
 			found.append({"text": text(memory), "effect": effect})
+	found.append_array(_conditions(villager))
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absf(a.effect) > absf(b.effect))
+	return found
+
+
+## ผลจากสภาพตอนนี้ของตัวเขาและบ้าน
+func _conditions(villager: Villager) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
 	if villager.hunger >= 1.0:
 		found.append({"text": "หิวจัด", "effect": STARVING_EFFECT})
 	elif villager.hunger >= Needs.HUNGRY:
@@ -174,7 +196,6 @@ func causes(villager: Villager) -> Array[Dictionary]:
 		found.append({"text": _surroundings.reason_of(villager.home), "effect": Surroundings.MOOD_EFFECT * noise})
 	if villager.loneliness >= 1.0 and Traits.Kind.LONER not in villager.traits:
 		found.append({"text": "คิดถึงเพื่อน", "effect": LONELY_EFFECT})
-	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absf(a.effect) > absf(b.effect))
 	return found
 
 

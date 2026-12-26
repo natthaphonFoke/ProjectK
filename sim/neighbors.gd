@@ -180,7 +180,7 @@ func _sit(villager: Villager, yard: Yard, delta: float, hour: float) -> void:
 		elif villager.hunger >= TOO_HUNGRY or not _members(yard).any(func(v: Villager) -> bool: return v.task in COOKING):
 			villager.drop_task()
 		return
-	if _memories.now % Memories.CHECK_TICKS == 0 and mood_of(villager, _memories.now) in [Mood.SINGING, Mood.PLAYING]:
+	if (_memories.now + villager.id) % Memories.CHECK_TICKS == 0 and mood_of(villager, _memories.now) in [Mood.SINGING, Mood.PLAYING]:
 		_memories.record(villager, Memories.Kind.SANG)
 	villager.loneliness -= delta / SECONDS_TO_CHEER
 	if villager.loneliness <= 0.0:

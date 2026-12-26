@@ -61,7 +61,6 @@ func setup(sim: Simulation) -> void:
 	_pool.disable_fog = true
 	_pool.albedo_texture = Puffs.soft_disc()
 	set_power(0.0)
-	sim.town.changed.connect(refresh)
 	refresh()
 
 

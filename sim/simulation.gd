@@ -132,6 +132,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 
 func tick() -> void:
 	ticks += 1
+	var now_hour := hour()
 	memories.now = ticks
 	chronicle.now = ticks
 	_production.season = season()
@@ -139,13 +140,13 @@ func tick() -> void:
 	if ticks % roundi(DAY_SECONDS / STEP) == roundi(fposmod(Seasons.NOTICE_HOUR - START_HOUR, 24.0) / 24.0 * DAY_SECONDS / STEP) and Seasons.is_first_day(day()):
 		_greet_season()
 	_production.tick(STEP)
-	var newcomer := migration.tick(STEP, residents(), Rest.is_late(hour()))
+	var newcomer := migration.tick(STEP, residents(), Rest.is_late(now_hour))
 	if newcomer:
 		_welcome(newcomer)
-	neighbors.is_late = Rest.is_late(hour())
-	neighbors.is_evening = hour() >= FIRESIDE and not neighbors.is_late
+	neighbors.is_late = Rest.is_late(now_hour)
+	neighbors.is_evening = now_hour >= FIRESIDE and not neighbors.is_late
 	if ticks % Watch.CHECK_TICKS == 0:
-		watch.fill(hour())
+		watch.fill(now_hour)
 	if ticks % Bonds.CHECK_TICKS == 0:
 		bonds.update()
 	if ticks % roundi(DAY_SECONDS / STEP) == 0:
@@ -165,13 +166,14 @@ func tick() -> void:
 	stories.tick(ticks, STEP)
 	siege.tick(ticks)
 	eras.tick(ticks)
-	festival.tick(day(), hour(), raids.is_calm())
-	battle.update(ticks, STEP, hour())
+	festival.tick(day(), now_hour, raids.is_calm())
+	battle.update(ticks, STEP, now_hour)
 	for villager in villagers:
 		_needs.grow_hungry(villager, STEP)
 		neighbors.grow_lonely(villager, STEP)
 		rest.grow_tired(villager, STEP)
-		if ticks % Memories.CHECK_TICKS == 0:
+		# กระจายคนละ tick ไม่ให้ทั้งเมืองคิดพร้อมกันจนเกมสะดุด
+		if (ticks + villager.id) % Memories.CHECK_TICKS == 0:
 			memories.update(villager)
 			departures.update(villager, Memories.CHECK_TICKS * STEP)
 			_free_if_trapped(villager)
@@ -183,10 +185,10 @@ func tick() -> void:
 		elif villager.task in [Villager.Task.GO_TO_EAT, Villager.Task.EAT]:
 			_needs.advance(villager, STEP)
 		elif villager.task in Neighbors.TASKS:
-			neighbors.advance(villager, STEP, hour())
+			neighbors.advance(villager, STEP, now_hour)
 		elif villager.task in Rest.TASKS:
-			rest.advance(villager, STEP, hour())
-		elif villager.task == Villager.Task.BUILD and (_needs.seek_food(villager) or rest.seek_sleep(villager, hour())):
+			rest.advance(villager, STEP, now_hour)
+		elif villager.task == Villager.Task.BUILD and (_needs.seek_food(villager) or rest.seek_sleep(villager, now_hour)):
 			# งานใหญ่ใช้เวลาหลายวัน ต้องหยุดไปกินและนอน
 			pass
 		elif villager.task in Construction.TASKS:
@@ -198,17 +200,17 @@ func tick() -> void:
 		elif villager.task in Tavern.TASKS:
 			tavern.advance(villager, STEP)
 		elif villager.task in Festival.TASKS:
-			festival.advance(villager, STEP, hour())
+			festival.advance(villager, STEP, now_hour)
 		elif villager.task in Battle.TASKS:
 			battle.advance(villager, STEP)
 		elif villager.task in Heroes.TASKS:
 			heroes.advance(villager, STEP)
 		elif villager.task == Villager.Task.WATCH:
-			watch.advance(villager, STEP, hour())
+			watch.advance(villager, STEP, now_hour)
 		elif villager.task == Villager.Task.LEAVE:
 			departures.advance(villager)
 		elif villager.task == Villager.Task.HAUL and villager.rest_time > 0.0 \
-				and (_needs.seek_food(villager) or rest.seek_sleep(villager, hour())):
+				and (_needs.seek_food(villager) or rest.seek_sleep(villager, now_hour)):
 			# คลังเต็มจนส่งของไม่ได้ ไปกินหรือนอนก่อนได้ ไม่ต้องยืนรอจนอดตาย
 			pass
 		elif villager.task != Villager.Task.NONE:
@@ -262,11 +264,12 @@ func _bury(villager: Villager, how: Chronicle.Kind) -> void:
 
 ## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
 func _decide(villager: Villager) -> bool:
-	return departures.seek_exit(villager, hour()) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, hour()) \
-		or neighbors.seek_company(villager, hour() < EVENING) \
-		or tavern.seek(villager, hour()) or heroes.seek(villager, hour()) \
-		or (hour() < EVENING and construction.seek(villager)) or _work.assign(villager) \
-		or neighbors.seek_company(villager, false) or (not Rest.is_late(hour()) and (heroes.seek_lesson(villager) or leisure.seek(villager)))
+	var now_hour := hour()
+	return departures.seek_exit(villager, now_hour) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, now_hour) \
+		or neighbors.seek_company(villager, now_hour < EVENING) \
+		or tavern.seek(villager, now_hour) or heroes.seek(villager, now_hour) \
+		or (now_hour < EVENING and construction.seek(villager)) or _work.assign(villager) \
+		or neighbors.seek_company(villager, false) or (not Rest.is_late(now_hour) and (heroes.seek_lesson(villager) or leisure.seek(villager)))
 
 
 ## ชั่วโมงของวัน 0-24 คิดจากเวลาที่เล่น จึงไม่ต้องบันทึกเพิ่ม
@@ -328,6 +331,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	# คนเริ่มเกมต้องออกก่อน ไม่อย่างนั้นการเปลี่ยนแผนที่จะไปยุ่งกับเส้นทางของเขา
 	sim.villagers.clear()
 	sim.world.load_data(data.world)
+	sim.pathfinder.forget()
 	sim.leisure.map_loaded()
 	sim.town.load_data(data.town)
 	sim.zones.load_cells(data.zones)
@@ -508,10 +512,12 @@ func _on_terrain_changed(cell: Vector2i) -> void:
 		regrowth.note_cut(cell, ticks)
 	zones.clear(Rect2i(cell, Vector2i.ONE))
 	_production.refresh()
-	surroundings.refresh()
+	_work.forget_cells()
+	surroundings.refresh_near(cell)
 
 
 func _on_town_changed() -> void:
+	_work.forget_cells()
 	pathfinder.rebuild(town)
 	for villager in villagers:
 		villager.map_changed(pathfinder)

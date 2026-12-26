@@ -494,58 +494,61 @@ func _update_info() -> void:
 	# นาฬิกาแสดงทีละ 10 นาที จะได้อ่านทันตอนเร่งเวลา
 	var minutes := int(sim.hour() * 6.0) * 10
 	_refresh_festival()
-	_clock.text = "วันที่ %d %s  %02d:%02d  %s" % [sim.day(), Seasons.NAMES[sim.season()], minutes / 60, minutes % 60, _world.time_note()]
+	var time := "วันที่ %d %s  %02d:%02d  %s" % [sim.day(), Seasons.NAMES[sim.season()], minutes / 60, minutes % 60, _world.time_note()]
 	var asleep := sim.rest.sleeping()
 	if asleep > 0:
-		_clock.text += "  หลับอยู่ %d คน" % asleep
+		time += "  หลับอยู่ %d คน" % asleep
 	if _game_speed() > _speed_bar.speed:
-		_clock.text += "  กำลังข้ามคืน"
+		time += "  กำลังข้ามคืน"
+	# ป้ายจัดตัวอักษรใหม่ทุกครั้งที่ข้อความเปลี่ยน จึงต่อให้เสร็จก่อนค่อยตั้ง
+	_clock.text = time
 	var cell: Vector2i = _world.hovered_cell()
-	_info.text = TERRAIN_NAMES[sim.world.terrain_at(cell)] if sim.world.in_bounds(cell) else ""
+	var info: String = TERRAIN_NAMES[sim.world.terrain_at(cell)] if sim.world.in_bounds(cell) else ""
 	if sim.world.remaining_at(cell) > 0:
-		_info.text += " (%s เหลือ %d)" % [Goods.NAMES[sim.world.goods_at(cell)], sim.world.remaining_at(cell)]
+		info += " (%s เหลือ %d)" % [Goods.NAMES[sim.world.goods_at(cell)], sim.world.remaining_at(cell)]
 	var villager: Villager = _world.hovered_villager()
 	if villager:
-		_info.text += "\n%s: %s" % [villager.name, VillagerPanel.activity(villager)]
+		info += "\n%s: %s" % [villager.name, VillagerPanel.activity(villager)]
 		var reason := VillagerPanel.reason_text(villager)
 		if reason:
-			_info.text += "\nเพราะ" + reason
-		_info.text += "\n%s\nอารมณ์: %s\nคลิกเพื่อดูประวัติ" % [Traits.text(villager.traits), Memories.level_name(villager.mood)]
+			info += "\nเพราะ" + reason
+		info += "\n%s\nอารมณ์: %s\nคลิกเพื่อดูประวัติ" % [Traits.text(villager.traits), Memories.level_name(villager.mood)]
 		if Departures.is_considering(villager):
-			_info.text += "\nกำลังคิดจะย้ายออก"
+			info += "\nกำลังคิดจะย้ายออก"
 	if sim.town.decor_at(cell):
-		_info.text += "\n" + Decor.NAMES[sim.town.decor_at(cell)]
+		info += "\n" + Decor.NAMES[sim.town.decor_at(cell)]
 	var building := sim.town.building_at(cell)
 	if building and not building.is_done():
-		_info.text += "\nกำลังสร้าง%s %d%%" % [BuildingTypes.NAMES[building.type], roundi(building.progress() * 100.0)]
+		info += "\nกำลังสร้าง%s %d%%" % [BuildingTypes.NAMES[building.type], roundi(building.progress() * 100.0)]
 		building = null
 	if building and not BuildingTypes.PRODUCES.has(building.type):
-		_info.text += "\n" + BuildingTypes.NAMES[building.type]
+		info += "\n" + BuildingTypes.NAMES[building.type]
 	if building and building.type == BuildingTypes.COTTAGE:
 		if building.tier > 0:
 			var uses: Dictionary[int, int] = {}
 			uses.assign(Taxes.USES[building.tier])
-			_info.text += " (%s) ทุกเย็นใช้ %s จ่าย %d เหรียญ" % [BuildingTypes.TIER_NAMES[building.tier], Goods.describe(uses), Taxes.COINS[building.tier]]
-		_info.text += _neighbors_text(building)
+			info += " (%s) ทุกเย็นใช้ %s จ่าย %d เหรียญ" % [BuildingTypes.TIER_NAMES[building.tier], Goods.describe(uses), Taxes.COINS[building.tier]]
+		info += _neighbors_text(building)
 	if building and BuildingTypes.PRODUCES.has(building.type):
-		_info.text += "\n%s: %sพร้อมเก็บ %d/%d" % [BuildingTypes.NAMES[building.type],
+		info += "\n%s: %sพร้อมเก็บ %d/%d" % [BuildingTypes.NAMES[building.type],
 			Goods.NAMES[BuildingTypes.PRODUCES[building.type]], int(building.ready), int(Production.MAX_READY)]
 		var growth := Seasons.growth(building.type, sim.season())
 		if growth != 1.0:
-			_info.text += "\n%s โต%s %d%%" % [Seasons.NAMES[sim.season()], "ไวขึ้น" if growth > 1.0 else "ช้าลง", roundi(absf(growth - 1.0) * 100.0)]
+			info += "\n%s โต%s %d%%" % [Seasons.NAMES[sim.season()], "ไวขึ้น" if growth > 1.0 else "ช้าลง", roundi(absf(growth - 1.0) * 100.0)]
 		if building.efficiency < 1.0:
-			_info.text += " (%sน้อย ได้ %d%%)" % ["หิน" if building.type == BuildingTypes.MINE else "ป่า", roundi(building.efficiency * 100.0)]
+			info += " (%sน้อย ได้ %d%%)" % ["หิน" if building.type == BuildingTypes.MINE else "ป่า", roundi(building.efficiency * 100.0)]
 	var starving := sim.villagers.filter(func(v: Villager) -> bool: return v.hunger >= 1.0)
 	if not starving.is_empty():
 		var longest: float = starving.map(func(v: Villager) -> float: return v.starving_time).max()
-		_info.text += "\nหิวจัด %d คน! คนแรกจะอดตายใน %d วินาที" % [
+		info += "\nหิวจัด %d คน! คนแรกจะอดตายใน %d วินาที" % [
 			starving.size(), ceili(Needs.SECONDS_TO_DEATH - longest)]
 	var hint := _build.hint_text()
 	if hint:
-		_info.text += "\n" + hint
+		info += "\n" + hint
 	var problem := _build.problem_text()
 	if problem:
-		_info.text += "\n" + problem
+		info += "\n" + problem
+	_info.text = info
 
 
 func _neighbors_text(house: Building) -> String:
