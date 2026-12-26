@@ -204,6 +204,8 @@ static func activity(villager: Villager) -> String:
 			return "กำลังก่อสร้าง"
 		Villager.Task.LEAVE:
 			return "กำลังย้ายออกจากหมู่บ้าน"
+		Villager.Task.SET_OUT:
+			return "กำลังออกเดินทางไกล"
 		Villager.Task.WATCH:
 			return "กำลังเฝ้ายาม"
 		Villager.Task.PATROL:

@@ -19,7 +19,7 @@ func _process(delta: float) -> void:
 	if _until_refresh > 0.0:
 		return
 	_until_refresh = REFRESH_SECONDS
-	var heroes := _sim.villagers.filter(Heroes.is_hero)
+	var heroes := _sim.residents().filter(Heroes.is_hero)
 	while get_child_count() < heroes.size():
 		_add_button()
 	for i in get_child_count():
@@ -32,6 +32,10 @@ func _process(delta: float) -> void:
 		button.text = "★ %s  %s ระดับ %d" % [hero.name, Heroes.NAMES[hero.hero], Heroes.level_of(hero)]
 		if hero.health < 0.995:
 			button.text += "  เลือด %d%%" % roundi(hero.health * 100.0)
+		var is_away := hero not in _sim.villagers
+		if is_away:
+			button.text += "  (ออกเดินทาง)"
+		button.disabled = is_away
 		button.tooltip_text = "%s\n%s" % [VillagerPanel.activity(hero), Heroes.HINTS[hero.hero]]
 		button.modulate = Color("ff9a86") if hero.health < Battle.FIT else Color("ffe08a")
 

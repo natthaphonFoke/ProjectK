@@ -45,6 +45,7 @@ var _pending_time := 0.0
 @onready var _hero_bar: HeroBar = $UI/HeroBar
 @onready var _alert: AlertPanel = $UI/AlertPanel
 @onready var _trade_panel: TradePanel = $UI/TradePanel
+@onready var _map_panel: WorldMapPanel = $UI/WorldMapPanel
 @onready var _clock: Label = $UI/Clock
 @onready var _info: Label = $UI/Info
 
@@ -87,9 +88,10 @@ func _ready() -> void:
 	sim.villager_joined.connect(func(villager: Villager) -> void:
 		_messages.post("%s ย้ายเข้ามาอยู่แล้ว" % villager.name, Color("9be27a")))
 	sim.villager_died.connect(func(villager: Villager) -> void:
-		_messages.post("%s %s" % [villager.name, "บาดเจ็บจนเสียชีวิต" if Battle.is_dead(villager) else "อดอาหารจนเสียชีวิต"], Color("ff7a66")))
+		_messages.post("%s %s" % [villager.name, "บาดเจ็บจนเสียชีวิต" if villager.health <= 0.0 else "อดอาหารจนเสียชีวิต"], Color("ff7a66")))
 	_watch_raids()
 	_watch_trade()
+	_watch_trips()
 	sim.departures.warned.connect(func(villager: Villager) -> void:
 		var causes := sim.memories.causes(villager).filter(func(cause: Dictionary) -> bool: return cause.effect < 0.0)
 		_messages.post("%s ทุกข์ใจจนคิดจะย้ายออก%s" % [villager.name, " เพราะ" + causes[0].text if causes else ""], Color("ffd24a")))
@@ -126,6 +128,35 @@ func _watch_trade() -> void:
 		_messages.post("พ่อค้าจาก%sเดินทางกลับแล้ว" % Region.NAMES[place], Color("ffd98a")))
 
 
+func _watch_trips() -> void:
+	_map_panel.setup(sim)
+	$UI/Side/Toggles/WorldMap.pressed.connect(func() -> void: _map_panel.visible = not _map_panel.visible)
+	var trips := sim.expeditions
+	trips.set_out.connect(func(trip: Trip) -> void:
+		_messages.post("%sออกเดินทางแล้ว" % _trip_name(trip), Color("ffd98a")))
+	trips.sold.connect(func(trip: Trip, coins: int) -> void:
+		_messages.post("ขายของที่%sได้ %d เหรียญ กำลังกลับ" % [Region.NAMES[trip.place], coins], Color("9be27a")))
+	trips.ambushed.connect(func(trip: Trip) -> void:
+		_messages.post("%sถูกโจรดักกลางทาง!" % _trip_name(trip), Color("ff9a86")))
+	trips.fought.connect(func(trip: Trip) -> void:
+		if trip.has_won:
+			_messages.post("%sชนะ%s!" % [_trip_name(trip), Foe.NAMES[trip.foe_kind]], Color("9be27a"))
+		elif trip.state != Trip.State.STRANDED:
+			_messages.post("%sสู้ไม่ไหว กำลังถอยกลับ" % _trip_name(trip), Color("ff9a86")))
+	trips.got_stranded.connect(func(trip: Trip) -> void:
+		_speed_bar.slow_down()
+		_messages.post("%sล้มหมดแล้ว! เปิดแผนที่โลกแล้วส่งคนไปช่วยให้ทัน" % _trip_name(trip), Color("ff7a66")))
+	trips.lost.connect(func(villager: Villager) -> void:
+		_messages.post("ไม่มีใครไปช่วย %s ทัน" % villager.name, Color("ff7a66")))
+	trips.returned.connect(func(trip: Trip) -> void:
+		var brought := " ".join(trip.cargo.keys().map(func(goods: int) -> String: return "%s %d" % [Goods.NAMES[goods], trip.cargo[goods]]))
+		_messages.post("%sกลับถึงเมืองแล้ว ได้ เหรียญ %d %s" % [_trip_name(trip), trip.coins, brought], Color("9be27a")))
+
+
+static func _trip_name(trip: Trip) -> String:
+	return WorldMapPanel.KIND_TEXT[trip.kind] % Region.NAMES[trip.place]
+
+
 func _watch_raids() -> void:
 	_order_bar.setup(_build)
 	_alert.setup(sim)
@@ -142,7 +173,7 @@ func _watch_raids() -> void:
 		_speed_bar.slow_down()
 		var side := _direction(from)
 		_messages.post("ได้ยินเสียงหมาป่าหอนทาง%s" % side if kind == Foe.Kind.WOLF
-			else "%s %d คนกำลังมาทาง%s!" % [Foe.NAMES[kind], count, side], Color("ff9a86")))
+			else "%s %d %sกำลังมาทาง%s!" % [Foe.NAMES[kind], count, "คน" if kind == Foe.Kind.BANDIT else "ตัว", side], Color("ff9a86")))
 	sim.raids.spotted.connect(func(enemy: Foe) -> void:
 		if enemy.kind == Foe.Kind.THIEF:
 			_speed_bar.slow_down()
@@ -213,8 +244,12 @@ func _state_hash() -> int:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event.is_pressed() and not event.is_echo() and (event as InputEventKey).keycode == KEY_F5:
+	if not event.is_pressed() or event.is_echo():
+		return
+	if (event as InputEventKey).keycode == KEY_F5:
 		_save_by_hand()
+	elif (event as InputEventKey).physical_keycode == KEY_M:
+		_map_panel.visible = not _map_panel.visible
 
 
 ## คลิกคนเพื่อดูประวัติ คลิกที่ว่างเพื่อปิด

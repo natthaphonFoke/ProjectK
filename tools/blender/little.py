@@ -146,6 +146,23 @@ part('shield')
 limb([(Vector((-.02,.150,.46)),.040),(Vector((-.05,.158,.60)),.046),(Vector((-.085,.158,.74)),.050)],'leather',SPINE,10)
 for i in range(5): p=Vector((-.090+.026*math.cos(i*1.3),.158+.024*math.sin(i*1.3),.74)); limb([(p,.006),(p+Vector((-.026,0,.10)),.006)],'wood',SPINE,5); ball(p+Vector((-.030,0,.115)),(.012,.016,.030),'accent' if i%2 else 'white',SPINE,4,6)
 part('quiver')
+# goblins: long ears, a long nose, a fang; ogres: horns, tusks, a brow and a fur over the shoulders
+for d in(-1,1):
+    rings([(HC+Vector((d*.135,.010,.020)),.030,.046,Vector((0,1,0)),Vector((0,0,1))),(HC+Vector((d*.200,.020,.050)),.020,.050,Vector((0,1,0)),Vector((0,0,1))),(HC+Vector((d*.275,.040,.090)),.012,.032,Vector((0,1,0)),Vector((0,0,1))),(HC+Vector((d*.350,.062,.128)),.003,.006,Vector((0,1,0)),Vector((0,0,1)))],'skin',HEAD,8,light=lambda f:.96-.12*f)
+    rings([(HC+Vector((d*.165,-.018,.032)),.006,.026,Vector((0,1,0)),Vector((0,0,1))),(HC+Vector((d*.270,.022,.084)),.004,.012,Vector((0,1,0)),Vector((0,0,1)))],'cheek',HEAD,6,light=lambda f:.8)
+limb([(HC+Vector((0,-.138,-.004)),.030),(HC+Vector((0,-.190,-.022)),.026),(HC+Vector((0,-.232,-.052)),.012)],'skin',HEAD,8,lambda f:.98)
+limb([(HC+Vector((.040,-.138,-.070)),.010),(HC+Vector((.042,-.152,-.044)),.003)],'white',HEAD,5)
+for d in(-1,1): ball(HC+Vector((d*.056,-.140,.030)),(.027,.014,.027),'straw',HEAD,5,8); ball(HC+Vector((d*.056,-.152,.028)),(.010,.008,.015),'eye',HEAD,4,6)
+rings([(HC+Vector((0,.010,.118)),.110,.108),(HC+Vector((0,.012,.150)),.066,.064),(HC+Vector((0,.012,.166)),.012,.012)],'accent',HEAD,14); part('goblin')
+for d in(-1,1):
+    limb([(HC+Vector((d*.100,-.010,.110)),.034),(HC+Vector((d*.150,-.018,.170)),.026),(HC+Vector((d*.165,-.040,.225)),.006)],'white',HEAD,8,lambda f:.95)
+    limb([(HC+Vector((d*.058,-.130,-.085)),.017),(HC+Vector((d*.064,-.158,-.050)),.013),(HC+Vector((d*.058,-.166,-.012)),.003)],'white',HEAD,6)
+    limb([(HC+Vector((d*.020,-.146,.060)),.016),(HC+Vector((d*.090,-.126,.072)),.017)],'hair',HEAD,6)
+    rings([(HC+Vector((d*.140,.008,.010)),.024,.030,Vector((0,1,0)),Vector((0,0,1))),(HC+Vector((d*.188,.018,.020)),.010,.022,Vector((0,1,0)),Vector((0,0,1)))],'skin',HEAD,8,light=lambda f:.9)
+ball(HC+Vector((0,-.156,-.012)),(.040,.030,.030),'skin',HEAD,5,8,light=lambda f:.92)
+for i in range(15):
+    a=2*math.pi*i/15; p=Vector((.165*math.sin(a),.142*math.cos(a),.752)); limb([(p,.040),(p*1.0+Vector((.055*math.sin(a),.050*math.cos(a),-.055)),.030),(p+Vector((.078*math.sin(a),.070*math.cos(a),-.115)),.004)],'hair',SPINE,6,lambda f,q=.80+.2*(i%2):q)
+part('ogre')
 STYLES=[k for k in PARTS if k!='body']
 # tools keep their shapes from person.py and take flat colours from this palette
 first=len(F); tools=SRC[SRC.index('pole=(1828'):SRC.index('def mesh(')]

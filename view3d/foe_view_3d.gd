@@ -6,8 +6,14 @@ const TURN_SPEED := 10.0
 const FURS: Array[Color] = [Color("aab0c0"), Color("8d94a6"), Color("bfb3a4"), Color("7d8496")]
 const HOODS: Array[Color] = [Color("5b4a5e"), Color("4d5648"), Color("6a4a3e"), Color("4a4f66")]
 const MASKS: Array[Color] = [Color("a8463c"), Color("c08a3a"), Color("3f6f74"), Color("7a4a7e")]
+## ผิวและเสื้อผ้าของก็อบลินกับยักษ์
+const GOBLINS: Array[Color] = [Color("86ad5c"), Color("9db860"), Color("6f9f68"), Color("a8a85a")]
+const RAGS: Array[Color] = [Color("7a5a48"), Color("8a4a3e"), Color("5f5a6e"), Color("8a7448")]
+const OGRES: Array[Color] = [Color("a9a19c"), Color("b59a84"), Color("93a0a4")]
 const WOLF_SIZE := 1.25
 const MAN_SIZE := 1.26
+const GOBLIN_SIZE := 1.02
+const OGRE_SIZE := Vector3(2.7, 2.35, 2.7)
 ## วิ่งหนึ่งช่องกระโดดกี่ครั้งและสูงเท่าใด
 const LEAPS := 1.6
 const LEAP_HEIGHT := 0.20
@@ -37,7 +43,7 @@ var _fallen := -1.0
 func _init(target: Foe) -> void:
 	foe = target
 	add_child(_body)
-	_bar = HealthBar.new(1.65 if foe.kind == Foe.Kind.WOLF else 1.95)
+	_bar = HealthBar.new([1.65, 1.95, 1.95, 1.7, 3.4][foe.kind])
 	add_child(_bar)
 	if foe.kind == Foe.Kind.WOLF:
 		Look.scatter(_body, &"p_wolf", [Transform3D(Basis.from_scale(Vector3.ONE * WOLF_SIZE), Vector3.ZERO)] as Array[Transform3D],
@@ -59,22 +65,31 @@ func _init(target: Foe) -> void:
 
 func _dress() -> void:
 	var model: Node3D = VillagerView3D.LITTLE.instantiate()
-	model.scale = Vector3.ONE * MAN_SIZE
 	_body.add_child(model)
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://view3d/painted/person.gdshader")
 	var i := foe.id
-	material.set_shader_parameter(&"colors", PackedColorArray([
-		VillagerView3D.SKINS[i % VillagerView3D.SKINS.size()], HOODS[(i + 1) % HOODS.size()], Color("4a3f3a"),
-		VillagerView3D.HAIRS[i % VillagerView3D.HAIRS.size()], MASKS[i % MASKS.size()]]))
+	var shown: Array[StringName] = [&"body", &"hood", &"mask"]
+	var colors: Array[Color] = [VillagerView3D.SKINS[i % VillagerView3D.SKINS.size()], HOODS[(i + 1) % HOODS.size()], Color("4a3f3a"),
+		VillagerView3D.HAIRS[i % VillagerView3D.HAIRS.size()], MASKS[i % MASKS.size()]]
+	model.scale = Vector3.ONE * MAN_SIZE
+	if foe.kind == Foe.Kind.GOBLIN:
+		shown = [&"body", &"goblin"]
+		colors = [GOBLINS[i % GOBLINS.size()], RAGS[i % RAGS.size()], Color("5d4c40"), Color("4a3f3a"), RAGS[(i + 1) % RAGS.size()]]
+		model.scale = Vector3.ONE * GOBLIN_SIZE
+	elif foe.kind == Foe.Kind.OGRE:
+		shown = [&"body", &"ogre"]
+		colors = [OGRES[i % OGRES.size()], RAGS[i % RAGS.size()], Color("4f4640"), Color("6b5243"), RAGS[(i + 1) % RAGS.size()]]
+		model.scale = OGRE_SIZE
+	material.set_shader_parameter(&"colors", PackedColorArray(colors))
 	material.set_shader_parameter(&"felt", HOODS[i % HOODS.size()])
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		part.material_override = material
-		part.visible = part.name in [&"body", &"hood", &"mask"]
+		part.visible = part.name in shown
 	for tool in VillagerView3D.TOOLS:
 		model.find_child(tool).visible = false
-	_tool = model.find_child("club" if foe.kind == Foe.Kind.THIEF or i % 3 else "sword")
-	_tool.visible = foe.kind == Foe.Kind.BANDIT
+	_tool = model.find_child("club" if foe.kind != Foe.Kind.BANDIT or i % 3 else "sword")
+	_tool.visible = foe.kind != Foe.Kind.THIEF
 	_player = model.find_child("AnimationPlayer")
 	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for pose in _player.get_animation_list():

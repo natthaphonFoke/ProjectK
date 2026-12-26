@@ -97,6 +97,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.villager_joined.connect(_add_villager)
 	sim.villager_died.connect(_remove_villager)
 	sim.villager_left.connect(_remove_villager)
+	sim.villager_set_out.connect(_remove_villager)
+	sim.villager_returned.connect(_add_villager)
 	sim.construction.finished.connect(func(_done: Building) -> void: _sounds.event(&"build"))
 	sim.villager_joined.connect(func(_who: Villager) -> void: _sounds.event(&"welcome"))
 	sim.villager_died.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))

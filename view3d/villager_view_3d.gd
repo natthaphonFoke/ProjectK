@@ -19,7 +19,7 @@ const LITTLE := preload("res://assets/models/little.glb")
 const LITTLE_SIZE := 1.22
 const HAIR_STYLES: Array[StringName] = [&"hair_short", &"hair_bun", &"hair_long", &"hair_braids", &"hair_short"]
 const EXTRAS: Array[StringName] = [&"beard", &"hat_straw", &"hat_knit", &"hat_hunter", &"hat_miner", &"apron", &"scarf", &"hood", &"mask", &"bandage",
-	&"cape", &"robe", &"pauldrons", &"breastplate", &"helm", &"circlet", &"hat_wizard", &"cowl", &"shield", &"quiver"]
+	&"cape", &"robe", &"pauldrons", &"breastplate", &"helm", &"circlet", &"hat_wizard", &"cowl", &"shield", &"quiver", &"goblin", &"ogre"]
 const HATS: Dictionary[int, StringName] = {
 	Skills.Kind.AXE: &"hat_knit", Skills.Kind.PICK: &"hat_miner", Skills.Kind.SICKLE: &"hat_straw", Skills.Kind.BOW: &"hat_hunter", Skills.Kind.CRAFT: &"apron"}
 ## ชุด อาวุธ ท่าสู้ และสีของฮีโร่แต่ละอาชีพ เรียงตาม Heroes.Kind
