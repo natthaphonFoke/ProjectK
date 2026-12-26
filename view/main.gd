@@ -183,6 +183,13 @@ func _watch_eras() -> void:
 	sim.eras.advanced.connect(func(era: int) -> void:
 		_messages.post("★ ตอนนี้ที่นี่คือ%sแล้ว! สร้างอาคารใหม่ได้ในแถบก่อสร้าง" % Eras.NAMES[era], Color("ffe08a")))
 	sim.eras.won.connect(_speed_bar.slow_down)
+	sim.siege.planned.connect(func() -> void:
+		_speed_bar.slow_down()
+		_messages.post("⚠ ข่าวด่วน: กองทัพก็อบลินกับยักษ์เห็นปราสาทของเราแล้ว จะมาถึงวันพรุ่งนี้ %d:00" % int(Siege.HOUR), Color("ff9a86")))
+	sim.siege.began.connect(func(count: int) -> void:
+		_messages.post("ศึกใหญ่เริ่มแล้ว! ผู้บุกรุก %d ตัว ปักธงบุกหรือธงป้องกันเพื่อรวมคน" % count, Color("ff7a66")))
+	sim.siege.ended.connect(func(beaten: int) -> void:
+		_messages.post("★ ผ่านศึกใหญ่แล้ว! ล้มได้ %d ตัว" % beaten, Color("ffe08a")))
 	sim.taxes.collected.connect(func(coins: int, homes: int, short: int) -> void:
 		var text := "บ้านงาม %d หลังจ่ายภาษี %d เหรียญ" % [homes, coins] if homes > 0 else "วันนี้ไม่มีบ้านจ่ายภาษี"
 		_messages.post(text + (" อีก %d หลังไม่จ่ายเพราะเอลหรือผ้าไม่พอ" % short if short > 0 else ""), Color("ffd98a") if short == 0 else Color("ffd24a")))

@@ -36,10 +36,13 @@ func goals() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var town := _sim.town
 	if town.era >= LAST:
-		var castle := _castle()
+		var keep := castle()
 		if won_day == 0:
-			found.append({"text": "วางปราสาท", "have": 0 if castle == null else 1, "need": 1})
-			found.append({"text": "ช่วยกันสร้างให้เสร็จ", "have": 0 if castle == null else floori(castle.progress() * 100.0), "need": 100})
+			found.append({"text": "วางปราสาท", "have": 0 if keep == null else 1, "need": 1})
+			found.append({"text": "ช่วยกันสร้างให้เสร็จ", "have": 0 if keep == null else floori(keep.progress() * 100.0), "need": 100})
+			if not _sim.raids.peaceful:
+				var due := " (วันที่ %d %d:00)" % [_sim.siege.day(), int(Siege.HOUR)] if _sim.siege.state == Siege.State.COMING else ""
+				found.append({"text": "รับศึกใหญ่" + due, "have": int(_sim.siege.is_over()), "need": 1})
 		return found
 	var next := town.era + 1
 	found.append({"text": "ชาวเมือง", "have": _sim.residents().size(), "need": PEOPLE[next]})
@@ -72,8 +75,8 @@ func advance() -> bool:
 func tick(now: int) -> void:
 	if won_day > 0 or now % CHECK_TICKS != 0 or _sim.town.era < LAST:
 		return
-	var castle := _castle()
-	if castle == null or not castle.connected:
+	var keep := castle()
+	if keep == null or not keep.connected or not _sim.siege.is_over():
 		return
 	won_day = _sim.day()
 	_sim.chronicle.add(Chronicle.Kind.CASTLE)
@@ -92,7 +95,8 @@ func load_data(data: Dictionary) -> void:
 	won_day = data.get("won_day", 0)
 
 
-func _castle() -> Building:
+## ปราสาทของเมือง ทั้งที่กำลังสร้างและที่เสร็จแล้ว
+func castle() -> Building:
 	for building: Building in _sim.town.buildings.values():
 		if building.type == BuildingTypes.CASTLE:
 			return building

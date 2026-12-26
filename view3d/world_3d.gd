@@ -120,6 +120,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.stories.came.connect(func() -> void: _sounds.event(&"bell"))
 	sim.eras.advanced.connect(func(_era: int) -> void: _celebrate(18))
 	sim.eras.won.connect(func() -> void: _celebrate(40))
+	sim.siege.planned.connect(_sounds.event.bind(&"horn"))
+	sim.siege.ended.connect(func(_beaten: int) -> void: _celebrate(12))
 	sim.festival.began.connect(func() -> void: _sounds.event(&"glory"))
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)

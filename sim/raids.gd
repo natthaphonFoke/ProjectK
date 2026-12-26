@@ -30,6 +30,8 @@ const MAX_FOES := 12
 ## ล้มไปเท่าสัดส่วนนี้แล้วที่เหลือหนี
 const BREAKS := 0.5
 const WEAK := 0.3
+## ขนาดของพวกพเนจรเทียบกับที่ยกมาจากรัง
+const STRAY_SIZE := 0.6
 const HUNT_RANGE := 18.0
 ## บุกนานเกินนี้แล้วกลับ (วินาที)
 const PATIENCE := 150.0
@@ -198,10 +200,16 @@ static func tick_of(day: int, hour: float) -> int:
 
 func _start(now: int) -> void:
 	var day := Simulation.day_at(now)
-	if _villagers.size() >= MIN_PEOPLE[next_kind] and day >= MIN_DAY[next_kind] and region.sends(next_kind, now):
-		var many := _villagers.size() / PEOPLE_PER_FOE[next_kind] * _rng.randf_range(0.8, 1.25)
+	var from_lair := region.sends(next_kind, now)
+	if _villagers.size() >= MIN_PEOPLE[next_kind] and day >= MIN_DAY[next_kind] and (from_lair or _strays(next_kind)):
+		var many := _villagers.size() / PEOPLE_PER_FOE[next_kind] * _rng.randf_range(0.8, 1.25) * (1.0 if from_lair else STRAY_SIZE)
 		send(next_kind, 1 if next_kind in LONERS else clampi(1 + roundi(many), 2, MAX_FOES))
 	_plan(now)
+
+
+## เมืองที่โตแล้วยังเจอพวกพเนจรกลุ่มเล็กแม้ปราบรังไปแล้ว ยกเว้นยักษ์
+func _strays(kind: Foe.Kind) -> bool:
+	return _town.era > 0 and kind != Foe.Kind.OGRE
 
 
 ## เลือกครั้งต่อไปจากชนิดที่เมืองขนาดนี้เจอได้
@@ -210,7 +218,7 @@ func _plan(now: int) -> void:
 	var total := 0.0
 	var possible: Array[int] = []
 	for kind: int in Foe.Kind.values():
-		if _villagers.size() >= MIN_PEOPLE[kind] and day + 1 >= MIN_DAY[kind] and region.sends(kind, now):
+		if _villagers.size() >= MIN_PEOPLE[kind] and day + 1 >= MIN_DAY[kind] and (region.sends(kind, now) or _strays(kind)):
 			possible.append(kind)
 			total += CHANCE[kind]
 	var pick := _rng.randf() * total

@@ -1265,6 +1265,37 @@ func test_the_castle_is_the_great_goal() -> void:
 	check(copy.eras.won_day == sim.eras.won_day and wins[0] == 1, "won only once")
 
 
+func test_a_great_battle_before_the_castle_is_safe() -> void:
+	var sim := _open_town(2)
+	sim.raids.peaceful = false
+	while sim.residents().size() < 40:
+		sim.take_in()
+	var castle: Building = null
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		if castle == null and sim.town.check_building(BuildingTypes.CASTLE, cell) == Town.BuildError.OK:
+			for door in Town.adjacent_cells(sim.town.plan_building(BuildingTypes.CASTLE, cell)):
+				if castle == null and sim.town.place_road(Town.road_path(Vector2i(34, 30), door)):
+					castle = sim.town.place_building(BuildingTypes.CASTLE, cell)
+	check(castle != null and castle.connected, "a finished castle")
+	_run(sim, 20)
+	check(sim.siege.state == Siege.State.COMING and sim.siege.day() == sim.day() + 1 and sim.eras.won_day == 0, "warned a day ahead")
+	check(sim.eras.goals().any(func(goal: Dictionary) -> bool: return goal.have < goal.need), "still something to do")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.siege.state == Siege.State.COMING and copy.siege.due == sim.siege.due, "saved")
+	sim.raids.next_tick = sim.siege.due * 2
+	sim.siege.due = sim.ticks + 20
+	var kinds := {}
+	sim.siege.began.connect(func(count: int) -> void:
+		kinds["count"] = count
+		for enemy in sim.raids.foes:
+			kinds[enemy.kind] = true)
+	check(_comes(sim, 5000, func() -> bool: return sim.siege.state == Siege.State.OVER), "it ends")
+	check(kinds.get("count", 0) >= Siege.GOBLINS.x + Siege.OGRES.x and kinds.has(Foe.Kind.OGRE) and kinds.has(Foe.Kind.GOBLIN), "an army: %s" % [kinds])
+	check(_comes(sim, 100, func() -> bool: return sim.eras.won_day > 0), "then the castle is safe")
+	copy.raids.peaceful = true
+	check(_comes(copy, 100, func() -> bool: return copy.eras.won_day > 0), "no battle in a peaceful town")
+
+
 func test_goods_are_gathered_for_a_plan() -> void:
 	var sim := _village()
 	var stock := sim.town.stock

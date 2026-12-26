@@ -31,6 +31,8 @@ func _init() -> void:
 	sim.festival.ended.connect(func(guests: int) -> void: told.append("วัน %d เทศกาล %d คน" % [sim.day(), guests]))
 	sim.eras.advanced.connect(func(era: int) -> void: told.append("★ วัน %d เป็น%s" % [sim.day(), Eras.NAMES[era]]))
 	sim.eras.won.connect(func() -> void: told.append("★★ วัน %d ปราสาทเสร็จ" % sim.day()))
+	sim.siege.planned.connect(func() -> void: told.append("⚔ วัน %d รู้ข่าวศึก" % sim.day()))
+	sim.siege.ended.connect(func(beaten: int) -> void: told.append("⚔ วัน %d จบศึก ล้มได้ %d" % [sim.day(), beaten]))
 	var tax := [0]
 	sim.taxes.collected.connect(func(coins: int, _homes: int, _short: int) -> void: tax[0] += coins)
 	var forest := _forest(sim)

@@ -37,7 +37,10 @@ func _process(delta: float) -> void:
 	var lines := PackedStringArray()
 	var foes := _known_foes()
 	if not foes.is_empty():
-		lines.append("%s %d %s" % [Foe.NAMES[foes[0].kind], foes.size(), "คน" if foes[0].kind in [Foe.Kind.BANDIT, Foe.Kind.THIEF] else "ตัว"])
+		for kind: Foe.Kind in Foe.Kind.values():
+			var count := foes.filter(func(enemy: Foe) -> bool: return enemy.kind == kind).size()
+			if count > 0:
+				lines.append("%s %d %s" % [Foe.NAMES[kind], count, "คน" if kind in [Foe.Kind.BANDIT, Foe.Kind.THIEF] else "ตัว"])
 	var fallen := _fallen()
 	if not fallen.is_empty():
 		var least: float = fallen.map(func(v: Villager) -> float: return v.down_time).min()
