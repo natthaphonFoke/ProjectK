@@ -2,6 +2,8 @@ class_name WorkSystem
 extends RefCounted
 ## พาชาวบ้านทำงานครบวงจร: ไปที่เขตงาน เก็บของ ขนกลับ แล้วส่งเข้าคลัง
 
+## ทักษะถึงระดับเหล่านี้คือเรื่องน่าภูมิใจ
+const PROUD_LEVELS: Array[int] = [5, 10]
 ## ของที่ขนได้ต่อรอบ
 const LOAD := 5
 ## วินาทีที่คนไม่มีทักษะใช้เก็บของหนึ่งรอบ
@@ -24,14 +26,17 @@ var _town: Town
 var _zones: WorkZones
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
+var _memories: Memories
 
 
-func _init(world: WorldMap, town: Town, zones: WorkZones, pathfinder: Pathfinder, villagers: Array[Villager]) -> void:
+func _init(world: WorldMap, town: Town, zones: WorkZones, pathfinder: Pathfinder, villagers: Array[Villager],
+		memories: Memories) -> void:
 	_world = world
 	_town = town
 	_zones = zones
 	_pathfinder = pathfinder
 	_villagers = villagers
+	_memories = memories
 
 
 ## ให้งานที่คะแนนสูงสุด คืน false ถ้าไม่มีงานให้ทำ
@@ -168,7 +173,7 @@ func advance(villager: Villager, delta: float) -> void:
 			elif not villager.walk_to(villager.work_cell, _pathfinder):
 				villager.drop_task()
 		Villager.Task.GATHER:
-			villager.work_left -= delta * villager.pace() * Traits.factor(villager.traits, Traits.WORK_SPEED)
+			villager.work_left -= delta * villager.pace() * Traits.factor(villager.traits, Traits.WORK_SPEED) * Memories.work_factor(villager)
 			if villager.work_left <= 0.0:
 				_pick_up(villager)
 		Villager.Task.HAUL:
@@ -192,7 +197,10 @@ func _pick_up(villager: Villager) -> void:
 		_town.buildings[villager.work_building].ready -= LOAD
 		villager.carried = LOAD
 	var skill := Skills.FOR_GOODS[villager.carried_kind]
+	var level := villager.skill_level(skill)
 	villager.practice[skill] = villager.practice.get(skill, 0) + 1
+	if villager.skill_level(skill) > level and level + 1 in PROUD_LEVELS:
+		_memories.record(villager, Memories.Kind.MASTERED, Skills.NAMES[skill])
 
 
 func _haul(villager: Villager) -> void:

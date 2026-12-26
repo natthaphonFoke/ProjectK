@@ -1,0 +1,27 @@
+class_name Emote
+extends Sprite3D
+## รูปเล็กที่ลอยขึ้นเหนือหัวเมื่อมีเรื่องสุข เศร้า หรือภูมิใจ แล้วหายไปเอง
+
+const HEART := preload("res://assets/icons/heart.svg")
+const TEAR := preload("res://assets/icons/tear.svg")
+const STAR := preload("res://assets/icons/star.svg")
+const PROUD: Array[Memories.Kind] = [Memories.Kind.MASTERED, Memories.Kind.NEW_HOME, Memories.Kind.KEPT_WATCH]
+const SECONDS := 2.6
+const HEAD := 1.3
+const RISE := 0.45
+
+
+func _init(kind: Memories.Kind) -> void:
+	texture = STAR if kind in PROUD else (HEART if Memories.EFFECT[kind] > 0.0 else TEAR)
+	billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	pixel_size = 0.0036
+	position.y = HEAD
+	modulate.a = 0.0
+
+
+func _ready() -> void:
+	var tween := create_tween().set_parallel()
+	tween.tween_property(self, "position:y", HEAD + RISE, SECONDS).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(self, "modulate:a", 1.0, 0.25)
+	tween.tween_property(self, "modulate:a", 0.0, 0.7).set_delay(SECONDS - 0.7)
+	tween.chain().tween_callback(queue_free)

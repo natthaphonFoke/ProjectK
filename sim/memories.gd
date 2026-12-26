@@ -1,0 +1,137 @@
+class_name Memories
+extends RefCounted
+## ความทรงจำและอารมณ์: เรื่องที่เจอทำให้สุขหรือเศร้า แล้วค่อยๆ จาง เรื่องสำคัญจำไว้ตลอดแม้หายเศร้าแล้ว
+## อารมณ์อยู่ระหว่าง 0 ทุกข์ใจ ถึง 1 มีความสุข
+
+## บันทึกเรื่องใหม่ ใช้แสดงภาพเหนือหัว
+signal recorded(villager: Villager, kind: Kind)
+
+## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
+enum Kind { FOUNDED, ARRIVED, NEW_HOME, LOST_HOME, SHARED_MEAL, COOKED, SANG, WENT_HUNGRY, NEARLY_STARVED,
+	LOST_NEIGHBOR, SAD_NEWS, MASTERED, KEPT_WATCH, SLEPT_ROUGH }
+
+const TEXTS: Array[String] = [
+	"ร่วมก่อตั้งหมู่บ้าน", "ย้ายมาอยู่ที่นี่", "ได้บ้านเป็นของตัวเอง", "เสียบ้านไป",
+	"กินข้าวกับเพื่อนบ้าน", "ทำอาหารเลี้ยงเพื่อนบ้าน", "ร้องเพลงรอบกองไฟ", "ต้องอดข้าว", "เกือบอดตาย",
+	"%s เพื่อนบ้านจากไป", "%s คนร่วมหมู่บ้านจากไป", "ชำนาญการใช้%s", "เฝ้ายามให้หมู่บ้าน", "ต้องนอนกลางแจ้ง",
+]
+## ผลต่ออารมณ์ตอนเพิ่งเกิด
+const EFFECT: Array[float] = [0.10, 0.15, 0.25, -0.30, 0.10, 0.08, 0.15, -0.20, -0.35, -0.45, -0.12, 0.30, 0.10, -0.15]
+## กี่วันจึงหมดผล
+const DAYS: Array[float] = [2.0, 2.0, 3.0, 3.0, 1.0, 1.0, 1.0, 2.0, 4.0, 5.0, 2.0, 3.0, 1.0, 1.0]
+## เรื่องสำคัญที่ไม่ลืม
+const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.ARRIVED, Kind.NEW_HOME, Kind.LOST_HOME, Kind.NEARLY_STARVED,
+	Kind.LOST_NEIGHBOR, Kind.MASTERED]
+## เรื่องที่ได้จากการอยู่กับคนอื่น
+const COMPANY: Array[Kind] = [Kind.SHARED_MEAL, Kind.COOKED, Kind.SANG]
+const MAX_MEMORIES := 16
+## เรื่องเดิมที่เกิดซ้ำภายในเท่านี้ถือเป็นครั้งเดียวกัน
+const SAME_EVENT_TICKS := 400
+## อารมณ์ของคนที่ไม่มีเรื่องอะไรเลย
+const CALM := 0.6
+## ผลจากสภาพตอนนี้
+const HUNGRY_EFFECT := -0.08
+const STARVING_EFFECT := -0.3
+const TIRED_EFFECT := -0.1
+const NO_HOUSE_EFFECT := -0.08
+const LONELY_EFFECT := -0.08
+## อารมณ์เปลี่ยนได้วินาทีละเท่านี้
+const CHANGE_SPEED := 0.02
+const CHECK_TICKS := 10
+## ต่ำกว่านี้คืออยากหาเพื่อนปลอบใจ
+const SAD := 0.4
+## อารมณ์เต็มที่ทำงานเร็วขึ้นหรือช้าลงได้เท่าใดต่ออารมณ์หนึ่งหน่วย
+const WORK_EFFECT := 0.4
+const LEVELS: Array[float] = [0.2, 0.4, 0.6, 0.8]
+const LEVEL_NAMES: Array[String] = ["ทุกข์ใจ", "เศร้า", "เฉยๆ", "สบายใจ", "มีความสุข"]
+
+## tick ปัจจุบัน ตั้งโดย Simulation
+var now := 0
+var _town: Town
+
+
+func _init(town: Town) -> void:
+	_town = town
+
+
+## who คือชื่อคนหรือสิ่งที่เกี่ยวข้อง
+func record(villager: Villager, kind: Kind, who := "") -> void:
+	for memory in villager.memories:
+		if memory.kind == kind and memory.who == who:
+			var is_new: bool = now - memory.tick >= SAME_EVENT_TICKS
+			memory.tick = now
+			if is_new:
+				memory.times += 1
+				recorded.emit(villager, kind)
+			return
+	villager.memories.append({"kind": kind, "who": who, "tick": now, "times": 1})
+	if villager.memories.size() > MAX_MEMORIES:
+		_forget_one(villager)
+	recorded.emit(villager, kind)
+
+
+## เรียกทุก CHECK_TICKS
+func update(villager: Villager) -> void:
+	villager.memories.assign(villager.memories.filter(func(memory: Dictionary) -> bool:
+		return memory.kind in LASTING or _strength(memory) > 0.0))
+	var goal := CALM
+	for cause in causes(villager):
+		goal += cause.effect
+	villager.mood = move_toward(villager.mood, clampf(goal, 0.0, 1.0), CHANGE_SPEED * CHECK_TICKS * Simulation.STEP)
+
+
+## ทุกเรื่องที่มีผลต่ออารมณ์ตอนนี้ แรงที่สุดก่อน แต่ละข้อมี text และ effect
+func causes(villager: Villager) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for memory in villager.memories:
+		var effect := _effect(villager, memory)
+		if absf(effect) >= 0.01:
+			found.append({"text": text(memory), "effect": effect})
+	if villager.hunger >= 1.0:
+		found.append({"text": "หิวจัด", "effect": STARVING_EFFECT})
+	elif villager.hunger >= Needs.HUNGRY:
+		found.append({"text": "หิว", "effect": HUNGRY_EFFECT})
+	if villager.tiredness >= 1.0:
+		found.append({"text": "เหนื่อยจัด", "effect": TIRED_EFFECT})
+	if _town.buildings.has(villager.home) and _town.buildings[villager.home].type != BuildingTypes.COTTAGE:
+		found.append({"text": "ยังไม่มีบ้านของตัวเอง", "effect": NO_HOUSE_EFFECT})
+	if villager.loneliness >= 1.0 and Traits.Kind.LONER not in villager.traits:
+		found.append({"text": "คิดถึงเพื่อน", "effect": LONELY_EFFECT})
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absf(a.effect) > absf(b.effect))
+	return found
+
+
+static func text(memory: Dictionary) -> String:
+	var line := TEXTS[memory.kind]
+	return line % memory.who if "%s" in line else line
+
+
+static func level_name(mood: float) -> String:
+	return LEVEL_NAMES[LEVELS.filter(func(level: float) -> bool: return mood >= level).size()]
+
+
+static func work_factor(villager: Villager) -> float:
+	return 1.0 + (villager.mood - CALM) * WORK_EFFECT
+
+
+func _effect(villager: Villager, memory: Dictionary) -> float:
+	var effect: float = EFFECT[memory.kind] * _strength(memory)
+	if effect < 0.0:
+		return effect * Traits.factor(villager.traits, Traits.WORRY)
+	return effect * (Traits.factor(villager.traits, Traits.LONELINESS) if memory.kind in COMPANY else 1.0)
+
+
+## 1 ตอนเพิ่งเกิด แล้วลดลงจนเป็น 0
+func _strength(memory: Dictionary) -> float:
+	return maxf(1.0 - (now - memory.tick) * Simulation.STEP / (DAYS[memory.kind] * Simulation.DAY_SECONDS), 0.0)
+
+
+## ลืมเรื่องเล็กที่เก่าที่สุดก่อน
+func _forget_one(villager: Villager) -> void:
+	var oldest := villager.memories[0]
+	for memory in villager.memories:
+		var is_small: bool = memory.kind not in LASTING
+		var oldest_is_small: bool = oldest.kind not in LASTING
+		if (is_small and not oldest_is_small) or (is_small == oldest_is_small and memory.tick < oldest.tick):
+			oldest = memory
+	villager.memories.erase(oldest)

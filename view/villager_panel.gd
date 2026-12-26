@@ -3,6 +3,7 @@ extends PanelContainer
 ## รายชื่อชาวบ้าน ทักษะ และสิ่งที่กำลังทำ
 
 const REFRESH_SECONDS := 0.25
+const MOOD_COLORS: Array[Color] = [Color("ff7a66"), Color("8fb8e8"), Color.WHITE, Color("c8e6a0"), Color("9be27a")]
 const MAX_HEIGHT := 380.0
 
 var _sim: Simulation
@@ -16,7 +17,7 @@ func setup(sim: Simulation) -> void:
 	_sim = sim
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(_scroll)
-	_grid.columns = 6 + Skills.Kind.size()
+	_grid.columns = 7 + Skills.Kind.size()
 	_grid.add_theme_constant_override(&"h_separation", 18)
 	_scroll.add_child(_grid)
 	sim.villager_joined.connect(func(_villager: Villager) -> void: _rebuild())
@@ -31,6 +32,7 @@ func _rebuild() -> void:
 	_rows.clear()
 	_add_cell("ชื่อ")
 	_add_cell("นิสัย")
+	_add_cell("อารมณ์")
 	for skill: int in Skills.Kind.values():
 		_add_cell(Skills.NAMES[skill])
 	_add_cell("หิว")
@@ -45,6 +47,7 @@ func _rebuild() -> void:
 		row[1].text = Traits.text(villager.traits)
 		row[1].tooltip_text = Traits.hint(villager.traits)
 		row[1].mouse_filter = Control.MOUSE_FILTER_PASS
+		row[2].mouse_filter = Control.MOUSE_FILTER_PASS
 		_rows.append(row)
 	_scroll.custom_minimum_size.y = minf(_grid.get_combined_minimum_size().y, MAX_HEIGHT)
 	_until_refresh = 0.0
@@ -58,13 +61,28 @@ func _process(delta: float) -> void:
 	for i in _rows.size():
 		var villager := _sim.villagers[i]
 		for skill: int in Skills.Kind.values():
-			var label: Label = _rows[i][2 + skill]
+			var label: Label = _rows[i][3 + skill]
 			label.text = str(villager.skill_level(skill))
 			label.modulate = Color("ffd24a") if villager.best_skill() == skill else Color.WHITE
+		_show_mood(_rows[i][2], villager)
 		_show_percent(_rows[i][-4], villager.hunger, Needs.HUNGRY)
 		_show_percent(_rows[i][-3], villager.tiredness, 1.0)
 		_rows[i][-2].text = activity(villager)
 		_rows[i][-1].text = reason_text(villager)
+
+
+func _show_mood(label: Label, villager: Villager) -> void:
+	label.text = Memories.level_name(villager.mood)
+	label.modulate = MOOD_COLORS[Memories.LEVEL_NAMES.find(label.text)]
+	label.tooltip_text = mood_text(_sim, villager)
+
+
+## อารมณ์และเรื่องที่มีผลอยู่ + ทำให้ดีขึ้น - ทำให้แย่ลง
+static func mood_text(sim: Simulation, villager: Villager, most := 20) -> String:
+	var lines := PackedStringArray()
+	for cause in sim.memories.causes(villager).slice(0, most):
+		lines.append(("+ " if cause.effect > 0.0 else "- ") + cause.text)
+	return "\n".join(lines)
 
 
 ## ตัวเลขเป็นสีแดงเมื่อถึงระดับ warning

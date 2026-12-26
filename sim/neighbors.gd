@@ -34,12 +34,14 @@ var is_late := false
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
+var _memories: Memories
 
 
-func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager]) -> void:
+func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], memories: Memories) -> void:
 	_town = town
 	_pathfinder = pathfinder
 	_villagers = villagers
+	_memories = memories
 
 
 func grow_lonely(villager: Villager, delta: float) -> void:
@@ -83,10 +85,15 @@ func seek_company(villager: Villager, has_work: bool) -> bool:
 	var stays_up := _stays_up(villager)
 	if yard == null or (villager.loneliness < IDLE and not stays_up) or _town.stock.food() < _villagers.size() * Needs.MEAL:
 		return false
-	if has_work and not stays_up and villager.loneliness < LONELY * Traits.factor(villager.traits, Traits.BREAK):
+	if has_work and not stays_up and villager.loneliness < _break_level(villager):
 		if villager.loneliness < JOIN or _company(yard) == 0:
 			return false
 	return _go_to_yard(villager, yard, Villager.Task.GO_TO_YARD)
+
+
+## คิดถึงเพื่อนเท่าใดจึงพักงานไปหา คนเศร้าไปเร็วขึ้น
+func _break_level(villager: Villager) -> float:
+	return LONELY * Traits.factor(villager.traits, Traits.BREAK) * (0.6 if villager.mood < Memories.SAD else 1.0)
 
 
 func _stays_up(villager: Villager) -> bool:
@@ -115,6 +122,7 @@ func advance(villager: Villager, delta: float, hour: float) -> void:
 			if villager.work_left <= 0.0:
 				yard.portions += villager.carried
 				villager.carried = 0
+				_memories.record(villager, Memories.Kind.COOKED)
 				villager.task = Villager.Task.GATHERED
 		Villager.Task.GO_TO_YARD:
 			villager.task = Villager.Task.GATHERED
@@ -125,6 +133,8 @@ func advance(villager: Villager, delta: float, hour: float) -> void:
 			if villager.work_left <= 0.0:
 				villager.hunger = 0.0
 				villager.starving_time = 0.0
+				if people_at(yard).size() > 1:
+					_memories.record(villager, Memories.Kind.SHARED_MEAL)
 				villager.task = Villager.Task.GATHERED
 
 
@@ -160,6 +170,8 @@ func _sit(villager: Villager, yard: Yard, delta: float, hour: float) -> void:
 		elif villager.hunger >= TOO_HUNGRY or not _members(yard).any(func(v: Villager) -> bool: return v.task in COOKING):
 			villager.drop_task()
 		return
+	if _memories.now % Memories.CHECK_TICKS == 0 and mood_of(villager, _memories.now) in [Mood.SINGING, Mood.PLAYING]:
+		_memories.record(villager, Memories.Kind.SANG)
 	villager.loneliness -= delta / SECONDS_TO_CHEER
 	if villager.loneliness <= 0.0:
 		villager.loneliness = 0.0

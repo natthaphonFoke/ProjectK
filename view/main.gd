@@ -208,7 +208,8 @@ func _update_info() -> void:
 		var reason := VillagerPanel.reason_text(villager)
 		if reason:
 			_info.text += "\nเพราะ" + reason
-		_info.text += "\n" + Traits.hint(villager.traits)
+		_info.text += "\n%s\nอารมณ์: %s\n%s" % [Traits.text(villager.traits), Memories.level_name(villager.mood),
+			VillagerPanel.mood_text(sim, villager, 4)]
 	var building := sim.town.building_at(cell)
 	if building and not BuildingTypes.PRODUCES.has(building.type):
 		_info.text += "\n" + BuildingTypes.NAMES[building.type]

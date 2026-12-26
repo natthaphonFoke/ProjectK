@@ -994,6 +994,82 @@ func test_traits_change_the_day() -> void:
 	check(greedy.villagers.size() >= 10, "but they do eat")
 
 
+func test_memories_shape_mood() -> void:
+	check(Memories.TEXTS.size() == Memories.Kind.size() and Memories.EFFECT.size() == Memories.Kind.size() \
+		and Memories.DAYS.size() == Memories.Kind.size(), "every memory is described")
+	var sim := _village_of([])
+	for i in 5000:
+		sim.tick()
+	var kinds := {}
+	for villager in sim.villagers:
+		for memory in villager.memories:
+			kinds[memory.kind] = true
+	for kind: int in [Memories.Kind.FOUNDED, Memories.Kind.NEW_HOME, Memories.Kind.SHARED_MEAL, Memories.Kind.COOKED, Memories.Kind.SANG]:
+		check(kinds.has(kind), "someone remembers: %s" % Memories.TEXTS[kind])
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.mood > Memories.CALM), "a good life makes people happy")
+	var hungry := Simulation.new(Vector2i(64, 64), 1)
+	hungry.town.stock.spend({Goods.Kind.CROPS: 40})
+	for i in 3500:
+		hungry.tick()
+	check(hungry.villagers.all(func(v: Villager) -> bool: return v.mood < Memories.SAD), "hunger makes people sad")
+	check(Memories.work_factor(hungry.villagers[0]) < 1.0 and Memories.work_factor(sim.villagers[0]) > 1.0, "mood changes work speed")
+
+
+func test_neighbours_mourn_and_recover() -> void:
+	var sim := _village_of([])
+	for villager in sim.villagers:
+		villager.traits.assign([Traits.Kind.DILIGENT])
+	for i in 100:
+		sim.tick()
+	var dead := sim.villagers[0]
+	var neighbour: Villager = sim.villagers.filter(func(v: Villager) -> bool: return v != dead and v.home == dead.home)[0]
+	dead.hunger = 1.0
+	dead.starving_time = Needs.SECONDS_TO_DEATH
+	sim.tick()
+	check(dead not in sim.villagers, "died")
+	var loss := func(v: Villager) -> bool: return v.memories.any(func(m: Dictionary) -> bool:
+		return m.kind == Memories.Kind.LOST_NEIGHBOR and m.who == dead.name)
+	check(loss.call(neighbour), "the housemate grieves")
+	check(dead.name in Memories.text(neighbour.memories[-1]), "remembers the name")
+	var lowest := 1.0
+	for i in 600:
+		sim.tick()
+		lowest = minf(lowest, neighbour.mood)
+	check(lowest < Memories.CALM, "grief lowers the mood: %.2f" % lowest)
+	var bytes := var_to_bytes(sim.to_data())
+	var copy := Simulation.from_data(bytes_to_var(bytes))
+	check(var_to_bytes(copy.to_data()) == bytes, "memories are saved")
+	for i in 3000:
+		sim.tick()
+	check(loss.call(neighbour), "never forgotten")
+	check(copy.villagers.filter(func(v: Villager) -> bool: return v.id == neighbour.id)[0].mood < neighbour.mood, "but the pain fades")
+
+
+func test_memory_is_limited_and_small_things_fade() -> void:
+	var sim := _village()
+	var villager := sim.villagers[0]
+	villager.memories.clear()
+	sim.memories.record(villager, Memories.Kind.FOUNDED)
+	sim.memories.record(villager, Memories.Kind.SANG)
+	sim.memories.record(villager, Memories.Kind.SANG)
+	check(villager.memories.size() == 2 and villager.memories[1].times == 1, "one evening is one memory")
+	for i in 30:
+		sim.memories.now += 1
+		sim.memories.record(villager, Memories.Kind.SAD_NEWS, "คนที่ %d" % i)
+	check(villager.memories.size() == Memories.MAX_MEMORIES, "limited")
+	check(villager.memories[0].kind == Memories.Kind.FOUNDED, "keeps what matters")
+	sim.memories.now += int(3 * Simulation.DAY_SECONDS / Simulation.STEP)
+	sim.memories.update(villager)
+	check(villager.memories.size() == 1, "small things are forgotten")
+	villager.practice = {Skills.Kind.AXE: Skills.rounds_for(5) - 1}
+	sim.town.stock.capacity = 100000
+	sim.town.stock.set_targets(Goods.Kind.WOOD, 50000, 100000)
+	sim.mark_zone(Rect2i(20, 20, 30, 30), Goods.Kind.WOOD)
+	for i in 1200:
+		sim.tick()
+	check(villager.memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.MASTERED), "proud of a new skill")
+
+
 func test_owls_play_by_the_fire() -> void:
 	var sim := _village_of([Traits.Kind.NIGHT_OWL])
 	sim.villagers[1].traits.clear()
@@ -1209,6 +1285,8 @@ func test_saves_from_before_yards_still_load() -> void:
 		saved.erase("tiredness")
 		saved.erase("indoors")
 		saved.erase("traits")
+		saved.erase("memories")
+		saved.erase("mood")
 	var loaded := Simulation.from_data(data)
 	check(loaded.town.yards.size() == 1, "finds the yard")
 	check(loaded.villagers.all(func(v: Villager) -> bool: return v.home > 0), "finds homes")

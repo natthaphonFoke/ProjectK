@@ -15,6 +15,7 @@ const SAVED_FIELDS: Array[String] = [
 	"work_cell", "work_kind", "work_building", "work_left", "carried_kind", "carried",
 	"hunger", "starving_time", "practice", "home", "loneliness",
 	"tiredness", "indoors", "traits",
+	"memories", "mood",
 ]
 
 var id: int
@@ -24,6 +25,10 @@ var home := 0
 var loneliness := 0.0
 ## นิสัยจาก Traits.Kind
 var traits: Array[int] = []
+## เรื่องที่จำได้ แต่ละเรื่องมี kind who tick times (Memories)
+var memories: Array[Dictionary] = []
+## 0 ทุกข์ใจ, 1 มีความสุข
+var mood := Memories.CALM
 ## 0 สดชื่น, 1 เหนื่อยจัด
 var tiredness := 0.0
 ## หลับอยู่ในบ้าน มองไม่เห็นจากข้างนอก
@@ -125,7 +130,7 @@ func to_data() -> Dictionary:
 	var data := {}
 	for field in SAVED_FIELDS:
 		var value: Variant = get(field)
-		data[field] = value.duplicate() if value is Array or value is Dictionary else value
+		data[field] = value.duplicate(true) if value is Array or value is Dictionary else value
 	return data
 
 
@@ -138,6 +143,8 @@ func load_data(data: Dictionary) -> void:
 			path.assign(data.path)
 		elif field == "traits":
 			traits.assign(data.traits)
+		elif field == "memories":
+			memories.assign(data.memories.duplicate(true))
 		elif field == "practice":
 			practice.assign(data.practice)
 		else:

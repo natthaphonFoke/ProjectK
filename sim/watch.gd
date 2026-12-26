@@ -20,13 +20,16 @@ var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
 var _rng: RandomNumberGenerator
+var _memories: Memories
 
 
-func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: RandomNumberGenerator) -> void:
+func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: RandomNumberGenerator,
+		memories: Memories) -> void:
 	_town = town
 	_pathfinder = pathfinder
 	_villagers = villagers
 	_rng = rng
+	_memories = memories
 
 
 func guards() -> int:
@@ -51,6 +54,7 @@ func fill(hour: float) -> void:
 ## เรียกทุก tick เมื่อเฝ้ายามและไม่ได้กำลังเดิน
 func advance(villager: Villager, delta: float, hour: float) -> void:
 	if not Rest.is_late(hour) or villager.tiredness >= 1.0 or villager.hunger >= Needs.HUNGRY:
+		_memories.record(villager, Memories.Kind.KEPT_WATCH)
 		villager.drop_task()
 		return
 	villager.rest_time -= delta

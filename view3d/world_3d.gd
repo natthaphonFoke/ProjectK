@@ -71,6 +71,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.villager_died.connect(_remove_villager)
 	sim.villager_joined.connect(func(_who: Villager) -> void: _sounds.event(&"welcome"))
 	sim.villager_died.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
+	sim.memories.recorded.connect(_show_feeling)
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
 	sim.town.changed.connect(_sync_buildings.bind(true))
@@ -188,6 +189,12 @@ func _add_villager(villager: Villager) -> void:
 	_villagers.append(view)
 	view.struck.connect(_sounds.strike)
 	add_child(view)
+
+
+func _show_feeling(villager: Villager, kind: Memories.Kind) -> void:
+	for view in _villagers:
+		if view.villager == villager and view.visible:
+			view.add_child(Emote.new(kind))
 
 
 func _remove_villager(villager: Villager) -> void:

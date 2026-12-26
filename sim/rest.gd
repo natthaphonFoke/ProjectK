@@ -27,12 +27,14 @@ const SLEEPING_HUNGER := 0.25
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
+var _memories: Memories
 
 
-func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager]) -> void:
+func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], memories: Memories) -> void:
 	_town = town
 	_pathfinder = pathfinder
 	_villagers = villagers
+	_memories = memories
 
 
 func grow_tired(villager: Villager, delta: float) -> void:
@@ -83,6 +85,8 @@ func advance(villager: Villager, delta: float, hour: float) -> void:
 	villager.tiredness = maxf(villager.tiredness - delta * _bed_quality(villager) / SECONDS_TO_REST, 0.0)
 	var rested := villager.tiredness <= 0.0 and not is_night_for(villager, hour)
 	if rested or (villager.hunger >= 1.0 and villager.tiredness <= HUNGRY_WAKE):
+		if not villager.indoors:
+			_memories.record(villager, Memories.Kind.SLEPT_ROUGH)
 		villager.drop_task()
 
 

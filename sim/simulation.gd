@@ -31,6 +31,7 @@ var _needs: Needs
 var neighbors: Neighbors
 var rest: Rest
 var watch: Watch
+var memories: Memories
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -42,12 +43,13 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	town.place_building(BuildingTypes.TOWN_HALL, map_size / 2 - Vector2i.ONE)
 	pathfinder = Pathfinder.new(town)
 	zones = WorkZones.new(world)
-	_work = WorkSystem.new(world, town, zones, pathfinder, villagers)
+	memories = Memories.new(town)
+	_work = WorkSystem.new(world, town, zones, pathfinder, villagers, memories)
 	_production = Production.new(town)
-	_needs = Needs.new(town, pathfinder)
-	neighbors = Neighbors.new(town, pathfinder, villagers)
-	rest = Rest.new(town, pathfinder, villagers)
-	watch = Watch.new(town, pathfinder, villagers, _rng)
+	_needs = Needs.new(town, pathfinder, memories)
+	neighbors = Neighbors.new(town, pathfinder, villagers, memories)
+	rest = Rest.new(town, pathfinder, villagers, memories)
+	watch = Watch.new(town, pathfinder, villagers, _rng, memories)
 	town.changed.connect(_on_town_changed)
 	world.terrain_changed.connect(_on_terrain_changed)
 	zones.changed.connect(_work.drop_cancelled)
@@ -58,12 +60,14 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 			i % Skills.Kind.size(): Skills.rounds_for(_rng.randi_range(1, START_SKILL_MAX)),
 		}
 		_add_villager(Migration.NAMES[i], practice, Traits.pick(_rng), start_cells[i])
+		memories.record(villagers[i], Memories.Kind.FOUNDED)
 	Housing.settle(town, villagers)
 	migration = Migration.new(town, _rng)
 
 
 func tick() -> void:
 	ticks += 1
+	memories.now = ticks
 	_production.tick(STEP)
 	var newcomer := migration.tick(STEP, villagers, Rest.is_late(hour()))
 	if newcomer:
@@ -75,6 +79,8 @@ func tick() -> void:
 		_needs.grow_hungry(villager, STEP)
 		neighbors.grow_lonely(villager, STEP)
 		rest.grow_tired(villager, STEP)
+		if ticks % Memories.CHECK_TICKS == 0:
+			memories.update(villager)
 		villager.previous_position = villager.position
 		if villager.is_walking():
 			villager.walk(STEP, pathfinder)
@@ -101,9 +107,10 @@ func tick() -> void:
 	var dead := villagers.filter(_needs.is_dead)
 	for villager: Villager in dead:
 		villagers.erase(villager)
+		_mourn(villager)
 		villager_died.emit(villager)
 	if not dead.is_empty():
-		Housing.settle(town, villagers)
+		_settle()
 
 
 ## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
@@ -163,6 +170,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim._next_villager_id = data.next_villager_id
 	sim.migration.load_data(data.migration)
 	sim.ticks = data.ticks
+	sim.memories.now = sim.ticks
 	# การสร้างเมืองใช้เลขสุ่มไปแล้ว จึงตั้งกลับเป็นลำดับสุดท้าย
 	sim._rng.seed = data.rng_seed
 	sim._rng.state = data.rng_state
@@ -190,9 +198,34 @@ func _welcome(person: Migration.Applicant) -> void:
 		func(cell: Vector2i) -> bool: return _is_edge(cell) and pathfinder.is_reachable(home, cell))
 	var start := home if entrances.is_empty() else entrances[_rng.randi_range(0, entrances.size() - 1)]
 	var villager := _add_villager(person.name, person.practice, person.traits, start)
-	Housing.settle(town, villagers)
+	memories.record(villager, Memories.Kind.ARRIVED)
+	_settle()
 	villager.walk_to(home, pathfinder)
 	villager_joined.emit(villager)
+
+
+## จัดบ้าน และจำว่าใครได้หรือเสียบ้าน
+func _settle() -> void:
+	var before := villagers.map(func(v: Villager) -> int: return v.home)
+	Housing.settle(town, villagers)
+	for i in villagers.size():
+		if before[i] == 0 or before[i] == villagers[i].home:
+			continue
+		var has_house := town.buildings[villagers[i].home].type == BuildingTypes.COTTAGE
+		var was_at_hall := town.buildings.has(before[i]) and town.buildings[before[i]].type == BuildingTypes.TOWN_HALL
+		if has_house and was_at_hall:
+			memories.record(villagers[i], Memories.Kind.NEW_HOME)
+		elif not has_house:
+			memories.record(villagers[i], Memories.Kind.LOST_HOME)
+
+
+## คนที่อยู่บ้านหรือลานเดียวกันเสียใจกว่าคนอื่น
+func _mourn(dead: Villager) -> void:
+	var yard := town.yard_of(dead.home)
+	for villager in villagers:
+		var close := villager.home == dead.home and town.buildings[dead.home].type == BuildingTypes.COTTAGE \
+			or yard != null and villager.home in yard.homes
+		memories.record(villager, Memories.Kind.LOST_NEIGHBOR if close else Memories.Kind.SAD_NEWS, dead.name)
 
 
 func _is_edge(cell: Vector2i) -> bool:
@@ -233,7 +266,7 @@ func _on_town_changed() -> void:
 	pathfinder.rebuild(town)
 	for villager in villagers:
 		villager.map_changed(pathfinder)
-	Housing.settle(town, villagers)
+	_settle()
 	neighbors.drop_cancelled()
 	rest.drop_cancelled()
 	_production.refresh()

@@ -8,23 +8,33 @@ const SECONDS_TO_STARVE := 240.0
 const HUNGRY := 0.6
 const MEAL := 2
 const EAT_TIME := 2.0
+## หิวจัดนานเท่านี้จึงจำว่าเคยอด และจำว่าเกือบตาย
+const HUNGRY_MEMORY := 20.0
+const NEAR_DEATH_MEMORY := 150.0
 ## วินาทีที่ทนหิวจัดได้ก่อนตาย
 const SECONDS_TO_DEATH := 240.0
 
 var _town: Town
 var _pathfinder: Pathfinder
+var _memories: Memories
 
 
-func _init(town: Town, pathfinder: Pathfinder) -> void:
+func _init(town: Town, pathfinder: Pathfinder, memories: Memories) -> void:
 	_town = town
 	_pathfinder = pathfinder
+	_memories = memories
 
 
 func grow_hungry(villager: Villager, delta: float) -> void:
 	var rate := Rest.SLEEPING_HUNGER if villager.task == Villager.Task.SLEEP else 1.0
 	villager.hunger = minf(villager.hunger + delta * rate * Traits.factor(villager.traits, Traits.APPETITE) / SECONDS_TO_STARVE, 1.0)
 	if villager.hunger >= 1.0:
+		var before := villager.starving_time
 		villager.starving_time += delta
+		if before < HUNGRY_MEMORY and villager.starving_time >= HUNGRY_MEMORY:
+			_memories.record(villager, Memories.Kind.WENT_HUNGRY)
+		if before < NEAR_DEATH_MEMORY and villager.starving_time >= NEAR_DEATH_MEMORY:
+			_memories.record(villager, Memories.Kind.NEARLY_STARVED)
 
 
 func is_dead(villager: Villager) -> bool:
