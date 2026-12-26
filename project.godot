@@ -25,6 +25,10 @@ season={
 "value": Vector4(1, 0, 0, 0)
 }
 
+[internationalization]
+
+locale/include_text_server_data=true
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

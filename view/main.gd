@@ -64,7 +64,7 @@ var _town_view: Dictionary = {}
 @onready var _festival_button: Button = $UI/Side/Toggles/Festival
 @onready var _clock: Label = $UI/Clock
 @onready var _guide: GuidePanel = $UI/Side/GuidePanel
-@onready var _info: Label = $UI/Info
+@onready var _info: HoverPanel = $UI/Info
 
 
 func _ready() -> void:
@@ -90,6 +90,7 @@ func _ready() -> void:
 	_world.setup(sim, _build, data.get("info", {}))
 	_build_bar.setup(_build)
 	_stock_bar.setup(sim)
+	_info.side = $UI/Side
 	_applicant_panel.setup(sim)
 	_target_panel.setup(sim.town)
 	_villager_panel.setup(sim)
@@ -545,10 +546,11 @@ func _update_info() -> void:
 	var hint := _build.hint_text()
 	if hint:
 		info += "\n" + hint
-	var problem := _build.problem_text()
-	if problem:
-		info += "\n" + problem
-	_info.text = info
+	_info.show_text(info, _build.problem_text())
+	# แถบทรัพยากรสูงขึ้นเมื่อมีของมากชนิด สิ่งที่อยู่ใต้มันจึงเลื่อนตาม
+	var below := _stock_bar.position.y + _stock_bar.size.y
+	_alert.position.y = below + 4.0
+	_hero_bar.position.y = below + 8.0
 
 
 func _neighbors_text(house: Building) -> String:
