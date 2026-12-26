@@ -41,4 +41,6 @@
   - ความเร็วเกมเพิ่มจำนวน tick ต่อเฟรม ไม่เปลี่ยน `Simulation.STEP` ผลจำลองจึงเหมือนเดิมทุกความเร็ว
   - เหตุผลที่เลือกงาน (`Villager.reason`) คือปัจจัยที่ชนะงานอันดับสองมากที่สุด คิดใน `sim/work_system.gd`
   - รายการอาคารที่อยากได้จากภาพอ้างอิงอยู่ที่ `docs/BUILDING_IDEAS.md` (รอเลือก) และรอยืนยันทำฉาก 3D ทดลอง
-  - รอภาพ turnaround อาคาร 3 หลังจาก Gemini ตาม `docs/gemini/G009-turnarounds.md` แล้ว Claude ปั้นเป็น 3D
+  - โมเดล 3D จริง 3 หลังอยู่ที่ `assets/models/` สร้างจากภาพ turnaround `assets/incoming/G009-*.jpg` ด้วย `tools/blender/turnaround.py` ดูได้ที่ฉากทดลอง `view3d/viewer.tscn` (F6) ยังไม่ต่อกับตัวเกม
+  - ลายทองบนจั่วทาวน์เฮาส์เปลี่ยนเป็นคานไม้ เพราะเดิมคล้ายอาคารในภาพอนิเมะมาก
+  - รอเจ้าของโปรเจค: ยืนยันเปลี่ยนเกมเป็น 3D และภาพ turnaround ที่เหลือตาม `docs/gemini/G010-more-turnarounds.md`
