@@ -1264,6 +1264,20 @@ func test_the_castle_is_the_great_goal() -> void:
 	check(copy.eras.won_day == sim.eras.won_day and wins[0] == 1, "won only once")
 
 
+func test_goods_are_gathered_for_a_plan() -> void:
+	var sim := _village()
+	var stock := sim.town.stock
+	stock.capacity = 300
+	stock.spend({Goods.Kind.STONE: stock.amount(Goods.Kind.STONE) - 250} as Dictionary[int, int])
+	stock.set_targets(Goods.Kind.STONE, 100, 300)
+	stock.spend({Goods.Kind.STONE: 1} as Dictionary[int, int])
+	stock.add(Goods.Kind.STONE, 51)
+	stock.spend({Goods.Kind.STONE: 60} as Dictionary[int, int])
+	check(not stock.wants(Goods.Kind.STONE), "enough for every day")
+	check(sim.gather_for(BuildingTypes.cost_of(BuildingTypes.CASTLE)).has(Goods.Kind.STONE) and stock.wants(Goods.Kind.STONE), "but not for a castle")
+	check(sim.gather_for({Goods.Kind.STONE: 10} as Dictionary[int, int]).is_empty(), "nothing missing")
+
+
 func test_ore_becomes_tools() -> void:
 	var sim := _open_town(1)
 	var mine := _place(sim, BuildingTypes.MINE)

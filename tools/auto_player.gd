@@ -48,7 +48,7 @@ func _think() -> void:
 		_travel()
 	if sim.town.sites().size() >= 2:
 		return
-	var people := sim.villagers.size()
+	var people := sim.residents().size()
 	_mark(Goods.Kind.WOOD, ZONE_CELLS + people / 4)
 	_mark(Goods.Kind.STONE, 4)
 	var food_places := _count(BuildingTypes.FARM) + _count(BuildingTypes.HUNTER)
@@ -164,7 +164,7 @@ func _count(type: StringName) -> int:
 
 ## วางให้ใกล้จุดที่อยากได้ที่สุดและติดถนน คืน false ถ้าของไม่พอหรือไม่มีที่
 func _build(type: StringName, wish: Vector2i) -> bool:
-	if not sim.town.stock.missing(BuildingTypes.cost_of(type)).is_empty():
+	if not sim.gather_for(BuildingTypes.cost_of(type)).is_empty():
 		return false
 	var best := Town.NOWHERE
 	var best_score := INF

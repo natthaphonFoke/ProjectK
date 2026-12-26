@@ -333,6 +333,14 @@ func mark_zone(rect: Rect2i, kind: Goods.Kind) -> void:
 			villager.drop_task()
 
 
+## หาของที่ยังขาดสำหรับสร้างสิ่งนี้ แม้ของชนิดนั้นยังไม่ต่ำกว่าเป้า คืนสิ่งที่ขาด
+func gather_for(cost: Dictionary[int, int]) -> Dictionary[int, int]:
+	var missing := town.stock.missing(cost)
+	for kind in missing:
+		town.stock.request(kind)
+	return missing
+
+
 ## สร้างอาคาร คนที่ว่างอยู่มาช่วยทันที คืน null ถ้าวางไม่ได้
 func build(type: StringName, origin: Vector2i, turned := -1) -> Building:
 	var site := town.place_site(type, origin, turned)

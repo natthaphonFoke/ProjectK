@@ -60,6 +60,9 @@ var _erasing_roads := false
 func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	tool = new_tool
 	building_type = type
+	# เลือกของที่ยังสร้างไม่ได้ คนจะไปหาของที่ขาดมาให้
+	if tool == Tool.BUILDING:
+		sim.gather_for(BuildingTypes.cost_of(type))
 	_drag_start = NO_CELL
 	_erasing_roads = false
 	turned = -1
@@ -73,7 +76,10 @@ func problem_text() -> String:
 		Tool.BUILDING:
 			var error := town.check_building(building_type, _building_origin())
 			if error == Town.BuildError.CANT_AFFORD:
-				var missing := town.stock.missing(BuildingTypes.cost_of(building_type))
+				var cost := BuildingTypes.cost_of(building_type)
+				var missing := town.stock.missing(cost)
+				if cost.values().max() > town.stock.capacity:
+					return "คลังเก็บได้ชนิดละ %d แต่ต้องใช้ %d สร้างคลังเพิ่มก่อน" % [town.stock.capacity, cost.values().max()]
 				return "%s ขาด %s" % [ERROR_TEXT[error], Goods.describe(missing)]
 			return ERROR_TEXT[error]
 		Tool.UPGRADE:
