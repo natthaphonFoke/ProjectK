@@ -10,6 +10,8 @@
 [ext_resource type="Script" path="res://view/stock_bar.gd" id="8"]
 [ext_resource type="Script" path="res://view/road_view.gd" id="9"]
 [ext_resource type="Script" path="res://view/zone_view.gd" id="10"]
+[ext_resource type="Script" path="res://view/target_panel.gd" id="11"]
+[ext_resource type="Script" path="res://view/villager_panel.gd" id="12"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1")
@@ -62,3 +64,42 @@ anchor_right = 0.5
 offset_top = 12.0
 grow_horizontal = 2
 script = ExtResource("8")
+
+[node name="Side" type="VBoxContainer" parent="UI"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -16.0
+offset_top = 12.0
+offset_right = -16.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="Toggles" type="HBoxContainer" parent="UI/Side"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 2
+
+[node name="Targets" type="Button" parent="UI/Side/Toggles"]
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+text = "เป้าคลัง"
+
+[node name="Villagers" type="Button" parent="UI/Side/Toggles"]
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+text = "ชาวบ้าน"
+
+[node name="TargetPanel" type="PanelContainer" parent="UI/Side"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 8
+script = ExtResource("11")
+
+[node name="VillagerPanel" type="PanelContainer" parent="UI/Side"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 8
+script = ExtResource("12")

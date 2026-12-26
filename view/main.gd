@@ -19,6 +19,8 @@ var _pending_time := 0.0
 @onready var _build: BuildController = $Build
 @onready var _build_bar: BuildBar = $UI/BuildBar
 @onready var _stock_bar: StockBar = $UI/StockBar
+@onready var _target_panel: TargetPanel = $UI/Side/TargetPanel
+@onready var _villager_panel: VillagerPanel = $UI/Side/VillagerPanel
 @onready var _cursor: CellCursor = $Cursor
 @onready var _camera: GameCamera = $Camera
 @onready var _info: Label = $UI/Info
@@ -32,6 +34,10 @@ func _ready() -> void:
 	_build.sim = sim
 	_build_bar.setup(_build)
 	_stock_bar.setup(sim.town.stock)
+	_target_panel.setup(sim.town.stock)
+	_villager_panel.setup(sim)
+	$UI/Side/Toggles/Targets.toggled.connect(_target_panel.set_visible)
+	$UI/Side/Toggles/Villagers.toggled.connect(_villager_panel.set_visible)
 	_camera.position = Iso.cell_to_world(MAP_SIZE / 2)
 
 
@@ -54,19 +60,15 @@ func _update_info() -> void:
 		_info.text += " (%s เหลือ %d)" % [Goods.NAMES[sim.world.goods_at(cell)], sim.world.remaining_at(cell)]
 	var villager := _town_view.villager_near(get_global_mouse_position())
 	if villager:
-		_info.text += "\n%s: %s" % [villager.name, _activity(villager)]
+		_info.text += "\n%s: %s (%s)" % [
+			villager.name, VillagerPanel.activity(sim, villager), _skills_text(villager)]
 	var problem := _build.problem_text()
 	if problem:
 		_info.text += "\n" + problem
 
 
-func _activity(villager: Villager) -> String:
-	match villager.task:
-		Villager.Task.GO_TO_WORK:
-			return "กำลังไปเก็บ" + Goods.NAMES[sim.world.goods_at(villager.work_cell)]
-		Villager.Task.GATHER:
-			return "กำลังเก็บ" + Goods.NAMES[sim.world.goods_at(villager.work_cell)]
-		Villager.Task.HAUL:
-			var load_text := "%s %d" % [Goods.NAMES[villager.carried_kind], villager.carried]
-			return ("กำลังขน" if villager.is_walking() else "รอส่ง") + load_text
-	return "กำลังเดินเล่น" if villager.is_walking() else "ยืนพัก"
+func _skills_text(villager: Villager) -> String:
+	var parts := PackedStringArray()
+	for skill: int in Skills.Kind.values():
+		parts.append("%s %d" % [Skills.NAMES[skill], villager.skill_level(skill)])
+	return " ".join(parts)

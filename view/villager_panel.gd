@@ -1,0 +1,61 @@
+class_name VillagerPanel
+extends PanelContainer
+## รายชื่อชาวบ้าน ทักษะ และสิ่งที่กำลังทำ
+
+const REFRESH_SECONDS := 0.25
+
+var _sim: Simulation
+var _grid := GridContainer.new()
+var _rows: Array[Array] = []
+var _until_refresh := 0.0
+
+
+func setup(sim: Simulation) -> void:
+	_sim = sim
+	_grid.columns = 2 + Skills.Kind.size()
+	_grid.add_theme_constant_override(&"h_separation", 18)
+	add_child(_grid)
+	_add_cell("ชื่อ")
+	for skill: int in Skills.Kind.values():
+		_add_cell(Skills.NAMES[skill])
+	_add_cell("กำลังทำ").custom_minimum_size.x = 150
+	for villager in sim.villagers:
+		var row: Array[Label] = []
+		for column in _grid.columns:
+			row.append(_add_cell(""))
+		row[0].text = villager.name
+		_rows.append(row)
+
+
+func _process(delta: float) -> void:
+	_until_refresh -= delta
+	if not visible or _until_refresh > 0.0:
+		return
+	_until_refresh = REFRESH_SECONDS
+	for i in _rows.size():
+		var villager := _sim.villagers[i]
+		for skill: int in Skills.Kind.values():
+			var label: Label = _rows[i][1 + skill]
+			label.text = str(villager.skill_level(skill))
+			label.modulate = Color("ffd24a") if villager.best_skill() == skill else Color.WHITE
+		_rows[i][-1].text = activity(_sim, villager)
+
+
+static func activity(sim: Simulation, villager: Villager) -> String:
+	match villager.task:
+		Villager.Task.GO_TO_WORK:
+			return "กำลังไปเก็บ" + Goods.NAMES[sim.world.goods_at(villager.work_cell)]
+		Villager.Task.GATHER:
+			return "กำลังเก็บ" + Goods.NAMES[sim.world.goods_at(villager.work_cell)]
+		Villager.Task.HAUL:
+			var load_text := "%s %d" % [Goods.NAMES[villager.carried_kind], villager.carried]
+			return ("กำลังขน" if villager.is_walking() else "รอส่ง") + load_text
+	return "กำลังเดินเล่น" if villager.is_walking() else "ยืนพัก"
+
+
+func _add_cell(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override(&"font_size", 14)
+	_grid.add_child(label)
+	return label

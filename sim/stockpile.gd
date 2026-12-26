@@ -9,8 +9,8 @@ const START: Dictionary[int, int] = {
 	Goods.Kind.WOOD: 80,
 	Goods.Kind.STONE: 20,
 }
-const DEFAULT_LOW := 30
-const DEFAULT_HIGH := 80
+const DEFAULT_LOW := 50
+const DEFAULT_HIGH := 100
 
 var capacity := 0:
 	set(value):
@@ -80,7 +80,18 @@ func high_target(kind: Goods.Kind) -> int:
 func set_targets(kind: Goods.Kind, low: int, high: int) -> void:
 	_low[kind] = maxi(low, 0)
 	_high[kind] = maxi(high, _low[kind] + 1)
+	request(kind)
+
+
+## ผู้เล่นเพิ่งสั่งหาของชนิดนี้ ให้เริ่มเลยโดยไม่ต้องรอต่ำกว่าเป้าต่ำ เว้นแต่ถึงเป้าสูงแล้ว
+func request(kind: Goods.Kind) -> void:
+	_wanted[kind] = true
 	_after_change()
+
+
+## จำนวนที่คนงานควรหยุดหา ไม่เกินความจุ
+func stop_amount(kind: Goods.Kind) -> int:
+	return mini(_high[kind], capacity)
 
 
 ## ควรหาของชนิดนี้เพิ่มหรือไม่ ถึงเป้าสูงแล้วหยุด และเริ่มใหม่เมื่อต่ำกว่าเป้าต่ำ
@@ -91,7 +102,7 @@ func wants(kind: Goods.Kind) -> bool:
 
 func _after_change() -> void:
 	for kind in _amounts:
-		if _amounts[kind] >= mini(_high[kind], capacity):
+		if _amounts[kind] >= stop_amount(kind):
 			_wanted[kind] = false
 		elif _amounts[kind] < mini(_low[kind], capacity):
 			_wanted[kind] = true

@@ -317,6 +317,7 @@ func test_gathering_conserves_goods() -> void:
 	for kind in kinds:
 		before[kind] = _world_total(sim, kind) + sim.town.stock.amount(kind)
 		start[kind] = sim.town.stock.amount(kind)
+		sim.town.stock.set_targets(kind, 50000, 100000)
 		sim.mark_zone(everything, kind)
 	for i in 3000:
 		sim.tick()
@@ -336,7 +337,7 @@ func test_gathering_stops_when_full_and_resumes() -> void:
 		sim.tick()
 	check(sim.town.stock.amount(wood) == 100, "fills to capacity")
 	check(sim.villagers.all(func(v: Villager) -> bool: return v.task == Villager.Task.NONE and v.carried == 0), "nobody stuck with a load")
-	sim.town.stock.spend({wood: 50})
+	sim.town.stock.spend({wood: 60})
 	for i in 1500:
 		sim.tick()
 	check(sim.town.stock.amount(wood) == 100, "refills after spending")
@@ -385,3 +386,110 @@ func test_cancelled_zone_and_lost_drop_off() -> void:
 		sim.tick()
 	check(hauler.carried == 0, "delivers elsewhere")
 	check(sim.town.stock.amount(Goods.Kind.WOOD) == wood + 5 + 5, "load plus refund arrive")
+
+
+func test_skill_levels() -> void:
+	check(Skills.level_for(0) == 0 and Skills.level_for(1) == 0, "beginner")
+	for level in range(1, Skills.MAX_LEVEL + 1):
+		check(Skills.level_for(Skills.rounds_for(level)) == level, "reaches level %d" % level)
+		check(Skills.level_for(Skills.rounds_for(level) - 1) == level - 1, "not early for level %d" % level)
+	check(Skills.level_for(99999) == Skills.MAX_LEVEL, "capped")
+
+
+## ป่าและหินอย่างละช่อง โดยหินใกล้กว่า มีชาวบ้านคนเดียว
+func _choice_sim(axe_level: int) -> Simulation:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var villager := sim.villagers[0]
+	sim.villagers.assign([villager])
+	villager.practice = {Skills.Kind.AXE: Skills.rounds_for(axe_level)}
+	sim.town.stock.spend({Goods.Kind.WOOD: 30, Goods.Kind.STONE: 20})
+	sim.town.stock.add(Goods.Kind.STONE, 50)
+	var whole := Rect2i(Vector2i.ZERO, sim.world.size)
+	sim.mark_zone(whole, Goods.Kind.WOOD)
+	sim.mark_zone(whole, Goods.Kind.STONE)
+	var stone := sim.zones.harvestable_in(Rect2i(40, 20, 10, 10), Goods.Kind.STONE)[0]
+	villager.position = Vector2(stone)
+	return sim
+
+
+func _chosen(sim: Simulation) -> Goods.Kind:
+	sim.tick()
+	check(sim.villagers[0].task != Villager.Task.NONE, "has a job")
+	return sim.world.goods_at(sim.villagers[0].work_cell)
+
+
+func test_skilled_villager_prefers_own_craft() -> void:
+	check(_chosen(_choice_sim(0)) == Goods.Kind.STONE, "beginner takes the nearer job")
+	check(_chosen(_choice_sim(4)) == Goods.Kind.WOOD, "axe expert walks further for wood")
+	var full := _choice_sim(10)
+	full.town.stock.add(Goods.Kind.WOOD, 100)
+	check(_chosen(full) == Goods.Kind.STONE, "master does other work when wood is full")
+	var no_zone := _choice_sim(10)
+	no_zone.zones.clear(Rect2i(Vector2i.ZERO, no_zone.world.size))
+	no_zone.mark_zone(Rect2i(Vector2i.ZERO, no_zone.world.size), Goods.Kind.STONE)
+	check(_chosen(no_zone) == Goods.Kind.STONE, "master does other work without a forest zone")
+
+
+func test_practice_improves_only_the_used_skill() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.town.stock.capacity = 100000
+	sim.town.stock.set_targets(Goods.Kind.WOOD, 50000, 100000)
+	var before := sim.villagers.map(func(v: Villager) -> Dictionary: return v.practice.duplicate())
+	sim.mark_zone(Rect2i(Vector2i.ZERO, sim.world.size), Goods.Kind.WOOD)
+	for i in 2000:
+		sim.tick()
+	for i in sim.villagers.size():
+		var now := sim.villagers[i].practice
+		check(now.get(Skills.Kind.AXE, 0) > before[i].get(Skills.Kind.AXE, 0), "axe practice grows")
+		check(now.get(Skills.Kind.PICK, 0) == before[i].get(Skills.Kind.PICK, 0), "pick unchanged")
+
+
+func test_workers_split_and_specialise() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.town.stock.capacity = 100000
+	var whole := Rect2i(Vector2i.ZERO, sim.world.size)
+	var start := {}
+	for kind: Goods.Kind in [Goods.Kind.WOOD, Goods.Kind.STONE]:
+		sim.town.stock.set_targets(kind, 500, 1000)
+		sim.mark_zone(whole, kind)
+		start[kind] = sim.town.stock.amount(kind)
+	var own := 0
+	var other := 0
+	var before := sim.villagers.map(func(v: Villager) -> Dictionary: return v.practice.duplicate())
+	var talents := sim.villagers.map(func(v: Villager) -> int: return v.best_skill())
+	for i in 3000:
+		sim.tick()
+	for i in sim.villagers.size():
+		for skill: int in Skills.Kind.values():
+			var rounds: int = sim.villagers[i].practice.get(skill, 0) - before[i].get(skill, 0)
+			if skill == talents[i]:
+				own += rounds
+			else:
+				other += rounds
+	check(own > other * 2, "mostly own craft: %d own, %d other" % [own, other])
+	for kind: Goods.Kind in start:
+		check(sim.town.stock.amount(kind) > start[kind] + 50, "%s also gathered" % Goods.NAMES[kind])
+	print("  own craft %d rounds, other %d" % [own, other])
+
+
+func test_targets_control_work() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var wood := Goods.Kind.WOOD
+	sim.town.stock.spend({wood: 80})
+	sim.mark_zone(Rect2i(Vector2i.ZERO, sim.world.size), wood)
+	sim.town.stock.set_targets(wood, 20, 40)
+	for i in 1500:
+		sim.tick()
+	check(sim.town.stock.amount(wood) == 40, "stops at target without overshoot: %d" % sim.town.stock.amount(wood))
+	sim.town.stock.spend({wood: 15})
+	for i in 300:
+		sim.tick()
+	check(sim.town.stock.amount(wood) == 25, "waits until below low target")
+	sim.town.stock.spend({wood: 10})
+	for i in 1500:
+		sim.tick()
+	check(sim.town.stock.amount(wood) == 40, "refills")
+	sim.town.stock.set_targets(wood, 20, 60)
+	for i in 1500:
+		sim.tick()
+	check(sim.town.stock.amount(wood) == 60, "raising the target starts work at once")

@@ -20,6 +20,8 @@ var work_cell: Vector2i
 var work_left := 0.0
 var carried_kind: Goods.Kind
 var carried := 0
+## จำนวนรอบงานสะสมของแต่ละทักษะ
+var practice: Dictionary[int, int] = {}
 
 
 func cell() -> Vector2i:
@@ -30,6 +32,19 @@ func drop_task() -> void:
 	task = Task.NONE
 	path.clear()
 	rest_time = 0.0
+
+
+func skill_level(skill: Skills.Kind) -> int:
+	return Skills.level_for(practice.get(skill, 0))
+
+
+## ทักษะที่ฝึกมามากที่สุด คืน -1 ถ้ายังไม่เคยทำอะไร
+func best_skill() -> int:
+	var best := -1
+	for skill in practice:
+		if practice[skill] > practice.get(best, 0):
+			best = skill
+	return best
 
 
 func is_walking() -> bool:

@@ -4,6 +4,7 @@ extends RefCounted
 
 const STEP := 0.1
 const START_VILLAGERS := 10
+const START_SKILL_MAX := 3
 const WANDER_RADIUS := 9
 const REST_MIN := 1.0
 const REST_MAX := 4.0
@@ -53,6 +54,7 @@ func tick() -> void:
 ## สั่งเก็บของในกรอบ คนที่ว่างอยู่จะเลิกเดินเล่นแล้วมาทำทันที
 func mark_zone(rect: Rect2i, kind: Goods.Kind) -> void:
 	zones.mark(rect, kind)
+	town.stock.request(kind)
 	for villager in villagers:
 		if villager.task == Villager.Task.NONE:
 			villager.drop_task()
@@ -65,6 +67,9 @@ func _add_villager(cell: Vector2i) -> void:
 	villager.position = Vector2(cell)
 	villager.previous_position = villager.position
 	villager.rest_time = _rng.randf_range(0.0, REST_MAX)
+	# ทุกคนถนัดมาหนึ่งอย่าง สลับกันไปเพื่อให้เริ่มเกมมีครบทุกทักษะ
+	var talent := villager.id % Skills.Kind.size()
+	villager.practice[talent] = Skills.rounds_for(_rng.randi_range(1, START_SKILL_MAX))
 	villagers.append(villager)
 
 
