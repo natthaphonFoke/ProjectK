@@ -11,7 +11,7 @@ const TERRAIN_NAMES: Dictionary[int, String] = {
 
 ## วินาทีจริงระหว่างบันทึกอัตโนมัติ
 const AUTOSAVE_SECONDS := 180.0
-## เมืองที่เล่นยังไม่ถึงเท่านี้ไม่บันทึกอัตโนมัติ กันไฟล์รกจากการเปิดเกมดูเฉยๆ
+## เมืองใหม่ที่ยังไม่สั่งอะไรและเล่นไม่ถึงเท่านี้ไม่บันทึกอัตโนมัติ กันไฟล์รกจากการเปิดเกมดูเฉยๆ
 const AUTOSAVE_MIN_PLAYED := 60.0
 
 ## ข้อมูลที่จะใช้หลังโหลดฉากใหม่ ว่างเปล่าคือเมืองใหม่
@@ -21,7 +21,10 @@ static var _started := false
 var sim: Simulation
 ## ชื่อไฟล์บันทึกของเมืองนี้
 var _town_id: String
-var _saved_ticks := 0
+var _session_id := _new_id()
+## ลายนิ้วมือของสถานะที่บันทึกล่าสุด ใช้ดูว่ามีอะไรเปลี่ยนแม้ตอนหยุดเวลา
+var _saved_hash := 0
+var _quit_failed := false
 var _until_autosave := AUTOSAVE_SECONDS
 var _pending_time := 0.0
 
@@ -48,11 +51,12 @@ func _ready() -> void:
 	_next_data = {}
 	if data.is_empty():
 		sim = Simulation.new(MAP_SIZE, MAP_SEED)
-		_town_id = "%d" % (Time.get_unix_time_from_system() * 1000.0)
+		_town_id = _new_id()
 	else:
 		sim = Simulation.from_data(data.sim)
 		_town_id = data.info.town_id
-	_saved_ticks = sim.ticks
+	_saved_hash = _state_hash()
+	get_tree().auto_accept_quit = false
 	_map.setup(sim.world)
 	_zones.zones = sim.zones
 	_roads.town = sim.town
@@ -104,7 +108,21 @@ func _process(delta: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
-		_autosave()
+		# บันทึกไม่ได้ให้ผู้เล่นรู้ก่อน กดปิดอีกครั้งจึงออกจริง
+		if _autosave() or _quit_failed:
+			get_tree().quit()
+		else:
+			_quit_failed = true
+			_speed_bar.pause()
+			_messages.post("กดปิดอีกครั้งเพื่อออกโดยไม่บันทึก", Color("ff7a66"))
+
+
+static func _new_id() -> String:
+	return "%d" % (Time.get_unix_time_from_system() * 1000.0)
+
+
+func _state_hash() -> int:
+	return hash(var_to_bytes(sim.to_data()))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -121,13 +139,20 @@ func _save_by_hand() -> void:
 ## คืน false ถ้าบันทึกไม่สำเร็จ เมืองที่ไม่มีอะไรเปลี่ยนถือว่าสำเร็จ
 func _autosave() -> bool:
 	_until_autosave = AUTOSAVE_SECONDS
-	if sim.ticks == _saved_ticks or sim.seconds_played() < AUTOSAVE_MIN_PLAYED:
+	if _state_hash() == _saved_hash:
 		return true
-	return _save(true)
+	var untouched := sim.town.buildings.size() == 1 and sim.town.road_cells().is_empty() and sim.zones.cells().is_empty()
+	if untouched and sim.seconds_played() < AUTOSAVE_MIN_PLAYED:
+		return true
+	if not _save(true):
+		return false
+	SaveMenu.remove_old_autosaves(_town_id)
+	return true
 
 
 func _save(automatic: bool) -> bool:
-	var error := SaveFile.write(SaveMenu.path_for(_town_id, automatic), {
+	var path := SaveMenu.auto_path(_town_id, _session_id) if automatic else SaveMenu.manual_path(_town_id)
+	var error := SaveFile.write(path, {
 		"sim": sim.to_data(),
 		"info": {
 			"town_id": _town_id, "camera": _camera.position, "zoom": _camera.zoom,
@@ -138,7 +163,8 @@ func _save(automatic: bool) -> bool:
 	if error != OK:
 		_messages.post("บันทึกไม่สำเร็จ: %s" % error_string(error), Color("ff7a66"))
 		return false
-	_saved_ticks = sim.ticks
+	_saved_hash = _state_hash()
+	_quit_failed = false
 	return true
 
 

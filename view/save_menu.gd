@@ -8,14 +8,30 @@ signal new_town_requested
 
 const FOLDER := "user://saves"
 const EXTENSION := ".save"
-const AUTO_SUFFIX := "_auto"
+const AUTO_MARK := "_auto_"
+const MAX_AUTOSAVES := 5
 const LIST_HEIGHT := 260.0
 
 var _list := VBoxContainer.new()
 
 
-static func path_for(town_id: String, automatic: bool) -> String:
-	return FOLDER.path_join(town_id + (AUTO_SUFFIX if automatic else "") + EXTENSION)
+static func manual_path(town_id: String) -> String:
+	return FOLDER.path_join(town_id + EXTENSION)
+
+
+## แต่ละครั้งที่โหลดมีไฟล์อัตโนมัติของตัวเอง โหลดไฟล์เก่าผิดจึงไม่ทับความคืบหน้าล่าสุด
+static func auto_path(town_id: String, session_id: String) -> String:
+	return FOLDER.path_join(town_id + AUTO_MARK + session_id + EXTENSION)
+
+
+## เก็บไฟล์อัตโนมัติล่าสุดของเมืองนี้ไว้ MAX_AUTOSAVES ไฟล์ ไฟล์ที่บันทึกเองไม่ถูกลบ
+static func remove_old_autosaves(town_id: String) -> void:
+	var automatic := saved_paths().filter(func(path: String) -> bool:
+		return path.get_file().begins_with(town_id + AUTO_MARK))
+	for path: String in automatic.slice(MAX_AUTOSAVES):
+		for file: String in [path, path + ".bak"]:
+			if FileAccess.file_exists(file):
+				DirAccess.remove_absolute(file)
 
 
 ## ไฟล์ทั้งหมดเรียงจากใหม่ไปเก่า รวมที่เหลือแต่ฉบับสำรอง
@@ -73,7 +89,7 @@ func _describe(path: String) -> String:
 	var info: Dictionary = result.data.info
 	return "%s   %d คน   เล่นมา %d นาที   %s%s" % [
 		info.saved_at, info.population, info.minutes,
-		"อัตโนมัติ" if path.ends_with(AUTO_SUFFIX + EXTENSION) else "บันทึกเอง",
+		"อัตโนมัติ" if AUTO_MARK in path else "บันทึกเอง",
 		"   (ฉบับสำรอง)" if result.status == SaveFile.Status.FROM_BACKUP else ""]
 
 

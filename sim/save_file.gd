@@ -10,6 +10,9 @@ const MAGIC := 0x4b4a5250
 ## เพิ่มเมื่อรูปแบบข้อมูลเปลี่ยน enum ใน sim/ ถูกบันทึกเป็นตัวเลข ค่าใหม่จึงต้องต่อท้ายเท่านั้น
 const VERSION := 1
 const HASH_SIZE := 32
+## บน Windows โปรแกรมกันไวรัสอาจล็อกไฟล์ชั่วครู่ จึงลองสลับชื่อซ้ำได้ราว 1 วินาที
+const RENAME_TRIES := 20
+const RENAME_WAIT_MS := 50
 const HEADER_SIZE := 8 + HASH_SIZE
 
 
@@ -40,10 +43,20 @@ static func write(path: String, data: Dictionary) -> Error:
 		return ERR_FILE_CORRUPT
 	# ไม่ให้ไฟล์ที่เสียไปทับฉบับสำรองที่ยังดี
 	if _read_one(path).status == Status.OK:
-		error = DirAccess.rename_absolute(path, path + ".bak")
+		error = _rename(path, path + ".bak")
 		if error != OK:
 			return error
-	return DirAccess.rename_absolute(temporary, path)
+	return _rename(temporary, path)
+
+
+static func _rename(from: String, to: String) -> Error:
+	var error := DirAccess.rename_absolute(from, to)
+	for i in RENAME_TRIES:
+		if error == OK:
+			break
+		OS.delay_msec(RENAME_WAIT_MS)
+		error = DirAccess.rename_absolute(from, to)
+	return error
 
 
 ## ถ้าไฟล์หลักใช้ไม่ได้จะลองฉบับสำรอง
