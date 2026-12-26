@@ -110,6 +110,11 @@ func _paint_yards() -> void:
 		if building.type in PAVED_TYPES or building.is_merged():
 			var rect := building.footprint()
 			_paved.fill_rect(Rect2i(rect.position + Vector2i(PAD, PAD), rect.size), Color(1, 0, 0))
+	if Look.painted:
+		var sides := Surroundings.sides(_sim.town)
+		for cell in sides:
+			if sides[cell] == Surroundings.Ground.WORK:
+				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(0, 0.62, 0))
 	for yard in _sim.town.yards:
 		var spot := yard.cell + Vector2i(PAD, PAD)
 		for around in Neighborhoods.around(spot):

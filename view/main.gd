@@ -259,6 +259,9 @@ func _neighbors_text(house: Building) -> String:
 	var yard := sim.town.yard_of(house.id)
 	if yard:
 		text += "\nใช้ลานกองไฟร่วมกัน %d หลัง" % yard.homes.size()
+	var noise := sim.surroundings.level_of(house.id)
+	if noise > 0.0:
+		text += "\n%s (%s)" % [sim.surroundings.reason_of(house.id), "รบกวนมาก" if noise >= 0.5 else "รบกวนเล็กน้อย"]
 	return text
 
 

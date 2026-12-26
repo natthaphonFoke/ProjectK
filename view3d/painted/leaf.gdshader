@@ -16,6 +16,7 @@ varying vec3 seen_normal;
 varying vec3 tone;
 
 void vertex() {
+	VERTEX *= grown(INSTANCE_CUSTOM.y);
 	vec3 root = MODEL_MATRIX[3].xyz;
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float power = gust(root.xz);

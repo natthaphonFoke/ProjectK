@@ -14,6 +14,20 @@ const YARDS: Dictionary[StringName, Array] = {
 	BuildingTypes.FARM: [&"sacks", &"cart", &"barrels"],
 	BuildingTypes.HUNTER: [&"firewood", &"barrel", &"crate"],
 }
+## แนวภาพวาด: ของรอบอาคารบอกว่าฝั่งนี้เป็นที่อยู่หรือโรงงาน
+const PAINTED_YARDS: Dictionary[StringName, Array] = {
+	BuildingTypes.TOWN_HALL: [&"well", &"seat", &"urn", &"planter", &"seat", &"urn"],
+	BuildingTypes.STOREHOUSE: [&"crates", &"barrels", &"cart", &"sacks", &"crate", &"barrel"],
+	BuildingTypes.WOODCUTTER: [&"logs", &"sawbuck", &"logs", &"stump", &"firewood", &"logs"],
+	BuildingTypes.QUARRY: [&"rubble", &"blocks", &"cart", &"blocks", &"rubble", &"crate"],
+	BuildingTypes.FARM: [&"haystack", &"cart", &"haystack", &"sacks"],
+	BuildingTypes.HUNTER: [&"rack", &"stump", &"firewood", &"barrel"],
+}
+const PAINTED_HOME_THINGS: Array[StringName] = [&"laundry", &"vegetables", &"seat", &"planter", &"beehive", &"pots",
+	&"vegetables", &"seat", &"urn", &"barrel", &"laundry", &"firewood"]
+const PAINTED_PER_HOME := 3
+## ของชิ้นใหญ่อยู่กลางช่อง ไม่ชิดผนัง
+const WIDE: Array[StringName] = [&"well", &"laundry", &"vegetables", &"haystack", &"rack", &"sawbuck"]
 const HOME_THINGS: Array[StringName] = [&"pots", &"planter", &"barrel", &"firewood", &"crate", &"pots", &"sacks", &"planter"]
 const THINGS_PER_HOME := 2
 ## ของตั้งชิดบ้านแค่ไหน วัดจากกลางช่อง
@@ -25,6 +39,8 @@ const LAMP_SIDE := 0.43
 const GLOW_SIZE := 5.0
 
 var _sim: Simulation
+## ของที่ตั้งอยู่แล้ว ชิ้นที่เพิ่งมาจึงเด้งขึ้นจากพื้นได้
+var _standing: Dictionary[String, bool] = {}
 var _glass := StandardMaterial3D.new()
 var _pool := StandardMaterial3D.new()
 
@@ -57,17 +73,25 @@ func refresh() -> void:
 	var taken: Dictionary[Vector2i, bool] = {}
 	for building: Building in _sim.town.buildings.values():
 		_furnish(building, places, taken)
+		if Look.painted and building.type == BuildingTypes.FARM:
+			_fence(building, places)
 	var lamps := _lamp_places()
 	if not lamps.is_empty():
 		places[&"lamp"] = lamps
+	var standing: Dictionary[String, bool] = {}
 	for kind in places:
 		var spots: Array[Transform3D] = []
 		spots.assign(places[kind])
 		var colors: Array[Color] = []
 		colors.resize(spots.size())
 		colors.fill(Color.WHITE)
-		var many := NatureView.scatter(self, kind, spots, colors)
+		var many: MultiMeshInstance3D
+		if Look.painted:
+			many = Look.scatter_mesh(self, BuildingModels.thing(kind), spots, colors, BuildingModels.thing_material(), _births(kind, spots, standing))
+		else:
+			many = NatureView.scatter(self, kind, spots, colors)
 		many.visibility_range_end = 130.0
+	_standing = standing
 	if not lamps.is_empty():
 		_add_light(NatureView.mesh_of(&"lamp_glass"), lamps, _glass)
 		var disc := PlaneMesh.new()
@@ -93,10 +117,11 @@ func open_sides(building: Building) -> Dictionary[Vector2i, Vector2i]:
 func _furnish(building: Building, places: Dictionary[StringName, Array], taken: Dictionary[Vector2i, bool]) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = building.id * 7919
-	var things: Array = YARDS.get(building.type, []).duplicate()
+	var things: Array = (PAINTED_YARDS if Look.painted else YARDS).get(building.type, []).duplicate()
 	if building.type == BuildingTypes.COTTAGE:
-		for i in THINGS_PER_HOME:
-			things.append(HOME_THINGS[(building.id * 3 + i * 5) % HOME_THINGS.size()])
+		var choices := PAINTED_HOME_THINGS if Look.painted else HOME_THINGS
+		for i in (PAINTED_PER_HOME if Look.painted else THINGS_PER_HOME):
+			things.append(choices[(building.id * 3 + i * 5) % choices.size()])
 	var sides := open_sides(building)
 	var cells: Array[Vector2i] = sides.keys()
 	for thing: StringName in things:
@@ -107,12 +132,36 @@ func _furnish(building: Building, places: Dictionary[StringName, Array], taken: 
 		taken[cell] = true
 		var to_wall := Vector2(sides[cell])
 		# บ่อน้ำใหญ่กว่าของอื่นจึงอยู่กลางช่อง
-		var near := 0.0 if thing == &"well" else TO_WALL
+		var near := 0.0 if thing in WIDE else TO_WALL
 		var along := to_wall.orthogonal() * rng.randf_range(-0.12, 0.12)
 		var turn := atan2(to_wall.x, to_wall.y) + PI + rng.randf_range(-0.2, 0.2)
 		if not places.has(thing):
 			places[thing] = []
 		places[thing].append(Transform3D(Basis(Vector3.UP, turn), Grid3D.to_world(Vector2(cell) + to_wall * near + along)))
+
+
+## เวลาเกิดของแต่ละชิ้น ตอนเปิดเกมทุกชิ้นมีอยู่แล้ว
+func _births(kind: StringName, spots: Array[Transform3D], standing: Dictionary[String, bool]) -> Array[float]:
+	var births: Array[float] = []
+	for i in spots.size():
+		var key := "%s %s" % [kind, spots[i].origin.snappedf(0.01)]
+		standing[key] = true
+		births.append(0.0 if _standing.is_empty() or _standing.has(key) else Look.now + i * 0.07)
+	return births
+
+
+## รั้วตามขอบไร่ เว้นด้านที่ติดถนนหรืออาคาร
+func _fence(building: Building, places: Dictionary[StringName, Array]) -> void:
+	var rect := building.footprint()
+	for cell in Town.cells_in(rect):
+		for step: Vector2i in Town.NEIGHBORS:
+			var next := cell + step
+			if rect.has_point(next) or _sim.town.has_road(next) or _sim.town.building_at(next):
+				continue
+			if not places.has(&"fence"):
+				places[&"fence"] = []
+			var turn := 0.0 if step.x == 0 else PI / 2.0
+			places[&"fence"].append(Transform3D(Basis(Vector3.UP, turn), Grid3D.to_world(Vector2(cell) + Vector2(step) * 0.47)))
 
 
 ## โคมเรียงห่างเท่าๆ กันตามถนนในเมือง ยืนริมด้านที่ไม่มีถนน

@@ -1231,6 +1231,67 @@ func test_sleepers_wake_when_the_house_goes() -> void:
 	check(sleeper.indoors and sleeper.home != lost, "sleeps somewhere else")
 
 
+func test_workshops_disturb_near_homes() -> void:
+	var sim := _village_of([])
+	var town := sim.town
+	town.stock = Stockpile.new(1000, {Goods.Kind.WOOD: 1000, Goods.Kind.CROPS: 500})
+	var house: Building = town.buildings.values().filter(func(b: Building) -> bool: return b.type == BuildingTypes.COTTAGE)[0]
+	check(sim.surroundings.level_of(house.id) == 0.0, "a quiet home at first")
+	var rect := house.footprint()
+	var levels: Array[float] = []
+	for gap in 6:
+		levels.append(Surroundings.level_between(town, BuildingTypes.QUARRY, Rect2i(rect.end.x + gap, rect.position.y, 2, 2), rect))
+	check(levels[0] == 1.0 and levels[5] == 0.0, "touching is loudest and far away is quiet: %s" % [levels])
+	for i in 5:
+		check(levels[i] > levels[i + 1], "quieter with distance")
+	for type: StringName in [BuildingTypes.FARM, BuildingTypes.STOREHOUSE, BuildingTypes.COTTAGE]:
+		check(Surroundings.level_between(town, type, Rect2i(rect.end.x, rect.position.y, 2, 2), rect) == 0.0, "%s is quiet" % type)
+	# หาที่วางโรงหินใกล้บ้านที่ติดถนน
+	var before := town.buildings.size()
+	var quarry: Building = null
+	for cell in Town.cells_in(rect.grow(4)):
+		if quarry == null and town.check_building(BuildingTypes.QUARRY, cell) == Town.BuildError.OK:
+			var plan := town.plan_building(BuildingTypes.QUARRY, cell)
+			if Town.adjacent_cells(plan).any(town.has_road):
+				quarry = town.place_building(BuildingTypes.QUARRY, cell)
+	check(quarry != null and town.buildings.size() == before + 1, "only the player adds a workshop")
+	if quarry == null:
+		return
+	var level := sim.surroundings.level_of(house.id)
+	check(level > 0.0 and house in Surroundings.homes_near(town, quarry.type, quarry.footprint()), "the home is disturbed: %.2f" % level)
+	check(quarry in Surroundings.noise_near(town, rect), "seen from the home too")
+	var resident := sim.villagers[0]
+	resident.home = house.id
+	var effect := 0.0
+	for cause in sim.memories.causes(resident):
+		if cause.text == Surroundings.NOISE_NAMES[BuildingTypes.QUARRY]:
+			effect = cause.effect
+	check(is_equal_approx(effect, Surroundings.MOOD_EFFECT * level), "the resident minds: %.2f" % effect)
+	check(Memories.CALM + Surroundings.MOOD_EFFECT * Surroundings.MAX_LEVEL > Departures.MISERY, "noise alone drives nobody away")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.surroundings.level_of(house.id) == level, "the same after loading")
+	# ป่าคั่นกลางเบาลง
+	var open := Surroundings.level_between(town, BuildingTypes.QUARRY, Rect2i(rect.end.x + 2, rect.position.y, 2, 2), rect)
+	for cell in Town.cells_in(Rect2i(rect.end.x, rect.position.y, 2, 2)):
+		sim.world._cells[cell.y * sim.world.size.x + cell.x] = WorldMap.Terrain.FOREST
+	var hidden := Surroundings.level_between(town, BuildingTypes.QUARRY, Rect2i(rect.end.x + 2, rect.position.y, 2, 2), rect)
+	check(hidden < open, "trees soften the noise: %.2f %.2f" % [open, hidden])
+	town.demolish(quarry.origin)
+	check(sim.surroundings.level_of(house.id) == 0.0, "quiet again")
+
+
+func test_open_ground_takes_sides() -> void:
+	var town := _rich_town()
+	var house := town.place_building(BuildingTypes.COTTAGE, Vector2i(32, 28))
+	var shop := town.place_building(BuildingTypes.WOODCUTTER, Vector2i(32, 32))
+	var sides := Surroundings.sides(town)
+	check(sides[house.origin + Vector2i(2, 0)] == Surroundings.Ground.HOME, "gardens by the house")
+	check(sides[shop.origin + Vector2i(2, 0)] == Surroundings.Ground.WORK, "a yard by the workshop")
+	check(sides[shop.origin + Vector2i(0, -1)] == Surroundings.Ground.WORK, "the workshop wins next to its wall")
+	for cell in sides:
+		check(town.check_cell(cell) == Town.BuildError.OK, "only open grass")
+
+
 func test_near_houses_share_a_yard() -> void:
 	var town := _rich_town()
 	var houses := _houses(town, [Vector2i(32, 28)])

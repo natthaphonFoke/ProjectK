@@ -60,17 +60,24 @@ static func water() -> ShaderMaterial:
 
 
 ## places กับ colors ยาวเท่ากัน
-static func scatter(parent: Node3D, kind: StringName, places: Array[Transform3D], colors: Array[Color], material: Material) -> MultiMeshInstance3D:
+static func scatter(parent: Node3D, kind: StringName, places: Array[Transform3D], colors: Array[Color], material: Material,
+		births: Array[float] = []) -> MultiMeshInstance3D:
+	return scatter_mesh(parent, mesh(kind), places, colors, material, births)
+
+
+## births คือเวลาที่แต่ละชิ้นงอกขึ้นมา (Look.now) ว่างคือมีอยู่แล้ว
+static func scatter_mesh(parent: Node3D, shape: Mesh, places: Array[Transform3D], colors: Array[Color], material: Material,
+		births: Array[float] = []) -> MultiMeshInstance3D:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_colors = true
 	many.use_custom_data = true
-	many.mesh = mesh(kind)
+	many.mesh = shape
 	many.instance_count = places.size()
 	for i in places.size():
 		many.set_instance_transform(i, places[i])
 		many.set_instance_color(i, colors[i])
-		many.set_instance_custom_data(i, Color(0, 0, 0, 0))
+		many.set_instance_custom_data(i, Color(0, births[i] if births else 0.0, 0, 0))
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
 	node.material_override = material

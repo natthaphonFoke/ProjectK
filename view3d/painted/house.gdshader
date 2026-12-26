@@ -20,6 +20,7 @@ varying vec3 facing;
 varying flat int slot;
 
 void vertex() {
+	VERTEX *= grown(INSTANCE_CUSTOM.y);
 	vec3 root = MODEL_MATRIX[3].xyz;
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float power = gust(root.xz);

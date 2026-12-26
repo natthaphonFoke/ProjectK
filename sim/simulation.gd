@@ -37,6 +37,7 @@ var watch: Watch
 var memories: Memories
 var bonds: Bonds
 var departures: Departures
+var surroundings: Surroundings
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -48,7 +49,8 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	town.place_building(BuildingTypes.TOWN_HALL, map_size / 2 - Vector2i.ONE)
 	pathfinder = Pathfinder.new(town)
 	zones = WorkZones.new(world)
-	memories = Memories.new(town)
+	surroundings = Surroundings.new(town)
+	memories = Memories.new(town, surroundings)
 	_work = WorkSystem.new(world, town, zones, pathfinder, villagers, memories)
 	_production = Production.new(town)
 	_needs = Needs.new(town, pathfinder, memories)
@@ -287,12 +289,14 @@ func _on_terrain_changed(cell: Vector2i) -> void:
 	pathfinder.refresh_cost(town, cell)
 	zones.clear(Rect2i(cell, Vector2i.ONE))
 	_production.refresh()
+	surroundings.refresh()
 
 
 func _on_town_changed() -> void:
 	pathfinder.rebuild(town)
 	for villager in villagers:
 		villager.map_changed(pathfinder)
+	surroundings.refresh()
 	_settle()
 	neighbors.drop_cancelled()
 	rest.drop_cancelled()

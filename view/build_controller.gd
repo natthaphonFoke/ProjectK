@@ -14,6 +14,8 @@ const ZONE_GOODS: Dictionary[int, Goods.Kind] = {
 	Tool.ZONE_WOOD: Goods.Kind.WOOD,
 	Tool.ZONE_STONE: Goods.Kind.STONE,
 }
+## ระยะรบกวนของโรงงาน และบ้านหรือโรงงานที่เกี่ยวข้อง
+const NOISE_COLOR := Color(1.0, 0.62, 0.2, 0.55)
 const NO_CELL := Vector2i(-9999, -9999)
 const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.OK: "",
@@ -66,9 +68,17 @@ func problem_text() -> String:
 
 
 func hint_text() -> String:
-	if tool != Tool.BUILDING or building_type != BuildingTypes.HUNTER:
+	if tool != Tool.BUILDING:
 		return ""
-	return "สัตว์ป่าในระยะ %d%%" % roundi(Production.hunting_efficiency(town.world, _building_rect()) * 100.0)
+	var lines := PackedStringArray()
+	if building_type == BuildingTypes.HUNTER:
+		lines.append("สัตว์ป่าในระยะ %d%%" % roundi(Production.hunting_efficiency(town.world, _building_rect()) * 100.0))
+	var near := _noise_partners()
+	if building_type == BuildingTypes.COTTAGE and not near.is_empty():
+		lines.append("ใกล้%s คนในบ้านจะไม่ค่อยพอใจ" % BuildingTypes.NAMES[near[0].type])
+	elif not near.is_empty():
+		lines.append("รบกวนบ้านใกล้ๆ %d หลัง วางห่างกว่านี้หรือให้มีป่าคั่นจะดีกว่า" % near.size())
+	return "\n".join(lines)
 
 
 func _process(_delta: float) -> void:
@@ -151,6 +161,10 @@ func marks() -> Array[Dictionary]:
 		Tool.BUILDING:
 			if building_type == BuildingTypes.HUNTER:
 				result.append(_outline(_building_rect().grow(Production.HUNT_RANGE), OK_COLOR))
+			if Surroundings.RANGES.has(building_type):
+				result.append(_outline(_building_rect().grow(Surroundings.RANGES[building_type] - 1), NOISE_COLOR))
+			for other in _noise_partners():
+				result.append({"rect": other.footprint().grow(1), "color": NOISE_COLOR, "filled": true})
 			result.append(_fill(_building_rect(), can_place()))
 		Tool.DEMOLISH:
 			if town.can_demolish(_hover):
@@ -163,6 +177,13 @@ func marks() -> Array[Dictionary]:
 		Tool.ZONE_CLEAR:
 			result.append(_outline(_drag_rect(), BAD_COLOR))
 	return result
+
+
+## บ้านที่จะโดนรบกวน หรือถ้ากำลังวางบ้านคือโรงงานที่รบกวน
+func _noise_partners() -> Array[Building]:
+	if building_type == BuildingTypes.COTTAGE:
+		return Surroundings.noise_near(town, _building_rect())
+	return Surroundings.homes_near(town, building_type, _building_rect())
 
 
 func can_place() -> bool:

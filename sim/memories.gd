@@ -52,10 +52,12 @@ const LEVEL_NAMES: Array[String] = ["ทุกข์ใจ", "เศร้า", 
 ## tick ปัจจุบัน ตั้งโดย Simulation
 var now := 0
 var _town: Town
+var _surroundings: Surroundings
 
 
-func _init(town: Town) -> void:
+func _init(town: Town, surroundings: Surroundings) -> void:
 	_town = town
+	_surroundings = surroundings
 
 
 ## who คือชื่อคนหรือสิ่งที่เกี่ยวข้อง
@@ -99,6 +101,9 @@ func causes(villager: Villager) -> Array[Dictionary]:
 		found.append({"text": "เหนื่อยจัด", "effect": TIRED_EFFECT})
 	if _town.buildings.has(villager.home) and _town.buildings[villager.home].type != BuildingTypes.COTTAGE:
 		found.append({"text": "ยังไม่มีบ้านของตัวเอง", "effect": NO_HOUSE_EFFECT})
+	var noise := _surroundings.level_of(villager.home)
+	if noise > 0.0:
+		found.append({"text": _surroundings.reason_of(villager.home), "effect": Surroundings.MOOD_EFFECT * noise})
 	if villager.loneliness >= 1.0 and Traits.Kind.LONER not in villager.traits:
 		found.append({"text": "คิดถึงเพื่อน", "effect": LONELY_EFFECT})
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absf(a.effect) > absf(b.effect))

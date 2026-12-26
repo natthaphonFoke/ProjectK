@@ -133,7 +133,7 @@ static func _new_yard(town: Town, houses: Array, yards: Array[Yard]) -> Yard:
 ## ลานอยู่ใกล้และไม่ต้องข้ามถนนจากบ้าน
 static func _can_use(town: Town, house: Building, cell: Vector2i) -> bool:
 	var rect := house.footprint()
-	if _gap(rect, Rect2i(cell, Vector2i.ONE)) >= YARD_RANGE:
+	if gap_between(rect, Rect2i(cell, Vector2i.ONE)) >= YARD_RANGE:
 		return false
 	var door := cell.clamp(rect.position, rect.end - Vector2i.ONE)
 	var between := Rect2i(door.min(cell), (door - cell).abs() + Vector2i.ONE)
@@ -149,5 +149,5 @@ static func _spacing(a: Vector2i, b: Vector2i) -> int:
 
 
 ## จำนวนช่องว่างระหว่างสองกรอบ
-static func _gap(a: Rect2i, b: Rect2i) -> int:
+static func gap_between(a: Rect2i, b: Rect2i) -> int:
 	return maxi(maxi(b.position.x - a.end.x, a.position.x - b.end.x), maxi(b.position.y - a.end.y, a.position.y - b.end.y))

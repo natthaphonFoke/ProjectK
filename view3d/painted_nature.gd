@@ -18,6 +18,10 @@ const NEAR_TREES := 72.0
 const SMALL_THINGS := 120.0
 
 var _flowers := FastNoiseLite.new()
+## ช่องว่างรอบอาคาร สวนรอบบ้านมีดอกไม้ ลานโรงงานโล่ง
+var _sides: Dictionary[Vector2i, Surroundings.Ground] = {}
+## ช่องที่เพิ่งกลายเป็นสวน และเวลาที่เปลี่ยน
+var _bloomed: Dictionary[Vector2i, float] = {}
 ## ต้นไม้ของแต่ละช่อง: multimesh ลำดับ ชนิด ตำแหน่ง สี
 var _standing: Dictionary[Vector2i, Array] = {}
 
@@ -28,7 +32,25 @@ func setup(sim: Simulation) -> void:
 	_flowers.frequency = 0.09
 	# ต้องรู้ว่าต้นไหนหายไปก่อนที่ผืนจะถูกวาดใหม่
 	sim.world.terrain_changed.connect(_fell)
+	_sides = Surroundings.sides(sim.town)
 	super(sim)
+	sim.town.changed.connect(_take_sides)
+
+
+## วาดใหม่เฉพาะผืนที่มีช่องเปลี่ยนฝั่ง
+func _take_sides() -> void:
+	var before := _sides
+	_sides = Surroundings.sides(_sim.town)
+	var dirty: Dictionary[Vector2i, bool] = {}
+	for cell in before.merged(_sides):
+		if before.get(cell, -1) != _sides.get(cell, -1):
+			dirty[cell / chunk_size] = true
+			if _sides.get(cell, -1) == Surroundings.Ground.HOME:
+				_bloomed[cell] = Look.now + 0.3
+			else:
+				_bloomed.erase(cell)
+	for chunk in dirty:
+		_refresh_chunk(chunk)
 
 
 ## คนหรือเครื่องมือกระทบต้นไม้ใกล้จุดนี้
@@ -80,7 +102,11 @@ func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints
 		return
 	var is_grass := kind in [&"p_grass", &"p_grass_tall"]
 	var material := Look.grass() if is_grass else Look.leaf()
-	var many := Look.scatter(node, kind, spots, tints, material)
+	var births: Array[float] = []
+	if not is_grass and kind not in BIG:
+		for i in spots.size():
+			births.append(_bloomed.get(Grid3D.to_cell(spots[i].origin), 0.0) + (i % 5) * 0.08 if _bloomed.has(Grid3D.to_cell(spots[i].origin)) else 0.0)
+	var many := Look.scatter(node, kind, spots, tints, material, births)
 	many.extra_cull_margin = 1.0
 	if is_grass or kind in BIG:
 		var near := NEAR_GRASS if is_grass else NEAR_TREES
@@ -147,6 +173,18 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			add.call(&"rock_big", Vector2.from_angle(angle) * 0.27, rng.randf_range(0.65, 1.25), Color(1.35, 1.33, 1.36))
 			for i in rng.randi_range(1, 3):
 				add.call(&"rock_small", Vector2.from_angle(angle + 1.4 + i * 1.2) * 0.38, rng.randf_range(0.6, 1.2), Color(1.35, 1.33, 1.36))
+		WorldMap.Terrain.GRASS when _sides.has(cell) and _sides[cell] != Surroundings.Ground.FARM:
+			if _sides[cell] == Surroundings.Ground.WORK:
+				return
+			tuft.call(&"p_grass")
+			# สวนหน้าบ้าน แต่ละบ้านปลูกดอกคนละสีเพราะสีเลือกเป็นหย่อม
+			for i in 2:
+				if rng.randf() < 0.55:
+					add.call(&"p_lavender", _spot(rng) * 0.7, rng.randf_range(0.75, 1.05), _pick(SPIKES, cell, 3))
+			if rng.randf() < 0.45:
+				add.call(&"p_poppies", _spot(rng) * 0.6, rng.randf_range(0.8, 1.1), _pick(CUPS, cell, 3))
+			if rng.randf() < 0.10:
+				add.call(&"p_blossom_bush", _spot(rng) * 0.7, rng.randf_range(0.65, 0.95), GREENS[rng.randi() % GREENS.size()])
 		WorldMap.Terrain.GRASS:
 			tuft.call(&"p_grass_tall" if _flowers.get_noise_2d(cell.x * 0.6 + 90.0, cell.y * 0.6) > 0.12 else &"p_grass")
 			var bloom := _flowers.get_noise_2dv(cell)
