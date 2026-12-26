@@ -15,6 +15,9 @@ const TERRAIN_NAMES: Dictionary[int, String] = {
 const AUTOSAVE_SECONDS := 180.0
 ## เมืองใหม่ที่ยังไม่สั่งอะไรและเล่นไม่ถึงเท่านี้ไม่บันทึกอัตโนมัติ กันไฟล์รกจากการเปิดเกมดูเฉยๆ
 const AUTOSAVE_MIN_PLAYED := 60.0
+const SEASON_NEWS: Array[String] = [
+	"ใบไม้ผลิมาแล้ว หิมะละลาย ไร่กลับมาโตตามปกติ", "เข้าฤดูร้อน ไร่โตไวขึ้น",
+	"ใบไม้ร่วง ไร่ให้ผลมากที่สุดของปี เก็บอาหารและไม้ไว้ก่อนหิมะมาวันที่ %d", "หิมะแรกตกแล้ว ไร่โตช้า ใช้ฟืนสองเท่า และหมาป่ามาบ่อยขึ้น"]
 ## หน้าแรก: กล้องหมุนกี่องศาต่อวินาที และใช้กี่วินาทีเลื่อนเข้าเมือง
 const TITLE_SPIN := 2.5
 const TITLE_SECONDS := 1.6
@@ -121,6 +124,8 @@ func _ready() -> void:
 		_messages.post("สร้าง%sเสร็จแล้ว" % BuildingTypes.NAMES[building.type], Color("9be27a")))
 	sim.hearth.went_cold.connect(func(people: int) -> void:
 		_messages.post("ไม้ไม่พอก่อไฟ คืนนี้มีคนนอนหนาว %d คน" % people, Color("8fb8e8")))
+	sim.season_began.connect(func(season: Seasons.Kind) -> void:
+		_messages.post(SEASON_NEWS[season] % Seasons.next_start(Seasons.Kind.WINTER, sim.day()) if "%d" in SEASON_NEWS[season] else SEASON_NEWS[season], Color("ffe08a")))
 	sim.villager_left.connect(func(villager: Villager) -> void:
 		_messages.post("%s ย้ายออกจากหมู่บ้านแล้ว" % villager.name, Color("ff7a66")))
 	$UI/Side/Toggles/Villagers.toggled.connect(func(on: bool) -> void:
@@ -489,7 +494,7 @@ func _update_info() -> void:
 	# นาฬิกาแสดงทีละ 10 นาที จะได้อ่านทันตอนเร่งเวลา
 	var minutes := int(sim.hour() * 6.0) * 10
 	_refresh_festival()
-	_clock.text = "วันที่ %d  %02d:%02d  %s" % [sim.day(), minutes / 60, minutes % 60, _world.time_note()]
+	_clock.text = "วันที่ %d %s  %02d:%02d  %s" % [sim.day(), Seasons.NAMES[sim.season()], minutes / 60, minutes % 60, _world.time_note()]
 	var asleep := sim.rest.sleeping()
 	if asleep > 0:
 		_clock.text += "  หลับอยู่ %d คน" % asleep
@@ -508,6 +513,8 @@ func _update_info() -> void:
 		_info.text += "\n%s\nอารมณ์: %s\nคลิกเพื่อดูประวัติ" % [Traits.text(villager.traits), Memories.level_name(villager.mood)]
 		if Departures.is_considering(villager):
 			_info.text += "\nกำลังคิดจะย้ายออก"
+	if sim.town.decor_at(cell):
+		_info.text += "\n" + Decor.NAMES[sim.town.decor_at(cell)]
 	var building := sim.town.building_at(cell)
 	if building and not building.is_done():
 		_info.text += "\nกำลังสร้าง%s %d%%" % [BuildingTypes.NAMES[building.type], roundi(building.progress() * 100.0)]
@@ -523,6 +530,9 @@ func _update_info() -> void:
 	if building and BuildingTypes.PRODUCES.has(building.type):
 		_info.text += "\n%s: %sพร้อมเก็บ %d/%d" % [BuildingTypes.NAMES[building.type],
 			Goods.NAMES[BuildingTypes.PRODUCES[building.type]], int(building.ready), int(Production.MAX_READY)]
+		var growth := Seasons.growth(building.type, sim.season())
+		if growth != 1.0:
+			_info.text += "\n%s โต%s %d%%" % [Seasons.NAMES[sim.season()], "ไวขึ้น" if growth > 1.0 else "ช้าลง", roundi(absf(growth - 1.0) * 100.0)]
 		if building.efficiency < 1.0:
 			_info.text += " (%sน้อย ได้ %d%%)" % ["หิน" if building.type == BuildingTypes.MINE else "ป่า", roundi(building.efficiency * 100.0)]
 	var starving := sim.villagers.filter(func(v: Villager) -> bool: return v.hunger >= 1.0)

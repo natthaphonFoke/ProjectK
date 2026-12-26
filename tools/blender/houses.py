@@ -839,5 +839,35 @@ W=tower(h,1.45,3.15,.66,0,7.95,12,'sand',4); band(h,1.45,3.15,.66,7.80,.18,.18,1
 flagpole(h,-1.02,1.95,8.2,.7,'cloth',.55)
 h.ivy(wall[0],1.6,1.8,.7,9); h.ivy(wall[0],6.6,1.9,.5,7); h.ivy(wall[1],2.4,2.0,1.2,12); h.ivy(wall[3],5.0,2.0,1.4,12); h.ivy(wall[2],3.8,2.0,1.6,12); h.ivy(K[3],1.0,4.4,.6,10); h.ivy(H1[0],.12,2.2,.12,4)
 [h.shrub(x,y,.30,16,c2) for x,y,c2 in((-2.05,-4.45,'bloom'),(2.05,-4.45,'gold'),(-2.75,-4.40,'plaster'),(2.75,-4.40,'bloom'))]; h.done()
+# ===== things the player puts down one by one, one cell each (sim/decor.gd)
+h=House('q_flowerbed')
+for k in range(14): a=TAU*k/14; r=.66+R.uniform(-.03,.03); h.block((r*math.cos(a),r*math.sin(a)*.86,0),(.25,.17,R.uniform(.12,.17)),'stone',a+math.pi/2+R.uniform(-.1,.1),R.uniform(.85,1.08))
+disc(h,0,0,.09,.62,'door',.75,14)
+for ring_r,count,col,z in((.50,13,'gold',.30),(.33,9,'bloom',.38),(.15,5,'plaster',.46)):
+    for k in range(count):
+        a=TAU*(k+R.uniform(-.2,.2))/count; x,y=ring_r*math.cos(a),ring_r*math.sin(a)*.86; t=z+R.uniform(-.03,.05); h.bar((x,y,.08),(x,y,t),.012,'leaf',.9,3)
+        for q in range(3): b=R.random()*TAU; h.dab((x+.05*math.cos(b),y+.05*math.sin(b),.12+.06*q),(math.cos(b),math.sin(b),.9),.085,.045,'leaf',R.uniform(.62,.92),Vector((x,y,1)),None,6,.25)
+        for q in range(5): b=TAU*q/5+k; h.dab((x+.045*math.cos(b),y+.045*math.sin(b),t),(math.cos(b)*.5,math.sin(b)*.5,1),.042,.036,col,R.uniform(.88,1.1),Vector((x*.4,y*.4,1)),b,6,.25)
+        h.solid((x,y,t+.015),(.028,.028,.022),'hay' if col!='gold' else 'timber',lambda d:.95,ICO1)
+h.done()
+h=House('q_topiary'); h.block((0,0,0),(.62,.62,.26),'sand',0,.95); h.block((0,0,.26),(.68,.68,.05),'stone',0,1.05); h.bar((0,0,.28),(0,0,1.1),.045)
+for z,r in((.62,.34),(1.10,.26),(1.47,.18)):
+    h.solid((0,0,z),(r*.90,r*.90,r*.84),'leaf',lambda d:.42+.18*d.z,ICO2)
+    for i in range(int(330*r)): d=Vector((R.gauss(0,1),R.gauss(0,1),R.gauss(0,1))).normalized(); h.dab(Vector((0,0,z))+Vector((d.x*r,d.y*r,d.z*r*.94)),d+Z*.15,.062,.045,'bloom' if i%17==0 else 'leaf',.60+.40*d.z,d+Z*.3,None,6,.25)
+h.done()
+h=House('q_banner'); h.block((0,0,0),(.46,.46,.12),'stone',.2); h.block((0,0,.12),(.30,.30,.10),'stone',.6,1.05); h.bar((0,0,.2),(0,0,2.72),.042,'timber',1,7); h.solid((0,0,2.80),(.085,.085,.11),'gold',lambda d:.85+.25*d.z,ICO2)
+h.bar((-.40,-.03,2.52),(.40,-.03,2.52),.026); [h.solid((x,-.03,2.52),(.045,.045,.045),'gold',lambda d:1,ICO1) for x in(-.42,.42)]
+h.cloth((-.34,-.06,2.50),(.34,-.06,2.50),1.45,'cloth',.30); h.cloth((-.13,-.075,2.18),(.13,-.075,2.18),.52,'gold',.16,1.05,(0,-1,.2),2); h.cloth((-.34,-.07,2.50),(.34,-.07,2.50),.09,'gold',0,1.05,(0,-1,.2),1); h.done()
+# a stone keeper with a lantern and a staff, watching over the town
+h=House('q_statue')
+for z,a,b in((0,1.06,.16),(.16,.86,.14)): h.block((0,0,z),(a,a,b),'stone',0,.95)
+W=h.stone_box(-.34,.34,-.34,.34,.30,.98,'sand',5,None); h.block((0,0,.98),(.80,.80,.10),'stone',0,1.05); h.slab(W[0],.16,.52,.20,.46,0,.03,'gold',1.0)
+base=1.08; grey=lambda d:.70+.34*d.z-.10*d.y
+h.limb([(0,0,base),(0,0,base+.28),(0,0,base+.62),(0,.01,base+.86)],[.30,.25,.19,.15],'stone',12,.86); h.solid((0,.02,base+.84),(.22,.17,.15),'stone',grey,ICO2)
+for i in range(7): a=TAU*i/7+.2; h.bar((.285*math.cos(a),.285*math.sin(a),base+.02),(.17*math.cos(a),.17*math.sin(a),base+.70),.020,'stone',.72)
+h.solid((0,-.01,base+1.12),(.155,.155,.17),'stone',grey,ICO2); h.limb([(0,.03,base+1.02),(0,.05,base+1.20),(0,.07,base+1.42)],[.205,.19,.02],'stone',11,.82)
+h.limb([(.20,.0,base+.84),(.34,-.12,base+.66),(.36,-.26,base+.78)],[.075,.065,.05],'stone',7,.9); h.bar((.36,-.29,base),(.36,-.29,base+1.52),.026,'stone',.85,6); h.solid((.36,-.29,base+1.58),(.075,.075,.09),'gold',lambda d:.85+.25*d.z,ICO1)
+h.limb([(-.20,.0,base+.84),(-.33,-.14,base+.70),(-.30,-.34,base+.80)],[.075,.065,.05],'stone',7,.9); h.bar((-.30,-.36,base+.80),(-.30,-.36,base+.70),.012,'iron'); h.block((-.30,-.36,base+.46),(.17,.17,.20),'glass',0,1.2); h.block((-.30,-.36,base+.66),(.21,.21,.045),'iron'); h.block((-.30,-.36,base+.43),(.20,.20,.03),'iron')
+h.ivy(W[3],.34,.7,.22,4); h.shrub(.42,.40,.15,8,'bloom'); h.shrub(-.44,-.36,.13,7,'gold'); h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/houses.glb'),export_materials='NONE')
 for k,v in TOPS.items(): k[0]=='h' and print('	"%s": [%s],'%(k,', '.join('Vector3(%s, %s, %s)'%t for t in v)))

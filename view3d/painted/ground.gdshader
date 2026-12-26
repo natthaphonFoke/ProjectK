@@ -57,6 +57,13 @@ void fragment() {
 	color = mix(color, stone * 0.6, smoothstep(0.36, 0.44, yard));
 	color = mix(color, stone, smoothstep(0.45, 0.52, yard));
 
+	// หิมะบางตรงที่คนเดินและในป่า เห็นพื้นลอดเป็นปื้น
+	float bare = max(max(smoothstep(0.30, 0.50, road), smoothstep(0.26, 0.40, worn)) * 0.75, smoothstep(0.36, 0.52, yard) * 0.65);
+	bare = max(bare, smoothstep(0.35, 0.6, near.b) * 0.35);
+	bare = max(bare, smoothstep(0.42, 0.60, shore));
+	float snow = smoothstep(0.0, 0.35, season.w * 1.25 - bare - (stroke * 0.7 + fine * 0.3) * 0.55 * (0.4 + bare));
+	color = mix(color, paint(SNOW * mix(vec3(0.89, 0.93, 0.985), vec3(1.05, 1.03, 1.0), smoothstep(0.30, 0.66, broad * 0.6 + stroke * 0.4))), snow * smoothstep(0.0, 0.3, season.w));
+
 	vec2 edge = abs(fract(place / cell_size + 0.5) - 0.5) * cell_size;
 	float line = 1.0 - smoothstep(0.0, 0.05, (cell_size * 0.5 - max(edge.x, edge.y)));
 	ALBEDO = mix(color, vec3(1.0), line * grid);

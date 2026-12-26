@@ -383,6 +383,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.FISH:
 		var water := Leisure.water_beside(_sim.town, villager.cell())
 		rotation.y = lerp_angle(rotation.y, atan2(water.x, water.y), 1.0 - exp(-TURN_SPEED * delta))
+	elif villager.task == Villager.Task.SIT and _sim.town.decor_at(villager.cell()):
+		rotation.y = lerp_angle(rotation.y, _sim.town.decor_facing(villager.cell()) * PI / 2.0, 1.0 - exp(-TURN_SPEED * delta))
 	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.CRAFT, Villager.Task.DRINK, Villager.Task.SIT] and _sim.town.buildings.has(villager.work_building):
 		var target := _sim.town.buildings[villager.work_building].footprint()
 		var toward := Vector2(target.position) + Vector2(target.size - Vector2i.ONE) / 2.0 - place

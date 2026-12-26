@@ -7,6 +7,10 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 #include "painted.gdshaderinc"
 
 uniform float sway = 1.0;
+// 1 คือดอกไม้ในทุ่ง เหี่ยวในฤดูใบไม้ร่วงและหายไปใต้หิมะ
+uniform float flower = 0.0;
+// 0 คือพืชในไร่ สีมาจากการโตของมันเอง ไม่ใช่ฤดู
+uniform float turns = 1.0;
 const vec3 PALETTE[16] = {
 	vec3(1.0), vec3(0.42, 0.30, 0.24), vec3(0.86, 0.83, 0.76), vec3(0.95, 0.55, 0.60),
 	vec3(0.96, 0.76, 0.32), vec3(0.97, 0.95, 0.90), vec3(0.24, 0.20, 0.22), vec3(0.62, 0.43, 0.29),
@@ -15,8 +19,19 @@ const vec3 PALETTE[16] = {
 varying vec3 seen_normal;
 varying vec3 tone;
 
+// สีของใบเปลี่ยนตามฤดู สนไม่เปลี่ยน (รู้จากสีเขียวอมฟ้าที่ต้นไม้นั้นได้มา)
+vec3 turned(vec3 base, vec3 root, float mark) {
+	float needle = smoothstep(0.78, 0.86, base.b / max(base.g, 0.01)) * step(base.r, base.g);
+	float pick = fract(sin(dot(floor(root.xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);
+	vec3 warm = pick < 0.30 ? vec3(0.90, 0.70, 0.32) : pick < 0.58 ? vec3(0.89, 0.53, 0.29) : pick < 0.78 ? vec3(0.80, 0.37, 0.28) : vec3(0.74, 0.68, 0.36);
+	warm *= 0.92 + 0.16 * mark;
+	float pink = step(base.g, base.r);
+	base = mix(base, vec3(0.52, 0.69, 0.39), season.y * pink * 0.60 * turns);
+	return mix(base, warm, season.z * (1.0 - needle) * 0.92 * turns);
+}
+
 void vertex() {
-	VERTEX *= grown(INSTANCE_CUSTOM.y);
+	VERTEX *= grown(INSTANCE_CUSTOM.y) * (1.0 - flower * min(1.0, season.w * 1.6 + season.z * 0.25));
 	vec3 root = MODEL_MATRIX[3].xyz;
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float power = gust(root.xz);
@@ -48,10 +63,18 @@ void vertex() {
 	VERTEX += transpose(turn) * push / dot(turn[0], turn[0]);
 	seen_normal = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	int slot = int(UV.x * 16.0);
-	vec3 base = slot == 0 ? COLOR.rgb : PALETTE[slot] * mix(vec3(1.0), COLOR.rgb, 0.0);
+	bool grows = slot == 0 && sway > 0.0 && UV2.y < 0.25;
+	vec3 base = slot == 0 ? COLOR.rgb : PALETTE[slot];
+	if (grows) {
+		base = mix(turned(base, root, UV2.x), base * vec3(0.92, 0.80, 0.62), flower * season.z);
+	}
 	// ด้านมืดเอนไปทางเขียวน้ำเงิน ด้านสว่างอุ่นขึ้น
 	vec3 dim = base * vec3(0.60, 0.73, 0.82);
 	tone = paint(mix(dim, min(base * vec3(1.10, 1.07, 0.98), vec3(1.0)), UV.y));
+	// หิมะเกาะแต้มที่หงายขึ้นและรับแสง
+	float top = normalize(mat3(MODEL_MATRIX) * NORMAL).y;
+	float cap = smoothstep(0.30, 0.62, top * 0.55 + UV.y * 0.42 + (UV2.x - 0.5) * 0.35) * step(0.001, sway) * smoothstep(0.1, 0.8, season.w);
+	tone = mix(tone, paint(SNOW) * mix(0.72, 1.0, UV.y), cap);
 }
 
 void fragment() {

@@ -8,6 +8,8 @@ signal villager_returned(villager: Villager)
 signal villager_joined(villager: Villager)
 signal villager_died(villager: Villager)
 signal villager_left(villager: Villager)
+## เช้าวันแรกของฤดู
+signal season_began(season: Seasons.Kind)
 
 const STEP := 0.1
 ## หลังเวลานี้เลิกงานไปนั่งกับเพื่อนบ้านได้ก่อนเข้านอน
@@ -132,6 +134,10 @@ func tick() -> void:
 	ticks += 1
 	memories.now = ticks
 	chronicle.now = ticks
+	_production.season = season()
+	hearth.season = season()
+	if ticks % roundi(DAY_SECONDS / STEP) == roundi(fposmod(Seasons.NOTICE_HOUR - START_HOUR, 24.0) / 24.0 * DAY_SECONDS / STEP) and Seasons.is_first_day(day()):
+		_greet_season()
 	_production.tick(STEP)
 	var newcomer := migration.tick(STEP, residents(), Rest.is_late(hour()))
 	if newcomer:
@@ -282,6 +288,18 @@ func is_winding_down() -> bool:
 ## วันที่เท่าใดนับจากวันแรก
 func day() -> int:
 	return day_at(ticks)
+
+
+func season() -> Seasons.Kind:
+	return Seasons.of(day())
+
+
+func _greet_season() -> void:
+	var kind := {Seasons.Kind.WINTER: Memories.Kind.FIRST_SNOW, Seasons.Kind.SPRING: Memories.Kind.SPRING_CAME}
+	if kind.has(season()):
+		for villager in villagers:
+			memories.record(villager, kind[season()])
+	season_began.emit(season())
 
 
 static func day_at(tick_number: int) -> int:
@@ -479,7 +497,8 @@ func _wander(villager: Villager) -> void:
 		_rng.randi_range(-WANDER_RADIUS, WANDER_RADIUS))
 	# คนมีบ้านเดินเล่นแถวบ้านตัวเอง
 	var middle: Vector2i = town.buildings[villager.home].origin if _rng.randf() < 0.6 else world.size / 2
-	if not villager.walk_to(middle + offset, pathfinder) or not villager.is_walking():
+	# ไม่ไปยืนเหยียบแปลงดอกไม้
+	if town.decor_at(middle + offset) or not villager.walk_to(middle + offset, pathfinder) or not villager.is_walking():
 		villager.rest_time = REST_MIN
 
 
@@ -496,7 +515,10 @@ func _on_town_changed() -> void:
 	pathfinder.rebuild(town)
 	for villager in villagers:
 		villager.map_changed(pathfinder)
+		if villager.task == Villager.Task.NONE and town.decor_at(villager.cell()):
+			villager.rest_time = 0.0
 	surroundings.refresh()
+	surroundings.refresh_beauty()
 	_settle()
 	battle.map_changed()
 	raids.map_changed()

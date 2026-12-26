@@ -4,7 +4,7 @@ extends RefCounted
 
 ## เวลาเดินผ่านหนึ่งช่องเทียบกับถนน ห้ามมีค่าต่ำกว่า 1 ไม่อย่างนั้น A* จะไม่ได้ทางที่เร็วที่สุด
 const ROAD_COST := 1.0
-## เดินอ้อมกองไฟ เว้นแต่ไม่มีทางอื่น
+## เดินอ้อมกองไฟและของตกแต่ง เว้นแต่ไม่มีทางอื่น
 const YARD_COST := 4.0
 const TERRAIN_COSTS: Dictionary[int, float] = {
 	WorldMap.Terrain.GRASS: 1.6,
@@ -40,6 +40,8 @@ func rebuild(town: Town) -> void:
 			is_moved = true
 		if not solid:
 			_grid.set_point_weight_scale(cell, ROAD_COST if town.has_road(cell) else TERRAIN_COSTS[terrain])
+	for cell in town.decor_cells():
+		_grid.set_point_weight_scale(cell, YARD_COST)
 	for yard in town.yards:
 		_grid.set_point_weight_scale(yard.cell, YARD_COST)
 	# ถนนไม่กั้นทาง พื้นที่ที่เดินถึงกันจึงเหมือนเดิม

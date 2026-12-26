@@ -49,7 +49,7 @@ static func mesh_of(kind: StringName) -> Mesh:
 
 static func material_of(kind: StringName) -> ShaderMaterial:
 	if Look.painted:
-		return Look.leaf() if kind == &"wheat" else BuildingModels.thing_material()
+		return Look.crop() if kind == &"wheat" else BuildingModels.thing_material()
 	var painted := kind in PAINTED
 	var prop := kind in PropsView.KINDS
 	var still := prop or kind in STILL

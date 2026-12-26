@@ -22,6 +22,10 @@ const SKY: Array[Color] = [Color("141b33"), Color("141b33"), Color("6a5f7c"), Co
 const WINDOW_GLOW: Array[float] = [1.1, 1.1, 1.0, 0.5, 0.0, 0.0, 0.6, 1.0, 1.1, 1.1, 1.1]
 const LAMP_POWER: Array[float] = [1.5, 1.5, 1.1, 0.4, 0.0, 0.0, 0.35, 0.9, 1.2, 1.5, 1.5]
 
+## หน้าหนาวฟ้าซีดและแสงเย็น หน้าใบไม้ร่วงแสงทอง
+const WINTER_SKY := Color("cfdbe6")
+const WINTER_LIGHT := Color("e3ebf7")
+const AUTUMN_LIGHT := Color("ffdcae")
 ## สีของเงาในแนวภาพวาด
 const PAINTED_AMBIENT := Color("8fbcc4")
 
@@ -70,6 +74,12 @@ func set_hour(value: float) -> void:
 	if Look.painted:
 		_environment.ambient_light_color = _environment.ambient_light_color.lerp(PAINTED_AMBIENT, 0.45)
 		_environment.ambient_light_energy *= 1.25
+	if Look.painted:
+		var bright := clampf(_sun.light_energy, 0.0, 1.0) if hour > SUNRISE and hour < SUNSET else 0.0
+		_sun.light_color = _sun.light_color.lerp(AUTUMN_LIGHT, Look.season.z * 0.35).lerp(WINTER_LIGHT, Look.season.w * 0.2)
+		_sun.light_energy *= 1.0 - 0.24 * Look.season.w
+		_environment.background_color = _environment.background_color.lerp(WINTER_SKY, Look.season.w * 0.65 * bright)
+		_environment.fog_light_color = _environment.background_color
 	lamp_power = lerpf(LAMP_POWER[next - 1], LAMP_POWER[next], part)
 	BuildingModels.set_glow(lerpf(WINDOW_GLOW[next - 1], WINDOW_GLOW[next], part))
 

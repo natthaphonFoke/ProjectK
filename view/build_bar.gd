@@ -9,6 +9,7 @@ const GROUPS: Array[Array] = [
 	["ไม้และหิน", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.MINE]],
 	["อาหารและงานช่าง", [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
 	["เมืองใหญ่", [BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.WATCHTOWER, BuildingTypes.CASTLE]],
+	["ตกแต่ง", [Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.WELL, Decor.STATUE]],
 ]
 const TOOL_NAMES: Dictionary[int, String] = {
 	BuildController.Tool.ROAD: "ถนน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน",
@@ -46,7 +47,10 @@ func setup(controller: BuildController) -> void:
 		_tabs.append(tab)
 		var members: Array[Button] = []
 		for item: Variant in GROUPS[i][1]:
-			members.append(_add_button(row, BuildController.Tool.BUILDING, item) if item is StringName else _add_button(row, item))
+			if item is StringName:
+				members.append(_add_button(row, BuildController.Tool.DECOR if Decor.NAMES.has(item) else BuildController.Tool.BUILDING, item))
+			else:
+				members.append(_add_button(row, item))
 		_members.append(members)
 	_add_button(row, BuildController.Tool.DEMOLISH)
 	controller.tool_changed.connect(_refresh)
@@ -86,9 +90,15 @@ func _process(_delta: float) -> void:
 	_pointed.modulate = glow
 
 
+static func _name_of(type: StringName) -> String:
+	return Decor.NAMES[type] if Decor.NAMES.has(type) else BuildingTypes.NAMES[type]
+
+
 static func _cost(tool: BuildController.Tool, type: StringName) -> Dictionary[int, int]:
 	if tool == BuildController.Tool.UPGRADE:
 		return BuildingTypes.upgrade_cost(1)
+	if tool == BuildController.Tool.DECOR:
+		return Decor.cost_of(type)
 	if type:
 		return BuildingTypes.cost_of(type)
 	return {}
@@ -96,11 +106,11 @@ static func _cost(tool: BuildController.Tool, type: StringName) -> Dictionary[in
 
 func _add_button(row: Control, tool: BuildController.Tool, type: StringName = &"") -> Button:
 	var button := Button.new()
-	button.text = BuildingTypes.NAMES[type] if type else TOOL_NAMES[tool]
+	button.text = _name_of(type) if type else TOOL_NAMES[tool]
 	var cost := _cost(tool, type)
 	if not cost.is_empty():
 		button.text += "\n" + Goods.describe(cost)
-	button.tooltip_text = BuildingTypes.HINTS.get(type if type else &"upgrade" if tool == BuildController.Tool.UPGRADE else &"", "")
+	button.tooltip_text = Decor.HINTS[type] if tool == BuildController.Tool.DECOR else BuildingTypes.HINTS.get(type if type else &"upgrade" if tool == BuildController.Tool.UPGRADE else &"", "")
 	button.add_theme_font_size_override(&"font_size", 14)
 	button.toggle_mode = true
 	# ไม่รับโฟกัส เพื่อให้ปุ่มลูกศรใช้เลื่อนกล้องได้เสมอ
@@ -128,10 +138,10 @@ func _refresh() -> void:
 		button.set_pressed_no_signal(_is_active(button))
 		var type: StringName = button.get_meta(&"type")
 		var cost := _cost(button.get_meta(&"tool"), type)
-		var era: int = BuildingTypes.ERAS.get(type, 0)
+		var era: int = Decor.ERAS.get(type, BuildingTypes.ERAS.get(type, 0))
 		button.disabled = era > _controller.town.era
 		if era > 0:
-			button.text = "%s\n%s" % [BuildingTypes.NAMES[type], "เมื่อเป็น%s" % Eras.NAMES[era] if button.disabled else Goods.describe(cost)]
+			button.text = "%s\n%s" % [_name_of(type), "เมื่อเป็น%s" % Eras.NAMES[era] if button.disabled else Goods.describe(cost)]
 		if button.disabled:
 			button.modulate = Color(1, 1, 1, 0.6)
 			continue

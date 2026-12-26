@@ -35,6 +35,7 @@ void vertex() {
 	room *= 1.0 - smoothstep(0.10, 0.34, floor_kind.g + floor_kind.r + rough * 0.4);
 	room *= 1.0 - 0.75 * smoothstep(0.35, 0.65, here.b);
 	float tall = room * mix(0.65, 1.25, smoothstep(0.35, 0.65, broad)) * (0.85 + 0.5 * middle);
+	tall *= 1.0 - 0.52 * season.w;
 	float up = UV.y;
 	float power = gust(at.xz);
 	float press = pressed(at.xz);
@@ -49,9 +50,11 @@ void vertex() {
 	NORMAL = vec3(0.0, 1.0, 0.0);
 	vec3 base = meadow(broad, middle);
 	base = mix(base, paint(vec3(0.33, 0.52, 0.40)), smoothstep(0.35, 0.75, here.g) * 0.75);
-	low = base * vec3(0.62, 0.76, 0.76);
+	float snow = season.w * (0.62 + 0.38 * smoothstep(0.35, 0.60, middle));
+	low = mix(base * vec3(0.62, 0.76, 0.76), paint(SNOW * mix(vec3(0.82, 0.88, 0.96), vec3(0.95, 0.96, 0.98), smoothstep(0.35, 0.62, broad))), snow);
 	// ลมพัดผ่านแล้วปลายหญ้าพลิกเป็นสีอ่อน เห็นเป็นระลอกวิ่งไปทั้งทุ่ง
 	high = base * mix(vec3(1.20, 1.18, 1.0), vec3(1.75, 1.62, 1.30), smoothstep(0.45, 1.0, power) * 0.7) * (0.62 + 0.70 * UV2.x);
+	high = mix(high, paint(mix(SNOW * mix(vec3(0.90, 0.94, 1.0), vec3(1.07, 1.05, 1.02), smoothstep(0.35, 0.62, broad)), vec3(0.72, 0.68, 0.56), step(0.66, UV2.x))), snow);
 }
 
 void fragment() {

@@ -25,6 +25,10 @@ void fragment() {
 	vec3 shallow = vec3(0.66, 0.85, 0.80);
 	vec3 color = mix(shallow, middle, smoothstep(0.50, 0.85, depth + ripple * 0.12));
 	color = mix(color, deep, smoothstep(0.88, 1.0, depth) * smoothstep(0.30, 0.66, texture(noise, place * 0.008).r + 0.2));
+	color = mix(color, color * vec3(0.98, 0.98, 1.06) + vec3(0.06, 0.02, 0.02), season.w);
+	// น้ำแข็งบางริมฝั่ง
+	float ice = smoothstep(0.86, 0.78, depth + (b - 0.5) * 0.5) * season.w;
+	color = mix(color, vec3(0.84, 0.91, 0.95), ice * 0.8);
 	// ลายลากตามแนวสายตา
 	vec2 screen = SCREEN_UV * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0);
 	float streak = texture(noise, vec2(place.x * 0.10 + screen.x * 1.2, screen.y * 0.45 + now * 0.004)).r;

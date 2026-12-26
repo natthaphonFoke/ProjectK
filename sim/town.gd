@@ -21,6 +21,8 @@ var has_school := false
 var yards: Array[Yard] = []
 var _roads: Dictionary[Vector2i, bool] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
+## ของตกแต่งแต่ละช่อง: ชนิด (Decor) และทิศที่หัน
+var _decor: Dictionary[Vector2i, Array] = {}
 var _next_id := 1
 var _sites: Array[Building] = []
 
@@ -62,12 +64,51 @@ func is_yard(cell: Vector2i) -> bool:
 	return yards.any(func(yard: Yard) -> bool: return yard.cell == cell)
 
 
+func decor_cells() -> Array[Vector2i]:
+	return _decor.keys()
+
+
+## ชนิดของตกแต่งในช่องนั้น ว่างถ้าไม่มี
+func decor_at(cell: Vector2i) -> StringName:
+	return _decor[cell][0] if _decor.has(cell) else &""
+
+
+func decor_facing(cell: Vector2i) -> int:
+	return _decor[cell][1]
+
+
+func check_decor(type: StringName, cell: Vector2i) -> BuildError:
+	if Decor.ERAS.get(type, 0) > era:
+		return BuildError.TOO_EARLY
+	var error := check_cell(cell)
+	if error != BuildError.OK:
+		return error
+	# ที่ล้อมกองไฟต้องว่างไว้ให้คนนั่ง
+	if yards.any(func(yard: Yard) -> bool: return yard.cell == cell or cell in yard.seats()):
+		return BuildError.OCCUPIED
+	return BuildError.OK if stock.missing(Decor.cost_of(type)).is_empty() else BuildError.CANT_AFFORD
+
+
+## ทิศที่จะหันถ้าวางตรงนี้
+func planned_facing(cell: Vector2i, turned := -1) -> int:
+	return _facing_of(Rect2i(cell, Vector2i.ONE), turned)
+
+
+func place_decor(type: StringName, cell: Vector2i, turned := -1) -> bool:
+	if check_decor(type, cell) != BuildError.OK:
+		return false
+	stock.spend(Decor.cost_of(type))
+	_decor[cell] = [type, planned_facing(cell, turned)]
+	_after_change()
+	return true
+
+
 func check_cell(cell: Vector2i) -> BuildError:
 	if not world.in_bounds(cell):
 		return BuildError.OUT_OF_BOUNDS
 	if world.terrain_at(cell) != WorldMap.Terrain.GRASS:
 		return BuildError.BAD_TERRAIN
-	if _roads.has(cell) or _building_at.has(cell):
+	if _roads.has(cell) or _building_at.has(cell) or _decor.has(cell):
 		return BuildError.OCCUPIED
 	return BuildError.OK
 
@@ -153,7 +194,7 @@ func place_road(path: Array[Vector2i]) -> bool:
 
 
 func can_demolish(cell: Vector2i) -> bool:
-	if _roads.has(cell):
+	if _roads.has(cell) or _decor.has(cell):
 		return true
 	var building := building_at(cell)
 	return building != null and building.type != BuildingTypes.TOWN_HALL
@@ -163,7 +204,12 @@ func demolish(cell: Vector2i) -> bool:
 	if not can_demolish(cell):
 		return false
 	var refund: Dictionary[int, int] = {}
-	if not _roads.erase(cell):
+	if _decor.has(cell):
+		refund = Decor.cost_of(decor_at(cell))
+		for kind in refund:
+			refund[kind] /= 2
+		_decor.erase(cell)
+	elif not _roads.erase(cell):
 		var building := building_at(cell)
 		for part in cells_in(building.footprint()):
 			_building_at.erase(part)
@@ -291,7 +337,7 @@ func to_data() -> Dictionary:
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
 			"labor_left": building.labor_left, "tier": building.tier,
 		})
-	return {"era": era, "buildings": saved, "roads": road_cells(), "next_id": _next_id, "stock": stock.to_data(),
+	return {"era": era, "buildings": saved, "roads": road_cells(), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
 		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data())}
 
 
@@ -318,6 +364,7 @@ func load_data(data: Dictionary) -> void:
 			_building_at[cell] = building.id
 	for cell: Vector2i in data.roads:
 		_roads[cell] = true
+	_decor.assign(data.get("decor", {}).duplicate(true))
 	_next_id = data.next_id
 	yards.clear()
 	for saved: Dictionary in data.get("yards", []):

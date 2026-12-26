@@ -10,6 +10,9 @@ static var painted: bool = Settings.read("game", "painted", true)
 ## วินาทีที่ลมพัดมาแล้ว ใช้แทน TIME ของ shader เพื่อให้โค้ดกับภาพนับเวลาเดียวกัน
 static var now := 10.0
 
+## น้ำหนักของแต่ละฤดูในภาพ: ใบไม้ผลิ ร้อน ใบไม้ร่วง หิมะ
+static var season := Vector4(1, 0, 0, 0)
+
 static var _meshes: Dictionary[StringName, Mesh] = {}
 static var _materials: Dictionary[StringName, ShaderMaterial] = {}
 
@@ -24,6 +27,23 @@ static func advance(delta: float) -> void:
 	for material: ShaderMaterial in _materials.values():
 		material.set_shader_parameter(&"now", now)
 	BuildingModels.advance(now)
+
+
+## จุดเปลี่ยนในหนึ่งปี (Seasons.time_of_year) และน้ำหนักที่จุดนั้น สีเริ่มเปลี่ยนก่อนถึงฤดู หิมะละลายช่วงต้นใบไม้ผลิ
+const YEAR: Array[float] = [0.0, 0.1, 0.8, 1.15, 1.75, 2.15, 2.85, 3.12, 3.85, 4.0]
+const YEAR_LOOKS: Array[Vector4] = [Vector4(0.6, 0, 0, 0.4), Vector4(1, 0, 0, 0), Vector4(1, 0, 0, 0), Vector4(0, 1, 0, 0), Vector4(0, 1, 0, 0),
+	Vector4(0, 0, 1, 0), Vector4(0, 0, 1, 0), Vector4(0, 0, 0.8, 1), Vector4(0, 0, 0.8, 1), Vector4(0.6, 0, 0, 0.4)]
+
+
+## time คือค่าจาก Seasons.time_of_year
+static func set_season(time: float) -> void:
+	var next := 1
+	while YEAR[next] < time:
+		next += 1
+	var look := YEAR_LOOKS[next - 1].lerp(YEAR_LOOKS[next], inverse_lerp(YEAR[next - 1], YEAR[next], time))
+	if look.distance_squared_to(season) > 0.000001:
+		season = look
+		RenderingServer.global_shader_parameter_set(&"season", season)
 
 
 static func mesh(kind: StringName) -> Mesh:
@@ -44,6 +64,20 @@ static func leaf() -> ShaderMaterial:
 static func body() -> ShaderMaterial:
 	var material := _material(&"body", preload("res://view3d/painted/leaf.gdshader"))
 	material.set_shader_parameter(&"sway", 0.0)
+	return material
+
+
+## พืชในไร่
+static func crop() -> ShaderMaterial:
+	var material := _material(&"crop", preload("res://view3d/painted/leaf.gdshader"))
+	material.set_shader_parameter(&"turns", 0.0)
+	return material
+
+
+## ดอกไม้ในทุ่ง หุบหายในฤดูหนาว
+static func flower() -> ShaderMaterial:
+	var material := _material(&"flower", preload("res://view3d/painted/leaf.gdshader"))
+	material.set_shader_parameter(&"flower", 1.0)
 	return material
 
 

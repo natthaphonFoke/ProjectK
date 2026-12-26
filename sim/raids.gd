@@ -220,11 +220,11 @@ func _plan(now: int) -> void:
 	for kind: int in Foe.Kind.values():
 		if _villagers.size() >= MIN_PEOPLE[kind] and day + 1 >= MIN_DAY[kind] and (region.sends(kind, now) or _strays(kind)):
 			possible.append(kind)
-			total += CHANCE[kind]
+			total += _chance(kind, day)
 	var pick := _rng.randf() * total
 	next_kind = Foe.Kind.WOLF
 	for kind in possible:
-		pick -= CHANCE[kind]
+		pick -= _chance(kind, day)
 		if pick <= 0.0:
 			next_kind = kind as Foe.Kind
 			break
@@ -233,6 +233,11 @@ func _plan(now: int) -> void:
 	next_tick = tick_of(Simulation.day_at(earliest), hour)
 	if next_tick < earliest:
 		next_tick += roundi(Simulation.DAY_SECONDS / Simulation.STEP)
+
+
+## หมาป่าหิวในฤดูหนาว
+static func _chance(kind: int, day: int) -> float:
+	return CHANCE[kind] * (Seasons.WOLVES[Seasons.of(day)] if kind == Foe.Kind.WOLF else 1.0)
 
 
 ## ตัดสินใจใหม่ว่าจะไปทางไหน

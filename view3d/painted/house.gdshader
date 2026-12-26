@@ -75,6 +75,12 @@ void fragment() {
 	vec3 bright = min(base * vec3(1.08, 1.05, 0.98), vec3(1.0));
 	vec3 color = mix(dim, bright, clamp(light, 0.0, 1.12));
 	ALBEDO = paint(max(color, vec3(0.0))) * COLOR.rgb;
+	// หิมะบนหลังคาและของทุกชิ้นที่หงายขึ้น ขอบเป็นปื้นไม่เรียบ
+	if (season.w > 0.0 && slot != 5) {
+		float up = facing.y;
+		float cover = smoothstep(0.34, 0.50, up + blot * 0.5 + stroke * 0.25) * smoothstep(0.05, 0.75, season.w + blot * 0.6);
+		ALBEDO = mix(ALBEDO, paint(SNOW * mix(0.80, 1.0, clamp(light, 0.0, 1.0))), cover * 0.94);
+	}
 	if (slot == 5) {
 		// บานกระจกสว่างไม่เท่ากัน บางบานมืด
 		EMISSION = paint(vec3(1.0, 0.74, 0.36)) * glow * mix(0.25, 1.3, step(0.22, fract(mark * 7.0))) * (0.8 + 0.5 * stroke);

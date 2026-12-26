@@ -58,8 +58,8 @@ func update(hour: float, camera_distance: float, delta: float) -> void:
 	var near := 1.0 - smoothstep(LOW, HIGH, camera_distance)
 	var day := smoothstep(4.8, 6.5, hour) * (1.0 - smoothstep(18.0, 19.8, hour))
 	var goals: Dictionary[StringName, float] = {
-		&"loop_birds": day * lerpf(0.10, 0.40, near), &"loop_crickets": (1.0 - day) * lerpf(0.05, 0.24, near),
-		&"loop_wind": lerpf(0.42, 0.12, near)}
+		&"loop_birds": day * lerpf(0.10, 0.40, near) * (1.0 - 0.8 * Look.season.w), &"loop_crickets": (1.0 - day) * lerpf(0.05, 0.24, near) * (1.0 - Look.season.w),
+		&"loop_wind": lerpf(0.42, 0.12, near) * (1.0 + 0.6 * Look.season.w)}
 	for kind in goals:
 		_ambience[kind].volume_linear = move_toward(_ambience[kind].volume_linear, goals[kind], delta * FADE_SPEED * 0.4)
 

@@ -1,8 +1,9 @@
 class_name RoadView
 extends Node2D
-## วาดถนนเป็นสีชั่วคราว
+## วาดถนนและของตกแต่งเป็นรูปง่ายๆ
 
 const ROAD_COLOR := Color("c2a878")
+const DECOR_COLOR := Color("d98a9a")
 
 var town: Town:
 	set(value):
@@ -16,3 +17,5 @@ func _draw() -> void:
 		return
 	for cell in town.road_cells():
 		draw_colored_polygon(MapView.diamond(Iso.cell_to_world(cell)), ROAD_COLOR)
+	for cell in town.decor_cells():
+		draw_circle(Iso.cell_to_world(cell), 12.0, DECOR_COLOR)

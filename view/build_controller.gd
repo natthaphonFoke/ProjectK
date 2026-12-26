@@ -6,7 +6,7 @@ extends Node
 signal tool_changed
 signal preview_changed
 
-enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE }
+enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR }
 
 const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
 const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
@@ -55,6 +55,8 @@ var turned := -1
 var _hover := NO_CELL
 var _drag_start := NO_CELL
 var _erasing_roads := false
+## กดค้างแล้วลากเพื่อวางของตกแต่งต่อเนื่อง
+var _painting := false
 
 
 func select_tool(new_tool: Tool, type: StringName = &"") -> void:
@@ -63,8 +65,11 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	# เลือกของที่ยังสร้างไม่ได้ คนจะไปหาของที่ขาดมาให้
 	if tool == Tool.BUILDING:
 		sim.gather_for(BuildingTypes.cost_of(type))
+	elif tool == Tool.DECOR:
+		sim.gather_for(Decor.cost_of(type))
 	_drag_start = NO_CELL
 	_erasing_roads = false
+	_painting = false
 	turned = -1
 	preview_changed.emit()
 	tool_changed.emit()
@@ -81,6 +86,11 @@ func problem_text() -> String:
 				if cost.values().max() > town.stock.capacity:
 					return "คลังเก็บได้ชนิดละ %d แต่ต้องใช้ %d สร้างคลังเพิ่มก่อน" % [town.stock.capacity, cost.values().max()]
 				return "%s ขาด %s" % [ERROR_TEXT[error], Goods.describe(missing)]
+			return ERROR_TEXT[error]
+		Tool.DECOR:
+			var error := town.check_decor(building_type, _hover)
+			if error == Town.BuildError.CANT_AFFORD:
+				return "%s ขาด %s" % [ERROR_TEXT[error], Goods.describe(town.stock.missing(Decor.cost_of(building_type)))]
 			return ERROR_TEXT[error]
 		Tool.UPGRADE:
 			var error := town.check_upgrade(_hover)
@@ -109,6 +119,8 @@ func hint_text() -> String:
 		return "คลิกย่านที่ให้ฮีโร่ลาดตระเวน (%d/%d) คลิกธงเดิมเพื่อถอน" % [sim.heroes.posts.size(), Heroes.MAX_POSTS]
 	if tool == Tool.FLAG_DEFEND:
 		return "คลิกที่จะให้ป้องกัน คนจะยืนรอบธงและสู้ในกรอบ"
+	if tool == Tool.DECOR:
+		return "บ้านที่จะได้ชื่นชม %d หลัง\nกดค้างแล้วลากเพื่อวางต่อ" % Surroundings.homes_near_decor(town, _hover)
 	if tool != Tool.BUILDING:
 		return ""
 	var lines := PackedStringArray()
@@ -133,15 +145,17 @@ func _process(_delta: float) -> void:
 	_hover = cell
 	if _erasing_roads and town.has_road(cell):
 		town.demolish(cell)
+	if _painting:
+		town.place_decor(building_type, cell, turned)
 	preview_changed.emit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		select_tool(Tool.NONE)
-	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.BUILDING:
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in [Tool.BUILDING, Tool.DECOR]:
 		# เริ่มหมุนต่อจากทิศที่เห็นอยู่
-		turned = (planned_building().facing + 1) % 4
+		turned = ((planned_building().facing if tool == Tool.BUILDING else town.planned_facing(_hover, turned)) + 1) % 4
 		preview_changed.emit()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_hover = pick.call()
@@ -158,6 +172,9 @@ func _press() -> void:
 			_drag_start = _hover
 		Tool.BUILDING:
 			sim.build(building_type, _building_origin(), turned)
+		Tool.DECOR:
+			_painting = true
+			town.place_decor(building_type, _hover, turned)
 		Tool.UPGRADE:
 			town.upgrade(_hover)
 		Tool.FLAG_ATTACK, Tool.FLAG_DEFEND:
@@ -183,6 +200,7 @@ func _release() -> void:
 				sim.zones.clear(_drag_rect())
 	_drag_start = NO_CELL
 	_erasing_roads = false
+	_painting = false
 
 
 func _building_origin() -> Vector2i:
@@ -225,6 +243,9 @@ func marks() -> Array[Dictionary]:
 			for other in _noise_partners():
 				result.append({"rect": other.footprint().grow(1), "color": NOISE_COLOR, "filled": true})
 			result.append(_fill(_building_rect(), can_place()))
+		Tool.DECOR:
+			result.append(_outline(Rect2i(_hover, Vector2i.ONE).grow(Decor.RANGE), OK_COLOR))
+			result.append(_fill(Rect2i(_hover, Vector2i.ONE), can_place()))
 		Tool.UPGRADE:
 			var home := town.building_at(_hover)
 			if home and home.type == BuildingTypes.COTTAGE:
@@ -257,7 +278,13 @@ func _noise_partners() -> Array[Building]:
 	return Surroundings.homes_near(town, building_type, _building_rect())
 
 
+func hovered() -> Vector2i:
+	return _hover
+
+
 func can_place() -> bool:
+	if tool == Tool.DECOR:
+		return town.check_decor(building_type, _hover) == Town.BuildError.OK
 	return town.check_building(building_type, _building_origin()) == Town.BuildError.OK
 
 

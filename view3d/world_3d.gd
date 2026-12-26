@@ -13,7 +13,6 @@ const WORK_FIRE: Array[Vector2] = [Vector2(6.5, 18.5)]
 const LAMP_STEP := 0.02
 ## ระยะบนจอที่ถือว่าชี้โดนคน
 const PICK_PIXELS := 26.0
-const PETAL_COUNT := 46
 ## ความสูงของชานหอยาม
 const TOWER_TOP := 3.4
 ## ชั่วโมงที่วิหารตีระฆัง
@@ -46,7 +45,7 @@ var _merchant: MerchantView
 var _festival: FestivalView
 var _last_hour := -1
 var _footprints: Footprints
-var _petals: CPUParticles3D
+var _drift: Drift
 var _brush: ShaderMaterial
 ## ช่วงเวลาที่ผู้เล่นให้อยู่กับที่ -1 คือเดินเองตามเกม
 var _held := -1
@@ -250,13 +249,9 @@ func _paint_scene() -> void:
 	_critters = Critters.new()
 	add_child(_critters)
 	_critters.setup(_sim)
-	_petals = Petals.create(PETAL_COUNT, 7.0, [Color("f7b3c2"), Color("fdf1e2"), Color("f4d06a"), Color("e8a0cf")])
-	_petals.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	_petals.emission_box_extents = Vector3(18, 2.5, 18)
-	_petals.preprocess = 6.0
-	_petals.position = camera.focus
-	_petals.top_level = true
-	add_child(_petals)
+	Look.set_season(Seasons.time_of_year(_sim.seconds_played()))
+	_drift = Drift.new()
+	add_child(_drift)
 	var layer := CanvasLayer.new()
 	layer.layer = -1
 	var sheet := ColorRect.new()
@@ -278,8 +273,7 @@ func _move_scene(delta: float) -> void:
 				_footprints.step_on(view.position)
 		_footprints.refresh()
 	_critters.update(delta, _footprints)
-	_petals.position = camera.focus + Vector3(0, 2.5, 0)
-	_petals.emitting = true
+	_drift.follow(camera.focus, camera.distance)
 	_brush.set_shader_parameter(&"day", 1.0 - 0.45 * daylight.lamp_power / 1.5)
 
 
@@ -408,6 +402,7 @@ func time_note() -> String:
 
 
 func _pass_time(delta: float) -> void:
+	Look.set_season(Seasons.time_of_year(_sim.seconds_played()))
 	daylight.set_hour(_sim.hour() if _held == -1 else Daylight.PHASE_HOURS[_held])
 	_until_smoke -= delta
 	if _until_smoke <= 0.0:
@@ -522,16 +517,28 @@ func _show_zones() -> void:
 	_zones.show_marks(marks)
 
 
+func _decor_ghost(type: StringName) -> MeshInstance3D:
+	var ghost := MeshInstance3D.new()
+	ghost.mesh = PropsView.decor_mesh(type)
+	ghost.material_override = _ghost_overlay
+	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return ghost
+
+
 func _show_preview() -> void:
 	_preview.show_marks(_build.marks())
 	_ground.show_grid(_build.tool != BuildController.Tool.NONE)
 	var planned := _build.planned_building()
-	var kind := [planned.type, planned.variant] if planned else []
+	var is_decor := _build.tool == BuildController.Tool.DECOR
+	var kind := [planned.type, planned.variant] if planned else [_build.building_type] if is_decor else []
 	if kind != _ghost_kind:
 		_ghost_kind = kind
 		if _ghost:
 			_ghost.queue_free()
 			_ghost = null
+		if is_decor:
+			_ghost = _decor_ghost(_build.building_type)
+			add_child(_ghost)
 		if planned:
 			_ghost = BuildingModels.create(planned)
 			for mesh: MeshInstance3D in BuildingModels.meshes(_ghost):
@@ -542,3 +549,7 @@ func _show_preview() -> void:
 		_ghost_overlay.albedo_color = GHOST_OK if _build.can_place() else GHOST_BAD
 		_ghost.position = Grid3D.rect_center(planned.footprint())
 		_ghost.rotation.y = planned.facing * PI / 2.0
+	elif is_decor:
+		_ghost_overlay.albedo_color = GHOST_OK if _build.can_place() else GHOST_BAD
+		_ghost.transform = PropsView.decor_place(_build.building_type, _build.hovered(), _sim.town.planned_facing(_build.hovered(), _build.turned))
+		_ghost.visible = _sim.world.in_bounds(_build.hovered())

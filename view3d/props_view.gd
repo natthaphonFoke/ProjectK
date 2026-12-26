@@ -1,6 +1,6 @@
 class_name PropsView
 extends Node3D
-## ของตั้งข้างบ้านและโคมข้างถนน เป็นแค่ภาพ ไม่กันที่ดินและไม่ขวางทางเดิน
+## ของตั้งข้างบ้านและโคมข้างถนน เป็นแค่ภาพ ไม่กันที่ดินและไม่ขวางทางเดิน และของตกแต่งที่ผู้เล่นวาง (Decor)
 ## ที่ตั้งสุ่มจากหมายเลขอาคาร วาดใหม่กี่ครั้งจึงเหมือนเดิม
 
 const KINDS: Array[StringName] = [&"barrels", &"barrel", &"crates", &"crate", &"sacks", &"logs", &"firewood",
@@ -37,6 +37,11 @@ const LAMP_EVERY := 5
 const LAMP_NEAR := 3
 const LAMP_SIDE := 0.43
 const GLOW_SIZE := 5.0
+
+## โมเดลของของตกแต่ง ต้นไม้ใช้แบบเดียวกับในป่า
+const DECOR_MODELS: Dictionary[StringName, StringName] = {
+	Decor.FLOWERS: &"flowerbed", Decor.SEAT: &"seat", Decor.TOPIARY: &"topiary", Decor.BANNER: &"banner", Decor.WELL: &"well", Decor.STATUE: &"statue"}
+const TREE_SIZE := 0.72
 
 var _sim: Simulation
 ## ของที่ตั้งอยู่แล้ว ชิ้นที่เพิ่งมาจึงเด้งขึ้นจากพื้นได้
@@ -79,6 +84,7 @@ func refresh() -> void:
 	if not lamps.is_empty():
 		places[&"lamp"] = lamps
 	var standing: Dictionary[String, bool] = {}
+	_decorate(standing)
 	for kind in places:
 		var spots: Array[Transform3D] = []
 		spots.assign(places[kind])
@@ -98,6 +104,38 @@ func refresh() -> void:
 		disc.size = Vector2.ONE * GLOW_SIZE
 		disc.center_offset = Vector3(0.23, 0.07, 0)
 		_add_light(disc, lamps, _pool)
+
+
+## ของตกแต่งใช้โมเดลชุดใหม่ทั้งสองแนวภาพ
+func _decorate(standing: Dictionary[String, bool]) -> void:
+	var places: Dictionary[StringName, Array] = {}
+	for cell in _sim.town.decor_cells():
+		var type := _sim.town.decor_at(cell)
+		if type != Decor.LAMP:
+			places.get_or_add(type, []).append(decor_place(type, cell, _sim.town.decor_facing(cell)))
+	for type in places:
+		var spots: Array[Transform3D] = []
+		spots.assign(places[type])
+		var colors: Array[Color] = []
+		for spot in spots:
+			colors.append(tree_color(Grid3D.to_cell(spot.origin)) if type == Decor.TREE else Color.WHITE)
+		Look.scatter_mesh(self, decor_mesh(type), spots, colors, Look.leaf() if type == Decor.TREE else BuildingModels.thing_material(),
+			_births(type, spots, standing)).visibility_range_end = 160.0
+
+
+static func decor_mesh(type: StringName) -> Mesh:
+	return Look.mesh(&"p_round") if type == Decor.TREE else BuildingModels.thing(&"lamp" if type == Decor.LAMP else DECOR_MODELS[type])
+
+
+static func tree_color(cell: Vector2i) -> Color:
+	return PaintedNature.BLOSSOMS[absi(hash(cell)) % 2]
+
+
+static func decor_place(type: StringName, cell: Vector2i, facing: int) -> Transform3D:
+	var size := TREE_SIZE if type == Decor.TREE else 1.0
+	# แขนโคมชี้ไปทาง +X ของอื่นหันหน้าไปทาง +Z
+	var turn := facing * PI / 2.0 - (PI / 2.0 if type == Decor.LAMP else 0.0)
+	return Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Grid3D.to_world(Vector2(cell)))
 
 
 ## ช่องหญ้าว่างรอบอาคาร พร้อมทิศที่หันเข้าหาอาคาร
@@ -167,6 +205,9 @@ func _fence(building: Building, places: Dictionary[StringName, Array]) -> void:
 ## โคมเรียงห่างเท่าๆ กันตามถนนในเมือง ยืนริมด้านที่ไม่มีถนน
 func _lamp_places() -> Array[Transform3D]:
 	var lamps: Array[Transform3D] = []
+	for cell in _sim.town.decor_cells():
+		if _sim.town.decor_at(cell) == Decor.LAMP:
+			lamps.append(decor_place(Decor.LAMP, cell, _sim.town.decor_facing(cell)))
 	for cell in _sim.town.road_cells():
 		if posmod(cell.x + cell.y, LAMP_EVERY) != 0 or not _near_building(cell):
 			continue

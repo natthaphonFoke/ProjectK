@@ -11,6 +11,7 @@ const FISH_CHANCE := 0.3
 ## ไปนั่งริมน้ำพุได้ไกลจากตัวกี่ช่อง
 const FOUNTAIN_CHANCE := 0.25
 const FOUNTAIN_RANGE := 16.0
+const SEAT_RANGE := 12.0
 ## ทำงานอดิเรกครบเวลานี้จึงจำเป็นเรื่องดี
 const REMEMBER_SECONDS := 10.0
 
@@ -61,7 +62,7 @@ func seek(villager: Villager) -> bool:
 	if roll < GARDEN_CHANCE + FISH_CHANCE:
 		return _go(villager, _shore_spot(villager), Villager.Task.FISH)
 	if roll < GARDEN_CHANCE + FISH_CHANCE + FOUNTAIN_CHANCE:
-		return _go_to_fountain(villager)
+		return _go_to_seat(villager) or _go_to_fountain(villager)
 	return false
 
 
@@ -72,7 +73,7 @@ func advance(villager: Villager, delta: float) -> void:
 			villager.drop_task()
 			return
 		if villager.work_building == 0:
-			villager.task = Villager.Task.FISH
+			villager.task = Villager.Task.SIT if _town.decor_at(villager.work_cell) == Decor.SEAT else Villager.Task.FISH
 		elif _town.buildings.has(villager.work_building) and _town.buildings[villager.work_building].type == BuildingTypes.FOUNTAIN:
 			villager.task = Villager.Task.SIT
 		else:
@@ -81,6 +82,7 @@ func advance(villager: Villager, delta: float) -> void:
 	villager.work_left -= delta
 	if villager.work_left <= 0.0:
 		_memories.record(villager, Memories.Kind.WENT_FISHING if villager.task == Villager.Task.FISH
+			else Memories.Kind.SAT_ON_BENCH if villager.task == Villager.Task.SIT and villager.work_building == 0
 			else Memories.Kind.SAT_BY_FOUNTAIN if villager.task == Villager.Task.SIT else Memories.Kind.GARDENED)
 		villager.drop_task()
 
@@ -91,7 +93,9 @@ func drop_cancelled() -> void:
 		if villager.task not in TASKS:
 			continue
 		var is_garden := villager.work_building != 0
-		if (is_garden and not _town.buildings.has(villager.work_building)) or not _pathfinder.is_walkable(villager.work_cell):
+		if villager.task == Villager.Task.SIT and not is_garden and _town.decor_at(villager.work_cell) != Decor.SEAT:
+			villager.drop_task()
+		elif (is_garden and not _town.buildings.has(villager.work_building)) or not _pathfinder.is_walkable(villager.work_cell):
 			villager.drop_task()
 
 
@@ -105,6 +109,13 @@ func _go(villager: Villager, spot: Vector2i, task: Villager.Task) -> bool:
 	villager.rest_time = 0.0
 	villager.walk_to(spot, _pathfinder)
 	return true
+
+
+func _go_to_seat(villager: Villager) -> bool:
+	var seats := _town.decor_cells().filter(func(cell: Vector2i) -> bool:
+		return _town.decor_at(cell) == Decor.SEAT and villager.position.distance_to(cell) < SEAT_RANGE \
+			and _is_free(villager, cell) and _pathfinder.is_reachable(villager.cell(), cell))
+	return not seats.is_empty() and _go(villager, seats[_rng.randi_range(0, seats.size() - 1)], Villager.Task.SIT)
 
 
 func _go_to_fountain(villager: Villager) -> bool:

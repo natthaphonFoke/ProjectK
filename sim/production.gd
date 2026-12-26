@@ -20,6 +20,8 @@ const MINE_RANGE := 5
 const FULL_ROCK := 8
 const DEEP_MINE := 0.35
 
+## ตั้งโดย Simulation
+var season := Seasons.Kind.SPRING
 var _town: Town
 
 
@@ -31,7 +33,7 @@ func _init(town: Town) -> void:
 func tick(delta: float) -> void:
 	for building: Building in _town.buildings.values():
 		if building.connected and RATES.has(building.type):
-			building.ready = minf(building.ready + RATES[building.type] * building.efficiency * delta, MAX_READY)
+			building.ready = minf(building.ready + RATES[building.type] * building.efficiency * Seasons.growth(building.type, season) * delta, MAX_READY)
 
 
 ## เรียกเมื่ออาคารหรือป่าเปลี่ยน

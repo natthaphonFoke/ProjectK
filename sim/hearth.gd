@@ -1,6 +1,6 @@
 class_name Hearth
 extends RefCounted
-## ฟืนก่อไฟตอนเย็น ไม้หมดคืนไหนบ้านก็หนาวคืนนั้น
+## ฟืนก่อไฟตอนเย็น ไม้หมดคืนไหนบ้านก็หนาวคืนนั้น ฤดูหนาวใช้มากกว่าปกติ
 
 ## จำนวนคนที่ไฟหนึ่งกองให้ความอุ่นได้ต่อไม้หนึ่งหน่วย
 const PEOPLE_PER_LOG := 2
@@ -8,6 +8,8 @@ const LIGHT_HOUR := 18.0
 
 signal went_cold(people: int)
 
+## ตั้งโดย Simulation
+var season := Seasons.Kind.SPRING
 var _town: Town
 var _villagers: Array[Villager]
 var _memories: Memories
@@ -41,8 +43,8 @@ func light_all() -> void:
 		went_cold.emit(cold)
 
 
-static func _logs(people: int) -> int:
-	return ceili(float(people) / PEOPLE_PER_LOG)
+func _logs(people: int) -> int:
+	return ceili(float(people) / PEOPLE_PER_LOG) * Seasons.LOGS[season]
 
 
 func _residents() -> Dictionary[int, Array]:

@@ -12,6 +12,7 @@ const CUPS: Array[Color] = [Color("f4716e"), Color("f7d25a"), Color("fbf3e4"), C
 const ZONE_TINT := Color(1.25, 1.1, 0.72)
 const FALL_SECONDS := 1.1
 const REST_SECONDS := 1.4
+const MEADOW_FLOWERS: Array[StringName] = [&"p_lavender", &"p_poppies"]
 ## ไกลกว่านี้ใช้แบบที่มีแต้มน้อยลง
 const NEAR_GRASS := 58.0
 const NEAR_TREES := 72.0
@@ -106,7 +107,7 @@ func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints
 		super(node, kind, spots, tints)
 		return
 	var is_grass := kind in [&"p_grass", &"p_grass_tall"]
-	var material := Look.grass() if is_grass else Look.leaf()
+	var material := Look.grass() if is_grass else Look.flower() if kind in MEADOW_FLOWERS else Look.leaf()
 	var births: Array[float] = []
 	var newer := _sprouted if kind in BIG else _bloomed
 	if not is_grass:
@@ -180,6 +181,10 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			add.call(&"rock_big", Vector2.from_angle(angle) * 0.27, rng.randf_range(0.65, 1.25), Color(1.35, 1.33, 1.36))
 			for i in rng.randi_range(1, 3):
 				add.call(&"rock_small", Vector2.from_angle(angle + 1.4 + i * 1.2) * 0.38, rng.randf_range(0.6, 1.2), Color(1.35, 1.33, 1.36))
+		WorldMap.Terrain.GRASS when _sides.get(cell, -1) == Surroundings.Ground.DECOR:
+			# หญ้าไม่แทงทะลุแปลงดอกไม้และฐานหิน
+			if _sim.town.decor_at(cell) not in [Decor.FLOWERS, Decor.WELL, Decor.STATUE]:
+				tuft.call(&"p_grass")
 		WorldMap.Terrain.GRASS when _sides.has(cell) and _sides[cell] != Surroundings.Ground.FARM:
 			if _sides[cell] == Surroundings.Ground.WORK:
 				return

@@ -1296,6 +1296,79 @@ func test_a_great_battle_before_the_castle_is_safe() -> void:
 	check(_comes(copy, 100, func() -> bool: return copy.eras.won_day > 0), "no battle in a peaceful town")
 
 
+func test_decorations() -> void:
+	var sim := _village()
+	var town := sim.town
+	var home: Building = town.building_at(Vector2i(35, 28))
+	var spot := Vector2i(33, 29)
+	check(town.check_decor(Decor.FLOWERS, spot) == Town.BuildError.OK, "open grass by the houses")
+	var wood := town.stock.amount(Goods.Kind.WOOD)
+	check(town.place_decor(Decor.FLOWERS, spot) and town.stock.amount(Goods.Kind.WOOD) == wood - 2, "costs a little wood")
+	check(town.decor_at(spot) == Decor.FLOWERS and town.check_cell(spot) == Town.BuildError.OCCUPIED, "takes its cell")
+	check(sim.pathfinder.is_walkable(spot), "people can still walk there")
+	var one := sim.surroundings.beauty_of(home.id)
+	check(is_equal_approx(one, Decor.BEAUTY[Decor.FLOWERS]), "the home beside it is prettier")
+	town.place_decor(Decor.FLOWERS, spot + Vector2i(0, 1))
+	var same := sim.surroundings.beauty_of(home.id) - one
+	town.place_decor(Decor.WELL, spot + Vector2i(-1, 0))
+	check(sim.surroundings.beauty_of(home.id) - one - same > same, "something new pleases more than another of the same")
+	check(town.check_decor(Decor.STATUE, spot + Vector2i(-2, 0)) == Town.BuildError.TOO_EARLY, "statues belong to towns")
+	town.set_era(1)
+	for i in 6:
+		town.place_decor([Decor.STATUE, Decor.LAMP, Decor.TREE, Decor.TOPIARY, Decor.BANNER, Decor.FLOWERS][i], spot + Vector2i(-2, i - 1), i % 4)
+	check(sim.surroundings.beauty_of(home.id) <= Decor.MOST, "there is a limit")
+	for yard in town.yards:
+		check(town.check_decor(Decor.SEAT, yard.cell) == Town.BuildError.OCCUPIED, "the fire place stays free")
+	var bench := Town.NOWHERE
+	for cell in Town.cells_in(home.footprint().grow(4)):
+		if town.check_decor(Decor.SEAT, cell) == Town.BuildError.OK:
+			bench = cell
+	check(town.place_decor(Decor.SEAT, bench, 2) and town.decor_facing(bench) == 2, "turned by the player")
+	var sat := false
+	for i in 6000:
+		sim.tick()
+		sat = sat or sim.villagers.any(func(v: Villager) -> bool: return v.task == Villager.Task.SIT and v.cell() == bench)
+	check(sat, "somebody sits on the bench")
+	var other := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(other.town.decor_cells() == town.decor_cells() and other.town.decor_facing(bench) == 2, "saved")
+	check(is_equal_approx(other.surroundings.beauty_of(home.id), sim.surroundings.beauty_of(home.id)), "and still pretty")
+	for i in 200:
+		sim.tick()
+		other.tick()
+	check(var_to_bytes(sim.to_data()) == var_to_bytes(other.to_data()), "goes on the same way")
+	town.stock.spend({Goods.Kind.STONE: town.stock.amount(Goods.Kind.STONE) - 20})
+	var stone := 20
+	check(town.demolish(spot + Vector2i(-1, 0)) and town.decor_at(spot + Vector2i(-1, 0)) == &"" and town.stock.amount(Goods.Kind.STONE) == stone + 6, "half comes back")
+
+
+func test_seasons() -> void:
+	check(Seasons.of(1) == Seasons.Kind.SPRING and Seasons.of(3) == Seasons.Kind.SPRING and Seasons.of(4) == Seasons.Kind.SUMMER, "three days each")
+	check(Seasons.of(10) == Seasons.Kind.WINTER and Seasons.of(13) == Seasons.Kind.SPRING, "winter on day 10, then spring again")
+	check(Seasons.next_start(Seasons.Kind.WINTER, 7) == 10 and Seasons.next_start(Seasons.Kind.WINTER, 10) == 10 and Seasons.next_start(Seasons.Kind.WINTER, 11) == 22, "next winter")
+	check(is_equal_approx(Seasons.time_of_year((3.0 - 8.0 / 24.0) * Simulation.DAY_SECONDS), 1.0), "the year runs on without steps")
+	var sim := _village()
+	var farm := sim.town.place_building(BuildingTypes.FARM, Vector2i(31, 34))
+	var grown: Array[float] = []
+	for day in [2, 8, 11]:
+		sim.ticks = Raids.tick_of(day, 3.0)
+		farm.ready = 0.0
+		sim.tick()
+		grown.append(farm.ready)
+	check(grown[1] > grown[0] and grown[2] < grown[0] * 0.5, "a good autumn and a poor winter %s" % [grown])
+	sim.hearth.season = Seasons.Kind.SPRING
+	var logs := sim.hearth.wood_needed()
+	sim.hearth.season = Seasons.Kind.WINTER
+	check(sim.hearth.wood_needed() == logs * 2, "twice the firewood")
+	var seen: Array[int] = []
+	sim.season_began.connect(func(season: Seasons.Kind) -> void: seen.append(season))
+	sim.ticks = Raids.tick_of(10, 6.9)
+	for i in 200:
+		sim.tick()
+	check(seen == [Seasons.Kind.WINTER], "winter is announced once")
+	check(sim.villagers.all(func(v: Villager) -> bool:
+		return v.memories.any(func(memory: Dictionary) -> bool: return memory.kind == Memories.Kind.FIRST_SNOW)), "everyone remembers the first snow")
+
+
 func test_new_maps_are_good_places() -> void:
 	var size := Vector2i(64, 64)
 	var found: Array[int] = []

@@ -16,6 +16,10 @@ varying vec3 seen_normal;
 void vertex() {
 	int slot = int(UV.x * 16.0);
 	vec3 base = PALETTE[slot];
+	if (slot <= 2 || slot == 14) {
+		base = mix(base, vec3(0.85, 0.66, 0.38), season.z * 0.55);
+		base = mix(base, SNOW, season.w * (slot == 14 ? 0.45 : 0.85));
+	}
 	float power = gust(VERTEX.xz * 5.0);
 	if (UV2.y > 0.75) {
 		VERTEX += vec3(0.0, 0.0, 1.0) * sin(now * 4.0 - UV2.x * 3.0 + VERTEX.x * 9.0) * 0.035 * (0.3 + power);

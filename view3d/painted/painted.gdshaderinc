@@ -2,6 +2,9 @@
 // now คือวินาทีที่ผ่านไป ตั้งจาก Look.advance()
 
 uniform float now = 0.0;
+// น้ำหนักของฤดู: ใบไม้ผลิ ร้อน ใบไม้ร่วง หิมะ ตั้งจาก Look.set_season()
+global uniform vec4 season;
+const vec3 SNOW = vec3(0.835, 0.87, 0.91);
 const vec2 WIND = vec2(0.93, 0.36);
 
 // สีใน GDScript และในโค้ดนี้เขียนแบบที่ตาเห็น แสงคำนวณด้วยค่าเชิงเส้น
@@ -29,5 +32,8 @@ float grown(float born) {
 // ทุ่งเป็นปื้นใหญ่สลับสี หญ้าและพื้นใช้สีเดียวกันจึงกลืนกัน
 vec3 meadow(float broad, float middle) {
 	vec3 color = mix(vec3(0.45, 0.61, 0.47), vec3(0.62, 0.72, 0.45), smoothstep(0.36, 0.62, broad));
-	return paint(mix(color, vec3(0.74, 0.77, 0.50), smoothstep(0.50, 0.78, middle) * 0.7));
+	color = mix(color, vec3(0.74, 0.77, 0.50), smoothstep(0.50, 0.78, middle) * 0.7);
+	color = mix(color, color * vec3(1.07, 1.04, 0.86), season.y);
+	vec3 dry = mix(vec3(0.66, 0.58, 0.38), vec3(0.79, 0.66, 0.40), smoothstep(0.36, 0.66, middle));
+	return paint(mix(color, dry, season.z * (0.45 + 0.40 * smoothstep(0.30, 0.60, broad))));
 }

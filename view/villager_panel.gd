@@ -199,7 +199,7 @@ static func activity(villager: Villager) -> String:
 		Villager.Task.FISH:
 			return "กำลังตกปลา"
 		Villager.Task.SIT:
-			return "กำลังนั่งเล่นริมน้ำพุ"
+			return "กำลังนั่งเล่นริมน้ำพุ" if villager.work_building else "กำลังนั่งเล่นบนม้านั่ง"
 		Villager.Task.GO_TO_BUILD:
 			return "กำลังไปช่วยก่อสร้าง"
 		Villager.Task.BUILD:

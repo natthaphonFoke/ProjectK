@@ -3,7 +3,7 @@ extends RefCounted
 ## รอบอาคารเป็นอย่างไร: เสียงและฝุ่นจากโรงงานที่รบกวนบ้าน และช่องว่างรอบอาคารเป็นฝั่งไหน
 ## คิดใหม่ทุกครั้งที่เมืองหรือป่าเปลี่ยน จึงไม่ต้องบันทึก
 
-enum Ground { HOME, WORK, FARM }
+enum Ground { HOME, WORK, FARM, DECOR }
 
 ## รบกวนไกลกี่ช่องและแรงแค่ไหนเมื่ออยู่ติดกัน อาคารที่ไม่มีในนี้ไม่รบกวนใคร
 const RANGES: Dictionary[StringName, int] = {BuildingTypes.QUARRY: 5, BuildingTypes.WOODCUTTER: 5, BuildingTypes.HUNTER: 3,
@@ -51,6 +51,8 @@ var _levels: Dictionary[int, float] = {}
 var _worst: Dictionary[int, StringName] = {}
 ## ของสวยงามที่แต่ละบ้านได้
 var _cheers: Dictionary[int, Array] = {}
+## ผลของของตกแต่งใกล้แต่ละบ้าน
+var _beauty: Dictionary[int, float] = {}
 
 
 func _init(town: Town) -> void:
@@ -82,6 +84,27 @@ func refresh() -> void:
 				_worst[house.id] = other.type
 		if total >= FELT:
 			_levels[house.id] = minf(total, MAX_LEVEL)
+
+
+## เรียกเมื่อเมืองเปลี่ยน ป่าที่เปลี่ยนไม่มีผลกับของตกแต่ง
+func refresh_beauty() -> void:
+	_beauty.clear()
+	if _town.decor_cells().is_empty():
+		return
+	for house: Building in _town.buildings.values():
+		if house.type != BuildingTypes.COTTAGE:
+			continue
+		var counts: Dictionary[StringName, int] = {}
+		for cell in Town.cells_in(house.footprint().grow(Decor.RANGE)):
+			var type := _town.decor_at(cell)
+			if type:
+				counts[type] = counts.get(type, 0) + 1
+		if not counts.is_empty():
+			_beauty[house.id] = Decor.beauty(counts)
+
+
+func beauty_of(home: int) -> float:
+	return _beauty.get(home, 0.0)
 
 
 ## ชนิดของของสวยงามที่บ้านนี้ได้
@@ -123,6 +146,12 @@ static func homes_cheered(town: Town, type: StringName, rect: Rect2i) -> int:
 		return house.type == BuildingTypes.COTTAGE and Neighborhoods.gap_between(rect, house.footprint()) < CHEER_RANGES[type]).size()
 
 
+## บ้านกี่หลังที่เห็นของตกแต่งในช่องนี้
+static func homes_near_decor(town: Town, cell: Vector2i) -> int:
+	return town.buildings.values().filter(func(house: Building) -> bool:
+		return house.type == BuildingTypes.COTTAGE and house.footprint().grow(Decor.RANGE).has_point(cell)).size()
+
+
 ## โรงงานที่จะรบกวนบ้านถ้าวางบ้านตรงนี้
 static func noise_near(town: Town, home: Rect2i) -> Array[Building]:
 	var found: Array[Building] = []
@@ -142,6 +171,8 @@ static func sides(town: Town) -> Dictionary[Vector2i, Ground]:
 			for cell in Town.cells_in(building.footprint().grow(REACH[side])):
 				if town.check_cell(cell) == Town.BuildError.OK:
 					found[cell] = side
+	for cell in town.decor_cells():
+		found[cell] = Ground.DECOR
 	return found
 
 
