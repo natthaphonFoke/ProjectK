@@ -21,12 +21,16 @@ const COOK_TIME := 5.0
 const SUPPER_TIME := 4.0
 ## หม้อรวมใช้อาหารคนละหน่วย ประหยัดกว่าแยกกันกินครึ่งหนึ่ง (Needs.MEAL)
 const POT := 4
+## คนใจดีเริ่มทำอาหารให้เพื่อนบ้านตั้งแต่หิวเท่านี้
+const KIND_HUNGER := 0.45
 ## หิวขนาดนี้แล้วไม่รอหม้อรวม ไปกินที่คลังเลย
 const TOO_HUNGRY := 0.95
 const SONG_GROUP := 3
 ## สลับร้องเพลงกับคุยทุกกี่ tick
 const SONG_TICKS := 120
 
+## ดึกแล้ว คนนอนดึกที่ยังตื่นอยู่จะนั่งที่กองไฟจนถึงเวลานอน
+var is_late := false
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
@@ -40,12 +44,13 @@ func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager]) -> vo
 
 func grow_lonely(villager: Villager, delta: float) -> void:
 	if villager.task not in [Villager.Task.GATHERED, Villager.Task.SLEEP]:
-		villager.loneliness = minf(villager.loneliness + delta / SECONDS_TO_LONELY, 1.0)
+		villager.loneliness = minf(villager.loneliness + delta * Traits.factor(villager.traits, Traits.LONELINESS) / SECONDS_TO_LONELY, 1.0)
 
 
 ## ไปกินหรือทำหม้อรวม คืน false ถ้ายังไม่หิว ไม่มีลาน หรือไม่มีอาหาร
 func seek_meal(villager: Villager) -> bool:
-	if villager.hunger < Needs.HUNGRY or villager.hunger >= TOO_HUNGRY:
+	var starts_at := KIND_HUNGER if Traits.Kind.KIND in villager.traits else Needs.HUNGRY
+	if villager.hunger < starts_at or villager.hunger >= TOO_HUNGRY:
 		return false
 	var yard := _town.yard_of(villager.home)
 	if yard == null:
@@ -57,8 +62,8 @@ func seek_meal(villager: Villager) -> bool:
 			coming += POT if other.task in COOKING else 0
 			eaters += int(other.hunger >= Needs.HUNGRY and other.task in TASKS)
 	if coming > eaters:
-		return _go_to_yard(villager, yard, Villager.Task.GO_TO_YARD)
-	if coming > 0:
+		return villager.hunger >= Needs.HUNGRY and _go_to_yard(villager, yard, Villager.Task.GO_TO_YARD)
+	if coming > 0 or Traits.Kind.GREEDY in villager.traits:
 		return false
 	var kind := _ingredient()
 	if kind == -1 or _free_seat(villager, yard) == Town.NOWHERE:
@@ -75,16 +80,21 @@ func seek_meal(villager: Villager) -> bool:
 ## ไปนั่งกับเพื่อนบ้าน คืน false ถ้ายังไม่อยากไปหรือทั้งเมืองกำลังขาดอาหาร
 func seek_company(villager: Villager, has_work: bool) -> bool:
 	var yard := _town.yard_of(villager.home)
-	if yard == null or villager.loneliness < IDLE or _town.stock.food() < _villagers.size() * Needs.MEAL:
+	var stays_up := _stays_up(villager)
+	if yard == null or (villager.loneliness < IDLE and not stays_up) or _town.stock.food() < _villagers.size() * Needs.MEAL:
 		return false
-	if has_work and villager.loneliness < LONELY:
+	if has_work and not stays_up and villager.loneliness < LONELY * Traits.factor(villager.traits, Traits.BREAK):
 		if villager.loneliness < JOIN or _company(yard) == 0:
 			return false
 	return _go_to_yard(villager, yard, Villager.Task.GO_TO_YARD)
 
 
+func _stays_up(villager: Villager) -> bool:
+	return is_late and Traits.Kind.NIGHT_OWL in villager.traits
+
+
 ## เรียกทุก tick เมื่อทำกิจกรรมที่ลานและไม่ได้กำลังเดิน
-func advance(villager: Villager, delta: float) -> void:
+func advance(villager: Villager, delta: float, hour: float) -> void:
 	var yard := _town.yard_of(villager.home)
 	if yard == null:
 		villager.drop_task()
@@ -109,7 +119,7 @@ func advance(villager: Villager, delta: float) -> void:
 		Villager.Task.GO_TO_YARD:
 			villager.task = Villager.Task.GATHERED
 		Villager.Task.GATHERED:
-			_sit(villager, yard, delta)
+			_sit(villager, yard, delta, hour)
 		Villager.Task.SUPPER:
 			villager.work_left -= delta
 			if villager.work_left <= 0.0:
@@ -125,7 +135,7 @@ func mood_of(villager: Villager, ticks: int) -> Mood:
 		return Mood.SITTING
 	var seated := _members(yard).filter(func(v: Villager) -> bool: return v.task == Villager.Task.GATHERED)
 	if seated.size() < 2:
-		return Mood.SITTING
+		return Mood.PLAYING if _stays_up(villager) else Mood.SITTING
 	if seated.size() < SONG_GROUP or (ticks / SONG_TICKS + yard.cell.x) % 2 == 0:
 		return Mood.TALKING
 	return Mood.PLAYING if seated[0] == villager else Mood.SINGING
@@ -141,7 +151,7 @@ func drop_cancelled() -> void:
 			villager.drop_task()
 
 
-func _sit(villager: Villager, yard: Yard, delta: float) -> void:
+func _sit(villager: Villager, yard: Yard, delta: float, hour: float) -> void:
 	if villager.hunger >= Needs.HUNGRY:
 		if yard.portions > 0:
 			yard.portions -= 1
@@ -153,7 +163,8 @@ func _sit(villager: Villager, yard: Yard, delta: float) -> void:
 	villager.loneliness -= delta / SECONDS_TO_CHEER
 	if villager.loneliness <= 0.0:
 		villager.loneliness = 0.0
-		villager.drop_task()
+		if not _stays_up(villager) or villager.tiredness >= 1.0 or Rest.is_night_for(villager, hour):
+			villager.drop_task()
 
 
 func _take_food(villager: Villager, yard: Yard) -> void:

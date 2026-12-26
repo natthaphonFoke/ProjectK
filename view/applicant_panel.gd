@@ -33,4 +33,4 @@ func _process(_delta: float) -> void:
 	var skills := PackedStringArray()
 	for skill in person.practice:
 		skills.append("%s ระดับ %d" % [Skills.NAMES[skill], Skills.level_for(person.practice[skill])])
-	_text.text = "%s (%s) ขอย้ายเข้ามาอยู่  รออีก %d วินาที" % [person.name, ", ".join(skills), ceili(person.patience)]
+	_text.text = "%s (%s, %s) ขอย้ายเข้ามาอยู่  รออีก %d วินาที" % [person.name, ", ".join(skills), Traits.text(person.traits), ceili(person.patience)]

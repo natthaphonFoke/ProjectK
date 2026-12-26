@@ -44,6 +44,14 @@ func yard_of(home: int) -> Yard:
 	return null
 
 
+## ช่องรอบศาลากลาง
+func hall_cells() -> Array[Vector2i]:
+	for building: Building in buildings.values():
+		if building.type == BuildingTypes.TOWN_HALL:
+			return adjacent_cells(building)
+	return []
+
+
 func is_yard(cell: Vector2i) -> bool:
 	return yards.any(func(yard: Yard) -> bool: return yard.cell == cell)
 

@@ -34,6 +34,8 @@ const MOOD_POSES: Dictionary[int, StringName] = {
 const SEAT_SPEED := 5.0
 ## ขยับเข้าบ้านได้ใกล้ขนาดนี้แล้วซ่อนตัว หน่วยเป็นช่อง
 const INSIDE := 0.1
+## โคมของยาม ข้างตัวด้านขวา
+const LANTERN_PLACE := Vector3(-0.22, 0.45, 0.14)
 const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.WOOD: Color("8a5a2e"),
 	Goods.Kind.STONE: Color("b9b6b0"),
@@ -51,6 +53,7 @@ var _player: AnimationPlayer
 var _model: Node3D
 var _tools: Dictionary[StringName, Node3D] = {}
 var _load := MeshInstance3D.new()
+var _lantern := _create_lantern()
 var _look := -1
 var _pose: StringName
 var _tool: StringName
@@ -69,6 +72,9 @@ func _init(target: Villager, sim: Simulation) -> void:
 	_load.mesh = bundle
 	_load.rotation_degrees = Vector3(0, 0, 90)
 	_load.visible = false
+	_lantern.position = LANTERN_PLACE
+	_lantern.visible = false
+	add_child(_lantern)
 	rotation.y = villager.id * 2.4
 	if villager.indoors:
 		_seat = _into_home()
@@ -146,6 +152,9 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.SLEEP:
 		pose = &"walk" if villager.indoors else &"sit"
 		tool = &""
+	_lantern.visible = villager.task == Villager.Task.WATCH
+	if _lantern.visible:
+		tool = &""
 	_hold(tool)
 	if pose != _pose:
 		_pose = pose
@@ -171,6 +180,46 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	_load.visible = villager.carried > 0 and villager.task != Villager.Task.COOK
 	if _load.visible:
 		(_load.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color = LOAD_COLORS[villager.carried_kind]
+
+
+static func _create_lantern() -> Node3D:
+	var lantern := Node3D.new()
+	var glass := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.09, 0.13, 0.09)
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color("8a6a3c")
+	glow.emission_enabled = true
+	glow.emission = Color("ffb861")
+	glow.emission_energy_multiplier = 1.2
+	box.material = glow
+	glass.mesh = box
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lantern.add_child(glass)
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color("3a3634")
+	for y: float in [-0.075, 0.075]:
+		var cap := MeshInstance3D.new()
+		var plate := BoxMesh.new()
+		plate.size = Vector3(0.12, 0.025, 0.12)
+		plate.material = iron
+		cap.mesh = plate
+		cap.position.y = y
+		lantern.add_child(cap)
+	var handle := MeshInstance3D.new()
+	var rod := BoxMesh.new()
+	rod.size = Vector3(0.015, 0.12, 0.015)
+	rod.material = iron
+	handle.mesh = rod
+	handle.position.y = 0.13
+	lantern.add_child(handle)
+	var light := OmniLight3D.new()
+	light.light_color = Color("ffb868")
+	light.light_energy = 1.6
+	light.omni_range = 4.5
+	light.position.y = 0.5
+	lantern.add_child(light)
+	return lantern
 
 
 func _hold(tool: StringName) -> void:

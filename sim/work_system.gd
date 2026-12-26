@@ -83,7 +83,7 @@ func assign(villager: Villager) -> bool:
 
 ## คะแนนงาน = ความขาดแคลน x ความถนัด / ระยะทาง
 func score_of(villager: Villager, kind: Goods.Kind, expected: int, distance: float) -> float:
-	return _need(kind, expected) * _skill_factor(villager, kind) * _distance_factor(distance)
+	return _need(kind, expected) * _skill_factor(villager, kind) * _distance_factor(villager, distance)
 
 
 ## ปัจจัยที่ทำให้งานที่เลือกชนะงานอันดับสองมากที่สุด
@@ -92,7 +92,7 @@ func _reason_for(villager: Villager, best: Job, second: Job, expected: Dictionar
 		return Villager.Reason.ONLY_JOB
 	var need := _need(best.kind, expected[best.kind]) / _need(second.kind, expected[second.kind])
 	var skill := _skill_factor(villager, best.kind) / _skill_factor(villager, second.kind)
-	var near := _distance_factor(best.distance) / _distance_factor(second.distance)
+	var near := _distance_factor(villager, best.distance) / _distance_factor(villager, second.distance)
 	if need >= skill and need >= near:
 		return Villager.Reason.FAMINE if _is_famine(best.kind) else Villager.Reason.NEEDED
 	return Villager.Reason.SKILLED if skill >= near else Villager.Reason.NEAR
@@ -115,8 +115,8 @@ func _skill_factor(villager: Villager, kind: Goods.Kind) -> float:
 	return 1.0 + SKILL_WEIGHT * villager.skill_level(Skills.FOR_GOODS[kind])
 
 
-func _distance_factor(distance: float) -> float:
-	return 1.0 / (1.0 + distance / DISTANCE_SCALE)
+func _distance_factor(villager: Villager, distance: float) -> float:
+	return 1.0 / (1.0 + distance / (DISTANCE_SCALE * Traits.factor(villager.traits, Traits.REACH)))
 
 
 ## ช่องว่างในเขตงานที่ใกล้ที่สุดของของแต่ละชนิด
@@ -168,7 +168,7 @@ func advance(villager: Villager, delta: float) -> void:
 			elif not villager.walk_to(villager.work_cell, _pathfinder):
 				villager.drop_task()
 		Villager.Task.GATHER:
-			villager.work_left -= delta * villager.pace()
+			villager.work_left -= delta * villager.pace() * Traits.factor(villager.traits, Traits.WORK_SPEED)
 			if villager.work_left <= 0.0:
 				_pick_up(villager)
 		Villager.Task.HAUL:

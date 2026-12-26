@@ -30,6 +30,7 @@ var _production: Production
 var _needs: Needs
 var neighbors: Neighbors
 var rest: Rest
+var watch: Watch
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -46,6 +47,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	_needs = Needs.new(town, pathfinder)
 	neighbors = Neighbors.new(town, pathfinder, villagers)
 	rest = Rest.new(town, pathfinder, villagers)
+	watch = Watch.new(town, pathfinder, villagers, _rng)
 	town.changed.connect(_on_town_changed)
 	world.terrain_changed.connect(_on_terrain_changed)
 	zones.changed.connect(_work.drop_cancelled)
@@ -55,7 +57,7 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 		var practice: Dictionary[int, int] = {
 			i % Skills.Kind.size(): Skills.rounds_for(_rng.randi_range(1, START_SKILL_MAX)),
 		}
-		_add_villager(Migration.NAMES[i], practice, start_cells[i])
+		_add_villager(Migration.NAMES[i], practice, Traits.pick(_rng), start_cells[i])
 	Housing.settle(town, villagers)
 	migration = Migration.new(town, _rng)
 
@@ -66,6 +68,9 @@ func tick() -> void:
 	var newcomer := migration.tick(STEP, villagers, Rest.is_late(hour()))
 	if newcomer:
 		_welcome(newcomer)
+	neighbors.is_late = Rest.is_late(hour())
+	if ticks % Watch.CHECK_TICKS == 0:
+		watch.fill(hour())
 	for villager in villagers:
 		_needs.grow_hungry(villager, STEP)
 		neighbors.grow_lonely(villager, STEP)
@@ -78,9 +83,11 @@ func tick() -> void:
 		elif villager.task in [Villager.Task.GO_TO_EAT, Villager.Task.EAT]:
 			_needs.advance(villager, STEP)
 		elif villager.task in Neighbors.TASKS:
-			neighbors.advance(villager, STEP)
+			neighbors.advance(villager, STEP, hour())
 		elif villager.task in Rest.TASKS:
 			rest.advance(villager, STEP, hour())
+		elif villager.task == Villager.Task.WATCH:
+			watch.advance(villager, STEP, hour())
 		elif villager.task == Villager.Task.HAUL and villager.rest_time > 0.0 \
 				and (_needs.seek_food(villager) or rest.seek_sleep(villager, hour())):
 			# คลังเต็มจนส่งของไม่ได้ ไปกินหรือนอนก่อนได้ ไม่ต้องยืนรอจนอดตาย
@@ -110,9 +117,15 @@ func hour() -> float:
 	return fposmod(START_HOUR + seconds_played() * 24.0 / DAY_SECONDS, 24.0)
 
 
-## ทุกคนหลับและไม่มีใครรอคำตอบอยู่ จึงเร่งเวลาผ่านไปได้
+## ทุกคนนอกจากยามหลับแล้ว และไม่มีใครรอคำตอบอยู่ จึงเร่งเวลาผ่านไปได้
 func is_quiet() -> bool:
-	return not villagers.is_empty() and migration.applicant == null and rest.sleeping() == villagers.size()
+	var asleep := rest.sleeping()
+	return asleep > 0 and migration.applicant == null and asleep + watch.guards() == villagers.size()
+
+
+## ดึกแล้วและคนส่วนใหญ่หลับ เหลือแค่คนนอนดึกหรือคนตื่นก่อน
+func is_winding_down() -> bool:
+	return Rest.is_late(hour()) and migration.applicant == null and rest.sleeping() * 2 >= villagers.size()
 
 
 ## วันที่เท่าใดนับจากวันแรก
@@ -143,6 +156,8 @@ static func from_data(data: Dictionary) -> Simulation:
 	for saved: Dictionary in data.villagers:
 		var villager := Villager.new()
 		villager.load_data(saved)
+		if villager.traits.is_empty():
+			villager.traits = Traits.for_id(villager.id)
 		sim.villagers.append(villager)
 	Housing.settle(sim.town, sim.villagers)
 	sim._next_villager_id = data.next_villager_id
@@ -174,7 +189,7 @@ func _welcome(person: Migration.Applicant) -> void:
 	var entrances: Array[Vector2i] = Town.cells_in(Rect2i(Vector2i.ZERO, world.size)).filter(
 		func(cell: Vector2i) -> bool: return _is_edge(cell) and pathfinder.is_reachable(home, cell))
 	var start := home if entrances.is_empty() else entrances[_rng.randi_range(0, entrances.size() - 1)]
-	var villager := _add_villager(person.name, person.practice, start)
+	var villager := _add_villager(person.name, person.practice, person.traits, start)
 	Housing.settle(town, villagers)
 	villager.walk_to(home, pathfinder)
 	villager_joined.emit(villager)
@@ -184,12 +199,13 @@ func _is_edge(cell: Vector2i) -> bool:
 	return cell.x == 0 or cell.y == 0 or cell.x == world.size.x - 1 or cell.y == world.size.y - 1
 
 
-func _add_villager(villager_name: String, practice: Dictionary[int, int], cell: Vector2i) -> Villager:
+func _add_villager(villager_name: String, practice: Dictionary[int, int], traits: Array[int], cell: Vector2i) -> Villager:
 	var villager := Villager.new()
 	villager.id = _next_villager_id
 	_next_villager_id += 1
 	villager.name = villager_name
 	villager.practice = practice
+	villager.traits = traits
 	villager.position = Vector2(cell)
 	villager.previous_position = villager.position
 	villager.rest_time = _rng.randf_range(0.0, REST_MAX)

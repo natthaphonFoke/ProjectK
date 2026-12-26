@@ -16,10 +16,13 @@ const STAGGER := 0.25
 const GROUPS := 5
 ## เหนื่อยน้อยกว่านี้ยังไม่นอน แม้ดึกแล้ว
 const SLEEPY := 0.25
+## เฝ้ายามมาทั้งคืนจนเหนื่อยเกินนี้ นอนตอนเช้าได้ถึงกี่โมง
+const LIE_IN := 0.55
+const LIE_IN_UNTIL := 11.0
 ## หิวจัดแล้วหลับต่อไม่ลง เมื่อหายเหนื่อยถึงระดับนี้
 const HUNGRY_WAKE := 0.5
 ## ตอนหลับหิวช้าลงเหลือเท่านี้
-const SLEEPING_HUNGER := 0.35
+const SLEEPING_HUNGER := 0.25
 
 var _town: Town
 var _pathfinder: Pathfinder
@@ -44,13 +47,16 @@ static func is_late(hour: float) -> bool:
 
 static func is_night_for(villager: Villager, hour: float) -> bool:
 	var shift := villager.id % GROUPS * STAGGER
-	return hour >= BEDTIME + shift or hour < WAKE_TIME + shift
+	var bed := BEDTIME + shift + Traits.shift(villager.traits, Traits.BED_SHIFT)
+	var wake := WAKE_TIME + shift + Traits.shift(villager.traits, Traits.WAKE_SHIFT)
+	# คนนอนดึกอาจเข้านอนหลังเที่ยงคืน
+	return fposmod(hour - bed, 24.0) < fposmod(wake - bed, 24.0)
 
 
 ## กลับไปนอน คืน false ถ้ายังไม่ถึงเวลา คนที่หิวจัดจะหาอาหารต่อจนกว่าจะหมดแรง
 func seek_sleep(villager: Villager, hour: float) -> bool:
 	if villager.tiredness < 1.0 \
-			and (villager.hunger >= 1.0 or villager.tiredness < SLEEPY or not is_night_for(villager, hour)):
+			and (villager.hunger >= 1.0 or villager.tiredness < SLEEPY or not _may_sleep(villager, hour)):
 		return false
 	villager.task = Villager.Task.GO_TO_BED
 	villager.rest_time = 0.0
@@ -59,6 +65,10 @@ func seek_sleep(villager: Villager, hour: float) -> bool:
 	villager.work_cell = villager.cell() if door == Town.NOWHERE else door
 	villager.walk_to(villager.work_cell, _pathfinder)
 	return true
+
+
+static func _may_sleep(villager: Villager, hour: float) -> bool:
+	return is_night_for(villager, hour) or (hour >= WAKE_TIME and hour < LIE_IN_UNTIL and villager.tiredness > LIE_IN)
 
 
 ## เรียกทุก tick เมื่อกำลังจะนอนหรือหลับอยู่ และไม่ได้กำลังเดิน

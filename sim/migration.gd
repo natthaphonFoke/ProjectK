@@ -78,7 +78,7 @@ func blocker(population: int) -> Blocker:
 func to_data() -> Dictionary:
 	var waiting := {}
 	if applicant:
-		waiting = {"name": applicant.name, "practice": applicant.practice.duplicate(), "patience": applicant.patience}
+		waiting = {"name": applicant.name, "practice": applicant.practice.duplicate(), "traits": applicant.traits.duplicate(), "patience": applicant.patience}
 	return {"auto_accept": auto_accept, "next_arrival": _next_arrival, "applicant": waiting}
 
 
@@ -90,6 +90,7 @@ func load_data(data: Dictionary) -> void:
 		applicant = Applicant.new()
 		applicant.name = data.applicant.name
 		applicant.practice.assign(data.applicant.practice)
+		applicant.traits.assign(data.applicant.get("traits", Traits.for_id(hash(applicant.name))))
 		applicant.patience = data.applicant.patience
 
 
@@ -104,6 +105,7 @@ func _create_applicant(villagers: Array[Villager]) -> Applicant:
 	var skill := _rng.randi_range(0, Skills.Kind.size() - 1)
 	var levels := EXPERT_SKILL if _rng.randf() < EXPERT_CHANCE else COMMON_SKILL
 	person.practice[skill] = Skills.rounds_for(_rng.randi_range(levels.x, levels.y))
+	person.traits = Traits.pick(_rng)
 	return person
 
 
@@ -129,4 +131,5 @@ func _unused_name(villagers: Array[Villager]) -> String:
 class Applicant:
 	var name: String
 	var practice: Dictionary[int, int] = {}
+	var traits: Array[int] = []
 	var patience: float

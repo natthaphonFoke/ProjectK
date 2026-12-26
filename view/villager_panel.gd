@@ -16,7 +16,7 @@ func setup(sim: Simulation) -> void:
 	_sim = sim
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(_scroll)
-	_grid.columns = 5 + Skills.Kind.size()
+	_grid.columns = 6 + Skills.Kind.size()
 	_grid.add_theme_constant_override(&"h_separation", 18)
 	_scroll.add_child(_grid)
 	sim.villager_joined.connect(func(_villager: Villager) -> void: _rebuild())
@@ -30,6 +30,7 @@ func _rebuild() -> void:
 		child.queue_free()
 	_rows.clear()
 	_add_cell("ชื่อ")
+	_add_cell("นิสัย")
 	for skill: int in Skills.Kind.values():
 		_add_cell(Skills.NAMES[skill])
 	_add_cell("หิว")
@@ -41,6 +42,9 @@ func _rebuild() -> void:
 		for column in _grid.columns:
 			row.append(_add_cell(""))
 		row[0].text = villager.name
+		row[1].text = Traits.text(villager.traits)
+		row[1].tooltip_text = Traits.hint(villager.traits)
+		row[1].mouse_filter = Control.MOUSE_FILTER_PASS
 		_rows.append(row)
 	_scroll.custom_minimum_size.y = minf(_grid.get_combined_minimum_size().y, MAX_HEIGHT)
 	_until_refresh = 0.0
@@ -54,7 +58,7 @@ func _process(delta: float) -> void:
 	for i in _rows.size():
 		var villager := _sim.villagers[i]
 		for skill: int in Skills.Kind.values():
-			var label: Label = _rows[i][1 + skill]
+			var label: Label = _rows[i][2 + skill]
 			label.text = str(villager.skill_level(skill))
 			label.modulate = Color("ffd24a") if villager.best_skill() == skill else Color.WHITE
 		_show_percent(_rows[i][-4], villager.hunger, Needs.HUNGRY)
@@ -96,6 +100,8 @@ static func activity(villager: Villager) -> String:
 			return "กินข้าวกับเพื่อนบ้าน"
 		Villager.Task.GO_TO_BED:
 			return "กำลังกลับไปนอน"
+		Villager.Task.WATCH:
+			return "กำลังเฝ้ายาม"
 		Villager.Task.SLEEP:
 			return "หลับอยู่" if villager.indoors else "หลับอยู่กลางแจ้ง"
 	return "กำลังเดินเล่น" if villager.is_walking() else "ยืนพัก"
@@ -109,6 +115,8 @@ static func reason_text(villager: Villager) -> String:
 		return "เหนื่อยจนทำงานต่อไม่ไหว" if villager.tiredness >= 1.0 else "ดึกแล้ว"
 	if villager.task == Villager.Task.SLEEP:
 		return "" if villager.indoors else "ไปไม่ถึงบ้าน"
+	if villager.task == Villager.Task.WATCH:
+		return "กล้าหาญ" if Traits.Kind.BRAVE in villager.traits else "ถึงเวรเฝ้ายาม"
 	if villager.task in Neighbors.TASKS:
 		return "หิว" if villager.hunger >= Needs.HUNGRY else "อยากพบเพื่อนบ้าน"
 	if villager.task == Villager.Task.HAUL and not villager.is_walking():

@@ -88,7 +88,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	# จำกัดเวลาที่ไล่ตาม กันเกมค้างหลังเครื่องกระตุก
-	var game_delta := delta * (SpeedBar.NIGHT_SPEED if _is_skipping() else _speed_bar.speed)
+	var game_delta := delta * _game_speed()
 	_pending_time = minf(_pending_time + game_delta, 0.5)
 	while _pending_time >= Simulation.STEP:
 		_pending_time -= Simulation.STEP
@@ -101,8 +101,13 @@ func _process(delta: float) -> void:
 
 
 ## กลางคืนที่ไม่มีอะไรเกิดขึ้นผ่านไปเร็ว แต่ไม่เร่งตอนผู้เล่นกำลังวางอะไรอยู่หรือหยุดเกม
-func _is_skipping() -> bool:
-	return _speed_bar.skips_nights and _speed_bar.speed > 0.0 and _build.tool == BuildController.Tool.NONE and sim.is_quiet()
+func _game_speed() -> float:
+	if _speed_bar.skips_nights and _speed_bar.speed > 0.0 and _build.tool == BuildController.Tool.NONE:
+		if sim.is_quiet():
+			return SpeedBar.NIGHT_SPEED
+		if sim.is_winding_down():
+			return maxf(_speed_bar.speed, SpeedBar.LATE_SPEED)
+	return _speed_bar.speed
 
 
 func _notification(what: int) -> void:
@@ -190,7 +195,7 @@ func _update_info() -> void:
 	var asleep := sim.rest.sleeping()
 	if asleep > 0:
 		_clock.text += "  หลับอยู่ %d คน" % asleep
-	if _is_skipping():
+	if _game_speed() > _speed_bar.speed:
 		_clock.text += "  กำลังข้ามคืน"
 	var cell: Vector2i = _world.hovered_cell()
 	_info.text = "%s  %s" % [cell, TERRAIN_NAMES[sim.world.terrain_at(cell)]] if sim.world.in_bounds(cell) else ""
@@ -203,6 +208,7 @@ func _update_info() -> void:
 		var reason := VillagerPanel.reason_text(villager)
 		if reason:
 			_info.text += "\nเพราะ" + reason
+		_info.text += "\n" + Traits.hint(villager.traits)
 	var building := sim.town.building_at(cell)
 	if building and not BuildingTypes.PRODUCES.has(building.type):
 		_info.text += "\n" + BuildingTypes.NAMES[building.type]

@@ -449,6 +449,7 @@ func _choice_sim(axe_level: int) -> Simulation:
 	var sim := Simulation.new(Vector2i(64, 64), 1)
 	var villager := sim.villagers[0]
 	sim.villagers.assign([villager])
+	villager.traits.clear()
 	villager.practice = {Skills.Kind.AXE: Skills.rounds_for(axe_level)}
 	sim.town.stock.spend({Goods.Kind.WOOD: 30, Goods.Kind.STONE: 20})
 	sim.town.stock.add(Goods.Kind.STONE, 50)
@@ -712,7 +713,8 @@ func test_starvation_kills_after_warning_time() -> void:
 	sim.town.stock.spend({Goods.Kind.CROPS: 40})
 	var dead: Array[Villager] = []
 	sim.villager_died.connect(func(v: Villager) -> void: dead.append(v))
-	var latest := int((Needs.SECONDS_TO_STARVE + Needs.SECONDS_TO_DEATH) / Simulation.STEP)
+	# คนกินน้อยที่สุดหิวช้ากว่าคนอื่น
+	var latest := int((Needs.SECONDS_TO_STARVE / Traits.APPETITE[Traits.Kind.KIND] + Needs.SECONDS_TO_DEATH) / Simulation.STEP)
 	for i in int(latest * 0.7):
 		sim.tick()
 	check(dead.is_empty(), "nobody dies early")
@@ -912,7 +914,6 @@ func test_everyone_sleeps_at_night() -> void:
 	var sim := _village()
 	sim.mark_zone(Rect2i(20, 20, 30, 30), Goods.Kind.WOOD)
 	var asleep_at := {}
-	var most_tired := 0.0
 	var most_hungry := 0.0
 	for i in roundi(Simulation.DAY_SECONDS * 2.0 / Simulation.STEP):
 		sim.tick()
@@ -920,14 +921,12 @@ func test_everyone_sleeps_at_night() -> void:
 		if sim.day() > 1:
 			asleep_at[hour] = maxi(asleep_at.get(hour, 0), sim.rest.sleeping())
 		for villager in sim.villagers:
-			most_tired = maxf(most_tired, villager.tiredness)
 			most_hungry = maxf(most_hungry, villager.hunger)
 			check(villager.indoors == (villager.task == Villager.Task.SLEEP), "sleeps indoors")
 			if villager.indoors:
 				check(villager.cell() in Town.adjacent_cells(sim.town.buildings[villager.home]), "at the own house")
-	check(asleep_at[1] == sim.villagers.size(), "all asleep at one: %d" % asleep_at[1])
-	check(asleep_at[10] == 0 and asleep_at[15] == 0, "all awake by day")
-	check(most_tired < 1.0, "nights are enough: %f" % most_tired)
+	check(asleep_at[2] == sim.villagers.size() - 1, "all but the watch asleep at two: %d" % asleep_at[2])
+	check(asleep_at[11] <= 1 and asleep_at[16] == 0, "awake by day")
 	check(most_hungry < 1.0, "nobody starves in bed: %f" % most_hungry)
 
 
@@ -940,10 +939,97 @@ func test_nobody_arrives_on_a_quiet_night() -> void:
 		sim.tick()
 		if sim.is_quiet():
 			quiet += 1
-			check(sim.rest.sleeping() == sim.villagers.size(), "everyone sleeps")
+			check(sim.rest.sleeping() + sim.watch.guards() == sim.villagers.size(), "everyone else sleeps")
 		if sim.migration.applicant and not waiting:
 			check(not Rest.is_late(sim.hour()), "arrives by day, not at %.1f" % sim.hour())
-	check(quiet > 1000, "most of the night is quiet: %d" % quiet)
+	check(quiet > 600, "most of the night is quiet: %d" % quiet)
+
+
+func test_traits_come_in_twos() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var seen := {}
+	for i in 300:
+		var traits := Traits.pick(rng)
+		check(traits.size() == 2 and traits[0] / 2 != traits[1] / 2, "two traits, never opposites")
+		for kind in traits:
+			seen[kind] = true
+	check(seen.size() == Traits.Kind.size(), "every trait appears")
+	check(Traits.NAMES.size() == Traits.Kind.size() and Traits.HINTS.size() == Traits.Kind.size(), "all are described")
+	var sim := _village()
+	var old := sim.to_data()
+	for saved: Dictionary in old.villagers:
+		saved.erase("traits")
+	var loaded := Simulation.from_data(old)
+	check(loaded.villagers.all(func(v: Villager) -> bool: return v.traits == Traits.for_id(v.id)), "old saves get traits")
+
+
+## ชาวบ้านทุกคนมีนิสัยเดียวกัน
+func _village_of(traits: Array[int]) -> Simulation:
+	var sim := _village()
+	for villager in sim.villagers:
+		villager.traits = traits.duplicate()
+	return sim
+
+
+func test_traits_change_the_day() -> void:
+	var owl := _village_of([Traits.Kind.NIGHT_OWL]).villagers[0]
+	var lark := _village_of([Traits.Kind.EARLY_BIRD]).villagers[0]
+	check(not Rest.is_night_for(owl, 22.5) and Rest.is_night_for(lark, 21.5), "owls stay up")
+	check(Rest.is_night_for(owl, 6.5) and not Rest.is_night_for(lark, 5.0), "larks rise first")
+	var wood := {}
+	for kind: int in [Traits.Kind.DILIGENT, Traits.Kind.LAZY]:
+		var sim := _village_of([kind])
+		sim.town.stock.capacity = 100000
+		sim.town.stock.set_targets(Goods.Kind.WOOD, 50000, 100000)
+		sim.mark_zone(Rect2i(10, 10, 44, 44), Goods.Kind.WOOD)
+		for i in 2500:
+			sim.tick()
+		wood[kind] = sim.town.stock.amount(Goods.Kind.WOOD)
+	check(wood[Traits.Kind.DILIGENT] > wood[Traits.Kind.LAZY], "diligent people do more: %s" % wood)
+	var greedy := _village_of([Traits.Kind.GREEDY])
+	for i in 4000:
+		greedy.tick()
+		check(not greedy.villagers.any(func(v: Villager) -> bool: return v.task in Neighbors.COOKING), "greedy people never cook")
+	check(greedy.villagers.size() >= 10, "but they do eat")
+
+
+func test_owls_play_by_the_fire() -> void:
+	var sim := _village_of([Traits.Kind.NIGHT_OWL])
+	sim.villagers[1].traits.clear()
+	var most := 0
+	while sim.hour() < 21.5:
+		sim.tick()
+	while sim.hour() > 21.0 and sim.hour() < 22.5:
+		sim.tick()
+		most = maxi(most, sim.villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.GATHERED).size())
+	check(most >= 5, "owls sit up together: %d" % most)
+
+
+func test_someone_keeps_watch() -> void:
+	var sim := _village()
+	for villager in sim.villagers:
+		villager.traits.assign([Traits.Kind.TIMID])
+	sim.villagers[3].traits.assign([Traits.Kind.BRAVE])
+	sim.villagers[5].traits.clear()
+	var guards := {}
+	var watched := 0
+	var night := 0
+	var places := {}
+	for i in 9000:
+		sim.tick()
+		if sim.hour() >= 23.0 or sim.hour() < 5.0:
+			night += 1
+			watched += int(sim.watch.guards() == 1)
+		for j in sim.villagers.size():
+			if sim.villagers[j].task == Villager.Task.WATCH:
+				guards[j] = true
+				places[sim.villagers[j].cell()] = true
+				check(Rest.is_late(sim.hour()) or sim.villagers[j].is_walking() or sim.hour() < 5.6, "only at night")
+	check(guards.keys().all(func(j: int) -> bool: return j in [3, 5]), "timid people never watch: %s" % [guards.keys()])
+	check(guards.has(3), "the brave one volunteers")
+	check(watched > night * 0.6, "most of the night is watched: %d of %d" % [watched, night])
+	check(places.size() > 8, "walks around: %d cells" % places.size())
 
 
 func test_sleep_needs_a_home_and_a_full_stomach() -> void:
@@ -981,7 +1067,7 @@ func test_sleepers_wake_when_the_house_goes() -> void:
 	sim.ticks = 3700
 	for i in 600:
 		sim.tick()
-	check(sim.rest.sleeping() == sim.villagers.size(), "asleep: %d" % sim.rest.sleeping())
+	check(sim.rest.sleeping() + sim.watch.guards() == sim.villagers.size(), "asleep: %d" % sim.rest.sleeping())
 	var bytes := var_to_bytes(sim.to_data())
 	var copy := Simulation.from_data(bytes_to_var(bytes))
 	check(var_to_bytes(copy.to_data()) == bytes, "sleep is saved")
@@ -1122,6 +1208,7 @@ func test_saves_from_before_yards_still_load() -> void:
 		saved.erase("loneliness")
 		saved.erase("tiredness")
 		saved.erase("indoors")
+		saved.erase("traits")
 	var loaded := Simulation.from_data(data)
 	check(loaded.town.yards.size() == 1, "finds the yard")
 	check(loaded.villagers.all(func(v: Villager) -> bool: return v.home > 0), "finds homes")

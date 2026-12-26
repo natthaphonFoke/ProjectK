@@ -6,8 +6,9 @@ const SPEEDS: Array[float] = [0.0, 1.0, 2.0, 4.0]
 const LABELS: Array[String] = ["หยุด", "1x", "2x", "4x"]
 const KEYS: Dictionary[int, int] = {KEY_1: 1, KEY_2: 2, KEY_3: 3}
 
-## ความเร็วตอนกลางคืนที่ทุกคนหลับ กลางคืนทั้งคืนเหลือราว 20 วินาที
+## ความเร็วตอนกลางคืนที่ทุกคนหลับ และตอนที่เหลือแค่คนนอนดึกหรือคนตื่นก่อน
 const NIGHT_SPEED := 10.0
+const LATE_SPEED := 3.0
 
 ## เปิดไว้แล้วเกมเร่งเองเมื่อทุกคนหลับ
 var skips_nights := true
@@ -37,7 +38,7 @@ func _ready() -> void:
 	skips_nights = Settings.read("game", "skip_nights", true)
 	var skip := Button.new()
 	skip.text = "ข้ามคืน"
-	skip.tooltip_text = "เร่งเวลาเองเมื่อทุกคนหลับ"
+	skip.tooltip_text = "เร่งเวลาเองเมื่อทุกคนหลับ เหลือแต่ยาม"
 	skip.toggle_mode = true
 	skip.focus_mode = Control.FOCUS_NONE
 	skip.button_pressed = skips_nights

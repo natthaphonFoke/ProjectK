@@ -3,7 +3,7 @@ extends RefCounted
 
 enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
 	FETCH_FOOD, BRING_FOOD, COOK, GO_TO_YARD, GATHERED, SUPPER,
-	GO_TO_BED, SLEEP }
+	GO_TO_BED, SLEEP, WATCH }
 ## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
 enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL }
 
@@ -14,7 +14,7 @@ const SAVED_FIELDS: Array[String] = [
 	"id", "name", "position", "previous_position", "path", "rest_time", "task", "reason",
 	"work_cell", "work_kind", "work_building", "work_left", "carried_kind", "carried",
 	"hunger", "starving_time", "practice", "home", "loneliness",
-	"tiredness", "indoors",
+	"tiredness", "indoors", "traits",
 ]
 
 var id: int
@@ -22,6 +22,8 @@ var id: int
 var home := 0
 ## 0 เพิ่งพบเพื่อนบ้าน, 1 อยากพบเพื่อนที่สุด
 var loneliness := 0.0
+## นิสัยจาก Traits.Kind
+var traits: Array[int] = []
 ## 0 สดชื่น, 1 เหนื่อยจัด
 var tiredness := 0.0
 ## หลับอยู่ในบ้าน มองไม่เห็นจากข้างนอก
@@ -99,7 +101,7 @@ func walk(delta: float, pathfinder: Pathfinder) -> void:
 	var time := delta
 	while time > 0.0 and is_walking():
 		var target := Vector2(path[0])
-		var speed := SPEED * pace() / pathfinder.cost_at(path[0])
+		var speed := SPEED * pace() * (Watch.PACE if task == Task.WATCH else 1.0) / pathfinder.cost_at(path[0])
 		var needed := position.distance_to(target) / speed
 		if needed > time:
 			position = position.move_toward(target, speed * time)
@@ -134,6 +136,8 @@ func load_data(data: Dictionary) -> void:
 			continue
 		if field == "path":
 			path.assign(data.path)
+		elif field == "traits":
+			traits.assign(data.traits)
 		elif field == "practice":
 			practice.assign(data.practice)
 		else:
