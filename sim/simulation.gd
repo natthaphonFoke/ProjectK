@@ -4,10 +4,13 @@ extends RefCounted
 
 signal villager_joined(villager: Villager)
 signal villager_died(villager: Villager)
+signal villager_left(villager: Villager)
 
 const STEP := 0.1
 ## หลังเวลานี้เลิกงานไปนั่งกับเพื่อนบ้านได้ก่อนเข้านอน
 const EVENING := 18.5
+## หลังเวลานี้นั่งด้วยกันยาวจนเข้านอน
+const FIRESIDE := 20.0
 ## หนึ่งวันในเกมยาวกี่วินาทีที่ความเร็ว 1x และเมืองเริ่มตอนกี่โมง
 const DAY_SECONDS := 600.0
 const START_HOUR := 8.0
@@ -32,6 +35,8 @@ var neighbors: Neighbors
 var rest: Rest
 var watch: Watch
 var memories: Memories
+var bonds: Bonds
+var departures: Departures
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -50,6 +55,9 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	neighbors = Neighbors.new(town, pathfinder, villagers, memories)
 	rest = Rest.new(town, pathfinder, villagers, memories)
 	watch = Watch.new(town, pathfinder, villagers, _rng, memories)
+	bonds = Bonds.new(town, neighbors, villagers, memories)
+	neighbors.bonds = bonds
+	departures = Departures.new(world, pathfinder, villagers, bonds)
 	town.changed.connect(_on_town_changed)
 	world.terrain_changed.connect(_on_terrain_changed)
 	zones.changed.connect(_work.drop_cancelled)
@@ -73,14 +81,20 @@ func tick() -> void:
 	if newcomer:
 		_welcome(newcomer)
 	neighbors.is_late = Rest.is_late(hour())
+	neighbors.is_evening = hour() >= FIRESIDE and not neighbors.is_late
 	if ticks % Watch.CHECK_TICKS == 0:
 		watch.fill(hour())
+	if ticks % Bonds.CHECK_TICKS == 0:
+		bonds.update()
+	if ticks % roundi(DAY_SECONDS / STEP) == 0:
+		bonds.fade()
 	for villager in villagers:
 		_needs.grow_hungry(villager, STEP)
 		neighbors.grow_lonely(villager, STEP)
 		rest.grow_tired(villager, STEP)
 		if ticks % Memories.CHECK_TICKS == 0:
 			memories.update(villager)
+			departures.update(villager, Memories.CHECK_TICKS * STEP)
 		villager.previous_position = villager.position
 		if villager.is_walking():
 			villager.walk(STEP, pathfinder)
@@ -94,6 +108,8 @@ func tick() -> void:
 			rest.advance(villager, STEP, hour())
 		elif villager.task == Villager.Task.WATCH:
 			watch.advance(villager, STEP, hour())
+		elif villager.task == Villager.Task.LEAVE:
+			departures.advance(villager)
 		elif villager.task == Villager.Task.HAUL and villager.rest_time > 0.0 \
 				and (_needs.seek_food(villager) or rest.seek_sleep(villager, hour())):
 			# คลังเต็มจนส่งของไม่ได้ ไปกินหรือนอนก่อนได้ ไม่ต้องยืนรอจนอดตาย
@@ -108,14 +124,22 @@ func tick() -> void:
 	for villager: Villager in dead:
 		villagers.erase(villager)
 		_mourn(villager)
+		bonds.forget(villager)
 		villager_died.emit(villager)
-	if not dead.is_empty():
+	var gone := villagers.filter(departures.has_left)
+	for villager: Villager in gone:
+		villagers.erase(villager)
+		for friend in bonds.friends_of(villager):
+			memories.record(friend, Memories.Kind.MOVED_AWAY, villager.name)
+		bonds.forget(villager)
+		villager_left.emit(villager)
+	if not dead.is_empty() or not gone.is_empty():
 		_settle()
 
 
 ## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
 func _decide(villager: Villager) -> bool:
-	return neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, hour()) \
+	return departures.seek_exit(villager, hour()) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, hour()) \
 		or neighbors.seek_company(villager, hour() < EVENING) or _work.assign(villager) or neighbors.seek_company(villager, false)
 
 
@@ -148,7 +172,7 @@ func to_data() -> Dictionary:
 	return {
 		"ticks": ticks, "world": world.to_data(), "town": town.to_data(), "zones": zones.cells(),
 		"villagers": villagers.map(func(v: Villager) -> Dictionary: return v.to_data()),
-		"next_villager_id": _next_villager_id, "migration": migration.to_data(),
+		"next_villager_id": _next_villager_id, "migration": migration.to_data(), "bonds": bonds.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -169,6 +193,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	Housing.settle(sim.town, sim.villagers)
 	sim._next_villager_id = data.next_villager_id
 	sim.migration.load_data(data.migration)
+	sim.bonds.load_data(data.get("bonds", {}))
 	sim.ticks = data.ticks
 	sim.memories.now = sim.ticks
 	# การสร้างเมืองใช้เลขสุ่มไปแล้ว จึงตั้งกลับเป็นลำดับสุดท้าย
@@ -194,8 +219,8 @@ func accept_applicant() -> void:
 ## คนใหม่เดินเข้ามาจากขอบแผนที่
 func _welcome(person: Migration.Applicant) -> void:
 	var home := pathfinder.nearest_walkable(world.size / 2 + Vector2i(3, 3))[0]
-	var entrances: Array[Vector2i] = Town.cells_in(Rect2i(Vector2i.ZERO, world.size)).filter(
-		func(cell: Vector2i) -> bool: return _is_edge(cell) and pathfinder.is_reachable(home, cell))
+	var entrances: Array[Vector2i] = world.edge_cells().filter(
+		func(cell: Vector2i) -> bool: return pathfinder.is_reachable(home, cell))
 	var start := home if entrances.is_empty() else entrances[_rng.randi_range(0, entrances.size() - 1)]
 	var villager := _add_villager(person.name, person.practice, person.traits, start)
 	memories.record(villager, Memories.Kind.ARRIVED)
@@ -219,17 +244,19 @@ func _settle() -> void:
 			memories.record(villagers[i], Memories.Kind.LOST_HOME)
 
 
-## คนที่อยู่บ้านหรือลานเดียวกันเสียใจกว่าคนอื่น
+## เพื่อนเสียใจที่สุด รองลงมาคือคนบ้านหรือลานเดียวกัน
 func _mourn(dead: Villager) -> void:
 	var yard := town.yard_of(dead.home)
 	for villager in villagers:
 		var close := villager.home == dead.home and town.buildings[dead.home].type == BuildingTypes.COTTAGE \
 			or yard != null and villager.home in yard.homes
-		memories.record(villager, Memories.Kind.LOST_NEIGHBOR if close else Memories.Kind.SAD_NEWS, dead.name)
-
-
-func _is_edge(cell: Vector2i) -> bool:
-	return cell.x == 0 or cell.y == 0 or cell.x == world.size.x - 1 or cell.y == world.size.y - 1
+		var bond := bonds.between(villager, dead)
+		var kind := Memories.Kind.SAD_NEWS
+		if bond >= Bonds.FRIEND:
+			kind = Memories.Kind.LOST_FRIEND
+		elif close and bond > Bonds.RIVAL:
+			kind = Memories.Kind.LOST_NEIGHBOR
+		memories.record(villager, kind, dead.name)
 
 
 func _add_villager(villager_name: String, practice: Dictionary[int, int], traits: Array[int], cell: Vector2i) -> Villager:

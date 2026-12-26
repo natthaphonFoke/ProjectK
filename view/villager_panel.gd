@@ -17,11 +17,12 @@ func setup(sim: Simulation) -> void:
 	_sim = sim
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	add_child(_scroll)
-	_grid.columns = 7 + Skills.Kind.size()
+	_grid.columns = 8 + Skills.Kind.size()
 	_grid.add_theme_constant_override(&"h_separation", 18)
 	_scroll.add_child(_grid)
 	sim.villager_joined.connect(func(_villager: Villager) -> void: _rebuild())
 	sim.villager_died.connect(func(_villager: Villager) -> void: _rebuild())
+	sim.villager_left.connect(func(_villager: Villager) -> void: _rebuild())
 	_rebuild()
 
 
@@ -33,6 +34,7 @@ func _rebuild() -> void:
 	_add_cell("ชื่อ")
 	_add_cell("นิสัย")
 	_add_cell("อารมณ์")
+	_add_cell("เพื่อนสนิท")
 	for skill: int in Skills.Kind.values():
 		_add_cell(Skills.NAMES[skill])
 	_add_cell("หิว")
@@ -48,6 +50,7 @@ func _rebuild() -> void:
 		row[1].tooltip_text = Traits.hint(villager.traits)
 		row[1].mouse_filter = Control.MOUSE_FILTER_PASS
 		row[2].mouse_filter = Control.MOUSE_FILTER_PASS
+		row[3].mouse_filter = Control.MOUSE_FILTER_PASS
 		_rows.append(row)
 	_scroll.custom_minimum_size.y = minf(_grid.get_combined_minimum_size().y, MAX_HEIGHT)
 	_until_refresh = 0.0
@@ -61,10 +64,13 @@ func _process(delta: float) -> void:
 	for i in _rows.size():
 		var villager := _sim.villagers[i]
 		for skill: int in Skills.Kind.values():
-			var label: Label = _rows[i][3 + skill]
+			var label: Label = _rows[i][4 + skill]
 			label.text = str(villager.skill_level(skill))
 			label.modulate = Color("ffd24a") if villager.best_skill() == skill else Color.WHITE
 		_show_mood(_rows[i][2], villager)
+		var friends := _sim.bonds.friends_of(villager)
+		_rows[i][3].text = friends[0].name if friends else "-"
+		_rows[i][3].tooltip_text = bonds_text(_sim, villager)
 		_show_percent(_rows[i][-4], villager.hunger, Needs.HUNGRY)
 		_show_percent(_rows[i][-3], villager.tiredness, 1.0)
 		_rows[i][-2].text = activity(villager)
@@ -82,6 +88,21 @@ static func mood_text(sim: Simulation, villager: Villager, most := 20) -> String
 	var lines := PackedStringArray()
 	for cause in sim.memories.causes(villager).slice(0, most):
 		lines.append(("+ " if cause.effect > 0.0 else "- ") + cause.text)
+	return "\n".join(lines)
+
+
+## เพื่อนและคนที่ไม่ถูกกัน ว่างเปล่าถ้ายังไม่สนิทกับใคร
+static func bonds_text(sim: Simulation, villager: Villager, most := 20) -> String:
+	var lines := PackedStringArray()
+	var groups := {
+		"เพื่อนรัก": sim.bonds.friends_of(villager, Bonds.CLOSE),
+		"เพื่อน": sim.bonds.friends_of(villager).filter(func(v: Villager) -> bool: return sim.bonds.between(villager, v) < Bonds.CLOSE),
+		"ไม่ถูกกับ": sim.bonds.rivals_of(villager),
+	}
+	for title: String in groups:
+		if groups[title]:
+			var names: Array = groups[title].slice(0, most).map(func(v: Villager) -> String: return v.name)
+			lines.append("%s: %s" % [title, ", ".join(names)])
 	return "\n".join(lines)
 
 
@@ -118,6 +139,8 @@ static func activity(villager: Villager) -> String:
 			return "กินข้าวกับเพื่อนบ้าน"
 		Villager.Task.GO_TO_BED:
 			return "กำลังกลับไปนอน"
+		Villager.Task.LEAVE:
+			return "กำลังย้ายออกจากหมู่บ้าน"
 		Villager.Task.WATCH:
 			return "กำลังเฝ้ายาม"
 		Villager.Task.SLEEP:
@@ -133,6 +156,8 @@ static func reason_text(villager: Villager) -> String:
 		return "เหนื่อยจนทำงานต่อไม่ไหว" if villager.tiredness >= 1.0 else "ดึกแล้ว"
 	if villager.task == Villager.Task.SLEEP:
 		return "" if villager.indoors else "ไปไม่ถึงบ้าน"
+	if villager.task == Villager.Task.LEAVE:
+		return "ทุกข์ใจมานานเกินไป"
 	if villager.task == Villager.Task.WATCH:
 		return "กล้าหาญ" if Traits.Kind.BRAVE in villager.traits else "ถึงเวรเฝ้ายาม"
 	if villager.task in Neighbors.TASKS:

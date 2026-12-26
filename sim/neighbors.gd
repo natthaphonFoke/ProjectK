@@ -15,6 +15,8 @@ const SECONDS_TO_LONELY := 300.0
 const LONELY := 0.8
 const JOIN := 0.4
 const IDLE := 0.15
+## เห็นเพื่อนนั่งอยู่แล้วแวะไปง่ายขึ้น
+const JOIN_FRIEND := 0.25
 ## วินาทีที่หายคิดถึงเพื่อนจากเต็มที่จนหมด
 const SECONDS_TO_CHEER := 15.0
 const COOK_TIME := 5.0
@@ -31,10 +33,14 @@ const SONG_TICKS := 120
 
 ## ดึกแล้ว คนนอนดึกที่ยังตื่นอยู่จะนั่งที่กองไฟจนถึงเวลานอน
 var is_late := false
+## ช่วงหัวค่ำที่ทุกคนเลิกงานแล้วมานั่งด้วยกันจนเข้านอน
+var is_evening := false
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
 var _memories: Memories
+## ตั้งโดย Simulation
+var bonds: Bonds
 
 
 func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], memories: Memories) -> void:
@@ -86,7 +92,7 @@ func seek_company(villager: Villager, has_work: bool) -> bool:
 	if yard == null or (villager.loneliness < IDLE and not stays_up) or _town.stock.food() < _villagers.size() * Needs.MEAL:
 		return false
 	if has_work and not stays_up and villager.loneliness < _break_level(villager):
-		if villager.loneliness < JOIN or _company(yard) == 0:
+		if villager.loneliness < (JOIN_FRIEND if _has_friend_at(villager, yard) else JOIN) or _company(yard) == 0:
 			return false
 	return _go_to_yard(villager, yard, Villager.Task.GO_TO_YARD)
 
@@ -97,6 +103,10 @@ func _break_level(villager: Villager) -> float:
 
 
 func _stays_up(villager: Villager) -> bool:
+	return is_evening or _is_awake_owl(villager)
+
+
+func _is_awake_owl(villager: Villager) -> bool:
 	return is_late and Traits.Kind.NIGHT_OWL in villager.traits
 
 
@@ -145,7 +155,7 @@ func mood_of(villager: Villager, ticks: int) -> Mood:
 		return Mood.SITTING
 	var seated := _members(yard).filter(func(v: Villager) -> bool: return v.task == Villager.Task.GATHERED)
 	if seated.size() < 2:
-		return Mood.PLAYING if _stays_up(villager) else Mood.SITTING
+		return Mood.PLAYING if _is_awake_owl(villager) else Mood.SITTING
 	if seated.size() < SONG_GROUP or (ticks / SONG_TICKS + yard.cell.x) % 2 == 0:
 		return Mood.TALKING
 	return Mood.PLAYING if seated[0] == villager else Mood.SINGING
@@ -224,6 +234,10 @@ func people_at(yard: Yard) -> Array[Villager]:
 
 func _members(yard: Yard) -> Array[Villager]:
 	return _villagers.filter(func(v: Villager) -> bool: return v.home in yard.homes)
+
+
+func _has_friend_at(villager: Villager, yard: Yard) -> bool:
+	return people_at(yard).any(func(v: Villager) -> bool: return v != villager and bonds.between(villager, v) >= Bonds.FRIEND)
 
 
 func _company(yard: Yard) -> int:

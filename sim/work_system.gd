@@ -127,12 +127,20 @@ func _distance_factor(villager: Villager, distance: float) -> float:
 ## ช่องว่างในเขตงานที่ใกล้ที่สุดของของแต่ละชนิด
 func _nearest_zone_jobs(villager: Villager, claimed: Dictionary[Vector2i, bool]) -> Dictionary[int, Job]:
 	var jobs: Dictionary[int, Job] = {}
-	for cell in _zones.cells():
-		var kind := _world.goods_at(cell)
-		var distance := villager.position.distance_to(cell)
-		if (not jobs.has(kind) or distance < jobs[kind].distance) and not claimed.has(cell) \
-				and _pathfinder.is_reachable(villager.cell(), cell):
-			jobs[kind] = Job.new(kind, cell, distance)
+	var here := villager.cell()
+	var place := villager.position
+	var groups := _zones.cells_by_kind()
+	for kind in groups:
+		var best := Town.NOWHERE
+		var nearest := INF
+		var cells: Array[Vector2i] = groups[kind]
+		for cell in cells:
+			var distance := place.distance_squared_to(cell)
+			if distance < nearest and not claimed.has(cell) and _pathfinder.is_reachable(here, cell):
+				nearest = distance
+				best = cell
+		if best != Town.NOWHERE:
+			jobs[kind] = Job.new(kind, best, place.distance_to(best))
 	return jobs
 
 

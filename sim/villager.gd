@@ -3,7 +3,7 @@ extends RefCounted
 
 enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
 	FETCH_FOOD, BRING_FOOD, COOK, GO_TO_YARD, GATHERED, SUPPER,
-	GO_TO_BED, SLEEP, WATCH }
+	GO_TO_BED, SLEEP, WATCH, LEAVE }
 ## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
 enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL }
 
@@ -15,7 +15,7 @@ const SAVED_FIELDS: Array[String] = [
 	"work_cell", "work_kind", "work_building", "work_left", "carried_kind", "carried",
 	"hunger", "starving_time", "practice", "home", "loneliness",
 	"tiredness", "indoors", "traits",
-	"memories", "mood",
+	"memories", "mood", "misery_time",
 ]
 
 var id: int
@@ -29,6 +29,8 @@ var traits: Array[int] = []
 var memories: Array[Dictionary] = []
 ## 0 ทุกข์ใจ, 1 มีความสุข
 var mood := Memories.CALM
+## วินาทีที่ทุกข์ใจสะสม มากพอแล้วย้ายออก (Departures)
+var misery_time := 0.0
 ## 0 สดชื่น, 1 เหนื่อยจัด
 var tiredness := 0.0
 ## หลับอยู่ในบ้าน มองไม่เห็นจากข้างนอก

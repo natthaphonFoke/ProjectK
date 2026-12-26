@@ -676,7 +676,7 @@ func test_applicant_choice() -> void:
 	check(sim.villagers.size() == 11 and sim.migration.applicant == null, "joined")
 	var newcomer := sim.villagers[-1]
 	check(newcomer.name == person.name and newcomer.practice == person.practice, "same person")
-	check(sim._is_edge(newcomer.cell()) and newcomer.is_walking(), "walks in from the edge")
+	check(newcomer.cell() in sim.world.edge_cells() and newcomer.is_walking(), "walks in from the edge")
 	sim.accept_applicant()
 	check(sim.villagers.size() == 11, "nothing to accept")
 	for i in 1200:
@@ -1031,11 +1031,12 @@ func test_neighbours_mourn_and_recover() -> void:
 		return m.kind == Memories.Kind.LOST_NEIGHBOR and m.who == dead.name)
 	check(loss.call(neighbour), "the housemate grieves")
 	check(dead.name in Memories.text(neighbour.memories[-1]), "remembers the name")
+	var before := neighbour.mood
 	var lowest := 1.0
 	for i in 600:
 		sim.tick()
 		lowest = minf(lowest, neighbour.mood)
-	check(lowest < Memories.CALM, "grief lowers the mood: %.2f" % lowest)
+	check(lowest < before - 0.1, "grief lowers the mood: %.2f" % lowest)
 	var bytes := var_to_bytes(sim.to_data())
 	var copy := Simulation.from_data(bytes_to_var(bytes))
 	check(var_to_bytes(copy.to_data()) == bytes, "memories are saved")
@@ -1068,6 +1069,75 @@ func test_memory_is_limited_and_small_things_fade() -> void:
 	for i in 1200:
 		sim.tick()
 	check(villager.memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.MASTERED), "proud of a new skill")
+
+
+func test_company_makes_friends() -> void:
+	var sim := _village()
+	for villager in sim.villagers:
+		villager.traits.assign([Traits.Kind.DILIGENT])
+	sim.villagers[0].traits.assign([Traits.Kind.LAZY, Traits.Kind.GREEDY])
+	sim.villagers[1].traits.assign([Traits.Kind.DILIGENT, Traits.Kind.KIND])
+	check(Bonds.harmony(sim.villagers[0], sim.villagers[1]) < 0.0, "opposites clash")
+	check(Bonds.harmony(sim.villagers[2], sim.villagers[3]) > 1.0, "alike get along")
+	for i in 18000:
+		sim.tick()
+	var friends := 0
+	for villager in sim.villagers:
+		for friend in sim.bonds.friends_of(villager):
+			friends += 1
+			check(sim.bonds.friends_of(friend).has(villager), "friendship goes both ways")
+	check(friends > 0, "friends after three days")
+	check(sim.villagers.any(func(v: Villager) -> bool: return v.memories.any(func(m: Dictionary) -> bool:
+		return m.kind == Memories.Kind.MADE_FRIEND)), "remembers making a friend")
+	print("  friendships after three days: %d" % (friends / 2))
+	var pair := [sim.villagers[2], sim.villagers[3]]
+	sim.bonds._bonds[Bonds._key(pair[0], pair[1])] = 0.5
+	var bytes := var_to_bytes(sim.to_data())
+	check(var_to_bytes(Simulation.from_data(bytes_to_var(bytes)).to_data()) == bytes, "bonds are saved")
+	pair[0].hunger = 1.0
+	pair[0].starving_time = Needs.SECONDS_TO_DEATH
+	sim.tick()
+	check(pair[1].memories.any(func(m: Dictionary) -> bool:
+		return m.kind == Memories.Kind.LOST_FRIEND and m.who == pair[0].name), "a friend grieves most")
+	check(sim.bonds.between(pair[0], pair[1]) == 0.0, "the dead leave no bond")
+
+
+func test_miserable_people_leave_after_a_warning() -> void:
+	var sim := _village()
+	var sad := sim.villagers[0]
+	sad.traits.clear()
+	var warned: Array[Villager] = []
+	var left: Array[Villager] = []
+	sim.departures.warned.connect(func(v: Villager) -> void: warned.append(v))
+	sim.villager_left.connect(func(v: Villager) -> void: left.append(v))
+	# ข่าวร้ายซ้ำๆ ทำให้ทุกข์ใจต่อเนื่อง
+	var grieve := func() -> void:
+		for i in 6:
+			sim.memories.record(sad, Memories.Kind.LOST_FRIEND, "เพื่อน %d" % i)
+	var warned_at := 0
+	for i in 24000:
+		if i % 500 == 0:
+			grieve.call()
+		sim.tick()
+		if warned_at == 0 and warned:
+			warned_at = sim.ticks
+			check(left.is_empty() and Departures.is_considering(sad), "warned first")
+		if left:
+			break
+	check(warned == [sad] and left == [sad], "leaves alone: %d warned, %d left" % [warned.size(), left.size()])
+	check(sim.ticks - warned_at > Simulation.DAY_SECONDS / Simulation.STEP, "a day to react: %d ticks" % (sim.ticks - warned_at))
+	check(sad not in sim.villagers and sim.villagers.size() == 9, "gone")
+	# อารมณ์ดีขึ้นก่อนแล้วไม่ย้าย
+	var calm := _village()
+	calm.villagers[0].misery_time = Simulation.DAY_SECONDS * 2.0
+	for i in 12000:
+		calm.tick()
+	check(calm.villagers.size() == 10 and calm.villagers[0].misery_time == 0.0, "stays when things get better")
+	# หมู่บ้านที่เหลือคนน้อยไม่มีใครทิ้ง
+	var few := _village()
+	few.villagers.resize(5)
+	few.villagers[0].misery_time = Simulation.DAY_SECONDS * 3.0
+	check(not few.departures.seek_exit(few.villagers[0], 12.0), "the last few stay")
 
 
 func test_owls_play_by_the_fire() -> void:
@@ -1287,6 +1357,8 @@ func test_saves_from_before_yards_still_load() -> void:
 		saved.erase("traits")
 		saved.erase("memories")
 		saved.erase("mood")
+		saved.erase("misery_time")
+	data.erase("bonds")
 	var loaded := Simulation.from_data(data)
 	check(loaded.town.yards.size() == 1, "finds the yard")
 	check(loaded.villagers.all(func(v: Villager) -> bool: return v.home > 0), "finds homes")

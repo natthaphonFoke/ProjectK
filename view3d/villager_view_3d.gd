@@ -54,6 +54,7 @@ var _model: Node3D
 var _tools: Dictionary[StringName, Node3D] = {}
 var _load := MeshInstance3D.new()
 var _lantern := _create_lantern()
+var _emote: Emote
 var _look := -1
 var _pose: StringName
 var _tool: StringName
@@ -220,6 +221,14 @@ static func _create_lantern() -> Node3D:
 	light.position.y = 0.5
 	lantern.add_child(light)
 	return lantern
+
+
+## มีรูปเหนือหัวได้ทีละรูป เรื่องใหม่แทนเรื่องเก่า
+func feel(kind: Memories.Kind) -> void:
+	if is_instance_valid(_emote):
+		_emote.queue_free()
+	_emote = Emote.new(kind)
+	add_child(_emote)
 
 
 func _hold(tool: StringName) -> void:

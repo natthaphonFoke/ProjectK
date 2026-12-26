@@ -88,3 +88,9 @@ func _generate(map_seed: int) -> void:
 					terrain = Terrain.FOREST
 			_cells[y * size.x + x] = terrain
 			_remaining[y * size.x + x] = YIELDS.get(terrain, 0)
+
+
+## ช่องขอบแผนที่ ทางเข้าออกของคน
+func edge_cells() -> Array[Vector2i]:
+	return Town.cells_in(Rect2i(Vector2i.ZERO, size)).filter(func(cell: Vector2i) -> bool:
+		return cell.x == 0 or cell.y == 0 or cell.x == size.x - 1 or cell.y == size.y - 1)

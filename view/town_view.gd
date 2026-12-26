@@ -17,6 +17,7 @@ func setup(sim: Simulation) -> void:
 		_add_villager(villager)
 	sim.villager_joined.connect(_add_villager)
 	sim.villager_died.connect(_remove_villager)
+	sim.villager_left.connect(_remove_villager)
 	sim.town.changed.connect(_sync_buildings)
 	_sync_buildings()
 

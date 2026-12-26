@@ -8,23 +8,27 @@ signal recorded(villager: Villager, kind: Kind)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
 enum Kind { FOUNDED, ARRIVED, NEW_HOME, LOST_HOME, SHARED_MEAL, COOKED, SANG, WENT_HUNGRY, NEARLY_STARVED,
-	LOST_NEIGHBOR, SAD_NEWS, MASTERED, KEPT_WATCH, SLEPT_ROUGH }
+	LOST_NEIGHBOR, SAD_NEWS, MASTERED, KEPT_WATCH, SLEPT_ROUGH,
+	LOST_FRIEND, MADE_FRIEND, QUARREL, MOVED_AWAY }
 
 const TEXTS: Array[String] = [
 	"ร่วมก่อตั้งหมู่บ้าน", "ย้ายมาอยู่ที่นี่", "ได้บ้านเป็นของตัวเอง", "เสียบ้านไป",
 	"กินข้าวกับเพื่อนบ้าน", "ทำอาหารเลี้ยงเพื่อนบ้าน", "ร้องเพลงรอบกองไฟ", "ต้องอดข้าว", "เกือบอดตาย",
 	"%s เพื่อนบ้านจากไป", "%s คนร่วมหมู่บ้านจากไป", "ชำนาญการใช้%s", "เฝ้ายามให้หมู่บ้าน", "ต้องนอนกลางแจ้ง",
+	"%s เพื่อนรักจากไป", "ได้เป็นเพื่อนกับ%s", "ไม่ถูกกับ%s", "%s เพื่อนย้ายออกไป",
 ]
 ## ผลต่ออารมณ์ตอนเพิ่งเกิด
-const EFFECT: Array[float] = [0.10, 0.15, 0.25, -0.30, 0.10, 0.08, 0.15, -0.20, -0.35, -0.45, -0.12, 0.30, 0.10, -0.15]
+const EFFECT: Array[float] = [0.10, 0.15, 0.25, -0.30, 0.10, 0.08, 0.15, -0.20, -0.35, -0.30, -0.12, 0.30, 0.10, -0.15,
+	-0.50, 0.20, -0.10, -0.20]
 ## กี่วันจึงหมดผล
-const DAYS: Array[float] = [2.0, 2.0, 3.0, 3.0, 1.0, 1.0, 1.0, 2.0, 4.0, 5.0, 2.0, 3.0, 1.0, 1.0]
+const DAYS: Array[float] = [2.0, 2.0, 3.0, 3.0, 1.0, 1.0, 1.0, 2.0, 4.0, 4.0, 2.0, 3.0, 1.0, 1.0,
+	6.0, 3.0, 2.0, 3.0]
 ## เรื่องสำคัญที่ไม่ลืม
 const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.ARRIVED, Kind.NEW_HOME, Kind.LOST_HOME, Kind.NEARLY_STARVED,
-	Kind.LOST_NEIGHBOR, Kind.MASTERED]
+	Kind.LOST_NEIGHBOR, Kind.MASTERED, Kind.LOST_FRIEND, Kind.MADE_FRIEND, Kind.MOVED_AWAY]
 ## เรื่องที่ได้จากการอยู่กับคนอื่น
 const COMPANY: Array[Kind] = [Kind.SHARED_MEAL, Kind.COOKED, Kind.SANG]
-const MAX_MEMORIES := 16
+const MAX_MEMORIES := 24
 ## เรื่องเดิมที่เกิดซ้ำภายในเท่านี้ถือเป็นครั้งเดียวกัน
 const SAME_EVENT_TICKS := 400
 ## อารมณ์ของคนที่ไม่มีเรื่องอะไรเลย

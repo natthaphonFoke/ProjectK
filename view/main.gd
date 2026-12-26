@@ -71,6 +71,11 @@ func _ready() -> void:
 		_messages.post("%s ย้ายเข้ามาอยู่แล้ว" % villager.name, Color("9be27a")))
 	sim.villager_died.connect(func(villager: Villager) -> void:
 		_messages.post("%s อดอาหารจนเสียชีวิต" % villager.name, Color("ff7a66")))
+	sim.departures.warned.connect(func(villager: Villager) -> void:
+		var causes := sim.memories.causes(villager).filter(func(cause: Dictionary) -> bool: return cause.effect < 0.0)
+		_messages.post("%s ทุกข์ใจจนคิดจะย้ายออก%s" % [villager.name, " เพราะ" + causes[0].text if causes else ""], Color("ffd24a")))
+	sim.villager_left.connect(func(villager: Villager) -> void:
+		_messages.post("%s ย้ายออกจากหมู่บ้านแล้ว" % villager.name, Color("ff7a66")))
 	$UI/Side/Toggles/Villagers.toggled.connect(_villager_panel.set_visible)
 	_save_menu.setup()
 	_save_menu.save_requested.connect(_save_by_hand)
@@ -210,6 +215,11 @@ func _update_info() -> void:
 			_info.text += "\nเพราะ" + reason
 		_info.text += "\n%s\nอารมณ์: %s\n%s" % [Traits.text(villager.traits), Memories.level_name(villager.mood),
 			VillagerPanel.mood_text(sim, villager, 4)]
+		var bonds_text := VillagerPanel.bonds_text(sim, villager, 4)
+		if bonds_text:
+			_info.text += "\n" + bonds_text
+		if Departures.is_considering(villager):
+			_info.text += "\nกำลังคิดจะย้ายออก"
 	var building := sim.town.building_at(cell)
 	if building and not BuildingTypes.PRODUCES.has(building.type):
 		_info.text += "\n" + BuildingTypes.NAMES[building.type]

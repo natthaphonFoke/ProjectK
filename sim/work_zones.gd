@@ -6,10 +6,18 @@ signal changed
 
 var _world: WorldMap
 var _cells: Dictionary[Vector2i, bool] = {}
+## ช่องแยกตามชนิดของ จัดใหม่เมื่อเขตเปลี่ยน คนหางานจึงไม่ต้องถามทีละช่อง
+var _by_kind: Dictionary[int, Array] = {}
+var _is_sorted := false
 
 
 func _init(world: WorldMap) -> void:
 	_world = world
+	changed.connect(_on_changed)
+
+
+func _on_changed() -> void:
+	_is_sorted = false
 
 
 func has(cell: Vector2i) -> bool:
@@ -18,6 +26,20 @@ func has(cell: Vector2i) -> bool:
 
 func cells() -> Array[Vector2i]:
 	return _cells.keys()
+
+
+## ช่องของแต่ละชนิด เรียงตามลำดับที่กำหนดเขต
+func cells_by_kind() -> Dictionary[int, Array]:
+	if not _is_sorted:
+		_is_sorted = true
+		_by_kind.clear()
+		for cell in _cells:
+			var kind := _world.goods_at(cell)
+			if not _by_kind.has(kind):
+				var list: Array[Vector2i] = []
+				_by_kind[kind] = list
+			_by_kind[kind].append(cell)
+	return _by_kind
 
 
 ## ช่องในกรอบที่มีของชนิดนั้นให้เก็บ

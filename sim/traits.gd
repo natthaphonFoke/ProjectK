@@ -60,6 +60,11 @@ static func shift(traits: Array[int], table: Dictionary[int, float]) -> float:
 	return result
 
 
+## นิสัยอยู่เป็นคู่ คู่ละสองค่าติดกัน
+static func opposite(kind: int) -> int:
+	return kind ^ 1
+
+
 static func text(traits: Array[int]) -> String:
 	return " ".join(traits.map(func(kind: int) -> String: return NAMES[kind]))
 
