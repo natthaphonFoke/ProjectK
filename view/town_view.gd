@@ -21,10 +21,10 @@ func setup(sim: Simulation) -> void:
 	_sync_buildings()
 
 
-## fraction คือสัดส่วนเวลาที่ผ่านไปนับจาก tick ล่าสุด (0 ถึง 1)
-func show_villagers(fraction: float) -> void:
+## fraction คือสัดส่วนเวลาที่ผ่านไปนับจาก tick ล่าสุด (0 ถึง 1) และ delta คือเวลาในเกมของเฟรมนี้
+func show_villagers(fraction: float, delta: float) -> void:
 	for view in _villagers:
-		view.show_at(fraction)
+		view.show_at(fraction, delta)
 
 
 ## ชาวบ้านที่อยู่ใกล้จุดนั้นที่สุด คืน null ถ้าไม่มีใครอยู่ใกล้พอ

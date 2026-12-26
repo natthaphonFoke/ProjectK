@@ -54,15 +54,24 @@ func assign(villager: Villager) -> bool:
 	_add_building_jobs(jobs, villager, claimed, workers_at)
 	var best: Job = null
 	var best_score := 0.0
+	var second: Job = null
+	var second_score := 0.0
 	for kind in jobs:
 		if not _town.stock.wants(kind) or expected[kind] >= _town.stock.stop_amount(kind):
 			continue
 		var score := score_of(villager, kind, expected[kind], jobs[kind].distance)
 		if score > best_score:
-			best_score = score
+			second = best
+			second_score = best_score
 			best = jobs[kind]
+			best_score = score
+		elif score > second_score:
+			second = jobs[kind]
+			second_score = score
 	if best == null:
+		villager.reason = Villager.Reason.NO_JOBS if jobs.is_empty() else Villager.Reason.STOCK_FULL
 		return false
+	villager.reason = _reason_for(villager, best, second, expected)
 	villager.task = Villager.Task.GO_TO_WORK
 	villager.work_kind = best.kind
 	villager.work_cell = best.cell
@@ -74,13 +83,40 @@ func assign(villager: Villager) -> bool:
 
 ## คะแนนงาน = ความขาดแคลน x ความถนัด / ระยะทาง
 func score_of(villager: Villager, kind: Goods.Kind, expected: int, distance: float) -> float:
+	return _need(kind, expected) * _skill_factor(villager, kind) * _distance_factor(distance)
+
+
+## ปัจจัยที่ทำให้งานที่เลือกชนะงานอันดับสองมากที่สุด
+func _reason_for(villager: Villager, best: Job, second: Job, expected: Dictionary[int, int]) -> Villager.Reason:
+	if second == null:
+		return Villager.Reason.ONLY_JOB
+	var need := _need(best.kind, expected[best.kind]) / _need(second.kind, expected[second.kind])
+	var skill := _skill_factor(villager, best.kind) / _skill_factor(villager, second.kind)
+	var near := _distance_factor(best.distance) / _distance_factor(second.distance)
+	if need >= skill and need >= near:
+		return Villager.Reason.FAMINE if _is_famine(best.kind) else Villager.Reason.NEEDED
+	return Villager.Reason.SKILLED if skill >= near else Villager.Reason.NEAR
+
+
+func _need(kind: Goods.Kind, expected: int) -> float:
 	var need := maxf(1.0 - float(expected) / _town.stock.stop_amount(kind), MIN_NEED)
 	if expected < _town.stock.low_target(kind):
 		need *= URGENT_FACTOR
-	if kind in Goods.FOODS and _town.stock.food() < _villagers.size() * Needs.MEAL:
+	if _is_famine(kind):
 		need *= FAMINE_FACTOR
-	var skill := 1.0 + SKILL_WEIGHT * villager.skill_level(Skills.FOR_GOODS[kind])
-	return need * skill / (1.0 + distance / DISTANCE_SCALE)
+	return need
+
+
+func _is_famine(kind: Goods.Kind) -> bool:
+	return kind in Goods.FOODS and _town.stock.food() < _villagers.size() * Needs.MEAL
+
+
+func _skill_factor(villager: Villager, kind: Goods.Kind) -> float:
+	return 1.0 + SKILL_WEIGHT * villager.skill_level(Skills.FOR_GOODS[kind])
+
+
+func _distance_factor(distance: float) -> float:
+	return 1.0 / (1.0 + distance / DISTANCE_SCALE)
 
 
 ## ช่องว่างในเขตงานที่ใกล้ที่สุดของของแต่ละชนิด

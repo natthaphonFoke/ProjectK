@@ -43,11 +43,9 @@ func _init(target: Villager) -> void:
 	_time = villager.id * 0.37
 
 
-func show_at(fraction: float) -> void:
+## delta คือเวลาในเกม ท่าทางจึงหยุดและเร็วตามความเร็วเกม
+func show_at(fraction: float, delta: float) -> void:
 	position = Iso.point_to_world(villager.previous_position.lerp(villager.position, fraction))
-
-
-func _process(delta: float) -> void:
 	var pose := _current_pose()
 	_time += delta * villager.pace()
 	var frame := int(_time * FRAMES_PER_SECOND[pose]) % FRAMES

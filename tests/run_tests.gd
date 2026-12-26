@@ -776,3 +776,28 @@ func test_neighbouring_cottages_differ() -> void:
 	for house in row:
 		seen[house.variant] = true
 	check(seen.size() >= 3, "several styles in one street")
+
+
+func _reason_after_choice(sim: Simulation) -> Villager.Reason:
+	sim.tick()
+	return sim.villagers[0].reason
+
+
+func test_villager_reports_why() -> void:
+	var whole := Rect2i(Vector2i.ZERO, Vector2i(64, 64))
+	check(_reason_after_choice(_choice_sim(0)) == Villager.Reason.NEAR, "beginner: near")
+	check(_reason_after_choice(_choice_sim(4)) == Villager.Reason.SKILLED, "expert: skill")
+	var full := _choice_sim(10)
+	full.town.stock.add(Goods.Kind.WOOD, 100)
+	check(_reason_after_choice(full) == Villager.Reason.ONLY_JOB, "only stone is wanted")
+	var needed := _choice_sim(0)
+	needed.town.stock.spend({Goods.Kind.WOOD: needed.town.stock.amount(Goods.Kind.WOOD)})
+	needed.town.stock.add(Goods.Kind.STONE, 25)
+	check(_reason_after_choice(needed) == Villager.Reason.NEEDED, "wood is short")
+	var idle := _choice_sim(0)
+	idle.zones.clear(whole)
+	check(_reason_after_choice(idle) == Villager.Reason.NO_JOBS, "nothing to do")
+	var done := _choice_sim(0)
+	done.town.stock.add(Goods.Kind.WOOD, 100)
+	done.town.stock.add(Goods.Kind.STONE, 100)
+	check(_reason_after_choice(done) == Villager.Reason.STOCK_FULL, "targets reached")

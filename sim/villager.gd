@@ -2,6 +2,8 @@ class_name Villager
 extends RefCounted
 
 enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT }
+## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
+enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL }
 
 ## ช่องต่อวินาทีบนถนน
 const SPEED := 3.0
@@ -16,6 +18,7 @@ var path: Array[Vector2i] = []
 ## วินาทีที่เหลือก่อนคิดว่าจะทำอะไรต่อ
 var rest_time := 0.0
 var task := Task.NONE
+var reason := Reason.NONE
 var work_cell: Vector2i
 var work_kind: Goods.Kind
 ## อาคารที่ไปเก็บอาหาร เป็น 0 ถ้าเป็นงานในเขตที่ผู้เล่นกำหนด

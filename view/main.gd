@@ -19,6 +19,7 @@ var _pending_time := 0.0
 @onready var _build: BuildController = $Build
 @onready var _build_bar: BuildBar = $UI/BuildBar
 @onready var _stock_bar: StockBar = $UI/StockBar
+@onready var _speed_bar: SpeedBar = $UI/SpeedBar
 @onready var _applicant_panel: ApplicantPanel = $UI/ApplicantPanel
 @onready var _messages: MessageLog = $UI/Messages
 @onready var _target_panel: TargetPanel = $UI/Side/TargetPanel
@@ -51,11 +52,12 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	# จำกัดเวลาที่ไล่ตาม กันเกมค้างหลังเครื่องกระตุก
-	_pending_time = minf(_pending_time + delta, 0.5)
+	var game_delta := delta * _speed_bar.speed
+	_pending_time = minf(_pending_time + game_delta, 0.5)
 	while _pending_time >= Simulation.STEP:
 		_pending_time -= Simulation.STEP
 		sim.tick()
-	_town_view.show_villagers(_pending_time / Simulation.STEP)
+	_town_view.show_villagers(_pending_time / Simulation.STEP, game_delta)
 	_update_info()
 
 
@@ -70,6 +72,9 @@ func _update_info() -> void:
 	if villager:
 		_info.text += "\n%s: %s (%s)" % [
 			villager.name, VillagerPanel.activity(villager), _skills_text(villager)]
+		var reason := VillagerPanel.reason_text(villager)
+		if reason:
+			_info.text += "\nเพราะ" + reason
 	var building := sim.town.building_at(cell)
 	if building and not BuildingTypes.PRODUCES.has(building.type):
 		_info.text += "\n" + BuildingTypes.NAMES[building.type]
