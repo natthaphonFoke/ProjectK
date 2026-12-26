@@ -1,9 +1,14 @@
 class_name VillagerView3D
 extends Node3D
-## ชาวบ้านหนึ่งคน สีเสื้อและเครื่องมือมาจากทักษะที่เก่งที่สุด
-## ตอนนี้ทุกคนใช้โมเดลชาวไร่ จนกว่าจะมีภาพของอาชีพอื่น
+## ชาวบ้านหนึ่งคน รูปร่างและเครื่องมือมาจากทักษะที่เก่งที่สุด
 
-const MODEL := preload("res://assets/models/farmer.glb")
+## ทุกโมเดลใช้กระดูก ท่าทาง และเครื่องมือชุดเดียวกัน (tools/blender/person.py)
+const MODELS: Dictionary[int, PackedScene] = {
+	Skills.Kind.AXE: preload("res://assets/models/woodcutter.glb"),
+	Skills.Kind.PICK: preload("res://assets/models/miner.glb"),
+	Skills.Kind.SICKLE: preload("res://assets/models/farmer.glb"),
+	Skills.Kind.BOW: preload("res://assets/models/hunter.glb"),
+}
 const SIZE := 1.15
 const TURN_SPEED := 10.0
 ## ก้าวหนึ่งรอบของท่าเดินไปได้กี่หน่วย และเร่งท่าได้มากสุดเท่าใด
@@ -15,12 +20,6 @@ const SKILL_TOOLS: Dictionary[int, StringName] = {
 }
 const WORK_POSES: Dictionary[int, StringName] = {
 	Skills.Kind.AXE: &"chop", Skills.Kind.PICK: &"chop", Skills.Kind.SICKLE: &"work", Skills.Kind.BOW: &"shoot",
-}
-## สีเสื้อกั๊กของแต่ละทักษะ ชาวไร่ใช้สีเดิมในโมเดล
-const VESTS: Dictionary[int, Texture2D] = {
-	Skills.Kind.AXE: preload("res://assets/models/farmer_red.jpg"),
-	Skills.Kind.PICK: preload("res://assets/models/farmer_blue.jpg"),
-	Skills.Kind.BOW: preload("res://assets/models/farmer_green.jpg"),
 }
 const MOOD_POSES: Dictionary[int, StringName] = {
 	Neighbors.Mood.SITTING: &"sit", Neighbors.Mood.TALKING: &"sit",
@@ -35,8 +34,6 @@ const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.MEAT: Color("b0403a"),
 }
 
-static var _vest_materials: Dictionary[int, BaseMaterial3D] = {}
-
 var villager: Villager
 var _sim: Simulation
 ## ระยะที่ขยับจากกลางช่องเข้าหากองไฟ หน่วยเป็นช่อง
@@ -44,7 +41,7 @@ var _seat := Vector2.ZERO
 var _mood := Neighbors.Mood.SITTING
 var _mood_tick := -1
 var _player: AnimationPlayer
-var _body: MeshInstance3D
+var _model: Node3D
 var _tools: Dictionary[StringName, Node3D] = {}
 var _load := MeshInstance3D.new()
 var _look := -1
@@ -55,21 +52,6 @@ var _tool: StringName
 func _init(target: Villager, sim: Simulation) -> void:
 	villager = target
 	_sim = sim
-	var model: Node3D = MODEL.instantiate()
-	model.scale = Vector3.ONE * SIZE
-	add_child(model)
-	_body = model.find_child("body")
-	for tool in TOOLS:
-		_tools[tool] = model.find_child(tool)
-		_tools[tool].visible = false
-	_player = model.find_child("AnimationPlayer")
-	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	for pose in _player.get_animation_list():
-		_player.get_animation(pose).loop_mode = Animation.LOOP_LINEAR
-	var back := BoneAttachment3D.new()
-	var skeleton: Skeleton3D = model.find_child("Skeleton3D")
-	skeleton.add_child(back)
-	back.bone_name = "spine"
 	var bundle := CylinderMesh.new()
 	bundle.top_radius = 0.085
 	bundle.bottom_radius = 0.085
@@ -80,8 +62,32 @@ func _init(target: Villager, sim: Simulation) -> void:
 	_load.mesh = bundle
 	_load.rotation_degrees = Vector3(0, 0, 90)
 	_load.visible = false
-	back.add_child(_load)
 	rotation.y = villager.id * 2.4
+
+
+## เปลี่ยนโมเดลตามทักษะ ใช้เมื่อเกิดและเมื่อเก่งทักษะอื่นแทน
+func _dress(skill: int) -> void:
+	_look = skill
+	if _load.get_parent():
+		_load.get_parent().remove_child(_load)
+	if _model:
+		_model.queue_free()
+	_model = MODELS[skill].instantiate()
+	_model.scale = Vector3.ONE * SIZE
+	add_child(_model)
+	for tool in TOOLS:
+		_tools[tool] = _model.find_child(tool)
+		_tools[tool].visible = false
+	_player = _model.find_child("AnimationPlayer")
+	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	for pose in _player.get_animation_list():
+		_player.get_animation(pose).loop_mode = Animation.LOOP_LINEAR
+	var back := BoneAttachment3D.new()
+	_model.find_child("Skeleton3D").add_child(back)
+	back.bone_name = "spine"
+	back.add_child(_load)
+	_pose = &""
+	_tool = &""
 
 
 ## delta คือเวลาในเกม ท่าทางจึงหยุดและเร็วตามความเร็วเกม
@@ -99,8 +105,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	if skill == -1:
 		skill = villager.id % Skills.Kind.size()
 	if skill != _look:
-		_look = skill
-		_body.material_override = _vest(skill)
+		_dress(skill)
 	var pose: StringName = &"idle"
 	var tool: StringName = SKILL_TOOLS[skill]
 	var rate := villager.pace()
@@ -164,13 +169,3 @@ func _current_mood() -> Neighbors.Mood:
 		_mood_tick = _sim.ticks / 5
 		_mood = _sim.neighbors.mood_of(villager, _sim.ticks)
 	return _mood
-
-
-func _vest(skill: int) -> BaseMaterial3D:
-	if not VESTS.has(skill):
-		return null
-	if not _vest_materials.has(skill):
-		var material: BaseMaterial3D = _body.mesh.surface_get_material(0).duplicate()
-		material.albedo_texture = VESTS[skill]
-		_vest_materials[skill] = material
-	return _vest_materials[skill]

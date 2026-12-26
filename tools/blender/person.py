@@ -1,20 +1,41 @@
 """Builds a rigged, animated villager from a character turnaround sheet and exports a GLB.
-usage (repo root): python tools/blender/person.py
+usage (repo root): python tools/blender/person.py [farmer|woodcutter|miner|hunter]
 Body parts are lofted from the painted silhouettes; the front, back and side paintings are projected on them."""
 import bpy, math, cv2, numpy as np, os, tempfile
 from mathutils import Vector, Matrix
-NAME='farmer'; IMG=cv2.imread('assets/incoming/G011-farmer.jpg'); IH,IW=IMG.shape[:2]
+import sys
+NAME=sys.argv[1] if len(sys.argv)>1 else 'farmer'
 CF,GROUND,S=290,1037,0.95/890           # front view centre, ground row, units per pixel (0.95 tall)
 SIDE=712                                 # body axis in the second view; fourth view = 2300-x, back view = 1444-x
-# figure mask: everything the plain background cannot reach from the border
-bg=np.median(IMG[:60].reshape(-1,3),0); near=(np.abs(IMG.astype(int)-bg).max(2)<16).astype(np.uint8)
-ff=np.pad(near,1)[1:-1,1:-1].copy(); m=np.zeros((IH+2,IW+2),np.uint8); cv2.floodFill(ff,m,(5,5),2); MASK=(ff!=2)
-MASK=cv2.morphologyEx(MASK.astype(np.uint8),cv2.MORPH_OPEN,np.ones((3,3)))>0
-# (the texture also gets three more waistcoat colours, see the end)
+def figure(img):
+    """mask of everything the plain background cannot reach from the border"""
+    bg=np.median(img[:60].reshape(-1,3),0); near=(np.abs(img.astype(int)-bg).max(2)<16).astype(np.uint8); h,w=near.shape
+    ff=near.copy(); cv2.floodFill(ff,np.zeros((h+2,w+2),np.uint8),(5,5),2)
+    n,lab,st,_=cv2.connectedComponentsWithStats((ff==1).astype(np.uint8),connectivity=4)   # background shut in between the boots or under an arm
+    for i in range(1,n):
+        if st[i,4]>900: ff[lab==i]=2
+    return cv2.morphologyEx((ff!=2).astype(np.uint8),cv2.MORPH_OPEN,np.ones((3,3)))>0
+IMG=cv2.imread('assets/incoming/G011-farmer.jpg'); IH,IW=IMG.shape[:2]; MASK=figure(IMG); BREAD=IMG[470:520,1040:1110].copy()
+# Every other sheet is moved onto the farmer's: head top, scale, and the body axis in the front, second, back and fourth view.
+# So one skeleton, one set of tools and one set of poses fit everybody. Tables below are pixels on the farmer's sheet.
+SHEETS=dict(woodcutter=(118,.957,316,745,1154,1567),miner=(130,.978,320,760,1187,1609),hunter=(166,1.04,276,681,1053,1425))
+if NAME in SHEETS:
+    top,k,*axes=SHEETS[NAME]; src=cv2.imread('assets/incoming/G011-%s.jpg'%NAME); m=figure(src).astype(np.uint8)*255; rake=IMG[200:1037,1760:1925].copy(); rakem=MASK[200:1037,1760:1925].copy()
+    IMG=np.full_like(IMG,220); MASK=np.zeros((IH,IW),bool)
+    for x,(at,lo,hi) in zip(axes,((290,20,540),(712,541,850),(1154,880,1430),(1588,1450,1758))):
+        M=np.float32([[k,0,at-x*k],[0,k,146-top*k]]); IMG[:,lo:hi]=cv2.warpAffine(src,M,(IW,IH),flags=cv2.INTER_AREA,borderValue=(220,)*3)[:,lo:hi]; MASK[:,lo:hi]=cv2.warpAffine(m,M,(IW,IH))[:,lo:hi]>127
+    IMG[200:1037,1760:1925]=rake; MASK[200:1037,1760:1925]=rakem
+FEM=NAME in('miner','hunter')
+C=dict(torso=([283,300,318,560,632],[238,212,194,200,184],[346,368,387,384,397]),arm_in=[232,222,206,192,175],arm_out=[178,160,146,130],pouches=[(166,226,553,644)],legs=None,depth=None)
+C.update(dict(farmer={},
+ woodcutter=dict(torso=([283,300,318,560,632],[238,212,194,196,178],[346,368,388,386,402]),pouches=[(165,230,540,618)]),
+ miner=dict(torso=([283,300,318,490,632],[242,214,199,214,190],[340,366,382,369,390]),pouches=[(158,212,542,642)],legs=(755,[(600,190,284,296,390),(747,182,264,319,393)])),
+ hunter=dict(torso=([283,300,318,490,632],[238,215,208,214,198],[342,364,372,362,392]),arm_in=[232,222,208,190,165],arm_out=[157,143,132,114],pouches=[(178,225,514,585),(351,401,514,585)],
+  legs=(852,[(600,198,286,296,390),(649,198,284,299,388),(701,197,275,313,384),(753,197,271,318,383),(795,200,263,320,385),(821,193,256,320,386),(852,185,261,318,396)])))[NAME])
 # spread figure colours over the background so no grey shows at the edges
 core=cv2.erode(MASK.astype(np.uint8),np.ones((5,5)))>0
 _,lab=cv2.distanceTransformWithLabels((~core).astype(np.uint8),cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL)
-pal=np.zeros((lab.max()+1,3),np.uint8); pal[lab[core]]=IMG[core]; TEX=pal[lab]
+pal=np.zeros((lab.max()+1,3),np.uint8); pal[lab[core]]=IMG[core]; TEX=pal[lab]; TEX[470:520,1930:2000]=BREAD
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; sc.render.fps=24
 V,F,UV,W=[],[],[],[]
 def world(x,y,row): return ((x-CF)*S,-(y-SIDE)*S,(GROUND-row)*S)   # y = pixel in the second view, larger = further forward
@@ -51,15 +72,20 @@ rng=lambda a,b,s:list(range(a,b,s))+[b]
 LEG=[(600,648,768),(700,650,768),(760,646,762),(820,637,745),(862,632,736),(880,630,720),(905,638,716),(950,641,713),(985,640,732),(1008,640,764),(1025,640,775),(1036,640,775)]
 for side,lo,hi in(('R',140,291),('L',291,440)):
     rows=rng(600,1036,12); top=(190,287) if side=='R' else (293,390)
-    f=lambda r:top if r<668 else span(r,lo,hi); xs=smooth(rows,f,1)
+    def f(r,top=top,lo=lo,hi=hi,o=1 if side=='R' else 3):
+        if C['legs'] and r<C['legs'][0]: return interp(C['legs'][1],r,o),interp(C['legs'][1],r,o+1)
+        return top if r<668 else span(r,lo,hi)
+    xs=smooth(rows,f,1)
     def wl(row,x,side=side):
         k=mix(row,775,825); return {'thigh'+side:1-k,'shin'+side:k}
     loft(rows,xs,lambda r:(interp(LEG,r,1)+14,interp(LEG,r,2)+14),wl,side,20,2.3,14,(.6,.97),705)   # above row 705 a hand is painted over the leg
 # torso with shirt hem
 TOR=[(283,668,742),(300,652,758),(330,634,768),(360,628,777),(420,628,786),(480,638,789),(530,642,784),(575,632,788),(632,622,791)]
 rows=rng(283,632,10)
+if NAME!='farmer':   # depth from the second view, with a little less behind than a cloak would give
+    TOR=[(r,max(a+(4 if FEM else 0),span(r,560,840)[0]),min(b+4,max(b-14,span(r,560,840)[1]))) for r,a,b in TOR]
 def tx(r):
-    a,b=span(r,60,520); lo=np.interp(r,[283,300,318,560,632],[238,212,194,200,184]); hi=np.interp(r,[283,300,318,560,632],[346,368,387,384,397]); return(max(a,lo),min(b,hi))
+    a,b=span(r,60,520); lo=np.interp(r,C['torso'][0],C['torso'][1]); hi=np.interp(r,C['torso'][0],C['torso'][2]); return(max(a,lo),min(b,hi))
 def wt(row,x):
     k=mix(row,545,632)*.55; h=mix(row,480,560); s=1 if x<CF else 0; c=mix(abs(x-CF),0,50)*.5+.5
     return {'spine':(1-h),'hips':h*(1-k),'thighR':h*k*(c if s else 1-c),'thighL':h*k*(1-c if s else c)}
@@ -69,26 +95,60 @@ ARM=[(300,630,698),(350,620,695),(420,616,692),(480,614,694),(512,622,695),(530,
 for side in 'RL':
     rows=rng(306,666,9)
     def ax(r,side=side):
-        a,b=span(r,40,540); inner=np.interp(r,[306,330,400,470,500],[232,222,206,192,175])
+        a,b=span(r,40,540); inner=np.interp(r,[306,330,400,470,500],C['arm_in'])
         if r<505: e=(a,max(inner,a+30))
-        else: e=span(r,40,int(np.interp(r,[505,535,560,600],[178,160,146,130])))
+        else: e=span(r,40,int(np.interp(r,[505,535,560,600],C['arm_out'])))
         if side=='L':
-            inner=580-inner; e=(min(inner,b-30),b) if r<505 else span(r,420,540)
+            inner=580-inner; e=(min(inner,b-30),b) if r<505 else span(r,420 if NAME!='hunter' else 580-int(np.interp(r,[505,535,560,600],C['arm_out'])),540)
         return e
     def wa(row,x,side=side):
         k=mix(row,478,520); s=1-mix(row,306,350); return {'spine':s*.4*(1-k),'arm'+side:(1-s*.4)*(1-k),'fore'+side:k}
     loft(rows,smooth(rows,ax,1),lambda r:(interp(ARM,r,1),interp(ARM,r,2)),wa,side,16,2.1,0,(.7,.5))
 # neck and head
-rows=rng(262,312,10); loft(rows,lambda r:(257,322),lambda r:(676,744),lambda r,x:{'head':1-mix(r,275,300),'spine':mix(r,275,300)},'both',16,2,0,(1,1))
+rows=rng(262,312,10); loft(rows,lambda r:(264,316) if FEM else (257,322),lambda r:(676,734 if FEM else 744),lambda r,x:{'head':1-mix(r,275,300),'spine':mix(r,275,300)},'both',16,2,0,(1,1))
 rows=rng(146,290,8)
-hx=smooth(rows,lambda r:span(r,215,365) if r<272 else (290-np.interp(r,[272,290],[38,20]),290+np.interp(r,[272,290],[38,20])),1)
+hx=smooth(rows,lambda r:(max(span(r,215,365)[0],227),min(span(r,215,365)[1],355)) if NAME=='hunter' else span(r,215,365 if NAME!='miner' or r<235 else 352) if r<272 else (290-np.interp(r,[272,290],[38,20]),290+np.interp(r,[272,290],[38,20])),1)
 def hy(r):
+    if NAME=='hunter': a,b=span(r,560,830); return max(a,np.interp(r,[146,262,290],[600,612,640])),min(b,np.interp(r,[146,255,272,290],[790,768,752,728]))
     a,b=span(r,640,800); a=max(a,np.interp(r,[146,262,275,290],[640,662,690,712])); return(a,min(b,np.interp(r,[146,200,290],[790,768,764])))
 loft(rows,hx,smooth(rows,hy,1),lambda r,x:{'head':1},'both',28,2.15,0,(.45,.6))
-loft(rng(218,248,6),lambda r:(290-np.interp(r,[218,240,248],[4,10,7]),290+np.interp(r,[218,240,248],[4,10,7])),lambda r:(750,np.interp(r,[218,240,248],[767,778,770])),lambda r,x:{'head':1},None,8,2,0,(.5,.6))
+NOSE=0 if NAME=='farmer' else max(span(r,640,800)[1] for r in range(225,256))-776
+loft(rng(218,248,6),lambda r:(290-np.interp(r,[218,240,248],[4,10,7]),290+np.interp(r,[218,240,248],[4,10,7])),lambda r:(750+NOSE,np.interp(r,[218,240,248],[767,778,770])+NOSE),lambda r,x:{'head':1},None,8,2,0,(.5,.6))
 # ears, pouch
-for s in(-1,1): loft(rng(212,246,6),lambda r,s=s:(290+s*47-6,290+s*47+6),lambda r:(702,720),lambda r,x:{'head':1},'both',8,2,0,(.5,.5))
-loft(rng(553,644,9),lambda r:(166,226),lambda r:(664,742),lambda r,x:{'hips':1},'R',14,3.2,0,(.85,.8))
+if not FEM:
+  for s in(-1,1): loft(rng(212,246,6),lambda r,s=s:(290+s*47-6,290+s*47+6),lambda r:(702,720),lambda r,x:{'head':1},'both',8,2,0,(.5,.5))
+for x0,x1,r0,r1 in C['pouches']: loft(rng(r0,r1,9),lambda r:(x0,x1),lambda r:(664 if x0<290 else 690,742 if x0<290 else 778),lambda r,x:{'hips':1},None,14,3.2,0,(.85,.8))
+def swing(row,x,most):
+    """cloth hangs from the hips and is pushed by the thighs"""
+    k=mix(row,540,720)*most; c=mix(x,220,360); return {'hips':1-k,'thighR':k*(1-c),'thighL':k*c}
+if NAME=='miner':
+    ap=[(505,212,368,712,794),(560,196,384,704,798),(640,184,391,700,800),(745,170,393,700,804)]
+    loft(rng(505,745,20),lambda r:(interp(ap,r,1),interp(ap,r,2)),lambda r:(interp(ap,r,3),interp(ap,r,4)),lambda r,x:swing(r,x,.75),'both',24,2.6,0,(.96,1))
+    loft(rng(256,404,10),lambda r:(341-np.interp(r,[256,300,380,404],[10,14,14,5]),341+np.interp(r,[256,300,380,404],[10,14,14,5])),lambda r:np.interp(r,[256,300,340,404],[715,752,770,778])+np.array([0,24]),lambda r,x:{'spine':1},None,8,2,0,(.6,.5))
+def pipe(a,b,r0,r1,uv,weight,n=10):
+    a,b=Vector(a),Vector(b); d=(b-a).normalized(); s=d.cross(Vector((1,0,0)) if weight=={'tool':1} else Vector((0,1,0))).normalized(); u=s.cross(d); o=len(V); x0,y0,x1,y1=uv; at=lambda k:x0+(x1-x0)*abs((k%n)*2/n-1)
+    for p,r in((a,r0),(b,r1)):
+        for k in range(n): t=2*math.pi*k/n; V.append(tuple(p+(s*math.cos(t)+u*math.sin(t))*r)); W.append(weight)
+    for k in range(n): j=(k+1)%n; F.append((o+k,o+j,o+n+j,o+n+k)); UV.append([(at(k),y1),(at(k+1),y1),(at(k+1),y0),(at(k),y0)])
+    F.append(tuple(o+n+k for k in range(n))); UV.append([(x0+(x1-x0)*.5,y0+4)]*n)
+if NAME=='hunter':
+    # cloak: an open sheet behind the shoulders, painted with the back view
+    CL=[(300,62,636,722),(322,94,598,722),(360,112,588,706),(420,128,586,690),(520,146,580,676),(640,154,566,664),(740,162,552,652),(838,166,540,640)]; rows=rng(300,838,20); n=22; o=len(V)
+    for r in rows:
+        w,yb,yc=[interp(CL,r,k) for k in(1,2,3)]
+        for k in range(n+1):
+            t=math.radians(-90+180*k/n); a,b=math.sin(t),math.cos(t); a,b=[math.copysign(abs(v)**(2/2.7),v) for v in(a,b)]; f=mix(r,420,838)*5*math.sin(k*2.1)
+            V.append(world(290+w*a,yc-(yc-yb)*b-f,r)); h=mix(r,430,640); q=swing(r,290+w*a,.22); W.append({'spine':1-h*.75,**{g:v*h*.75 for g,v in q.items()}})
+    for i in range(len(rows)-1):
+        for k in range(n):
+            u=lambda i,k:(1154-interp(CL,rows[i],1)*float(np.interp(rows[i],[330,440,620,700],[.97,.84,.84,.94]))*math.copysign(abs(math.sin(math.radians(-90+180*k/n)))**.9,k-n/2),rows[i]-(3 if i==len(rows)-1 else 0)); F.append((o+i*(n+1)+k,o+i*(n+1)+k+1,o+(i+1)*(n+1)+k+1,o+(i+1)*(n+1)+k)); UV.append([u(i,k),u(i,k+1),u(i+1,k+1),u(i+1,k)])
+    hood=[(276,240,340,640,728),(288,220,360,602,744),(304,208,372,592,752),(326,200,380,600,756)]
+    loft(rng(276,326,10),lambda r:(interp(hood,r,1),interp(hood,r,2)),lambda r:(interp(hood,r,3),interp(hood,r,4)),lambda r,x:{'spine':1},'both',24,2.3,0,(.85,.9))
+    loft(rng(296,378,12),lambda r:(290-np.interp(r,[296,340,378],[62,54,14]),290+np.interp(r,[296,340,378],[62,54,14])),lambda r:(np.interp(r,[296,340,378],[584,574,586]),640),lambda r,x:{'spine':1},None,16,2.2,0,(.8,.8))
+    # quiver across the back, painted from the drawing beside the figure
+    TEX[4:104,1200:1270]=cv2.resize(src[520:730,1834:1886],(70,100),interpolation=cv2.INTER_AREA); TEX[4:104,1280:1310]=cv2.resize(src[440:478,1845:1857],(30,100),interpolation=cv2.INTER_AREA)
+    lo,up=Vector(world(262,556,560)),Vector(world(340,560,322)); d=(up-lo).normalized(); pipe(lo,up,.036,.046,(1200,4,1270,104),{'spine':1})
+    for i in range(5): a=i*1.257; e=up+Vector((math.cos(a),math.sin(a),0))*.024; pipe(e,e+d*(.075+.012*(i%3)),.004,.004,(1828,320,1838,900),{'spine':1},4); pipe(e+d*.04,e+d*(.09+.012*(i%3)),.013,.009,(1280,4,1310,104),{'spine':1},4)
 PARTS={'body':(0,len(V))}
 # the tools, all in one frame; the rake is modelled around its lower grip: pole along +Z, teeth pointing to -Y
 def box(c,s,uv):
@@ -97,21 +157,28 @@ def box(c,s,uv):
         for y in(-1,1):
             for z in(-1,1): V.append((c[0]+x*s[0]/2,c[1]+y*s[1]/2,c[2]+z*s[2]/2)); W.append({'tool':1})
     for f in((0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)): F.append(tuple(b+i for i in f)); UV.append([(uv[0],uv[3]),(uv[2],uv[3]),(uv[2],uv[1]),(uv[0],uv[1])])
-pole=(1828,320,1838,1000); iron=(1770,222,1820,232); L=.86
+pole=(1828,320,1838,1000); iron=(1770,222,1820,232); plain=(1796,226,1800,229); L=.86
 box((0,0,L/2),(.018,.018,L),pole); box((0,0,.045),(.026,.026,.09),(1829,250,1841,300)); box((0,0,0),(.2,.022,.022),iron)
 for i in range(8): box((-.0875+i*.025,-.03,-.008),(.007,.055,.009),iron)
 def part(name): PARTS[name]=(max(b for a,b in PARTS.values()),len(V))
 part('rake')
 box((0,0,.27),(.022,.03,.6),pole)
-for k in range(4): box((0,-.03-.028*k,0),(.03-.007*k,.03,.07+.026*k),iron)
+def wedge(rows,uv):
+    """blade seen from the side: (y, z from, z to, thickness)"""
+    o=len(V); x0,y0,x1,y1=uv
+    for y,a,b,t in rows:
+        for x,z in((-t,a),(t,a),(t,b),(-t,b)): V.append((x/2,y,z)); W.append({'tool':1})
+    for i in range(len(rows)-1):
+        for k in range(4): j=(k+1)%4; F.append((o+4*i+k,o+4*i+j,o+4*i+4+j,o+4*i+4+k)); UV.append([(x0,y0),(x1,y0),(x1,y1),(x0,y1)])
+    for i in(0,len(rows)-1): F.append(tuple(o+4*i+k for k in range(4))); UV.append([(x0,y0),(x1,y0),(x1,y1),(x0,y1)])
+wedge([(.02,-.034,.034,.03),(-.03,-.032,.036,.026),(-.07,-.036,.055,.016),(-.115,-.045,.085,.003)],plain)
 box((0,.025,0),(.032,.03,.06),iron); part('axe')
 box((0,0,.27),(.022,.03,.6),pole); box((0,0,0),(.034,.08,.045),iron)
-for d in(-1,1):
-    for k in range(4): box((0,d*(.055+.035*k),.004*k*k),(.026-.005*k,.04,.036-.007*k),iron)
+for d in(-1,1): wedge([(d*y,z-h,z+h,t) for y,z,h,t in((.03,0,.021,.028),(.09,.007,.016,.02),(.15,.026,.01,.013),(.195,.048,.002,.004))],plain)
 part('pick')
-for k in range(-6,7): box((0,-.10*(1-(k/6)**2)+.10,.4+k*.045),(.016,.02,.05),pole)
+for k in range(-6,6): p=lambda k:(0,-.10*(1-(k/6)**2)+.10,.4+k*.045); r=lambda k:.012-.0065*(k/6)**2; pipe(p(k),p(k+1),r(k),r(k+1),(1828,320,1838,420),{'tool':1},6)
 box((0,.1,.4),(.003,.003,.54),iron); part('bow')
-box((0,-.02,0),(.075,.05,.05),(1040,470,1110,520)); part('bread')
+box((0,-.02,0),(.075,.05,.05),(1930,470,2000,520)); part('bread')
 def egg(c,r,uv,lat=6,lon=10,z0=-1,z1=1):
     """ellipsoid, or a slice of one, painted with one small rectangle"""
     b=len(V); x0,y0,x1,y1=uv
@@ -122,7 +189,7 @@ def egg(c,r,uv,lat=6,lon=10,z0=-1,z1=1):
         for j in range(lon):
             k=(j+1)%lon; F.append((b+i*lon+j,b+i*lon+k,b+i*lon+lon+k,b+i*lon+lon+j)); UV.append([(x0,y1),(x1,y1),(x1,y0),(x0,y0)])
     for i in(0,lat): F.append(tuple(b+i*lon+j for j in range(lon))); UV.append([(x0+(x1-x0)*(j%2),y0) for j in range(lon)])
-bread=(1040,470,1110,520)
+bread=(1930,470,2000,520)
 egg((0,0,0),(.07,.07,.06),pole,4,10,-.9,.1); egg((0,0,.0),(.058,.058,.012),bread,2,10); part('bowl')
 box((0,0,.2),(.016,.016,.4),pole); egg((0,0,0),(.032,.032,.025),pole,3,8); part('ladle')
 egg((0,.02,0),(.088,.055,.115),pole,6,10); box((0,-.012,.2),(.03,.018,.22),(1829,250,1841,300)); box((0,.012,.325),(.036,.018,.06),pole); box((0,-.035,-.0),(.05,.006,.05),iron)
@@ -252,11 +319,3 @@ for n,l,f in(('sit',96,sit),('sing',48,sing),('play',48,play),('supper',36,suppe
 for b in PB: b.rotation_quaternion=(1,0,0,0); b.location=(0,0,0)
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/%s.glb'%NAME),export_image_format='JPEG',export_animation_mode='NLA_TRACKS',export_force_sampling=True)
 print(NAME,'faces',len(F),'worst hand miss',round(WORST[0],3))
-
-# waistcoats in other colours, one per trade: olive pixels of the vest get a new hue
-hsv=cv2.cvtColor(TEX,cv2.COLOR_BGR2HSV).astype(int); H,Sa,Va=hsv[...,0],hsv[...,1],hsv[...,2]
-vest=((H>=15)&(H<=30)&(Sa>88)&(Va<165)).astype(np.float32); vest[:300]=0; vest[518:]=0; vest[:,1700:]=0
-vest=cv2.GaussianBlur(cv2.morphologyEx(vest,cv2.MORPH_OPEN,np.ones((3,3))),(5,5),0)[...,None]
-for n,(h,sa,va) in dict(red=(4,1.25,1.0),blue=(106,1.0,1.05),green=(62,.95,.8)).items():
-    c=np.dstack([np.full_like(H,h),np.clip(Sa*sa,0,255),np.clip(Va*va,0,255)]).astype(np.uint8); c=cv2.cvtColor(c,cv2.COLOR_HSV2BGR)
-    cv2.imwrite('assets/models/farmer_%s.jpg'%n,(TEX*(1-vest)+c*vest).astype(np.uint8),[cv2.IMWRITE_JPEG_QUALITY,88])

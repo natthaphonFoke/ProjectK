@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b7ij3ohiyqmsd"
-path="res://.godot/imported/farmer_red.jpg-dbad02c205e9c6b0676626e3b473a995.ctex"
+uid="uid://x2n2beduytpj"
+path="res://.godot/imported/miner_miner.jpg-3f1b2ac3456b8ebdd5bdcf3270fb8a56.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "142d0f0dbfaf3d511d4c92c4024b542f"
 }
 
 [deps]
 
-source_file="res://assets/models/farmer_red.jpg"
-dest_files=["res://.godot/imported/farmer_red.jpg-dbad02c205e9c6b0676626e3b473a995.ctex"]
+source_file="res://assets/models/miner_miner.jpg"
+dest_files=["res://.godot/imported/miner_miner.jpg-3f1b2ac3456b8ebdd5bdcf3270fb8a56.ctex"]
 
 [params]
 
@@ -24,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

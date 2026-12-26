@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://3jd0fc2rbshg"
-path="res://.godot/imported/farmer_green.jpg-cff44bfff171ed26a00181f4d2cbf9c1.ctex"
+uid="uid://d12e4lbydiht6"
+path="res://.godot/imported/hunter_hunter.jpg-b387de36507fc570ce709cd8d1933c62.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "708b3d25caa14e4a613bb584edb57697"
 }
 
 [deps]
 
-source_file="res://assets/models/farmer_green.jpg"
-dest_files=["res://.godot/imported/farmer_green.jpg-cff44bfff171ed26a00181f4d2cbf9c1.ctex"]
+source_file="res://assets/models/hunter_hunter.jpg"
+dest_files=["res://.godot/imported/hunter_hunter.jpg-b387de36507fc570ce709cd8d1933c62.ctex"]
 
 [params]
 
@@ -24,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

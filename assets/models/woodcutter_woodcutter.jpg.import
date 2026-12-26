@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://hnclw22d0au1"
-path="res://.godot/imported/farmer_blue.jpg-786e4e0bdb03a258b262a78682af1c1d.ctex"
+uid="uid://s1tmdurg2oyo"
+path="res://.godot/imported/woodcutter_woodcutter.jpg-42674bf7f34af55fa654bbd5146a1424.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "36e8987d1b04379faa0362e6aa096dc9"
 }
 
 [deps]
 
-source_file="res://assets/models/farmer_blue.jpg"
-dest_files=["res://.godot/imported/farmer_blue.jpg-786e4e0bdb03a258b262a78682af1c1d.ctex"]
+source_file="res://assets/models/woodcutter_woodcutter.jpg"
+dest_files=["res://.godot/imported/woodcutter_woodcutter.jpg-42674bf7f34af55fa654bbd5146a1424.ctex"]
 
 [params]
 
@@ -24,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

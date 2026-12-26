@@ -5,7 +5,7 @@
 - เปิดแชตใหม่ต่อหนึ่งภาพ แนบภาพที่ระบุ (อยู่ใน `assets/incoming/`) แล้วก๊อปทั้งกล่อง
 - บันทึกผลตามชื่อที่บอกใน `assets/incoming/` หรือส่งให้ Claude ในแชต
 - ได้แล้ว ไม่ต้องขอซ้ำ: 01 บ้านป่า, 02 โรงเตี๊ยม, 03 ชาวไร่, 04 ศาลากลาง, 06 โรงขุดหิน, 07 บ้านนายพราน, 08 โรงตัดไม้, 09 โรงนา, 05 โกดัง, 10-12 บ้านเพิ่ม, 16-19 พื้นดิน
-- **ขอต่อได้เลย:** 20-22 ต้นไม้ (ท้ายไฟล์)
+- **ขอต่อได้เลย:** ไม่มี ภาพที่เกมใช้ตอนนี้ครบแล้ว
 - พักไว้ก่อน: 13-15 ชาวบ้าน ใช้ชาวไร่เปลี่ยนสีเสื้อไปก่อน
 - อาคารชุดเก่า (G007) เลิกใช้แล้วเช่นกัน ทุกหลังออกแบบใหม่ให้เข้ากับ `G010-houses.jpg`
 - คนยึดสไตล์จาก `G011-people-*.jpg` ไม่ใช้คนชุดเก่า (G007) แล้ว
@@ -180,7 +180,7 @@ Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, pe
 
 ## ชุดที่ 4: ชาวบ้าน (ทดสอบปั้นคนผ่านแล้ว ขอได้เลย)
 
-### 13 คนตัดไม้ (ออกแบบใหม่)
+### 13 คนตัดไม้ (ออกแบบใหม่) (ได้แล้ว)
 แนบ: `G011-people-villagers.jpg`  
 บันทึกเป็น: `G011-13-woodcutter.jpg`
 
@@ -197,7 +197,7 @@ Separately at the far right: his felling axe alone, seen flat from the side.
 Even light, no cast shadows, no text, labels or watermarks.
 ```
 
-### 14 คนขุดหิน
+### 14 คนขุดหิน (ได้แล้ว)
 แนบ: `G011-people-villagers.jpg`  
 บันทึกเป็น: `G011-14-miner.jpg`
 
@@ -214,7 +214,7 @@ Separately at the far right: a pickaxe alone, seen flat from the side.
 Even light, no cast shadows, no text, labels or watermarks.
 ```
 
-### 15 นายพราน
+### 15 นายพราน (ได้แล้ว)
 แนบ: `G011-people-fighters.jpg`  
 บันทึกเป็น: `G011-15-hunter.jpg`
 
@@ -336,7 +336,7 @@ Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, pe
 ต้นไม้ไม่ต้องขอ 5 ด้านแบบบ้าน เพราะทุกด้านคล้ายกัน และใบเล็กๆ ปั้นจากภาพทั้งต้นไม่ได้
 ใช้ภาพทรงต้นเป็นแบบ แล้วใช้กิ่งใบกับเปลือกไม้มาประกอบเป็นต้นจริง
 
-### 20 ทรงต้นไม้
+### 20 ทรงต้นไม้ (ได้แล้ว)
 แนบ: `G010-houses.jpg`  
 บันทึกเป็น: `G011-trees.jpg`
 
@@ -357,7 +357,7 @@ STYLE: natural and graceful shapes, not perfect balls or cones. Soft painted lea
 Flat side view with no perspective. Even light, no cast shadows on the ground, no text, labels or watermarks.
 ```
 
-### 21 กิ่งใบ (สำคัญที่สุด)
+### 21 กิ่งใบ (สำคัญที่สุด) (ได้แล้ว)
 แนบ: ภาพข้อ 20 ที่ได้มา  
 บันทึกเป็น: `G011-branches.jpg`
 
@@ -373,7 +373,7 @@ EACH BRANCH: one full, dense spray of leaves seen flat from the front, stem at t
 Even, flat light. No shadows on the background, no gradients, no grass, no whole trees, no text, labels, grid lines or watermarks.
 ```
 
-### 22 เปลือกไม้
+### 22 เปลือกไม้ (ไม่ต้องขอแล้ว ใช้ลายจากภาพข้อ 20)
 แนบ: ภาพข้อ 20 ที่ได้มา  
 บันทึกเป็น: `G011-bark.jpg`
 
