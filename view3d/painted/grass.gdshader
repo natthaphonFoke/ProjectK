@@ -49,7 +49,7 @@ void vertex() {
 	NORMAL = vec3(0.0, 1.0, 0.0);
 	vec3 base = meadow(broad, middle);
 	base = mix(base, paint(vec3(0.33, 0.52, 0.40)), smoothstep(0.35, 0.75, here.g) * 0.75);
-	low = base * vec3(0.55, 0.72, 0.72);
+	low = base * vec3(0.62, 0.76, 0.76);
 	// ลมพัดผ่านแล้วปลายหญ้าพลิกเป็นสีอ่อน เห็นเป็นระลอกวิ่งไปทั้งทุ่ง
 	high = base * mix(vec3(1.20, 1.18, 1.0), vec3(1.75, 1.62, 1.30), smoothstep(0.45, 1.0, power) * 0.7) * (0.62 + 0.70 * UV2.x);
 }

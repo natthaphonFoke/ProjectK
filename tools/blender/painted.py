@@ -7,14 +7,15 @@ from mathutils import Vector, Matrix, noise
 import sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import dabs; from dabs import *
 COLORS=['tint','bark','birch','rose','gold','white','dark','wood','beak','comb','sail','red','stem','snow','face','brown']
 R=dabs.start(5); Shape.colors=COLORS
+FAR=False
 def puff(t,c,r,count,size,mid,tall,squash=.88,color='tint',lift=0):
     """a ball of leaves: a dim inside and big strokes over it that catch the light from above"""
-    c=Vector(c); shade=lambda p:max(.05,min(1,.50+.42*((p.z-mid.z)/tall)+.28*((p.z-c.z)/r)+lift))
+    c=Vector(c); shade=lambda p:max(.05,min(1,.50+.42*((p.z-mid.z)/tall)+.28*((p.z-c.z)/r)+lift)); count,size=(int(count*.36),size*1.45) if FAR else (int(count*1.55),size*.80)
     t.solid(c,(r*.86,r*.86,r*.86*squash),color,lambda d:shade(c+d*r)*.62,ICO1,.22)
     for k in range(count):
         z=1-1.8*(k+.5)/count; a=k*2.39996+R.random()*.8; q=math.sqrt(max(0,1-z*z)); d=Vector((q*math.cos(a),q*math.sin(a),z)); p=c+Vector((d.x,d.y,d.z*squash))*r*R.uniform(.84,1.08)
         w=(d+Vector((R.gauss(0,.35),R.gauss(0,.35),R.gauss(0,.35)))).normalized(); l=max(0,min(1,shade(p)+R.gauss(0,.10))); n=(d*.6+(p-mid).normalized()*.7+Vector((0,0,.45)))
-        t.dab(p,w,size*R.uniform(.8,1.3),size*R.uniform(.5,.8),color,round(l*6)/6,n)
+        t.dab(p,w,size*R.uniform(.8,1.3),size*R.uniform(.5,.8),color,round(l*6)/6,n,None,5 if FAR else 7)
 def tree(name,puffs,trunk,color='bark',count=44,size=.21,fruit=None):
     t=Shape(name); mid=Vector((0,0,sum(p[0][2] for p in puffs)/len(puffs))); tall=max(p[0][2]+p[1] for p in puffs)-mid.z
     t.limb(*trunk,color,7,.55)
@@ -24,17 +25,20 @@ def tree(name,puffs,trunk,color='bark',count=44,size=.21,fruit=None):
         if fruit:
             for i in range(4): d=Vector((R.gauss(0,1),R.gauss(0,1),R.gauss(.2,.7))).normalized(); t.dab(Vector(c)+d*r*1.08,d,.07,.06,fruit,.95)
     t.done()
-tree('p_round',[((0,.05,2.95),.80),((.80,.1,2.35),.68),((-.78,-.12,2.45),.70),((.25,-.72,2.2),.62),((-.2,.75,2.25),.64)],([(0,0,-.1),(0,0,.12),(.03,0,.9),(0,.02,2.0)],[.30,.20,.14,.10]))
-tree('p_oval',[((0,0,3.05),.62),((.3,.1,2.45),.66),((-.32,-.08,2.3),.66),((.05,-.30,1.75),.60),((0,.34,1.80),.58)],([(0,0,-.1),(0,0,.1),(-.03,0,1.0),(0,0,1.8)],[.22,.14,.10,.07]))
-tree('p_fruit',[((0,0,2.35),.72),((.55,.1,1.85),.55),((-.55,-.1,1.9),.56),((.05,-.55,1.75),.50)],([(0,0,-.1),(0,0,.1),(.05,0,.7),(0,0,1.6)],[.22,.14,.11,.08]),fruit='gold')
-tree('p_birch',[((.05,0,3.35),.42),((.25,.1,2.8),.48),((-.25,-.06,2.6),.48),((.1,-.22,2.1),.44),((-.06,.24,2.0),.42)],([(0,0,-.1),(0,0,.1),(.03,0,1.4),(0,0,3.0)],[.13,.09,.07,.03]),'birch',40,.17)
-# tall blue-green column
-for name,h,w,k in(('p_column',5.0,.72,9),('p_spire',3.9,.80,7)):
-    t=Shape(name); t.limb([(0,0,-.1),(0,0,.15),(0,0,h*.8)],[.20,.13,.05],'bark',6,.5); mid=Vector((0,0,h*.55))
-    for i in range(k):
-        f=i/(k-1); r=w*(1-f)**.62*(.9+.2*R.random())+.17 if name=='p_spire' else w*math.sqrt(max(.06,1-(f*1.7-.75)**2 if f>.44 else 1-(.75-f*1.7)**2*.5))*R.uniform(.88,1.05); z=.75+(h-.95)*f; a=i*2.4
-        puff(t,(.14*math.cos(a)*(1-f),.14*math.sin(a)*(1-f),z),r,int(46*r/.7)+6,.20,mid,h*.55,.95)
-    t.done()
+# every tree twice: 'far_' has few big strokes and also throws the shadows
+for SUF,FAR in(('',False),('far_',True)):
+    tree(SUF+'p_round',[((0,.05,2.95),.80),((.80,.1,2.35),.68),((-.78,-.12,2.45),.70),((.25,-.72,2.2),.62),((-.2,.75,2.25),.64)],([(0,0,-.1),(0,0,.12),(.03,0,.9),(0,.02,2.0)],[.30,.20,.14,.10]))
+    tree(SUF+'p_oval',[((0,0,3.05),.62),((.3,.1,2.45),.66),((-.32,-.08,2.3),.66),((.05,-.30,1.75),.60),((0,.34,1.80),.58)],([(0,0,-.1),(0,0,.1),(-.03,0,1.0),(0,0,1.8)],[.22,.14,.10,.07]))
+    tree(SUF+'p_fruit',[((0,0,2.35),.72),((.55,.1,1.85),.55),((-.55,-.1,1.9),.56),((.05,-.55,1.75),.50)],([(0,0,-.1),(0,0,.1),(.05,0,.7),(0,0,1.6)],[.22,.14,.11,.08]),fruit='gold')
+    tree(SUF+'p_birch',[((.05,0,3.35),.42),((.25,.1,2.8),.48),((-.25,-.06,2.6),.48),((.1,-.22,2.1),.44),((-.06,.24,2.0),.42)],([(0,0,-.1),(0,0,.1),(.03,0,1.4),(0,0,3.0)],[.13,.09,.07,.03]),'birch',40,.17)
+    # tall blue-green column
+    for name,h,w,k in(('p_column',5.0,.72,9),('p_spire',3.9,.80,7)):
+        t=Shape(SUF+name); t.limb([(0,0,-.1),(0,0,.15),(0,0,h*.8)],[.20,.13,.05],'bark',6,.5); mid=Vector((0,0,h*.55))
+        for i in range(k):
+            f=i/(k-1); r=w*(1-f)**.62*(.9+.2*R.random())+.17 if name=='p_spire' else w*math.sqrt(max(.06,1-(f*1.7-.75)**2 if f>.44 else 1-(.75-f*1.7)**2*.5))*R.uniform(.88,1.05); z=.75+(h-.95)*f; a=i*2.4
+            puff(t,(.14*math.cos(a)*(1-f),.14*math.sin(a)*(1-f),z),r,int(46*r/.7)+6,.20,mid,h*.55,.95)
+        t.done()
+FAR=False
 t=Shape('p_bush'); m=Vector((0,0,.35))
 for c,r in(((0,0,.36),.44),((.36,.08,.26),.30),((-.34,-.05,.28),.32)): puff(t,c,r,30,.13,m,.45)
 t.done()
@@ -47,9 +51,9 @@ t.done()
 def blade(t,x,y,h,w,lean,turn,color='tint'):
     d=Vector((math.cos(turn),math.sin(turn),0)); o=Vector((x,y,0)); f=Vector((-d.y,d.x,0))*lean; up=[(0,0,-.04,1),(.5,.25,.52,.86),(1,1,1,.16)]; q=[(o+f*b+Vector((0,0,h*z)),w*k) for _,b,z,k in up]; r=R.random()
     for (p,a),(p2,a2),l0,l1 in((q[0],q[1],0,.5),(q[1],q[2],.5,1)): t.face([p-d*a,p+d*a,p2+d*a2,p2-d*a2],color,[l0,l0,l1,l1],(0,0,1),r)
-for name,count,lo,hi in(('p_grass',110,.26,.50),('p_grass_tall',120,.42,.80)):
+for name,count,lo,hi in(('p_grass',120,.26,.50),('p_grass_tall',130,.42,.80),('far_p_grass',34,.28,.48),('far_p_grass_tall',38,.46,.76)):
     t=Shape(name); side=math.ceil(math.sqrt(count))
-    for i in range(count): blade(t,(i%side+R.random())/side*2-1,(i//side+R.random())/side*2-1,R.uniform(lo,hi),R.uniform(.030,.052),R.uniform(-.16,.16),R.gauss(0,.9))
+    for i in range(count): blade(t,(i%side+R.random())/side*2-1,(i//side+R.random())/side*2-1,R.uniform(lo,hi),R.uniform(.030,.052)*(2.1 if name[0]=='f' else 1),R.uniform(-.16,.16),R.gauss(0,.9))
     t.done()
 def flowers(name,count,spread,make):
     t=Shape(name)
@@ -63,6 +67,11 @@ def cup(t,x,y):
     h=R.uniform(.26,.50); blade(t,x,y,h,.011,.02,R.random()*TAU,'stem')
     for i in range(3): a=i*2.1+R.random(); t.dab((x+.02*math.cos(a),y+.02*math.sin(a),h+.01*i),(math.cos(a)*.6,math.sin(a)*.6,1),.060,.048,'tint',R.choice([.8,1,1]),(0,0,1),None,5)
 flowers('p_lavender',17,.72,spike); flowers('p_poppies',13,.80,cup)
+t=Shape('p_wheat')
+for i in range(9):
+    x,y=R.uniform(-.24,.24),R.uniform(-.24,.24); q=R.uniform(.46,.62); a=R.random()*TAU; blade(t,x,y,q,.016,R.uniform(-.06,.06),a)
+    for k in range(4): b=a+k*2.0; t.dab((x+.02*math.cos(b),y+.02*math.sin(b),q*(.74+.09*k)),(math.cos(b),math.sin(b),.3),.028,.050,'tint',R.uniform(.82,1),(0,0,1),0,5)
+t.done()
 # animals look towards -Y
 def legs(t,xs,ys,h,r,color): [t.limb([(x,y,h),(x,y,0)],[r*1.15,r],color,6,.7) for x in xs for y in ys]
 belly=lambda d:.62+.38*max(0,min(1,d.z*.8+.6))

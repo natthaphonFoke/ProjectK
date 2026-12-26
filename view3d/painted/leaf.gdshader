@@ -49,7 +49,7 @@ void vertex() {
 	int slot = int(UV.x * 16.0);
 	vec3 base = slot == 0 ? COLOR.rgb : PALETTE[slot] * mix(vec3(1.0), COLOR.rgb, 0.0);
 	// ด้านมืดเอนไปทางเขียวน้ำเงิน ด้านสว่างอุ่นขึ้น
-	vec3 dim = base * vec3(0.52, 0.66, 0.78);
+	vec3 dim = base * vec3(0.60, 0.73, 0.82);
 	tone = paint(mix(dim, min(base * vec3(1.10, 1.07, 0.98), vec3(1.0)), UV.y));
 }
 

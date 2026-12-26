@@ -10,9 +10,9 @@ uniform vec3 shutter : source_color = vec3(0.3, 0.5, 0.45);
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float glow = 0.0;
 const vec3 PALETTE[16] = {
-	vec3(0.62, 0.42, 0.36), vec3(0.95, 0.91, 0.84), vec3(0.60, 0.43, 0.31), vec3(0.67, 0.65, 0.62),
-	vec3(0.50, 0.53, 0.60), vec3(0.23, 0.26, 0.32), vec3(0.31, 0.52, 0.47), vec3(0.45, 0.33, 0.25),
-	vec3(0.62, 0.50, 0.38), vec3(0.47, 0.62, 0.34), vec3(0.92, 0.60, 0.66), vec3(0.93, 0.74, 0.38),
+	vec3(0.62, 0.42, 0.36), vec3(0.95, 0.92, 0.86), vec3(0.70, 0.52, 0.39), vec3(0.67, 0.65, 0.62),
+	vec3(0.50, 0.53, 0.60), vec3(0.23, 0.26, 0.32), vec3(0.31, 0.52, 0.47), vec3(0.50, 0.38, 0.29),
+	vec3(0.69, 0.57, 0.44), vec3(0.47, 0.62, 0.34), vec3(0.92, 0.60, 0.66), vec3(0.93, 0.74, 0.38),
 	vec3(0.87, 0.80, 0.66), vec3(0.30, 0.30, 0.34), vec3(0.78, 0.33, 0.29), vec3(0.88, 0.75, 0.44)};
 varying vec3 at;
 varying vec3 seen_normal;
@@ -44,9 +44,9 @@ void fragment() {
 	if (slot == 0) {
 		base = pow(roof, vec3(1.0 / 2.2));
 		// กระเบื้องแต่ละแผ่นสีเพี้ยนกันเล็กน้อย บางแผ่นซีด บางแผ่นมีมอส
-		base = mix(base, base.gbr, (mark - 0.5) * 0.16);
-		base = mix(base, vec3(0.80, 0.72, 0.62), step(0.90, mark) * 0.28);
-		base = mix(base, vec3(0.52, 0.58, 0.40), step(mark, 0.07) * 0.40);
+		base = mix(base, base.gbr, (mark - 0.5) * 0.10);
+		base = mix(base, vec3(0.80, 0.72, 0.62), step(0.90, mark) * 0.18);
+		base = mix(base, vec3(0.52, 0.58, 0.40), step(mark, 0.07) * 0.28);
 	} else if (slot == 6) {
 		base = pow(shutter, vec3(1.0 / 2.2));
 	} else if (slot == 3 || slot == 4 || slot == 12) {
@@ -65,10 +65,10 @@ void fragment() {
 	// ชื้นและเขียวใกล้พื้น
 	float damp = smoothstep(1.15, 0.0, at.y + blot * 1.6) * (1.0 - smoothstep(0.3, 0.7, abs(facing.y)));
 	base = mix(base, base * vec3(0.76, 0.90, 0.76), damp * 0.8);
-	vec3 dim = base * vec3(0.46, 0.54, 0.68);
+	vec3 dim = base * vec3(0.58, 0.65, 0.76);
 	vec3 bright = min(base * vec3(1.08, 1.05, 0.98), vec3(1.0));
 	vec3 color = mix(dim, bright, clamp(light, 0.0, 1.12));
-	ALBEDO = paint(max(color, vec3(0.0)));
+	ALBEDO = paint(max(color, vec3(0.0))) * COLOR.rgb;
 	if (slot == 5) {
 		// บานกระจกสว่างไม่เท่ากัน บางบานมืด
 		EMISSION = paint(vec3(1.0, 0.74, 0.36)) * glow * mix(0.25, 1.3, step(0.22, fract(mark * 7.0))) * (0.8 + 0.5 * stroke);

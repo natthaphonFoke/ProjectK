@@ -6,7 +6,7 @@ const MODELS := preload("res://assets/models/painted.glb")
 const WIND := Vector3(0.93, 0.0, 0.36)
 
 ## จริงคือภาพวาด เท็จคือภาพแบบเดิม
-static var painted: bool = Settings.read("game", "painted", false)
+static var painted: bool = Settings.read("game", "painted", true)
 ## วินาทีที่ลมพัดมาแล้ว ใช้แทน TIME ของ shader เพื่อให้โค้ดกับภาพนับเวลาเดียวกัน
 static var now := 10.0
 

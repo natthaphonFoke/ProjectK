@@ -37,8 +37,8 @@ void fragment() {
 	color *= 1.0 + grain * 0.10;
 	// เงายกขึ้นเป็นเขียวน้ำเงิน แสงอุ่น
 	float light = dot(color, vec3(0.3, 0.59, 0.11));
-	vec3 graded = mix(vec3(0.13, 0.21, 0.24), vec3(1.0, 0.975, 0.90), color);
-	color = mix(color, graded, 0.55 * day);
-	color = mix(vec3(light), color, 0.86);
+	vec3 graded = mix(vec3(0.27, 0.33, 0.33), vec3(0.97, 0.945, 0.88), color);
+	color = mix(color, graded, 0.80 * day);
+	color = mix(vec3(light), color, 0.80);
 	COLOR = vec4(color, 1.0);
 }

@@ -100,7 +100,7 @@ class House(Shape):
         for sd in(-1,1):
             def point(u,v,l=0,sd=sd): return pos(u,sd*reach*(1-v),z-over*rise+(reach*rise)*v+drop(u,v)+.05)+Vector(pos(0,sd,0)-pos(0,0,0)).normalized()*l*rise/math.hypot(1,rise)+Z*l/math.hypot(1,rise)
             s.tiles(point,B-A,math.hypot(reach,reach*rise),color)
-            s.quad([point(0,0,-.05),point(1,0,-.05),point(1,1,-.05),point(0,1,-.05)],'timber',.35,-Z)
+            for q in range(6): a,b=q/6,(q+1)/6; s.quad([point(a,0,-.05),point(b,0,-.05),point(b,1,-.05),point(a,1,-.05)],'timber',.35,-Z)
             for u in(0,1):   # boards along the gable edge
                 a,b=point(u,-.01,.035),point(u,1,.045); o=(pos(1,0,0)-pos(0,0,0)).normalized()*(1 if u else -1); w=Z*.13; r=R.random()
                 s.quad([a+o*.03,b+o*.03,b+o*.03-w,a+o*.03-w],board,.95,o,r); s.quad([a-o*.05,b-o*.05,b+o*.03,a+o*.03],board,1.02,Z,r); s.quad([a-o*.02,b-o*.02,b-o*.02-w,a-o*.02-w],board,.5,-o,r)
@@ -334,7 +334,7 @@ h.window(W[1],.7,.55,.36,.42,False); h.window(W[1],1.55,.55,.36,.42,False); h.wi
 for x,y,r in((1.42,-1.32,.34),(-1.42,-1.30,.30)):
     for k in range(70): d=Vector((R.gauss(0,1),R.gauss(0,1),abs(R.gauss(0,.9)))).normalized(); h.dab(Vector((x,y,0))+Vector((d.x*r*(1.05-.5*d.z),d.y*r*(1.05-.5*d.z),d.z*r*1.7)),d+Z*.2,.13,.035,'hay',.62+.42*d.z+R.uniform(-.06,.08),d+Z*.4)
     h.solid((x,y,.0),(r*.92,r*.92,r*1.55),'hay',lambda d:.55+.2*d.z)
-h.ivy(W[3],.5,1.5,.4,5); h.ivy(W[2],1.4,1.6,.8,6); h.bar((0,.1,3.4),(0,.1,3.95),.02,'iron'); h.quad([Vector((-.22,.1,3.86)),Vector((.10,.1,3.80)),Vector((.26,.1,3.92)),Vector((.0,.1,4.02))],'gold',1,Vector((0,-1,0))); h.done()
+h.ivy(W[3],.5,1.5,.4,5); h.ivy(W[2],1.4,1.6,.8,6); h.bar((0,.1,3.4),(0,.1,3.95),.02,'iron'); h.bar((-.20,.1,3.86),(.20,.1,3.86),.012,'iron'); h.quad([Vector((.20,.1,3.79)),Vector((.32,.1,3.86)),Vector((.20,.1,3.93))],'gold',1,Vector((0,-1,0))); h.quad([Vector((-.12,.1,3.87)),Vector((.06,.1,3.87)),Vector((.12,.1,4.06)),Vector((-.02,.1,3.97)),Vector((-.18,.1,4.05))],'gold',.95,Vector((0,-1,0))); h.done()
 # ===== hunter, 2 x 2: steep hut with hides on a frame
 h=House('h_hunter'); h.stone_box(-1.45,.75,-.60,1.35,0,.36,'stone',7); W=h.log_box(-1.42,.72,-.56,1.32,.36,1.45); h.gable(-1.42,.72,-.56,1.32,1.45,3.35,'y',.42,.34,.05,'roof','plank')
 h.door(W[0],1.07,.66,1.22,'timber',False); h.block((-.35,-.80,0),(.95,.42,.18),'stone'); h.block((-.35,-.70,.18),(.80,.26,.14),'stone'); h.window(W[0],.42,.42,.30,.40,False); h.window(W[0],1.74,.42,.30,.40,False); g=h.gables[0]; h.window(g,1.07,.36,.34,.42,True); h.window(W[1],.95,.40,.36,.42); h.window(W[3],.95,.40,.36,.42)
@@ -345,5 +345,126 @@ for x in(1.05,1.85): h.bar((x,-.75,0),(x,-.75,1.30),.042)
 h.bar((.95,-.75,1.25),(1.95,-.75,1.25),.035); h.cloth((1.12,-.77,1.22),(1.45,-.77,1.22),.66,'sand',.10); h.cloth((1.50,-.77,1.22),(1.80,-.77,1.22),.54,'timber',.12)
 c=Vector((1.45,.75,.62)); h.solid(c,(.36,.10,.36),'hay',lambda d:.8); [h.face([c+Vector((0,-.11-.006*i,0))+Vector((r*math.cos(TAU*k/12),0,r*math.sin(TAU*k/12))) for k in range(12)],col,1,Vector((0,-1,.2))) for i,(r,col) in enumerate(((.32,'plaster'),(.22,'bloom'),(.12,'plaster'),(.06,'gold')))]; [h.bar((1.45+d*.25,.85,0),(1.45+d*.08,.80,1.0),.032) for d in(-1,1)]
 h.logs(-1.72,.4,0,.8,2,.09,'y'); h.ivy(W[3],1.3,1.2,.4,5); h.ivy(W[2],1.2,1.3,.7,6); h.shrub(-1.65,-.85,.24); h.shrub(.95,-1.3,.18,12); h.done()
+# ===== small things around the town; names start with q_, same sizes as the older props
+def disc(h,x,y,z,r,color,light,n=9): h.face([Vector((x+r*math.cos(TAU*k/n),y+r*math.sin(TAU*k/n),z)) for k in range(n)],color,light,Z)
+def crate(h,x,y,z,a,turn=0,color='plank'):
+    h.block((x,y,z),(a,a,a),color,turn,R.uniform(.82,.95)); m=Matrix.Rotation(turn,3,'Z')
+    for sx in(-1,1):
+        for sy in(-1,1): p=Vector((x,y,z))+m@Vector((sx*a*.46,sy*a*.46,0)); h.block(p,(a*.16,a*.16,a*1.03),'timber',turn,1.05)
+    for v in(.06,.86): h.block((x,y,z+a*v),(a*1.05,a*1.05,a*.12),'timber',turn,1.0)
+def sack(h,x,y,r,color='sand'): h.solid((x,y,r*.85),(r,r*.92,r*1.05),color,lambda d:.74+.25*d.z,ICO2,.12); h.limb([(x,y,r*1.7),(x+.01,y,r*2.05)],[r*.24,r*.42],color,7,.95); h.limb([(x,y,r*1.72),(x,y,r*1.78)],[r*.29,r*.29],'timber',7,.8)
+def pot(h,x,y,r,t,color='roof',plant=None):
+    h.limb([(x,y,0),(x,y,t*.55),(x,y,t)],[r*.62,r,r*.82],color,10,.95); h.limb([(x,y,t),(x,y,t+.03)],[r*.95,r*.95],color,10,1.05); disc(h,x,y,t+.01,r*.75,'door',.6)
+    if plant:
+        for i in range(22): d=Vector((R.gauss(0,1),R.gauss(0,1),abs(R.gauss(0,1)))).normalized(); h.dab(Vector((x,y,t+.05))+Vector((d.x*r*1.1,d.y*r*1.1,d.z*r*1.5)),d+Z*.3,.055,.042,plant if i%3==0 else 'leaf',R.uniform(.7,1.05),d+Z*.4,None,6,.25)
+h=House('q_barrel'); h.barrel(0,0,.17,.42); h.barrel(.27,.02,.12,.28); h.done()
+h=House('q_barrels'); h.barrel(-.18,-.02,.17,.42); h.barrel(.16,.0,.15,.37); h.done()
+h=House('q_crate'); crate(h,-.08,0,0,.34,.15); crate(h,.25,.02,0,.22,-.4); h.done()
+h=House('q_crates'); crate(h,-.20,0,0,.36,.08); crate(h,.21,.02,0,.33,-.12); crate(h,.0,.02,.35,.28,.35); h.done()
+h=House('q_sacks'); sack(h,-.13,.02,.15); sack(h,.12,-.02,.14); sack(h,-.02,-.20,.13,'hay'); h.done()
+h=House('q_logs'); h.logs(0,0,0,.78,3,.12,'x'); h.bar((-.36,-.42,0),(-.36,-.42,.42),.03); h.bar((.36,.42,0),(.36,.42,.42),.03); h.done()
+h=House('q_firewood')
+for x in(-.36,.36): h.bar((x,.12,0),(x,.12,.52),.026); h.bar((x,-.12,0),(x,-.12,.52),.026)
+for k in range(5):
+    for i in range(7): r=R.uniform(.040,.054); x=-.29+.097*i+(.04 if k%2 else 0)*(-1 if i>5 else 1); z=.055+k*.092; h.limb([(x,-.15,z),(x,.15,z)],[r,r],'plank',6,R.uniform(.72,.98)); h.face([Vector((x+r*math.cos(TAU*q/6),-.152,z+r*math.sin(TAU*q/6))) for q in range(6)],'gold',R.uniform(.75,.95),Vector((0,-1,0)))
+h.done()
+h=House('q_blocks'); h.block((-.22,-.05,0),(.42,.34,.26),'stone',.1); h.block((.20,-.02,0),(.36,.32,.22),'stone',-.15,.95); h.block((-.05,-.04,.26),(.34,.28,.19),'stone',.35,1.08); h.block((.05,-.42,0),(.30,.24,.18),'stone',.6,1.0); h.done()
+def wheel(h,x,y,r):
+    n=12
+    for k in range(n):
+        a,b=TAU*k/n,TAU*(k+1)/n; q=lambda t,m:Vector((x+r*m*math.cos(t),y,r+r*m*math.sin(t)))
+        for o,nn in((-.022,-1),(.022,1)): h.face([q(a,1)+Vector((0,o,0)),q(b,1)+Vector((0,o,0)),q(b,.80)+Vector((0,o,0)),q(a,.80)+Vector((0,o,0))],'timber',.95,Vector((0,nn,0)))
+        h.face([q(a,1)-Vector((0,.022,0)),q(b,1)-Vector((0,.022,0)),q(b,1)+Vector((0,.022,0)),q(a,1)+Vector((0,.022,0))],'iron',1,q(a,1)-q(a,0))
+        if k%2==0: h.bar(q(a,0),q(a,.85),.016)
+    h.solid((x,y,r),.045,'iron')
+h=House('q_cart'); h.block((-.05,0,.30),(.90,.46,.05),'plank')
+for y in(-.23,.23): h.block((-.05,y,.35),(.90,.03,.17),'plank',0,1.05); wheel(h,-.10,y*1.32,.23); h.bar((-.45,y*.8,.34),(-.95,y*.6,.26),.024)
+for x in(-.5,.4): h.block((x,0,.35),(.03,.46,.17),'plank',0,.95)
+for i in range(3): sack(h,-.32+.28*i,R.uniform(-.05,.05),.14); 
+for q in range(len(h.v)-1,-1,-1): pass
+h.done()
+h=House('q_pots'); pot(h,-.18,0,.15,.26,'roof','bloom'); pot(h,.12,.05,.11,.20,'sand','gold'); pot(h,.0,-.22,.10,.16,'slate','bloom'); h.done()
+h=House('q_planter'); h.block((0,0,0),(.46,.46,.24),'timber'); h.block((0,0,.23),(.40,.40,.02),'door',0,.6)
+for i in range(46): x,y=R.uniform(-.22,.22),R.uniform(-.22,.22); z=R.uniform(.27,.50); h.dab((x,y,z),(x*2,y*2,.8),.055,.045,R.choice(['leaf','leaf','bloom','gold','plaster']),R.uniform(.7,1.05),Vector((x*2,y*2,1)),None,6,.25)
+h.done()
+h=House('q_urn'); h.block((0,0,0),(.34,.34,.10),'stone'); h.limb([(0,0,.10),(0,0,.20),(0,0,.36),(0,0,.52)],[.09,.08,.20,.17],'sand',11,1); h.limb([(0,0,.52),(0,0,.56)],[.21,.21],'sand',11,1.06)
+for i in range(60): d=Vector((R.gauss(0,1),R.gauss(0,1),abs(R.gauss(0,1)))).normalized(); h.dab(Vector((0,0,.58))+Vector((d.x*.25,d.y*.25,d.z*.30)),d+Z*.2,.058,.045,'bloom' if i%3==0 else 'leaf',.62+.4*d.z,d+Z*.4,None,6,.25)
+h.done()
+h=House('q_well')
+for v in(0,.20):
+    for k in range(12): a=TAU*(k+(.5 if v else 0))/12; h.block((.40*math.cos(a),.40*math.sin(a),v),(.20,.22,.20),'stone',a,R.uniform(.84,1.08))
+disc(h,0,0,.34,.32,'glass',.9)
+for x in(-.44,.44): h.bar((x,0,0),(x,0,1.22),.04)
+h.bar((-.52,0,.98),(.66,0,.98),.03); h.bar((.66,0,.98),(.66,0,.80),.02); h.gable(-.42,.42,-.30,.30,1.20,1.52,'x',.08,.08,0,'roof','plank'); h.block((0,0,.62),(.17,.17,.17),'timber'); h.bar((0,0,.78),(0,0,.98),.008,'iron'); h.done()
+h=House('q_lamp'); h.block((0,0,0),(.17,.17,.12),'stone'); h.bar((0,0,.1),(0,0,1.62),.034,'timber',1,6); h.bar((0,0,1.55),(.26,0,1.55),.02); h.bar((0,0,1.36),(.15,0,1.54),.014); h.bar((.23,0,1.55),(.23,0,1.49),.008,'iron')
+h.block((.23,0,1.45),(.17,.17,.035),'iron'); h.block((.23,0,1.235),(.16,.16,.03),'iron')
+for x in(-.06,.06):
+    for y in(-.06,.06): h.bar((.23+x,y,1.26),(.23+x,y,1.46),.009,'iron')
+h.done(); h=House('q_lamp_glass'); h.block((.23,0,1.27),(.12,.12,.18),'gold'); h.done()
+h=House('q_bench'); h.limb([(-.34,0,.13),(.34,0,.13)],[.13,.125],'plank',9,.9); h.block((0,0,.215),(.62,.17,.035),'gold',0,.9)
+for e in(-1,1): h.face([Vector((e*.342,.128*math.cos(TAU*k/9),.13+.128*math.sin(TAU*k/9))) for k in range(9)],'gold',.85,Vector((e,0,0)))
+h.done()
+h=House('q_campfire')
+for k in range(11): a=TAU*k/11; h.block((.36*math.cos(a),.36*math.sin(a),-.03),(R.uniform(.13,.18),R.uniform(.14,.19),R.uniform(.12,.17)),'stone',a+R.uniform(-.3,.3),R.uniform(.8,1.1))
+disc(h,0,0,.012,.33,'iron',.6,12)
+for k in range(6): a=TAU*k/6+.3; h.limb([(.24*math.cos(a),.24*math.sin(a),.03),(-.02*math.cos(a),-.02*math.sin(a),.22)],[.045,.035],'timber',6,R.uniform(.5,.85))
+h.done()
+h=House('q_tripod')
+for k in range(3): a=TAU*k/3+math.pi/2+math.pi; h.bar((.40*math.cos(a),.40*math.sin(a),0),(-.03*math.cos(a),-.03*math.sin(a),1.0),.02)
+h.bar((0,0,.95),(0,0,.66),.007,'iron'); h.done()
+def rock(name,parts):
+    h=House(name)
+    for c,r,sd in parts:
+        c=Vector(c); o=Vector((sd*3.1,sd*1.7,0)); vs,fs=ICO2; q=[]
+        for d in vs: f=1+.34*noise.noise(d*1.15+o)+.10*noise.noise(d*3.1+o); p=Vector((d.x*r[0]*f,d.y*r[1]*f,d.z*r[2]*f)); p.z=max(p.z,-.05-c.z); q.append(c+p)
+        # flat broken faces: neighbours that point the same way share one shade
+        for f in fs:
+            n=(q[f[1]]-q[f[0]]).cross(q[f[2]]-q[f[0]])
+            if n.length<1e-6: continue
+            n.normalize(); m=Vector([round(x*1.6)/1.6 for x in n]); m=m.normalized() if m.length>0 else n; mid=sum((q[i] for i in f),Vector())/3
+            h.quad([q[i] for i in f],'stone',.64+.38*max(0,m.z)+.06*noise.noise(m*4+o),m,.5+.45*noise.noise(m*2.3+o))
+        for _ in range(int(26*r[0]*r[1]/.3)):
+            d=Vector((R.gauss(0,.6),R.gauss(0,.6),1)).normalized(); p=c+Vector((d.x*r[0],d.y*r[1],d.z*r[2]))*(1+.34*noise.noise(d*1.15+o)); h.dab(p+d*.02,d,R.uniform(.06,.11),.055,'leaf',R.uniform(.62,.95),d+Z*.3)
+    h.done()
+rock('q_rock_big',[((-.12,.05,.30),(.56,.46,.56),1.3),((.42,-.18,.16),(.34,.30,.32),4.2),((-.45,-.30,.10),(.24,.22,.22),7.7)])
+rock('q_rock_small',[((-.05,.03,.10),(.30,.24,.24),2.4),((.24,-.12,.05),(.15,.14,.13),5.1)])
+# things for the surroundings of homes and work places
+h=House('q_fence'); h.fence([(-1.0,0),(1.0,0)],.50); h.done()
+h=House('q_seat')
+for y in(-.10,.02,.14): h.block((0,y,.30),(.92,.10,.035),'plank',0,R.uniform(.9,1.05))
+for x in(-.36,.36): h.block((x,.02,0),(.07,.34,.30),'timber'); h.bar((x,.17,.28),(x,.22,.68),.026)
+for v in(.46,.60): h.block((0,.205,v),(.92,.03,.09),'plank',0,1)
+h.done()
+h=House('q_laundry')
+for x in(-.85,.85): h.bar((x,0,0),(x,0,1.15),.032); h.bar((x,-.16,1.08),(x,.16,1.08),.02)
+h.bar((-.85,0,1.10),(.85,0,1.10),.007,'plaster')
+for x,w2,d2,col in((-.55,.42,.50,'plaster'),(-.08,.34,.42,'shutter'),(.34,.26,.58,'bloom'),(.65,.22,.36,'gold')): h.cloth((x-w2/2,0,1.09),(x+w2/2,0,1.09),d2,col,0,1.0)
+h.done()
+h=House('q_vegetables')
+for i in range(3):
+    x=-.56+.56*i; h.limb([(x,-.78,.0),(x,.78,.0)],[.17,.17],'door',7,.9)
+    for j in range(5):
+        y=-.62+.31*j; k=[('leaf',.13),('gold',.09),('bloom',.08)][i]
+        for q in range(9): a=q*2.4; r=.03+.012*q; h.dab((x+r*math.cos(a),y+r*math.sin(a),.20+.07*(1-q/9)),(math.cos(a)*q*.12,math.sin(a)*q*.12,1),.075,.055,'leaf',.70+.04*q,Z,a,6,.25)
+        if i: h.solid((x,y,.22),(k[1],k[1],k[1]*.85),k[0],lambda d:.75+.25*d.z)
+h.done()
+h=House('q_beehive'); h.block((0,0,0),(.42,.42,.22),'timber')
+for k in range(5): r=.21*math.cos(k*.27); h.limb([(0,0,.22+.085*k),(0,0,.22+.085*k+.09)],[r,r*.94],'hay',10,.8+.05*k)
+h.solid((0,0,.645),(.085,.085,.05),'hay'); h.dab((0,-.205,.29),(0,-1,0),.045,.035,'glass',.6,Vector((0,-1,0))); h.done()
+h=House('q_haystack')
+for k in range(150): d=Vector((R.gauss(0,1),R.gauss(0,1),abs(R.gauss(0,.9)))).normalized(); w2=.62*(1.08-.5*d.z); h.dab(Vector((d.x*w2,d.y*w2,d.z*1.05)),d+Z*.2,.17,.04,'hay',.60+.42*d.z+R.uniform(-.06,.10),d+Z*.4)
+h.solid((0,0,0),(.56,.56,.98),'hay',lambda d:.52+.25*d.z,ICO2); h.bar((0,0,.8),(.03,0,1.32),.025); h.done()
+h=House('q_sawbuck')
+for x in(-.32,.32): h.bar((x,-.24,0),(x,.20,.62),.03); h.bar((x,.24,0),(x,-.20,.62),.03)
+h.bar((-.32,0,.30),(.32,0,.30),.024); h.limb([(-.62,0,.52),(.62,0,.52)],[.11,.105],'plank',8,.9); disc(h,.45,-.42,.012,.16,'gold',.8); [h.dab((R.uniform(-.6,.6),R.uniform(-.5,.4),.015),Z,.05,.03,'gold',R.uniform(.7,1)) for _ in range(22)]
+for e in(-1,1): h.face([Vector((e*.622,.107*math.cos(TAU*k/8),.52+.107*math.sin(TAU*k/8))) for k in range(8)],'gold',.9,Vector((e,0,0)))
+h.done()
+h=House('q_stump'); h.limb([(0,0,0),(0,0,.30)],[.24,.20],'plank',9,.85); disc(h,0,0,.302,.20,'gold',.9); h.bar((.02,0,.30),(.30,-.10,.74),.02); h.quad([Vector((-.08,.02,.28)),Vector((.09,.0,.30)),Vector((.07,.0,.45)),Vector((-.06,.02,.43))],'iron',1.1,Vector((0,-1,0))); h.done()
+h=House('q_rubble')
+for i in range(15): a=i*2.4; r=.11*math.sqrt(i); s2=R.uniform(.12,.22); h.block((r*math.cos(a)*1.4,r*math.sin(a)*1.1,max(0,.16-.05*i)),(s2,s2*.8,s2*.7),'stone',R.random()*3,R.uniform(.82,1.08))
+h.done()
+h=House('q_rack')
+for x in(-.55,.55): h.bar((x,0,0),(x,0,1.20),.036)
+h.bar((-.66,0,1.14),(.66,0,1.14),.03); h.cloth((-.46,-.02,1.12),(-.06,-.02,1.12),.66,'sand',.10); h.cloth((.04,-.02,1.12),(.44,-.02,1.12),.56,'timber',.12); h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/houses.glb'),export_materials='NONE')
-for k,v in TOPS.items(): print('	"%s": [%s],'%(k,', '.join('Vector3(%s, %s, %s)'%t for t in v)))
+for k,v in TOPS.items(): k[0]=='h' and print('	"%s": [%s],'%(k,', '.join('Vector3(%s, %s, %s)'%t for t in v)))

@@ -19,6 +19,6 @@ float gust(vec2 at) {
 
 // ทุ่งเป็นปื้นใหญ่สลับสี หญ้าและพื้นใช้สีเดียวกันจึงกลืนกัน
 vec3 meadow(float broad, float middle) {
-	vec3 color = mix(vec3(0.42, 0.60, 0.40), vec3(0.60, 0.72, 0.37), smoothstep(0.36, 0.62, broad));
-	return paint(mix(color, vec3(0.73, 0.76, 0.42), smoothstep(0.50, 0.78, middle) * 0.7));
+	vec3 color = mix(vec3(0.45, 0.61, 0.47), vec3(0.62, 0.72, 0.45), smoothstep(0.36, 0.62, broad));
+	return paint(mix(color, vec3(0.74, 0.77, 0.50), smoothstep(0.50, 0.78, middle) * 0.7));
 }

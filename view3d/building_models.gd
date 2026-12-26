@@ -144,6 +144,15 @@ static func _house(kind: StringName) -> Mesh:
 	return _houses[kind]
 
 
+## ของตั้งรอบเมืองในไฟล์เดียวกับอาคาร
+static func thing(kind: StringName) -> Mesh:
+	return _house(StringName("q_" + kind))
+
+
+static func thing_material() -> ShaderMaterial:
+	return _paint(HOME_COLORS[0][0], HOME_COLORS[0][1])
+
+
 static func _paint(roof: Color, shutter: Color) -> ShaderMaterial:
 	if not _painted.has(roof):
 		var made := ShaderMaterial.new()

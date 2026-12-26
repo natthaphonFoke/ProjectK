@@ -3,7 +3,6 @@ extends Node3D
 ## ต้นไม้ หิน หญ้า และดอกไม้ แบ่งเป็นผืน แต่ละผืนใช้ MultiMesh หนึ่งชุดต่อหนึ่งแบบ
 ## ตำแหน่งสุ่มจากพิกัดช่อง วาดใหม่กี่ครั้งจึงเหมือนเดิม
 
-const CHUNK := 16
 const MODELS := preload("res://assets/models/nature.glb")
 const ATLAS := preload("res://assets/models/nature.png")
 const TREE_MODELS := preload("res://assets/models/trees.glb")
@@ -24,6 +23,8 @@ const SMALL_TINT := Color(0.62, 0.66, 0.55)
 static var _meshes: Dictionary[StringName, Mesh] = {}
 static var _materials: Dictionary[int, ShaderMaterial] = {}
 
+## ผืนหนึ่งกว้างกี่ช่อง
+var chunk_size := 16
 var _sim: Simulation
 var _chunks: Dictionary[Vector2i, Node3D] = {}
 var _occupied: Dictionary[Vector2i, bool] = {}
@@ -34,6 +35,8 @@ var _spruces := FastNoiseLite.new()
 
 ## โมเดลต้นไม้หนึ่งแบบ
 static func mesh_of(kind: StringName) -> Mesh:
+	if Look.painted:
+		return Look.mesh(&"p_wheat") if kind == &"wheat" else BuildingModels.thing(kind)
 	if _meshes.is_empty():
 		# trees.glb มาทีหลังจึงแทนต้นไม้ชื่อเดียวกันของชุดเก่า
 		for models: PackedScene in [MODELS, TREE_MODELS, PROP_MODELS]:
@@ -45,6 +48,8 @@ static func mesh_of(kind: StringName) -> Mesh:
 
 
 static func material_of(kind: StringName) -> ShaderMaterial:
+	if Look.painted:
+		return Look.leaf() if kind == &"wheat" else BuildingModels.thing_material()
 	var painted := kind in PAINTED
 	var prop := kind in PropsView.KINDS
 	var still := prop or kind in STILL
@@ -83,10 +88,10 @@ func setup(sim: Simulation) -> void:
 	_occupied = _find_occupied()
 	for cell in sim.zones.cells():
 		_marked[cell] = true
-	for y in ceili(sim.world.size.y / float(CHUNK)):
-		for x in ceili(sim.world.size.x / float(CHUNK)):
+	for y in ceili(sim.world.size.y / float(chunk_size)):
+		for x in ceili(sim.world.size.x / float(chunk_size)):
 			_refresh_chunk(Vector2i(x, y))
-	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void: _refresh_chunk(cell / CHUNK))
+	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void: _refresh_chunk(cell / chunk_size))
 	sim.town.changed.connect(func() -> void:
 		var before := _occupied
 		_occupied = _find_occupied()
@@ -120,16 +125,16 @@ func _refresh_changed(before: Dictionary[Vector2i, bool], after: Dictionary[Vect
 	var dirty: Dictionary[Vector2i, bool] = {}
 	for cell in before:
 		if not after.has(cell):
-			dirty[cell / CHUNK] = true
+			dirty[cell / chunk_size] = true
 	for cell in after:
 		if not before.has(cell):
-			dirty[cell / CHUNK] = true
+			dirty[cell / chunk_size] = true
 	for chunk in dirty:
 		_refresh_chunk(chunk)
 
 
 func _refresh_chunk(chunk: Vector2i) -> void:
-	var area := Rect2i(chunk * CHUNK, Vector2i(CHUNK, CHUNK)).intersection(Rect2i(Vector2i.ZERO, _sim.world.size))
+	var area := Rect2i(chunk * chunk_size, Vector2i.ONE * chunk_size).intersection(Rect2i(Vector2i.ZERO, _sim.world.size))
 	if _chunks.has(chunk):
 		_chunks[chunk].queue_free()
 	var node := Node3D.new()

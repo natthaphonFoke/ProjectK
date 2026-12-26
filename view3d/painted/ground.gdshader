@@ -30,15 +30,15 @@ void fragment() {
 	float middle = texture(noise, place * 0.06).r;
 	float fine = texture(noise, place * 0.31).r;
 	// รอยพู่กันลากยาว
-	float stroke = texture(noise, vec2(dot(place, vec2(0.8, 0.6)) * 0.10, dot(place, vec2(-0.6, 0.8)) * 0.40)).r;
+	float stroke = texture(noise, vec2(dot(place, vec2(0.8, 0.6)) * 0.10, dot(place, vec2(-0.6, 0.8)) * 0.26)).r;
 	vec2 wobble = (vec2(middle, texture(noise, place.yx * 0.06 + 0.37).r) - 0.5) * 1.5;
 	vec4 near = texture(cells, cell_uv(place + wobble));
 	vec4 exact = texture(cells, cell_uv(place + wobble * 0.35));
 
-	vec3 grass = meadow(broad, middle) * (0.72 + 0.42 * stroke);
+	vec3 grass = meadow(broad, middle) * (0.78 + 0.34 * stroke);
 	vec3 forest = paint(mix(vec3(0.33, 0.50, 0.38), vec3(0.44, 0.52, 0.34), smoothstep(0.4, 0.65, middle))) * (0.72 + 0.5 * stroke);
 	vec3 rock = paint(mix(vec3(0.50, 0.49, 0.50), vec3(0.64, 0.61, 0.57), smoothstep(0.35, 0.65, stroke)));
-	vec3 dirt = paint(mix(vec3(0.72, 0.60, 0.48), vec3(0.83, 0.72, 0.58), smoothstep(0.30, 0.70, stroke * 0.7 + fine * 0.3)));
+	vec3 dirt = paint(mix(vec3(0.75, 0.65, 0.54), vec3(0.82, 0.73, 0.61), smoothstep(0.30, 0.70, stroke * 0.7 + fine * 0.3)));
 	vec3 stone = texture(paving_paint, place / 6.0).rgb;
 	stone = mix(vec3(dot(stone, vec3(0.3, 0.6, 0.1))), stone, 0.35) * vec3(1.02, 1.0, 1.02);
 	vec3 sand = paint(vec3(0.80, 0.69, 0.52)) * (0.85 + 0.3 * stroke);

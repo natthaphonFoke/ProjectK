@@ -3,15 +3,19 @@ extends NatureView
 ## ต้นไม้และทุ่งหญ้าแนวภาพวาด หญ้าหนึ่งกอเต็มหนึ่งช่อง ต้นไม้สั่นตอนถูกฟันและล้มเมื่อหมด
 
 const BIG: Array[StringName] = [&"p_round", &"p_oval", &"p_fruit", &"p_birch", &"p_column", &"p_spire"]
-const GREENS: Array[Color] = [Color("76b06c"), Color("93bd62"), Color("62a67c"), Color("aac566")]
+const GREENS: Array[Color] = [Color("76b06c"), Color("93bd62"), Color("62a67c"), Color("b0bf72")]
 const TEALS: Array[Color] = [Color("5a9f96"), Color("4c8e93"), Color("66ad98")]
-const BLOSSOMS: Array[Color] = [Color("f08fa0"), Color("e9a7c4"), Color("f0b27c"), Color("c98fd0")]
-const WARMS: Array[Color] = [Color("e0b450"), Color("e59a58")]
+const BLOSSOMS: Array[Color] = [Color("f08fa0"), Color("e9a7c4"), Color("f0b27c"), Color("bf93c4")]
+const WARMS: Array[Color] = [Color("d8b86a"), Color("dc9c66")]
 const SPIKES: Array[Color] = [Color("a98be6"), Color("c79af0"), Color("8f8fe8"), Color("e59ad0")]
 const CUPS: Array[Color] = [Color("f4716e"), Color("f7d25a"), Color("fbf3e4"), Color("f59ab2")]
 const ZONE_TINT := Color(1.25, 1.1, 0.72)
 const FALL_SECONDS := 1.1
 const REST_SECONDS := 1.4
+## ไกลกว่านี้ใช้แบบที่มีแต้มน้อยลง
+const NEAR_GRASS := 58.0
+const NEAR_TREES := 72.0
+const SMALL_THINGS := 120.0
 
 var _flowers := FastNoiseLite.new()
 ## ต้นไม้ของแต่ละช่อง: multimesh ลำดับ ชนิด ตำแหน่ง สี
@@ -19,6 +23,7 @@ var _standing: Dictionary[Vector2i, Array] = {}
 
 
 func setup(sim: Simulation) -> void:
+	chunk_size = 8
 	_flowers.seed = 21
 	_flowers.frequency = 0.09
 	# ต้องรู้ว่าต้นไหนหายไปก่อนที่ผืนจะถูกวาดใหม่
@@ -74,16 +79,31 @@ func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints
 		super(node, kind, spots, tints)
 		return
 	var is_grass := kind in [&"p_grass", &"p_grass_tall"]
-	var many := Look.scatter(node, kind, spots, tints, Look.grass() if is_grass else Look.leaf())
+	var material := Look.grass() if is_grass else Look.leaf()
+	var many := Look.scatter(node, kind, spots, tints, material)
+	many.extra_cull_margin = 1.0
+	if is_grass or kind in BIG:
+		var near := NEAR_GRASS if is_grass else NEAR_TREES
+		var far := Look.scatter(node, StringName("far_" + kind), spots, tints, material)
+		far.extra_cull_margin = 1.0
+		far.visibility_range_begin = near
+		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		many.visibility_range_end = near
 	if kind in BIG:
 		for i in spots.size():
 			var cell := Grid3D.to_cell(spots[i].origin)
 			if not _standing.has(cell):
 				_standing[cell] = []
 			_standing[cell].append([many.multimesh, i, kind, spots[i], tints[i]])
-	else:
-		many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	many.extra_cull_margin = 1.0
+		# เงามาจากแบบแต้มน้อยเสมอ มองไม่ออกและเบากว่ามาก
+		var shade := MultiMeshInstance3D.new()
+		shade.multimesh = (node.get_child(node.get_child_count() - 1) as MultiMeshInstance3D).multimesh
+		shade.material_override = material
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		node.add_child(shade)
+	elif not is_grass:
+		many.visibility_range_end = SMALL_THINGS
+	many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dictionary[StringName, Array]) -> void:
@@ -124,9 +144,9 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 				add.call(&"p_bush", _spot(rng), rng.randf_range(0.8, 1.2), GREENS[rng.randi() % GREENS.size()])
 		WorldMap.Terrain.ROCK:
 			var angle := rng.randf() * TAU
-			add.call(&"rock_big", Vector2.from_angle(angle) * 0.27, rng.randf_range(0.65, 1.25), Color(0.95, 0.93, 0.97))
+			add.call(&"rock_big", Vector2.from_angle(angle) * 0.27, rng.randf_range(0.65, 1.25), Color(1.35, 1.33, 1.36))
 			for i in rng.randi_range(1, 3):
-				add.call(&"rock_small", Vector2.from_angle(angle + 1.4 + i * 1.2) * 0.38, rng.randf_range(0.6, 1.2), Color(0.95, 0.93, 0.97))
+				add.call(&"rock_small", Vector2.from_angle(angle + 1.4 + i * 1.2) * 0.38, rng.randf_range(0.6, 1.2), Color(1.35, 1.33, 1.36))
 		WorldMap.Terrain.GRASS:
 			tuft.call(&"p_grass_tall" if _flowers.get_noise_2d(cell.x * 0.6 + 90.0, cell.y * 0.6) > 0.12 else &"p_grass")
 			var bloom := _flowers.get_noise_2dv(cell)
