@@ -156,7 +156,7 @@ func _refresh_connections() -> void:
 	var frontier: Array[Vector2i] = []
 	for building: Building in buildings.values():
 		if building.type == BuildingTypes.TOWN_HALL:
-			for cell in _adjacent_cells(building):
+			for cell in adjacent_cells(building):
 				if _roads.has(cell):
 					reached[cell] = true
 					frontier.append(cell)
@@ -169,11 +169,11 @@ func _refresh_connections() -> void:
 				frontier.append(next)
 	for building: Building in buildings.values():
 		building.connected = building.type == BuildingTypes.TOWN_HALL \
-			or _adjacent_cells(building).any(func(cell: Vector2i) -> bool: return reached.has(cell))
+			or adjacent_cells(building).any(func(cell: Vector2i) -> bool: return reached.has(cell))
 
 
 ## ช่องที่ติดด้านของอาคาร ไม่นับมุมทแยง
-func _adjacent_cells(building: Building) -> Array[Vector2i]:
+static func adjacent_cells(building: Building) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var rect := building.footprint()
 	for i in building.size:

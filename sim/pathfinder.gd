@@ -11,6 +11,8 @@ const TERRAIN_COSTS: Dictionary[int, float] = {
 }
 
 var _grid := AStarGrid2D.new()
+## หมายเลขพื้นที่ที่เดินถึงกันได้ ใช้ตอบว่าไปถึงไหมโดยไม่ต้องหาเส้นทาง
+var _area_of: Dictionary[Vector2i, int] = {}
 
 
 func _init(town: Town) -> void:
@@ -28,7 +30,18 @@ func rebuild(town: Town) -> void:
 		var solid := terrain == WorldMap.Terrain.WATER or town.building_at(cell) != null
 		_grid.set_point_solid(cell, solid)
 		if not solid:
-			_grid.set_point_weight_scale(cell, ROAD_COST if town.has_road(cell) else TERRAIN_COSTS[terrain])
+			refresh_cost(town, cell)
+	_label_areas()
+
+
+## ใช้เมื่อพื้นเปลี่ยนชนิดแต่ยังเดินได้เหมือนเดิม
+func refresh_cost(town: Town, cell: Vector2i) -> void:
+	_grid.set_point_weight_scale(cell,
+		ROAD_COST if town.has_road(cell) else TERRAIN_COSTS[town.world.terrain_at(cell)])
+
+
+func is_reachable(from: Vector2i, to: Vector2i) -> bool:
+	return _area_of.has(from) and _area_of.get(to, -1) == _area_of[from]
 
 
 func is_walkable(cell: Vector2i) -> bool:
@@ -54,3 +67,22 @@ func nearest_walkable(center: Vector2i, count := 1) -> Array[Vector2i]:
 		var db := b.distance_squared_to(center)
 		return da < db if da != db else a < b)
 	return cells.slice(0, count)
+
+
+## เดินทแยงได้เฉพาะเมื่อสองข้างว่าง ดังนั้นไล่แค่สี่ทิศก็ครบ
+func _label_areas() -> void:
+	_area_of.clear()
+	var area := 0
+	for start in Town.cells_in(_grid.region):
+		if _area_of.has(start) or _grid.is_point_solid(start):
+			continue
+		area += 1
+		_area_of[start] = area
+		var frontier: Array[Vector2i] = [start]
+		while not frontier.is_empty():
+			var cell: Vector2i = frontier.pop_back()
+			for step in Town.NEIGHBORS:
+				var next := cell + step
+				if not _area_of.has(next) and is_walkable(next):
+					_area_of[next] = area
+					frontier.append(next)

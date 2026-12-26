@@ -2,15 +2,25 @@ class_name WorldMap
 extends RefCounted
 ## ข้อมูลพื้นที่ของแผนที่ ไม่เกี่ยวกับการแสดงผล
 
+signal terrain_changed(cell: Vector2i)
+
 enum Terrain { GRASS, FOREST, ROCK, WATER }
+
+## ของที่เก็บได้จากหนึ่งช่องก่อนกลายเป็นทุ่งหญ้า
+const YIELDS: Dictionary[int, int] = {
+	Terrain.FOREST: 20,
+	Terrain.ROCK: 40,
+}
 
 var size: Vector2i
 var _cells: PackedByteArray
+var _remaining: PackedInt32Array
 
 
 func _init(map_size: Vector2i, map_seed: int) -> void:
 	size = map_size
 	_cells.resize(size.x * size.y)
+	_remaining.resize(size.x * size.y)
 	_generate(map_seed)
 
 
@@ -23,6 +33,28 @@ func terrain_at(cell: Vector2i) -> Terrain:
 	if not in_bounds(cell):
 		return Terrain.WATER
 	return _cells[cell.y * size.x + cell.x] as Terrain
+
+
+func remaining_at(cell: Vector2i) -> int:
+	return _remaining[cell.y * size.x + cell.x] if in_bounds(cell) else 0
+
+
+## ใช้ได้เฉพาะช่องที่ remaining_at มากกว่า 0
+func goods_at(cell: Vector2i) -> Goods.Kind:
+	return Goods.Kind.WOOD if terrain_at(cell) == Terrain.FOREST else Goods.Kind.STONE
+
+
+## คืนจำนวนที่เก็บได้จริง ช่องที่หมดจะกลายเป็นทุ่งหญ้า
+func take(cell: Vector2i, count: int) -> int:
+	var taken := mini(count, remaining_at(cell))
+	if taken == 0:
+		return 0
+	var index := cell.y * size.x + cell.x
+	_remaining[index] -= taken
+	if _remaining[index] == 0:
+		_cells[index] = Terrain.GRASS
+		terrain_changed.emit(cell)
+	return taken
 
 
 func _generate(map_seed: int) -> void:
@@ -46,3 +78,4 @@ func _generate(map_seed: int) -> void:
 				elif growth.get_noise_2d(x, y) > 0.1:
 					terrain = Terrain.FOREST
 			_cells[y * size.x + x] = terrain
+			_remaining[y * size.x + x] = YIELDS.get(terrain, 0)

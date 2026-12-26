@@ -289,3 +289,99 @@ func test_villagers_react_to_new_buildings() -> void:
 	for i in 100:
 		sim.tick()
 	check(villager.position != Vector2(28, 36), "then finds something else to do")
+
+
+func _world_total(sim: Simulation, kind: Goods.Kind) -> int:
+	var total := 0
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		if sim.world.remaining_at(cell) > 0 and sim.world.goods_at(cell) == kind:
+			total += sim.world.remaining_at(cell)
+	return total
+
+
+func _carried_total(sim: Simulation, kind: Goods.Kind) -> int:
+	var total := 0
+	for v in sim.villagers:
+		if v.carried > 0 and v.carried_kind == kind:
+			total += v.carried
+	return total
+
+
+func test_gathering_conserves_goods() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var everything := Rect2i(Vector2i.ZERO, sim.world.size)
+	sim.town.stock.capacity = 100000
+	var kinds: Array[Goods.Kind] = [Goods.Kind.WOOD, Goods.Kind.STONE]
+	var before := {}
+	var start := {}
+	for kind in kinds:
+		before[kind] = _world_total(sim, kind) + sim.town.stock.amount(kind)
+		start[kind] = sim.town.stock.amount(kind)
+		sim.mark_zone(everything, kind)
+	for i in 3000:
+		sim.tick()
+		if i % 500 == 0:
+			for kind in kinds:
+				var now := _world_total(sim, kind) + sim.town.stock.amount(kind) + _carried_total(sim, kind)
+				check(now == before[kind], "%s conserved at tick %d: %d of %d" % [Goods.NAMES[kind], i, now, before[kind]])
+	check(sim.town.stock.amount(Goods.Kind.WOOD) > start[Goods.Kind.WOOD] + 50, "wood really delivered")
+	check(sim.town.stock.amount(Goods.Kind.STONE) > start[Goods.Kind.STONE], "stone really delivered")
+
+
+func test_gathering_stops_when_full_and_resumes() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var wood := Goods.Kind.WOOD
+	sim.mark_zone(Rect2i(Vector2i.ZERO, sim.world.size), wood)
+	for i in 1500:
+		sim.tick()
+	check(sim.town.stock.amount(wood) == 100, "fills to capacity")
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.task == Villager.Task.NONE and v.carried == 0), "nobody stuck with a load")
+	sim.town.stock.spend({wood: 50})
+	for i in 1500:
+		sim.tick()
+	check(sim.town.stock.amount(wood) == 100, "refills after spending")
+
+
+func test_one_worker_per_cell_and_depletion() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var cell := sim.zones.harvestable_in(Rect2i(24, 24, 16, 20), Goods.Kind.WOOD)[0]
+	sim.town.stock.spend({Goods.Kind.WOOD: 80})
+	sim.mark_zone(Rect2i(cell, Vector2i.ONE), Goods.Kind.WOOD)
+	for i in 3000:
+		sim.tick()
+		var workers := sim.villagers.filter(func(v: Villager) -> bool:
+			return v.task in [Villager.Task.GO_TO_WORK, Villager.Task.GATHER])
+		if workers.size() > 1:
+			check(false, "two workers on one cell")
+	check(sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS, "empty forest becomes grass")
+	check(not sim.zones.has(cell), "empty cell leaves the zone")
+	check(sim.town.stock.amount(Goods.Kind.WOOD) == 20, "whole yield delivered")
+	check(sim.town.check_cell(cell) == Town.BuildError.OK, "cleared land can be built on")
+
+
+func test_cancelled_zone_and_lost_drop_off() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var everything := Rect2i(Vector2i.ZERO, sim.world.size)
+	sim.mark_zone(everything, Goods.Kind.WOOD)
+	for i in 5:
+		sim.tick()
+	check(sim.villagers.any(func(v: Villager) -> bool: return v.task == Villager.Task.GO_TO_WORK), "work begins at once")
+	sim.zones.clear(everything)
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.task == Villager.Task.NONE), "cancelling frees workers")
+	# รื้อจุดส่งของระหว่างขน ต้องหาที่ใหม่
+	sim.town.place_road([Vector2i(34, 31)])
+	var hut := sim.town.place_building(BuildingTypes.WOODCUTTER, Vector2i(35, 31))
+	check(hut.connected, "hut works")
+	var hauler := sim.villagers[0]
+	hauler.position = Vector2(38, 31)
+	hauler.task = Villager.Task.HAUL
+	hauler.carried_kind = Goods.Kind.WOOD
+	hauler.carried = 5
+	sim.tick()
+	check(hauler.path[-1] in Town.adjacent_cells(hut), "uses the nearby hut")
+	var wood := sim.town.stock.amount(Goods.Kind.WOOD)
+	sim.town.demolish(hut.origin)
+	for i in 100:
+		sim.tick()
+	check(hauler.carried == 0, "delivers elsewhere")
+	check(sim.town.stock.amount(Goods.Kind.WOOD) == wood + 5 + 5, "load plus refund arrive")

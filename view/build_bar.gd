@@ -12,6 +12,9 @@ func setup(controller: BuildController) -> void:
 	for type in BuildingTypes.BUILDABLE:
 		_add_button(BuildingTypes.NAMES[type], BuildController.Tool.BUILDING, type)
 	_add_button("รื้อ", BuildController.Tool.DEMOLISH)
+	_add_button("เขตตัดไม้", BuildController.Tool.ZONE_WOOD)
+	_add_button("เขตขุดหิน", BuildController.Tool.ZONE_STONE)
+	_add_button("ยกเลิกเขต", BuildController.Tool.ZONE_CLEAR)
 	controller.tool_changed.connect(_refresh)
 	controller.town.stock.changed.connect(_refresh)
 	_refresh()

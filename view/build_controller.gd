@@ -4,10 +4,14 @@ extends Node2D
 
 signal tool_changed
 
-enum Tool { NONE, ROAD, BUILDING, DEMOLISH }
+enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR }
 
 const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
 const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
+const ZONE_GOODS: Dictionary[int, Goods.Kind] = {
+	Tool.ZONE_WOOD: Goods.Kind.WOOD,
+	Tool.ZONE_STONE: Goods.Kind.STONE,
+}
 const NO_CELL := Vector2i(-9999, -9999)
 const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.OK: "",
@@ -17,18 +21,21 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.CANT_AFFORD: "ทรัพยากรไม่พอ",
 }
 
-var town: Town
+var sim: Simulation
+var town: Town:
+	get:
+		return sim.town
 var tool := Tool.NONE
 var building_type: StringName
 var _hover := NO_CELL
-var _road_start := NO_CELL
+var _drag_start := NO_CELL
 var _erasing_roads := false
 
 
 func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	tool = new_tool
 	building_type = type
-	_road_start = NO_CELL
+	_drag_start = NO_CELL
 	_erasing_roads = false
 	queue_redraw()
 	tool_changed.emit()
@@ -75,8 +82,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _press() -> void:
 	match tool:
-		Tool.ROAD:
-			_road_start = _hover
+		Tool.ROAD, Tool.ZONE_WOOD, Tool.ZONE_STONE, Tool.ZONE_CLEAR:
+			_drag_start = _hover
 		Tool.BUILDING:
 			town.place_building(building_type, _building_origin())
 		Tool.DEMOLISH:
@@ -86,9 +93,15 @@ func _press() -> void:
 
 
 func _release() -> void:
-	if tool == Tool.ROAD and _road_start != NO_CELL:
-		town.place_road(_road_cells())
-	_road_start = NO_CELL
+	if _drag_start != NO_CELL:
+		match tool:
+			Tool.ROAD:
+				town.place_road(_road_cells())
+			Tool.ZONE_WOOD, Tool.ZONE_STONE:
+				sim.mark_zone(_drag_rect(), ZONE_GOODS[tool])
+			Tool.ZONE_CLEAR:
+				sim.zones.clear(_drag_rect())
+	_drag_start = NO_CELL
 	_erasing_roads = false
 
 
@@ -98,7 +111,12 @@ func _building_origin() -> Vector2i:
 
 
 func _road_cells() -> Array[Vector2i]:
-	return Town.road_path(_hover if _road_start == NO_CELL else _road_start, _hover)
+	return Town.road_path(_hover if _drag_start == NO_CELL else _drag_start, _hover)
+
+
+func _drag_rect() -> Rect2i:
+	var start := _hover if _drag_start == NO_CELL else _drag_start
+	return Rect2i(start, _hover - start).abs().grow_individual(0, 0, 1, 1)
 
 
 func _draw() -> void:
@@ -115,6 +133,18 @@ func _draw() -> void:
 			if town.can_demolish(_hover):
 				var building := town.building_at(_hover)
 				_fill(building.footprint() if building else Rect2i(_hover, Vector2i.ONE), false)
+		Tool.ZONE_WOOD, Tool.ZONE_STONE:
+			_draw_outline(_drag_rect(), OK_COLOR)
+			for cell in sim.zones.harvestable_in(_drag_rect(), ZONE_GOODS[tool]):
+				_fill(Rect2i(cell, Vector2i.ONE), true)
+		Tool.ZONE_CLEAR:
+			_draw_outline(_drag_rect(), BAD_COLOR)
+
+
+func _draw_outline(rect: Rect2i, color: Color) -> void:
+	var points := Iso.rect_corners(rect)
+	points.append(points[0])
+	draw_polyline(points, Color(color, 1.0), 2.5)
 
 
 func _fill(rect: Rect2i, ok: bool) -> void:

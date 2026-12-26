@@ -1,6 +1,8 @@
 class_name Villager
 extends RefCounted
 
+enum Task { NONE, GO_TO_WORK, GATHER, HAUL }
+
 ## ช่องต่อวินาทีบนถนน
 const SPEED := 3.0
 
@@ -13,10 +15,21 @@ var previous_position: Vector2
 var path: Array[Vector2i] = []
 ## วินาทีที่เหลือก่อนคิดว่าจะทำอะไรต่อ
 var rest_time := 0.0
+var task := Task.NONE
+var work_cell: Vector2i
+var work_left := 0.0
+var carried_kind: Goods.Kind
+var carried := 0
 
 
 func cell() -> Vector2i:
 	return Vector2i(position.round())
+
+
+func drop_task() -> void:
+	task = Task.NONE
+	path.clear()
+	rest_time = 0.0
 
 
 func is_walking() -> bool:

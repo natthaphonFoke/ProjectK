@@ -51,6 +51,14 @@ const STORAGE: Dictionary[StringName, int] = {
 	STOREHOUSE: 100,
 }
 
+## ของที่ส่งเข้าคลังรวมได้ที่อาคารนี้ โรงตัดไม้และโรงหินช่วยให้ไม่ต้องขนไกล
+const ACCEPTS: Dictionary[StringName, Array] = {
+	TOWN_HALL: [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS, Goods.Kind.MEAT],
+	STOREHOUSE: [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS, Goods.Kind.MEAT],
+	WOODCUTTER: [Goods.Kind.WOOD],
+	QUARRY: [Goods.Kind.STONE],
+}
+
 
 static func cost_of(type: StringName) -> Dictionary[int, int]:
 	var cost: Dictionary[int, int] = {}

@@ -15,6 +15,8 @@ var world: WorldMap
 var town: Town
 var pathfinder: Pathfinder
 var villagers: Array[Villager] = []
+var zones: WorkZones
+var _work: WorkSystem
 var _rng := RandomNumberGenerator.new()
 
 
@@ -24,7 +26,11 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	town = Town.new(world)
 	town.place_building(BuildingTypes.TOWN_HALL, map_size / 2 - Vector2i.ONE)
 	pathfinder = Pathfinder.new(town)
+	zones = WorkZones.new(world)
+	_work = WorkSystem.new(world, town, zones, pathfinder, villagers)
 	town.changed.connect(_on_town_changed)
+	world.terrain_changed.connect(_on_terrain_changed)
+	zones.changed.connect(_work.drop_cancelled)
 	for cell in pathfinder.nearest_walkable(map_size / 2 + Vector2i(3, 3), START_VILLAGERS):
 		_add_villager(cell)
 
@@ -34,12 +40,22 @@ func tick() -> void:
 		villager.previous_position = villager.position
 		if villager.is_walking():
 			villager.walk(STEP, pathfinder)
-			if not villager.is_walking():
+			if not villager.is_walking() and villager.task == Villager.Task.NONE:
 				villager.rest_time = _rng.randf_range(REST_MIN, REST_MAX)
+		elif villager.task != Villager.Task.NONE:
+			_work.advance(villager, STEP)
 		else:
 			villager.rest_time -= STEP
-			if villager.rest_time <= 0.0:
+			if villager.rest_time <= 0.0 and not _work.assign(villager):
 				_wander(villager)
+
+
+## สั่งเก็บของในกรอบ คนที่ว่างอยู่จะเลิกเดินเล่นแล้วมาทำทันที
+func mark_zone(rect: Rect2i, kind: Goods.Kind) -> void:
+	zones.mark(rect, kind)
+	for villager in villagers:
+		if villager.task == Villager.Task.NONE:
+			villager.drop_task()
 
 
 func _add_villager(cell: Vector2i) -> void:
@@ -52,13 +68,18 @@ func _add_villager(cell: Vector2i) -> void:
 	villagers.append(villager)
 
 
-## เดินเล่นแถวศาลากลาง ใช้ไปก่อนจนกว่าจะมีระบบงาน
+## เดินเล่นแถวศาลากลางเมื่อไม่มีงาน
 func _wander(villager: Villager) -> void:
 	var offset := Vector2i(
 		_rng.randi_range(-WANDER_RADIUS, WANDER_RADIUS),
 		_rng.randi_range(-WANDER_RADIUS, WANDER_RADIUS))
 	if not villager.walk_to(world.size / 2 + offset, pathfinder) or not villager.is_walking():
 		villager.rest_time = REST_MIN
+
+
+func _on_terrain_changed(cell: Vector2i) -> void:
+	pathfinder.refresh_cost(town, cell)
+	zones.clear(Rect2i(cell, Vector2i.ONE))
 
 
 func _on_town_changed() -> void:
