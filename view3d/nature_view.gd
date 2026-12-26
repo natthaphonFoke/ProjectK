@@ -1,0 +1,186 @@
+class_name NatureView
+extends Node3D
+## ต้นไม้ หิน หญ้า และดอกไม้ แบ่งเป็นผืน แต่ละผืนใช้ MultiMesh หนึ่งชุดต่อหนึ่งแบบ
+## ตำแหน่งสุ่มจากพิกัดช่อง วาดใหม่กี่ครั้งจึงเหมือนเดิม
+
+const CHUNK := 16
+const MODELS := preload("res://assets/models/nature.glb")
+const ATLAS := preload("res://assets/models/nature.png")
+const STILL: Array[StringName] = [&"rock_big", &"rock_small"]
+const TREES: Array[StringName] = [&"oak", &"maple", &"spruce"]
+const FLOWERS: Array[StringName] = [&"pink", &"yellow", &"purple"]
+## สีของต้นที่อยู่ในเขตตัดไม้หรือขุดหิน
+const MARKED := Color(1.25, 1.0, 0.62)
+const MARKED_ROCK := Color(1.12, 1.0, 0.78)
+## กอหญ้าและดอกไม้หม่นลงให้กลืนกับพื้น
+const SMALL_TINT := Color(0.62, 0.66, 0.55)
+
+static var _meshes: Dictionary[StringName, Mesh] = {}
+static var _materials: Dictionary[bool, ShaderMaterial] = {}
+
+var _sim: Simulation
+var _chunks: Dictionary[Vector2i, Node3D] = {}
+var _occupied: Dictionary[Vector2i, bool] = {}
+## ช่องในเขตงาน
+var _marked: Dictionary[Vector2i, bool] = {}
+var _spruces := FastNoiseLite.new()
+
+
+## โมเดลต้นไม้หนึ่งแบบ
+static func mesh_of(kind: StringName) -> Mesh:
+	if _meshes.is_empty():
+		var scene := MODELS.instantiate()
+		for node: Node in scene.find_children("*", "MeshInstance3D", true, false):
+			_meshes[StringName(node.name)] = (node as MeshInstance3D).mesh
+		scene.free()
+	return _meshes[kind]
+
+
+static func material_of(kind: StringName) -> ShaderMaterial:
+	var still := kind in STILL
+	if not _materials.has(still):
+		var material := ShaderMaterial.new()
+		material.shader = preload("res://view3d/nature.gdshader")
+		material.set_shader_parameter(&"atlas", ATLAS)
+		material.set_shader_parameter(&"sway", 0.0 if still else 0.006)
+		material.set_shader_parameter(&"brightness", 0.9 if still else 1.12)
+		_materials[still] = material
+	return _materials[still]
+
+
+static func scatter(parent: Node3D, kind: StringName, places: Array[Transform3D], colors: Array[Color]) -> MultiMeshInstance3D:
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_colors = true
+	many.mesh = mesh_of(kind)
+	many.instance_count = places.size()
+	for i in places.size():
+		many.set_instance_transform(i, places[i])
+		many.set_instance_color(i, colors[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = many
+	node.material_override = material_of(kind)
+	parent.add_child(node)
+	return node
+
+
+func setup(sim: Simulation) -> void:
+	_sim = sim
+	_spruces.seed = 3
+	_spruces.frequency = 0.045
+	_occupied = _find_occupied()
+	for cell in sim.zones.cells():
+		_marked[cell] = true
+	for y in ceili(sim.world.size.y / float(CHUNK)):
+		for x in ceili(sim.world.size.x / float(CHUNK)):
+			_refresh_chunk(Vector2i(x, y))
+	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void: _refresh_chunk(cell / CHUNK))
+	sim.town.changed.connect(func() -> void:
+		var before := _occupied
+		_occupied = _find_occupied()
+		_refresh_changed(before, _occupied))
+	sim.zones.changed.connect(func() -> void:
+		var before := _marked
+		_marked = {}
+		for cell in _sim.zones.cells():
+			_marked[cell] = true
+		_refresh_changed(before, _marked))
+
+
+## ช่องที่มีถนนหรืออาคาร
+func _find_occupied() -> Dictionary[Vector2i, bool]:
+	var found: Dictionary[Vector2i, bool] = {}
+	for cell in _sim.town.road_cells():
+		found[cell] = true
+	for building: Building in _sim.town.buildings.values():
+		for cell in Town.cells_in(building.footprint()):
+			found[cell] = true
+	return found
+
+
+## วาดใหม่เฉพาะผืนที่มีช่องเปลี่ยน
+func _refresh_changed(before: Dictionary[Vector2i, bool], after: Dictionary[Vector2i, bool]) -> void:
+	var dirty: Dictionary[Vector2i, bool] = {}
+	for cell in before:
+		if not after.has(cell):
+			dirty[cell / CHUNK] = true
+	for cell in after:
+		if not before.has(cell):
+			dirty[cell / CHUNK] = true
+	for chunk in dirty:
+		_refresh_chunk(chunk)
+
+
+func _refresh_chunk(chunk: Vector2i) -> void:
+	var area := Rect2i(chunk * CHUNK, Vector2i(CHUNK, CHUNK)).intersection(Rect2i(Vector2i.ZERO, _sim.world.size))
+	if _chunks.has(chunk):
+		_chunks[chunk].queue_free()
+	var node := Node3D.new()
+	_chunks[chunk] = node
+	add_child(node)
+	var places: Dictionary[StringName, Array] = {}
+	var colors: Dictionary[StringName, Array] = {}
+	for cell in Town.cells_in(area):
+		if not _occupied.has(cell):
+			_plant(cell, places, colors)
+	for kind in places:
+		var spots: Array[Transform3D] = []
+		spots.assign(places[kind])
+		var tints: Array[Color] = []
+		tints.assign(colors[kind])
+		var many := scatter(node, kind, spots, tints)
+		if kind not in TREES and kind not in STILL:
+			many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			many.visibility_range_end = 110.0
+
+
+func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dictionary[StringName, Array]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(cell)
+	var marked := _marked.has(cell)
+	var add := func(kind: StringName, spot: Vector2, scale: float) -> void:
+		if not places.has(kind):
+			places[kind] = []
+			colors[kind] = []
+		var turned := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale)
+		places[kind].append(Transform3D(turned, Grid3D.to_world(Vector2(cell) + spot)))
+		var light := rng.randf_range(0.85, 1.12)
+		var tint := Color(light * rng.randf_range(0.94, 1.08), light, light * rng.randf_range(0.9, 1.05))
+		if kind == &"grass":
+			tint *= SMALL_TINT
+		if marked:
+			tint *= MARKED_ROCK if kind in STILL else MARKED
+		colors[kind].append(tint)
+	match _sim.world.terrain_at(cell):
+		WorldMap.Terrain.FOREST:
+			# เว้นกลางช่องไว้ให้คนยืนทำงาน
+			var angle := rng.randf() * TAU
+			for i in 2:
+				var spot := Vector2.from_angle(angle + PI * i) * rng.randf_range(0.26, 0.40)
+				var leafy := _spruces.get_noise_2dv(cell) + rng.randf_range(-0.2, 0.2) < 0.05
+				var kind: StringName = &"spruce"
+				if leafy:
+					kind = &"oak" if rng.randf() < 0.4 else &"maple"
+				add.call(kind, spot, rng.randf_range(0.72, 1.1))
+			if rng.randf() < 0.3:
+				add.call(&"bush", _spot(rng), rng.randf_range(0.7, 1.1))
+			if rng.randf() < 0.5:
+				add.call(&"grass", _spot(rng), rng.randf_range(0.8, 1.2))
+		WorldMap.Terrain.ROCK:
+			var angle := rng.randf() * TAU
+			add.call(&"rock_big", Vector2.from_angle(angle) * 0.27, rng.randf_range(0.65, 1.25))
+			for i in rng.randi_range(1, 3):
+				add.call(&"rock_small", Vector2.from_angle(angle + 1.4 + i * 1.2) * 0.38, rng.randf_range(0.6, 1.2))
+		WorldMap.Terrain.GRASS:
+			for i in rng.randi_range(0, 2):
+				add.call(&"grass", _spot(rng), rng.randf_range(0.6, 1.1))
+			if rng.randf() < 0.06:
+				var kind: StringName = FLOWERS[absi(hash(cell / 5)) % FLOWERS.size()]
+				for i in rng.randi_range(2, 4):
+					add.call(kind, _spot(rng), rng.randf_range(0.7, 1.05))
+			elif rng.randf() < 0.025:
+				add.call(&"bush" if rng.randf() < 0.6 else &"rosebush", _spot(rng), rng.randf_range(0.8, 1.2))
+
+
+func _spot(rng: RandomNumberGenerator) -> Vector2:
+	return Vector2(rng.randf_range(-0.45, 0.45), rng.randf_range(-0.45, 0.45))

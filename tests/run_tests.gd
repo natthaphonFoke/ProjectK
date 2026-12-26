@@ -44,6 +44,44 @@ func test_iso_round_trip() -> void:
 				check(Iso.world_to_cell(center + corner) == cell, "corner %s of %s" % [corner, cell])
 
 
+func test_grid3d_round_trip() -> void:
+	for cell: Vector2i in [Vector2i.ZERO, Vector2i(3, 7), Vector2i(63, 0)]:
+		var center := Grid3D.to_world(Vector2(cell))
+		check(Grid3D.to_cell(center) == cell, "center of %s" % cell)
+		for corner: Vector3 in [Vector3(0.95, 0, 0.95), Vector3(-0.95, 0, 0.95), Vector3(-0.95, 0, -0.95)]:
+			check(Grid3D.to_cell(center + corner) == cell, "corner %s of %s" % [corner, cell])
+	var from := Vector3(10, 20, 10)
+	var goal := Vector3(4, 0, 30)
+	check(Grid3D.ground_point(from, (goal - from).normalized()).distance_to(goal) < 0.001, "ray hits the ground")
+	check(Grid3D.to_cell(Grid3D.ground_point(from, Vector3.UP)).x < 0, "looking up is off the map")
+
+
+func test_buildings_face_the_road() -> void:
+	var town := _grass_town()
+	town.stock.capacity = 1000
+	town.stock.add(Goods.Kind.WOOD, 500)
+	var origin := Vector2i(29, 29)
+	var sides: Array[Vector2i] = [Vector2i(29, 31), Vector2i(31, 29), Vector2i(29, 28), Vector2i(28, 29)]
+	var house := town.place_building(BuildingTypes.COTTAGE, origin)
+	check(house.facing == 0, "faces south without a road")
+	for side in 4:
+		town.place_road([sides[side]])
+		check(house.facing == side, "faces road on side %d, got %d" % [side, house.facing])
+		town.demolish(sides[side])
+	# ผู้เล่นหมุนเองแล้วถนนไม่เปลี่ยนทิศ
+	var turned := town.place_building(BuildingTypes.COTTAGE, Vector2i(32, 32), 2)
+	town.place_road([Vector2i(32, 34)])
+	check(turned.facing == 2, "keeps the direction the player chose")
+	var data := town.to_data()
+	var loaded := Town.new(town.world)
+	loaded.load_data(data)
+	check(loaded.buildings[turned.id].facing == 2, "direction is saved")
+	for saved: Dictionary in data.buildings:
+		saved.erase("turned")
+	loaded.load_data(data)
+	check(loaded.buildings[turned.id].facing == 0, "older saves face the road")
+
+
 func test_map_is_deterministic() -> void:
 	var a := WorldMap.new(Vector2i(64, 64), 5)
 	var b := WorldMap.new(Vector2i(64, 64), 5)

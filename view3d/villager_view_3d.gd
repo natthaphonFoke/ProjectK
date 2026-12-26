@@ -1,0 +1,130 @@
+class_name VillagerView3D
+extends Node3D
+## ชาวบ้านหนึ่งคน สีเสื้อและเครื่องมือมาจากทักษะที่เก่งที่สุด
+## ตอนนี้ทุกคนใช้โมเดลชาวไร่ จนกว่าจะมีภาพของอาชีพอื่น
+
+const MODEL := preload("res://assets/models/farmer.glb")
+const SIZE := 1.15
+const TURN_SPEED := 10.0
+## ก้าวหนึ่งรอบของท่าเดินไปได้กี่หน่วย และเร่งท่าได้มากสุดเท่าใด
+const STRIDE := 1.35
+const MAX_WALK_RATE := 2.4
+const TOOLS: Array[StringName] = [&"rake", &"axe", &"pick", &"bow", &"bread"]
+const SKILL_TOOLS: Dictionary[int, StringName] = {
+	Skills.Kind.AXE: &"axe", Skills.Kind.PICK: &"pick", Skills.Kind.SICKLE: &"rake", Skills.Kind.BOW: &"bow",
+}
+const WORK_POSES: Dictionary[int, StringName] = {
+	Skills.Kind.AXE: &"chop", Skills.Kind.PICK: &"chop", Skills.Kind.SICKLE: &"work", Skills.Kind.BOW: &"shoot",
+}
+## สีเสื้อกั๊กของแต่ละทักษะ ชาวไร่ใช้สีเดิมในโมเดล
+const VESTS: Dictionary[int, Texture2D] = {
+	Skills.Kind.AXE: preload("res://assets/models/farmer_red.jpg"),
+	Skills.Kind.PICK: preload("res://assets/models/farmer_blue.jpg"),
+	Skills.Kind.BOW: preload("res://assets/models/farmer_green.jpg"),
+}
+const LOAD_COLORS: Dictionary[int, Color] = {
+	Goods.Kind.WOOD: Color("8a5a2e"),
+	Goods.Kind.STONE: Color("b9b6b0"),
+	Goods.Kind.CROPS: Color("e6c84f"),
+	Goods.Kind.MEAT: Color("b0403a"),
+}
+
+static var _vest_materials: Dictionary[int, BaseMaterial3D] = {}
+
+var villager: Villager
+var _player: AnimationPlayer
+var _body: MeshInstance3D
+var _tools: Dictionary[StringName, Node3D] = {}
+var _load := MeshInstance3D.new()
+var _look := -1
+var _pose: StringName
+var _tool: StringName
+
+
+func _init(target: Villager) -> void:
+	villager = target
+	var model: Node3D = MODEL.instantiate()
+	model.scale = Vector3.ONE * SIZE
+	add_child(model)
+	_body = model.find_child("body")
+	for tool in TOOLS:
+		_tools[tool] = model.find_child(tool)
+		_tools[tool].visible = false
+	_player = model.find_child("AnimationPlayer")
+	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	for pose in _player.get_animation_list():
+		_player.get_animation(pose).loop_mode = Animation.LOOP_LINEAR
+	var back := BoneAttachment3D.new()
+	var skeleton: Skeleton3D = model.find_child("Skeleton3D")
+	skeleton.add_child(back)
+	back.bone_name = "spine"
+	var bundle := CylinderMesh.new()
+	bundle.top_radius = 0.085
+	bundle.bottom_radius = 0.085
+	bundle.height = 0.42
+	bundle.radial_segments = 8
+	bundle.rings = 0
+	bundle.material = StandardMaterial3D.new()
+	_load.mesh = bundle
+	_load.rotation_degrees = Vector3(0, 0, 90)
+	_load.visible = false
+	back.add_child(_load)
+	rotation.y = villager.id * 2.4
+
+
+## delta คือเวลาในเกม ท่าทางจึงหยุดและเร็วตามความเร็วเกม
+## on_screen เป็น false จะข้ามการขยับกระดูก คนที่มองไม่เห็นจึงไม่กินเครื่อง
+func show_at(fraction: float, delta: float, on_screen := true) -> void:
+	position = Grid3D.to_world(villager.previous_position.lerp(villager.position, fraction))
+	var skill := villager.best_skill()
+	if skill == -1:
+		skill = villager.id % Skills.Kind.size()
+	if skill != _look:
+		_look = skill
+		_body.material_override = _vest(skill)
+	var pose: StringName = &"idle"
+	var tool: StringName = SKILL_TOOLS[skill]
+	var rate := villager.pace()
+	var step := villager.position - villager.previous_position
+	if villager.is_walking():
+		pose = &"walk"
+		rate = minf(step.length() * Grid3D.CELL / Simulation.STEP / STRIDE, MAX_WALK_RATE)
+	elif villager.task == Villager.Task.GATHER:
+		var used: int = Skills.FOR_GOODS[villager.work_kind]
+		pose = WORK_POSES[used]
+		tool = SKILL_TOOLS[used]
+	elif villager.task == Villager.Task.EAT:
+		pose = &"eat"
+		tool = &"bread"
+	_hold(tool)
+	if pose != _pose:
+		_pose = pose
+		_player.play(pose, 0.15)
+		# เริ่มไม่พร้อมกัน คนที่อยู่ใกล้กันจะได้ไม่ขยับเป็นจังหวะเดียว
+		_player.seek(fposmod(villager.id * 0.37, _player.current_animation_length), true)
+	if delta > 0.0 and on_screen:
+		_player.advance(delta * rate)
+	if step.length_squared() > 0.0001:
+		rotation.y = lerp_angle(rotation.y, atan2(step.x, step.y), 1.0 - exp(-TURN_SPEED * delta))
+	_load.visible = villager.carried > 0
+	if _load.visible:
+		(_load.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color = LOAD_COLORS[villager.carried_kind]
+
+
+func _hold(tool: StringName) -> void:
+	if tool == _tool:
+		return
+	if _tool:
+		_tools[_tool].visible = false
+	_tool = tool
+	_tools[tool].visible = true
+
+
+func _vest(skill: int) -> BaseMaterial3D:
+	if not VESTS.has(skill):
+		return null
+	if not _vest_materials.has(skill):
+		var material: BaseMaterial3D = _body.mesh.surface_get_material(0).duplicate()
+		material.albedo_texture = VESTS[skill]
+		_vest_materials[skill] = material
+	return _vest_materials[skill]
