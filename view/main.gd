@@ -64,6 +64,13 @@ func _ready() -> void:
 	_target_panel.setup(sim.town.stock)
 	_villager_panel.setup(sim)
 	$UI/Side/Toggles/Sound.toggled.connect($UI/Side/SoundPanel.set_visible)
+	# สลับแนวภาพโดยเปิดฉากใหม่จากเมืองเดียวกัน มีเฉพาะตัวเกม 3D
+	var painted: Button = $UI/Side/Toggles/Painted
+	painted.visible = _world is World3DView
+	painted.button_pressed = Look.painted
+	painted.toggled.connect(func(on: bool) -> void:
+		Look.choose(on)
+		_switch_to({"sim": sim.to_data(), "info": {"town_id": _town_id}.merged(_world.view_state())}))
 	$UI/Side/Toggles/Targets.toggled.connect(_target_panel.set_visible)
 	$UI/Side/Toggles/AutoAccept.button_pressed = sim.migration.auto_accept
 	$UI/Side/Toggles/AutoAccept.toggled.connect(func(on: bool) -> void: sim.migration.auto_accept = on)

@@ -1,0 +1,137 @@
+"""Plants, animals, boats and flags for the painted look, built from flat dabs of paint. No textures.
+usage (repo root): python tools/blender/painted.py
+Writes assets/models/painted.glb. UV x picks a colour (COLORS; 0 is the colour of the instance), UV y is painted light, 1 is full.
+Second UV map: x = random number of the dab, y = what moves (0 leaf or body, .5 wing, 1 cloth)."""
+import bpy, bmesh, math, random, os
+from mathutils import Vector, Matrix, noise
+COLORS=['tint','bark','birch','rose','gold','white','dark','wood','beak','comb','sail','red','stem','snow','face','brown']
+bpy.ops.wm.read_factory_settings(use_empty=True); R=random.Random(5); TAU=math.tau
+bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=2,radius=1); ICO2=([v.co.copy() for v in bm.verts],[[v.index for v in f.verts] for f in bm.faces]); bm.free()
+bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=1,radius=1); ICO1=([v.co.copy() for v in bm.verts],[[v.index for v in f.verts] for f in bm.faces]); bm.free()
+class Shape:
+    def __init__(s,name): s.name=name; s.v,s.f,s.uv,s.w,s.n=[],[],[],[],[]
+    def face(s,pts,color,lights,norms,rnd=0.0,moves=0.0):
+        b=len(s.v); s.v+=[tuple(p) for p in pts]; s.f.append(tuple(range(b,b+len(pts)))); c=(COLORS.index(color)+.5)/16
+        s.uv+=[(c,l) for l in(lights if isinstance(lights,(list,tuple)) else [lights]*len(pts))]; s.w+=[(rnd,moves)]*len(pts); s.n+=[tuple(Vector(n).normalized()) for n in(norms if isinstance(norms,list) else [norms]*len(pts))]
+    def dab(s,c,out,a,b,color,light,norm=None,roll=None,sides=6,moves=0.0):
+        """one flat stroke of paint facing out"""
+        out=Vector(out).normalized(); u=out.cross(Vector((0,0,1))); u=u.normalized() if u.length>.05 else Vector((1,0,0)); v=u.cross(out); t=R.random()*TAU if roll is None else roll
+        u,v=u*math.cos(t)+v*math.sin(t),v*math.cos(t)-u*math.sin(t); c=Vector(c)
+        s.face([c+u*a*math.cos(TAU*k/sides)*R.uniform(.82,1.1)+v*b*math.sin(TAU*k/sides)*R.uniform(.82,1.1) for k in range(sides)],color,light,norm or out,R.random(),moves)
+    def solid(s,c,r,color,light=lambda d:1,ico=ICO1,rough=0,moves=0.0,turn=None,rnd=0.0):
+        c=Vector(c); r=Vector(r if hasattr(r,'__len__') else(r,r,r)); vs,fs=ico; m=turn or Matrix.Identity(3); o=Vector((R.random()*9,R.random()*9,0))
+        pos=[c+m@Vector((d.x*r.x,d.y*r.y,d.z*r.z))*(1+rough*noise.noise(d*1.6+o)) for d in vs]
+        for f in fs: s.face([pos[i] for i in f],color,[light(vs[i]) for i in f],[m@vs[i] for i in f],rnd,moves)
+    def limb(s,pts,radii,color,n=6,light=1.0,moves=0.0):
+        pts=[Vector(p) for p in pts]; ring=[]
+        for i,p in enumerate(pts):
+            d=(pts[min(i+1,len(pts)-1)]-pts[max(i-1,0)]).normalized(); a=d.cross(Vector((0,1,0)) if abs(d.y)<.9 else Vector((1,0,0))).normalized(); b=a.cross(d); ring.append((p,[a*math.cos(TAU*k/n)+b*math.sin(TAU*k/n) for k in range(n)],radii[i]))
+        for (p,q,r),(p2,q2,r2) in zip(ring,ring[1:]):
+            for k in range(n): j=(k+1)%n; s.face([p+q[k]*r,p+q[j]*r,p2+q2[j]*r2,p2+q2[k]*r2],color,light,[q[k],q[j],q2[j],q2[k]],0,moves)
+    def done(s):
+        me=bpy.data.meshes.new(s.name); me.from_pydata(s.v,[],s.f); a=me.uv_layers.new(name='UVMap'); b=me.uv_layers.new(name='Move')
+        for i,((x,y),(p,q)) in enumerate(zip(s.uv,s.w)): a.data[i].uv=(x,1-y); b.data[i].uv=(p,1-q)
+        me.polygons.foreach_set('use_smooth',[True]*len(me.polygons)); me.normals_split_custom_set(s.n)
+        bpy.context.scene.collection.objects.link(bpy.data.objects.new(s.name,me)); print(s.name,sum(len(f)-2 for f in s.f),'triangles')
+def puff(t,c,r,count,size,mid,tall,squash=.88,color='tint',lift=0):
+    """a ball of leaves: a dim inside and big strokes over it that catch the light from above"""
+    c=Vector(c); shade=lambda p:max(.05,min(1,.50+.42*((p.z-mid.z)/tall)+.28*((p.z-c.z)/r)+lift))
+    t.solid(c,(r*.86,r*.86,r*.86*squash),color,lambda d:shade(c+d*r)*.62,ICO1,.22)
+    for k in range(count):
+        z=1-1.8*(k+.5)/count; a=k*2.39996+R.random()*.8; q=math.sqrt(max(0,1-z*z)); d=Vector((q*math.cos(a),q*math.sin(a),z)); p=c+Vector((d.x,d.y,d.z*squash))*r*R.uniform(.84,1.08)
+        w=(d+Vector((R.gauss(0,.35),R.gauss(0,.35),R.gauss(0,.35)))).normalized(); l=max(0,min(1,shade(p)+R.gauss(0,.10))); n=(d*.6+(p-mid).normalized()*.7+Vector((0,0,.45)))
+        t.dab(p,w,size*R.uniform(.8,1.3),size*R.uniform(.5,.8),color,round(l*6)/6,n)
+def tree(name,puffs,trunk,color='bark',count=44,size=.21,fruit=None):
+    t=Shape(name); mid=Vector((0,0,sum(p[0][2] for p in puffs)/len(puffs))); tall=max(p[0][2]+p[1] for p in puffs)-mid.z
+    t.limb(*trunk,color,7,.55)
+    for c,r in puffs:
+        if abs(c[0])+abs(c[1])>.3: t.limb([(0,0,c[2]-r*1.1),(c[0]*.6,c[1]*.6,c[2]-r*.5),(c[0],c[1],c[2])],[.07,.05,.03],color,5,.45)
+        puff(t,c,r,int(count*r/.7),size,mid,tall)
+        if fruit:
+            for i in range(4): d=Vector((R.gauss(0,1),R.gauss(0,1),R.gauss(.2,.7))).normalized(); t.dab(Vector(c)+d*r*1.08,d,.07,.06,fruit,.95)
+    t.done()
+tree('p_round',[((0,.05,2.95),.80),((.80,.1,2.35),.68),((-.78,-.12,2.45),.70),((.25,-.72,2.2),.62),((-.2,.75,2.25),.64)],([(0,0,-.1),(0,0,.12),(.03,0,.9),(0,.02,2.0)],[.30,.20,.14,.10]))
+tree('p_oval',[((0,0,3.05),.62),((.3,.1,2.45),.66),((-.32,-.08,2.3),.66),((.05,-.30,1.75),.60),((0,.34,1.80),.58)],([(0,0,-.1),(0,0,.1),(-.03,0,1.0),(0,0,1.8)],[.22,.14,.10,.07]))
+tree('p_fruit',[((0,0,2.35),.72),((.55,.1,1.85),.55),((-.55,-.1,1.9),.56),((.05,-.55,1.75),.50)],([(0,0,-.1),(0,0,.1),(.05,0,.7),(0,0,1.6)],[.22,.14,.11,.08]),fruit='gold')
+tree('p_birch',[((.05,0,3.35),.42),((.25,.1,2.8),.48),((-.25,-.06,2.6),.48),((.1,-.22,2.1),.44),((-.06,.24,2.0),.42)],([(0,0,-.1),(0,0,.1),(.03,0,1.4),(0,0,3.0)],[.13,.09,.07,.03]),'birch',40,.17)
+# tall blue-green column
+for name,h,w,k in(('p_column',5.0,.72,9),('p_spire',3.9,.80,7)):
+    t=Shape(name); t.limb([(0,0,-.1),(0,0,.15),(0,0,h*.8)],[.20,.13,.05],'bark',6,.5); mid=Vector((0,0,h*.55))
+    for i in range(k):
+        f=i/(k-1); r=w*(1-f)**.62*(.9+.2*R.random())+.17 if name=='p_spire' else w*math.sqrt(max(.06,1-(f*1.7-.75)**2 if f>.44 else 1-(.75-f*1.7)**2*.5))*R.uniform(.88,1.05); z=.75+(h-.95)*f; a=i*2.4
+        puff(t,(.14*math.cos(a)*(1-f),.14*math.sin(a)*(1-f),z),r,int(46*r/.7)+6,.20,mid,h*.55,.95)
+    t.done()
+t=Shape('p_bush'); m=Vector((0,0,.35))
+for c,r in(((0,0,.36),.44),((.36,.08,.26),.30),((-.34,-.05,.28),.32)): puff(t,c,r,30,.13,m,.45)
+t.done()
+t=Shape('p_blossom_bush')
+for c,r in(((0,0,.40),.46),((.38,.1,.28),.32),((-.34,.0,.32),.34),((.05,-.3,.26),.30)):
+    puff(t,c,r,26,.13,m,.45)
+    for i in range(16): d=Vector((R.gauss(0,1),R.gauss(0,1),R.gauss(.5,.7))).normalized(); t.dab(Vector(c)+d*r*1.08,d,.075,.06,R.choice(['rose','rose','gold','white']),R.uniform(.8,1))
+t.done()
+# grass that fills one cell (2 x 2 units) and flowers
+def blade(t,x,y,h,w,lean,turn,color='tint'):
+    d=Vector((math.cos(turn),math.sin(turn),0)); o=Vector((x,y,0)); f=Vector((-d.y,d.x,0))*lean; up=[(0,0,-.04,1),(.5,.25,.52,.86),(1,1,1,.16)]; q=[(o+f*b+Vector((0,0,h*z)),w*k) for _,b,z,k in up]; r=R.random()
+    for (p,a),(p2,a2),l0,l1 in((q[0],q[1],0,.5),(q[1],q[2],.5,1)): t.face([p-d*a,p+d*a,p2+d*a2,p2-d*a2],color,[l0,l0,l1,l1],(0,0,1),r)
+for name,count,lo,hi in(('p_grass',110,.26,.50),('p_grass_tall',120,.42,.80)):
+    t=Shape(name); side=math.ceil(math.sqrt(count))
+    for i in range(count): blade(t,(i%side+R.random())/side*2-1,(i//side+R.random())/side*2-1,R.uniform(lo,hi),R.uniform(.030,.052),R.uniform(-.16,.16),R.gauss(0,.9))
+    t.done()
+def flowers(name,count,spread,make):
+    t=Shape(name)
+    for i in range(count):
+        a=R.random()*TAU; q=spread*math.sqrt(R.random()); make(t,q*math.cos(a),q*math.sin(a))
+    t.done()
+def spike(t,x,y):
+    h=R.uniform(.48,.80); lean=Vector((R.gauss(0,.06),R.gauss(0,.06),0)); blade(t,x,y,h*.8,.012,.02,R.random()*TAU,'stem')
+    for i in range(7): f=i/6; p=Vector((x,y,h*(.58+.42*f)))+lean*f; a=i*2.4; r=.042*(1-.55*f); t.dab(p+Vector((math.cos(a),math.sin(a),0))*r*.4,(math.cos(a),math.sin(a),.25),r,.050,'tint',R.choice([.7,.85,1]),(0,0,1),0,5)
+def cup(t,x,y):
+    h=R.uniform(.26,.50); blade(t,x,y,h,.011,.02,R.random()*TAU,'stem')
+    for i in range(3): a=i*2.1+R.random(); t.dab((x+.02*math.cos(a),y+.02*math.sin(a),h+.01*i),(math.cos(a)*.6,math.sin(a)*.6,1),.060,.048,'tint',R.choice([.8,1,1]),(0,0,1),None,5)
+flowers('p_lavender',17,.72,spike); flowers('p_poppies',13,.80,cup)
+# animals look towards -Y
+def legs(t,xs,ys,h,r,color): [t.limb([(x,y,h),(x,y,0)],[r*1.15,r],color,6,.7) for x in xs for y in ys]
+belly=lambda d:.62+.38*max(0,min(1,d.z*.8+.6))
+t=Shape('p_sheep'); legs(t,(-.12,.12),(-.17,.17),.24,.036,'dark'); t.solid((0,.02,.40),(.23,.31,.21),'snow',belly,ICO2,.12)
+for k in range(46): z=1-1.7*(k+.5)/46; a=k*2.4; q=math.sqrt(1-z*z); d=Vector((q*math.cos(a),q*math.sin(a),z)); t.dab(Vector((0,.02,.40))+Vector((d.x*.235,d.y*.32,d.z*.215)),d,.075,.06,'snow',belly(d)*R.uniform(.9,1.04))
+t.solid((0,-.36,.50),(.085,.13,.10),'face',belly,ICO2); t.solid((0,-.30,.59),(.10,.10,.07),'snow',belly,ICO1)
+for x in(-1,1): t.solid((x*.12,-.31,.52),(.06,.03,.026),'face',belly); t.solid((x*.062,-.44,.53),(.014,.014,.018),'white')
+t.done()
+t=Shape('p_cow'); legs(t,(-.15,.15),(-.28,.28),.34,.05,'dark'); t.solid((0,.02,.55),(.25,.46,.24),'brown',belly,ICO2,.08)
+for c,r in(((.20,.10,.62),(.09,.17,.13)),((-.19,-.12,.60),(.10,.14,.14)),((0,.32,.66),(.16,.12,.14))): t.solid(c,r,'white',belly,ICO1,.2)
+t.solid((0,-.56,.72),(.13,.19,.15),'brown',belly,ICO2); t.solid((0,-.71,.67),(.105,.09,.085),'white',belly,ICO2); t.solid((0,-.60,.80),(.045,.12,.09),'white',belly)
+for x in(-1,1): t.solid((x*.18,-.50,.80),(.085,.03,.045),'brown',belly); t.limb([(x*.08,-.52,.85),(x*.13,-.53,.93),(x*.11,-.55,.98)],[.022,.016,.004],'beak',5); t.solid((x*.105,-.68,.77),(.016,.016,.022),'dark')
+t.limb([(0,.47,.66),(0,.55,.50),(.02,.55,.34)],[.02,.014,.03],'dark',5); t.done()
+t=Shape('p_hen'); legs(t,(-.035,.035),(0,),.09,.010,'beak'); t.solid((0,.015,.155),(.085,.12,.085),'tint',belly,ICO2); t.solid((0,-.085,.255),(.048,.050,.056),'tint',belly); t.limb([(0,-.06,.17),(0,-.085,.25)],[.06,.042],'tint',7); t.solid((0,-.138,.250),(.014,.026,.012),'beak')
+for i in range(3): t.solid((0,-.105+.026*i,.312-.004*i),(.010,.018,.022),'comb')
+for i in range(5): t.dab((.022*(i-2),.135,.235-.012*abs(i-2)),(.3*(i-2),.6,.3),.040,.075,'tint',.75,None,0)
+for x in(-1,1): t.solid((x*.078,.025,.165),(.020,.075,.050),'tint',lambda d:.7); t.solid((x*.040,-.108,.265),(.008,.008,.010),'dark')
+t.done()
+t=Shape('p_gull'); t.solid((0,0,0),(.075,.20,.07),'white',belly,ICO2); t.solid((0,-.20,.035),(.052,.06,.052),'white',belly); t.solid((0,-.27,.028),(.015,.04,.013),'beak'); t.dab((0,.22,.01),(0,.2,1),.055,.10,'white',.85,None,0)
+for x in(-1,1):
+    pts=[(.04,-.09,.10),(.32,-.13,.06),(.62,.0,.10)]
+    for (a,y0,y1),(b,z0,z1) in(((.04,-.09,.10),(.32,-.13,.07)),((.32,-.13,.07),(.64,-.02,.05))): t.face([(x*a,y0,.03),(x*a,y1,.03),(x*b,z1,.03),(x*b,z0,.03)],'white' if a<.1 else 'snow',.95 if a<.1 else .7,(0,0,1),0,.5)
+t.done()
+t=Shape('p_duck'); t.solid((0,.02,.06),(.095,.16,.085),'tint',belly,ICO2); t.dab((0,.17,.115),(0,.7,.6),.05,.07,'tint',.8,None,0); t.limb([(0,-.08,.09),(0,-.11,.19)],[.055,.045],'tint',7); t.solid((0,-.125,.22),(.052,.058,.050),'tint',belly); t.solid((0,-.195,.205),(.026,.045,.012),'beak')
+for x in(-1,1): t.solid((x*.085,.035,.085),(.022,.10,.05),'tint',lambda d:.72); t.solid((x*.042,-.15,.232),(.008,.008,.010),'dark')
+t.done()
+# boat with a sail, and a flag on a pole; cloth hangs from its x = 0 edge
+t=Shape('p_boat'); N=9; hull=[]
+for i in range(N):
+    y=-1.3+2.6*i/(N-1); w=.50*(1-abs(y/1.32)**2.6)+.02; up=.10*(y/1.3)**2; hull.append([(-w,y,.34+up),(-w*.72,y,.02+up),(0,y,-.12+up),(w*.72,y,.02+up),(w,y,.34+up)])
+for a,b in zip(hull,hull[1:]):
+    for k in range(4):
+        n=(Vector(b[k])-Vector(a[k])).cross(Vector(a[k+1])-Vector(a[k])); n=n if n.dot(Vector((a[k][0]+a[k+1][0],0,-.3)))>0 else -n; t.face([a[k],a[k+1],b[k+1],b[k]],'wood',.62 if k in(1,2) else .9,n); t.face([Vector(p)*.94+Vector((0,0,.03)) for p in(a[k],a[k+1],b[k+1],b[k])],'wood',.45,-n)
+for y in(-.55,.45): t.face([(-.40,y-.10,.27),(.40,y-.10,.27),(.40,y+.10,.27),(-.40,y+.10,.27)],'wood',1,(0,0,1))
+for c,r in(((-.12,.8,.34),.17),((.14,.72,.32),.15)): t.solid(c,(r,r,r*.8),'gold',belly,ICO1,.15)
+t.limb([(0,-.25,0),(0,-.25,2.5)],[.045,.028],'wood',6,.8); t.limb([(0,-.25,.55),(0,1.05,.62)],[.026,.02],'wood',5,.8); G=6
+at=lambda i,j:(0,-.22+(1.24*(1-j/G)+.02)*i/G,.62+1.75*j/G)
+for i in range(G):
+    for j in range(G): t.face([at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1)],'sail',[.8+.03*j]*4,(1,0,.3),i/G,1)
+t.done()
+t=Shape('p_flag'); t.limb([(0,0,0),(0,0,2.6)],[.045,.03],'wood',6,.9); t.solid((0,0,2.64),.07,'gold'); A,B=14,5
+def cloth(i,j): x=1.15*i/A; cut=.24*(1-abs(j/B*2-1)) if i==A else 0; return (x-cut,0,1.72+.72*j/B)
+for i in range(A):
+    for j in range(B): t.face([cloth(i,j),cloth(i+1,j),cloth(i+1,j+1),cloth(i,j+1)],'gold' if j in(0,B-1) else 'tint',.95,(0,-1,.4),i/A,1)
+t.done()
+bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/painted.glb'),export_materials='NONE')

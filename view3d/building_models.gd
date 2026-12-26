@@ -29,6 +29,8 @@ const CHIMNEYS: Dictionary[String, Array] = {
 
 static var _glow := 0.0
 static var _materials: Dictionary[BaseMaterial3D, bool] = {}
+## วัสดุแนวภาพวาดของวัสดุเดิมแต่ละอัน
+static var _painted: Dictionary[BaseMaterial3D, ShaderMaterial] = {}
 
 
 ## หน้าบ้านหันไปทาง +Z จุดศูนย์กลางอยู่กลางที่ดิน
@@ -48,6 +50,8 @@ static func create(building: Building) -> Node3D:
 		var material: BaseMaterial3D = mesh.mesh.surface_get_material(0)
 		_materials[material] = true
 		material.emission_energy_multiplier = _glow
+		if Look.painted:
+			mesh.material_override = _paint(material)
 	var scale := minf(lot / bounds.size.x, lot / bounds.size.z)
 	var middle := bounds.get_center()
 	scene.transform = Transform3D(Basis.from_scale(Vector3.ONE * scale), Vector3(-middle.x, 0, -middle.z) * scale)
@@ -71,8 +75,22 @@ static func smokes(model: Node3D) -> Array[Node]:
 	return model.find_children("*", "CPUParticles3D", false, false)
 
 
+static func _paint(material: BaseMaterial3D) -> ShaderMaterial:
+	if not _painted.has(material):
+		var made := ShaderMaterial.new()
+		made.shader = preload("res://view3d/painted/building.gdshader")
+		made.set_shader_parameter(&"picture", material.albedo_texture)
+		if material.emission_texture:
+			made.set_shader_parameter(&"glow_picture", material.emission_texture)
+		made.set_shader_parameter(&"glow", _glow)
+		_painted[material] = made
+	return _painted[material]
+
+
 ## แสงจากหน้าต่าง 0 คือกลางวัน
 static func set_glow(energy: float) -> void:
 	_glow = energy
 	for material in _materials:
 		material.emission_energy_multiplier = energy
+	for material: ShaderMaterial in _painted.values():
+		material.set_shader_parameter(&"glow", energy)

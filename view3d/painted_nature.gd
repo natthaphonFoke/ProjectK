@@ -1,0 +1,161 @@
+class_name PaintedNature
+extends NatureView
+## ต้นไม้และทุ่งหญ้าแนวภาพวาด หญ้าหนึ่งกอเต็มหนึ่งช่อง ต้นไม้สั่นตอนถูกฟันและล้มเมื่อหมด
+
+const BIG: Array[StringName] = [&"p_round", &"p_oval", &"p_fruit", &"p_birch", &"p_column", &"p_spire"]
+const GREENS: Array[Color] = [Color("76b06c"), Color("93bd62"), Color("62a67c"), Color("aac566")]
+const TEALS: Array[Color] = [Color("5a9f96"), Color("4c8e93"), Color("66ad98")]
+const BLOSSOMS: Array[Color] = [Color("f08fa0"), Color("e9a7c4"), Color("f0b27c"), Color("c98fd0")]
+const WARMS: Array[Color] = [Color("e0b450"), Color("e59a58")]
+const SPIKES: Array[Color] = [Color("a98be6"), Color("c79af0"), Color("8f8fe8"), Color("e59ad0")]
+const CUPS: Array[Color] = [Color("f4716e"), Color("f7d25a"), Color("fbf3e4"), Color("f59ab2")]
+const ZONE_TINT := Color(1.25, 1.1, 0.72)
+const FALL_SECONDS := 1.1
+const REST_SECONDS := 1.4
+
+var _flowers := FastNoiseLite.new()
+## ต้นไม้ของแต่ละช่อง: multimesh ลำดับ ชนิด ตำแหน่ง สี
+var _standing: Dictionary[Vector2i, Array] = {}
+
+
+func setup(sim: Simulation) -> void:
+	_flowers.seed = 21
+	_flowers.frequency = 0.09
+	# ต้องรู้ว่าต้นไหนหายไปก่อนที่ผืนจะถูกวาดใหม่
+	sim.world.terrain_changed.connect(_fell)
+	super(sim)
+
+
+## คนหรือเครื่องมือกระทบต้นไม้ใกล้จุดนี้
+func strike(place: Vector3) -> void:
+	for tree: Array in _standing.get(Grid3D.to_cell(place), []):
+		(tree[0] as MultiMesh).set_instance_custom_data(tree[1], Color(Look.now, 0, 0, 0))
+	if _standing.has(Grid3D.to_cell(place)):
+		_burst(place + Vector3(0, 2.2, 0), 5, _standing[Grid3D.to_cell(place)][0][4])
+
+
+func _fell(cell: Vector2i) -> void:
+	for tree: Array in _standing.get(cell, []):
+		var place: Transform3D = tree[3]
+		var pivot := Node3D.new()
+		pivot.position = place.origin
+		add_child(pivot)
+		Look.scatter(pivot, tree[2], [Transform3D(place.basis, Vector3.ZERO)] as Array[Transform3D], [tree[4]] as Array[Color], Look.body())
+		var away := place.origin - Grid3D.to_world(Vector2(cell))
+		var axis := Vector3(away.z, 0, -away.x).normalized()
+		var lean := func(angle: float) -> void: pivot.basis = Basis(axis, angle)
+		var fall := pivot.create_tween()
+		fall.tween_method(lean, 0.0, -0.06, 0.18)
+		fall.tween_method(lean, -0.06, 1.45, FALL_SECONDS).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+		fall.tween_callback(_burst.bind(place.origin + away.normalized() * 2.4 + Vector3(0, 0.4, 0), 16, tree[4]))
+		fall.tween_method(lean, 1.45, 1.36, 0.12).set_ease(Tween.EASE_OUT)
+		fall.tween_method(lean, 1.36, 1.47, 0.14).set_ease(Tween.EASE_IN)
+		fall.tween_interval(REST_SECONDS)
+		fall.tween_property(pivot, "scale", Vector3.ONE * 0.02, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		fall.tween_callback(pivot.queue_free)
+	_standing.erase(cell)
+
+
+## ใบไม้ปลิว
+func _burst(place: Vector3, amount: int, color: Color) -> void:
+	var leaves := Petals.create(amount, 1.8, [color, color.lightened(0.25)])
+	leaves.one_shot = true
+	leaves.explosiveness = 0.9
+	leaves.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	leaves.emission_sphere_radius = 0.7
+	leaves.position = place
+	leaves.finished.connect(leaves.queue_free)
+	add_child(leaves)
+	leaves.emitting = true
+
+
+func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints: Array[Color]) -> void:
+	if not String(kind).begins_with("p_"):
+		super(node, kind, spots, tints)
+		return
+	var is_grass := kind in [&"p_grass", &"p_grass_tall"]
+	var many := Look.scatter(node, kind, spots, tints, Look.grass() if is_grass else Look.leaf())
+	if kind in BIG:
+		for i in spots.size():
+			var cell := Grid3D.to_cell(spots[i].origin)
+			if not _standing.has(cell):
+				_standing[cell] = []
+			_standing[cell].append([many.multimesh, i, kind, spots[i], tints[i]])
+	else:
+		many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	many.extra_cull_margin = 1.0
+
+
+func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dictionary[StringName, Array]) -> void:
+	_standing.erase(cell)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(cell)
+	var marked := _marked.has(cell)
+	var add := func(kind: StringName, spot: Vector2, scale: float, color: Color) -> void:
+		if not places.has(kind):
+			places[kind] = []
+			colors[kind] = []
+		var turned := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(scale, scale * rng.randf_range(0.9, 1.12), scale))
+		places[kind].append(Transform3D(turned, Grid3D.to_world(Vector2(cell) + spot)))
+		var tint := color * rng.randf_range(0.92, 1.08)
+		if marked:
+			tint *= MARKED_ROCK if kind in STILL else ZONE_TINT
+		tint.a = 1.0
+		colors[kind].append(tint)
+	var tuft := func(kind: StringName) -> void:
+		if not places.has(kind):
+			places[kind] = []
+			colors[kind] = []
+		places[kind].append(Transform3D(Basis(Vector3.UP, rng.randi() % 4 * PI / 2.0), Grid3D.to_world(Vector2(cell))))
+		colors[kind].append(Color.WHITE)
+	match _sim.world.terrain_at(cell):
+		WorldMap.Terrain.FOREST:
+			tuft.call(&"p_grass")
+			var angle := rng.randf() * TAU
+			# ป่าสนเป็นกลุ่มใหญ่ ป่าใบกว้างมีหย่อมที่ออกดอก
+			var is_dark := _spruces.get_noise_2dv(cell) > 0.05
+			for i in 2:
+				var spot := Vector2.from_angle(angle + PI * i) * rng.randf_range(0.26, 0.40)
+				if is_dark == (rng.randf() < 0.9):
+					add.call(&"p_column" if rng.randf() < 0.6 else &"p_spire", spot, rng.randf_range(0.78, 1.15), TEALS[rng.randi() % TEALS.size()])
+				else:
+					_add_leafy(cell, spot, rng, add)
+			if rng.randf() < 0.35:
+				add.call(&"p_bush", _spot(rng), rng.randf_range(0.8, 1.2), GREENS[rng.randi() % GREENS.size()])
+		WorldMap.Terrain.ROCK:
+			var angle := rng.randf() * TAU
+			add.call(&"rock_big", Vector2.from_angle(angle) * 0.27, rng.randf_range(0.65, 1.25), Color(0.95, 0.93, 0.97))
+			for i in rng.randi_range(1, 3):
+				add.call(&"rock_small", Vector2.from_angle(angle + 1.4 + i * 1.2) * 0.38, rng.randf_range(0.6, 1.2), Color(0.95, 0.93, 0.97))
+		WorldMap.Terrain.GRASS:
+			tuft.call(&"p_grass_tall" if _flowers.get_noise_2d(cell.x * 0.6 + 90.0, cell.y * 0.6) > 0.12 else &"p_grass")
+			var bloom := _flowers.get_noise_2dv(cell)
+			if bloom > 0.20 and rng.randf() < 0.75:
+				for i in 2:
+					add.call(&"p_lavender", _spot(rng) * 0.6, rng.randf_range(0.85, 1.15), _pick(SPIKES, cell, 7))
+			elif bloom < -0.24 and rng.randf() < 0.6:
+				add.call(&"p_poppies", _spot(rng) * 0.6, rng.randf_range(0.9, 1.2), _pick(CUPS, cell, 5))
+			if rng.randf() < 0.035:
+				add.call(&"p_blossom_bush", _spot(rng) * 0.6, rng.randf_range(0.8, 1.25), GREENS[rng.randi() % GREENS.size()])
+			elif rng.randf() < 0.014:
+				_add_leafy(cell, _spot(rng) * 0.5, rng, add)
+
+
+func _add_leafy(cell: Vector2i, spot: Vector2, rng: RandomNumberGenerator, add: Callable) -> void:
+	var pick := rng.randf()
+	var blooming := _flowers.get_noise_2d(cell.x + 40.0, cell.y) > 0.22
+	if blooming and pick < 0.8:
+		add.call(&"p_round" if pick < 0.4 else &"p_oval", spot, rng.randf_range(0.62, 0.92), _pick(BLOSSOMS, cell, 6))
+	elif pick < 0.40:
+		add.call(&"p_round", spot, rng.randf_range(0.70, 1.05), GREENS[rng.randi() % GREENS.size()])
+	elif pick < 0.66:
+		add.call(&"p_oval", spot, rng.randf_range(0.70, 1.05), GREENS[rng.randi() % GREENS.size()])
+	elif pick < 0.80:
+		add.call(&"p_fruit", spot, rng.randf_range(0.75, 1.0), GREENS[rng.randi() % GREENS.size()])
+	else:
+		add.call(&"p_birch", spot, rng.randf_range(0.80, 1.1), WARMS[rng.randi() % WARMS.size()] if pick > 0.94 else GREENS[3])
+
+
+## ช่องใกล้กันได้สีเดียวกัน ดอกไม้จึงขึ้นเป็นกลุ่มสี
+func _pick(from: Array[Color], cell: Vector2i, block: int) -> Color:
+	return from[absi(hash(cell / block)) % from.size()]

@@ -145,10 +145,14 @@ func _refresh_chunk(chunk: Vector2i) -> void:
 		spots.assign(places[kind])
 		var tints: Array[Color] = []
 		tints.assign(colors[kind])
-		var many := scatter(node, kind, spots, tints)
-		if kind not in TREES and kind not in STILL:
-			many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			many.visibility_range_end = 110.0
+		_draw_kind(node, kind, spots, tints)
+
+
+func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints: Array[Color]) -> void:
+	var many := scatter(node, kind, spots, tints)
+	if kind not in TREES and kind not in STILL:
+		many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		many.visibility_range_end = 110.0
 
 
 func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dictionary[StringName, Array]) -> void:

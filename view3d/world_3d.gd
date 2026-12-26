@@ -13,6 +13,7 @@ const WORK_FIRE: Array[Vector2] = [Vector2(6.5, 18.5)]
 const LAMP_STEP := 0.02
 ## ระยะบนจอที่ถือว่าชี้โดนคน
 const PICK_PIXELS := 26.0
+const PETAL_COUNT := 46
 
 var camera := GameCamera3D.new()
 var daylight := Daylight.new()
@@ -28,6 +29,12 @@ var _villagers: Array[VillagerView3D] = []
 var _yards: Dictionary[Vector2i, YardView3D] = {}
 var _props := PropsView.new()
 var _sounds := TownSounds.new()
+## ของที่มีเฉพาะแนวภาพวาด
+var _nature: PaintedNature
+var _critters: Critters
+var _footprints: Footprints
+var _petals: CPUParticles3D
+var _brush: ShaderMaterial
 ## ช่วงเวลาที่ผู้เล่นให้อยู่กับที่ -1 คือเดินเองตามเกม
 var _held := -1
 var _shown_lamp := -1.0
@@ -46,9 +53,12 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	add_child(daylight)
 	_ground.setup(sim)
 	add_child(_ground)
-	var nature := NatureView.new()
+	var nature := PaintedNature.new() if Look.painted else NatureView.new()
 	add_child(nature)
 	nature.setup(sim)
+	if Look.painted:
+		_paint_scene()
+		_nature = nature
 	add_child(_props)
 	_props.setup(sim)
 	add_child(_sounds)
@@ -82,6 +92,45 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	build.preview_changed.connect(_show_preview)
 
 
+func _paint_scene() -> void:
+	_footprints = Footprints.new(_sim.world.size)
+	Look.grass().set_shader_parameter(&"steps", _footprints.texture)
+	_critters = Critters.new()
+	add_child(_critters)
+	_critters.setup(_sim)
+	_petals = Petals.create(PETAL_COUNT, 7.0, [Color("f7b3c2"), Color("fdf1e2"), Color("f4d06a"), Color("e8a0cf")])
+	_petals.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_petals.emission_box_extents = Vector3(18, 2.5, 18)
+	_petals.preprocess = 6.0
+	_petals.position = camera.focus
+	_petals.top_level = true
+	add_child(_petals)
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	var sheet := ColorRect.new()
+	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brush = ShaderMaterial.new()
+	_brush.shader = preload("res://view3d/painted/brush.gdshader")
+	_brush.set_shader_parameter(&"noise", GroundView.create_noise())
+	sheet.material = _brush
+	layer.add_child(sheet)
+	add_child(layer)
+
+
+func _move_scene(delta: float) -> void:
+	Look.advance(delta)
+	if _footprints.is_due(delta):
+		for view in _villagers:
+			if view.visible and view.villager.is_walking():
+				_footprints.step_on(view.position)
+		_footprints.refresh()
+	_critters.update(delta, _footprints)
+	_petals.position = camera.focus + Vector3(0, 2.5, 0)
+	_petals.emitting = true
+	_brush.set_shader_parameter(&"day", 1.0 - 0.45 * daylight.lamp_power / 1.5)
+
+
 func view_state() -> Dictionary:
 	return {"camera3d": {
 		"focus": camera.focus, "yaw": camera.yaw, "pitch": camera.pitch, "distance": camera.distance}}
@@ -112,6 +161,8 @@ func show_villagers(fraction: float, delta: float) -> void:
 		view.show_at(fraction, delta, camera.is_position_in_frustum(view.position))
 	var real_delta := get_process_delta_time()
 	_pass_time(real_delta)
+	if Look.painted:
+		_move_scene(real_delta)
 	_sounds.update(daylight.hour, camera.distance, real_delta)
 	daylight.follow(camera.distance)
 	for yard: YardView3D in _yards.values():
@@ -190,6 +241,8 @@ func _add_villager(villager: Villager) -> void:
 	var view := VillagerView3D.new(villager, _sim)
 	_villagers.append(view)
 	view.struck.connect(_sounds.strike)
+	if _nature:
+		view.struck.connect(func(_tool: StringName, place: Vector3) -> void: _nature.strike(place))
 	add_child(view)
 
 

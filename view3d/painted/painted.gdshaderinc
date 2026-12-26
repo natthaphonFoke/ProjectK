@@ -1,0 +1,24 @@
+// ของที่ใช้ร่วมกันในภาพแนวภาพวาด: ลม จานสี และสีทุ่งหญ้า
+// now คือวินาทีที่ผ่านไป ตั้งจาก Look.advance()
+
+uniform float now = 0.0;
+const vec2 WIND = vec2(0.93, 0.36);
+
+// สีใน GDScript และในโค้ดนี้เขียนแบบที่ตาเห็น แสงคำนวณด้วยค่าเชิงเส้น
+vec3 paint(vec3 color) {
+	return pow(color, vec3(2.2));
+}
+
+// ความแรงลมที่จุดหนึ่ง เป็นระลอกวิ่งไปตามทิศลม 0 คือนิ่ง 1 คือแรง
+float gust(vec2 at) {
+	float along = dot(at, WIND) * 0.16 - now * 1.35;
+	float across = dot(at, vec2(-WIND.y, WIND.x)) * 0.07;
+	float wave = sin(along + across) + 0.55 * sin(along * 0.43 + across * 2.1 + 1.7) + 0.3 * sin(along * 2.7 + across * 3.0);
+	return clamp(0.40 + 0.34 * wave, 0.04, 1.2);
+}
+
+// ทุ่งเป็นปื้นใหญ่สลับสี หญ้าและพื้นใช้สีเดียวกันจึงกลืนกัน
+vec3 meadow(float broad, float middle) {
+	vec3 color = mix(vec3(0.42, 0.60, 0.40), vec3(0.60, 0.72, 0.37), smoothstep(0.36, 0.62, broad));
+	return paint(mix(color, vec3(0.73, 0.76, 0.42), smoothstep(0.50, 0.78, middle) * 0.7));
+}

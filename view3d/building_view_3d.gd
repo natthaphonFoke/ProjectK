@@ -9,11 +9,16 @@ const BLOCK_NAME := "บ้านใหญ่"
 const GREEN := Color(0.42, 0.62, 0.34)
 const GOLD := Color(1.0, 0.86, 0.52)
 const LAMP_COLOR := Color("ffb35c")
+## สีธงหน้าอาคาร
+const FLAGS: Dictionary[StringName, Color] = {BuildingTypes.TOWN_HALL: Color("c8463f"), BuildingTypes.STOREHOUSE: Color("3f7fa8")}
+const HOME_FLAG := Color("d8923c")
 
 static var _unused_overlay: StandardMaterial3D
 
 var building: Building
 var lamp := OmniLight3D.new()
+var _flags: Array[Node3D] = []
+var _note := Label.new()
 var _model: Node3D
 ## สิ่งที่โมเดลปัจจุบันแสดงอยู่ เปลี่ยนเมื่อบ้านรวมหรือแยก
 var _shown := Rect2i()
@@ -39,6 +44,15 @@ func _init(target: Building) -> void:
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.no_depth_test = true
 	add_child(_label)
+	if Look.painted:
+		_note.text = _label.text
+		_note.add_theme_color_override(&"font_color", _label.modulate)
+		_note.add_theme_constant_override(&"outline_size", 6)
+		_note.add_theme_color_override(&"font_outline_color", Color.BLACK)
+		var layer := CanvasLayer.new()
+		layer.layer = 0
+		layer.add_child(_note)
+		add_child(layer)
 	lamp.light_color = LAMP_COLOR
 	lamp.light_energy = 0.0
 	lamp.visible = false
@@ -62,10 +76,27 @@ func refresh() -> void:
 	_model.rotation.y = building.facing * PI / 2.0
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
 		mesh.material_overlay = null if building.connected else _overlay()
-	_label.visible = not building.connected
+	_label.visible = not building.connected and not Look.painted
 	var half := rect.size.x * Grid3D.CELL / 2.0
 	_label.position = Vector3(0, half * 1.5 + 0.8, 0)
+	_raise_flags(half)
 	lamp.position = Basis(Vector3.UP, _model.rotation.y) * Vector3(0.2, 1.7, half + 0.5)
+
+
+## เสาธงสองข้างประตู ผืนธงชี้ไปตามลมเสมอไม่ว่าอาคารหันทางไหน
+func _raise_flags(half: float) -> void:
+	for flag in _flags:
+		flag.queue_free()
+	_flags.clear()
+	if not Look.painted or not (building.type in FLAGS or building.is_merged()):
+		return
+	var turned := Basis(Vector3.UP, _model.rotation.y)
+	var along_wind := Basis(Vector3.UP, -atan2(Look.WIND.z, Look.WIND.x))
+	for side: float in ([-1.0, 1.0] if building.type == BuildingTypes.TOWN_HALL else [1.0]):
+		var spot := turned * Vector3(side * half * 0.86, 0, half * 0.98)
+		var flag := Look.scatter(self, &"p_flag", [Transform3D(along_wind.scaled(Vector3.ONE * 1.25), spot)] as Array[Transform3D],
+			[FLAGS.get(building.type, HOME_FLAG)] as Array[Color], Look.body())
+		_flags.append(flag)
 
 
 ## ควันจากปล่องไฟ on คือมีคนก่อไฟอยู่
@@ -76,14 +107,32 @@ func set_smoking(on: bool) -> void:
 
 ## โผล่ขึ้นจากพื้นตอนสร้าง
 func rise() -> void:
+	if Look.painted:
+		# เด้งยืดหดก่อนนิ่ง
+		_model.scale = Vector3(1.25, 0.05, 1.25)
+		var bounce := create_tween()
+		bounce.tween_property(_model, "scale", Vector3(0.88, 1.16, 0.88), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		bounce.tween_property(_model, "scale", Vector3.ONE, 0.75).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		return
 	_model.scale = Vector3(1, 0.05, 1)
 	create_tween().tween_property(_model, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _process(_delta: float) -> void:
+	if Look.painted:
+		_place_note()
 	if _crops and int(building.ready) != _drawn_ready:
 		_drawn_ready = int(building.ready)
 		_grow()
+
+
+## ข้อความเตือนอยู่เหนือผิวพู่กันจึงอ่านชัด
+func _place_note() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var top := global_position + _label.position
+	_note.visible = visible and not building.connected and not camera.is_position_behind(top)
+	if _note.visible:
+		_note.position = camera.unproject_position(top) - _note.size / 2.0
 
 
 ## ดินแปลงไร่และข้าวเป็นแถว เว้นมุมที่เป็นโรงนา

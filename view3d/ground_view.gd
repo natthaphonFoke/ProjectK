@@ -27,8 +27,12 @@ func setup(sim: Simulation) -> void:
 	_sim = sim
 	var size := sim.world.size + Vector2i(PAD, PAD) * 2
 	_cells = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
-	_ground.shader = preload("res://view3d/ground.gdshader")
-	_water.shader = preload("res://view3d/water.gdshader")
+	if Look.painted:
+		_ground = Look.ground()
+		_water = Look.water()
+	else:
+		_ground.shader = preload("res://view3d/ground.gdshader")
+		_water.shader = preload("res://view3d/water.gdshader")
 	_paint_all()
 	for cell in sim.town.road_cells():
 		_roads[cell] = true
@@ -40,8 +44,12 @@ func setup(sim: Simulation) -> void:
 	_ground.set_shader_parameter(&"grass_paint", preload("res://assets/ground/grass.jpg"))
 	_ground.set_shader_parameter(&"road_paint", preload("res://assets/ground/road.jpg"))
 	_ground.set_shader_parameter(&"paving_paint", preload("res://assets/ground/paving.jpg"))
-	var noise := _noise()
-	for material in [_ground, _water]:
+	var noise := create_noise()
+	var users: Array[ShaderMaterial] = [_ground, _water]
+	if Look.painted:
+		users.append(Look.grass())
+		Look.grass().set_shader_parameter(&"paved", _paved_texture)
+	for material in users:
 		material.set_shader_parameter(&"cells", _texture)
 		material.set_shader_parameter(&"noise", noise)
 		material.set_shader_parameter(&"map_size", Vector2(sim.world.size))
@@ -122,7 +130,7 @@ func _paint(cell: Vector2i) -> void:
 		float(terrain == WorldMap.Terrain.ROCK), float(_sim.town.has_road(cell))))
 
 
-func _noise() -> ImageTexture:
+static func create_noise() -> ImageTexture:
 	var source := FastNoiseLite.new()
 	source.seed = 7
 	source.frequency = 0.03

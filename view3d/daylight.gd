@@ -22,6 +22,9 @@ const SKY: Array[Color] = [Color("141b33"), Color("141b33"), Color("6a5f7c"), Co
 const WINDOW_GLOW: Array[float] = [1.1, 1.1, 1.0, 0.5, 0.0, 0.0, 0.6, 1.0, 1.1, 1.1, 1.1]
 const LAMP_POWER: Array[float] = [1.5, 1.5, 1.1, 0.4, 0.0, 0.0, 0.35, 0.9, 1.2, 1.5, 1.5]
 
+## สีของเงาในแนวภาพวาด
+const PAINTED_AMBIENT := Color("8fbcc4")
+
 var hour := 12.0
 var lamp_power := 0.0
 var _sun := DirectionalLight3D.new()
@@ -34,12 +37,16 @@ func _ready() -> void:
 	_sun.shadow_blur = 1.2
 	_sun.shadow_normal_bias = 1.5
 	add_child(_sun)
+	if Look.painted:
+		# เงาบางและอมฟ้า หมอกจางเริ่มใกล้กว่าเดิม
+		_sun.shadow_opacity = 0.86
+		_sun.shadow_blur = 2.0
 	_environment.background_mode = Environment.BG_COLOR
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_environment.fog_enabled = true
 	_environment.fog_mode = Environment.FOG_MODE_DEPTH
-	_environment.fog_depth_begin = 90.0
-	_environment.fog_depth_end = 320.0
+	_environment.fog_depth_begin = 45.0 if Look.painted else 90.0
+	_environment.fog_depth_end = 260.0 if Look.painted else 320.0
 	_environment.fog_density = 1.0
 	var world := WorldEnvironment.new()
 	world.environment = _environment
@@ -60,6 +67,9 @@ func set_hour(value: float) -> void:
 	_environment.ambient_light_energy = lerpf(AMBIENT_POWER[next - 1], AMBIENT_POWER[next], part)
 	_environment.background_color = SKY[next - 1].lerp(SKY[next], part)
 	_environment.fog_light_color = _environment.background_color
+	if Look.painted:
+		_environment.ambient_light_color = _environment.ambient_light_color.lerp(PAINTED_AMBIENT, 0.45)
+		_environment.ambient_light_energy *= 1.25
 	lamp_power = lerpf(LAMP_POWER[next - 1], LAMP_POWER[next], part)
 	BuildingModels.set_glow(lerpf(WINDOW_GLOW[next - 1], WINDOW_GLOW[next], part))
 

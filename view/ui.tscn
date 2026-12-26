@@ -105,6 +105,12 @@ focus_mode = 0
 toggle_mode = true
 text = "เสียง"
 
+[node name="Painted" type="Button" parent="Side/Toggles"]
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+text = "ภาพวาด"
+
 [node name="SoundPanel" type="PanelContainer" parent="Side"]
 visible = false
 layout_mode = 2

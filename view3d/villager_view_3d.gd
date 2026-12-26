@@ -13,6 +13,23 @@ const MODELS: Dictionary[int, PackedScene] = {
 	Skills.Kind.BOW: preload("res://assets/models/hunter.glb"),
 }
 const SIZE := 1.15
+## ชาวบ้านตัวเล็กของแนวภาพวาด หนึ่งโมเดลมีผม หมวก และผ้าทุกแบบ เลือกแสดงตามตัวคน
+const LITTLE := preload("res://assets/models/little.glb")
+const LITTLE_SIZE := 1.22
+const HAIR_STYLES: Array[StringName] = [&"hair_short", &"hair_bun", &"hair_long", &"hair_braids", &"hair_short"]
+const EXTRAS: Array[StringName] = [&"beard", &"hat_straw", &"hat_knit", &"hat_hunter", &"hat_miner", &"apron", &"scarf"]
+const HATS: Dictionary[int, StringName] = {
+	Skills.Kind.AXE: &"hat_knit", Skills.Kind.PICK: &"hat_miner", Skills.Kind.SICKLE: &"hat_straw", Skills.Kind.BOW: &"hat_hunter"}
+const SKINS: Array[Color] = [Color("f6cda6"), Color("eab88c"), Color("d79a6c"), Color("f9d8bb"), Color("b97c54")]
+const CLOTHS: Array[Color] = [Color("9c3f3f"), Color("5f7a45"), Color("e6d5a4"), Color("2f8a8a"), Color("d39a3a"), Color("c5653c"), Color("8a78b8"), Color("4f78a8")]
+const PANTS: Array[Color] = [Color("5d4c40"), Color("4c5a48"), Color("7a6248"), Color("4a4f66")]
+const HAIRS: Array[Color] = [Color("4a3226"), Color("7a4a2a"), Color("d9703a"), Color("e8c46c"), Color("2e2a30"), Color("d8d2c8")]
+const SCARVES: Array[Color] = [Color("e4b04a"), Color("f0e6d2"), Color("6aa7a0"), Color("d8706a")]
+const SACK_COLORS: Dictionary[int, Color] = {
+	Goods.Kind.WOOD: Color("a8743f"), Goods.Kind.STONE: Color("b4b4bb"), Goods.Kind.CROPS: Color("ecd27a"), Goods.Kind.MEAT: Color("c8786a")}
+## สปริงของตัว: แข็งและหน่วงแค่ไหน
+const SPRING := 170.0
+const DAMPING := 11.0
 ## จังหวะของท่าที่เครื่องมือกระทบ เป็นสัดส่วนของหนึ่งรอบ
 const STRIKE_AT: Dictionary[StringName, float] = {&"chop": 0.62, &"work": 0.3, &"shoot": 0.62}
 const TURN_SPEED := 10.0
@@ -56,6 +73,9 @@ var _load := MeshInstance3D.new()
 var _lantern := _create_lantern()
 var _emote: Emote
 var _look := -1
+## ตัวยืดหรือยุบอยู่เท่าใด และกำลังเปลี่ยนเร็วแค่ไหน
+var _stretch := 0.0
+var _stretch_speed := 0.0
 var _pose: StringName
 var _tool: StringName
 
@@ -88,8 +108,8 @@ func _dress(skill: int) -> void:
 		_load.get_parent().remove_child(_load)
 	if _model:
 		_model.queue_free()
-	_model = MODELS[skill].instantiate()
-	_model.scale = Vector3.ONE * SIZE
+	_model = LITTLE.instantiate() if Look.painted else MODELS[skill].instantiate()
+	_model.scale = Vector3.ONE * (LITTLE_SIZE if Look.painted else SIZE)
 	add_child(_model)
 	for tool in TOOLS:
 		_tools[tool] = _model.find_child(tool)
@@ -102,8 +122,65 @@ func _dress(skill: int) -> void:
 	_model.find_child("Skeleton3D").add_child(back)
 	back.bone_name = "spine"
 	back.add_child(_load)
+	if Look.painted:
+		_dress_little(skill)
 	_pose = &""
 	_tool = &""
+
+
+## ผม หมวก และสีเสื้อมาจากเลขประจำตัว คนเดิมจึงหน้าตาเหมือนเดิมทุกครั้งที่เปิดเกม
+func _dress_little(skill: int) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash(villager.id * 7919 + 13)
+	var hair := HAIR_STYLES[dice.randi() % HAIR_STYLES.size()]
+	var worn: Array[StringName] = [&"body", hair]
+	if hair == &"hair_short" and dice.randf() < 0.55:
+		worn.append(&"beard")
+	if dice.randf() < 0.62 and hair != &"hair_bun":
+		worn.append(HATS[skill])
+	if dice.randf() < 0.45:
+		worn.append(&"scarf")
+	if dice.randf() < 0.35:
+		worn.append(&"apron")
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://view3d/painted/person.gdshader")
+	material.set_shader_parameter(&"colors", PackedColorArray([
+		SKINS[dice.randi() % SKINS.size()], CLOTHS[dice.randi() % CLOTHS.size()], PANTS[dice.randi() % PANTS.size()],
+		HAIRS[dice.randi() % HAIRS.size()], SCARVES[dice.randi() % SCARVES.size()]]))
+	for part: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		if part == _load:
+			continue
+		part.material_override = material
+		if part.name in EXTRAS or part.name in HAIR_STYLES:
+			part.visible = part.name in worn
+	# กระสอบบนหลัง
+	var sack := SphereMesh.new()
+	sack.radius = 0.15
+	sack.height = 0.36
+	sack.radial_segments = 12
+	sack.rings = 6
+	sack.material = StandardMaterial3D.new()
+	_load.mesh = sack
+	var skeleton: Skeleton3D = _model.find_child("Skeleton3D")
+	var rest := skeleton.get_bone_global_rest(skeleton.find_bone("spine"))
+	_load.transform = Transform3D(rest.basis.inverse() * Basis(Vector3.RIGHT, -0.15), rest.affine_inverse() * Vector3(0, 0.60, -0.24))
+
+
+## เดินเด้งและโยกตัว เปลี่ยนท่าแล้วตัวยืดหดแบบสปริง
+func _bounce(delta: float) -> void:
+	_stretch_speed += (-SPRING * _stretch - DAMPING * _stretch_speed) * minf(delta, 0.05)
+	_stretch += _stretch_speed * minf(delta, 0.05)
+	var lift := 0.0
+	var roll := 0.0
+	var squash := _stretch
+	if _pose == &"walk":
+		var beat := _player.current_animation_position / _player.current_animation_length * TAU
+		lift = absf(sin(beat)) * 0.055
+		roll = sin(beat) * 0.075
+		squash += (absf(sin(beat)) - 0.5) * 0.07
+	_model.position.y = lift
+	_model.rotation.z = roll
+	_model.scale = Vector3(1.0 - squash * 0.5, 1.0 + squash, 1.0 - squash * 0.5) * LITTLE_SIZE
 
 
 ## delta คือเวลาในเกม ท่าทางจึงหยุดและเร็วตามความเร็วเกม
@@ -159,6 +236,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	_hold(tool)
 	if pose != _pose:
 		_pose = pose
+		_stretch_speed = -2.4
 		_player.play(pose, 0.15)
 		# เริ่มไม่พร้อมกัน คนที่อยู่ใกล้กันจะได้ไม่ขยับเป็นจังหวะเดียว
 		_player.seek(fposmod(villager.id * 0.37, _player.current_animation_length), true)
@@ -170,6 +248,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 			var after := _player.current_animation_position
 			if (before < hit and after >= hit) or (after < before and (before < hit or after >= hit)):
 				struck.emit(tool, position)
+	if Look.painted and on_screen:
+		_bounce(delta)
 	if step.length_squared() > 0.0001:
 		rotation.y = lerp_angle(rotation.y, atan2(step.x, step.y), 1.0 - exp(-TURN_SPEED * delta))
 	elif yard:
@@ -180,7 +260,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		rotation.y = lerp_angle(rotation.y, atan2(inside.x, inside.y), 1.0 - exp(-TURN_SPEED * delta))
 	_load.visible = villager.carried > 0 and villager.task != Villager.Task.COOK
 	if _load.visible:
-		(_load.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color = LOAD_COLORS[villager.carried_kind]
+		(_load.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color = (SACK_COLORS if Look.painted else LOAD_COLORS)[villager.carried_kind]
 
 
 static func _create_lantern() -> Node3D:
