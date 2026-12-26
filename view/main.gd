@@ -71,6 +71,8 @@ func _update_info() -> void:
 		_info.text += "\n%s: %s (%s)" % [
 			villager.name, VillagerPanel.activity(villager), _skills_text(villager)]
 	var building := sim.town.building_at(cell)
+	if building and not BuildingTypes.PRODUCES.has(building.type):
+		_info.text += "\n" + BuildingTypes.NAMES[building.type]
 	if building and BuildingTypes.PRODUCES.has(building.type):
 		_info.text += "\n%s: %sพร้อมเก็บ %d/%d" % [BuildingTypes.NAMES[building.type],
 			Goods.NAMES[BuildingTypes.PRODUCES[building.type]], int(building.ready), int(Production.MAX_READY)]

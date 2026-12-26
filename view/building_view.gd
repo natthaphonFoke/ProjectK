@@ -23,6 +23,12 @@ const HEIGHTS: Dictionary[StringName, float] = {
 	BuildingTypes.HUNTER: 28.0,
 }
 
+## ความละเอียดของภาพเทียบกับขนาดในเกมที่ซูม 1 เท่า เผื่อให้คมตอนซูมเข้า
+const ART_SCALE := 3.0
+## ภาพจริงของอาคารแต่ละชนิด เช่น BuildingTypes.WOODCUTTER: preload("res://assets/buildings/woodcutter.png")
+## ภาพต้องผ่าน tools/cut_sprite.gd และเปิด mipmaps ในไฟล์ .import ชนิดที่ไม่มีภาพจะวาดเป็นกล่องสี
+const ART: Dictionary[StringName, Texture2D] = {}
+
 ## ชื่อ สีผนัง และสีหลังคาของบ้านแต่ละแบบ
 const COTTAGE_STYLES: Array[Array] = [
 	["บ้านมุงจาก", Color("ecdcb4"), Color("d9ac4a")],
@@ -44,6 +50,7 @@ var _drawn_ready := 0
 
 func _init(target: Building) -> void:
 	building = target
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	# ป้ายอยู่ชั้นบน เพื่อไม่ให้อาคารด้านหน้าบัง
 	_label.z_index = 1
 	_label.draw.connect(_draw_label)
@@ -78,6 +85,9 @@ func _style() -> Array:
 
 
 func _draw() -> void:
+	if ART.has(building.type):
+		_draw_art(ART[building.type])
+		return
 	if building.type == BuildingTypes.COTTAGE:
 		_draw_house()
 		return
@@ -93,6 +103,13 @@ func _draw() -> void:
 	draw_colored_polygon(top, color)
 	top.append(top[0])
 	draw_polyline(top, color.darkened(0.55), 1.5)
+
+
+## มุมล่างของฐานอยู่กึ่งกลางขอบล่างของภาพ
+func _draw_art(texture: Texture2D) -> void:
+	var size := texture.get_size() / ART_SCALE
+	var top_left := _local_corners()[2] - Vector2(size.x / 2.0, size.y)
+	draw_texture_rect(texture, Rect2(top_left, size), false, Color.WHITE if building.connected else Color(0.6, 0.6, 0.6))
 
 
 func _local_corners() -> PackedVector2Array:
@@ -128,7 +145,9 @@ func _draw_house() -> void:
 func _draw_label() -> void:
 	var center := Vector2(0, -HEIGHTS[building.type])
 	var title: String = _style()[0] if building.type == BuildingTypes.COTTAGE else BuildingTypes.NAMES[building.type]
-	_draw_text(center + Vector2(0, 5), title, Color.WHITE)
+	# อาคารที่มีภาพดูออกอยู่แล้ว ชี้เมาส์ดูชื่อได้ที่มุมซ้ายบน
+	if not ART.has(building.type):
+		_draw_text(center + Vector2(0, 5), title, Color.WHITE)
 	if not building.connected:
 		_draw_text(center + Vector2(0, -13), "ไม่ติดถนน", Color("ffd24a"))
 
