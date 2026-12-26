@@ -4,6 +4,7 @@ config_version=5
 
 config/name="ProjectK"
 run/main_scene="res://view3d/main.tscn"
+config/icon="res://assets/icons/app.png"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]
