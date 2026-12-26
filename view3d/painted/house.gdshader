@@ -1,0 +1,78 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
+// อาคารจาก houses.glb สีล้วนไม่มีภาพ
+// UV.x ช่องสี (0 หลังคา 6 บานหน้าต่าง เปลี่ยนได้ทีละหลัง) UV.y แสงที่วาดไว้ UV2.x เลขสุ่มของชิ้นหรือความหลวมของผ้า UV2.y 0 นิ่ง 0.25 ใบไม้ 1 ผ้า
+
+#include "painted.gdshaderinc"
+
+uniform vec3 roof : source_color = vec3(0.6, 0.4, 0.35);
+uniform vec3 shutter : source_color = vec3(0.3, 0.5, 0.45);
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+uniform float glow = 0.0;
+const vec3 PALETTE[16] = {
+	vec3(0.62, 0.42, 0.36), vec3(0.95, 0.91, 0.84), vec3(0.60, 0.43, 0.31), vec3(0.67, 0.65, 0.62),
+	vec3(0.50, 0.53, 0.60), vec3(0.23, 0.26, 0.32), vec3(0.31, 0.52, 0.47), vec3(0.45, 0.33, 0.25),
+	vec3(0.62, 0.50, 0.38), vec3(0.47, 0.62, 0.34), vec3(0.92, 0.60, 0.66), vec3(0.93, 0.74, 0.38),
+	vec3(0.87, 0.80, 0.66), vec3(0.30, 0.30, 0.34), vec3(0.78, 0.33, 0.29), vec3(0.88, 0.75, 0.44)};
+varying vec3 at;
+varying vec3 seen_normal;
+varying vec3 facing;
+varying flat int slot;
+
+void vertex() {
+	vec3 root = MODEL_MATRIX[3].xyz;
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float power = gust(root.xz);
+	vec3 push = vec3(0.0);
+	if (UV2.y > 0.75) {
+		float loose = UV2.x;
+		float wave = sin(now * (3.2 + 1.6 * power) - loose * 5.0 + at.x * 0.7 + at.z) * (0.25 + 0.75 * power);
+		push = NORMAL * (0.35 + wave) * loose * 0.14 + vec3(WIND.x, 0.0, WIND.y) * loose * power * 0.10;
+	} else if (UV2.y > 0.1) {
+		float phase = UV2.x * 40.0;
+		push = vec3(sin(now * 4.9 + phase), cos(now * 4.1 + phase * 1.7), sin(now * 5.7 + phase * 2.3)) * 0.018 * (0.3 + power);
+	}
+	VERTEX += push;
+	slot = int(UV.x * 16.0);
+	facing = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	seen_normal = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+}
+
+void fragment() {
+	vec3 base = PALETTE[slot];
+	float mark = UV2.x;
+	if (slot == 0) {
+		base = pow(roof, vec3(1.0 / 2.2));
+		// กระเบื้องแต่ละแผ่นสีเพี้ยนกันเล็กน้อย บางแผ่นซีด บางแผ่นมีมอส
+		base = mix(base, base.gbr, (mark - 0.5) * 0.16);
+		base = mix(base, vec3(0.80, 0.72, 0.62), step(0.90, mark) * 0.28);
+		base = mix(base, vec3(0.52, 0.58, 0.40), step(mark, 0.07) * 0.40);
+	} else if (slot == 6) {
+		base = pow(shutter, vec3(1.0 / 2.2));
+	} else if (slot == 3 || slot == 4 || slot == 12) {
+		base = mix(base, base * vec3(1.04, 0.97, 0.90), step(0.55, mark));
+		base = mix(base, base * vec3(0.90, 0.98, 1.06), step(mark, 0.28));
+	} else if (slot == 9) {
+		base = mix(base, vec3(0.62, 0.70, 0.36), step(0.72, mark));
+		base = mix(base, vec3(0.30, 0.50, 0.38), step(mark, 0.35));
+	}
+	// ฝีแปรง: ปื้นใหญ่บนผนังและเส้นลากตามแนวราบ
+	vec2 along = vec2(dot(at.xz, vec2(-facing.z, facing.x)), at.y);
+	along = abs(facing.y) > 0.75 ? at.xz : along;
+	float blot = texture(noise, along * 0.16 + 0.3).r - 0.5;
+	float stroke = texture(noise, along * vec2(0.22, 0.95)).r - 0.5;
+	float light = UV.y + blot * (slot == 1 ? 0.55 : 0.36) + stroke * 0.34;
+	// ชื้นและเขียวใกล้พื้น
+	float damp = smoothstep(1.15, 0.0, at.y + blot * 1.6) * (1.0 - smoothstep(0.3, 0.7, abs(facing.y)));
+	base = mix(base, base * vec3(0.76, 0.90, 0.76), damp * 0.8);
+	vec3 dim = base * vec3(0.46, 0.54, 0.68);
+	vec3 bright = min(base * vec3(1.08, 1.05, 0.98), vec3(1.0));
+	vec3 color = mix(dim, bright, clamp(light, 0.0, 1.12));
+	ALBEDO = paint(max(color, vec3(0.0)));
+	if (slot == 5) {
+		// บานกระจกสว่างไม่เท่ากัน บางบานมืด
+		EMISSION = paint(vec3(1.0, 0.74, 0.36)) * glow * mix(0.25, 1.3, step(0.22, fract(mark * 7.0))) * (0.8 + 0.5 * stroke);
+	}
+	NORMAL = normalize(seen_normal);
+	ROUGHNESS = 1.0;
+}

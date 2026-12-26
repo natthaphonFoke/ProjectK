@@ -23,6 +23,7 @@ static func advance(delta: float) -> void:
 	now += delta
 	for material: ShaderMaterial in _materials.values():
 		material.set_shader_parameter(&"now", now)
+	BuildingModels.advance(now)
 
 
 static func mesh(kind: StringName) -> Mesh:

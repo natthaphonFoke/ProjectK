@@ -1,0 +1,43 @@
+"""Shapes made of flat dabs of colour, shared by painted.py (plants, animals) and houses.py.
+UV x picks one of 16 colours, UV y is painted light (1 is full). Second UV map: x = random number of the piece or how loose cloth is, y = what moves."""
+import bpy, bmesh, math, random
+from mathutils import Vector, Matrix, noise
+TAU=math.tau
+def start(seed):
+    bpy.ops.wm.read_factory_settings(use_empty=True); global R; R=random.Random(seed); return R
+R=random.Random(1)
+def ball_of(level):
+    bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=level,radius=1); r=([v.co.copy() for v in bm.verts],[[v.index for v in f.verts] for f in bm.faces]); bm.free(); return r
+ICO1,ICO2=ball_of(1),ball_of(2)
+class Shape:
+    colors=[]
+    def __init__(s,name): s.name=name; s.v,s.f,s.uv,s.w,s.n=[],[],[],[],[]
+    def face(s,pts,color,lights,norms,rnd=0.0,moves=0.0):
+        # the winding follows the normal, so either side can be culled
+        k=len(pts); listed=lambda q:list(q) if isinstance(q,(list,tuple)) else [q]*k
+        pts,lights,rnd=list(pts),listed(lights),listed(rnd); norms=list(norms) if isinstance(norms,list) else [norms]*k
+        turn=sum((Vector(pts[i]).cross(Vector(pts[(i+1)%k])) for i in range(k)),Vector()); side=sum((Vector(n) for n in norms),Vector())
+        if turn.dot(side)<0:
+            for q in(pts,lights,rnd,norms): q.reverse()
+        b=len(s.v); s.v+=[tuple(p) for p in pts]; s.f.append(tuple(range(b,b+len(pts)))); c=(s.colors.index(color)+.5)/16
+        s.uv+=[(c,l) for l in(lights if isinstance(lights,(list,tuple)) else [lights]*len(pts))]; s.w+=[(r,moves) for r in(rnd if isinstance(rnd,(list,tuple)) else [rnd]*len(pts))]; s.n+=[tuple(Vector(n).normalized()) for n in(norms if isinstance(norms,list) else [norms]*len(pts))]
+    def dab(s,c,out,a,b,color,light,norm=None,roll=None,sides=6,moves=0.0):
+        """one flat stroke of paint facing out"""
+        out=Vector(out).normalized(); u=out.cross(Vector((0,0,1))); u=u.normalized() if u.length>.05 else Vector((1,0,0)); v=u.cross(out); t=R.random()*TAU if roll is None else roll
+        u,v=u*math.cos(t)+v*math.sin(t),v*math.cos(t)-u*math.sin(t); c=Vector(c)
+        s.face([c+u*a*math.cos(TAU*k/sides)*R.uniform(.82,1.1)+v*b*math.sin(TAU*k/sides)*R.uniform(.82,1.1) for k in range(sides)],color,light,norm or out,R.random(),moves)
+    def solid(s,c,r,color,light=lambda d:1,ico=ICO1,rough=0,moves=0.0,turn=None,rnd=0.0):
+        c=Vector(c); r=Vector(r if hasattr(r,'__len__') else(r,r,r)); vs,fs=ico; m=turn or Matrix.Identity(3); o=Vector((R.random()*9,R.random()*9,0))
+        pos=[c+m@Vector((d.x*r.x,d.y*r.y,d.z*r.z))*(1+rough*noise.noise(d*1.6+o)) for d in vs]
+        for f in fs: s.face([pos[i] for i in f],color,[light(vs[i]) for i in f],[m@vs[i] for i in f],rnd,moves)
+    def limb(s,pts,radii,color,n=6,light=1.0,moves=0.0):
+        pts=[Vector(p) for p in pts]; ring=[]
+        for i,p in enumerate(pts):
+            d=(pts[min(i+1,len(pts)-1)]-pts[max(i-1,0)]).normalized(); a=d.cross(Vector((0,1,0)) if abs(d.y)<.9 else Vector((1,0,0))).normalized(); b=a.cross(d); ring.append((p,[a*math.cos(TAU*k/n)+b*math.sin(TAU*k/n) for k in range(n)],radii[i]))
+        for (p,q,r),(p2,q2,r2) in zip(ring,ring[1:]):
+            for k in range(n): j=(k+1)%n; s.face([p+q[k]*r,p+q[j]*r,p2+q2[j]*r2,p2+q2[k]*r2],color,light,[q[k],q[j],q2[j],q2[k]],0,moves)
+    def done(s):
+        me=bpy.data.meshes.new(s.name); me.from_pydata(s.v,[],s.f); a=me.uv_layers.new(name='UVMap'); b=me.uv_layers.new(name='Move')
+        for i,((x,y),(p,q)) in enumerate(zip(s.uv,s.w)): a.data[i].uv=(x,1-y); b.data[i].uv=(p,1-q)
+        me.polygons.foreach_set('use_smooth',[True]*len(me.polygons)); me.normals_split_custom_set(s.n)
+        bpy.context.scene.collection.objects.link(bpy.data.objects.new(s.name,me)); print(s.name,sum(len(f)-2 for f in s.f),'triangles')

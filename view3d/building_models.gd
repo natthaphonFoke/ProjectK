@@ -27,14 +27,55 @@ const CHIMNEYS: Dictionary[String, Array] = {
 	"hunter_lodge": [Vector3(-1.44, 4.17, -0.49)],
 }
 
+const PAINTED := preload("res://assets/models/houses.glb")
+const PAINTED_MODELS: Dictionary[StringName, StringName] = {
+	BuildingTypes.TOWN_HALL: &"h_town_hall",
+	BuildingTypes.STOREHOUSE: &"h_storehouse",
+	BuildingTypes.WOODCUTTER: &"h_woodcutter",
+	BuildingTypes.QUARRY: &"h_quarry",
+	BuildingTypes.FARM: &"h_farm_barn",
+	BuildingTypes.HUNTER: &"h_hunter",
+}
+const PAINTED_COTTAGES: Array[StringName] = [&"h_stone_cottage", &"h_forest_cottage", &"h_harbour_house", &"h_townhouse", &"h_house_arcade", &"h_house_old"]
+const PAINTED_BLOCK := &"h_house_merged"
+## พิมพ์ออกมาจาก tools/blender/houses.py
+const PAINTED_CHIMNEYS: Dictionary[StringName, Array] = {
+	&"h_stone_cottage": [Vector3(-1.05, 3.6, -0.55)],
+	&"h_forest_cottage": [Vector3(0.7, 3.7, -0.65)],
+	&"h_harbour_house": [Vector3(0.85, 4.3, -0.65)],
+	&"h_townhouse": [Vector3(-0.78, 5.3, -0.55)],
+	&"h_house_arcade": [Vector3(1.0, 5.0, -0.75)],
+	&"h_house_old": [Vector3(-1.15, 3.55, -0.85)],
+	&"h_house_merged": [Vector3(2.75, 6.55, -2.5), Vector3(-2.95, 6.5, -2.6), Vector3(-2.75, 5.3, 1.0)],
+	&"h_town_hall": [Vector3(1.85, 6.55, -1.2), Vector3(-1.85, 6.5, -1.2)],
+	&"h_woodcutter": [Vector3(-1.1, 3.65, -0.75)],
+	&"h_quarry": [Vector3(-1.18, 3.45, -0.95)],
+	&"h_hunter": [Vector3(0.3, 4.0, -0.75)],
+}
+## สีหลังคาและบานหน้าต่างของบ้าน แต่ละหลังได้คนละคู่
+const HOME_COLORS: Array[Array] = [
+	[Color("a5705e"), Color("4f8578")], [Color("8a6f69"), Color("5b8f6b")], [Color("8f6c80"), Color("5a7f9a")],
+	[Color("ab8a62"), Color("8f5a4e")], [Color("7f7c92"), Color("c08a4a")]]
+const WORK_COLORS: Dictionary[StringName, Array] = {
+	BuildingTypes.TOWN_HALL: [Color("a8685a"), Color("3f8076")],
+	BuildingTypes.STOREHOUSE: [Color("96705e"), Color("4f7f92")],
+	BuildingTypes.WOODCUTTER: [Color("7f7160"), Color("6f8f5a")],
+	BuildingTypes.QUARRY: [Color("77788a"), Color("5f7f98")],
+	BuildingTypes.FARM: [Color("a8805a"), Color("a85a4a")],
+	BuildingTypes.HUNTER: [Color("77705a"), Color("5f7f55")],
+}
+
 static var _glow := 0.0
 static var _materials: Dictionary[BaseMaterial3D, bool] = {}
-## วัสดุแนวภาพวาดของวัสดุเดิมแต่ละอัน
-static var _painted: Dictionary[BaseMaterial3D, ShaderMaterial] = {}
+static var _houses: Dictionary[StringName, Mesh] = {}
+## วัสดุแนวภาพวาด แยกตามคู่สี
+static var _painted: Dictionary[Color, ShaderMaterial] = {}
 
 
 ## หน้าบ้านหันไปทาง +Z จุดศูนย์กลางอยู่กลางที่ดิน
 static func create(building: Building) -> Node3D:
+	if Look.painted:
+		return _create_painted(building)
 	var lot := building.size * Grid3D.CELL * FILL
 	var file := MODELS.get(building.type, "") as String
 	if building.type == BuildingTypes.COTTAGE:
@@ -50,8 +91,6 @@ static func create(building: Building) -> Node3D:
 		var material: BaseMaterial3D = mesh.mesh.surface_get_material(0)
 		_materials[material] = true
 		material.emission_energy_multiplier = _glow
-		if Look.painted:
-			mesh.material_override = _paint(material)
 	var scale := minf(lot / bounds.size.x, lot / bounds.size.z)
 	var middle := bounds.get_center()
 	scene.transform = Transform3D(Basis.from_scale(Vector3.ONE * scale), Vector3(-middle.x, 0, -middle.z) * scale)
@@ -75,16 +114,52 @@ static func smokes(model: Node3D) -> Array[Node]:
 	return model.find_children("*", "CPUParticles3D", false, false)
 
 
-static func _paint(material: BaseMaterial3D) -> ShaderMaterial:
-	if not _painted.has(material):
+## โมเดลแนวภาพวาดสร้างตามขนาดจริงของที่ดินแล้ว จึงไม่ต้องปรับขนาด
+static func _create_painted(building: Building) -> Node3D:
+	var kind: StringName = PAINTED_MODELS.get(building.type, PAINTED_BLOCK)
+	var colors: Array = WORK_COLORS.get(building.type, HOME_COLORS[building.id % HOME_COLORS.size()])
+	if building.type == BuildingTypes.COTTAGE and not building.is_merged():
+		kind = PAINTED_COTTAGES[building.variant]
+	var holder := Node3D.new()
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = _house(kind)
+	mesh.material_override = _paint(colors[0], colors[1])
+	holder.add_child(mesh)
+	if building.type == BuildingTypes.FARM:
+		var corner := (building.size * Grid3D.CELL - FARM_BARN_SIZE) / 2.0 - 0.15
+		mesh.position = Vector3(-corner, 0, -corner)
+	for top: Vector3 in PAINTED_CHIMNEYS.get(kind, []):
+		var smoke := Puffs.create(14, 4.5, Color(0.90, 0.90, 0.90, 0.5), 0.85, null)
+		smoke.position = top
+		holder.add_child(smoke)
+	return holder
+
+
+static func _house(kind: StringName) -> Mesh:
+	if _houses.is_empty():
+		var scene := PAINTED.instantiate()
+		for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			_houses[StringName(node.name)] = node.mesh
+		scene.free()
+	return _houses[kind]
+
+
+static func _paint(roof: Color, shutter: Color) -> ShaderMaterial:
+	if not _painted.has(roof):
 		var made := ShaderMaterial.new()
-		made.shader = preload("res://view3d/painted/building.gdshader")
-		made.set_shader_parameter(&"picture", material.albedo_texture)
-		if material.emission_texture:
-			made.set_shader_parameter(&"glow_picture", material.emission_texture)
+		made.shader = preload("res://view3d/painted/house.gdshader")
+		made.set_shader_parameter(&"roof", roof)
+		made.set_shader_parameter(&"shutter", shutter)
+		made.set_shader_parameter(&"noise", GroundView.create_noise())
 		made.set_shader_parameter(&"glow", _glow)
-		_painted[material] = made
-	return _painted[material]
+		_painted[roof] = made
+	return _painted[roof]
+
+
+## ลมพัดเถาวัลย์และผืนธงบนผนัง
+static func advance(now: float) -> void:
+	for material: ShaderMaterial in _painted.values():
+		material.set_shader_parameter(&"now", now)
 
 
 ## แสงจากหน้าต่าง 0 คือกลางวัน

@@ -4,35 +4,9 @@ Writes assets/models/painted.glb. UV x picks a colour (COLORS; 0 is the colour o
 Second UV map: x = random number of the dab, y = what moves (0 leaf or body, .5 wing, 1 cloth)."""
 import bpy, bmesh, math, random, os
 from mathutils import Vector, Matrix, noise
+import sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import dabs; from dabs import *
 COLORS=['tint','bark','birch','rose','gold','white','dark','wood','beak','comb','sail','red','stem','snow','face','brown']
-bpy.ops.wm.read_factory_settings(use_empty=True); R=random.Random(5); TAU=math.tau
-bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=2,radius=1); ICO2=([v.co.copy() for v in bm.verts],[[v.index for v in f.verts] for f in bm.faces]); bm.free()
-bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=1,radius=1); ICO1=([v.co.copy() for v in bm.verts],[[v.index for v in f.verts] for f in bm.faces]); bm.free()
-class Shape:
-    def __init__(s,name): s.name=name; s.v,s.f,s.uv,s.w,s.n=[],[],[],[],[]
-    def face(s,pts,color,lights,norms,rnd=0.0,moves=0.0):
-        b=len(s.v); s.v+=[tuple(p) for p in pts]; s.f.append(tuple(range(b,b+len(pts)))); c=(COLORS.index(color)+.5)/16
-        s.uv+=[(c,l) for l in(lights if isinstance(lights,(list,tuple)) else [lights]*len(pts))]; s.w+=[(rnd,moves)]*len(pts); s.n+=[tuple(Vector(n).normalized()) for n in(norms if isinstance(norms,list) else [norms]*len(pts))]
-    def dab(s,c,out,a,b,color,light,norm=None,roll=None,sides=6,moves=0.0):
-        """one flat stroke of paint facing out"""
-        out=Vector(out).normalized(); u=out.cross(Vector((0,0,1))); u=u.normalized() if u.length>.05 else Vector((1,0,0)); v=u.cross(out); t=R.random()*TAU if roll is None else roll
-        u,v=u*math.cos(t)+v*math.sin(t),v*math.cos(t)-u*math.sin(t); c=Vector(c)
-        s.face([c+u*a*math.cos(TAU*k/sides)*R.uniform(.82,1.1)+v*b*math.sin(TAU*k/sides)*R.uniform(.82,1.1) for k in range(sides)],color,light,norm or out,R.random(),moves)
-    def solid(s,c,r,color,light=lambda d:1,ico=ICO1,rough=0,moves=0.0,turn=None,rnd=0.0):
-        c=Vector(c); r=Vector(r if hasattr(r,'__len__') else(r,r,r)); vs,fs=ico; m=turn or Matrix.Identity(3); o=Vector((R.random()*9,R.random()*9,0))
-        pos=[c+m@Vector((d.x*r.x,d.y*r.y,d.z*r.z))*(1+rough*noise.noise(d*1.6+o)) for d in vs]
-        for f in fs: s.face([pos[i] for i in f],color,[light(vs[i]) for i in f],[m@vs[i] for i in f],rnd,moves)
-    def limb(s,pts,radii,color,n=6,light=1.0,moves=0.0):
-        pts=[Vector(p) for p in pts]; ring=[]
-        for i,p in enumerate(pts):
-            d=(pts[min(i+1,len(pts)-1)]-pts[max(i-1,0)]).normalized(); a=d.cross(Vector((0,1,0)) if abs(d.y)<.9 else Vector((1,0,0))).normalized(); b=a.cross(d); ring.append((p,[a*math.cos(TAU*k/n)+b*math.sin(TAU*k/n) for k in range(n)],radii[i]))
-        for (p,q,r),(p2,q2,r2) in zip(ring,ring[1:]):
-            for k in range(n): j=(k+1)%n; s.face([p+q[k]*r,p+q[j]*r,p2+q2[j]*r2,p2+q2[k]*r2],color,light,[q[k],q[j],q2[j],q2[k]],0,moves)
-    def done(s):
-        me=bpy.data.meshes.new(s.name); me.from_pydata(s.v,[],s.f); a=me.uv_layers.new(name='UVMap'); b=me.uv_layers.new(name='Move')
-        for i,((x,y),(p,q)) in enumerate(zip(s.uv,s.w)): a.data[i].uv=(x,1-y); b.data[i].uv=(p,1-q)
-        me.polygons.foreach_set('use_smooth',[True]*len(me.polygons)); me.normals_split_custom_set(s.n)
-        bpy.context.scene.collection.objects.link(bpy.data.objects.new(s.name,me)); print(s.name,sum(len(f)-2 for f in s.f),'triangles')
+R=dabs.start(5); Shape.colors=COLORS
 def puff(t,c,r,count,size,mid,tall,squash=.88,color='tint',lift=0):
     """a ball of leaves: a dim inside and big strokes over it that catch the light from above"""
     c=Vector(c); shade=lambda p:max(.05,min(1,.50+.42*((p.z-mid.z)/tall)+.28*((p.z-c.z)/r)+lift))
@@ -127,11 +101,11 @@ for c,r in(((-.12,.8,.34),.17),((.14,.72,.32),.15)): t.solid(c,(r,r,r*.8),'gold'
 t.limb([(0,-.25,0),(0,-.25,2.5)],[.045,.028],'wood',6,.8); t.limb([(0,-.25,.55),(0,1.05,.62)],[.026,.02],'wood',5,.8); G=6
 at=lambda i,j:(0,-.22+(1.24*(1-j/G)+.02)*i/G,.62+1.75*j/G)
 for i in range(G):
-    for j in range(G): t.face([at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1)],'sail',[.8+.03*j]*4,(1,0,.3),i/G,1)
+    for j in range(G): t.face([at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1)],'sail',[.8+.03*j]*4,(1,0,.3),[i/G,(i+1)/G,(i+1)/G,i/G],1)
 t.done()
 t=Shape('p_flag'); t.limb([(0,0,0),(0,0,2.6)],[.045,.03],'wood',6,.9); t.solid((0,0,2.64),.07,'gold'); A,B=14,5
 def cloth(i,j): x=1.15*i/A; cut=.24*(1-abs(j/B*2-1)) if i==A else 0; return (x-cut,0,1.72+.72*j/B)
 for i in range(A):
-    for j in range(B): t.face([cloth(i,j),cloth(i+1,j),cloth(i+1,j+1),cloth(i,j+1)],'gold' if j in(0,B-1) else 'tint',.95,(0,-1,.4),i/A,1)
+    for j in range(B): t.face([cloth(i,j),cloth(i+1,j),cloth(i+1,j+1),cloth(i,j+1)],'gold' if j in(0,B-1) else 'tint',.95,(0,-1,.4),[i/A,(i+1)/A,(i+1)/A,i/A],1)
 t.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/painted.glb'),export_materials='NONE')
