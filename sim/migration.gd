@@ -103,6 +103,13 @@ func _schedule() -> void:
 	_next_arrival = _rng.randf_range(INTERVAL_MIN, INTERVAL_MAX)
 
 
+## คนแปลกหน้าหนึ่งคนที่ไม่ได้มาขออยู่ตามปกติ
+func stranger(villagers: Array[Villager]) -> Applicant:
+	var person := _create_applicant(villagers)
+	person.hero = -1
+	return person
+
+
 func _create_applicant(villagers: Array[Villager]) -> Applicant:
 	var person := Applicant.new()
 	person.name = _unused_name(villagers)

@@ -12,7 +12,8 @@ enum Kind { FOUNDED, ARRIVED, NEW_HOME, LOST_HOME, SHARED_MEAL, COOKED, SANG, WE
 	LOST_FRIEND, MADE_FRIEND, QUARREL, MOVED_AWAY, BUILT, COLD_NIGHT,
 	GARDENED, WENT_FISHING,
 	FOUGHT, WOUNDED, FELL, RESCUED, SAVED_LIFE, FELLED, WON, RAIDED, ROBBED,
-	BECAME_HERO, PROUD_OF, TAUGHT_BY, FRESH_BREAD, TAVERN_NIGHT }
+	BECAME_HERO, PROUD_OF, TAUGHT_BY, FRESH_BREAD, TAVERN_NIGHT,
+	FESTIVAL, KIND_TOWN, TURNED_AWAY, NURSED, WORKED_SICK, WONDER, LEARNED, MADE_UP, FAIR, UNFAIR, TREASURE }
 
 const TEXTS: Array[String] = [
 	"ร่วมก่อตั้งหมู่บ้าน", "ย้ายมาอยู่ที่นี่", "ได้บ้านเป็นของตัวเอง", "เสียบ้านไป",
@@ -23,17 +24,21 @@ const TEXTS: Array[String] = [
 	"สู้กับ%s", "ถูก%sทำร้าย", "บาดเจ็บสาหัสจาก%s", "%s ช่วยชีวิตไว้", "ช่วยชีวิต %s ไว้", "ล้ม%sได้",
 	"หมู่บ้านไล่%sไปได้", "%sบุกหมู่บ้าน", "ของในคลังถูกขโมย",
 	"กลายเป็น%sของหมู่บ้าน", "ภูมิใจที่ %s เป็นฮีโร่", "ได้เรียนกับ %s", "ได้กินขนมปังอบใหม่", "ไปนั่งเล่นที่โรงเตี๊ยม",
+	"ไปงานเทศกาล", "เมืองเราช่วย%s", "คนลำบากถูกไล่ไปที่อื่น", "มีคนดูแลตอนไม่สบาย", "ไม่สบายแต่ต้องทำงาน", "ได้เห็นสิ่งมหัศจรรย์",
+	"ได้เรียนใช้%sกับครูช่าง", "คืนดีกับเพื่อน", "ได้รับความเป็นธรรม", "ไม่ได้รับความเป็นธรรม", "ขุดเจอสมบัติ",
 ]
 ## ผลต่ออารมณ์ตอนเพิ่งเกิด
 const EFFECT: Array[float] = [0.10, 0.15, 0.25, -0.30, 0.10, 0.08, 0.15, -0.20, -0.35, -0.30, -0.12, 0.30, 0.10, -0.15,
 	-0.50, 0.20, -0.10, -0.20, 0.10, -0.15, 0.05, 0.07,
 	0.10, -0.15, -0.25, 0.35, 0.30, 0.20, 0.12, -0.12, -0.08,
-	0.40, 0.12, 0.08, 0.06, 0.12]
+	0.40, 0.12, 0.08, 0.06, 0.12,
+	0.25, 0.08, -0.08, 0.12, -0.15, 0.10, 0.10, 0.12, 0.12, -0.20, 0.25]
 ## กี่วันจึงหมดผล
 const DAYS: Array[float] = [2.0, 2.0, 3.0, 3.0, 1.0, 1.0, 1.0, 2.0, 4.0, 4.0, 2.0, 3.0, 1.0, 1.0,
 	6.0, 3.0, 2.0, 3.0, 2.0, 1.0, 1.0, 1.0,
 	2.0, 2.0, 3.0, 5.0, 4.0, 3.0, 2.0, 2.0, 1.0,
-	6.0, 3.0, 1.5, 1.0, 1.5]
+	6.0, 3.0, 1.5, 1.0, 1.5,
+	3.0, 2.0, 1.5, 2.0, 2.0, 3.0, 2.0, 2.0, 2.0, 3.0, 3.0]
 ## เรื่องสำคัญที่ไม่ลืม
 const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.ARRIVED, Kind.NEW_HOME, Kind.LOST_HOME, Kind.NEARLY_STARVED,
 	Kind.LOST_NEIGHBOR, Kind.MASTERED, Kind.LOST_FRIEND, Kind.MADE_FRIEND, Kind.MOVED_AWAY,

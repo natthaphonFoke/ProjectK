@@ -99,6 +99,11 @@ func loot_at(place: Place) -> Dictionary[int, int]:
 	return loot
 
 
+func calm(place: Place, now: int, days: float) -> void:
+	quiet_until[place] = maxi(quiet_until.get(place, 0), now + roundi(days * Simulation.DAY_SECONDS / Simulation.STEP))
+	changed.emit()
+
+
 func conquer(place: Place, now: int) -> void:
 	beaten[place] = beaten.get(place, 0) + 1
 	quiet_until[place] = now + roundi(QUIET_DAYS * Simulation.DAY_SECONDS / Simulation.STEP)

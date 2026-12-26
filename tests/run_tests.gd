@@ -1125,6 +1125,7 @@ func test_wandering_heroes_hear_of_the_town() -> void:
 func _craft_town() -> Simulation:
 	var sim := Simulation.new(Vector2i(64, 64), 1)
 	sim.raids.peaceful = true
+	sim.stories.enabled = false
 	sim.town.stock.capacity = 1000
 	for kind: Goods.Kind in [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS, Goods.Kind.MEAT]:
 		sim.town.stock.add(kind, 400)
@@ -1273,6 +1274,11 @@ func _wait_trip(sim: Simulation, trip: Trip, state: Trip.State, limit := 8000) -
 	return _comes(sim, limit, func() -> bool: return trip.state == state)
 
 
+func _run(sim: Simulation, count: int) -> void:
+	for i in count:
+		sim.tick()
+
+
 func _comes(sim: Simulation, limit: int, is_done: Callable) -> bool:
 	return _wait_for(sim, limit, is_done) < limit
 
@@ -1373,6 +1379,146 @@ func test_stranded_party_can_be_saved_or_lost() -> void:
 			check(_comes(sim, 6200, func() -> bool: return trips.trips.is_empty()), "too late")
 			check(died.size() == 3 and sim.residents().size() == 17, "three lost for good")
 			check(sim.chronicle.entries.any(func(e: Dictionary) -> bool: return e.kind == Chronicle.Kind.LOST_FAR), "written down")
+
+
+## ทุกเรื่อง ทุกทางเลือก จ่ายตามที่บอก ได้ผลตามที่บอก และข้อความครบไม่มีช่องว่าง
+func test_every_story_and_choice() -> void:
+	for kind: Stories.Kind in Stories.Kind.values():
+		for choice in 2:
+			var sim := _travel_town(32)
+			var stories := sim.stories
+			var stock := sim.town.stock
+			sim.trade.coins = 100
+			sim.raids.peaceful = false
+			sim.raids.next_tick = 999999
+			sim.ticks = Raids.tick_of(7, 12.0)
+			for cell in 9:
+				sim.regrowth.note_cut(Vector2i(20 + cell, 50), sim.ticks)
+			sim._production.refresh()
+			var origin := Vector2i(35, 34)
+			while sim.town.place_building(BuildingTypes.FARM, origin) == null and origin.y < 60:
+				origin.y += 1
+			for building: Building in sim.town.buildings.values():
+				building.connected = true
+			stock.capacity = 900
+			check(stories.can_happen(kind), "%s can happen" % Stories.TITLES[kind])
+			stories.start(kind)
+			var before := {}
+			for goods: Goods.Kind in Goods.Kind.values():
+				before[goods] = stock.amount(goods)
+			var people := sim.villagers.size()
+			var cost: Dictionary = stories.cost() if choice == 0 else {}
+			var coins := stories.coin_cost() if choice == 0 else 0
+			var place: int = stories.pending.place
+			for text: String in [Stories.TEXTS[kind], Stories.CHOICES[kind][choice][0], Stories.CHOICES[kind][choice][1]]:
+				check("{" not in stories.fill(text) and "  " not in stories.fill(text), "text of %s: %s" % [Stories.TITLES[kind], stories.fill(text)])
+			var told := [""]
+			stories.ended.connect(func(_kind: Stories.Kind, _choice: int, result: String) -> void: told[0] = result)
+			check(stories.choose(choice) and stories.pending.is_empty(), "chosen")
+			check(told[0].length() > 5 and "{" not in told[0], "result of %s: %s" % [Stories.TITLES[kind], told[0]])
+			for goods: int in cost:
+				check(stock.amount(goods) == before[goods] - cost[goods], "%s: goods paid" % Stories.TITLES[kind])
+			var name: String = Stories.TITLES[kind]
+			match kind:
+				Stories.Kind.HUNGRY_TOWN, Stories.Kind.GUARD_TOWN:
+					check((sim.region.friendship[place] > 0.1) == (choice == 0) and sim.trade.coins == 100 - coins, name)
+				Stories.Kind.REFUGEES:
+					check(sim.villagers.size() == people + (Stories.REFUGEES if choice == 0 else 0), name)
+				Stories.Kind.FEVER:
+					check(sim.villagers.any(func(v: Villager) -> bool: return v.health < 0.9) == (choice == 1), name)
+				Stories.Kind.FOREST_SPIRIT:
+					check((sim.regrowth.count() < 9) == (choice == 0), name)
+				Stories.Kind.BARD, Stories.Kind.GOOD_HARVEST:
+					check((sim.festival.on_day == 7) == (choice == 0), name)
+					check(kind != Stories.Kind.GOOD_HARVEST or choice == 0 or stock.amount(Goods.Kind.CROPS) == before[Goods.Kind.CROPS] + Stories.HARVEST, name)
+				Stories.Kind.TEACHER:
+					check(sim.trade.coins == 100 - coins and sim.villagers.any(func(v: Villager) -> bool:
+						return v.memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.LEARNED)) == (choice == 0), name)
+				Stories.Kind.QUARREL:
+					check(sim.villagers.any(func(v: Villager) -> bool:
+						return v.memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.UNFAIR)) == (choice == 1), name)
+				Stories.Kind.TOLL:
+					check(sim.raids.is_calm() == (choice == 0) and sim.region.sends(Foe.Kind.BANDIT, sim.ticks) == (choice == 1), name)
+				Stories.Kind.OGRE:
+					check(sim.raids.is_calm() == (choice == 0), name)
+				Stories.Kind.OLD_MAP:
+					check(sim.trade.coins == 135 if choice == 1 else sim.trade.coins == 100 + Stories.TREASURE or sim.villagers.any(func(v: Villager) -> bool: return v.health < 0.9), name)
+				Stories.Kind.BROKEN_CART:
+					check(sim.trade.coins == (125 if choice == 0 else 100), name)
+				Stories.Kind.FALLEN_STAR:
+					check(sim.trade.coins == (100 if choice == 0 else 160), name)
+			check(sim.chronicle.entries[-1].kind == Chronicle.Kind.STORY, "written down")
+			_run(sim, 20)
+
+
+func test_stories_wait_and_are_saved() -> void:
+	var sim := _travel_town()
+	sim.stories.enabled = true
+	sim.trade.coins = 0
+	sim.stories.next_tick = sim.ticks + 5
+	var seen: Array[int] = [0]
+	sim.stories.came.connect(func() -> void: seen[0] += 1)
+	check(_comes(sim, 100, func() -> bool: return not sim.stories.pending.is_empty()) and seen[0] == 1, "a story comes")
+	check(not sim.is_quiet() and not sim.is_winding_down(), "time does not race while it waits")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.stories.pending == sim.stories.pending, "still waiting after loading")
+	check(_comes(sim, 1010, func() -> bool: return sim.stories.pending.is_empty()), "answers itself")
+	check(sim.stories.next_tick > sim.ticks, "another one later")
+	sim.stories.start(Stories.Kind.GUARD_TOWN)
+	check(not sim.stories.can_choose(0) and not sim.stories.choose(0) and sim.stories.can_choose(1), "cannot pay what we do not have")
+	var old := sim.to_data()
+	old.erase("stories")
+	old.erase("festival")
+	var older := Simulation.from_data(bytes_to_var(var_to_bytes(old)))
+	check(older.stories.pending.is_empty() and older.stories.next_tick > older.ticks and older.festival.on_day == 0, "old save")
+	var kinds: Dictionary[int, bool] = {}
+	sim.stories.choose(1)
+	for i in 40:
+		sim.stories.next_tick = sim.ticks
+		sim.trade.coins = 60
+		sim.tick()
+		kinds[sim.stories.pending.get("kind", -1)] = true
+		if not sim.stories.pending.is_empty():
+			sim.stories.choose(1)
+	check(kinds.size() >= 8, "different stories: %d" % kinds.size())
+
+
+func test_festival_brings_everyone_together() -> void:
+	var sim := _travel_town(24)
+	var festival := sim.festival
+	sim.ticks = Raids.tick_of(3, 15.0)
+	var cost := festival.cost()
+	var ale := sim.town.stock.amount(Goods.Kind.ALE)
+	check(cost[Goods.Kind.ALE] == 12 and festival.hold(sim.day(), sim.hour(), true) and sim.town.stock.amount(Goods.Kind.ALE) == ale - 12, "paid for")
+	check(festival.check_hold(sim.day(), true) == Festival.HoldError.ALREADY, "one at a time")
+	check(_comes(sim, 1000, func() -> bool: return festival.is_on), "begins in the evening")
+	check(_comes(sim, 700, func() -> bool:
+		return sim.villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.CELEBRATE).size() >= 18), "almost everybody comes")
+	check(sim.villagers.filter(festival.is_musician).size() > 0, "music")
+	var places := {}
+	for villager in sim.villagers:
+		if villager.task == Villager.Task.CELEBRATE:
+			places[villager.work_cell] = true
+	check(not places.has(festival.pole) and places.size() == sim.villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.CELEBRATE).size(), "own place each")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	copy.town.stock.capacity = sim.town.stock.capacity
+	copy.town.stock.load_data(sim.town.stock.to_data())
+	_run(sim, 300)
+	_run(copy, 300)
+	check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "same future")
+	check(_comes(sim, 1400, func() -> bool: return not festival.is_on), "ends")
+	check(sim.villagers.filter(func(v: Villager) -> bool:
+		return v.memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.FESTIVAL)).size() >= 20, "remembered")
+	check(festival.check_hold(sim.day(), true) == Festival.HoldError.TOO_SOON, "not every night")
+	check(sim.chronicle.entries.any(func(e: Dictionary) -> bool: return e.kind == Chronicle.Kind.FESTIVAL), "written down")
+	festival.last_day = -99
+	festival.plan(sim.day() + 1, 12.0)
+	check(_comes(sim, 7000, func() -> bool: return festival.is_on), "again")
+	sim.raids.send(Foe.Kind.WOLF, 2)
+	sim.tick()
+	check(not festival.is_on and not sim.villagers.any(func(v: Villager) -> bool: return v.task in Festival.TASKS), "danger ends it")
+	festival.plan(sim.day(), sim.hour())
+	check(festival.on_day == sim.day() + 1, "too late today")
 
 
 ## คำบอกโอกาสชนะต้องตรงกับผลจริง

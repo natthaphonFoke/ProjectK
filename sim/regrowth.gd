@@ -36,6 +36,21 @@ func update(now: int) -> void:
 		_world.grow(cell)
 
 
+func count() -> int:
+	return _cut.size()
+
+
+## ป่ากลับมาทันทีไม่เกิน most ช่อง ช่องที่มีสิ่งก่อสร้างไม่งอก
+func bless(most: int) -> void:
+	for cell: Vector2i in _cut.keys():
+		if most <= 0:
+			return
+		if _town.check_cell(cell) == Town.BuildError.OK and not _town.is_yard(cell):
+			_cut.erase(cell)
+			_world.grow(cell)
+			most -= 1
+
+
 func to_data() -> Dictionary:
 	return _cut.duplicate()
 

@@ -54,6 +54,8 @@ var tavern: Tavern
 var region := Region.new()
 var trade: Trade
 var expeditions: Expeditions
+var festival: Festival
+var stories: Stories
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -93,6 +95,9 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	raids.region = region
 	heroes.everyone = residents
 	expeditions = Expeditions.new(self, _rng)
+	festival = Festival.new(town, pathfinder, villagers, _rng, memories, bonds)
+	festival.ended.connect(func(guests: int) -> void: chronicle.add(Chronicle.Kind.FESTIVAL, str(guests)))
+	stories = Stories.new(self, _rng)
 	expeditions.left_map.connect(func(who: Villager) -> void: villager_set_out.emit(who))
 	expeditions.came_back.connect(func(who: Villager) -> void: villager_returned.emit(who))
 	expeditions.lost.connect(_bury.bind(Chronicle.Kind.LOST_FAR))
@@ -140,6 +145,8 @@ func tick() -> void:
 	raids.tick(ticks, STEP)
 	trade.tick(ticks, STEP, raids.is_calm())
 	expeditions.tick(ticks, STEP)
+	stories.tick(ticks, STEP)
+	festival.tick(day(), hour(), raids.is_calm())
 	battle.update(ticks, STEP, hour())
 	for villager in villagers:
 		_needs.grow_hungry(villager, STEP)
@@ -167,6 +174,8 @@ func tick() -> void:
 			crafts.advance(villager, STEP)
 		elif villager.task in Tavern.TASKS:
 			tavern.advance(villager, STEP)
+		elif villager.task in Festival.TASKS:
+			festival.advance(villager, STEP, hour())
 		elif villager.task in Battle.TASKS:
 			battle.advance(villager, STEP)
 		elif villager.task in Heroes.TASKS:
@@ -215,7 +224,7 @@ func _bury(villager: Villager, how: Chronicle.Kind) -> void:
 
 ## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
 func _decide(villager: Villager) -> bool:
-	return departures.seek_exit(villager, hour()) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, hour()) \
+	return departures.seek_exit(villager, hour()) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, hour()) \
 		or neighbors.seek_company(villager, hour() < EVENING) \
 		or tavern.seek(villager, hour()) or heroes.seek(villager, hour()) \
 		or (hour() < EVENING and construction.seek(villager)) or _work.assign(villager) \
@@ -230,12 +239,12 @@ func hour() -> float:
 ## ทุกคนนอกจากยามหลับแล้ว และไม่มีใครรอคำตอบอยู่ จึงเร่งเวลาผ่านไปได้
 func is_quiet() -> bool:
 	var asleep := rest.sleeping()
-	return asleep > 0 and raids.is_calm() and migration.applicant == null and asleep + watch.guards() == villagers.size()
+	return asleep > 0 and raids.is_calm() and migration.applicant == null and stories.pending.is_empty() and asleep + watch.guards() == villagers.size()
 
 
 ## ดึกแล้วและคนส่วนใหญ่หลับ เหลือแค่คนนอนดึกหรือคนตื่นก่อน
 func is_winding_down() -> bool:
-	return Rest.is_late(hour()) and raids.is_calm() and migration.applicant == null and rest.sleeping() * 2 >= villagers.size()
+	return Rest.is_late(hour()) and raids.is_calm() and migration.applicant == null and stories.pending.is_empty() and rest.sleeping() * 2 >= villagers.size()
 
 
 ## วันที่เท่าใดนับจากวันแรก
@@ -259,6 +268,7 @@ func to_data() -> Dictionary:
 		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(),
 		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
+		"festival": festival.to_data(), "stories": stories.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -291,6 +301,8 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.heroes.load_data(data.get("heroes", {}))
 	sim.region.load_data(data.get("region", {}))
 	sim.trade.load_data(data.get("trade", {}), sim.ticks)
+	sim.festival.load_data(data.get("festival", {}))
+	sim.stories.load_data(data.get("stories", {}), sim.ticks)
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):
@@ -325,8 +337,13 @@ func accept_applicant() -> void:
 		_welcome(migration.accept())
 
 
+## รับคนที่มาโดยไม่ได้นัด แม้ยังไม่มีบ้านว่าง
+func take_in() -> Villager:
+	return _welcome(migration.stranger(residents()))
+
+
 ## คนใหม่เดินเข้ามาจากขอบแผนที่
-func _welcome(person: Migration.Applicant) -> void:
+func _welcome(person: Migration.Applicant) -> Villager:
 	var home := pathfinder.nearest_walkable(world.size / 2 + Vector2i(3, 3))[0]
 	var entrances: Array[Vector2i] = world.edge_cells().filter(
 		func(cell: Vector2i) -> bool: return pathfinder.is_reachable(home, cell))
@@ -342,6 +359,7 @@ func _welcome(person: Migration.Applicant) -> void:
 	_settle()
 	villager.walk_to(home, pathfinder)
 	villager_joined.emit(villager)
+	return villager
 
 
 ## จัดบ้าน และจำว่าใครได้หรือเสียบ้าน
@@ -449,5 +467,6 @@ func _on_town_changed() -> void:
 	heroes.drop_cancelled()
 	crafts.drop_cancelled()
 	tavern.drop_cancelled()
+	festival.drop_cancelled()
 	_production.refresh()
 	_work.drop_cancelled()

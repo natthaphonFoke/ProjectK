@@ -65,6 +65,12 @@ func _init(town: Town, pathfinder: Pathfinder, rng: RandomNumberGenerator, regio
 	next_tick = Raids.tick_of(FIRST_DAY, HOURS.x + 1.0)
 
 
+## เหรียญที่ได้หรือเสียจากเรื่องอื่น
+func earn(amount: int) -> void:
+	coins = maxi(coins + amount, 0)
+	changed.emit()
+
+
 ## is_calm เป็น false ตอนมีภัย พ่อค้ารอให้สงบก่อนจึงเข้าเมือง
 func tick(now: int, delta: float, is_calm: bool) -> void:
 	merchant.previous_position = merchant.position

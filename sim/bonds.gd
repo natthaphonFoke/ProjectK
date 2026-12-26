@@ -52,6 +52,11 @@ func bring_closer(a: Villager, b: Villager, amount: float) -> void:
 	_bonds[_key(a, b)] = clampf(between(a, b) + amount, -1.0, 1.0)
 
 
+## อยู่ด้วยกันครั้งหนึ่ง สนิทขึ้นตามนิสัยที่เข้ากัน
+func meet(a: Villager, b: Villager, amount: float) -> void:
+	_grow(a, b, amount * harmony(a, b))
+
+
 ## เรียกทุก CHECK_TICKS
 func update() -> void:
 	var seconds := CHECK_TICKS * Simulation.STEP
