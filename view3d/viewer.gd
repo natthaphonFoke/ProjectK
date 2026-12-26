@@ -2,12 +2,18 @@ extends Node3D
 ## ฉากทดลอง 3D: ดูโมเดลบ้านรอบด้าน ยังไม่ต่อกับตัวเกม
 ## ลากเมาส์กลางหรือขวา / Q E = หมุน, ลูกกลิ้ง = ซูม, WASD = เลื่อน, T = เปลี่ยนเวลา, Home = มุมเดิม
 
-const HOUSES: Dictionary[String, Vector3] = {
-	"stone_cottage": Vector3(-6.8, 0, 0),
-	"harbour_house": Vector3(-0.4, 0, 0),
-	"townhouse": Vector3(5.6, 0, 0),
-	"inn": Vector3(-3.6, 0, 9.0),
-	"forest_cottage": Vector3(4.0, 0, 9.0),
+## ตำแหน่งและขนาด: ปรับขนาดให้ประตูทุกหลังสูงพอดีกับคน
+const HOUSES: Dictionary[String, Transform3D] = {
+	"stone_cottage": Transform3D(Basis.IDENTITY, Vector3(-17.5, 0, 0)),
+	"harbour_house": Transform3D(Basis.IDENTITY, Vector3(-11.8, 0, 0)),
+	"townhouse": Transform3D(Basis.IDENTITY, Vector3(-6.4, 0, 0)),
+	"town_hall": Transform3D(Basis.IDENTITY * 1.4, Vector3(0, 0, -0.6)),
+	"farm_barn": Transform3D(Basis.IDENTITY, Vector3(6.4, 0, 0)),
+	"hunter_lodge": Transform3D(Basis.IDENTITY, Vector3(12.4, 0, 0)),
+	"inn": Transform3D(Basis.IDENTITY * 1.3, Vector3(-13.0, 0, 10.6)),
+	"forest_cottage": Transform3D(Basis.IDENTITY * 1.2, Vector3(-5.0, 0, 10.4)),
+	"woodcutter_lodge": Transform3D(Basis.IDENTITY * 0.9, Vector3(1.6, 0, 10.0)),
+	"stonecutter": Transform3D(Basis.IDENTITY, Vector3(7.4, 0, 10.0)),
 }
 const TIMES: Array[String] = ["กลางวัน", "เย็น", "กลางคืน"]
 
@@ -22,6 +28,12 @@ var _sun: DirectionalLight3D = DirectionalLight3D.new()
 var _environment: Environment = Environment.new()
 var _lamps: Array[OmniLight3D] = []
 var _materials: Array[BaseMaterial3D] = []
+## ชาวไร่ที่เดินไปมาบนถนน: ตำแหน่งเริ่ม และทิศ (1 ไปทางขวา, -1 ไปทางซ้าย)
+const WALKERS: Array[Vector3] = [Vector3(-14, 1, 4.6), Vector3(-3, -1, 5.4), Vector3(5, 1, 4.8), Vector3(12, -1, 5.5)]
+const WALK_SPEED: float = 0.78
+const STREET_END: float = 18.0
+
+var _walkers: Array[Node3D] = []
 var _label: Label = Label.new()
 
 
@@ -39,13 +51,13 @@ func _ready() -> void:
 	world.environment = _environment
 	add_child(world)
 	_add_ground(Vector2(80, 80), Color("74934a"), 0.0)
-	_add_ground(Vector2(80, 1.8), Color("b59a6e"), 0.01, 4.3)
+	_add_ground(Vector2(80, 2.4), Color("b59a6e"), 0.01, 5.0)
 	for house_name: String in HOUSES:
 		var scene: PackedScene = load("res://assets/models/%s.glb" % house_name)
 		var house: Node3D = scene.instantiate()
-		house.position = HOUSES[house_name]
+		house.transform = HOUSES[house_name]
 		if house.position.z > 4.5:
-			house.rotation.y = PI
+			house.basis = Basis(Vector3.UP, PI) * house.basis
 		add_child(house)
 		for node: Node in house.find_children("*", "MeshInstance3D"):
 			var material: BaseMaterial3D = (node as MeshInstance3D).mesh.surface_get_material(0)
@@ -56,6 +68,11 @@ func _ready() -> void:
 		lamp.omni_range = 4.5
 		add_child(lamp)
 		_lamps.append(lamp)
+	for start: Vector3 in WALKERS:
+		_walkers.append(_add_farmer(Vector3(start.x, 0.01, start.z), 90.0 * start.y, "walk", start.x))
+	_add_farmer(Vector3(5.2, 0, 2.9), 20.0, "work", 0.0)
+	_add_farmer(Vector3(7.6, 0, 3.1), -40.0, "work", 0.7)
+	_add_farmer(Vector3(1.0, 0, 3.4), 15.0, "idle", 0.3)
 	var layer: CanvasLayer = CanvasLayer.new()
 	add_child(layer)
 	_label.position = Vector2(16, 12)
@@ -101,6 +118,18 @@ func _add_ground(size: Vector2, color: Color, height: float, z: float = 0.0) -> 
 	add_child(node)
 
 
+func _add_farmer(at: Vector3, turn: float, action: String, offset: float) -> Node3D:
+	var farmer: Node3D = (load("res://assets/models/farmer.glb") as PackedScene).instantiate()
+	farmer.position = at
+	farmer.rotation_degrees.y = turn
+	add_child(farmer)
+	var player: AnimationPlayer = farmer.find_child("AnimationPlayer")
+	player.get_animation(action).loop_mode = Animation.LOOP_LINEAR
+	player.play(action)
+	player.seek(fposmod(offset, player.current_animation_length), true)
+	return farmer
+
+
 func _place_camera() -> void:
 	var turn: Basis = Basis(Vector3.UP, deg_to_rad(yaw)) * Basis(Vector3.RIGHT, deg_to_rad(-pitch))
 	_camera.position = focus + turn * Vector3(0, 0, distance)
@@ -108,6 +137,11 @@ func _place_camera() -> void:
 
 
 func _process(delta: float) -> void:
+	for walker: Node3D in _walkers:
+		walker.position += walker.basis.z * WALK_SPEED * delta
+		if absf(walker.position.x) > STREET_END:
+			walker.position.x = clampf(walker.position.x, -STREET_END, STREET_END)
+			walker.rotation.y += PI
 	var spin: float = float(Input.is_physical_key_pressed(KEY_E)) - float(Input.is_physical_key_pressed(KEY_Q))
 	var move: Vector3 = Vector3(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), 0,

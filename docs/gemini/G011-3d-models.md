@@ -4,14 +4,15 @@
 
 - เปิดแชตใหม่ต่อหนึ่งภาพ แนบภาพที่ระบุ (อยู่ใน `assets/incoming/`) แล้วก๊อปทั้งกล่อง
 - บันทึกผลตามชื่อที่บอกใน `assets/incoming/` หรือส่งให้ Claude ในแชต
-- ภาพ 01 บ้านป่า และ 02 โรงเตี๊ยม ได้แล้ว
+- ได้แล้ว ไม่ต้องขอซ้ำ: 01 บ้านป่า, 02 โรงเตี๊ยม, 03 ชาวไร่, 04 ศาลากลาง, 06 โรงขุดหิน, 07 บ้านนายพราน, 08 โรงตัดไม้, 09 โรงนา
+- **ขอต่อได้เลย:** 05 โกดัง, 10-12 บ้านเพิ่ม, 13-15 ชาวบ้าน, 16-19 พื้นดิน
 - อาคารชุดเก่า (G007) เลิกใช้แล้วเช่นกัน ทุกหลังออกแบบใหม่ให้เข้ากับ `G010-houses.jpg`
 - คนยึดสไตล์จาก `G011-people-*.jpg` ไม่ใช้คนชุดเก่า (G007) แล้ว
 - ต้นไม้ ดอกไม้ หิน และของตกแต่ง **ไม่ต้องขอเพิ่ม**
 
 ## ชุดที่ 1: ทดสอบปั้นคน 1 ภาพ
 
-### 03 ชาวไร่ (ทดสอบปั้นคน)
+### 03 ชาวไร่ (ทดสอบปั้นคน) (ได้แล้ว)
 แนบ: `G011-people-villagers.jpg`  
 บันทึกเป็น: `G011-03-farmer.jpg`
 
@@ -30,7 +31,7 @@ Even light, no cast shadows, no text, labels or watermarks.
 
 ## ชุดที่ 2: อาคารที่เกมใช้ตอนนี้
 
-### 04 ศาลากลาง
+### 04 ศาลากลาง (ได้แล้ว)
 แนบ: `G010-houses.jpg`  
 บันทึกเป็น: `G011-04-town-hall.jpg`
 
@@ -62,7 +63,7 @@ VIEWS: flat orthographic elevations like an architect's drawing. No perspective,
 Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, people, text, labels or watermarks. Even light, no cast shadows on the ground. Original design, not taken from any existing film, anime or game.
 ```
 
-### 06 โรงขุดหิน
+### 06 โรงขุดหิน (ได้แล้ว)
 แนบ: `G010-houses.jpg`  
 บันทึกเป็น: `G011-06-quarry.jpg`
 
@@ -78,7 +79,7 @@ VIEWS: flat orthographic elevations like an architect's drawing. No perspective,
 Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, people, text, labels or watermarks. Even light, no cast shadows on the ground. Original design, not taken from any existing film, anime or game.
 ```
 
-### 07 บ้านนายพราน
+### 07 บ้านนายพราน (ได้แล้ว)
 แนบ: `G010-houses.jpg`  
 บันทึกเป็น: `G011-07-hunter.jpg`
 
@@ -94,7 +95,7 @@ VIEWS: flat orthographic elevations like an architect's drawing. No perspective,
 Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, people, text, labels or watermarks. Even light, no cast shadows on the ground. Original design, not taken from any existing film, anime or game.
 ```
 
-### 08 โรงตัดไม้
+### 08 โรงตัดไม้ (ได้แล้ว)
 แนบ: `G010-houses.jpg`  
 บันทึกเป็น: `G011-08-woodcutter-lodge.jpg`
 
@@ -110,7 +111,7 @@ VIEWS: flat orthographic elevations like an architect's drawing. No perspective,
 Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, people, text, labels or watermarks. Even light, no cast shadows on the ground. Original design, not taken from any existing film, anime or game.
 ```
 
-### 09 โรงนา
+### 09 โรงนา (ได้แล้ว)
 แนบ: `G010-houses.jpg`  
 บันทึกเป็น: `G011-09-farm-barn.jpg`
 
@@ -176,7 +177,7 @@ VIEWS: flat orthographic elevations like an architect's drawing. No perspective,
 Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, people, text, labels or watermarks. Even light, no cast shadows on the ground. Original design, not taken from any existing film, anime or game.
 ```
 
-## ชุดที่ 4: ชาวบ้าน (รอผลปั้นคนชุดที่ 1 ก่อน)
+## ชุดที่ 4: ชาวบ้าน (ทดสอบปั้นคนผ่านแล้ว ขอได้เลย)
 
 ### 13 คนตัดไม้ (ออกแบบใหม่)
 แนบ: `G011-people-villagers.jpg`  
