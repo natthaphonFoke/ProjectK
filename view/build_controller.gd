@@ -58,6 +58,12 @@ func problem_text() -> String:
 	return ""
 
 
+func hint_text() -> String:
+	if tool != Tool.BUILDING or building_type != BuildingTypes.HUNTER:
+		return ""
+	return "สัตว์ป่าในระยะ %d%%" % roundi(Production.hunting_efficiency(town.world, _building_rect()) * 100.0)
+
+
 func _process(_delta: float) -> void:
 	var cell := Iso.world_to_cell(get_global_mouse_position())
 	if cell == _hover:
@@ -110,6 +116,11 @@ func _building_origin() -> Vector2i:
 	return _hover - Vector2i(half, half)
 
 
+func _building_rect() -> Rect2i:
+	var size := BuildingTypes.SIZES[building_type]
+	return Rect2i(_building_origin(), Vector2i(size, size))
+
+
 func _road_cells() -> Array[Vector2i]:
 	return Town.road_path(_hover if _drag_start == NO_CELL else _drag_start, _hover)
 
@@ -125,10 +136,9 @@ func _draw() -> void:
 			for cell in _road_cells():
 				_fill(Rect2i(cell, Vector2i.ONE), town.check_road(cell) == Town.BuildError.OK)
 		Tool.BUILDING:
-			var origin := _building_origin()
-			var size := BuildingTypes.SIZES[building_type]
-			_fill(Rect2i(origin, Vector2i(size, size)),
-				town.check_building(building_type, origin) == Town.BuildError.OK)
+			if building_type == BuildingTypes.HUNTER:
+				_draw_outline(_building_rect().grow(Production.HUNT_RANGE), OK_COLOR)
+			_fill(_building_rect(), town.check_building(building_type, _building_origin()) == Town.BuildError.OK)
 		Tool.DEMOLISH:
 			if town.can_demolish(_hover):
 				var building := town.building_at(_hover)

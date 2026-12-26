@@ -8,6 +8,7 @@ signal changed
 const START: Dictionary[int, int] = {
 	Goods.Kind.WOOD: 80,
 	Goods.Kind.STONE: 20,
+	Goods.Kind.CROPS: 40,
 }
 const DEFAULT_LOW := 50
 const DEFAULT_HIGH := 100

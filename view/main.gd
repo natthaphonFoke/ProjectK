@@ -61,7 +61,19 @@ func _update_info() -> void:
 	var villager := _town_view.villager_near(get_global_mouse_position())
 	if villager:
 		_info.text += "\n%s: %s (%s)" % [
-			villager.name, VillagerPanel.activity(sim, villager), _skills_text(villager)]
+			villager.name, VillagerPanel.activity(villager), _skills_text(villager)]
+	var building := sim.town.building_at(cell)
+	if building and BuildingTypes.PRODUCES.has(building.type):
+		_info.text += "\n%s: %sพร้อมเก็บ %d/%d" % [BuildingTypes.NAMES[building.type],
+			Goods.NAMES[BuildingTypes.PRODUCES[building.type]], int(building.ready), int(Production.MAX_READY)]
+		if building.efficiency < 1.0:
+			_info.text += " (ป่าน้อย ได้ %d%%)" % roundi(building.efficiency * 100.0)
+	var starving := sim.villagers.filter(func(v: Villager) -> bool: return v.hunger >= 1.0).size()
+	if starving > 0:
+		_info.text += "\nหิวจัด %d คน ทำงานช้าลงครึ่งหนึ่ง" % starving
+	var hint := _build.hint_text()
+	if hint:
+		_info.text += "\n" + hint
 	var problem := _build.problem_text()
 	if problem:
 		_info.text += "\n" + problem

@@ -1,0 +1,66 @@
+class_name Needs
+extends RefCounted
+## ความหิวและการกิน
+
+## วินาทีจากอิ่มจนหิวจัด
+const SECONDS_TO_STARVE := 240.0
+## เริ่มหาอะไรกินเมื่อความหิวถึงระดับนี้ (0 อิ่ม, 1 หิวจัด)
+const HUNGRY := 0.6
+const MEAL := 2
+const EAT_TIME := 2.0
+
+var _town: Town
+var _pathfinder: Pathfinder
+
+
+func _init(town: Town, pathfinder: Pathfinder) -> void:
+	_town = town
+	_pathfinder = pathfinder
+
+
+func grow_hungry(villager: Villager, delta: float) -> void:
+	villager.hunger = minf(villager.hunger + delta / SECONDS_TO_STARVE, 1.0)
+
+
+## ไปกินถ้าหิวและมีอาหาร คืน false ถ้ายังไม่ต้องกินหรือไม่มีอะไรกิน
+func seek_food(villager: Villager) -> bool:
+	if villager.hunger < HUNGRY or _best_food() == -1:
+		return false
+	var spot := _town.nearest_drop_spot(villager, _best_food(), _pathfinder)
+	if spot == Town.NOWHERE:
+		return false
+	villager.task = Villager.Task.GO_TO_EAT
+	villager.rest_time = 0.0
+	villager.walk_to(spot, _pathfinder)
+	return true
+
+
+## เรียกทุก tick เมื่อมาถึงที่กินแล้ว
+func advance(villager: Villager, delta: float) -> void:
+	if villager.task == Villager.Task.GO_TO_EAT:
+		# ที่กินอาจถูกรื้อหรือทางขาดระหว่างเดินมา
+		var kind := _best_food()
+		if kind == -1 or _town.nearest_drop_spot(villager, kind, _pathfinder) != villager.cell():
+			villager.drop_task()
+			return
+		villager.task = Villager.Task.EAT
+		villager.work_left = EAT_TIME
+		return
+	villager.work_left -= delta
+	if villager.work_left > 0.0:
+		return
+	# คนอื่นอาจกินหมดไปก่อน
+	var food := _best_food()
+	if food != -1:
+		_town.stock.spend({food: MEAL})
+		villager.hunger = 0.0
+	villager.drop_task()
+
+
+## อาหารที่เหลือมากที่สุด คืน -1 ถ้าไม่พอหนึ่งมื้อ
+func _best_food() -> int:
+	var best := -1
+	for kind in Goods.FOODS:
+		if _town.stock.amount(kind) >= MEAL and (best == -1 or _town.stock.amount(kind) > _town.stock.amount(best)):
+			best = kind
+	return best

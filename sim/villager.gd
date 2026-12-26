@@ -1,7 +1,7 @@
 class_name Villager
 extends RefCounted
 
-enum Task { NONE, GO_TO_WORK, GATHER, HAUL }
+enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT }
 
 ## ช่องต่อวินาทีบนถนน
 const SPEED := 3.0
@@ -17,9 +17,14 @@ var path: Array[Vector2i] = []
 var rest_time := 0.0
 var task := Task.NONE
 var work_cell: Vector2i
+var work_kind: Goods.Kind
+## อาคารที่ไปเก็บอาหาร เป็น 0 ถ้าเป็นงานในเขตที่ผู้เล่นกำหนด
+var work_building := 0
 var work_left := 0.0
 var carried_kind: Goods.Kind
 var carried := 0
+## 0 อิ่ม, 1 หิวจัด
+var hunger := 0.0
 ## จำนวนรอบงานสะสมของแต่ละทักษะ
 var practice: Dictionary[int, int] = {}
 
@@ -47,6 +52,11 @@ func best_skill() -> int:
 	return best
 
 
+## หิวจัดแล้วเดินและทำงานช้าลงครึ่งหนึ่ง
+func pace() -> float:
+	return 0.5 if hunger >= 1.0 else 1.0
+
+
 func is_walking() -> bool:
 	return not path.is_empty()
 
@@ -65,7 +75,7 @@ func walk(delta: float, pathfinder: Pathfinder) -> void:
 	var time := delta
 	while time > 0.0 and is_walking():
 		var target := Vector2(path[0])
-		var speed := SPEED / pathfinder.cost_at(path[0])
+		var speed := SPEED * pace() / pathfinder.cost_at(path[0])
 		var needed := position.distance_to(target) / speed
 		if needed > time:
 			position = position.move_toward(target, speed * time)

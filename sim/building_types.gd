@@ -57,6 +57,13 @@ const ACCEPTS: Dictionary[StringName, Array] = {
 	STOREHOUSE: [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS, Goods.Kind.MEAT],
 	WOODCUTTER: [Goods.Kind.WOOD],
 	QUARRY: [Goods.Kind.STONE],
+	HUNTER: [Goods.Kind.MEAT],
+}
+
+## อาหารที่มาเก็บได้จากอาคารนี้
+const PRODUCES: Dictionary[StringName, Goods.Kind] = {
+	FARM: Goods.Kind.CROPS,
+	HUNTER: Goods.Kind.MEAT,
 }
 
 

@@ -336,7 +336,7 @@ func test_gathering_stops_when_full_and_resumes() -> void:
 	for i in 1500:
 		sim.tick()
 	check(sim.town.stock.amount(wood) == 100, "fills to capacity")
-	check(sim.villagers.all(func(v: Villager) -> bool: return v.task == Villager.Task.NONE and v.carried == 0), "nobody stuck with a load")
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.task != Villager.Task.HAUL and v.carried == 0), "nobody stuck with a load")
 	sim.town.stock.spend({wood: 60})
 	for i in 1500:
 		sim.tick()
@@ -460,6 +460,8 @@ func test_workers_split_and_specialise() -> void:
 	for i in 3000:
 		sim.tick()
 	for i in sim.villagers.size():
+		if talents[i] not in [Skills.Kind.AXE, Skills.Kind.PICK]:
+			continue
 		for skill: int in Skills.Kind.values():
 			var rounds: int = sim.villagers[i].practice.get(skill, 0) - before[i].get(skill, 0)
 			if skill == talents[i]:
@@ -493,3 +495,95 @@ func test_targets_control_work() -> void:
 	for i in 1500:
 		sim.tick()
 	check(sim.town.stock.amount(wood) == 60, "raising the target starts work at once")
+
+
+## เมืองที่มีไร่ติดถนนหนึ่งแห่ง
+func _farm_sim() -> Simulation:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.town.place_road(Town.road_path(Vector2i(34, 31), Vector2i(34, 36)))
+	check(sim.town.place_building(BuildingTypes.FARM, Vector2i(35, 33)).connected, "farm connected")
+	return sim
+
+
+func test_farm_feeds_the_village() -> void:
+	var sim := _farm_sim()
+	var starved := false
+	var eaten := {}
+	for i in 12000:
+		var before := sim.villagers.map(func(v: Villager) -> float: return v.hunger)
+		sim.tick()
+		for j in sim.villagers.size():
+			if sim.villagers[j].hunger < before[j]:
+				eaten[j] = eaten.get(j, 0) + 1
+			starved = starved or sim.villagers[j].hunger >= 1.0
+	check(not starved, "nobody starves in 20 minutes with one farm")
+	check(eaten.size() == 10, "everyone eats")
+	check(sim.town.stock.amount(Goods.Kind.CROPS) >= 40, "one farm outproduces ten people: %d" % sim.town.stock.amount(Goods.Kind.CROPS))
+
+
+func test_hunger_without_food() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.town.stock.spend({Goods.Kind.CROPS: 39})
+	for i in 3000:
+		sim.tick()
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.hunger == 1.0), "all starving")
+	check(sim.town.stock.amount(Goods.Kind.CROPS) == 1, "stock never goes negative")
+	check(sim.villagers[0].pace() == 0.5, "starving is slow")
+	sim.mark_zone(Rect2i(Vector2i.ZERO, sim.world.size), Goods.Kind.WOOD)
+	for i in 1000:
+		sim.tick()
+	check(sim.town.stock.amount(Goods.Kind.WOOD) > 80, "starving people still work")
+	sim.town.stock.add(Goods.Kind.MEAT, 60)
+	for i in 1000:
+		sim.tick()
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.hunger < 1.0), "recover once food arrives")
+
+
+func test_farm_needs_road_and_survives_demolition() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var farm := sim.town.place_building(BuildingTypes.FARM, Vector2i(35, 33))
+	for i in 300:
+		sim.tick()
+	check(farm.ready == 0.0, "no road, no crops")
+	sim.town.place_road(Town.road_path(Vector2i(34, 31), Vector2i(34, 36)))
+	var at_farm := func(v: Villager) -> bool:
+		return v.task in [Villager.Task.GO_TO_WORK, Villager.Task.GATHER] and v.work_building == farm.id
+	var ticks := 0
+	while not sim.villagers.any(at_farm) and ticks < 2000:
+		sim.tick()
+		ticks += 1
+	check(sim.villagers.any(at_farm), "someone goes to harvest")
+	sim.town.demolish(farm.origin)
+	check(not sim.villagers.any(at_farm), "demolishing frees them")
+	for i in 200:
+		sim.tick()
+
+
+func test_hunting_depends_on_forest() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var all_ok := true
+	for cell in Town.cells_in(Rect2i(0, 0, 62, 62)):
+		var value := Production.hunting_efficiency(sim.world, Rect2i(cell, Vector2i(2, 2)))
+		all_ok = all_ok and value >= 0.0 and value <= 1.0
+	check(all_ok, "efficiency in range")
+	# หาที่ตั้งที่ดีที่สุดแล้วต่อถนนให้
+	var best := Vector2i.ZERO
+	var best_value := 0.0
+	for cell in Town.cells_in(Rect2i(24, 24, 16, 16)):
+		var value := Production.hunting_efficiency(sim.world, Rect2i(cell, Vector2i(2, 2)))
+		if value > best_value and sim.town.check_building(BuildingTypes.HUNTER, cell) == Town.BuildError.OK:
+			best = cell
+			best_value = value
+	var hut := sim.town.place_building(BuildingTypes.HUNTER, best)
+	check(is_equal_approx(hut.efficiency, best_value) and best_value > 0.0, "placed hut uses the forest around it")
+	hut.connected = true
+	var bow_rounds := func() -> int:
+		return sim.villagers.reduce(func(sum: int, v: Villager) -> int: return sum + v.practice.get(Skills.Kind.BOW, 0), 0)
+	var before: int = bow_rounds.call()
+	for i in 3000:
+		sim.tick()
+	check(sim.town.stock.amount(Goods.Kind.MEAT) > 0, "meat delivered")
+	check(bow_rounds.call() > before, "bow practised")
+	for cell in Production.forest_cells(sim.world, hut.footprint()):
+		sim.world.take(cell, 1000)
+	check(hut.efficiency == 0.0, "no forest, no game")

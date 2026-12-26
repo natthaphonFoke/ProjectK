@@ -6,6 +6,7 @@ signal changed
 
 enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD }
 
+const NOWHERE := Vector2i(-1, -1)
 const NEIGHBORS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 
 var world: WorldMap
@@ -133,6 +134,18 @@ static func cells_in(rect: Rect2i) -> Array[Vector2i]:
 		for x in range(rect.position.x, rect.end.x):
 			cells.append(Vector2i(x, y))
 	return cells
+
+
+## ช่องข้างอาคารที่รับและจ่ายของชนิดนี้ ซึ่งใกล้ชาวบ้านที่สุด คืน NOWHERE ถ้าไปไม่ถึงสักที่
+func nearest_drop_spot(villager: Villager, kind: Goods.Kind, pathfinder: Pathfinder) -> Vector2i:
+	var best := NOWHERE
+	for building: Building in buildings.values():
+		if building.connected and kind in BuildingTypes.ACCEPTS.get(building.type, []):
+			for cell in adjacent_cells(building):
+				if pathfinder.is_reachable(villager.cell(), cell) and (best == NOWHERE \
+						or villager.position.distance_squared_to(cell) < villager.position.distance_squared_to(best)):
+					best = cell
+	return best
 
 
 func _after_change() -> void:

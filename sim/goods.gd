@@ -11,6 +11,8 @@ const NAMES: Dictionary[int, String] = {
 	Kind.MEAT: "เนื้อสัตว์",
 }
 
+const FOODS: Array[Kind] = [Kind.CROPS, Kind.MEAT]
+
 
 ## เช่น "ไม้ 20 หิน 10"
 static func describe(amounts: Dictionary[int, int]) -> String:

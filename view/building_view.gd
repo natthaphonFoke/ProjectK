@@ -25,6 +25,7 @@ const HEIGHTS: Dictionary[StringName, float] = {
 
 var building: Building
 var _label := Node2D.new()
+var _drawn_ready := 0
 
 
 func _init(target: Building) -> void:
@@ -37,6 +38,13 @@ func _init(target: Building) -> void:
 	add_child(_label)
 
 
+## ไร่เปลี่ยนจากสีดินเป็นสีรวงตามที่พืชโต
+func _process(_delta: float) -> void:
+	if building.type == BuildingTypes.FARM and int(building.ready) != _drawn_ready:
+		_drawn_ready = int(building.ready)
+		queue_redraw()
+
+
 func refresh() -> void:
 	queue_redraw()
 	_label.queue_redraw()
@@ -44,6 +52,8 @@ func refresh() -> void:
 
 func _draw() -> void:
 	var color := COLORS[building.type] if building.connected else DISCONNECTED_COLOR
+	if building.type == BuildingTypes.FARM and building.connected:
+		color = Color("8a6a42").lerp(color, _drawn_ready / Production.MAX_READY)
 	var base := Iso.rect_corners(building.footprint())
 	for i in base.size():
 		base[i] -= position

@@ -1,0 +1,44 @@
+class_name Production
+extends RefCounted
+## อาหารที่งอกเองในไร่และในป่ารอบกระท่อมพราน ชาวบ้านต้องมาเก็บเองจึงจะเข้าคลัง
+
+## หน่วยต่อวินาทีเมื่อสภาพสมบูรณ์
+const RATES: Dictionary[StringName, float] = {
+	BuildingTypes.FARM: 0.2,
+	BuildingTypes.HUNTER: 0.17,
+}
+## สะสมรอเก็บได้สูงสุดต่ออาคาร
+const MAX_READY := 30.0
+## ระยะล่าสัตว์นับจากขอบกระท่อม
+const HUNT_RANGE := 6
+## จำนวนช่องป่าในระยะที่ทำให้มีสัตว์เต็มที่ น้อยกว่านี้ได้ตามสัดส่วน
+const FULL_FOREST := 40
+
+var _town: Town
+
+
+func _init(town: Town) -> void:
+	_town = town
+	refresh()
+
+
+func tick(delta: float) -> void:
+	for building: Building in _town.buildings.values():
+		if building.connected and RATES.has(building.type):
+			building.ready = minf(building.ready + RATES[building.type] * building.efficiency * delta, MAX_READY)
+
+
+## เรียกเมื่ออาคารหรือป่าเปลี่ยน
+func refresh() -> void:
+	for building: Building in _town.buildings.values():
+		if building.type == BuildingTypes.HUNTER:
+			building.efficiency = hunting_efficiency(_town.world, building.footprint())
+
+
+static func hunting_efficiency(world: WorldMap, footprint: Rect2i) -> float:
+	return minf(float(forest_cells(world, footprint).size()) / FULL_FOREST, 1.0)
+
+
+static func forest_cells(world: WorldMap, footprint: Rect2i) -> Array[Vector2i]:
+	return Town.cells_in(footprint.grow(HUNT_RANGE)).filter(func(cell: Vector2i) -> bool:
+		return world.terrain_at(cell) == WorldMap.Terrain.FOREST)
