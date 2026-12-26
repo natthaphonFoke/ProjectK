@@ -4,7 +4,8 @@ extends RefCounted
 enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
 	FETCH_FOOD, BRING_FOOD, COOK, GO_TO_YARD, GATHERED, SUPPER,
 	GO_TO_BED, SLEEP, WATCH, LEAVE, GO_TO_BUILD, BUILD,
-	GO_TO_REST_SPOT, GARDEN, FISH }
+	GO_TO_REST_SPOT, GARDEN, FISH,
+	FIGHT, MUSTER, FLEE, HIDE, DOWN, GO_TO_RESCUE, CARRY, RECOVER }
 ## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
 enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL, BUILDING }
 
@@ -17,6 +18,7 @@ const SAVED_FIELDS: Array[String] = [
 	"hunger", "starving_time", "practice", "home", "loneliness",
 	"tiredness", "indoors", "traits",
 	"memories", "mood", "misery_time", "history",
+	"health", "down_time", "partner", "target", "deeds",
 ]
 
 var id: int
@@ -38,6 +40,16 @@ var misery_time := 0.0
 var tiredness := 0.0
 ## หลับอยู่ในบ้าน มองไม่เห็นจากข้างนอก
 var indoors := false
+## 0 ล้มลงบาดเจ็บสาหัส, 1 แข็งแรงดี
+var health := 1.0
+## วินาทีที่ยังช่วยทันหลังล้ม
+var down_time := 0.0
+## หมายเลขคนเจ็บที่ไปช่วย หรือคนที่กำลังหามเรา เป็น 0 ถ้าไม่มี
+var partner := 0
+## หมายเลขผู้บุกรุกที่กำลังสู้ด้วย
+var target := 0
+## จำนวนครั้งของแต่ละวีรกรรม (Battle.Deed)
+var deeds: Dictionary[int, int] = {}
 var name: String
 ## หน่วยเป็นช่อง จำนวนเต็มคือกึ่งกลางช่อง
 var position: Vector2
@@ -88,9 +100,9 @@ func best_skill() -> int:
 	return best
 
 
-## หิวจัดแล้วเดินและทำงานช้าลงครึ่งหนึ่ง เหนื่อยจัดช้าลงหนึ่งในสี่
+## หิวจัดแล้วเดินและทำงานช้าลงครึ่งหนึ่ง เหนื่อยจัดช้าลงหนึ่งในสี่ บาดเจ็บช้าลงได้ถึงสี่ในสิบ
 func pace() -> float:
-	return (0.5 if hunger >= 1.0 else 1.0) * (0.75 if tiredness >= 1.0 else 1.0)
+	return (0.5 if hunger >= 1.0 else 1.0) * (0.75 if tiredness >= 1.0 else 1.0) * lerpf(0.6, 1.0, health)
 
 
 func is_walking() -> bool:
@@ -98,8 +110,8 @@ func is_walking() -> bool:
 
 
 ## คืน false ถ้าไปไม่ถึง และจะหยุดเดิน
-func walk_to(goal: Vector2i, pathfinder: Pathfinder) -> bool:
-	path = pathfinder.find_path(cell(), goal)
+func walk_to(goal: Vector2i, pathfinder: Pathfinder, is_chasing := false) -> bool:
+	path = pathfinder.redirect(path, cell(), goal) if is_chasing else pathfinder.find_path(cell(), goal)
 	var reachable := not path.is_empty()
 	# อยู่กลางช่องเริ่มแล้วไม่ต้องเดินซ้ำ แต่ถ้าอยู่ระหว่างช่องให้กลับเข้ากลางช่องก่อน กันเดินตัดมุมอาคาร
 	if reachable and position == Vector2(path[0]):
@@ -111,7 +123,7 @@ func walk(delta: float, pathfinder: Pathfinder) -> void:
 	var time := delta
 	while time > 0.0 and is_walking():
 		var target := Vector2(path[0])
-		var speed := SPEED * pace() * (Watch.PACE if task == Task.WATCH else 1.0) / pathfinder.cost_at(path[0])
+		var speed := SPEED * pace() * _hurry() / pathfinder.cost_at(path[0])
 		var needed := position.distance_to(target) / speed
 		if needed > time:
 			position = position.move_toward(target, speed * time)
@@ -119,6 +131,17 @@ func walk(delta: float, pathfinder: Pathfinder) -> void:
 		position = target
 		path.pop_front()
 		time -= needed
+
+
+func _hurry() -> float:
+	match task:
+		Task.WATCH:
+			return Watch.PACE
+		Task.FIGHT, Task.MUSTER, Task.FLEE, Task.GO_TO_RESCUE:
+			return Battle.RUN
+		Task.CARRY:
+			return Battle.CARRY_PACE
+	return 1.0
 
 
 ## เรียกเมื่อถนนหรืออาคารเปลี่ยน
@@ -154,5 +177,7 @@ func load_data(data: Dictionary) -> void:
 			history.assign(data.history.duplicate(true))
 		elif field == "practice":
 			practice.assign(data.practice)
+		elif field == "deeds":
+			deeds.assign(data.deeds)
 		else:
 			set(field, data[field])

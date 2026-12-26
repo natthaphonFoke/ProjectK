@@ -552,6 +552,7 @@ func test_targets_control_work() -> void:
 ## เมืองที่มีไร่ติดถนนหนึ่งแห่ง
 func _farm_sim() -> Simulation:
 	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.raids.peaceful = true
 	sim.town.place_road(Town.road_path(Vector2i(34, 31), Vector2i(34, 36)))
 	check(sim.town.place_building(BuildingTypes.FARM, Vector2i(35, 33)).connected, "farm connected")
 	return sim
@@ -888,6 +889,125 @@ func test_loaded_game_continues_identically() -> void:
 			check(a.connected == b.connected and a.block == b.block and a.efficiency == b.efficiency, "derived state")
 		check(copy.town.stock.capacity == sim.town.stock.capacity, "capacity")
 	check(saw_applicant and saw_load, "covers an applicant and carried goods")
+
+
+func _wait_for(sim: Simulation, limit: int, is_done: Callable) -> int:
+	for i in limit:
+		if is_done.call():
+			return i
+		sim.tick()
+	return limit
+
+
+func test_raids_come_on_time_and_go() -> void:
+	var sim := _village()
+	sim.raids.peaceful = false
+	var began := []
+	sim.raids.started.connect(func(kind: Foe.Kind, count: int, _from: Vector2i) -> void: began.append([kind, count, sim.day(), sim.hour()]))
+	_wait_for(sim, 9400, func() -> bool: return not began.is_empty())
+	check(began.size() == 1 and began[0][0] == Foe.Kind.WOLF and began[0][1] == 2, "two wolves first: %s" % [began])
+	check(began[0][2] == 2 and began[0][3] >= 21.0 and began[0][3] < 21.2, "on the second evening")
+	check(not sim.is_quiet() and not sim.is_winding_down(), "no fast night while they are here")
+	var ticks := _wait_for(sim, 2200, func() -> bool: return sim.raids.is_calm())
+	check(ticks < 2200, "they leave in the end")
+	sim.tick()
+	for i in Battle.THINK_TICKS:
+		sim.tick()
+	check(not sim.villagers.any(func(v: Villager) -> bool: return v.task in Battle.LOOSE), "people go back to their lives")
+	check(sim.raids.next_tick > sim.ticks, "another time is planned")
+	var calm := _village()
+	calm.raids.next_tick = 10
+	for i in 50:
+		calm.tick()
+	check(calm.raids.is_calm(), "a peaceful town is left alone")
+
+
+func test_a_fight_is_saved_and_continues() -> void:
+	for kind: Foe.Kind in [Foe.Kind.WOLF, Foe.Kind.BANDIT]:
+		var sim := _village_of([Traits.Kind.BRAVE])
+		check(sim.raids.send(kind, 4), "they find a way in")
+		_wait_for(sim, 900, func() -> bool: return sim.villagers.any(func(v: Villager) -> bool: return v.health < 0.8))
+		check(sim.villagers.any(func(v: Villager) -> bool: return v.task == Villager.Task.FIGHT), "brave people fight")
+		var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+		check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "loads what was saved")
+		for i in 400:
+			sim.tick()
+			copy.tick()
+		check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "same future")
+	for property in Foe.new().get_property_list():
+		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			check(property.name in Foe.SAVED_FIELDS, "%s is saved" % property.name)
+
+
+func test_the_fallen_can_be_saved() -> void:
+	var sim := _village_of([Traits.Kind.KIND])
+	var wolf := Foe.new()
+	var hurt := sim.villagers[0]
+	sim.battle.wound(hurt, 0.4, wolf)
+	check(hurt.health > 0.5 and hurt.task != Villager.Task.DOWN and hurt.pace() < 1.0, "hurt people are slower")
+	sim.battle.wound(hurt, 5.0, wolf)
+	check(hurt.task == Villager.Task.DOWN and not Battle.is_target(hurt), "falls but is not dead")
+	var ticks := _wait_for(sim, 1200, func() -> bool: return hurt.task == Villager.Task.RECOVER)
+	check(hurt.task == Villager.Task.RECOVER and hurt.indoors, "carried home: %d ticks" % ticks)
+	var helper: Villager = sim.villagers.filter(func(v: Villager) -> bool: return v.deeds.has(Battle.Deed.SAVED))[0]
+	check(sim.bonds.between(hurt, helper) >= Battle.RESCUE_BOND, "a new friendship")
+	check(hurt.history.any(func(e: Dictionary) -> bool: return e.kind == Memories.Kind.RESCUED and e.who == helper.name), "never forgotten")
+	_wait_for(sim, 6000, func() -> bool: return hurt.task != Villager.Task.RECOVER)
+	check(hurt.health >= Battle.HEALED and sim.villagers.has(hurt) and hurt.hunger < 1.0, "well again")
+	# ไม่มีใครช่วยได้
+	var alone := _village_of([])
+	for villager in alone.villagers:
+		alone.battle.wound(villager, 5.0, wolf)
+	check(alone.villagers.size() == 10, "all down")
+	for i in int(Battle.RESCUE_TIME * 0.8 / Simulation.STEP):
+		alone.tick()
+	check(alone.villagers.size() == 10, "there is time to help")
+	for i in int(Battle.RESCUE_TIME * 0.3 / Simulation.STEP):
+		alone.tick()
+	check(alone.villagers.is_empty(), "nobody came")
+	check(alone.chronicle.entries.any(func(e: Dictionary) -> bool: return e.kind == Chronicle.Kind.KILLED), "written down")
+
+
+func test_flags_give_orders() -> void:
+	var sim := _village_of([])
+	sim.villagers[0].traits.assign([Traits.Kind.TIMID])
+	var post := Vector2i(26, 34)
+	check(sim.battle.place_flag(Battle.Order.DEFEND, post), "placed")
+	for i in 250:
+		sim.tick()
+	var here := sim.villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.MUSTER)
+	check(here.size() == 4, "four of ten gather: %d" % here.size())
+	check(here.all(func(v: Villager) -> bool: return v.position.distance_to(sim.battle.flag) < 4.0), "around the flag")
+	check(not here.has(sim.villagers[0]), "not the timid one")
+	for i in 400:
+		sim.tick()
+	check(sim.battle.order == Battle.Order.NONE and not sim.villagers.any(func(v: Villager) -> bool: return v.task == Villager.Task.MUSTER), "the flag comes down by itself")
+	sim.raids.send(Foe.Kind.BANDIT, 3)
+	for enemy in sim.raids.foes:
+		enemy.spotted = true
+	sim.battle.place_flag(Battle.Order.RETREAT, post)
+	var fought := false
+	for i in 500:
+		sim.tick()
+		fought = fought or sim.villagers.any(func(v: Villager) -> bool: return v.task == Villager.Task.FIGHT)
+	check(not fought and sim.villagers.all(func(v: Villager) -> bool: return v.indoors), "everyone hides at home")
+
+
+func test_guards_stop_thieves() -> void:
+	var lost := {}
+	for guarded: bool in [true, false]:
+		var traits: Array[int] = []
+		if not guarded:
+			traits.append(Traits.Kind.TIMID)
+		var sim := _village_of(traits)
+		_wait_for(sim, 4000, func() -> bool: return sim.hour() >= 23.5)
+		check((sim.watch.guards() > 0) == guarded, "guard: %s" % guarded)
+		var before := Goods.Kind.values().map(func(kind: int) -> int: return sim.town.stock.amount(kind)) as Array
+		sim.raids.send(Foe.Kind.THIEF, 1)
+		_wait_for(sim, 1500, func() -> bool: return sim.raids.is_calm())
+		var after := Goods.Kind.values().map(func(kind: int) -> int: return sim.town.stock.amount(kind)) as Array
+		lost[guarded] = before.reduce(func(a: int, b: int) -> int: return a + b) - after.reduce(func(a: int, b: int) -> int: return a + b)
+	check(lost[true] < lost[false] and lost[false] >= Foe.LOOT[Foe.Kind.THIEF], "stolen: %s" % lost)
 
 
 ## เตือนเมื่อเพิ่มตัวแปรใหม่ในชาวบ้านแล้วลืมบันทึก
@@ -1459,8 +1579,10 @@ func test_everyone_gets_a_home() -> void:
 
 
 ## บ้านสามหลังติดกัน มีอาหารเต็มคลังและไม่มีงาน
+## หมู่บ้านสงบ ชุดทดสอบเรื่องอื่นจึงไม่ถูกภัยรบกวน
 func _village() -> Simulation:
 	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.raids.peaceful = true
 	sim.town.stock.capacity = 1000
 	for kind: Goods.Kind in Goods.Kind.values():
 		sim.town.stock.add(kind, 300)

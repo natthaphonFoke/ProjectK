@@ -63,6 +63,15 @@ func find_path(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	return _grid.get_id_path(from, to)
 
 
+## เปลี่ยนที่หมายระหว่างเดิน เริ่มจากช่องที่กำลังจะถึง จึงไม่เดินย้อนกลับทุกครั้งที่เปลี่ยนใจ
+func redirect(path: Array[Vector2i], from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	if not path.is_empty():
+		var next := find_path(path[0], to)
+		if not next.is_empty():
+			return next
+	return find_path(from, to)
+
+
 ## ช่องเดินได้ที่ใกล้ที่สุดจำนวน count ช่อง เรียงจากใกล้ไปไกล
 func nearest_walkable(center: Vector2i, count := 1) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = Town.cells_in(_grid.region).filter(is_walkable)

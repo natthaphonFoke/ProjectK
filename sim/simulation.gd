@@ -43,6 +43,8 @@ var construction: Construction
 var leisure: Leisure
 var hearth: Hearth
 var regrowth: Regrowth
+var battle: Battle
+var raids: Raids
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -70,6 +72,11 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	leisure.refresh()
 	hearth = Hearth.new(town, villagers, memories)
 	regrowth = Regrowth.new(world, town)
+	battle = Battle.new(town, pathfinder, villagers, _rng, memories, bonds, rest)
+	raids = Raids.new(town, pathfinder, villagers, _rng, battle)
+	raids.ended.connect(_on_raid_ended)
+	battle.saved.connect(func(saved: Villager, helper: Villager) -> void:
+		chronicle.add(Chronicle.Kind.SAVED, "%s ช่วยชีวิต %s ไว้ได้" % [helper.name, saved.name]))
 	town.changed.connect(_on_town_changed)
 	world.terrain_changed.connect(_on_terrain_changed)
 	zones.changed.connect(_work.drop_cancelled)
@@ -106,6 +113,8 @@ func tick() -> void:
 		hearth.light_all()
 	if ticks % Regrowth.CHECK_TICKS == 0:
 		regrowth.update(ticks)
+	raids.tick(ticks, STEP)
+	battle.update(ticks, STEP, hour())
 	for villager in villagers:
 		_needs.grow_hungry(villager, STEP)
 		neighbors.grow_lonely(villager, STEP)
@@ -128,6 +137,8 @@ func tick() -> void:
 			construction.advance(villager, STEP)
 		elif villager.task in Leisure.TASKS:
 			leisure.advance(villager, STEP)
+		elif villager.task in Battle.TASKS:
+			battle.advance(villager, STEP)
 		elif villager.task == Villager.Task.WATCH:
 			watch.advance(villager, STEP, hour())
 		elif villager.task == Villager.Task.LEAVE:
@@ -142,12 +153,12 @@ func tick() -> void:
 			villager.rest_time -= STEP
 			if villager.rest_time <= 0.0 and not _decide(villager):
 				_wander(villager)
-	var dead := villagers.filter(_needs.is_dead)
+	var dead := villagers.filter(func(v: Villager) -> bool: return _needs.is_dead(v) or Battle.is_dead(v))
 	for villager: Villager in dead:
 		villagers.erase(villager)
 		_mourn(villager)
 		bonds.forget(villager)
-		chronicle.add(Chronicle.Kind.STARVED, villager.name)
+		chronicle.add(Chronicle.Kind.KILLED if Battle.is_dead(villager) else Chronicle.Kind.STARVED, villager.name)
 		villager_died.emit(villager)
 	var gone := villagers.filter(departures.has_left)
 	for villager: Villager in gone:
@@ -177,12 +188,12 @@ func hour() -> float:
 ## ทุกคนนอกจากยามหลับแล้ว และไม่มีใครรอคำตอบอยู่ จึงเร่งเวลาผ่านไปได้
 func is_quiet() -> bool:
 	var asleep := rest.sleeping()
-	return asleep > 0 and migration.applicant == null and asleep + watch.guards() == villagers.size()
+	return asleep > 0 and raids.is_calm() and migration.applicant == null and asleep + watch.guards() == villagers.size()
 
 
 ## ดึกแล้วและคนส่วนใหญ่หลับ เหลือแค่คนนอนดึกหรือคนตื่นก่อน
 func is_winding_down() -> bool:
-	return Rest.is_late(hour()) and migration.applicant == null and rest.sleeping() * 2 >= villagers.size()
+	return Rest.is_late(hour()) and raids.is_calm() and migration.applicant == null and rest.sleeping() * 2 >= villagers.size()
 
 
 ## วันที่เท่าใดนับจากวันแรก
@@ -204,6 +215,7 @@ func to_data() -> Dictionary:
 		"villagers": villagers.map(func(v: Villager) -> Dictionary: return v.to_data()),
 		"next_villager_id": _next_villager_id, "migration": migration.to_data(), "bonds": bonds.to_data(),
 		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(),
+		"raids": raids.to_data(), "battle": battle.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -229,6 +241,8 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.bonds.load_data(data.get("bonds", {}))
 	sim.regrowth.load_data(data.get("cut", {}))
 	sim.ticks = data.ticks
+	sim.raids.load_data(data.get("raids", {}), sim.ticks)
+	sim.battle.load_data(data.get("battle", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):
@@ -292,6 +306,27 @@ func _settle() -> void:
 			memories.record(villagers[i], Memories.Kind.LOST_HOME)
 
 
+## ทุกคนจำว่าหมู่บ้านไล่ภัยไปได้ หรือถูกบุก
+func _on_raid_ended(kind: Foe.Kind, beaten: int, lost: Dictionary) -> void:
+	var enemy := Foe.NAMES[kind]
+	var has_wounded := villagers.any(func(v: Villager) -> bool: return v.task == Villager.Task.DOWN)
+	if not lost.is_empty():
+		var goods := " ".join(lost.keys().map(func(k: int) -> String: return "%s %d" % [Goods.NAMES[k], lost[k]]))
+		chronicle.add(Chronicle.Kind.ROBBED, "%sเอา%s ไปจากคลัง" % [enemy, goods])
+	elif beaten > 0:
+		chronicle.add(Chronicle.Kind.RAID_WON, enemy)
+	else:
+		chronicle.add(Chronicle.Kind.RAIDED, enemy)
+	for villager in villagers:
+		if kind == Foe.Kind.THIEF:
+			if not lost.is_empty():
+				memories.record(villager, Memories.Kind.ROBBED)
+		elif beaten > 0 and lost.is_empty() and not has_wounded:
+			memories.record(villager, Memories.Kind.WON, enemy)
+		else:
+			memories.record(villager, Memories.Kind.RAIDED, enemy)
+
+
 ## เพื่อนเสียใจที่สุด รองลงมาคือคนบ้านหรือลานเดียวกัน
 func _mourn(dead: Villager) -> void:
 	var yard := town.yard_of(dead.home)
@@ -348,6 +383,8 @@ func _on_town_changed() -> void:
 		villager.map_changed(pathfinder)
 	surroundings.refresh()
 	_settle()
+	battle.map_changed()
+	raids.map_changed()
 	neighbors.drop_cancelled()
 	rest.drop_cancelled()
 	construction.drop_cancelled()

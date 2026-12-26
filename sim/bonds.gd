@@ -47,6 +47,11 @@ func rivals_of(villager: Villager) -> Array[Villager]:
 	return _villagers.filter(func(other: Villager) -> bool: return other != villager and between(villager, other) <= RIVAL)
 
 
+## เรื่องใหญ่ที่ทำให้สนิทกันทันที เช่น ช่วยชีวิต
+func bring_closer(a: Villager, b: Villager, amount: float) -> void:
+	_bonds[_key(a, b)] = clampf(between(a, b) + amount, -1.0, 1.0)
+
+
 ## เรียกทุก CHECK_TICKS
 func update() -> void:
 	var seconds := CHECK_TICKS * Simulation.STEP

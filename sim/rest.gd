@@ -62,7 +62,7 @@ func seek_sleep(villager: Villager, hour: float) -> bool:
 		return false
 	villager.task = Villager.Task.GO_TO_BED
 	villager.rest_time = 0.0
-	var door := _door_of(villager)
+	var door := door_of(villager)
 	# ไปไม่ถึงบ้านก็นอนตรงที่ยืนอยู่
 	villager.work_cell = villager.cell() if door == Town.NOWHERE else door
 	villager.walk_to(villager.work_cell, _pathfinder)
@@ -101,8 +101,9 @@ func drop_cancelled() -> void:
 			villager.drop_task()
 
 
+## คนเจ็บที่นอนพักอยู่ก็นับด้วย
 func sleeping() -> int:
-	return _villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.SLEEP).size()
+	return _villagers.filter(func(v: Villager) -> bool: return v.task in [Villager.Task.SLEEP, Villager.Task.RECOVER]).size()
 
 
 func _bed_quality(villager: Villager) -> float:
@@ -110,7 +111,7 @@ func _bed_quality(villager: Villager) -> float:
 
 
 ## ช่องข้างบ้านที่ใกล้ที่สุด เลือกฝั่งถนนก่อน
-func _door_of(villager: Villager) -> Vector2i:
+func door_of(villager: Villager) -> Vector2i:
 	var best := Town.NOWHERE
 	var best_score := INF
 	for cell in Town.adjacent_cells(_town.buildings[villager.home]):
