@@ -40,6 +40,13 @@ const PAINTED_MODELS: Dictionary[StringName, StringName] = {
 	BuildingTypes.PASTURE: &"h_pasture",
 	BuildingTypes.WEAVER: &"h_weaver",
 	BuildingTypes.TAVERN: &"h_tavern",
+	BuildingTypes.MINE: &"h_mine",
+	BuildingTypes.SMITHY: &"h_smithy",
+	BuildingTypes.SCHOOL: &"h_school",
+	BuildingTypes.CHAPEL: &"h_chapel",
+	BuildingTypes.FOUNTAIN: &"h_fountain",
+	BuildingTypes.WATCHTOWER: &"h_watchtower",
+	BuildingTypes.CASTLE: &"h_castle",
 }
 const PAINTED_COTTAGES: Array[StringName] = [&"h_stone_cottage", &"h_forest_cottage", &"h_harbour_house", &"h_townhouse", &"h_house_arcade", &"h_house_old"]
 const PAINTED_BLOCK := &"h_house_merged"
@@ -59,6 +66,9 @@ const PAINTED_CHIMNEYS: Dictionary[StringName, Array] = {
 	&"h_bakery": [Vector3(1.22, 2.8, -0.72)],
 	&"h_weaver": [Vector3(-1.25, 4.1, -0.95)],
 	&"h_tavern": [Vector3(-1.9, 5.8, -1.5), Vector3(1.0, 5.75, -1.6)],
+	&"h_smithy": [Vector3(1.05, 3.9, -1.3)],
+	&"h_school": [Vector3(2.05, 4.95, -1.75)],
+	&"h_castle": [Vector3(2.95, 5.6, -2.55), Vector3(-3.0, 5.2, -2.7)],
 }
 ## สีหลังคาและบานหน้าต่างของบ้าน แต่ละหลังได้คนละคู่
 const HOME_COLORS: Array[Array] = [
@@ -76,6 +86,13 @@ const WORK_COLORS: Dictionary[StringName, Array] = {
 	BuildingTypes.PASTURE: [Color("9a8a68"), Color("7a9a5a")],
 	BuildingTypes.WEAVER: [Color("7a6f98"), Color("5f6fae")],
 	BuildingTypes.TAVERN: [Color("9c5a48"), Color("4a7a5a")],
+	BuildingTypes.MINE: [Color("a8593c"), Color("6f7f8a")],
+	BuildingTypes.SMITHY: [Color("5f5a62"), Color("6fa3b8")],
+	BuildingTypes.SCHOOL: [Color("4f7f86"), Color("d0a04a")],
+	BuildingTypes.CHAPEL: [Color("4d6f9c"), Color("8a6fae")],
+	BuildingTypes.FOUNTAIN: [Color("8a6f69"), Color("6fb7cf")],
+	BuildingTypes.WATCHTOWER: [Color("8a4a44"), Color("3f6f9a")],
+	BuildingTypes.CASTLE: [Color("44689a"), Color("b0524a")],
 }
 ## บ้านที่ยกระดับแล้ว หลังคาสีสดและบานหน้าต่างเด่น
 const FINE_COLORS: Array[Array] = [

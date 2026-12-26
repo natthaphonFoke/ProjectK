@@ -654,5 +654,190 @@ h.done()
 h=House('q_feast'); table(0,0,0); h.solid((-.05,.06,.58),(.17,.12,.09),'gold',lambda d:.75+.3*d.z,ICO2); h.limb([(.18,.0,.52),(.18,.0,.55)],[.13,.15],'plaster',9,1.0)
 for k in range(5): a=TAU*k/5; h.solid((.18+.06*math.cos(a),.06*math.sin(a),.60),(.045,.045,.045),('cloth','gold','leaf')[k%3],lambda d:.85+.2*d.z,ICO1)
 h.solid((-.42,-.05,.56),(.10,.08,.06),'timber',lambda d:.9+.2*d.z,ICO1); h.barrel(.78,.05,.18,.44); h.done()
+# ===== the buildings of the town and city ages
+def rough(h,x,y,r,z=.0,color='stone',flat=1.0,light=1.0): h.solid((x,y,z+r*.55*flat),(r,r*R.uniform(.82,1.0),r*R.uniform(.80,.98)*flat),color,lambda d:(.62+.38*d.z)*light,ICO2,.16)
+def tower(h,cx,cy,r,z0,z1,n=12,color='stone',count=4,light=1.0,turn=0.0):
+    """a round tower; returns its flat sides"""
+    p=lambda k:(cx+r*math.cos(turn+TAU*k/n),cy+r*math.sin(turn+TAU*k/n)); W=[]
+    for k in range(n):
+        a,b=Vector(p(k)),Vector(p(k+1)); w=Side(a,b-a,(b-a).length,z0); h.sheet(w,z1-z0,color,(.70*light,.94*light),3); h.stones(w,z1-z0,color,count,0,.85); W.append(w)
+    return W
+def band(h,cx,cy,r,z,t=.12,out=.07,n=12,color='sand',turn=0.0):
+    for k in range(n):
+        a,b=turn+TAU*k/n,turn+TAU*(k+1)/n; A,B=Vector((math.cos(a),math.sin(a),0)),Vector((math.cos(b),math.sin(b),0)); c=Vector((cx,cy,z)); o=(A+B).normalized()
+        h.quad([c+A*(r+out),c+B*(r+out),c+B*(r+out)+Z*t,c+A*(r+out)+Z*t],color,1.0,o); h.quad([c+A*(r+out)+Z*t,c+B*(r+out)+Z*t,c+B*(r-.1)+Z*t,c+A*(r-.1)+Z*t],color,1.08,Z); h.quad([c+A*r,c+B*r,c+B*(r+out),c+A*(r+out)],color,.55,-Z)
+def teeth(h,cx,cy,r,z,n=10,a=.26,b=.18,c=.30,color='stone'):
+    for k in range(n): t=TAU*(k+.5)/n; h.block((cx+r*math.cos(t),cy+r*math.sin(t),z),(b,a,c),color,t,R.uniform(.92,1.08))
+def rampart(h,w,z,color='stone',step=.52,depth=.34):
+    """a walk on top of a wall with teeth towards the outside"""
+    h.quad([w.at(0,z,0),w.at(w.L,z,0),w.at(w.L,z,-depth),w.at(0,z,-depth)],'sand',.92,Z); h.slab(w,0,w.L,z-.10,z,0,.07,'sand',1.02)
+    n=max(1,int(w.L/step)); [h.slab(w,w.L*(i+.5)/n-.14,w.L*(i+.5)/n+.14,z,z+.32,-.13,.05,color,R.uniform(.95,1.1)) for i in range(n)]
+def flagpole(h,x,y,z,height=.9,color='cloth',size=.62):
+    h.bar((x,y,z),(x,y,z+height),.022,'iron'); h.solid((x,y,z+height+.03),.045,'gold')
+    for i in range(4):
+        u,v=i/4,(i+1)/4; f=lambda t,e:Vector((x+.02+size*t,y+.05*math.sin(t*5),z+height-.04-e*(.34*(1-.45*t))-.05*t)); h.face([f(u,0),f(v,0),f(v,1),f(u,1)],color,1.05-.1*u,Vector((0,-1,.2)),[u,v,v,u],1.0)
+# --- mine, 3 x 3: a rocky hill with a timbered mouth, rails, an ore cart and a winding frame
+h=House('h_mine')
+for x,y,r,f in((-.9,1.35,1.55,1.1),(.95,1.55,1.40,1.2),(0,1.2,1.50,1.35),(-1.95,.75,.95,.9),(1.95,.80,.98,.95),(-1.6,2.0,.85,1.0),(1.75,2.05,.80,.9),(0,2.15,1.05,1.2)): rough(h,x,y,r,-.12,'stone',f)
+for x,y,z,r in((-1.0,.35,1.55,.42),(.95,.45,1.65,.40),(-.1,.75,2.35,.55),(-1.7,.1,.7,.45),(1.65,.05,.75,.42)): rough(h,x,y,r,z-.2,'slate' if x>0 else 'stone',.9,1.05)
+m=Side((-.62,-.42),(1,0),1.24,0); h.quad([m.at(0,0,.0),m.at(1.24,0,.0),m.at(1.24,1.55,.0),m.at(0,1.55,.0)],'iron',.22,m.n)
+for x in(-.70,.70): h.bar((x,-.50,0),(x*.93,-.50,1.62),.095); h.bar((x*1.02,-.05,0),(x*.95,-.05,1.60),.08)
+h.bar((-.92,-.50,1.66),(.92,-.50,1.66),.11); h.bar((-.85,-.05,1.64),(.85,-.05,1.64),.09); [h.bar((x,-.62,1.78),(x+.02,.25,1.86),.07,'plank') for x in(-.62,-.31,0,.31,.62)]
+for e in(-1,1): h.bar((e*.66,-.50,1.12),(e*.34,-.50,1.62),.05)
+h.block((0,-.60,1.30),(.16,.16,.20),'glass',0,1.2); h.block((0,-.60,1.50),(.20,.20,.04),'iron')
+for k in range(9): y=-.75-.24*k; h.block((R.uniform(-.02,.02),y,0),(.86,.10,.05),'timber',R.uniform(-.05,.05),R.uniform(.8,1))
+for x in(-.24,.24): h.bar((x,-.30,.075),(x,-2.75,.075),.022,'iron',1.1)
+def ore_cart(h,x,y,fill=True):
+    for e in(-1,1):
+        for f in(-1,1): h.limb([(x+e*.25,y+f*.22,.14),(x+e*.30,y+f*.22,.14)],[.11,.11],'iron',9,.8)
+    W=h.sides(x-.29,x+.29,y-.38,y+.38,.18); [h.sheet(w,.40,'plank',(.8,1.0),1) for w in W]; [h.slab(w,0,w.L,v,v+.05,0,.02,'iron') for w in W for v in(.02,.35)]
+    if fill: [rough(h,x+R.uniform(-.18,.18),y+R.uniform(-.26,.26),R.uniform(.10,.15),.52,'roof' if k%3 else 'gold',.9,1.05) for k in range(11)]
+ore_cart(h,0,-1.55)
+for k in range(16): a=R.uniform(0,TAU); r0=R.uniform(0,.55); rough(h,-1.75+r0*math.cos(a),-1.55+r0*math.sin(a)*.8,R.uniform(.13,.26),.30*(1-r0/.6),'roof' if k%3 else 'stone',.9)
+for k in range(10): a=R.uniform(0,TAU); r0=R.uniform(0,.34); rough(h,-2.35+r0*math.cos(a),-.75+r0*math.sin(a),R.uniform(.10,.18),.12*(1-r0/.4),'stone',.9)
+# the frame with a wheel over a shaft
+for e in(-1,1): h.bar((1.75+e*.45,-1.95,0),(1.75+e*.10,-1.52,2.35),.065); h.bar((1.75+e*.45,-1.05,0),(1.75+e*.10,-1.48,2.35),.065); h.bar((1.75+e*.36,-1.84,.60),(1.75+e*.36,-1.16,.60),.04)
+h.bar((1.40,-1.5,2.30),(2.10,-1.5,2.30),.06); h.limb([(1.70,-1.5,2.30),(1.80,-1.5,2.30)],[.34,.34],'timber',12,.9); h.limb([(1.69,-1.5,2.30),(1.81,-1.5,2.30)],[.12,.12],'iron',8); h.bar((1.75,-1.82,2.30),(1.75,-1.82,.55),.013,'sand'); h.block((1.75,-1.82,.30),(.30,.30,.28),'plank',.2); h.block((1.75,-1.5,0),(1.05,.85,.08),'plank',0,.8); h.block((1.75,-1.5,.085),(.62,.50,.01),'iron',0,.3)
+crate(h,2.35,-.45,0,.42,.3); h.barrel(1.05,-.95,.18,.42); h.shrub(-2.5,.2,.26,8,'gold'); h.shrub(2.55,.35,.24,6); h.bar((-1.05,-.95,0),(-.90,-.72,.95),.024,'plank'); h.limb([(-1.12,-.62,.93),(-.90,-.73,.99),(-.70,-.86,.90)],[.012,.035,.012],'iron',5)
+h.done()
+# --- smithy, 2 x 2: a stone house with a wide chimney and an open forge
+h=House('h_smithy'); B=h.stone_box(-1.70,.25,-.45,1.45,0,1.85,'stone',6,'sand'); h.gable(-1.70,.25,-.45,1.45,1.85,3.25,'y',.26,.22,.06,'roof','timber')
+h.door(B[0],.72,.72,1.32,'timber',True); h.window(B[0],1.50,.62,.36,.50,True); h.window(h.gables[0],.97,.30,.30,.38,False); h.window(B[3],1.0,.62,.40,.50,True,True); h.window(B[2],1.0,.62,.40,.50)
+h.shed(B[1],.05,1.85,1.42,1.92,1.42,'roof',True,0,.24)
+h.block((1.02,1.02,0),(1.10,.72,.72),'slate'); h.block((1.02,.98,.72),(.86,.52,.05),'iron',0,.6); h.block((1.02,.98,.75),(.70,.38,.05),'glass',0,1.5)
+for k in range(9): h.solid((1.02+R.uniform(-.28,.28),.98+R.uniform(-.13,.13),.82),(.06,.06,.05),'glass' if k%2 else 'iron',lambda d:1.3 if k%2 else .6,ICO1,.1)
+h.chimney(1.05,1.30,.7,3.65,.56); h.quad([(.62,.72,1.62),(1.44,.72,1.62),(1.30,1.05,2.05),(.80,1.05,2.05)],'slate',.75,Vector((0,-1,.5)))
+h.limb([(.78,-.28,0),(.78,-.28,.42)],[.23,.20],'timber',9,.95); h.block((.78,-.28,.42),(.26,.18,.10),'iron',.2,.9); h.block((.78,-.28,.52),(.50,.20,.12),'iron',.2,1.15); h.limb([(1.02,-.24,.585),(1.20,-.20,.60)],[.075,.02],'iron',6,1.1); h.block((.70,-.30,.64),(.30,.05,.03),'glass',.35,1.3)
+h.bar((.58,-.22,.66),(.95,-.42,.74),.022,'plank'); h.block((.56,-.21,.62),(.10,.17,.10),'iron',.2,1.05)
+h.barrel(1.55,-.12,.21,.44); h.face([Vector((1.55+.16*math.cos(TAU*k/9),-.12+.16*math.sin(TAU*k/9),.445)) for k in range(9)],'shutter',1.0,Z)
+for i,x in enumerate((.42,.56,.70)): h.bar((x,1.70,.95),(x,1.70,1.45),.018,'iron')
+h.bar((.30,.55,1.50),(.30,1.25,1.50),.02,'iron'); [h.bar((.30,y,1.48),(.30,y,1.12),.016,'iron') or h.limb([(.30,y-.07,1.10),(.30,y+.07,1.10)],[.03,.03],'iron',5,1.1) for y in(.62,.82,1.02,1.20)]
+h.logs(-1.05,-.85,0,.75,3,.075,'x'); crate(h,-1.72,-.95,0,.34,.25); [rough(h,-1.72+R.uniform(-.1,.1),-.95+R.uniform(-.1,.1),.09,.30,'roof',.9) for _ in range(6)]
+sign(h,B[0],.22,1.52,[(((-.12,-.12),(-.07,-.12),(-.07,.05),(-.03,.09),(.03,.09),(.07,.05),(.07,-.12),(.12,-.12),(.12,.07),(.05,.14),(-.05,.14),(-.12,.07)),'iron',.9)])
+h.lamp(B[0],1.14,1.25); h.ivy(B[3],1.5,2.2,.3,5); h.shrub(-1.95,.25,.22,8,'gold'); h.done()
+# --- school, 3 x 3: tall windows, a bell on the roof, a yard with a board and benches
+h=House('h_school'); B=h.stone_box(-2.40,2.40,.05,2.35,0,.55,'sand',5,'stone'); W=h.timber_box(-2.40,2.40,.05,2.35,.55,2.45,.80,.42,(0,3)); h.gable(-2.40,2.40,.05,2.35,2.45,4.10,'x',.30,.26,.08,'roof','timber')
+P=h.stone_box(-.80,.80,-.75,.10,0,1.75,'sand',5,'stone'); h.gable(-.80,.80,-.75,.10,1.75,2.85,'y',.20,.18,.04,'roof','plaster',(1,0)); h.door(P[0],.80,.86,1.42,'stone',True,True); h.window(h.gables[-1],.80,.28,.34,.40,False)
+for u in(.55,1.20,3.60,4.25): h.window(W[0],u,.30,.44,1.12,True,u in(.55,4.25))
+for u in(.6,1.45,2.40,3.35,4.2): h.window(W[2],u,.30,.42,1.05,True)
+for k in(1,3): [h.window(W[k],u,.30,.42,1.05,True,u<1) for u in(.65,1.65)]; h.window(h.gables[0 if k==3 else 1],1.15,.35,.36,.50,False)
+h.block((0,1.20,3.92),(.92,.92,.30),'plank'); [h.bar((x,1.20+y,4.2),(x,1.20+y,5.05),.05) for x in(-.36,.36) for y in(-.36,.36)]; h.solid((0,1.20,4.66),(.19,.19,.22),'gold',lambda d:.65+.4*d.z); h.limb([(0,1.20,4.42),(0,1.20,4.52)],[.25,.18],'gold',9,.85); h.bar((-.4,1.2,4.96),(.4,1.2,4.96),.035); h.spire(0,1.20,.46,5.05,6.15,4,.14)
+h.dormer(-1.45,.30,1.0,2.95,.60,.50); h.dormer(1.45,.30,1.0,2.95,.60,.50); h.chimney(2.05,1.75,3.0,4.70,.38)
+# yard: board, benches, a globe and an abacus
+for e in(-1,1): h.bar((-1.70+e*.52,-1.15,0),(-1.70+e*.46,-1.02,1.42),.036)
+w=Side((-2.15,-1.12),(1,0),.90,.52); h.slab(w,-.05,.95,-.05,.75,0,.04,'timber',1.0); h.quad([w.at(0,0,.045),w.at(.9,0,.045),w.at(.9,.70,.045),w.at(0,.70,.045)],'leaf',.42,w.n)
+for v,u0,u1 in((.55,.08,.60),(.42,.08,.75),(.29,.08,.48)): h.beam(w,(u0,v),(u1,v),.025,.055,'plaster',1.1)
+h.face([w.at(.70+.09*math.cos(TAU*k/9),.20+.09*math.sin(TAU*k/9),.055) for k in range(9)],'gold',1.0,w.n)
+for y in(-1.75,-2.25):
+    for x in(-2.0,-1.35): h.block((x,y,.24),(.52,.20,.05),'plank',R.uniform(-.06,.06)); [h.block((x+e*.19,y,0),(.05,.16,.24),'timber') for e in(-1,1)]
+h.limb([(1.55,-1.45,0),(1.55,-1.45,.06),(1.55,-1.45,.42)],[.20,.07,.05],'timber',9); h.solid((1.55,-1.45,.68),(.24,.24,.24),'shutter',lambda d:.75+.3*d.z,ICO2); [h.dab((1.55+.24*d[0],-1.45+.24*d[1],.68+.24*d[2]),Vector(d),.10,.08,'leaf',1.0) for d in((.5,-.8,.33),(-.6,-.7,.38),(.1,-.75,-.64),(-.1,-.3,.95),(.9,-.2,.38))]
+h.bar((1.33,-1.45,.52),(1.77,-1.45,.86),.014,'gold')
+for x in(2.15,2.55): h.bar((x,-1.7,0),(x,-1.7,.78),.03)
+for i,v in enumerate((.32,.48,.64)): h.bar((2.15,-1.7,v),(2.55,-1.7,v),.010,'iron'); [h.solid((2.21+.075*k+.02*i,-1.7,v),(.034,.034,.045),('cloth','gold','shutter')[i],lambda d:.85+.2*d.z,ICO1) for k in range(3)]
+h.bar((2.10,-1.7,.78),(2.60,-1.7,.78),.03); h.fence([(-2.75,-.35),(-2.75,-2.7),(-.55,-2.7)]); h.fence([(.55,-2.7),(2.80,-2.7),(2.80,-.35)])
+h.ivy(B[1],1.3,2.6,.6,7); h.ivy(W[0],.05,1.6,.10,3); h.shrub(-1.35,-.28,.26,18,'bloom'); h.shrub(1.35,-.28,.26,18,'gold'); h.shrub(2.35,-.25,.24,10); h.lamp(P[0],.18,1.15); h.done()
+# --- chapel, 3 x 3: a stone nave, a tower with a great bell and a tall pointed roof
+h=House('h_chapel'); B=h.stone_box(-1.25,1.25,-.80,2.45,0,2.35,'sand',4,'stone'); h.gable(-1.25,1.25,-.80,2.45,2.35,4.35,'y',.26,.20,.06,'roof','sand',(0,1))
+for k in(1,3):
+    for i,u in enumerate((.62,1.62,2.62)):
+        h.window(B[k],u,.75,.40,1.05,False,False,False,'stone')
+        for e in((-.5,) if i else (-.5,)): h.slab(B[k],u+e-.12,u+e+.12,0,1.55,0,.26,'stone',.95); h.slab(B[k],u+e-.14,u+e+.14,1.55,1.68,0,.20,'sand',1.05)
+    h.slab(B[k],3.10,3.26,0,1.55,0,.26,'stone',.95)
+h.window(B[2],1.25,.75,.50,1.10,False,False,False,'stone'); h.window(h.gables[-1],1.25,.35,.34,.60,False,False,False,'stone')
+T=h.stone_box(-.86,.86,-2.10,-.55,0,4.55,'sand',4,'stone')
+for w in T: h.slab(w,-.07,w.L+.07,2.35,2.50,0,.09,'stone',1.05); h.slab(w,-.10,w.L+.10,4.40,4.58,0,.13,'stone',1.05)
+h.door(T[0],.86,.92,1.55,'stone',True,True); f=T[0]; c=f.at(.86,3.05,.03); n=18
+h.face([c+f.d*.44*math.cos(TAU*k/n)+Z*.44*math.sin(TAU*k/n) for k in range(n)],'stone',1.05,f.n); h.face([c+f.n*.015+f.d*.36*math.cos(TAU*k/n)+Z*.36*math.sin(TAU*k/n) for k in range(n)],'glass',1.0,f.n)
+for k in range(8): a=TAU*k/8; h.bar(c+f.n*.03+(f.d*math.cos(a)+Z*math.sin(a))*.08,c+f.n*.03+(f.d*math.cos(a)+Z*math.sin(a))*.36,.016,'stone')
+h.face([c+f.n*.045+f.d*.09*math.cos(TAU*k/8)+Z*.09*math.sin(TAU*k/8) for k in range(8)],'gold',1.05,f.n); [h.slit(T[k],.78,3.0,.16,.60,'stone') for k in(1,3)]
+for x in(-.74,.74):
+    for y in(-1.98,-.67): h.block((x,y,4.58),(.24,.24,1.05),'sand')
+h.bar((-.7,-1.32,5.52),(.7,-1.32,5.52),.055); h.solid((0,-1.32,5.18),(.32,.32,.34),'gold',lambda d:.62+.42*d.z); h.limb([(0,-1.32,4.80),(0,-1.32,4.98)],[.42,.30],'gold',12,.85); h.solid((0,-1.32,4.78),.07,'iron')
+h.block((0,-1.32,5.62),(1.78,1.62,.12),'stone',0,1.05); h.spire(0,-1.32,.84,5.74,8.35,8,.12,'roof',0)
+h.lamp(T[0],.18,1.30); h.lamp(T[0],1.54,1.30)
+h.ivy(B[1],2.7,2.6,.45,8); h.ivy(T[3],.3,3.4,.25,6); h.ivy(B[2],.4,2.6,.35,6); [h.shrub(x,y,.25,18,c2) for x,y,c2 in((-1.45,-1.55,'plaster'),(1.45,-1.55,'plaster'),(-1.85,.35,'bloom'),(1.85,.35,'gold'))]
+for x in(-2.15,2.15): h.block((x,-1.95,0),(.34,.34,.12),'stone',.2); h.limb([(x,-1.95,.1),(x,-1.95,.72)],[.10,.075],'stone',7); h.block((x,-1.95,.72),(.26,.26,.06),'sand'); h.solid((x,-1.95,.86),(.10,.10,.11),'glass',lambda d:1.2,ICO1)
+h.done()
+# --- fountain, 2 x 2: a round pool with two bowls, paving, benches and flowers
+h=House('h_fountain'); disc(h,0,0,.03,1.92,'sand',.92,28); disc(h,0,0,.036,1.50,'stone',1.0,26)
+for ring_r,cnt in((1.72,22),(1.34,18)):
+    for k in range(cnt): a=TAU*k/cnt+R.uniform(-.03,.03); h.block((ring_r*math.cos(a),ring_r*math.sin(a),.028),(.24,.36,.03),'stone' if (k+cnt)%3 else 'sand',a,R.uniform(.85,1.08))
+tower(h,0,0,1.10,0,.42,14,'sand',7); band(h,0,0,1.10,.42,.09,.09,14,'stone'); 
+for k in range(14): a,b=TAU*k/14,TAU*(k+1)/14; A,B2=Vector((math.cos(a),math.sin(a),0)),Vector((math.cos(b),math.sin(b),0)); h.quad([A*.98+Z*.51,B2*.98+Z*.51,B2*.98+Z*.30,A*.98+Z*.30],'sand',.7,-(A+B2))
+disc(h,0,0,.40,1.00,'shutter',1.0,14)
+for r0,l in((.82,1.18),(.58,1.10)):
+    for k in range(10): a=TAU*k/10+r0; h.dab((r0*math.cos(a),r0*math.sin(a),.408),Z,.13,.030,'plaster',1.05,Vector((-math.sin(a),math.cos(a),0)))
+h.limb([(0,0,.3),(0,0,.55),(0,0,.70),(0,0,1.02)],[.24,.17,.12,.16],'sand',10,1.0); h.limb([(0,0,1.02),(0,0,1.10),(0,0,1.20)],[.18,.46,.56],'stone',14,1.05); disc(h,0,0,1.185,.50,'shutter',1.08,14)
+h.limb([(0,0,1.16),(0,0,1.55)],[.10,.08],'sand',9); h.limb([(0,0,1.55),(0,0,1.61),(0,0,1.68)],[.10,.24,.29],'stone',12,1.08); disc(h,0,0,1.67,.25,'shutter',1.12,12); h.solid((0,0,1.86),(.12,.12,.16),'gold',lambda d:.75+.3*d.z,ICO2); h.solid((0,0,2.04),(.06,.06,.08),'gold')
+for k in range(8):   # falling water
+    a=TAU*k/8+.2; d=Vector((math.cos(a),math.sin(a),0)); t0=Vector((-d.y,d.x,0))
+    for r0,z0,z1,out in((.55,1.19,.42,.22),(.28,1.67,1.19,.12)):
+        for i in range(3): u,v=i/3,(i+1)/3; f=lambda t:d*(r0+out*t**.6)+Z*(z0+(z1-z0)*t*t); s0=t0*(.05 if r0>.4 else .035); h.face([f(u)-s0,f(u)+s0,f(v)+s0,f(v)-s0],'plaster' if k%2 else 'shutter',1.12,d+Z*.2)
+for k in range(4):
+    a=TAU*k/4+math.pi/4; x,y=1.62*math.cos(a),1.62*math.sin(a); h.block((x,y,0),(.46,.46,.30),'stone',a); h.solid((x,y,.36),(.24,.24,.18),'leaf',lambda d:.6+.3*d.z,ICO2,.14)
+    for j in range(12): t,u=R.uniform(0,TAU),R.uniform(0,.22); h.solid((x+u*math.cos(t),y+u*math.sin(t),.50+R.uniform(-.05,.05)-u*.3),(.045,.045,.04),('bloom','gold','plaster','cloth')[(k+j)%4],lambda d:.9+.2*d.z,ICO1)
+for a in(-math.pi/2,0,math.pi/2,math.pi): x,y=1.66*math.cos(a),1.66*math.sin(a); h.block((x,y,.25),(.24,.78,.06),'plank',a); [h.block((x+e*.28*-math.sin(a),y+e*.28*math.cos(a),0),(.20,.09,.25),'stone',a) for e in(-1,1)]
+h.done()
+# --- watchtower, 2 x 2: a stone foot, a jutting wooden room and a fire basket
+h=House('h_watchtower'); T=h.stone_box(-.92,.92,-.92,.92,0,3.10,'stone',6,'sand')
+for w in T: h.slab(w,-.08,w.L+.08,0,.34,0,.12,'stone',.95); h.slab(w,-.04,w.L+.04,1.62,1.74,0,.06,'sand')
+h.door(T[0],.92,.72,1.30,'sand',True,True); [h.slit(T[k],.92,2.05,.15,.50) for k in range(4)]; [h.slit(T[k],.92,.75,.13,.42) for k in(1,2,3)]
+W=h.plank_box(-1.22,1.22,-1.22,1.22,3.22,4.05); 
+for w in W:
+    h.beam(w,(0,.05),(w.L,.05),.12,.05); h.beam(w,(0,.80),(w.L,.80),.11,.06); [h.bar(w.at(u,-.62,-.26),w.at(u,.02,.02),.05) for u in(.18,1.22,2.26)]
+h.quad([(-1.22,-1.22,3.21),(1.22,-1.22,3.21),(1.22,1.22,3.21),(-1.22,1.22,3.21)],'timber',.4,-Z); h.quad([(-1.2,-1.2,4.0),(1.2,-1.2,4.0),(1.2,1.2,4.0),(-1.2,1.2,4.0)],'plank',.85,Z)
+for x in(-1.10,1.10):
+    for y in(-1.10,1.10): h.bar((x,y,4.0),(x,y,5.05),.075); h.bar((x,y,4.72),(x*.62,y,5.04),.04); h.bar((x,y,4.72),(x,y*.62,5.04),.04)
+for a,b in(((-1.18,-1.10),(1.18,-1.10)),((-1.18,1.10),(1.18,1.10)),((-1.10,-1.18),(-1.10,1.18)),((1.10,-1.18),(1.10,1.18))): h.bar((*a,5.05),(*b,5.05),.07)
+h.spire(0,0,1.18,5.10,6.85,4,.24,'roof'); flagpole(h,0,0,6.85,.95,'cloth',.70)
+h.limb([(.0,.0,4.0),(.0,.0,4.30)],[.05,.05],'iron',6); h.limb([(0,0,4.28),(0,0,4.52)],[.15,.26],'iron',9,.8); h.solid((0,0,4.58),(.20,.20,.20),'glass',lambda d:1.4,ICO1,.2)
+for e in(-1,1): h.limb([(e*.55,-1.28,3.62),(e*.55,-1.33,3.62)],[.27,.27],'shutter',12,1.0); h.limb([(e*.55,-1.33,3.62),(e*.55,-1.36,3.62)],[.09,.06],'gold',8)
+h.banner(T[0],.92,2.98,.46,.92); h.barrel(1.42,-.62,.19,.44); crate(h,1.45,-.05,0,.40,.2); h.bar((-1.38,-.55,0),(-1.05,-.55,1.55),.024,'plank'); h.bar((-1.45,-.25,0),(-1.05,-.25,1.60),.024,'plank'); [h.limb([(x,y,z),(x+.03,y,z+.18)],[.05,.004],'iron',4,1.05) for x,y,z in((-1.05,-.55,1.52),(-1.05,-.25,1.57))]
+h.ivy(T[1],1.3,2.4,.4,6); h.ivy(T[3],.5,2.8,.35,6); h.shrub(-1.45,-1.25,.24,10,'gold'); h.shrub(1.40,1.35,.24,8); h.done()
+# --- castle, 5 x 5: a ring wall with round towers, a gatehouse, a court and a tall keep with many roofs
+h=House('h_castle'); X=3.95
+def cone(x,y,r,z0,z1,n=12): h.spire(x,y,r,z0,z1,n,.14,'roof',0)
+def ring_tower(x,y,r,top,roof,n=12,flag=False,color='sand'):
+    W=tower(h,x,y,r,0,top,n,color,4); band(h,x,y,r,.0,.30,.12,n,'stone'); band(h,x,y,r,top*.52,.11,.06,n,'stone')
+    band(h,x,y,r,top-.02,.16,.15,n,'stone'); teeth(h,x,y,r+.10,top+.14,n,.24,.16,.24,'stone')
+    U=tower(h,x,y,r*.74,top,top+.62,n,color,3); [h.window(U[k],U[k].L/2,.16,.17,.32,False,False,False,'stone') for k in range(0,n,2)] if r>.7 else None
+    cone(x,y,r*.80,top+.60,roof,n)
+    for k in(n*3//4-2,n*3//4,n*3//4+2,1): h.slit(W[k%n],W[k%n].L/2,top*.62,.12,.40,'stone')
+    if flag: flagpole(h,x,y,roof,.8,'cloth',.62)
+# ring wall
+wall=[Side((-X,-X),(1,0),2*X,0),Side((X,-X),(0,1),2*X,0),Side((X,X),(-1,0),2*X,0),Side((-X,X),(0,-1),2*X,0)]
+for i,w in enumerate(wall):
+    h.sheet(w,2.05,'sand',(.70,.95)); h.stones(w,2.05,'sand',4); h.slab(w,0,w.L,0,.28,0,.12,'stone',.95); rampart(h,w,2.05,'sand')
+    inner=Side(w.at(w.L,0,-.34).xy,-w.d.xy,w.L,0); h.sheet(inner,2.05,'sand',(.62,.85),2)
+    if i: [h.slit(w,w.L*k/6,.95,.13,.42,'stone') for k in(1,2,4,5)]
+for x in(-X,X): ring_tower(x,-X,.86,3.05,5.15,12,True)
+for x in(-X,X): ring_tower(x,X,.92,3.55,5.90,12,True)
+# gatehouse
+for x in(-1.05,1.05): ring_tower(x,-X-.12,.58,2.95,4.70,10)
+G=h.stone_box(-.80,.80,-X-.38,-X+.62,0,2.85,'sand',4,None); [rampart(h,w,2.85,'stone',.40,.30) for w in G]; g=G[0]
+h.door(g,.80,1.08,1.72,'stone',False,True,'timber'); [h.bar(g.at(u,.0,.075),g.at(u,1.60,.075),.018,'iron') for u in(.42,.61,.80,.99,1.18)]; [h.bar(g.at(.30,v,.08),g.at(1.30,v,.08),.016,'iron') for v in(.35,.75,1.15)]
+h.banner(g,.80,2.70,.50,.78); [h.lamp(g,u,1.62) for u in(.16,1.44)]
+h.block((0,-X-.62,0),(1.45,.60,.07),'sand'); 
+# court: well, stacks and trees along the walls
+disc(h,0,-1.35,.035,1.65,'sand',.95,24)
+W=tower(h,-2.35,-1.9,.34,0,.46,10,'stone',6); band(h,-2.35,-1.9,.34,.46,.07,.05,10,'sand'); [h.bar((-2.35+e*.30,-1.9,.4),(-2.35+e*.30,-1.9,1.25),.035) for e in(-1,1)]; h.gable(-2.72,-1.98,-2.15,-1.65,1.25,1.60,'x',.10,.06,.02,'roof','plank')
+h.barrel(2.55,-2.55,.20,.46); h.barrel(2.95,-2.35,.20,.46); crate(h,2.30,-2.05,0,.42,.3); crate(h,2.85,-1.75,0,.46,-.2)
+for x,y in((-2.9,-2.9),(2.95,-3.0),(-3.05,-.4),(3.05,-.2)): h.shrub(x,y,.34,14,R.choice(['bloom','gold']))
+# great hall on the left, chapel wing on the right
+H1=h.stone_box(-3.25,-1.35,.10,3.20,0,2.55,'sand',4,'stone'); h.gable(-3.25,-1.35,.10,3.20,2.55,4.25,'y',.24,.20,.06,'roof','sand'); [h.window(H1[0],u,.95,.36,.95,False,False,False,'stone') for u in(.55,1.35)]; h.window(h.gables[-2],.95,.35,.36,.60,False,False,False,'stone'); [h.window(H1[3],u,1.35,.34,.80,False,False,False,'stone') for u in(.7,1.6,2.5)]
+H2=h.stone_box(1.35,3.25,.35,3.20,0,2.25,'sand',4,'stone'); W2=h.timber_box(1.28,3.32,.28,3.27,2.25,3.15,.70); h.gable(1.28,3.32,.28,3.27,3.15,4.75,'y',.24,.20,.06,'roof','timber'); h.door(H2[0],.60,.66,1.32,'stone',True,True); h.window(H2[0],1.40,.75,.36,.70,False,False,False,'stone'); [h.window(W2[0],u,.18,.32,.50,True,True) for u in(.55,1.49)]; h.window(h.gables[-2],1.02,.35,.32,.48,False); [h.window(W2[1],u,.18,.32,.50) for u in(.6,1.5,2.4)]; h.chimney(2.95,2.55,3.6,5.35,.40); h.chimney(-3.0,2.70,3.2,4.95,.38)
+# keep
+K=h.stone_box(-1.55,1.55,.55,3.35,0,5.35,'sand',4,'stone')
+for w in K: h.slab(w,-.10,w.L+.10,0,.36,0,.14,'stone',.95); h.slab(w,-.06,w.L+.06,2.55,2.70,0,.09,'stone',1.03); h.slab(w,-.08,w.L+.08,5.20,5.38,0,.16,'stone',1.05); rampart(h,w,5.36,'sand',.46,.40)
+f=K[0]; h.door(f,1.55,1.02,1.75,'stone',False,True); h.block((0,.28,0),(1.9,.75,.10),'stone'); h.block((0,.40,.10),(1.6,.50,.10),'stone'); [h.window(f,u,1.05,.34,.90,False,False,False,'stone') for u in(.45,2.65)]; [h.window(f,u,3.20,.42,1.10,False,False,False,'stone') for u in(.55,1.55,2.55)]
+c=f.at(1.55,2.25,.03); [h.window(K[k],u,3.20,.38,.95,False,False,False,'stone') for k in(1,2,3) for u in(.75,2.05)]
+[h.banner(f,u,3.02,.40,1.25) for u in(1.05,2.05)]
+U=h.stone_box(-1.02,1.02,.98,2.92,5.36,6.65,'sand',4,'stone'); [h.window(U[0],u,.35,.34,.70,False,False,False,'stone') for u in(.50,1.02,1.54)]; [h.window(U[k],.97,.35,.34,.70,False,False,False,'stone') for k in(1,2,3)]; h.gable(-1.02,1.02,.98,2.92,6.65,8.25,'x',.24,.18,.05,'roof','sand'); h.dormer(0,1.10,1.9,6.85,.56,.50)
+for x,y,t,rf,r in((-1.58,.55,5.95,8.05,.44),(1.58,.55,5.95,8.05,.44),(-1.58,3.35,5.75,7.70,.42)):
+    W=tower(h,x,y,r,2.75,t,10,'sand',4); band(h,x,y,r,t-.06,.13,.10,10,'stone'); h.limb([(x,y,2.05),(x,y,2.78)],[.08,r],'stone',10,.8); [h.slit(W[k],W[k].L/2,t-3.35,.10,.34,'stone') for k in(5,7,8,9)]; cone(x,y,r,t+.07,rf,10)
+W=tower(h,1.45,3.15,.66,0,7.95,12,'sand',4); band(h,1.45,3.15,.66,7.80,.18,.18,12,'stone'); teeth(h,1.45,3.15,.76,7.98,12,.22,.15,.26,'stone'); [h.window(W[k],W[k].L/2,6.75,.16,.60,False,False,False,'stone') for k in range(0,12,2)]; tower(h,1.45,3.15,.50,7.95,8.60,12,'sand',3); cone(1.45,3.15,.52,8.58,10.9,12); flagpole(h,1.45,3.15,10.9,1.05,'cloth',.85)
+flagpole(h,-1.02,1.95,8.2,.7,'cloth',.55)
+h.ivy(wall[0],1.6,1.8,.7,9); h.ivy(wall[0],6.6,1.9,.5,7); h.ivy(wall[1],2.4,2.0,1.2,12); h.ivy(wall[3],5.0,2.0,1.4,12); h.ivy(wall[2],3.8,2.0,1.6,12); h.ivy(K[3],1.0,4.4,.6,10); h.ivy(H1[0],.12,2.2,.12,4)
+[h.shrub(x,y,.30,16,c2) for x,y,c2 in((-2.05,-4.45,'bloom'),(2.05,-4.45,'gold'),(-2.75,-4.40,'plaster'),(2.75,-4.40,'bloom'))]; h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/houses.glb'),export_materials='NONE')
 for k,v in TOPS.items(): k[0]=='h' and print('	"%s": [%s],'%(k,', '.join('Vector3(%s, %s, %s)'%t for t in v)))
