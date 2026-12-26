@@ -57,7 +57,7 @@ const HOUSING: Dictionary[StringName, int] = {
 	COTTAGE: 4,
 }
 
-const COTTAGE_VARIANTS := 4
+const COTTAGE_VARIANTS := 6
 ## คนที่อยู่เพิ่มได้ต่อบ้านหนึ่งหลังเมื่อรวมเป็นบ้านใหญ่ (รวมทั้งหลัง 20 คน)
 const BLOCK_HOUSING_BONUS := 1
 

@@ -9,12 +9,16 @@ const STEPS_PER_CELL := 3
 const WATER_HEIGHT := -0.38
 const WATER_SIZE := 1200.0
 const GRID_STRENGTH := 0.10
+const PAVED_TYPES: Array[StringName] = [BuildingTypes.TOWN_HALL, BuildingTypes.STOREHOUSE]
 
 var _sim: Simulation
 var _cells: Image
 ## ถนนที่วาดไว้แล้ว ใช้หาช่องที่เปลี่ยน
 var _roads: Dictionary[Vector2i, bool] = {}
 var _texture: ImageTexture
+## ลานปูหินใต้ศาลากลาง คลัง และบ้านใหญ่
+var _paved: Image
+var _paved_texture: ImageTexture
 var _ground := ShaderMaterial.new()
 var _water := ShaderMaterial.new()
 
@@ -29,6 +33,13 @@ func setup(sim: Simulation) -> void:
 	for cell in sim.town.road_cells():
 		_roads[cell] = true
 	_texture = ImageTexture.create_from_image(_cells)
+	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_R8)
+	_paint_yards()
+	_paved_texture = ImageTexture.create_from_image(_paved)
+	_ground.set_shader_parameter(&"paved", _paved_texture)
+	_ground.set_shader_parameter(&"grass_paint", preload("res://assets/ground/grass.jpg"))
+	_ground.set_shader_parameter(&"road_paint", preload("res://assets/ground/road.jpg"))
+	_ground.set_shader_parameter(&"paving_paint", preload("res://assets/ground/paving.jpg"))
 	var noise := _noise()
 	for material in [_ground, _water]:
 		material.set_shader_parameter(&"cells", _texture)
@@ -61,7 +72,10 @@ func setup(sim: Simulation) -> void:
 	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void:
 		_paint(cell)
 		_texture.update(_cells))
-	sim.town.changed.connect(_refresh_roads)
+	sim.town.changed.connect(func() -> void:
+		_refresh_roads()
+		_paint_yards()
+		_paved_texture.update(_paved))
 
 
 func show_grid(on: bool) -> void:
@@ -80,6 +94,14 @@ func _refresh_roads() -> void:
 	for cell: Vector2i in changed:
 		_paint(cell)
 	_texture.update(_cells)
+
+
+func _paint_yards() -> void:
+	_paved.fill(Color.BLACK)
+	for building: Building in _sim.town.buildings.values():
+		if building.type in PAVED_TYPES or building.is_merged():
+			var rect := building.footprint()
+			_paved.fill_rect(Rect2i(rect.position + Vector2i(PAD, PAD), rect.size), Color.WHITE)
 
 
 func _paint_all() -> void:

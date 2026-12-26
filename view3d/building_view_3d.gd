@@ -3,7 +3,8 @@ extends Node3D
 ## อาคารหนึ่งหลัง: โมเดล ป้ายเตือน แปลงข้าว และตะเกียงตอนกลางคืน
 
 const ROWS := 11
-const COTTAGE_NAMES: Array[String] = ["บ้านหิน", "บ้านป่า", "บ้านริมท่า", "บ้านกรอบไม้"]
+const SOIL := preload("res://assets/ground/soil.jpg")
+const COTTAGE_NAMES: Array[String] = ["บ้านหิน", "บ้านป่า", "บ้านริมท่า", "บ้านกรอบไม้", "บ้านใต้ถุน", "บ้านปูนเก่า"]
 const BLOCK_NAME := "บ้านใหญ่"
 const GREEN := Color(0.42, 0.62, 0.34)
 const GOLD := Color(1.0, 0.86, 0.52)
@@ -86,11 +87,15 @@ func _plant_field() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(side, side) * 0.98
 	var earth := StandardMaterial3D.new()
-	earth.albedo_color = Color("7a5836")
+	earth.albedo_texture = SOIL
+	# ร่องดินในภาพมี 12 แถว ปรับให้ตรงกับแถวข้าว
+	earth.uv1_scale = Vector3.ONE * 0.956
+	earth.uv1_offset = Vector3(0.0637, 0, 0)
 	earth.roughness = 1.0
 	plane.material = earth
 	soil.mesh = plane
 	soil.position.y = 0.025
+	soil.rotation.y = PI / 2.0
 	soil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_model.add_child(soil)
 	var spots: Array[Transform3D] = []

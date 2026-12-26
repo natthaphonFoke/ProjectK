@@ -4,11 +4,12 @@
 
 - เปิดแชตใหม่ต่อหนึ่งภาพ แนบภาพที่ระบุ (อยู่ใน `assets/incoming/`) แล้วก๊อปทั้งกล่อง
 - บันทึกผลตามชื่อที่บอกใน `assets/incoming/` หรือส่งให้ Claude ในแชต
-- ได้แล้ว ไม่ต้องขอซ้ำ: 01 บ้านป่า, 02 โรงเตี๊ยม, 03 ชาวไร่, 04 ศาลากลาง, 06 โรงขุดหิน, 07 บ้านนายพราน, 08 โรงตัดไม้, 09 โรงนา
-- **ขอต่อได้เลย:** 05 โกดัง, 10-12 บ้านเพิ่ม, 13-15 ชาวบ้าน, 16-19 พื้นดิน
+- ได้แล้ว ไม่ต้องขอซ้ำ: 01 บ้านป่า, 02 โรงเตี๊ยม, 03 ชาวไร่, 04 ศาลากลาง, 06 โรงขุดหิน, 07 บ้านนายพราน, 08 โรงตัดไม้, 09 โรงนา, 05 โกดัง, 10-12 บ้านเพิ่ม, 16-19 พื้นดิน
+- **ขอต่อได้เลย:** 20-22 ต้นไม้ (ท้ายไฟล์)
+- พักไว้ก่อน: 13-15 ชาวบ้าน ใช้ชาวไร่เปลี่ยนสีเสื้อไปก่อน
 - อาคารชุดเก่า (G007) เลิกใช้แล้วเช่นกัน ทุกหลังออกแบบใหม่ให้เข้ากับ `G010-houses.jpg`
 - คนยึดสไตล์จาก `G011-people-*.jpg` ไม่ใช้คนชุดเก่า (G007) แล้ว
-- ต้นไม้ ดอกไม้ หิน และของตกแต่ง **ไม่ต้องขอเพิ่ม**
+- ดอกไม้ หิน และของตกแต่ง **ไม่ต้องขอเพิ่ม**
 
 ## ชุดที่ 1: ทดสอบปั้นคน 1 ภาพ
 
@@ -328,4 +329,62 @@ LAYOUT: wide 16:9 image, plain light grey background. Five views at the same sca
 VIEWS: flat orthographic elevations like an architect's drawing. No perspective, no tilt. Ridge, eaves and floor levels line up exactly across the upper row. Doors, windows, chimneys and porches are in matching positions in every view. Invent simple, plausible walls for any side the attached picture does not show.
 
 Draw the building only: no ground, plants, ivy, loose barrels, crates, tools, people, text, labels or watermarks. Even light, no cast shadows on the ground. Original design, not taken from any existing film, anime or game.
+```
+
+## ชุดที่ 5: ต้นไม้ 3 ภาพ
+
+ต้นไม้ไม่ต้องขอ 5 ด้านแบบบ้าน เพราะทุกด้านคล้ายกัน และใบเล็กๆ ปั้นจากภาพทั้งต้นไม่ได้
+ใช้ภาพทรงต้นเป็นแบบ แล้วใช้กิ่งใบกับเปลือกไม้มาประกอบเป็นต้นจริง
+
+### 20 ทรงต้นไม้
+แนบ: `G010-houses.jpg`  
+บันทึกเป็น: `G011-trees.jpg`
+
+```text
+Draw a tree design sheet for 3D modelling, in the same hand-painted fantasy game art style as the attached houses. Do not draw any houses.
+
+LAYOUT: wide 16:9 image, plain light grey background. Five trees in one row, evenly spaced, standing on one ground line, all at the same scale, none touching another. Below each tree, the same tree seen straight from above.
+
+TREES, left to right:
+1. A broad old oak with a thick trunk, visible main branches and separate rounded clumps of leaves with gaps of sky between them.
+2. A slender birch with white bark and a light, airy crown.
+3. A tall, narrow spruce with layered drooping branches and a bit of trunk showing at the bottom.
+4. A round apple tree with a short crooked trunk and a few red apples.
+5. A young maple with a slightly uneven crown and warm green leaves.
+
+STYLE: natural and graceful shapes, not perfect balls or cones. Soft painted leaves with lighter tops and darker undersides. Rich, slightly muted greens.
+
+Flat side view with no perspective. Even light, no cast shadows on the ground, no text, labels or watermarks.
+```
+
+### 21 กิ่งใบ (สำคัญที่สุด)
+แนบ: ภาพข้อ 20 ที่ได้มา  
+บันทึกเป็น: `G011-branches.jpg`
+
+```text
+Draw a sheet of single leafy branches for a 3D game, matching the leaves and colours of the trees in the attached image.
+
+LAYOUT: square 1:1 image on a completely flat, pure white background. A grid of 3 columns and 3 rows, one branch in the centre of each cell, with wide empty space between them. No branch touches another or the edge of the image.
+
+ROW 1: three different oak branches. ROW 2: one birch branch, one maple branch, one apple branch with two small red apples. ROW 3: two different spruce branches with drooping needles, and one low leafy bush clump.
+
+EACH BRANCH: one full, dense spray of leaves seen flat from the front, stem at the bottom, leaves fanning up and out. Clear, crisp leaf outline against the white. Individual leaves are fairly large and easy to read.
+
+Even, flat light. No shadows on the background, no gradients, no grass, no whole trees, no text, labels, grid lines or watermarks.
+```
+
+### 22 เปลือกไม้
+แนบ: ภาพข้อ 20 ที่ได้มา  
+บันทึกเป็น: `G011-bark.jpg`
+
+```text
+Draw three tree bark textures for a 3D game, in the same hand-painted style as the attached image.
+
+LAYOUT: square 1:1 image divided into three equal vertical strips side by side that fill the whole image, with hard straight edges between them and no gaps or borders.
+
+LEFT STRIP: rough brown oak bark with deep vertical cracks and a little moss. MIDDLE STRIP: white birch bark with short dark horizontal marks. RIGHT STRIP: reddish brown spruce bark with small scales.
+
+Each strip is flat bark seen straight on, evenly lit from edge to edge, with no trunk outline, no rounding, no shadows and no background. The top edge continues seamlessly into the bottom edge.
+
+No leaves, text, labels or watermarks.
 ```

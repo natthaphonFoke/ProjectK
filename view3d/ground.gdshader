@@ -3,6 +3,11 @@ render_mode diffuse_lambert, specular_disabled;
 // หนึ่งพิกเซลของ cells คือหนึ่งช่อง: r น้ำ, g ป่า, b หิน, a ถนน
 
 uniform sampler2D cells : filter_linear, repeat_disable;
+// ลานปูหิน
+uniform sampler2D paved : filter_linear, repeat_disable;
+uniform sampler2D grass_paint : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D road_paint : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D paving_paint : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform vec2 map_size;
 uniform float cell_size;
@@ -30,12 +35,13 @@ void fragment() {
 	vec4 near = texture(cells, cell_uv(place + wobble));
 	vec4 exact = texture(cells, cell_uv(place + wobble * 0.35));
 
-	vec3 grass = mix(vec3(0.215, 0.330, 0.105), vec3(0.310, 0.415, 0.150), smoothstep(0.35, 0.65, broad));
-	grass = mix(grass, vec3(0.400, 0.450, 0.190), smoothstep(0.52, 0.72, middle) * 0.5);
-	grass *= 0.92 + 0.16 * fine;
+	// ผสมภาพเดียวกันสองขนาด ตาจะจับลายซ้ำได้ยากขึ้น
+	vec3 grass = mix(texture(grass_paint, place / 17.0).rgb, texture(grass_paint, place.yx / 41.0 + 0.3).rgb, 0.35);
+	grass *= mix(vec3(0.50, 0.62, 0.50), vec3(0.76, 0.80, 0.66), smoothstep(0.35, 0.65, broad));
 	vec3 forest = mix(vec3(0.130, 0.195, 0.070), vec3(0.205, 0.195, 0.095), smoothstep(0.4, 0.65, middle)) * (0.8 + 0.4 * fine);
 	vec3 rock = mix(vec3(0.270, 0.255, 0.210), vec3(0.360, 0.345, 0.300), smoothstep(0.35, 0.6, fine)) * (0.8 + 0.4 * middle);
-	vec3 dirt = mix(vec3(0.480, 0.350, 0.205), vec3(0.550, 0.420, 0.260), smoothstep(0.35, 0.65, fine)) * (0.92 + 0.16 * middle);
+	vec3 dirt = texture(road_paint, place / 9.0).rgb * (0.80 + 0.2 * middle);
+	vec3 paving = texture(paving_paint, place / 6.0).rgb * (0.78 + 0.2 * middle);
 	vec3 sand = vec3(0.560, 0.455, 0.280) * (0.88 + 0.24 * fine);
 
 	vec3 color = mix(grass, forest, smoothstep(0.3, 0.65, near.g));
@@ -46,6 +52,10 @@ void fragment() {
 	float road = exact.a + (fine - 0.5) * 0.16;
 	color = mix(color, mix(grass, dirt, 0.4) * 0.8, smoothstep(0.30, 0.46, road) * 0.8);
 	color = mix(color, dirt, smoothstep(0.44, 0.58, road));
+
+	float yard = texture(paved, cell_uv(place + wobble * 0.2)).r + (fine - 0.5) * 0.12;
+	color = mix(color, grass * 0.8, smoothstep(0.34, 0.46, yard) * 0.6);
+	color = mix(color, paving, smoothstep(0.45, 0.52, yard));
 
 	vec2 edge = abs(fract(place / cell_size + 0.5) - 0.5) * cell_size;
 	float line = 1.0 - smoothstep(0.0, 0.05, (cell_size * 0.5 - max(edge.x, edge.y)));

@@ -1,6 +1,6 @@
 """Builds textured 3D houses from the G009 and G011 turnaround sheets and exports GLB files.
 usage (repo root): python tools/blender/turnaround.py <townhouse|harbour_house|stone_cottage|inn|forest_cottage|
-farm_barn|woodcutter_lodge|hunter_lodge|stonecutter|town_hall>
+farm_barn|woodcutter_lodge|hunter_lodge|stonecutter|town_hall|storehouse|house_arcade|house_old|house_merged>
 All numbers are pixels in the sheet; 100 px = 1 model unit."""
 import bpy, math, random, sys, cv2, numpy as np
 from mathutils import Vector
@@ -501,6 +501,157 @@ def town_hall():
     bar((0,t,Z(80)),(0,t,Z(46)),.03,.03,(290,150,310,160)); block((0,t,Z(77)),(.08,.08,.08),(290,150,310,160))
     for k in range(16): g=lambda a:pt('F',304+22*math.cos(a),297-22*math.sin(a),1.55); bar(g(k*math.pi/8),g((k+1)*math.pi/8),.05,.05)
 
+def quoins(view,h,o,y0,y1,step,wide,narrow,d=4):
+    """corner stones on both edges of a wall"""
+    for s in(-1,1):
+        y=y0; k=0
+        while y+step-2<=y1: e=C[view]+s*h; w=wide if k%2 else narrow; relief(view,min(e,e-s*w),y,max(e,e-s*w),y+step-2,o,d); y+=step; k+=1
+def shutters(view,x0,y0,x1,y1,o,w=20,d=5):
+    for a,b in((x0-w-1,x0-1),(x1+1,x1+w+1)): relief(view,a,y0,b,y1,o,d)
+
+def storehouse():
+    setup(285.5,772,1217,1666.5,562,(130,373,440,385))
+    IMG[286:322,279:295]=IMG[286:322,296:312]   # the hook is modelled, not painted
+    P=[(0,120),(195,286)]
+    body(137,160,386,562); body(165,188,284,387)
+    gable_at('F',285.5,P,165,286,188,1217,t=10); gable_at('B',1217,P,165,286,188,t=10)
+    place(0,0,True); roof(P,204,(574,966,126,568,973,281),12,20,.04); barge(P,194,11,17,15); ridge(13,2.05,119,(600,115,628,124),.19,.13); place()
+    for v,h,o,q,u in(('F',165,188,137,160),('B',165,188,137,160),('R',188,165,160,137),('L',188,165,160,137)):
+        c=C[v]; relief(v,c-h-3,372,c+h+3,386,o,6); posts(v,(c-h+8,c+h-8),290,371,o,5,8); quoins(v,q,u,396,562,21,30,22)
+        for k in range(7): x=c-h+14+k*(2*h-28)/6; bar(pt(v,x,392,(u-3)/100),pt(v,x,392,(o+1)/100),.12,.11)
+        for x in(c-q+22,c,c+q-22)[::1 if v in 'RL' else 2]: bar(pt(v,x,428,(u+2)/100),pt(v,x,394,(o-5)/100),.11,.11)
+        if v in 'FB': relief(v,c-150,271,c+150,285,188,6)
+    relief('F',205,425,365,441,160,11); relief('F',210,441,226,561,160,7); relief('F',345,441,361,561,160,7); relief('F',249,288,321,371,188,5)
+    for v,xs in(('R',(684,819)),('L',(1580,1714)),('B',(1147,))):
+        o=160 if v=='B' else 137
+        for x in xs:
+            relief(v,x-8,433,x+48,444,o,9); relief(v,x-7,490,x+47,501,o,9); relief(v,x-9,445,x-1,489,o,5); relief(v,x+41,445,x+49,489,o,5)
+            for k in range(4): bar(pt(v,x+6+k*9.5,490,(o+4)/100),pt(v,x+6+k*9.5,444,(o+4)/100),.03,.03,(687,470,692,480))
+    iron=(526,204,534,214); rope=(523,206,525,214)
+    bar((0,-1.7,Z(177)),(0,-2.62,Z(177)),.13,.14); bar((0,-2.3,Z(184)),(0,-1.9,Z(226)),.1,.1)
+    for k in range(8):
+        g=lambda a:(0,-2.42+.09*math.cos(a),Z(210)+.09*math.sin(a)); bar(g(k*math.pi/4),g((k+1)*math.pi/4),.08,.06,iron)
+    bar((0,-2.42,Z(186)),(0,-2.42,Z(204)),.05,.05,iron); bar((0,-2.51,Z(210)),(0,-2.51,Z(296)),.03,.03,(1060,376,1300,380))
+    for a,b in(((-2.51,296),(-2.51,306)),((-2.51,306),(-2.44,314)),((-2.44,314),(-2.51,321)),((-2.51,321),(-2.58,314))): bar((0,a[0],Z(a[1])),(0,b[0],Z(b[1])),.045,.045,iron)
+
+def house_arcade():
+    setup(331.5,805.5,1280.5,1752,596,(1062,442,1500,452))
+    P=[(0,119),(72,213),(134,289),(182,332)]
+    body(228,154,331,452); gable(P,228,154,332); roof(P,243,(1048,1512,126,1035,1524,328)); barge(P,238,10,17,13); ridge(16,2.38,117,(1100,115,1128,124))
+    # closed back part, open arcade in front
+    f=38; wall('B',1057,452,1504,596,147); wall('F',108,452,555,596,f,(1057,452,1504,596)); wall('R',768,452,952.5,596,223); wall('L',1605,452,1790,596,223,(1605,452,1822,596))
+    for v,h,o in(('F',228,154),('B',228,154),('R',154,228),('L',154,228)):
+        c=C[v]; relief(v,c-h-2,440,c+h+2,453,o,6); posts(v,(c-h+7,c+h-7),335,440,o,5,7)
+        for k in range(10): x=c-h+16+k*(2*h-32)/9; bar(pt(v,x,458,(o-12)/100),pt(v,x,458,(o+3)/100),.11,.1)
+    for v in 'RL': relief(v,C[v]-152,322,C[v]+152,334,228,6); bar(pt(v,C[v],135,2.3),pt(v,C[v],215,2.3),.09,.1)
+    relief('B',1057,578,1504,595,147,3); posts('B',(1067,1495),462,578,147,5,8)
+    foot=(533,579,553,594); T=[]
+    for x in(118,225,331,435,541): X=(x-331.5)/100; T.append((X,-1.42))
+    T+=[(-2.13,-.45),(2.13,-.45)]
+    for X,Y in T: bar((X,Y,Z(585)),(X,Y,Z(452)),.17,.17,(1100,442,1500,452)); tower(X-.12,X+.12,Y-.12,Y+.12,596,577,foot)
+    def brace(a,b):
+        """curved timber from two posts up to the beam between them"""
+        a,b=Vector((*a,0)),Vector((*b,0)); d=(b-a); l=d.length; d/=l; r=min(.5,l/2-.03)
+        for p,u in((a,d),(b,-d)):
+            q=lambda t:tuple(p+u*(.05+r*(1-math.cos(t))))[:2]+(Z(462)-.5*(1-math.sin(t)),)
+            for k in range(4): bar(q(k*math.pi/8),q((k+1)*math.pi/8),.09,.08)
+    for i in range(4): brace(T[i],T[i+1])
+    brace(T[0],T[5]); brace(T[4],T[6])
+    bar((-2.2,-1.42,Z(458)),(2.2,-1.42,Z(458)),.15,.14)
+    # door, stairs
+    relief('F',160,502,210,594,f,5); st=(156,582,162,594)
+    for k in range(9): t=math.pi*(k+.5)/9; block(pt('F',185+30*math.cos(t),519-28*math.sin(t),(f+2)/100),(.12,.12,.12),(162,494,172,500))
+    for s in(-1,1):
+        for y in range(5): block(pt('F',185+s*30,528+y*14.5,(f+2)/100),(.11,.12,.13),(162,494,172,500))
+    n=10; X=lambda t:(490-t*120-331.5)/100; H=lambda t:Z(548-t*88); y0,y1=-.42,-.95; mid=(y0+y1)/2; plank=(1060,442,1200,452)
+    for i in range(n): t=(i+.5)/n; block((X(t),mid,H(t)),(.14,y1-y0,.05),plank)
+    for y in(y0,y1): bar((X(0)+.05,y,H(0)-.06),(X(1),y,H(1)-.06),.06,.16)
+    bar((X(0),y1,H(0)+.45),(X(1),y1,H(1)+.45),.06,.06)
+    for i in range(6): t=i/5; bar((X(t),y1,H(t)),(X(t),y1,H(t)+.45),.045,.045)
+    for i in range(3): block(((512-331.5)/100,-.42-.27-i*.12,Z(591-(2-i)*17)),(.44,.55,.12),plank)
+    # dormers and windows
+    for x in(228,433): dormer('F',x,33,181,232,291,42,136,86,(1100,140,1180,205)); relief('F',x-21,233,x+21,279,136,3); GLASS.append((x-20,234,x+20,278)); relief('F',x-34,281,x+34,291,136,6)
+    for x in(180,310,441): frame('F',x,357,x+42,402,154,4,5)
+    for x in(1133,1259,1387): frame('B',x,357,x+42,402,154,4,5)
+    for x in(1259,1387): frame('B',x,503,x+42,549,147,4,5)
+    for x in(725,851): frame('R',x,357,x+34,402,228,4,5); shutters('R',x,355,x+34,403,228)
+    for x in(1644,1737,1833): frame('L',x,357,x+32,402,228,4,5); shutters('L',x,355,x+32,403,228,17)
+    frame('R',780,223,832,272,228,5,6); frame('L',1727,223,1779,272,228,5,6); frame('R',829,503,868,549,223,4,5)
+    relief('B',1132,500,1179,594,147,6)
+
+def house_old():
+    setup(342,827.5,1284,1737.5,603,(1110,288,1500,293))
+    IMG[900:972,1200:1236]=IMG[124:196,1077:1113]; IMG[156:200,1066:1128]=IMG[156:200,1130:1192]; chim=(1202,912,1234,964)
+    P=[(0,157),(160,283)]
+    body(221,130,282,603); gable(P,221,130,283); roof(P,241,(1060,1514,160,1045,1524,281)); barge(P,235,10,14,12); ridge(15,2.38,154,(1200,151,1228,159),.17,.12)
+    for i in range(12):
+        for s in(-1,1): bar((-2.1+i*.382,s*1.27,Z(291)),(-2.1+i*.382,s*1.52,Z(288)),.1,.1)
+    for v in 'RL':
+        for s in(-1,1): bar(pt(v,C[v]+s*62,226,2.18),pt(v,C[v]+s*62,226,2.38),.12,.12)
+    for v,h,o in(('F',221,130),('B',221,130),('R',130,221),('L',130,221)):
+        quoins(v,h,o,293,536,20.3,25,18,3); c=C[v]
+        for s in(-1,1): e=c+s*(h+3); relief(v,min(e,e-s*38),540,max(e,e-s*38),603,o,9)
+    # balcony
+    x0,x1=(319-342)/100,(539-342)/100; y=-1.84
+    block(((x0+x1)/2,-1.57,Z(431)),(x1-x0,.56,.1),(320,426,538,436)); rail((x0+.04,y),(x1-.04,y),428,382,0,17)
+    for x in(x0+.04,x1-.04): rail((x,y+.09),(x,-1.3),428,382,0,5)
+    for x in(x0+.1,(x0+x1)/2,x1-.1): bar((x,-1.3,Z(474)),(x,-1.76,Z(438)),.09,.09)
+    # openings
+    for a in((233,327,271,385),(470,323,504,376),(337,493,364,531)): frame('F',*a,130,3,4)
+    for a in((810,321,848,383),(860,491,886,531)): frame('R',*a,221,3,4)
+    for a in((1717,321,1756,383),(1679,491,1706,531)): frame('L',*a,221,3,4)
+    for a in((1140,326,1177,385),(1140,481,1177,540)): frame('B',*a,130,3,4); shutters('B',a[0],a[1]-1,a[2],a[3]+1,130,24)
+    relief('B',1345,325,1391,386,130,5)
+    for v,o,l in(('F',130,((223,316,283,326),(224,386,280,394),(461,314,515,323),(345,313,410,324),(329,485,372,493),(330,531,372,539),(212,468,302,483),(214,484,228,583),(286,484,300,583))),('B',130,((1130,316,1185,325),(1130,386,1185,394),(1130,470,1185,480),(1131,541,1185,549),(1337,315,1398,325),(1338,386,1398,394),(1322,468,1411,482),(1324,483,1338,596),(1397,483,1411,596))),('R',221,((798,310,861,321),(799,384,861,393),(851,481,896,490),(851,531,896,539))),('L',221,((1705,310,1767,321),(1704,384,1766,393),(1670,481,1715,490),(1670,531,1715,539)))):
+        for a in l: relief(v,*a,o,6)
+    st=(395,540,411,556)
+    for k in range(11): t=math.pi*(k+.5)/11; block(pt('F',461+58*math.cos(t),528-58*math.sin(t),1.32),(.17,.12,.17),st)
+    for s in(-1,1):
+        for q in range(4): block(pt('F',461+s*58,538+q*18.5,1.32),(.17,.12,.175),st)
+    for i,w in enumerate((.92,.8)): block(((256-342)/100,-1.52+i*.1,Z(598-i*11)),(w,.42-i*.1,.11),(212,586,300,604))
+    block(((1367-1284)/-100,1.4,Z(599)),(.72,.2,.08),(1322,597,1412,602))
+    chimney(1.91,0,.44,230,133,chim,(1077,120,1113,130)); block((1.91,0,Z(127.5)),(.3,.3,.02),(430,560,490,580))
+
+def house_merged():
+    setup(325,810,1263,1713,588,(1055,365,1470,374))
+    IMG[900:962,1200:1234]=IMG[96:158,1067:1101]; chim=(1202,904,1232,958)
+    IMG[120:160,1060:1106]=IMG[120:160,1110:1156]; IMG[120:160,1420:1466]=IMG[120:160,1370:1416]
+    P=[(0,125),(174,284)]
+    body(213,153,283,376); body(210,150,376,480); body(205,147,480,588); gable(P,213,153,284); roof(P,229,(1041,1484,128,1037,1489,279)); barge(P,224,10,15,12); ridge(15,2.27,123,(1130,120,1158,126))
+    # three front gables; the middle one is a bay down to the ground
+    Q=[(0,170),(82,285)]; tile=(1120,1340,160,1115,1345,272)
+    for x,yy,out in((-1.39,-1.18,157),(1.38,-1.18,157),(-.01,-1.26,178)):
+        place(x,yy,True); hx=62 if out==157 else 70; roof(Q,hx,tile,8); barge(Q,hx-3,9,13,10); [block((-hx/100+(i+.5)*hx/250,0,Z(168)),(hx/260,.14,.1),(1130,120,1158,126)) for i in range(5)]; place()
+        gable_at('F',325+x*100,Q,75,285,out,t=9); bar(pt('F',325+x*100,186,(out+3)/100),pt('F',325+x*100,276,(out+3)/100),.08,.08); bar(pt('F',325+x*100-52,241,(out+3)/100),pt('F',325+x*100+52,241,(out+3)/100),.07,.08); relief('F',325+x*100-74,274,325+x*100+74,284,out,6)
+        for s in(-1,1): bar(pt('F',325+x*100+s*30,274,(out+2)/100),pt('F',325+x*100+s*3,243,(out+2)/100),.06,.07)
+    c=324
+    wall('F',247,283,401,480,178); wall('R',632,283,664,480,76,(634,283,656,480)); wall('L',1859,283,1891,480,78,(1868,283,1889,480))
+    wall('F',255,480,393,588,166); wall('R',644,480,668,588,68,(646,480,663,588)); wall('L',1855,480,1879,588,70,(1859,480,1876,588)); x0,y0,x1,y1=WOOD
+    quad([(a,-b,Z(480)) for a,b in((-.78,1.78),(.76,1.78),(.76,1.4),(-.78,1.4))],[(x0,y0),(x1,y0),(x1,y1),(x0,y1)])
+    for y in(363,467): relief('F',245,y,403,y+13,178,6)
+    for x in(254,394): relief('F',x-7,286,x+7,362,178,5); relief('F',x-7,378,x+7,466,178,5)
+    for x in(262,386): bar(pt('F',x,512,1.66),pt('F',x,482,1.76),.1,.1)
+    for v,h,o in(('F',213,153),('B',213,153),('R',153,213),('L',153,213)):
+        k=C[v]; relief(v,k-h-2,363,k+h+2,376,o,6); relief(v,k-h+1,467,k+h-1,480,o-3,6); posts(v,(k-h+7,k+h-7),286,363,o,5,6); posts(v,(k-h+10,k+h-10),378,467,o-3,5,6); quoins(v,h-7,o-7,488,588,20,24,18,3)
+        for i in range(9): x=k-h+18+i*(2*h-36)/8; bar(pt(v,x,382,(o-8)/100),pt(v,x,382,(o+3)/100),.1,.09); bar(pt(v,x,486,(o-12)/100),pt(v,x,486,o/100),.1,.09)
+        if v in 'RL': relief(v,k-150,273,k+150,284,213,6)
+    for v,xs in(('F',(169,446)),('B',(1130,1248,1379)),('R',(722,865)),('L',(1626,1769))):
+        o=153 if v in 'FB' else 213
+        for x in xs:
+            for y,d in((294,0),(395,3),(504,7)):
+                if x==1248 and y==504: continue
+                frame(v,x,y,x+33,y+44,o-d,4,4); shutters(v,x,y-1,x+33,y+45,o-d,18)
+                if y==504: relief(v,x-6,y+46,x+39,y+53,o-d,8); relief(v,x-6,y-8,x+39,y-1,o-d,7)
+    for y in(294,395): frame('F',282,y,366,y+44,178,4,4)
+    frame('R',786,203,836,246,213,4,5); frame('L',1688,203,1738,246,213,4,5)
+    st=(284,530,294,546)
+    for k in range(9): t=math.pi*(k+.5)/9; block(pt('F',324+36*math.cos(t),523-36*math.sin(t),1.68),(.13,.12,.135),st)
+    for s in(-1,1):
+        for q in range(3): block(pt('F',324+s*36,533+q*17,1.68),(.13,.12,.16),st)
+    for i,wd in enumerate((.98,.84)): block((-.01,-1.86+i*.09,Z(584-i*7)),(wd,.4-i*.1,.08),(275,578,372,588))
+    relief('B',1187,497,1244,505,146,7); relief('B',1187,505,1196,577,146,5); relief('B',1235,505,1244,577,146,5); block(((1215-1263)/-100,1.54,Z(583)),(.6,.24,.1),(1190,578,1242,587))
+    for x in(-1.80,1.79): chimney(x,0,.34,200,100,chim,(1068,89,1100,97)); block((x,0,Z(94)),(.2,.2,.02),(300,520,302,522))
+
 globals()[NAME]()
 if NAME=='townhouse':
     GLASS+=[(328,540,434,610),(676,540,782,610),(1252,540,1358,612),(1697,540,1803,612),(295,200,341,249),(698,418,733,458),(829,418,863,458),(1616,418,1650,458),(1747,418,1782,458),(755,192,805,242),(1675,192,1725,242)]
@@ -508,6 +659,10 @@ if NAME=='townhouse':
 GLOW=np.zeros_like(IMG)
 for x0,y0,x1,y1 in [tuple(map(round,r)) for r in GLASS]:
     a=IMG[y0:y1,x0:x1].astype(int); k=(a[...,0]>=a[...,2]+4)&(a.max(2)<175); k=cv2.morphologyEx(k.astype(np.uint8),cv2.MORPH_CLOSE,np.ones((4,4),np.uint8))>0; GLOW[y0:y1,x0:x1][k]=(70,165,255)
+if NAME in('storehouse','house_arcade','house_old','house_merged'):   # spread paint over the background so edges show no pale line
+    bg=np.zeros((IH+2,IW+2),np.uint8); cv2.floodFill(IMG.copy(),bg,(4,IH-4),0,(6,)*3,(6,)*3,4|cv2.FLOODFILL_MASK_ONLY|255<<8)
+    bg=cv2.dilate((bg[1:-1,1:-1]>0).astype(np.uint8),np.ones((5,5),np.uint8)); _,lab=cv2.distanceTransformWithLabels(bg,cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL)
+    pal=np.zeros((lab.max()+1,3),np.uint8); pal[lab[bg==0]]=IMG[bg==0]; IMG[:]=pal[lab]
 me=bpy.data.meshes.new(NAME); me.from_pydata(V,[],F); l=me.uv_layers.new(name='UVMap'); i=0
 for u in UV:
     for x,y in u: l.data[i].uv=(x/IW,1-y/IH); i+=1

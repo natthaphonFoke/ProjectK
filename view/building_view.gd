@@ -83,12 +83,12 @@ func _rect() -> Rect2i:
 func _style() -> Array:
 	if building.is_merged():
 		return BLOCK_STYLES[building.id % BLOCK_STYLES.size()]
-	return COTTAGE_STYLES[building.variant]
+	return COTTAGE_STYLES[building.variant % COTTAGE_STYLES.size()]
 
 
 func _art() -> Texture2D:
 	if building.type == BuildingTypes.COTTAGE:
-		return null if building.is_merged() else ART.get(StringName("cottage_%d" % building.variant))
+		return null if building.is_merged() else ART.get(StringName("cottage_%d" % (building.variant % COTTAGE_STYLES.size())))
 	return ART.get(building.type)
 
 
