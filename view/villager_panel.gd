@@ -198,6 +198,8 @@ static func activity(villager: Villager) -> String:
 			return "กำลังดูแลสวนหน้าบ้าน"
 		Villager.Task.FISH:
 			return "กำลังตกปลา"
+		Villager.Task.SIT:
+			return "กำลังนั่งเล่นริมน้ำพุ"
 		Villager.Task.GO_TO_BUILD:
 			return "กำลังไปช่วยก่อสร้าง"
 		Villager.Task.BUILD:

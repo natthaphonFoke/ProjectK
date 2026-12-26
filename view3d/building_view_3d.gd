@@ -85,6 +85,8 @@ func refresh(tier := 0) -> void:
 		_set_up_site(rect)
 		if building.type == BuildingTypes.FARM:
 			_plant_field()
+		if building.type == BuildingTypes.FOUNTAIN and building.is_done():
+			_spray()
 	_model.rotation.y = building.facing * PI / 2.0
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
 		mesh.material_overlay = null if building.on_road else _overlay()
@@ -235,6 +237,19 @@ func _grow() -> void:
 		place.basis = Basis(Vector3.UP, i * 2.4).scaled(Vector3(0.8, size, 0.8))
 		many.set_instance_transform(i, place)
 		many.set_instance_color(i, GREEN.lerp(GOLD, growth))
+
+
+## ละอองน้ำจากยอดน้ำพุ
+func _spray() -> void:
+	var drops := Puffs.create(26, 1.0, Color(0.88, 0.97, 1.0, 0.75), 0.13, null)
+	drops.position.y = 1.9
+	drops.direction = Vector3.UP
+	drops.spread = 28.0
+	drops.initial_velocity_min = 1.5
+	drops.initial_velocity_max = 2.3
+	drops.gravity = Vector3(0, -5.0, 0)
+	_model.add_child(drops)
+	drops.ready.connect(drops.set_emitting.bind(true))
 
 
 static func _overlay() -> StandardMaterial3D:

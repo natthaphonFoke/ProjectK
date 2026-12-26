@@ -95,6 +95,7 @@ func _ready() -> void:
 	_watch_trade()
 	_watch_trips()
 	_watch_stories()
+	_watch_eras()
 	sim.departures.warned.connect(func(villager: Villager) -> void:
 		var causes := sim.memories.causes(villager).filter(func(cause: Dictionary) -> bool: return cause.effect < 0.0)
 		_messages.post("%s ทุกข์ใจจนคิดจะย้ายออก%s" % [villager.name, " เพราะ" + causes[0].text if causes else ""], Color("ffd24a")))
@@ -174,6 +175,17 @@ func _watch_stories() -> void:
 	sim.festival.ended.connect(func(guests: int) -> void:
 		if guests > 0:
 			_messages.post("งานเลิกแล้ว ทุกคนกลับบ้านอย่างมีความสุข", Color("ffe08a")))
+
+
+func _watch_eras() -> void:
+	$UI/Side/GoalPanel.setup(sim)
+	$UI/VictoryPanel.setup(sim)
+	sim.eras.advanced.connect(func(era: int) -> void:
+		_messages.post("★ ตอนนี้ที่นี่คือ%sแล้ว! สร้างอาคารใหม่ได้ในแถบก่อสร้าง" % Eras.NAMES[era], Color("ffe08a")))
+	sim.eras.won.connect(_speed_bar.slow_down)
+	sim.taxes.collected.connect(func(coins: int, homes: int, short: int) -> void:
+		var text := "บ้านงาม %d หลังจ่ายภาษี %d เหรียญ" % [homes, coins] if homes > 0 else "วันนี้ไม่มีบ้านจ่ายภาษี"
+		_messages.post(text + (" อีก %d หลังไม่จ่ายเพราะเอลหรือผ้าไม่พอ" % short if short > 0 else ""), Color("ffd98a") if short == 0 else Color("ffd24a")))
 
 
 func _refresh_festival() -> void:
@@ -391,12 +403,16 @@ func _update_info() -> void:
 	if building and not BuildingTypes.PRODUCES.has(building.type):
 		_info.text += "\n" + BuildingTypes.NAMES[building.type]
 	if building and building.type == BuildingTypes.COTTAGE:
+		if building.tier > 0:
+			var uses: Dictionary[int, int] = {}
+			uses.assign(Taxes.USES[building.tier])
+			_info.text += " (%s) ทุกเย็นใช้ %s จ่าย %d เหรียญ" % [BuildingTypes.TIER_NAMES[building.tier], Goods.describe(uses), Taxes.COINS[building.tier]]
 		_info.text += _neighbors_text(building)
 	if building and BuildingTypes.PRODUCES.has(building.type):
 		_info.text += "\n%s: %sพร้อมเก็บ %d/%d" % [BuildingTypes.NAMES[building.type],
 			Goods.NAMES[BuildingTypes.PRODUCES[building.type]], int(building.ready), int(Production.MAX_READY)]
 		if building.efficiency < 1.0:
-			_info.text += " (ป่าน้อย ได้ %d%%)" % roundi(building.efficiency * 100.0)
+			_info.text += " (%sน้อย ได้ %d%%)" % ["หิน" if building.type == BuildingTypes.MINE else "ป่า", roundi(building.efficiency * 100.0)]
 	var starving := sim.villagers.filter(func(v: Villager) -> bool: return v.hunger >= 1.0)
 	if not starving.is_empty():
 		var longest: float = starving.map(func(v: Villager) -> float: return v.starving_time).max()
@@ -419,6 +435,8 @@ func _neighbors_text(house: Building) -> String:
 	var yard := sim.town.yard_of(house.id)
 	if yard:
 		text += "\nใช้ลานกองไฟร่วมกัน %d หลัง" % yard.homes.size()
+	for liked: StringName in sim.surroundings.cheers_of(house.id):
+		text += "\n" + Surroundings.CHEER_NAMES[liked]
 	var noise := sim.surroundings.level_of(house.id)
 	if noise > 0.0:
 		text += "\n%s (%s)" % [sim.surroundings.reason_of(house.id), "รบกวนมาก" if noise >= 0.5 else "รบกวนเล็กน้อย"]

@@ -6,8 +6,9 @@ const ACTIVE_TAB := Color("ffd98a")
 ## ชื่อหมวดและสิ่งที่อยู่ในหมวด ตัวเลขคือเครื่องมือ ชื่อคืออาคาร
 const GROUPS: Array[Array] = [
 	["บ้านเมือง", [BuildingTypes.COTTAGE, BuildController.Tool.UPGRADE, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.TRAINING_YARD]],
-	["ไม้และหิน", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY]],
-	["อาหารและงานช่าง", [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER]],
+	["ไม้และหิน", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.MINE]],
+	["อาหารและงานช่าง", [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
+	["เมืองใหญ่", [BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.WATCHTOWER, BuildingTypes.CASTLE]],
 ]
 const TOOL_NAMES: Dictionary[int, String] = {
 	BuildController.Tool.ROAD: "ถนน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน",
@@ -48,6 +49,7 @@ func setup(controller: BuildController) -> void:
 	_add_button(row, BuildController.Tool.DEMOLISH)
 	controller.tool_changed.connect(_refresh)
 	controller.town.stock.changed.connect(_refresh)
+	controller.town.changed.connect(_refresh)
 	show_group(0)
 	_refresh()
 
@@ -101,5 +103,13 @@ func _is_active(button: Button) -> bool:
 func _refresh() -> void:
 	for button in _buttons:
 		button.set_pressed_no_signal(_is_active(button))
-		var cost := _cost(button.get_meta(&"tool"), button.get_meta(&"type"))
+		var type: StringName = button.get_meta(&"type")
+		var cost := _cost(button.get_meta(&"tool"), type)
+		var era: int = BuildingTypes.ERAS.get(type, 0)
+		button.disabled = era > _controller.town.era
+		if era > 0:
+			button.text = "%s\n%s" % [BuildingTypes.NAMES[type], "เมื่อเป็น%s" % Eras.NAMES[era] if button.disabled else Goods.describe(cost)]
+		if button.disabled:
+			button.modulate = Color(1, 1, 1, 0.6)
+			continue
 		button.modulate = Color.WHITE if _controller.town.stock.missing(cost).is_empty() else Color(1.0, 0.55, 0.5)

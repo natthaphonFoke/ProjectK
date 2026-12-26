@@ -43,7 +43,8 @@ const HAIRS: Array[Color] = [Color("4a3226"), Color("7a4a2a"), Color("d9703a"), 
 const SCARVES: Array[Color] = [Color("e4b04a"), Color("f0e6d2"), Color("6aa7a0"), Color("d8706a")]
 const SACK_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.WOOD: Color("a8743f"), Goods.Kind.STONE: Color("b4b4bb"), Goods.Kind.CROPS: Color("ecd27a"), Goods.Kind.MEAT: Color("c8786a"),
-	Goods.Kind.BREAD: Color("d99a4e"), Goods.Kind.WOOL: Color("f4efe4"), Goods.Kind.CLOTH: Color("6f86c4"), Goods.Kind.ALE: Color("9a6a3c")}
+	Goods.Kind.BREAD: Color("d99a4e"), Goods.Kind.WOOL: Color("f4efe4"), Goods.Kind.CLOTH: Color("6f86c4"), Goods.Kind.ALE: Color("9a6a3c"),
+	Goods.Kind.ORE: Color("a8593c"), Goods.Kind.TOOLS: Color("8f9aa8")}
 ## สปริงของตัว: แข็งและหน่วงแค่ไหน
 const SPRING := 170.0
 const DAMPING := 11.0
@@ -60,6 +61,9 @@ const SKILL_TOOLS: Dictionary[int, StringName] = {
 const WORK_POSES: Dictionary[int, StringName] = {
 	Skills.Kind.AXE: &"chop", Skills.Kind.PICK: &"chop", Skills.Kind.SICKLE: &"work", Skills.Kind.BOW: &"shoot", Skills.Kind.CRAFT: &"cook",
 }
+## งานช่างที่ไม่ได้ใช้ทัพพี
+const CRAFT_POSES: Dictionary[int, StringName] = {Goods.Kind.CLOTH: &"work", Goods.Kind.TOOLS: &"chop"}
+const CRAFT_TOOLS: Dictionary[int, StringName] = {Goods.Kind.CLOTH: &"", Goods.Kind.TOOLS: &"pick"}
 const MOOD_POSES: Dictionary[int, StringName] = {
 	Neighbors.Mood.SITTING: &"sit", Neighbors.Mood.TALKING: &"sit",
 	Neighbors.Mood.SINGING: &"sing", Neighbors.Mood.PLAYING: &"play",
@@ -79,6 +83,8 @@ const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.WOOL: Color("ece6d8"),
 	Goods.Kind.CLOTH: Color("5f74ac"),
 	Goods.Kind.ALE: Color("855c34"),
+	Goods.Kind.ORE: Color("8f4a34"),
+	Goods.Kind.TOOLS: Color("7f8a98"),
 }
 
 var villager: Villager
@@ -279,8 +285,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		pose = WORK_POSES[used]
 		tool = SKILL_TOOLS[used]
 	elif villager.task == Villager.Task.CRAFT:
-		pose = &"work" if villager.work_kind == Goods.Kind.CLOTH else &"cook"
-		tool = &"" if villager.work_kind == Goods.Kind.CLOTH else &"ladle"
+		pose = CRAFT_POSES.get(villager.work_kind, &"cook")
+		tool = CRAFT_TOOLS.get(villager.work_kind, &"ladle")
 		rate *= 0.8
 	elif villager.task == Villager.Task.DRINK:
 		# ดื่มสลับกับคุย
@@ -319,7 +325,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		pose = &"work"
 		tool = &"rake"
 		rate *= 0.7
-	elif villager.task == Villager.Task.FISH:
+	elif villager.task in [Villager.Task.FISH, Villager.Task.SIT]:
 		pose = &"sit"
 		tool = &""
 	elif villager.task == Villager.Task.FIGHT:
@@ -361,7 +367,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 			var after := _player.current_animation_position
 			if (before < hit and after >= hit) or (after < before and (before < hit or after >= hit)):
 				if pose != &"eat" or tool == &"mug":
-					struck.emit(&"loom" if villager.task == Villager.Task.CRAFT else tool, position)
+					struck.emit(&"loom" if villager.task == Villager.Task.CRAFT and villager.work_kind != Goods.Kind.TOOLS else tool, position)
 	if Look.painted and on_screen:
 		_bounce(delta)
 	if villager.task == Villager.Task.CELEBRATE:
@@ -377,7 +383,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.FISH:
 		var water := Leisure.water_beside(_sim.town, villager.cell())
 		rotation.y = lerp_angle(rotation.y, atan2(water.x, water.y), 1.0 - exp(-TURN_SPEED * delta))
-	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.CRAFT, Villager.Task.DRINK] and _sim.town.buildings.has(villager.work_building):
+	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.CRAFT, Villager.Task.DRINK, Villager.Task.SIT] and _sim.town.buildings.has(villager.work_building):
 		var target := _sim.town.buildings[villager.work_building].footprint()
 		var toward := Vector2(target.position) + Vector2(target.size - Vector2i.ONE) / 2.0 - place
 		rotation.y = lerp_angle(rotation.y, atan2(toward.x, toward.y), 1.0 - exp(-TURN_SPEED * delta))

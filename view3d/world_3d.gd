@@ -14,6 +14,10 @@ const LAMP_STEP := 0.02
 ## ระยะบนจอที่ถือว่าชี้โดนคน
 const PICK_PIXELS := 26.0
 const PETAL_COUNT := 46
+## ความสูงของชานหอยาม
+const TOWER_TOP := 3.4
+## ชั่วโมงที่วิหารตีระฆัง
+const BELL_HOURS: Array[int] = [7, 12, 18]
 
 var camera := GameCamera3D.new()
 var daylight := Daylight.new()
@@ -40,6 +44,7 @@ var _nature: PaintedNature
 var _critters: Critters
 var _merchant: MerchantView
 var _festival: FestivalView
+var _last_hour := -1
 var _footprints: Footprints
 var _petals: CPUParticles3D
 var _brush: ShaderMaterial
@@ -113,6 +118,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_festival = FestivalView.new(sim)
 	add_child(_festival)
 	sim.stories.came.connect(func() -> void: _sounds.event(&"bell"))
+	sim.eras.advanced.connect(func(_era: int) -> void: _celebrate(18))
+	sim.eras.won.connect(func() -> void: _celebrate(40))
 	sim.festival.began.connect(func() -> void: _sounds.event(&"glory"))
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
@@ -145,6 +152,12 @@ func _watch_battle() -> void:
 			if view.villager == victim:
 				view.be_hit())
 	_watch_heroes()
+	_sim.battle.tower_shot.connect(func(tower: Building, enemy: Foe, is_hit: bool) -> void:
+		var goal := Grid3D.to_world(enemy.position)
+		add_child(ShotView.new(Grid3D.rect_center(tower.footprint()) + Vector3(0, TOWER_TOP, 0), goal))
+		_sounds.strike(&"bow", goal)
+		if is_hit and _foes.has(enemy.id):
+			_foes[enemy.id].be_hit())
 	_sim.battle.struck.connect(func(who: Villager, enemy: Foe, is_hit: bool) -> void:
 		if Battle.reach_of(who) > Battle.REACH:
 			_shoot(who, Grid3D.to_world(enemy.position))
@@ -185,6 +198,11 @@ func _shoot(who: Villager, target: Vector3, is_skill := false) -> ShotView:
 	var shot := ShotView.new(Grid3D.to_world(who.position), target, SkillEffect.COLORS[who.hero] if is_magic else Color.TRANSPARENT)
 	add_child(shot)
 	return shot
+
+
+func _celebrate(count: int) -> void:
+	_sounds.event(&"glory")
+	add_child(Fireworks.new(Grid3D.to_world(Vector2(_sim.world.size) / 2.0), count))
 
 
 func _show_posts() -> void:
@@ -263,6 +281,14 @@ func _move_scene(delta: float) -> void:
 	_brush.set_shader_parameter(&"day", 1.0 - 0.45 * daylight.lamp_power / 1.5)
 
 
+## เทียบกับชั่วโมงก่อนหน้า จึงดังครั้งเดียวต่อชั่วโมงแม้เร่งเวลา
+func _ring_bell() -> void:
+	var hour := int(_sim.hour())
+	if hour != _last_hour and _last_hour != -1 and hour in BELL_HOURS and _sim.town.count_of(BuildingTypes.CHAPEL) > 0:
+		_sounds.event(&"bell")
+	_last_hour = hour
+
+
 func view_state() -> Dictionary:
 	return {"camera3d": {
 		"focus": camera.focus, "yaw": camera.yaw, "pitch": camera.pitch, "distance": camera.distance}}
@@ -300,6 +326,7 @@ func show_villagers(fraction: float, delta: float) -> void:
 		_move_scene(real_delta)
 	_sounds.update(daylight.hour, camera.distance, real_delta)
 	daylight.follow(camera.distance)
+	_ring_bell()
 	_festival.show_at(clampf(daylight.lamp_power / 1.5, 0.0, 1.0), real_delta)
 	for yard: YardView3D in _yards.values():
 		yard.show_at(real_delta)

@@ -34,7 +34,7 @@ func setup(sim: Simulation) -> void:
 	_coins.modulate = COIN_COLOR
 	var second := _add_row(column)
 	for kind: int in Goods.Kind.values():
-		_labels[kind] = _add_label(row if kind in [Goods.Kind.WOOD, Goods.Kind.STONE] else second)
+		_labels[kind] = _add_label(row if kind in [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.ORE, Goods.Kind.TOOLS] else second)
 	_capacity = _add_label(row)
 	_capacity.modulate = Color(1, 1, 1, 0.65)
 	_hint = _add_label(column)

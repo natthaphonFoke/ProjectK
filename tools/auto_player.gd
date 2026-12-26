@@ -43,6 +43,7 @@ func _think() -> void:
 	if not sim.stories.pending.is_empty() and not sim.stories.choose(0):
 		sim.stories.choose(1)
 	sim.festival.hold(sim.day(), sim.hour(), sim.raids.is_calm())
+	sim.eras.advance()
 	if sim.villagers.size() >= TRAVEL_PEOPLE and sim.raids.is_calm():
 		_travel()
 	if sim.town.sites().size() >= 2:
@@ -74,9 +75,32 @@ func _craft(people: int) -> void:
 		if _count(wish[0]) < 1 + (people - CRAFT_PEOPLE) / wish[2]:
 			_build(wish[0], wish[1])
 			return
-	for home: Building in sim.town.buildings.values():
-		if home.type == BuildingTypes.COTTAGE and home.tier == 0 and sim.town.upgrade(home.origin):
-			return
+	if _saving_for_castle():
+		return
+	if sim.town.era > 0:
+		for wish in [[BuildingTypes.MINE, Vector2i(12, 3)], [BuildingTypes.SMITHY, Vector2i(10, 5)], [BuildingTypes.FOUNTAIN, Vector2i(-6, 6)],
+				[BuildingTypes.SCHOOL, Vector2i(-4, 9)], [BuildingTypes.CHAPEL, Vector2i(-9, 4)], [BuildingTypes.WATCHTOWER, Vector2i(6, -7)]]:
+			if _count(wish[0]) == 0:
+				if _build(wish[0], wish[1]):
+					return
+				if not sim.town.stock.missing(BuildingTypes.cost_of(wish[0])).is_empty():
+					return
+	for tier in BuildingTypes.MAX_TIER:
+		for home: Building in sim.town.buildings.values():
+			if home.type == BuildingTypes.COTTAGE and home.tier == tier and sim.town.upgrade(home.origin):
+				return
+
+
+## ยุคนคร: เก็บของให้ครบแล้วสร้างปราสาทก่อนอย่างอื่น คลังต้องจุพอด้วย
+func _saving_for_castle() -> bool:
+	if sim.town.era < Eras.LAST or _count(BuildingTypes.CASTLE) > 0:
+		return false
+	var most: int = BuildingTypes.cost_of(BuildingTypes.CASTLE).values().max()
+	if sim.town.stock.capacity < most:
+		_build(BuildingTypes.STOREHOUSE, Vector2i(5, 2))
+	else:
+		_build(BuildingTypes.CASTLE, Vector2i(3, -9))
+	return true
 
 
 ## ช่วยคนที่ล้มก่อน แล้วปราบรังที่ได้เปรียบ แล้วส่งคาราวานทีละกลุ่ม
