@@ -6,7 +6,12 @@ const HALF := Vector2(32, 16)
 
 
 static func cell_to_world(cell: Vector2i) -> Vector2:
-	return Vector2(cell.x - cell.y, cell.x + cell.y) * HALF
+	return point_to_world(Vector2(cell))
+
+
+## เหมือน cell_to_world แต่รับตำแหน่งระหว่างช่องได้
+static func point_to_world(point: Vector2) -> Vector2:
+	return Vector2(point.x - point.y, point.x + point.y) * HALF
 
 
 static func world_to_cell(point: Vector2) -> Vector2i:

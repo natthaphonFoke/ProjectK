@@ -210,3 +210,82 @@ func test_storehouse_capacity_needs_road() -> void:
 	town.stock.add(Goods.Kind.WOOD, 200)
 	town.demolish(Vector2i(31, 28))
 	check(town.stock.capacity == 100 and town.stock.amount(Goods.Kind.WOOD) == 200, "cut road loses room, not goods")
+
+
+func _walk_time(villager: Villager, pathfinder: Pathfinder) -> float:
+	var ticks := 0
+	while villager.is_walking() and ticks < 10000:
+		villager.walk(Simulation.STEP, pathfinder)
+		ticks += 1
+	return ticks * Simulation.STEP
+
+
+func test_path_avoids_obstacles() -> void:
+	var town := _grass_town()
+	town.place_building(BuildingTypes.TOWN_HALL, Vector2i(30, 30))
+	var finder := Pathfinder.new(town)
+	var path := finder.find_path(Vector2i(29, 31), Vector2i(33, 31))
+	check(not path.is_empty(), "way around exists")
+	check(path[0] == Vector2i(29, 31) and path[-1] == Vector2i(33, 31), "path ends")
+	for i in path.size():
+		check(finder.is_walkable(path[i]), "path cell walkable %s" % path[i])
+		if i > 0:
+			var step := path[i] - path[i - 1]
+			check(maxi(absi(step.x), absi(step.y)) == 1, "steps to neighbour")
+			check(finder.is_walkable(path[i - 1] + Vector2i(step.x, 0)) \
+				and finder.is_walkable(path[i - 1] + Vector2i(0, step.y)), "no corner cutting")
+	check(finder.find_path(Vector2i(29, 31), Vector2i(31, 31)).is_empty(), "inside building unreachable")
+	check(finder.find_path(Vector2i(29, 31), Vector2i(-1, 0)).is_empty(), "outside map unreachable")
+
+
+func test_roads_are_faster_and_preferred() -> void:
+	var town := _grass_town()
+	var villager := Villager.new()
+	villager.position = Vector2(28, 30)
+	var finder := Pathfinder.new(town)
+	villager.walk_to(Vector2i(35, 30), finder)
+	var ground_time := _walk_time(villager, finder)
+	check(villager.position == Vector2(35, 30), "arrives on ground")
+	town.place_road(Town.road_path(Vector2i(28, 31), Vector2i(35, 31)))
+	finder.rebuild(town)
+	villager.position = Vector2(28, 30)
+	villager.walk_to(Vector2i(35, 30), finder)
+	check(villager.path.any(town.has_road), "takes a small detour to use the road")
+	var road_time := _walk_time(villager, finder)
+	check(road_time < ground_time, "road %s faster than ground %s" % [road_time, ground_time])
+
+
+func test_simulation_is_deterministic_and_stays_walkable() -> void:
+	var a := Simulation.new(Vector2i(64, 64), 1)
+	var b := Simulation.new(Vector2i(64, 64), 1)
+	check(a.villagers.size() == 10, "ten villagers")
+	var moved := {}
+	for i in 1200:
+		a.tick()
+		b.tick()
+		for v in a.villagers:
+			if v.position != v.previous_position:
+				moved[v.id] = true
+			if not a.pathfinder.is_walkable(v.cell()):
+				check(false, "%s stands on blocked cell %s" % [v.name, v.cell()])
+	check(moved.size() == 10, "everyone walks")
+	for i in 10:
+		check(a.villagers[i].position == b.villagers[i].position, "same seed, same result")
+
+
+func test_villagers_react_to_new_buildings() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var villager := sim.villagers[0]
+	villager.position = Vector2(29, 29)
+	sim.town.place_building(BuildingTypes.COTTAGE, Vector2i(29, 29))
+	check(sim.pathfinder.is_walkable(villager.cell()), "moved out of new building")
+	villager.position = Vector2(28, 36)
+	villager.walk_to(Vector2i(34, 36), sim.pathfinder)
+	sim.town.place_building(BuildingTypes.COTTAGE, Vector2i(31, 36))
+	check(villager.path[-1] == Vector2i(34, 36), "keeps the same goal")
+	check(villager.path.all(sim.pathfinder.is_walkable), "new path avoids the building")
+	sim.town.place_building(BuildingTypes.COTTAGE, Vector2i(34, 36))
+	check(not villager.is_walking(), "stops when the goal is blocked")
+	for i in 100:
+		sim.tick()
+	check(villager.position != Vector2(28, 36), "then finds something else to do")
