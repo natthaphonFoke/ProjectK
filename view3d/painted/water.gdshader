@@ -4,6 +4,7 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_disabled, diff
 // เงาสะท้อนของฝั่ง ป่า และบ้านลากลงมาตรงๆ เฉพาะริมน้ำ บ่อน้ำเป็นสีหยก
 
 #include "painted.gdshaderinc"
+#define UNDER_CLOUD 0.68
 #include "sunlight.gdshaderinc"
 
 uniform sampler2D cells : filter_linear, repeat_disable;
@@ -91,6 +92,8 @@ void fragment() {
 	color = mix(color, DEEP, smoothstep(6.0, 22.0, reach));
 	color = mix(color, mix(JADE, JADE_LIGHT, smoothstep(0.35, 0.65, texture(noise, place * 0.03).r)), calm);
 	color = mix(color, color * vec3(0.98, 0.98, 1.06) + vec3(0.06, 0.02, 0.02), season.w);
+	// แดดสีเหลืองทำให้น้ำอมเขียว ชดเชยให้ยังเป็นสีฟ้า
+	color *= mix(vec3(0.97, 1.00, 1.09), vec3(1.0, 1.0, 1.04), calm);
 	// เนื้อสีบนกระดาษบางๆ เห็นตอนมองใกล้
 	color += (texture(noise, place * 0.55).r + texture(noise, place.yx * 0.9 + 0.2).r - 1.0) * 0.014 * near_eye;
 
@@ -127,7 +130,7 @@ void fragment() {
 		float shown = seen_there.a * mirrored * (1.0 - season.w * 0.4);
 		// ในบ่อสีของสิ่งที่สะท้อนอมหยก ยอดหญ้าที่โดนแดดเป็นเส้นสว่าง ในทะเลจางกว่า
 		vec3 pond = mix(color * (0.80 + 0.50 * dot(other, vec3(0.30, 0.55, 0.15))), other * 0.85 + color * 0.25, 0.32);
-		vec3 lake = mix(color * (0.74 + 0.40 * dot(other, vec3(0.30, 0.55, 0.15))), other, 0.22);
+		vec3 lake = mix(color * (0.84 + 0.32 * dot(other, vec3(0.30, 0.55, 0.15))), other, 0.16);
 		color = mix(color, mix(lake, pond, calm), shown * mix(0.80, 1.0, calm));
 	}
 	if (calm > 0.01) {

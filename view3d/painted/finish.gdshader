@@ -26,6 +26,11 @@ void fragment() {
 	color = mix(color, graded, 0.78 * day);
 	float light = dot(color, vec3(0.3, 0.59, 0.11));
 	color = mix(vec3(light), color, 1.0 - 0.10 * day);
+	// แสงจันทร์: สีจางลงและอมน้ำเงิน เหลือไฟหน้าต่างกับโคมเป็นสีอุ่น
+	float moon = clamp((1.0 - day) / 0.45, 0.0, 1.0);
+	float grey = dot(color, vec3(0.3, 0.59, 0.11));
+	float lamp = smoothstep(0.10, 0.40, color.r - color.b) * smoothstep(0.45, 0.75, color.r);
+	color = mix(color, vec3(0.70, 0.90, 1.30) * grey, 0.46 * moon * (1.0 - lamp));
 	float near_sun = smoothstep(0.05, 0.75, dot(SCREEN_UV - 0.5, haze.xy));
 	vec3 warm = vec3(1.0, 0.83, 0.52) * haze.z * near_sun;
 	color = 1.0 - (1.0 - clamp(color, 0.0, 1.0)) * (1.0 - warm);

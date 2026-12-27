@@ -6,6 +6,11 @@ global uniform sampler2D cloud_map : filter_linear, repeat_enable;
 // xy ลอยไปแล้วเท่าไร z เมฆมากแค่ไหน 0 ฟ้าใส 1 ครึ้ม
 global uniform vec3 clouds;
 
+// ใต้เมฆยังเหลือแดดเท่านี้ น้ำสว่างกว่าพื้นเพราะสะท้อนฟ้า
+#ifndef UNDER_CLOUD
+#define UNDER_CLOUD 0.30
+#endif
+
 // 1 แดดเต็ม 0 ใต้เมฆ
 float open_sky(vec3 at) {
 	vec2 spot = at.xz - sun_way.xz * at.y / max(sun_way.y, 0.2) - clouds.xy;
@@ -22,7 +27,7 @@ void light() {
 		// ภาพหน้าคนและโต๊ะแผนที่มีไฟของตัวเอง ไม่มีเมฆ
 		bool is_sun = dot((INV_VIEW_MATRIX * vec4(LIGHT, 0.0)).xyz, sun_way) > 0.9995;
 		float sky = is_sun ? open_sky((INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz) : 1.0;
-		float lit = smoothstep(-0.12, 0.52, facing) * ATTENUATION * mix(0.30, 1.0, sky);
+		float lit = smoothstep(-0.12, 0.52, facing) * ATTENUATION * mix(UNDER_CLOUD, 1.0, sky);
 		DIFFUSE_LIGHT += LIGHT_COLOR * lit * lit / PI;
 	} else {
 		DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * max(facing + 1.0, 0.0) * 0.25 / PI;

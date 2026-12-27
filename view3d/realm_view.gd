@@ -63,7 +63,7 @@ func _light_up() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-46, 38, 0)
 	sun.light_color = Color("fff0d8")
-	sun.light_energy = 0.8
+	sun.light_energy = 0.42
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 45.0

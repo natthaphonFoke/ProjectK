@@ -56,7 +56,8 @@ func _ready() -> void:
 	add_child(_view)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-32, -34, 0)
-	sun.light_energy = 0.95
+	# แดดใน painted/sunlight.gdshaderinc แรงเต็มที่ด้านที่หันหาไฟ ไม่ใช่ครึ่งเดียวแบบเดิม
+	sun.light_energy = 0.5
 	_view.add_child(sun)
 	var air := WorldEnvironment.new()
 	air.environment = Environment.new()

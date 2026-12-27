@@ -3955,6 +3955,41 @@ func test_water_mirror_lines_up() -> void:
 		check(Vector2(seen.x / seen.z, seen.y / seen.z).distance_to(Vector2(caught.x / caught.z, -caught.y / caught.z)) < 0.001, "%s shows where its reflection is" % thing)
 
 
+func test_sun_crosses_the_sky() -> void:
+	check(Daylight.PAINT_HOURS.size() == Daylight.SHADE.size() and Daylight.PAINT_HOURS.size() == Daylight.SUNNY.size(), "ทุกชั่วโมงมีสีแดดและสีเงา")
+	check(Daylight.WAY_HOURS.size() == Daylight.WAYS.size(), "ทุกช่วงของวันมีทิศแดด")
+	var was_painted := Look.painted
+	Look.painted = true
+	var light := Daylight.new()
+	var sun := light._sun
+	light.set_hour(7.0)
+	var morning := sun.basis.z
+	light.set_hour(17.0)
+	var evening := sun.basis.z
+	check(morning.x > 0.2 and evening.x < -0.6, "เช้าแดดมาจากตะวันออก เย็นมาจากตะวันตก: %s %s" % [morning, evening])
+	var last := Vector3.ZERO
+	for step in 24 * 12:
+		light.set_hour(step / 12.0)
+		var way := sun.basis.z
+		check(way.y > 0.1, "ดวงอาทิตย์หรือดวงจันทร์อยู่เหนือพื้นเสมอ")
+		var power := sun.light_color.get_luminance() * sun.light_energy
+		check(last == Vector3.ZERO or power < 0.12 or way.angle_to(last) < 0.12, "เงาไม่กระโดดตอนมีแดด: %.2f" % (step / 12.0))
+		last = way
+	for hour: float in [8.0, 12.0, 16.0]:
+		light.set_hour(hour)
+		var shade := light.air.ambient_light_color
+		check(shade.b > shade.r and shade.get_luminance() < 0.75, "ในเงาเย็นและเข้มกว่ากลางแดด")
+		check((shade.r + sun.light_color.r) / shade.r > 2.0 and sun.light_color.r > sun.light_color.b, "กลางแดดสว่างกว่าในเงาชัดและอุ่นกว่า")
+	var overcast := 0
+	for day in range(1, 101):
+		overcast += int(Daylight.cover_on(day) > 0.6)
+	check(Daylight.cover_on(1) < 0.4 and Daylight.cover_on(2) < 0.6 and Daylight.cover_on(3) < 0.6, "สามวันแรกฟ้าโปร่ง")
+	check(overcast >= 5 and overcast <= 16, "วันครึ้มมีบ้างแต่ไม่บ่อย: %d" % overcast)
+	sun.free()
+	light.free()
+	Look.painted = was_painted
+
+
 func test_pond_rims_are_full_of_leaves() -> void:
 	var sim := Simulation.new(Vector2i(64, 64), 3, true)
 	var ponds := Shores.ponds_of(sim.world)

@@ -145,7 +145,7 @@ func drift_clouds(now: float, day: float) -> void:
 
 
 static func cover_on(day: int) -> float:
-	var luck := fposmod(day * 0.618034 + 0.31, 1.0)
+	var luck := fposmod(day * 0.618034 + 0.5, 1.0)
 	return 0.85 if luck > 0.89 else 0.12 + 0.36 * luck
 
 

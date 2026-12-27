@@ -89,7 +89,8 @@ void fragment() {
 	wisps = mix(wisps, 0.6, smoothstep(80.0, 190.0, far));
 	float back = smoothstep(0.60, 1.9, far / reach);
 	float bright = mix(0.05, 0.24, back) + bank * mix(0.28, 0.68, back) + smoothstep(45.0, 130.0, far) * 0.12 + town * mix(0.10, 0.24, back);
-	bright *= mix(1.0, 0.86, here.r);
+	// กลางวันฟ้าโปร่ง ทะเลไกลยังเห็นเป็นสีฟ้า
+	bright *= mix(1.0, 0.86 - 0.50 * clear, here.r);
 	float dim = mix(0.34, 0.80, back) * woods + shade * mix(0.06, 0.30, back);
 	float amount = max(bright, dim) * mix(0.55, 1.0, wisps) * low;
 	amount *= 1.0 - clear * textureLod(shores, spot, 0.0).g * (1.0 - smoothstep(1.0, 2.4, far / reach));

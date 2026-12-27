@@ -101,9 +101,9 @@ void vertex() {
 	at.xz += lean * up * up * tall;
 	// ริมตลิ่งยุบไปกับพื้น ใบที่ไม่มีที่ขึ้นจมหายไปทั้งใบ
 	at.y += ground - bank_drop(here.r, wall.r) - (1.0 - smoothstep(0.02, 0.12, room)) * 1.6;
-	// ในภาพสะท้อน ใบที่จมอยู่ใต้ผิวน้ำต้องไม่บังสิ่งที่สะท้อน
-	if (INV_VIEW_MATRIX[2].y < 0.0 && (at.y < mirror_plane || room < 0.10)) {
-		at = vec3(MODEL_MATRIX[3].x, -60.0, MODEL_MATRIX[3].z);
+	// ในภาพสะท้อน ใบที่จมอยู่ใต้ผิวน้ำต้องไม่บังสิ่งที่สะท้อน กดให้แบนอยู่กับที่ ถ้าย้ายไปไกลใบที่จมแค่ครึ่งเดียวจะยืดเป็นริ้วยาว
+	if (INV_VIEW_MATRIX[2].y < 0.0) {
+		at.y = max(room < 0.10 ? ground - bank_drop(here.r, wall.r) : at.y, mirror_plane);
 	}
 	mat3 turn = mat3(MODEL_MATRIX);
 	VERTEX = transpose(turn) * (at - MODEL_MATRIX[3].xyz) / dot(turn[0], turn[0]);

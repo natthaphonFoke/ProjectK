@@ -22,6 +22,10 @@ static func serve(tree: SceneTree, take: Callable) -> void:
 		refresh()
 		OS.set_environment("OUT", lines[0])
 		await take.call(lines[1])
+		# ภาพที่น้ำใช้สะท้อนของมุมสุดท้าย เก็บไว้ดูเมื่อเงาในน้ำแปลก
+		for mirror: Node in tree.root.find_children("*", "SubViewport", true, false):
+			if mirror is WaterMirror:
+				(mirror as WaterMirror).get_texture().get_image().save_png(lines[0] + "/mirror.png")
 		FileAccess.open(ask + ".done", FileAccess.WRITE).store_string("ok")
 
 
