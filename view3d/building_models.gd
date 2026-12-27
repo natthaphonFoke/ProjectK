@@ -181,7 +181,7 @@ static func _create_painted(building: Building, tier: int, site: HomeSite) -> No
 static func create_home(site: HomeSite, at: Vector2i, tier: int) -> Node3D:
 	var number := absi(hash(at)) % 97
 	var home := HomeBuilder.build(site, tier, number)
-	var colors := HomeBuilder.colors_of(site.style, number)
+	var colors := HomeBuilder.colors_of(site, number)
 	var holder := Node3D.new()
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = home.mesh

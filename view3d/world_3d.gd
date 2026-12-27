@@ -42,6 +42,7 @@ var _flag := FlagView.new()
 var _posts := Node3D.new()
 var _props := PropsView.new()
 var _streets := StreetsView.new()
+var _water_plants := WaterPlants.new()
 var _sounds := TownSounds.new()
 ## ของที่มีเฉพาะแนวภาพวาด
 var _nature: PaintedNature
@@ -83,6 +84,9 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_props.setup(sim)
 	add_child(_streets)
 	_streets.setup(sim)
+	if Look.painted:
+		add_child(_water_plants)
+		_water_plants.setup(sim)
 	var nature := PaintedNature.new() if Look.painted else NatureView.new()
 	add_child(nature)
 	if Look.painted:
@@ -142,6 +146,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_sync_buildings(false)
 	sim.town.changed.connect(_sync_buildings.bind(true))
 	var chores: Array[Callable] = [_props.refresh, _streets.refresh, _ground.refresh, nature.refresh]
+	if Look.painted:
+		chores.append(_water_plants.refresh)
 	if _nature:
 		chores.append(func() -> void: _nature.take_sides(_props.furnished))
 	sim.town.changed.connect(func() -> void:

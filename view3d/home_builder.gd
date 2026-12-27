@@ -27,6 +27,7 @@ const COLORS: Dictionary[StringName, Array] = {
 	HomeRules.CRAG: [[Color("56567a"), Color("4f8578")], [Color("4b5272"), Color("8a5a72")], [Color("675f82"), Color("5a7f9a")]],
 	HomeRules.WOODS: [[Color("5c6843"), Color("8f5a4e")], [Color("6a5d42"), Color("4f7f6a")], [Color("4f5e42"), Color("a8804a")]],
 	HomeRules.FIELD: [[Color("a5705e"), Color("4f8578")], [Color("9a6a50"), Color("5a7f9a")], [Color("ab8a62"), Color("8f5a4e")]],
+	HomeRules.MAGE: [[Color("4a5684"), Color("c9a04c")]],
 }
 ## ผนังชั้นล่าง ชั้นบน และเพิง ของแต่ละแนว: t กรอบไม้ s หิน w ปูนบนตีนหิน p ไม้กระดาน
 const WALLS: Dictionary[StringName, Array] = {
@@ -36,7 +37,7 @@ const WALLS: Dictionary[StringName, Array] = {
 const THATCH: Dictionary[StringName, float] = {
 	HomeRules.STREET: 0.0, HomeRules.LAKE: 0.0, HomeRules.CRAG: 0.0, HomeRules.WOODS: 0.55, HomeRules.FIELD: 1.0}
 const FLOORS: Dictionary[StringName, int] = {
-	HomeRules.HUT: 1, HomeRules.HOME: 2, HomeRules.TOWN: 3, HomeRules.SHORE: 2, HomeRules.WHEEL: 2, HomeRules.BELFRY: 2, HomeRules.MILL: 1, HomeRules.TREE: 1}
+	HomeRules.HUT: 1, HomeRules.HOME: 2, HomeRules.TOWN: 3, HomeRules.SHORE: 2, HomeRules.WHEEL: 2, HomeRules.BELFRY: 2, HomeRules.MILL: 1, HomeRules.TREE: 1, HomeRules.MAGE: 1, HomeRules.INN: 2}
 ## ตัวเรือนกินที่กี่ส่วนของหน้ากว้าง ที่เหลือเป็นสวน
 const FULLNESS: Dictionary[StringName, float] = {HomeRules.HUT: 0.60, HomeRules.HOME: 0.70, HomeRules.TOWN: 0.88, HomeRules.SHORE: 0.76, HomeRules.WHEEL: 0.74}
 
@@ -144,8 +145,8 @@ static func build(site: HomeSite, tier: int, number: int) -> Home:
 	return _homes[key]
 
 
-static func colors_of(style: StringName, number: int) -> Array:
-	var choices: Array = COLORS[style]
+static func colors_of(site: HomeSite, number: int) -> Array:
+	var choices: Array = COLORS[HomeRules.MAGE if site.look == HomeRules.MAGE else site.style]
 	return choices[number % choices.size()]
 
 
@@ -194,6 +195,10 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 			_plan_mill()
 		HomeRules.BELFRY:
 			_plan_belfry()
+		HomeRules.MAGE:
+			_plan_mage()
+		HomeRules.INN:
+			_plan_inn()
 		_:
 			_plan_row()
 	for body in _bodies:
@@ -481,6 +486,82 @@ func _plan_mill() -> void:
 	_bodies.append(barn)
 
 
+## หอเล็กยอดแหลมมีจันทร์เสี้ยว ห้องเตี้ยข้างหอ ตะเกียงฟ้าอ่อน และดอกแสงจันทร์รอบบ้าน
+func _plan_mage() -> void:
+	var wide := float(_site.front.x)
+	var deep := float(_site.front.y)
+	var size := 1.3 if wide < 2.0 or deep < 2.0 else 1.5
+	var left := -wide + 0.32
+	var back := -deep + 0.35
+	var tower := Body.at(left, left + size, back, back + size)
+	tower.form = Form.TOWER
+	tower.floors = 2 if _site.front.x * _site.front.y < 4 else 3
+	tower.ground = "s"
+	tower.upper = "w"
+	tower.along_x = false
+	tower.hips = 3
+	tower.steep = 2.35
+	tower.door = HomeSite.Face.FRONT
+	_bodies.append(tower)
+	_put(&"moon", Vector3(tower.middle().x, tower.ridge() + 0.12, tower.middle().y), 0.4)
+	if wide > 1.0 or deep > 1.0:
+		var room := Body.at(tower.x1 - 0.04, minf(tower.x1 + 1.9, wide - 0.3), back + 0.1, back + 1.6) if wide > 1.0 else Body.at(left + 0.1, left + size, tower.z1 - 0.04, tower.z1 + 1.3)
+		room.form = Form.STOUT
+		room.along_x = wide > 1.0
+		room.ground = "s"
+		room.steep = 1.25
+		room.door = HomeSite.Face.FRONT
+		_bodies.append(room)
+	for at: Vector3 in [Vector3(wide - 0.35, 0, deep - 0.35), Vector3(-wide + 0.3, 0, deep - 0.4)]:
+		if _room_at(at, 0.2):
+			_put(&"post", at, 0.0, Vector3(0.7, 1.25, 0.7))
+			_put(&"lantern_m", at + Vector3(-0.5, 1.15, 0.03))
+			_things.append(Vector3(at.x, at.z, 0.22))
+	for tries in 14:
+		var at := Vector3(_between(-wide + 0.4, wide - 0.4), 0, _between(-deep + 0.4, deep - 0.4))
+		if _room_at(at, 0.42):
+			_put(&"gmoon", at, _rng.randf() * TAU)
+			_things.append(Vector3(at.x, at.z, 0.42))
+
+
+## เรือนพักใหญ่หันออกทางแยก มีชานมุงหลังคา ป้ายใหญ่ริมทาง โต๊ะยาว และเกวียนของคนแวะ
+func _plan_inn() -> void:
+	var wide := float(_site.front.x)
+	var deep := float(_site.front.y)
+	var left := -_edge(HomeSite.Face.LEFT)
+	var hall := Body.at(left, minf(left + 3.7, wide - 0.25), 0.0, deep - 1.45)
+	hall.z0 = maxf(hall.z1 - 2.3, -_edge(HomeSite.Face.BACK))
+	hall.form = Form.HALL
+	hall.floors = 2 if hall.x1 - hall.x0 < 3.4 else 3
+	hall.steep = 1.15
+	_finish(hall, 3)
+	hall.ground = "s"
+	hall.is_shop = false
+	hall.door = HomeSite.Face.FRONT
+	_bodies.append(hall)
+	if hall.x1 - hall.x0 > 2.5:
+		_add_bay(hall)
+	var stable := Body.at(hall.x0 + 0.1, hall.x0 + 1.8, -deep + 0.2, hall.z0 + 0.05)
+	if stable.z1 - stable.z0 > 1.0:
+		stable.along_x = false
+		_finish(stable, 9)
+		stable.ground = "p"
+		stable.floors = 1
+		stable.door = HomeSite.Face.RIGHT
+		_bodies.append(stable)
+	var corner := Vector3(wide - 0.95, 0, deep - 0.25)
+	_put(&"roadsign", corner)
+	_things.append(Vector3(corner.x + 0.3, corner.z, 0.45))
+	_put(&"gtable", Vector3(-wide + 1.05, 0, deep - 0.72), _between(-0.1, 0.1))
+	_things.append(Vector3(-wide + 1.05, deep - 0.72, 0.75))
+	for tries in 12:
+		var at := Vector3(_between(-wide, wide), 0, _between(-deep, deep))
+		if _room_at(at, 0.72):
+			_put(&"gcart", at, PI / 2.0 * (_rng.randi() % 4) + 0.2)
+			_things.append(Vector3(at.x, at.z, 0.8))
+			break
+
+
 ## บ้านบนต้นไม้ใหญ่ มีชานรอบและบันไดลิง
 func _plan_tree_house() -> void:
 	var is_big := _site.front.x * _site.front.y >= 4
@@ -649,7 +730,11 @@ func _dress(body: Body) -> void:
 	var is_main := body == _bodies[0]
 	var ends: Array[int] = _pair(HomeSite.Face.LEFT, HomeSite.Face.RIGHT) if body.along_x else _pair(HomeSite.Face.BACK, HomeSite.Face.FRONT)
 	# ปล่องไฟ: กลางหลังคา หรือก่ออยู่นอกผนังจั่ว
-	if body.base == 0.0 and (is_main or (not body.is_shed and _chance(0.38))):
+	var has_fire := is_main or (not body.is_shed and _chance(0.38))
+	if _site.look == HomeRules.MAGE:
+		# ยอดแหลมมีแต่จันทร์เสี้ยว ควันออกจากห้องข้างหอ
+		has_fire = not is_main
+	if body.base == 0.0 and has_fire:
 		var end := ends[_rng.randi() % 2]
 		var wall := middle + Vector2(_out(end).x, _out(end).z) * ((body.x1 - body.x0) if body.along_x else (body.z1 - body.z0)) / 2.0
 		var is_open := end != HomeSite.Face.FRONT and not _is_against(body, end) and body.hips == 0 and not _is_hidden(body, Vector3(wall.x, 0.6, wall.y) + _out(end) * 0.4)
@@ -704,7 +789,7 @@ func _cling(body: Body) -> void:
 			elif roll < 0.62 and length > 1.3:
 				_add(&"balcony", Transform3D(Basis(along * 1.1, Vector3.UP, out), middle - along * 0.55 + Vector3.UP * (body.base + GROUND + 0.12) + reach))
 		if side == body.door and body.base == 0.0:
-			_add(&"lantern", Transform3D(frame, from + along * (length * 0.5 - 0.5) + Vector3.UP * 1.12))
+			_add(&"lantern_m" if _site.look == HomeRules.MAGE else &"lantern", Transform3D(frame, from + along * (length * 0.5 - 0.5) + Vector3.UP * 1.12))
 			if _chance(0.35):
 				_add(&"blooms", Transform3D(frame, from + along * (length - 0.95)))
 		# ชานมีหลังคาพาดออกจากผนังด้านที่เป็นสวน
@@ -830,7 +915,7 @@ func _fence_yard() -> void:
 	var is_stone := _site.style != HomeRules.WOODS and not (_site.look == HomeRules.HUT and _chance(0.4))
 	for side: int in HomeSite.Face.values():
 		# ด้านที่ติดบ้านอื่นกั้นแค่ฝั่งเดียว
-		if _site.is_wet(side) or (_site.is_joined(side) and side in [HomeSite.Face.LEFT, HomeSite.Face.BACK]):
+		if _site.is_wet(side) or (side == HomeSite.Face.FRONT and _site.look == HomeRules.INN) or (_site.is_joined(side) and side in [HomeSite.Face.LEFT, HomeSite.Face.BACK]):
 			continue
 		var wide := _site.wide_of(side) * 1.0
 		var reach := _site.wide_of((side + 1) % 4) * 1.0 - 0.14
@@ -867,7 +952,7 @@ func _fill_yard() -> void:
 	var wide := _site.front.x * 1.0
 	var deep := _site.front.y * 1.0
 	var is_afloat := _site.is_afloat()
-	if wide >= 3.0 and deep >= 3.0 and not is_afloat:
+	if wide >= 3.0 and deep >= 3.0 and not is_afloat and _site.look != HomeRules.INN:
 		var focus: StringName = [&"gtree", &"gtree_bloom", &"gtree"][_rng.randi() % 3]
 		for tries in 12:
 			var at := Vector3(_between(-0.8, 0.8), 0, _between(-1.2, 0.8))
@@ -881,9 +966,13 @@ func _fill_yard() -> void:
 		HomeRules.WOODS: [&"gwood", &"gstump", &"gshrub_green", &"gherbs", &"gbarrel", &"gshrub_green"],
 		HomeRules.FIELD: [&"gbeds", &"ghay", &"gsacks", &"gwash", &"gflowers", &"gtree", &"gwood"],
 	}.get(_site.style, [&"gflowers", &"gshrub", &"gwash", &"gbeds", &"gsacks", &"gtree_bloom", &"gbarrel"])
+	if _site.look == HomeRules.MAGE:
+		things = [&"gpotions", &"gherbs", &"gmoon", &"gflowers", &"gmoon"]
+	elif _site.look == HomeRules.INN:
+		things = [&"gbarrel", &"gtable", &"gsacks", &"gwood", &"ghay"]
 	if is_afloat:
 		things = [&"gbarrel", &"gnet", &"gsacks", &"gwash", &"gbarrel", &"gnet"]
-	var sizes: Dictionary[StringName, float] = {&"gwash": 0.8, &"gbeds": 0.62, &"gflowers": 0.6, &"gtree": 0.6, &"gtree_bloom": 0.55, &"ghay": 0.6, &"gnet": 0.55, &"gherbs": 0.45, &"gwood": 0.5}
+	var sizes: Dictionary[StringName, float] = {&"gwash": 0.8, &"gbeds": 0.62, &"gflowers": 0.6, &"gtree": 0.6, &"gtree_bloom": 0.55, &"ghay": 0.6, &"gnet": 0.55, &"gherbs": 0.45, &"gwood": 0.5, &"gmoon": 0.42, &"gpotions": 0.5, &"gtable": 0.75}
 	var wanted := roundi(wide * deep * 1.5) + 1
 	var number := _rng.randi() % things.size()
 	for tries in wanted * 6:

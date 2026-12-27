@@ -1,5 +1,5 @@
 """Shapes made of flat dabs of colour, shared by painted.py (plants, animals) and houses.py.
-UV x picks one of 16 colours, UV y is painted light (1 is full). Second UV map: x = random number of the piece or how loose cloth is, y = what moves."""
+UV x picks a colour (slot/16, slots after 15 lie past 1), UV y is painted light (1 is full). Second UV map: x = random number of the piece or how loose cloth is, y = what moves."""
 import bpy, bmesh, math, random
 from mathutils import Vector, Matrix, noise
 TAU=math.tau

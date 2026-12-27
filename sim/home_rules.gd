@@ -11,10 +11,12 @@ const BELFRY := &"belfry"
 const MILL := &"mill"
 const WHEEL := &"wheel"
 const TREE := &"tree"
+const MAGE := &"mage"
+const INN := &"inn"
 
 const NAMES: Dictionary[StringName, String] = {
 	HUT: "กระท่อมมุงฟาง", HOME: "บ้านกรอบไม้", TOWN: "เรือนแถว", SHORE: "เรือนริมน้ำ", BELFRY: "บ้านหอระฆัง", MILL: "บ้านกังหัน",
-	WHEEL: "บ้านกังหันน้ำ", TREE: "บ้านบนต้นไม้"}
+	WHEEL: "บ้านกังหันน้ำ", TREE: "บ้านบนต้นไม้", MAGE: "กระท่อมจอมเวท", INN: "บ้านพักริมทาง"}
 ## แนวของละแวก: สีหลังคาและวัสดุของบ้านทั้งกลุ่มมาจากสิ่งแวดล้อม บ้านที่อยู่ใกล้กันจึงเป็นชุดเดียวกัน
 const LAKE := &"lake"
 const CRAG := &"crag"
@@ -42,6 +44,7 @@ enum Near {
 	CROWD,       ## ร้อยละของพื้นที่รอบบ้านในระยะ REACH ที่เป็นบ้าน
 	TIER,        ## ขั้นที่ยกระดับแล้ว
 	TREES,       ## กี่ด้านที่ติดป่าอย่างน้อยครึ่งด้าน
+	CROSSING,    ## สามแยกหรือสี่แยกที่ติดบ้าน
 }
 const REACH := 2
 
@@ -50,6 +53,8 @@ const RULES: Array[Dictionary] = [
 	{"look": BELFRY, "least": {Near.ROAD_SIDES: 4}, "areas": [4, 9], "apart": 10},
 	{"look": MILL, "least": {Near.FIELD_SIDES: 2}, "most": {Near.CROWD: 30}, "areas": [4, 9], "apart": 8},
 	{"look": MILL, "least": {Near.FIELD_SIDES: 1}, "most": {Near.CROWD: 6}, "areas": [4, 9], "apart": 8},
+	{"look": INN, "least": {Near.CROSSING: 1}, "areas": [4, 6, 9], "apart": 12},
+	{"look": MAGE, "least": {Near.TREES: 1}, "most": {Near.CROWD: 0, Near.TREES: 2, Near.WATER: 0}, "areas": [1, 2, 4], "apart": 14},
 	{"look": WHEEL, "least": {Near.WATER: 1}, "areas": [2, 4, 6], "apart": 9},
 	{"look": TREE, "least": {Near.TREES: 3}, "areas": [1, 2, 4], "apart": 4},
 	{"look": SHORE, "least": {Near.WATER: 2}, "areas": [2, 4, 6, 9]},
@@ -127,7 +132,7 @@ static func style_of(town: Town, lot: HomePlan.Lot) -> StringName:
 
 ## ค่าทุกอย่างใน Near ของที่ดินผืนนี้
 static func measure(town: Town, lot: HomePlan.Lot) -> Dictionary[Near, int]:
-	var near: Dictionary[Near, int] = {Near.WATER: 0, Near.ROAD_SIDES: 0, Near.FIELD_SIDES: 0, Near.CROWD: 0, Near.TIER: 0, Near.TREES: 0}
+	var near: Dictionary[Near, int] = {Near.WATER: 0, Near.ROAD_SIDES: 0, Near.FIELD_SIDES: 0, Near.CROWD: 0, Near.TIER: 0, Near.TREES: 0, Near.CROSSING: 0}
 	for edge: Array[Vector2i] in lot.edges():
 		var ways := 0
 		var fields := 0
@@ -146,6 +151,8 @@ static func measure(town: Town, lot: HomePlan.Lot) -> Dictionary[Near, int]:
 	var own: Dictionary[Vector2i, bool] = {}
 	for cell in lot.cells():
 		own[cell] = true
+	for cell in Town.cells_in(lot.rect.grow(1)):
+		near[Near.CROSSING] += int(is_crossing(town, cell))
 	for cell in Town.cells_in(lot.rect.grow(REACH)):
 		if own.has(cell):
 			continue
@@ -158,6 +165,16 @@ static func measure(town: Town, lot: HomePlan.Lot) -> Dictionary[Near, int]:
 	if home and home.in_quarter:
 		near[Near.TIER] = home.tier
 	return near
+
+
+## ถนนแยกออกอย่างน้อยสามทาง ไม่นับถนนกว้างและลาน
+static func is_crossing(town: Town, cell: Vector2i) -> bool:
+	if not town.has_road(cell) or Town.NEIGHBORS.filter(func(step: Vector2i) -> bool: return town.has_road(cell + step)).size() < 3:
+		return false
+	for corner: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i.ZERO]:
+		if Town.cells_in(Rect2i(cell + corner, Vector2i(2, 2))).all(town.has_road):
+			return false
+	return true
 
 
 static func _fits(rule: Dictionary, lot: HomePlan.Lot, near: Dictionary[Near, int], found: Dictionary[Rect2i, StringName]) -> bool:

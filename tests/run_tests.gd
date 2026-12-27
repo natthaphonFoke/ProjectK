@@ -242,6 +242,27 @@ func test_home_rules() -> void:
 	check(_looks_in(town).count(HomeRules.MILL) == 1, "mills keep apart")
 
 
+func test_inn_and_mage() -> void:
+	var town := _quarter_town()
+	town.place_road(_line(Vector2i(20, 40), Vector2i(34, 40)))
+	check(not HomeRules.is_crossing(town, Vector2i(27, 40)), "a straight road is no crossing")
+	town.place_road(_line(Vector2i(27, 41), Vector2i(27, 47)))
+	check(HomeRules.is_crossing(town, Vector2i(27, 40)), "three ways meet")
+	town.paint_homes(Town.cells_in(Rect2i(28, 41, 2, 2)))
+	town.paint_homes(Town.cells_in(Rect2i(25, 41, 2, 2)))
+	check(_looks_in(town).count(HomeRules.INN) == 1, "one inn at a crossing")
+	town.place_road(Town.cells_in(Rect2i(44, 44, 4, 4)))
+	check(not HomeRules.is_crossing(town, Vector2i(45, 45)), "a plaza is no crossing")
+	var data := town.world.to_data()
+	for cell in Town.cells_in(Rect2i(40, 22, 6, 4)):
+		data.cells[cell.y * 64 + cell.x] = WorldMap.Terrain.FOREST
+	town.world.load_data(data)
+	town.paint_homes(Town.cells_in(Rect2i(42, 26, 2, 2)))
+	check(town.home_sites()[Rect2i(42, 26, 2, 2)].look == HomeRules.MAGE, "alone at the edge of the forest is a mage")
+	town.paint_homes(Town.cells_in(Rect2i(45, 26, 2, 2)))
+	check(_looks_in(town).count(HomeRules.MAGE) == 0, "a mage does not live near others")
+
+
 ## ทุ่งโล่งมีแม่น้ำตั้งตรงกว้าง width ช่องที่ x = 38
 func _river_town(width: int) -> Town:
 	var map := WorldMap.new(Vector2i(64, 64), 1)

@@ -307,4 +307,58 @@ h=House('q_peg'); h.bar((0,0,-.1),(.02,.01,.46),.045,'timber',1.05,6); h.limb([(
 h=House('q_boat'); boat(h,0,0,-.06,0,1.5); h.bar((-.25,-.30,.26),(.45,.34,.30),.018,'plank',1.1); h.bar((-.05,.30,.26),(.58,-.24,.30),.018,'plank',1.1); h.done()
 h=House('q_sailboat'); boat(h,0,0,-.08,0,2.1); h.bar((.12,0,.05),(.12,0,1.75),.030); h.bar((.12,0,.52),(-.72,0,.56),.020)
 h.quad([Vector((.09,.012,.58)),Vector((-.70,.012,.62)),Vector((-.10,.012,1.25)),Vector((.09,.012,1.66))],'plaster',1.06,Vector((0,-1,.3)),.5); h.quad([Vector((.17,.0,.55)),Vector((.92,0,.36)),Vector((.17,0,1.50)),Vector((.17,0,1.45))],'cloth',1.04,Vector((0,-1,.3)),.5); h.face([Vector((.12,0,1.75)),Vector((-.16,0,1.82)),Vector((.12,0,1.90))],'gold',1.05,Vector((0,-1,.2)),[.1,.9,.1],1); h.done()
+# ===== plants in still water, origin on the surface
+def pad(h,x,y,r,l=1.0):
+    """a round leaf with a notch, its rim turned up a little"""
+    n=11; t=R.random()*TAU; c=Vector((x,y,.012)); q=[c+Vector((r*math.cos(t+.28+(TAU-.56)*k/n)*R.uniform(.94,1.05),r*math.sin(t+.28+(TAU-.56)*k/n)*R.uniform(.94,1.05),.012+R.uniform(0,.018))) for k in range(n+1)]; rnd=R.random()
+    for a,b in zip(q,q[1:]): h.face([c,a,b],'leaf',[l*.80,l*1.05,l*1.05],Z,rnd)
+def lily(h,x,y,r=.12,color='bloom'):
+    for ring,(m,lean,s) in enumerate(((8,.95,1.0),(6,.55,.80),(4,.22,.62))):
+        for k in range(m):
+            a=TAU*(k+ring*.5)/m; d=Vector((math.cos(a),math.sin(a),0)); o=d.cross(Z); b=Vector((x,y,.03+ring*.012)); tip=b+d*r*s*(.55+lean*.75)+Z*r*(1.15-lean*.72); m2=b+d*r*s*(.42+lean*.35)+Z*r*(.40-lean*.18)
+            for u in(-1,1): h.face([b,m2+o*u*r*.27,tip],color,[.72,.95,1.12],(d*-.25+Z).normalized(),.4+.1*ring)
+    h.solid((x,y,.07),(r*.26,r*.26,r*.22),'gold',lambda d:.95+.15*d.z)
+for k in(0,1,2):
+    h=House('l_pads_%d'%k); spots=[]
+    while len(spots)<[4,6,8][k]:
+        r=R.uniform(.13,.26); x,y=R.uniform(-.75,.75),R.uniform(-.75,.75)
+        if all(math.hypot(x-a,y-b)>(r+c)*.92 for a,b,c in spots): spots.append((x,y,r)); pad(h,x,y,r,R.uniform(.85,1.08))
+    for j in range(k): x,y,r=spots[j]; lily(h,x+r*.4,y+r*.3,R.uniform(.13,.17),['bloom','plaster'][(j+k)%2])
+    h.done()
+h=House('l_reeds')
+for i in range(15):
+    x,y=R.gauss(0,.24),R.gauss(0,.18); t=R.uniform(.45,.95); a=R.random()*TAU; b=Vector((x+math.cos(a)*.16*t,y+math.sin(a)*.16*t,t)); o=Vector((-math.sin(a),math.cos(a),0))*.022; m=Vector((x,y,0)).lerp(b,.55)+Z*.06
+    h.quad([Vector((x,y,-.3))-o,Vector((x,y,-.3))+o,m+o,m-o],'leaf',[.55,.55,.85,.85],(0,-.6,.8),R.random()); h.face([m-o,m+o,b],'leaf',[.85,.85,1.15],(0,-.6,.8),R.random())
+for i in range(4): x,y=R.gauss(0,.2),R.gauss(0,.15); t=R.uniform(.75,1.05); h.bar((x,y,-.3),(x+.03,y,t),.011,'leaf',.9); h.limb([(x+.03,y,t-.02),(x+.032,y,t+.16)],[.034,.030],'door',6,1.0)
+h.done()
+h=House('l_stones'); [h.solid((x,y,-.04),(r,r*.8,r*.62),'stone',lambda d:.62+.36*d.z,ICO1,.35,0,None,R.random()) for x,y,r in((0,0,.30),(.42,.16,.18),(-.34,.24,.15),(.16,-.36,.12))]; h.done()
+# ===== the cottage of a mage, and the house at a crossing
+h=House('lantern_m'); w=face(); h.bar(w.at(.5,0,0),w.at(.5,0,.26),.018,'iron'); c=w.at(.5,-.17,.25); h.solid(c,(.075,.075,.11),'magic',lambda d:1.05); h.block(c+Z*.10,(.12,.12,.03),'iron',.7); h.bar(c+Z*.11,c+Z*.17,.008,'iron'); h.done()
+h=House('moon'); h.bar((0,0,-.2),(0,0,.42),.020,'iron')   # a crescent over the roof
+q=lambda r,o,t:Vector((o+r*math.cos(t),0,.62+r*math.sin(t)))
+for i in range(10):
+    a,b=-2.2+4.4*i/10,-2.2+4.4*(i+1)/10; f=lambda t:q(.24,0,t+math.pi); g=lambda t:q(.24-.115*math.cos(t*.71),0,t+math.pi)
+    for s in(-1,1): h.quad([f(a)+Vector((0,.018*s,0)),f(b)+Vector((0,.018*s,0)),g(b)+Vector((0,.018*s,0)),g(a)+Vector((0,.018*s,0))],'gold',1.08,(0,s,.2),.5)
+h.done()
+h=House('gmoon')   # moonlight flowers
+for i in range(16):
+    x,y=R.gauss(0,.30),R.gauss(0,.24); t=R.uniform(.16,.34); h.bar((x,y,0),(x+.02,y,t),.009,'leaf',.75); c=Vector((x+.02,y,t))
+    for k in range(5): a=TAU*k/5+i; d=Vector((math.cos(a),math.sin(a),0)); o=d.cross(Z); h.face([c,c+d*.050+o*.030+Z*.022,c+d*.085+Z*.012,c+d*.050-o*.030+Z*.022],'magic',[.85,1.0,1.1,1.0],(0,-.3,1),.5)
+    h.dab((x+R.gauss(0,.05),y+R.gauss(0,.05),t*.4),(R.gauss(0,.5),-.6,1),.07,.045,'leaf',R.uniform(.6,.9),None,None,6,.25)
+h.done()
+h=House('gpotions'); h.block((0,0,.40),(.86,.44,.05),'plank',0,1.0); [h.bar((x,y,0),(x,y,.40),.028) for x in(-.37,.37) for y in(-.16,.16)]
+for x,y,c in((-.30,.06,'magic'),(-.16,-.05,'bloom'),(-.04,.10,'leaf')): h.limb([(x,y,.425),(x,y,.50),(x,y,.55),(x,y,.61)],[.045,.052,.018,.018],c,7,1.05); h.solid((x,y,.62),.020,'door')
+h.block((.20,.0,.445),(.24,.18,.04),'cloth',.2,1.0); h.block((.20,.0,.47),(.22,.16,.012),'plaster',.2,1.05); h.block((.22,.02,.50),(.20,.15,.035),'shutter',-.25,1.0); h.done()
+h=House('roadsign')   # a big board on its own post beside the way
+h.bar((0,0,-.1),(0,0,2.05),.065,'timber',1,7); h.bar((-.12,0,1.86),(.82,0,1.86),.042); h.bar((0,0,1.45),(.42,0,1.84),.030); [h.bar((x,0,1.60),(x,0,1.85),.010,'iron') for x in(.22,.70)]
+h.block((.46,0,1.36),(.66,.05,.48),'timber',0,1.05); h.block((.46,0,1.36),(.56,.075,.38),'shutter',0,1.1)
+for s in(-1,1): w=Side((.18,.042*s),(1,0),.56,0); h.block((.44,.045*s,1.33),(.17,.02,.19),'gold',0,1.05); h.block((.44,.047*s,1.45),(.19,.02,.05),'plaster',0,1.1); h.block((.565,.045*s,1.33),(.05,.02,.11),'gold',0,.95)
+h.done()
+h=House('gtable'); h.block((0,0,.44),(1.25,.44,.06),'plank',0,1.0); [h.block((x,0,.18),(.07,.34,.46),'timber') for x in(-.48,.48)]; [(h.block((0,y,.24),(1.2,.20,.05),'plank',0,.92),[h.block((x,y,.08),(.06,.14,.30),'timber') for x in(-.46,.46)]) for y in(-.46,.46)]
+[h.limb([(x,y,.47),(x,y,.57)],[.040,.036],'timber',7,1.15) for x,y in((-.35,.08),(-.05,-.10),(.32,.05))]; h.limb([(.10,.08,.47),(.10,.08,.52)],[.05,.085],'sand',8,1.0); h.done()
+h=House('gcart')   # a two wheeled cart, its shafts on the ground
+for y in(-.40,.40):
+    q=[Vector((.34*math.cos(TAU*k/10),y,.34+.34*math.sin(TAU*k/10))) for k in range(10)]; [h.bar(q[k],q[(k+1)%10],.032) for k in range(10)]; [h.bar((0,y,.34),q[k],.020) for k in range(0,10,2)]
+h.bar((0,-.46,.34),(0,.46,.34),.035); h.block((-.05,0,.46),(1.05,.62,.05),'plank',.0,1.0); [h.block((-.05,y,.58),(1.05,.04,.22),'plank',0,.92) for y in(-.32,.32)]; h.block((-.57,0,.58),(.04,.62,.22),'plank',0,.9); [h.bar((.40,y,.44),(1.25,y*.8,.05),.030) for y in(-.27,.27)]
+h.solid((-.22,.04,.66),(.30,.25,.17),'hay',lambda d:.75+.3*d.z,ICO2,.1); sack(h,.20,-.02,.15); h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/home_parts.glb'),export_materials='NONE')

@@ -3,7 +3,7 @@ One cell is 2 units, the front looks towards -Y. dabs.start(seed) must run befor
 import bpy, math, os, sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import dabs; from dabs import *
 # roof and shutter take the colour of each house in the game
-Shape.colors=['roof','plaster','timber','stone','slate','glass','shutter','door','plank','leaf','bloom','gold','sand','iron','cloth','hay']
+Shape.colors=['roof','plaster','timber','stone','slate','glass','shutter','door','plank','leaf','bloom','gold','sand','iron','cloth','hay','magic']   # magic glows by itself, few things may use it
 Z=Vector((0,0,1)); TOPS={}
 class Side:
     """one wall seen from outside: u runs to the right, v up, o out of the wall"""

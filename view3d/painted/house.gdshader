@@ -11,11 +11,12 @@ uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float glow = 0.0;
 // อาคารที่กำลังสร้างเห็นแค่ความสูงนี้
 uniform float built_to = 1000.0;
-const vec3 PALETTE[16] = {
+const vec3 PALETTE[17] = {
 	vec3(0.62, 0.42, 0.36), vec3(0.95, 0.92, 0.86), vec3(0.70, 0.52, 0.39), vec3(0.67, 0.65, 0.62),
 	vec3(0.50, 0.53, 0.60), vec3(0.23, 0.26, 0.32), vec3(0.31, 0.52, 0.47), vec3(0.50, 0.38, 0.29),
 	vec3(0.69, 0.57, 0.44), vec3(0.47, 0.62, 0.34), vec3(0.92, 0.60, 0.66), vec3(0.93, 0.74, 0.38),
-	vec3(0.87, 0.80, 0.66), vec3(0.30, 0.30, 0.34), vec3(0.78, 0.33, 0.29), vec3(0.88, 0.75, 0.44)};
+	vec3(0.87, 0.80, 0.66), vec3(0.30, 0.30, 0.34), vec3(0.78, 0.33, 0.29), vec3(0.88, 0.75, 0.44),
+	vec3(0.56, 0.80, 0.98)};
 varying vec3 at;
 varying vec3 seen_normal;
 varying vec3 facing;
@@ -90,6 +91,10 @@ void fragment() {
 	if (slot == 5) {
 		// บานกระจกสว่างไม่เท่ากัน บางบานมืด
 		EMISSION = paint(vec3(1.0, 0.74, 0.36)) * glow * mix(0.25, 1.3, step(0.22, fract(mark * 7.0))) * (0.8 + 0.5 * stroke);
+	}
+	if (slot == 16) {
+		// ของวิเศษเรืองแสงเอง กลางวันแค่เรื่อๆ
+		EMISSION = paint(vec3(0.49, 0.78, 1.0)) * (0.18 + glow * 1.1) * (0.8 + 0.2 * sin(now * 1.7 + at.x * 3.0 + at.z * 2.0));
 	}
 	NORMAL = normalize(lit);
 	ROUGHNESS = 1.0;
