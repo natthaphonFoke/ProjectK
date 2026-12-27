@@ -7,9 +7,9 @@ signal look_requested(cell: Vector2i)
 const REFRESH_SECONDS := 0.25
 
 var _sim: Simulation
-var _foes := HBoxContainer.new()
-var _foe_text := Kit.label("", 15, Kit.BAD)
-var _fallen_box := HBoxContainer.new()
+var _foe_cell: PanelContainer
+var _foe_text := Kit.title("", 15)
+var _fallen_cell: PanelContainer
 var _face := Kit.portrait(null, 34.0)
 var _time := Kit.bar(&"red", 11.0)
 var _fallen_text := Kit.label("", 15, Kit.BAD)
@@ -18,22 +18,30 @@ var _until_refresh := 0.0
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
+	theme_type_variation = &"TicketPanel"
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 14)
+	row.add_theme_constant_override(&"separation", 0)
 	add_child(row)
-	row.add_child(_foes)
-	_foes.add_child(Kit.image(Kit.glyph(&"swords"), 24.0))
-	_foes.add_child(_foe_text)
-	row.add_child(_fallen_box)
-	_fallen_box.add_child(_face)
-	_fallen_box.add_child(_fallen_text)
-	_time.custom_minimum_size.x = 80.0
+	row.add_child(Kit.stub(Kit.glyph(&"swords"), Kit.LINE_RED))
+	_foe_cell = Kit.cell(true, false)
+	row.add_child(_foe_cell)
+	_foe_cell.add_child(_foe_text)
+	_fallen_cell = Kit.cell(true, false)
+	row.add_child(_fallen_cell)
+	var fallen := HBoxContainer.new()
+	fallen.add_theme_constant_override(&"separation", 7)
+	_fallen_cell.add_child(fallen)
+	fallen.add_child(_face)
+	fallen.add_child(_fallen_text)
+	_time.custom_minimum_size.x = 64.0
 	_time.max_value = Battle.RESCUE_TIME
-	_fallen_box.add_child(_time)
-	row.add_child(Kit.round_button(&"look", "ไปดู", func() -> void:
+	fallen.add_child(_time)
+	var last := Kit.cell(false, false)
+	row.add_child(last)
+	last.add_child(Kit.round_button(&"look", "ไปดู", func() -> void:
 		var cell := _where()
 		if cell != Town.NOWHERE:
-			look_requested.emit(cell), 34.0))
+			look_requested.emit(cell), 30.0))
 	hide()
 
 
@@ -48,18 +56,18 @@ func _process(delta: float) -> void:
 		var count := foes.filter(func(enemy: Foe) -> bool: return enemy.kind == kind).size()
 		if count > 0:
 			lines.append("%s %d" % [Foe.NAMES[kind], count])
-	_foes.visible = not foes.is_empty()
+	_foe_cell.visible = not foes.is_empty()
 	_foe_text.text = "  ".join(lines)
 	var fallen := _fallen()
-	_fallen_box.visible = not fallen.is_empty()
+	_fallen_cell.visible = not fallen.is_empty()
 	if not fallen.is_empty():
 		var first := fallen[0]
 		_face.texture = Portraits.of(first)
 		(_face.material as ShaderMaterial).set_shader_parameter(&"health", 0.0)
 		_time.value = first.down_time
 		_fallen_text.text = "%s%s %d วิ" % [first.name, " +%d" % (fallen.size() - 1) if fallen.size() > 1 else "", ceili(first.down_time)]
-		_fallen_box.tooltip_text = "บาดเจ็บสาหัส %d คน %s ช่วยได้อีก %d วินาที" % [fallen.size(), first.name, ceili(first.down_time)]
-	visible = _foes.visible or _fallen_box.visible
+		_fallen_cell.tooltip_text = "บาดเจ็บสาหัส %d คน %s ช่วยได้อีก %d วินาที" % [fallen.size(), first.name, ceili(first.down_time)]
+	visible = _foe_cell.visible or _fallen_cell.visible
 	reset_size()
 
 

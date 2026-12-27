@@ -11,6 +11,7 @@ const HISTORY_HEIGHT := 132.0
 ## เว้นด้านล่างไว้ให้ปุ่มธง
 const BELOW := 122.0
 const FRIEND_FACE := 34.0
+const FACE := 66.0
 const MOST_FRIENDS := 7
 
 const DEED_NAMES: Dictionary[int, String] = {
@@ -19,11 +20,12 @@ const DEED_GLYPHS: Dictionary[int, StringName] = {Battle.Deed.FOUGHT: &"shield",
 
 var person: Villager
 var _sim: Simulation
-var _face := Kit.portrait(null, 84.0)
-var _name := Kit.label("", 20, Kit.TITLE)
-var _role := Kit.label("", 14)
-var _doing := Kit.label("", 13, Kit.SOFT)
-var _mood := Kit.image(null, 34.0)
+var _head: PanelContainer
+var _face := Kit.portrait(null, FACE)
+var _name := Kit.title("", 19)
+var _role := Kit.label("", 12, Color(1, 1, 1, 0.88))
+var _doing := Kit.label("", 13)
+var _mood := Kit.image(null, 32.0)
 var _follow: Button
 var _traits := HBoxContainer.new()
 var _bars: Dictionary[StringName, ProgressBar] = {}
@@ -41,74 +43,99 @@ var _until_refresh := 0.0
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
+	theme_type_variation = &"WindowPanel"
 	var column := VBoxContainer.new()
 	column.custom_minimum_size.x = WIDTH
-	column.add_theme_constant_override(&"separation", 5)
+	column.add_theme_constant_override(&"separation", 0)
 	add_child(column)
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override(&"separation", 8)
-	column.add_child(top)
-	top.add_child(_face)
-	var words := VBoxContainer.new()
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	words.add_theme_constant_override(&"separation", 0)
-	top.add_child(words)
-	words.add_child(_name)
-	words.add_child(_role)
-	_role.mouse_filter = Control.MOUSE_FILTER_PASS
-	_role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	words.add_child(_doing)
-	_doing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var buttons := VBoxContainer.new()
-	top.add_child(buttons)
-	buttons.add_child(Kit.round_button(&"close", "ปิด", close, 28.0))
-	_follow = Kit.round_button(&"look", "ให้กล้องตามดู", Callable(), 28.0)
+	_follow = Kit.round_button(&"look", "ให้กล้องตามดู", Callable(), 26.0)
 	_follow.toggle_mode = true
 	_follow.toggled.connect(func(on: bool) -> void: watched.emit(person, on))
-	buttons.add_child(_follow)
-	column.add_child(_traits)
-	var state := HBoxContainer.new()
-	state.add_theme_constant_override(&"separation", 10)
-	column.add_child(state)
-	state.add_child(_mood)
-	var bars := VBoxContainer.new()
-	bars.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bars.add_theme_constant_override(&"separation", 2)
-	state.add_child(bars)
+	_head = Kit.header("", close, "ปิด", null, Kit.LINE_GREEN, [_follow] as Array[Control])
+	column.add_child(_head)
+	var top := _head.get_child(0)
+	var old := _head.find_child("Title", true, false)
+	top.remove_child(old)
+	old.queue_free()
+	top.add_child(Kit.face_crest(_face, FACE))
+	top.move_child(top.get_child(-1), 0)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override(&"separation", -4)
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_name.add_theme_color_override(&"font_color", Color.WHITE)
+	_role.mouse_filter = Control.MOUSE_FILTER_PASS
+	words.add_child(_name)
+	words.add_child(_role)
+	top.add_child(words)
+	top.move_child(words, 1)
+	# ตอนนี้ทำอะไร และอารมณ์
+	var now := Kit.cell(false, false)
+	column.add_child(now)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override(&"separation", 8)
+	now.add_child(line)
+	line.add_child(_mood)
+	_doing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_doing.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_doing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	line.add_child(_doing)
+	var needs := Kit.cell(false)
+	column.add_child(needs)
+	var bars := GridContainer.new()
+	bars.columns = 2
+	bars.add_theme_constant_override(&"h_separation", 14)
+	bars.add_theme_constant_override(&"v_separation", 3)
+	needs.add_child(bars)
 	for need: Array in [[&"heart", &"red"], [&"food", &"green"], [&"rest", &"green"], [&"star", &"brass"]]:
-		var line := HBoxContainer.new()
-		line.mouse_filter = Control.MOUSE_FILTER_PASS
-		bars.add_child(line)
-		line.add_child(Kit.image(Kit.glyph(need[0]), 16.0))
-		var bar := Kit.bar(need[1], 10.0)
+		var pair := HBoxContainer.new()
+		pair.add_theme_constant_override(&"separation", 5)
+		pair.mouse_filter = Control.MOUSE_FILTER_PASS
+		pair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bars.add_child(pair)
+		pair.add_child(Kit.image(Kit.glyph(need[0]), 16.0))
+		var bar := Kit.bar(need[1], 8.0)
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		line.add_child(bar)
+		pair.add_child(bar)
 		_bars[need[0]] = bar
 	var skills := HBoxContainer.new()
-	skills.alignment = BoxContainer.ALIGNMENT_CENTER
-	skills.add_theme_constant_override(&"separation", 3)
+	skills.add_theme_constant_override(&"separation", 0)
 	column.add_child(skills)
 	for skill: int in Skills.Kind.values():
-		var icon := Kit.image(Kit.picture(Kit.SKILLS[skill]), 30.0)
-		icon.tooltip_text = Skills.NAMES[skill]
-		skills.add_child(icon)
-		var level := Kit.label("", 15)
-		level.custom_minimum_size.x = 18.0
-		skills.add_child(level)
+		var cell := Kit.cell(skill < Skills.Kind.size() - 1)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.tooltip_text = Skills.NAMES[skill]
+		skills.add_child(cell)
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override(&"separation", -4)
+		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(stack)
+		var icon := Kit.image(Kit.picture(Kit.SKILLS[skill]), 28.0)
+		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		stack.add_child(icon)
+		var level := Kit.title("", 16)
+		stack.add_child(level)
 		_skills.append(level)
-	column.add_child(_deeds)
-	column.add_child(_friends)
-	column.add_child(_home)
-	column.add_child(_causes)
+	var facts := Kit.cell(false)
+	column.add_child(facts)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override(&"separation", 4)
+	facts.add_child(list)
+	list.add_child(_traits)
+	list.add_child(_deeds)
+	list.add_child(_friends)
+	list.add_child(_home)
+	list.add_child(_causes)
 	for label: Label in [_causes, _history, _home]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(Kit.divider(170.0, true))
+	var past := Kit.cell(false)
+	column.add_child(past)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(_scroll)
+	past.add_child(_scroll)
 	_history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_history)
-	_living = [_doing, state, skills, _deeds, _friends, _home, _causes]
+	_living = [now, needs, skills, _deeds, _friends, _home, _causes]
 
 
 ## following ให้กล้องไปหาและตามคนนั้นเลย

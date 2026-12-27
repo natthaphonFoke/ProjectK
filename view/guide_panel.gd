@@ -4,7 +4,7 @@ extends PanelContainer
 
 signal finished
 
-const WIDTH := 236.0
+const WIDTH := 226.0
 ## ฉลองหลังทำสำเร็จก่อนไปขั้นต่อไป
 const CHEER_SECONDS := 1.2
 const LOOK_SECONDS := 1.2
@@ -15,8 +15,9 @@ var _step := 0
 var _cheer := 0.0
 var _looked := 0.0
 var _view_before := 0
-var _progress := Kit.bar(&"brass", 9.0)
-var _pictures := HBoxContainer.new()
+var _progress := Kit.bar(&"brass", 5.0)
+var _count: Label
+var _pictures := VBoxContainer.new()
 var _text := Kit.label("", 14)
 var _next: Button
 var _bar: BuildBar
@@ -25,22 +26,24 @@ var _bar: BuildBar
 func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> void:
 	_bar = bar
 	hide()
+	theme_type_variation = &"WindowPanel"
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 6)
+	column.add_theme_constant_override(&"separation", 0)
 	add_child(column)
+	_count = Kit.label("", 13, Color(1, 1, 1, 0.9))
+	_next = Kit.round_button(&"next", "", _advance, 28.0)
+	column.add_child(Kit.header("เริ่มสร้างเมือง", finish, "ปิดการสอน", Kit.picture(&"tile_homes"), Kit.LINE_GREEN, [_count, _next] as Array[Control]))
 	column.add_child(_progress)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override(&"separation", 9)
+	column.add_child(body)
 	_pictures.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_child(_pictures)
+	_pictures.add_theme_constant_override(&"separation", 0)
+	body.add_child(_pictures)
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_text.custom_minimum_size.x = WIDTH
-	column.add_child(_text)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override(&"separation", 10)
-	column.add_child(row)
-	row.add_child(Kit.round_button(&"close", "ปิดการสอน", finish, 32.0))
-	_next = Kit.round_button(&"next", "", _advance, 32.0)
-	row.add_child(_next)
+	_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	body.add_child(_text)
 	var town := sim.town
 	var started := sim.residents().size()
 	var has := func(types: Array) -> bool: return town.buildings.values().any(func(b: Building) -> bool: return b.type in types)
@@ -113,12 +116,13 @@ func _show_step() -> void:
 	var step := _steps[_step]
 	_progress.max_value = _steps.size()
 	_progress.value = _step
+	_count.text = "%d/%d" % [_step + 1, _steps.size()]
 	_progress.tooltip_text = "ขั้นที่ %d จาก %d" % [_step + 1, _steps.size()]
 	for child in _pictures.get_children():
 		_pictures.remove_child(child)
 		child.queue_free()
 	for name: StringName in step.pictures:
-		_pictures.add_child(Kit.image(_picture(name), 66.0 if name.begins_with("card_") else 50.0))
+		_pictures.add_child(Kit.image(_picture(name), 54.0 if step.pictures.size() < 3 else 40.0))
 	Kit.tint(_text, Kit.INK)
 	_text.text = step.text
 	_next.tooltip_text = "ข้ามขั้นนี้" if step.has("done") else "เริ่มเลย" if _step == _steps.size() - 1 else "ต่อไป"

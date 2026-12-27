@@ -140,7 +140,8 @@ static func header(text: String, on_close: Callable, tip := "ปิด", symbol:
 	for extra in beside:
 		extra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(extra)
-	row.add_child(round_button(&"close", tip, on_close, 26.0))
+	if on_close.is_valid():
+		row.add_child(round_button(&"close", tip, on_close, 26.0))
 	return made
 
 
@@ -171,6 +172,21 @@ static func cell(right: bool, top := true) -> PanelContainer:
 	return made
 
 
+## หัวตั๋วสีทึบด้านซ้าย มีตราในวงกลมขาว
+static func stub(symbol: Texture2D, line: Color, size := 34.0) -> PanelContainer:
+	var box := _flat(line, 0, 9, 7)
+	box.corner_radius_top_left = 12
+	box.corner_radius_bottom_left = 12
+	var made := PanelContainer.new()
+	made.add_theme_stylebox_override(&"panel", box)
+	var disc := PanelContainer.new()
+	disc.add_theme_stylebox_override(&"panel", _flat(Color.WHITE, roundi(size), size * 0.17, size * 0.17))
+	disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	disc.add_child(image(symbol, size * 0.66))
+	made.add_child(disc)
+	return made
+
+
 ## ภาพใหญ่กว่าที่ของมัน จึงโผล่พ้นขอบบนของแผ่นเหมือนปุ่มแถบล่าง
 static func crest(symbol: Texture2D, room := 40.0, high := 30.0, grown := 1.35) -> Control:
 	var place := Control.new()
@@ -181,6 +197,23 @@ static func crest(symbol: Texture2D, room := 40.0, high := 30.0, grown := 1.35) 
 	picture.position = Vector2(-room * (grown - 1.0) * 0.65, high + 2.0 - room * grown)
 	picture.size = Vector2.ONE * room * grown
 	place.add_child(picture)
+	return place
+
+
+## หน้าคนในวงกลมขาว โผล่พ้นขอบบนของแถบหัวเหมือนตรา
+static func face_crest(face: TextureRect, size: float, high := 34.0) -> Control:
+	var place := Control.new()
+	place.custom_minimum_size = Vector2(size - 4.0, high)
+	place.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ring := Panel.new()
+	ring.add_theme_stylebox_override(&"panel", _flat(Color.WHITE, roundi(size), 0, 0, 5))
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.position = Vector2(-8.0, high + 5.0 - size)
+	ring.size = Vector2.ONE * size
+	place.add_child(ring)
+	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 3)
+	face.custom_minimum_size = Vector2.ZERO
+	ring.add_child(face)
 	return place
 
 

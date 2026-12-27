@@ -30,13 +30,18 @@ func setup(map_size: Vector2i, has_town: bool) -> void:
 	board.offset_bottom = 46.0
 	_root.add_child(board)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 9)
-	column.custom_minimum_size.x = 280.0
+	column.add_theme_constant_override(&"separation", 0)
+	column.custom_minimum_size.x = 264.0
 	board.add_child(column)
-	# ปราสาทโผล่พ้นขอบบนของกรอบ
+	# ป้ายชื่อเกม ปราสาทตั้งพ้นขอบบนของป้าย
+	var head := Kit.band(Kit.LINE_BLUE, Kit.WINDOW_ACROSS, Kit.WINDOW_DOWN, Kit.WINDOW_ROUND)
+	column.add_child(head)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override(&"separation", -8)
+	head.add_child(words)
 	var gap := Control.new()
-	gap.custom_minimum_size.y = 74.0
-	column.add_child(gap)
+	gap.custom_minimum_size.y = 84.0
+	words.add_child(gap)
 	var castle := Kit.image(Kit.picture(&"scene_castle"), 0.0)
 	castle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	castle.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -45,11 +50,12 @@ func setup(map_size: Vector2i, has_town: bool) -> void:
 	castle.offset_top = -196.0
 	castle.offset_bottom = 8.0
 	gap.add_child(castle)
-	column.add_child(Kit.title(NAME, 50))
-	column.add_child(Kit.divider(220.0))
-	var line := Kit.label(LINE, 15, Kit.SOFT)
+	var name := Kit.title(NAME, 46)
+	name.add_theme_color_override(&"font_color", Color.WHITE)
+	words.add_child(name)
+	var line := Kit.label(LINE, 14, Color(1, 1, 1, 0.88))
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(line)
+	words.add_child(line)
 	if has_town:
 		_add(column, &"play", "เล่นต่อ", continue_requested.emit)
 	_add(column, &"flag", "เมืองใหม่", _open.bind(new_town))
@@ -84,7 +90,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _add(parent: Control, symbol: StringName, text: String, action: Callable) -> void:
-	var button := Kit.button(text, Kit.glyph(symbol), action, 19)
-	button.custom_minimum_size = Vector2(250, 44)
+	var button := Kit.button(text, Kit.glyph(symbol), action, 18)
+	button.theme_type_variation = &"CellButton"
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.custom_minimum_size.y = 46.0
 	parent.add_child(button)
 	buttons.append(button)

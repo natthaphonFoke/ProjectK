@@ -205,6 +205,25 @@ def drop(p):
 
 
 @glyph
+def letter(p):
+    p.poly(PALE, (8, 26), (92, 26), (92, 80), (8, 80))
+    p.line(STEEL_DARK, 5, (10, 79), (40, 52))
+    p.line(STEEL_DARK, 5, (90, 79), (60, 52))
+    p.poly(STEEL, (8, 26), (92, 26), (54, 60), (46, 60))
+    p.disc(RED, 50, 56, 14)
+    star(p, GOLD, 50, 56, 8)
+
+
+@glyph
+def dream(p):
+    for x, y, r in [(32, 42, 21), (54, 32, 24), (73, 45, 19), (50, 52, 22)]:
+        p.disc(PALE, x, y, r)
+    p.disc(PALE, 26, 76, 8)
+    p.disc(PALE, 14, 89, 5)
+    star(p, GOLD, 52, 42, 19)
+
+
+@glyph
 def help_(p):
     p.arc(BLUE, 15, 50, 34, 19, 180, 405)
     p.line(BLUE, 15, (63, 48), (51, 60), (50, 64))
