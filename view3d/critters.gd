@@ -8,7 +8,7 @@ const COUNTS: Dictionary[StringName, int] = {&"p_sheep": 8, &"p_cow": 3, &"p_hen
 const WAYS: Dictionary[StringName, Way] = {
 	&"p_sheep": Way.WALK, &"p_cow": Way.WALK, &"p_hen": Way.WALK, &"p_duck": Way.SWIM, &"p_gull": Way.FLY, &"p_boat": Way.SAIL}
 const SIZES: Dictionary[StringName, float] = {
-	&"p_sheep": 1.15, &"p_cow": 1.15, &"p_hen": 1.25, &"p_duck": 1.2, &"p_gull": 1.0, &"p_boat": 1.35}
+	&"p_sheep": 0.86, &"p_cow": 0.92, &"p_hen": 0.85, &"p_duck": 0.85, &"p_gull": 0.85, &"p_boat": 0.95}
 const SPEEDS: Dictionary[StringName, float] = {&"p_sheep": 0.7, &"p_cow": 0.5, &"p_hen": 0.9, &"p_duck": 0.35}
 ## กระโดดกี่ครั้งต่อหนึ่งช่องและสูงเท่าใด
 const HOPS: Dictionary[StringName, Vector2] = {&"p_sheep": Vector2(3, 0.11), &"p_cow": Vector2(3, 0.06), &"p_hen": Vector2(6, 0.07)}

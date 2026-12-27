@@ -22,12 +22,17 @@ const SEEN := 260.0
 ## ขอนริมทางดินยาวกี่ช่อง และร่นจากขอบเส้นเท่าไร
 const LOG_LONG := Vector2(0.45, 0.85)
 const LOG_IN := 0.20
+## เรือที่ผูกข้างท่าหนึ่งแห่งไม่เกินกี่ลำ
+const BOATS := 4
+const CARGO: Array[Color] = [Color(0.72, 0.50, 0.12), Color(0.16, 0.42, 0.18), Color(0.12, 0.20, 0.36), Color(0.42, 0.28, 0.58), Color(0.62, 0.55, 0.42)]
 const WOOD := Color(0.84, 0.84, 0.86)
 const OLD := Color(0.88, 0.96, 0.96)
 
 var _sim: Simulation
 var _spans: Dictionary[RoadLine, MeshInstance3D] = {}
 var _others: Array[RoadLine] = []
+## เรือของเส้นที่กำลังสร้าง [ชิ้น, ที่จอด]
+var _boats: Array = []
 
 
 ## พื้นสะพานหนึ่งแห่ง
@@ -129,6 +134,9 @@ func _build(line: RoadLine, decks: Array[Deck]) -> MeshInstance3D:
 		_lay(work, line, deck)
 	if line.way == Streets.Way.LOGS:
 		_edge(work, line)
+	for deck in decks:
+		if deck.is_pier:
+			_moor(work, deck)
 	if work.is_empty():
 		return null
 	var span := MeshInstance3D.new()
@@ -136,7 +144,52 @@ func _build(line: RoadLine, decks: Array[Deck]) -> MeshInstance3D:
 	span.material_override = BuildingModels.thing_material()
 	span.visibility_range_end = SEEN
 	add_child(span)
+	for boat: Array in _boats:
+		var hull := MeshInstance3D.new()
+		hull.mesh = HomeBuilder.mesh_of(boat[0])
+		hull.material_override = BuildingModels.thing_material()
+		hull.transform = boat[1]
+		hull.visibility_range_end = SEEN
+		span.add_child(hull)
+	_boats.clear()
 	return span
+
+
+## เรือพายบรรทุกของกับเรือใบผูกอยู่ข้างท่า ตรงที่น้ำโล่งพอ
+func _moor(work: Carpentry, deck: Deck) -> void:
+	var rng := work.rng
+	var long := 0.0
+	for i in range(1, deck.points.size()):
+		long += deck.points[i - 1].distance_to(deck.points[i])
+	var taken := PackedVector2Array()
+	var far := long - 0.5
+	var side := 1.0 if rng.randf() < 0.5 else -1.0
+	while far > 1.6 and taken.size() < BOATS:
+		var here := _at(deck.points, far)
+		var across := here[1].cross(Vector3.UP).normalized() * side
+		var spot := here[0] + across * (deck.half + rng.randf_range(0.42, 0.55))
+		var place := Vector2(spot.x, spot.z)
+		var ends := [spot + here[1] * 1.0, spot - here[1] * 1.0, spot + across * 0.5]
+		var is_free := ends.all(func(end: Vector3) -> bool: return _sim.town.is_open_water(Grid3D.to_cell(end))) and not Array(taken).any(func(other: Vector2) -> bool: return other.distance_to(place) < 2.0)
+		if is_free:
+			var is_sail := taken.is_empty()
+			var turn := atan2(-here[1].z, here[1].x) + rng.randf_range(-0.12, 0.12) + (PI if rng.randf() < 0.5 else 0.0)
+			var float_at := Transform3D(Basis(Vector3.UP, turn), Vector3(spot.x, GroundView.WATER_HEIGHT + 0.02, spot.z))
+			_boats.append([&"q_sailboat" if is_sail else &"q_boat", float_at])
+			if not is_sail:
+				_load_boat(work, float_at)
+			taken.append(place)
+		side = -side
+		far -= rng.randf_range(0.7, 1.3)
+
+
+## หีบและห่อของสีสดในเรือ
+func _load_boat(work: Carpentry, boat: Transform3D) -> void:
+	var rng := work.rng
+	for i in rng.randi_range(1, 3):
+		var size := Vector3(rng.randf_range(0.18, 0.26), rng.randf_range(0.16, 0.26), rng.randf_range(0.16, 0.22))
+		var at := boat * Vector3(-0.34 + 0.30 * i, 0.10 + size.y / 2.0, rng.randf_range(-0.05, 0.05))
+		work.box(at, boat.basis.rotated(Vector3.UP, rng.randf_range(-0.3, 0.3)), size, Carpentry.Tone.CLOTH, rng.randf_range(0.8, 1.0), CARGO[rng.randi() % CARGO.size()])
 
 
 ## จุดบนพื้นสะพานที่ระยะ far จากต้น และทิศที่เส้นไป

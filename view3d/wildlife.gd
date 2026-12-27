@@ -7,7 +7,7 @@ const KINDS: Array[StringName] = [&"p_deer", &"p_doe", &"p_doe", &"p_deer", &"p_
 const LEADERS: Array[int] = [0, 0, 0, 3, 3, 3, 6, 7]
 const COATS: Dictionary[StringName, Array] = {
 	&"p_deer": [Color("b98654"), Color("a8744a")], &"p_doe": [Color("c79a68"), Color("bb8a5a")], &"p_fox": [Color("d9793f"), Color("cf6a38")]}
-const SIZES: Dictionary[StringName, float] = {&"p_deer": 1.12, &"p_doe": 1.0, &"p_fox": 1.05}
+const SIZES: Dictionary[StringName, float] = {&"p_deer": 0.84, &"p_doe": 0.76, &"p_fox": 0.78}
 const SPEEDS: Dictionary[StringName, float] = {&"p_deer": 0.8, &"p_doe": 0.8, &"p_fox": 1.15}
 const HURRY := 4.2
 ## อยู่ห่างจากอาคารกี่ช่อง ตกใจคนที่ใกล้กว่ากี่ช่อง และห่างจ่าฝูงได้กี่ช่อง

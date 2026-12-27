@@ -65,7 +65,8 @@ float wetness(sampler2D cells_map, sampler2D noise_map, vec2 at, float cell_widt
 // แนวไม้กั้นน้ำ (Shores): พื้นราบถึงแนวแล้วตกลงน้ำทันที
 // wall r ใกล้แนวแค่ไหน g ระยะจากแนว 0.5 คือบนแนว ±1 ช่อง
 float behind_wall(float wet, vec2 wall) {
-	float beyond = (wall.g - 0.5) * 4.0;
+	// ดินตกลงตั้งแต่หลังแผ่นไม้ ไม่ล้นออกมาบังหน้าไม้
+	float beyond = (wall.g - 0.5) * 4.0 + 0.20;
 	float sharp = beyond <= 0.0 ? 0.0 : mix(0.42, 1.0, min(beyond / 0.5, 1.0));
 	return mix(wet, sharp, smoothstep(0.25, 0.75, wall.r));
 }

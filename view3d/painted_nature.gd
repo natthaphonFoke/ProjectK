@@ -6,6 +6,8 @@ const BIG: Array[StringName] = [&"p_round", &"p_oval", &"p_fruit", &"p_birch", &
 const GREENS: Array[Color] = [Color("76b06c"), Color("93bd62"), Color("62a67c"), Color("b0bf72")]
 const TEALS: Array[Color] = [Color("5a9f96"), Color("4c8e93"), Color("66ad98")]
 const BLOSSOMS: Array[Color] = [Color("f08fa0"), Color("e9a7c4"), Color("f0b27c"), Color("bf93c4")]
+## พุ่มสูงริมน้ำ ชมพูหม่น แทน และเขียวตอง
+const SHORE_BUSHES: Array[Color] = [Color("d98f92"), Color("cda98a"), Color("c9b27a"), Color("dba0a6"), Color("a9b85c")]
 const WARMS: Array[Color] = [Color("d8b86a"), Color("dc9c66")]
 const SPIKES: Array[Color] = [Color("a98be6"), Color("c79af0"), Color("8f8fe8"), Color("e59ad0")]
 const EDGE_SPIKES: Array[Color] = [Color("f4cf52"), Color("f8e27c"), Color("f19a8c"), Color("f3b7a0"), Color("f4cf52")]
@@ -199,9 +201,11 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			tuft.call(&"p_grass")
 			var angle := rng.randf() * TAU
 			# ป่าสนเป็นกลุ่มใหญ่ ป่าใบกว้างมีหย่อมที่ออกดอก
-			var is_dark := _spruces.get_noise_2dv(cell) > 0.05
-			for i in 2:
-				var spot := Vector2.from_angle(angle + PI * i) * rng.randf_range(0.26, 0.40)
+			# ริมน้ำเป็นสนสูงขึ้นชิดกันเสมอ
+			var by_shore := soils.water_near(cell) < 2.6
+			var is_dark := by_shore or _spruces.get_noise_2dv(cell) > 0.05
+			for i in 3 if by_shore else 2:
+				var spot := Vector2.from_angle(angle + (TAU / 3.0 if by_shore else PI) * i) * rng.randf_range(0.26, 0.40)
 				if is_dark == (rng.randf() < 0.9):
 					add.call(&"p_column" if rng.randf() < 0.6 else &"p_spire", spot, rng.randf_range(0.78, 1.15), TEALS[rng.randi() % TEALS.size()])
 				else:
@@ -277,6 +281,9 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 					add.call(StringName("r_boulder_%d" % (rng.randi() % Rocks.BOULDERS)), _spot(rng) * 0.6, rng.randf_range(0.4, 0.8), Color.WHITE)
 				return
 			# ช่อดอกสีทองกับชมพูขึ้นเป็นแนวริมน้ำ ริมดิน และในหญ้าสูง
+			if soils.water_near(cell) < 4.5 and rng.randf() < 0.16:
+				for i in rng.randi_range(1, 2):
+					add.call(&"p_oval" if rng.randf() < 0.7 else &"p_round", _spot(rng) * 0.8, rng.randf_range(0.26, 0.40), _pick(SHORE_BUSHES, cell, 3))
 			if _is_edge(cell) and rng.randf() < 0.62:
 				for i in rng.randi_range(1, 2):
 					add.call(&"p_lavender", _spot(rng) * 0.8, rng.randf_range(0.85, 1.3), EDGE_SPIKES[absi(hash(cell / 3)) % EDGE_SPIKES.size()] if rng.randf() < 0.8 else EDGE_SPIKES[rng.randi() % EDGE_SPIKES.size()])

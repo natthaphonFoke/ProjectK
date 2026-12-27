@@ -367,8 +367,9 @@ func _paint_yards() -> void:
 	for yard in _sim.town.yards:
 		var spot := yard.cell + Vector2i(PAD, PAD)
 		for around in Neighborhoods.around(spot):
-			_paved.set_pixelv(around, Color(_paved.get_pixelv(around).r, 0.5, 0))
-		_paved.set_pixelv(spot, Color(0, 1, 0))
+			_paved.set_pixelv(around, Color(_paved.get_pixelv(around).r, 0.5 if _sim.town.era > 0 else 0.16, 0))
+		# รอบกองไฟของหมู่บ้านเป็นวงดินเล็กๆ นอกนั้นเป็นหญ้า
+		_paved.set_pixelv(spot, Color(0, 1.0 if _sim.town.era > 0 else 0.62, 0))
 
 
 ## คนย่ำจนหญ้าบาง ไม่ทับลานหินที่วาดไว้
