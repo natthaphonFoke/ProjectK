@@ -3856,3 +3856,35 @@ func test_mist_follows_the_hour_and_the_season() -> void:
 	check(field.y > field.z + 0.1 and snow.z > snow.y, "หมอกบนทุ่งเขียวอมเขียว บนหิมะอมฟ้า")
 	Look.season = kept
 	mist.free()
+
+
+## หน้าผาเป็นไหล่ลาด ไม่ใช่กำแพงตั้งฉาก และต่อกับที่ราบสองฝั่งสนิท
+func test_cliffs_slope_down() -> void:
+	var town := Town.new(_hilly())
+	var soils := Soils.new(town)
+	var relief := Relief.new(town, soils)
+	var world := town.world
+	var gap := Grid3D.CELL / Relief.STEPS
+	var walls := 0
+	var steps := 0
+	var slopes: Array[float] = []
+	for cell in Town.cells_in(Rect2i(Vector2i(3, 3), world.size - Vector2i(6, 6))):
+		if world.terrain_at(cell) != WorldMap.Terrain.CLIFF:
+			continue
+		# น้ำตกกับร่องใต้น้ำตกตั้งตรงได้
+		var around := Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(2))
+		if around.any(func(near: Vector2i) -> bool: return town.is_water(near)) or soils.brooks.any(func(brook: Soils.Brook) -> bool: return Array(brook.points).any(func(point: Vector2) -> bool: return point.distance_to(cell) < 2.0)):
+			continue
+		var steepest := 0.0
+		for y in range(cell.y * Relief.STEPS, (cell.y + 1) * Relief.STEPS + 1):
+			for x in range(cell.x * Relief.STEPS, (cell.x + 1) * Relief.STEPS):
+				steepest = maxf(steepest, absf(relief.vertex(x + 1, y) - relief.vertex(x, y)) / gap)
+				steepest = maxf(steepest, absf(relief.vertex(y - cell.y * Relief.STEPS + cell.x * Relief.STEPS, x - cell.x * Relief.STEPS + cell.y * Relief.STEPS + 1) - relief.vertex(y - cell.y * Relief.STEPS + cell.x * Relief.STEPS, x - cell.x * Relief.STEPS + cell.y * Relief.STEPS)) / gap)
+		slopes.append(steepest)
+		steps += 1
+		walls += int(steepest > 3.2)
+	slopes.sort()
+	check(steps > 40, "cliffs to look at: %d" % steps)
+	check(walls <= steps / 20, "hardly a wall among them: %d of %d" % [walls, steps])
+	check(rad_to_deg(atan(slopes[steps / 2])) < 66.0, "most lean back: %.0f degrees at the steepest" % rad_to_deg(atan(slopes[steps / 2])))
+	check(relief.crags.get_size() == relief.texture.get_size(), "the rock paint covers the same land")

@@ -19,6 +19,7 @@ uniform sampler2D heights : filter_linear, repeat_disable;
 uniform sampler2D soils : filter_linear, repeat_disable;
 uniform sampler2D brooks : filter_linear, repeat_disable;
 uniform bool is_hilly = false;
+uniform sampler2D crags : filter_linear, repeat_disable;
 varying vec3 low;
 varying vec3 high;
 varying vec3 lie;
@@ -80,7 +81,11 @@ void vertex() {
 	room *= 1.0 - 0.90 * smoothstep(0.16, 0.62, soil.g + rough * 0.3 + tuft * 0.45);
 	room *= 1.0 - smoothstep(0.14, 0.56, soil.r + rough * 0.3 + tuft * 0.45);
 	room *= 1.0 - smoothstep(0.38, 0.60, textureLod(brooks, cell_uv(at.xz), 0.0).r + tuft * 0.3);
-	room *= 1.0 - 0.25 * smoothstep(0.45, 1.20, cliff);
+	if (is_hilly) {
+		// ไม่ขึ้นบนหน้าหิน แต่แทรกเป็นกอตามขอบ
+		float stony = textureLod(crags, ((at.xz / cell_size + 0.5) * 4.0 + 0.5) / vec2(textureSize(crags, 0)), 0.0).r;
+		room *= 1.0 - smoothstep(0.36, 0.66, stony + tuft * 0.6 + rough * 0.4) * smoothstep(0.10, 0.30, cliff);
+	}
 	// สนามเตี้ยติดดิน ทุ่งสูงถึงเข่า เปลี่ยนเป็นหย่อมๆ
 	float tall = room * mix(0.58, 1.20, smoothstep(0.12, 0.92, soil.b + (middle - 0.5) * 0.35)) * (0.75 + 0.5 * middle);
 	tall *= 1.0 - 0.52 * season.w;

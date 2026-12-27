@@ -33,6 +33,8 @@ uniform sampler2D brooks : filter_linear, repeat_disable;
 const float STONE = 0.40;
 const float GRIT = 0.15;
 uniform bool is_hilly = false;
+// r หน้าหินของผา g ลงมาจากขอบบนแค่ไหน (Relief.crags)
+uniform sampler2D crags : filter_linear, repeat_disable;
 // หิมะบนยอดเขาเริ่มที่ความสูงนี้
 const float SNOW_LINE = 14.0;
 varying vec2 place;
@@ -82,6 +84,31 @@ vec3 bank_paint(vec3 at, vec3 way) {
 	vec3 side_z = texture(soil_paint, vec2(at.x + 1.7, -at.y) / BANK_TILE).rgb;
 	vec3 flat_on = texture(soil_paint, at.xz / BANK_TILE + 0.37).rgb;
 	return side_x * part.x + side_z * part.z + flat_on * part.y;
+}
+
+// ลายจุดสามด้าน แต่ละด้านไม่ยืดตามความชัน
+float around(vec3 at, vec3 part, float often) {
+	return texture(noise, at.zy * often).r * part.x + texture(noise, at.xy * often + 0.31).r * part.z + texture(noise, at.xz * often + 0.17).r * part.y;
+}
+
+// หินก้อนใหญ่มน: ด้านรับแสงเทานวล ด้านเงาเทาอมม่วง ร่องเข้มเป็นริ้วโค้ง โคนอมเขียว
+vec3 boulder_paint(vec3 at, vec3 way, float down, float big) {
+	// ภูเขาลายใหญ่กว่าหน้าผาเตี้ย
+	at *= big;
+	vec3 part = pow(abs(way), vec3(3.0));
+	part /= part.x + part.y + part.z;
+	float mass = around(at, part, 0.045);
+	float blot = around(at + 11.0, part, 0.13);
+	float grit = around(at + 5.0, part, 0.62);
+	float lit = 0.5 + 0.5 * dot(way, normalize(vec3(-0.45, 0.80, 0.40)));
+	lit = lit * 0.75 + (mass - 0.5) * 0.9 + (blot - 0.5) * 0.55 + (grit - 0.5) * 0.20 + 0.10;
+	vec3 color = mix(vec3(0.530, 0.515, 0.550), vec3(0.640, 0.620, 0.610), smoothstep(0.28, 0.62, lit));
+	color = mix(color, vec3(0.755, 0.722, 0.675), smoothstep(0.56, 0.95, lit));
+	// ร่องระหว่างก้อน ขอบหนึ่งคมขอบหนึ่งจาง
+	float seam = around(at + vec3(3.0, 0.0, 8.0), part, 0.052) - 0.5 + (blot - 0.5) * 0.20;
+	color *= 1.0 - 0.22 * smoothstep(seam > 0.0 ? 0.03 : 0.11, 0.0, abs(seam)) * smoothstep(0.35, 0.60, mass + (grit - 0.5) * 0.4);
+	color = mix(color, color * vec3(0.84, 0.95, 0.74), smoothstep(0.62, 1.0, down + (blot - 0.5) * 0.8) * 0.75);
+	return color;
 }
 
 void vertex() {
@@ -152,26 +179,24 @@ void fragment() {
 	}
 	color = rolled(color, lie, max(smoothstep(0.18, 0.60, earthy), smoothstep(0.16, 0.56, sandy)));
 	if (is_hilly) {
-		float layer = where.y * 0.40 + broad * 5.0 + middle * 1.4 + facet.x * 0.6;
-		float band = texture(noise, vec2(layer * 0.13, broad * 0.7 + facet.z * 0.05)).r;
-		vec3 crag = mix(vec3(0.555, 0.545, 0.575), vec3(0.665, 0.635, 0.61), smoothstep(0.34, 0.64, band));
-		// เหลี่ยมที่หันคนละทางสีต่างกัน เห็นเป็นก้อนแม้อยู่ในเงา
-		crag *= 0.90 + 0.16 * dot(facet, vec3(0.45, 0.55, 0.70));
-		crag = mix(crag, vec3(0.60, 0.55, 0.50), smoothstep(0.55, 0.70, fine) * 0.5);
-		crag *= 0.86 + 0.30 * stroke;
-		// ตลิ่งชันของที่ราบเป็นหญ้าแซมดิน หินที่โผล่เป็นโมเดล (CliffsView) ส่วนบนภูเขาเป็นหินล้วน
+		vec2 fell = texture(crags, ((place / cell_size + 0.5) * 4.0 + 0.5) / vec2(textureSize(crags, 0))).rg;
+		// หน้าหินกลืนกับหญ้าเป็นขอบแหว่ง ภูเขาเป็นหินล้วน
+		float stony = smoothstep(0.42, 0.62, fell.r + (fine - 0.5) * 0.50 + (stroke - 0.5) * 0.45 + (0.82 - facet.y) * 0.8);
+		float mount = smoothstep(5.0, 6.5, where.y) * steep;
+		stony *= smoothstep(0.97, 0.90, facet.y + (fine - 0.5) * 0.06);
+		vec3 crag = boulder_paint(where, facet, fell.g * (1.0 - mount), mix(1.0, 0.42, smoothstep(5.0, 6.5, where.y)));
+		// ตลิ่งลาดเป็นหญ้าผืนเดียวกับทุ่ง มีดินโผล่เป็นปื้นเบาๆ
 		vec3 bank = rolled(grass, lie, 0.0);
-		vec3 clay = bank_paint(where, facet);
-		bank *= 0.62 + 0.76 * clay.g;
-		bank = mix(bank, loam * (0.35 + 0.95 * clay.g), smoothstep(0.50, 0.62, middle * 0.6 + fine * 0.4 + (0.5 - clay.g) * 0.25) * 0.80);
-		bank = mix(bank, paint(mix(vec3(0.30, 0.31, 0.33), vec3(0.80, 0.78, 0.75), clay.g)), clay.b * 0.85);
-		color = mix(color, mix(bank, paint(crag), smoothstep(5.0, 6.5, where.y)), steep);
-		float above = where.y - SNOW_LINE + (middle - 0.5) * 5.0 + (stroke - 0.5) * 2.0;
+		bank = mix(bank, loam * 0.92, smoothstep(0.56, 0.70, middle * 0.6 + fine * 0.4) * 0.55);
+		color = mix(color, bank, steep * (1.0 - mount));
+		steep = max(mount, stony);
+		color = mix(color, paint(crag), steep);
+		float above = where.y - SNOW_LINE + (middle - 0.5) * 4.0 + (broad - 0.5) * 5.0;
 		float high = smoothstep(-6.6, -4.6, above);
 		// เหนือแนวต้นไม้หญ้าบางลงเป็นหิน แล้วเป็นหิมะบนที่ไม่ชันนัก
 		color = mix(color, paint(crag * 1.04), high);
-		peak_snow = smoothstep(-0.15, 0.15, above * 0.16 + (facet.y - 0.66) * 3.0);
-		peak_snow *= step(-1.6, above);
+		// หิมะค้างบนไหล่ที่ไม่ชัน หน้าผาชันเห็นหิน
+		peak_snow = smoothstep(-2.0, 2.0, above) * smoothstep(0.42, 0.56, facet.y + clamp(above * 0.012, 0.0, 0.12) + (middle - 0.5) * 0.34 + (fine - 0.5) * 0.12);
 	}
 	// ตลิ่งดินโค้งมน รอยพู่กันลากลงน้ำ โคนตลิ่งเปียกเข้ม ตรงที่เป็นหาดเป็นทราย
 	float shore = behind_wall(wetness(cells, noise, place, cell_size, pad), wall);
@@ -288,7 +313,7 @@ void fragment() {
 	bare = max(bare, smoothstep(0.42, 0.60, shore));
 	float snow = smoothstep(0.0, 0.35, season.w * 1.25 - bare - (stroke * 0.7 + fine * 0.3) * 0.55 * (0.4 + bare));
 	color = mix(color, paint(SNOW * mix(vec3(0.89, 0.93, 0.985), vec3(1.05, 1.03, 1.0), smoothstep(0.30, 0.66, broad * 0.6 + stroke * 0.4))), snow * smoothstep(0.0, 0.3, season.w) * mix(1.0, smoothstep(0.40, 0.60, stroke * 0.7 + fine * 0.3) * 0.9 + 0.08, steep));
-	color = mix(color, paint(SNOW * mix(vec3(0.90, 0.94, 0.99), vec3(1.10, 1.08, 1.05), smoothstep(0.34, 0.62, stroke))), peak_snow);
+	color = mix(color, paint(SNOW * mix(vec3(0.90, 0.94, 0.99), vec3(1.08, 1.06, 1.04), smoothstep(0.30, 0.80, 0.5 + 0.5 * dot(facet, normalize(vec3(-0.45, 0.70, 0.45))) + (middle - 0.5) * 0.5))), peak_snow);
 
 	vec2 edge = abs(fract(place / cell_size + 0.5) - 0.5) * cell_size;
 	float line = 1.0 - smoothstep(0.0, 0.05, (cell_size * 0.5 - max(edge.x, edge.y)));

@@ -66,10 +66,12 @@ func _add_pool(tool: SurfaceTool, cell: Vector2i) -> void:
 	var world := _sim.world
 	var y := surface_at(world, cell)
 	var reach: Array[float] = []
+	# ปากน้ำตก: ตลิ่งข้างๆ ลาดลงไปแล้ว แผ่นน้ำจึงไม่ยื่นออกข้าง
+	var under := 0.06 if Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return _sim.town.is_water(cell + step) and world.level_at(cell + step) < world.level_at(cell)) else UNDER_BANK
 	for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 		var next := cell + step
 		var is_bank := not _sim.town.is_water(next) and (world.level_at(next) >= world.level_at(cell))
-		reach.append(0.5 + (UNDER_BANK if is_bank else 0.0))
+		reach.append(0.5 + (under if is_bank else 0.0))
 	var from := (Vector2(cell) - Vector2(reach[0], reach[2])) * Grid3D.CELL
 	var to := (Vector2(cell) + Vector2(reach[1], reach[3])) * Grid3D.CELL
 	tool.set_normal(Vector3.UP)

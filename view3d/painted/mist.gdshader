@@ -79,7 +79,7 @@ void fragment() {
 	// หย่อมใหญ่สลับกับที่โล่ง ในหย่อมเป็นริ้ว ทั้งหมดลอยไปตามลมช้าๆ
 	vec2 blown = at.xz - WIND * now * 0.35;
 	float bank = smoothstep(0.38, 0.76, textureLod(noise, blown * vec2(0.0050, 0.0074) + 0.17, 0.0).r);
-	bank = mix(bank, 0.45, smoothstep(90.0, 220.0, far));
+	bank = mix(bank, 0.45, smoothstep(60.0, 150.0, far));
 	float wisps = textureLod(noise, blown * vec2(0.0085, 0.0125), 0.0).r * 0.62 + textureLod(noise, blown.yx * 0.031 + 0.4, 0.0).r * 0.38;
 	wisps = smoothstep(0.32, 0.70, wisps);
 	// ไกลมากริ้วเล็กจนเป็นจุดด่าง เหลือเป็นผืนเรียบ

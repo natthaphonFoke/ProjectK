@@ -505,7 +505,8 @@ func _add_brook(way: Array[Vector2i], up: Vector2i) -> void:
 		var bend := rng.randf_range(-0.7, 0.7)
 		for i in range(length, 0, -1):
 			line.append(back + Vector2(up) * i + side * bend * (sin(i * 1.4) if i > 1 else 0.0) * 0.7)
-		foot = back - Vector2(up) * 0.42
+		# ตกที่ปากผาด้านบน แล้วไหลในร่องที่เว้าเข้าไปในไหล่ผา
+		foot = back + Vector2(up) * 0.26
 	for i in way.size():
 		var wander := Vector2(rng.randf_range(-0.28, 0.28), rng.randf_range(-0.28, 0.28)) if i > 0 and i < way.size() - 1 else Vector2.ZERO
 		line.append(Vector2(way[i]) + wander)

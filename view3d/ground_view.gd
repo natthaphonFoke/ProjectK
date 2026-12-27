@@ -156,6 +156,8 @@ func _tell_heights() -> void:
 	# ของในสวนของบ้านเอียงตามพื้นใน house.gdshader ซึ่งมีวัสดุหลายชุด จึงบอกผ่านค่ากลาง
 	if Look.painted and Grid3D.relief:
 		RenderingServer.global_shader_parameter_set(&"land_heights", Grid3D.relief.texture)
+		for material: ShaderMaterial in [_ground, Look.grass()]:
+			material.set_shader_parameter(&"crags", Grid3D.relief.crags)
 
 
 ## ผู้เล่นปรับที่ดิน เปลี่ยนรูปพื้นทันที ของอื่นในฉากอ่านความสูงจากที่นี่

@@ -1,13 +1,16 @@
 class_name CliffsView
 extends Node3D
-## หินหน้าผาริมเนินทุกด้าน บันไดหินที่ผู้เล่นทำ และหินแหลมบนภูเขา จาก rocks.glb (tools/blender/rocks.py)
+## ก้อนหินตามหน้าผา บันไดหินที่ผู้เล่นทำ และริมเกาะที่เป็นที่สูง จาก rocks.glb (tools/blender/rocks.py)
 
-## หินหน้าผาหนึ่งก้อนต่อระยะนี้ หน่วยเป็นช่อง ก้อนกว้างกว่านี้จึงซ้อนกันสนิท
+## เดินไปตามขอบผาทีละเท่านี้ หน่วยเป็นช่อง
 const FACE_GAP := 0.5
 ## เว้นช่องให้น้ำตกเล็กๆ
 const FALL_GAP := 0.34
-const BANK_ROCKS := 0.30
-const CRAG_CHANCE := 0.13
+const BANK_ROCKS := 0.14
+const FOOT_ROCKS := 0.30
+## ก้อนหินจมครึ่งก้อนบนไหล่เขา ไม่ขึ้นไปถึงหิมะ
+const PEAK_ROCKS := 0.12
+const BARE := 9.0
 const SEEN := 230.0
 
 var _sim: Simulation
@@ -59,10 +62,10 @@ func _draw() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(cell) + 3
 		if world.terrain_at(cell) == WorldMap.Terrain.PEAK:
-			var here := Grid3D.height_at(cell)
-			if rng.randf() < CRAG_CHANCE and here > world.level_at(cell) * Relief.RISE * 0.5:
+			if rng.randf() < PEAK_ROCKS and Grid3D.height_at(cell) < BARE:
 				var at := Vector2(cell) + Vector2(rng.randf_range(-0.3, 0.3), rng.randf_range(-0.3, 0.3))
-				_add(places, "r_peak_%d" % (rng.randi() % Rocks.PEAKS), at, here - 0.45, rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.7, 1.35))
+				var size := rng.randf_range(0.9, 1.9)
+				_add(places, "r_boulder_%d" % (rng.randi() % Rocks.BOULDERS), at, Grid3D.height_at(at) - 0.42 * size, rng.randf() * TAU, Vector3.ONE * size)
 		# ริมเกาะที่เป็นที่สูงเป็นผาลงทะเล
 		elif world.level_at(cell) > 0:
 			for step in Town.NEIGHBORS:
@@ -80,14 +83,13 @@ func _add(places: Dictionary[StringName, Array], part: String, at: Vector2, heig
 	places.get_or_add(StringName(part), []).append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), Vector3(at.x * Grid3D.CELL, height, at.y * Grid3D.CELL)))
 
 
-## หินเรียงต่อกันตามเส้นโค้งของขอบผา แต่ละก้อนหันตามแนวโค้งตรงนั้น
+## ก้อนหินมนจมครึ่งก้อนประปรายตามหน้าผาและตีนผา ตัวผาเองเป็นพื้น (Relief)
 func _line_brink(line: PackedVector2Array, places: Dictionary[StringName, Array]) -> void:
 	var smooth := Soils.even(line, FACE_GAP / 2.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(line[0])
 	var last := smooth.size() - 1
 	for i in range(0, smooth.size(), 2):
-		# แนวของเส้นวัดข้ามสองก้อน จึงไม่สะบัดตามรอยหยักเล็กๆ
 		var along := smooth[mini(i + 2, last)] - smooth[maxi(i - 2, 0)]
 		if along.length() < 0.05:
 			continue
@@ -95,14 +97,11 @@ func _line_brink(line: PackedVector2Array, places: Dictionary[StringName, Array]
 		var at := smooth[i]
 		if _falls.any(func(fall: Vector2) -> bool: return fall.distance_to(at) < FALL_GAP):
 			continue
-		var low := _sim.world.level_at(Vector2i((at + out * 0.08).round()))
-		if Grid3D.relief.rockiness(at) < 0.8:
-			# ตลิ่งหญ้า มีก้อนหินโผล่ห่างๆ
-			if rng.randf() < BANK_ROCKS:
-				var spot := at + out * rng.randf_range(0.05, 0.40)
-				_add(places, "r_boulder_%d" % (rng.randi() % Rocks.BOULDERS), spot, Grid3D.height_at(spot) - 0.22, rng.randf() * TAU, Vector3.ONE * rng.randf_range(0.7, 1.35))
-			continue
-		_add(places, "r_face_%d" % (rng.randi() % Rocks.FACES), at - out * rng.randf_range(0.03, 0.13), low * Relief.RISE - rng.randf_range(0.0, 0.16), _facing(out) + rng.randf_range(-0.2, 0.2), Vector3(rng.randf_range(0.95, 1.35), rng.randf_range(0.98, 1.10), rng.randf_range(0.80, 1.25)))
+		var is_rocky := Relief.rockiness(at) >= 0.8
+		if rng.randf() < (FOOT_ROCKS if is_rocky else BANK_ROCKS):
+			var spot := at + out * (rng.randf_range(0.35, 0.70) if is_rocky else rng.randf_range(0.0, 0.45))
+			var size := rng.randf_range(0.8, 1.7) if is_rocky else rng.randf_range(0.7, 1.3)
+			_add(places, "r_boulder_%d" % (rng.randi() % Rocks.BOULDERS), spot, Grid3D.height_at(spot) - 0.30 * size, rng.randf() * TAU, Vector3.ONE * size)
 
 
 ## หน้าของโมเดล (+Z) หันไปทาง out
