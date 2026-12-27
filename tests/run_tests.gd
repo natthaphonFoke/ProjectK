@@ -4060,6 +4060,46 @@ func test_sun_crosses_the_sky() -> void:
 	Look.painted = was_painted
 
 
+## ทุ่งข้าวรอบไร่เป็นภาพอย่างเดียว: ขึ้นบนที่ว่างเท่านั้น หลีกทางให้ถนน บ้าน และสิ่งที่สร้างทีหลัง
+func test_wheat_spreads_around_a_farm() -> void:
+	var town := _grass_town()
+	for cell in Town.cells_in(Rect2i(24, 24, 16, 16)):
+		town.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	town.stock.capacity = 9000
+	town.stock.add(Goods.Kind.WOOD, 5000)
+	town.stock.add(Goods.Kind.STONE, 5000)
+	check(WheatLand.cells(town).is_empty(), "no farm, no wheat")
+	var farm := town.place_building(BuildingTypes.FARM, Vector2i(31, 31))
+	check(farm != null, "the farm stands in the open")
+	if not farm.is_done():
+		check(WheatLand.cells(town).is_empty(), "no wheat around a farm that is still being built")
+		town.finish(farm)
+	var land := WheatLand.cells(town)
+	check(land.size() >= 25, "the field is much wider than the plot, %d cells" % land.size())
+	for cell in land:
+		check(town.check_cell(cell) == Town.BuildError.OK, "wheat %s stands on free grass" % cell)
+	# ถนนและบ้านที่สร้างทับ ข้าวหลีกทาง และสร้างได้เหมือนที่ว่าง
+	var row: Array[Vector2i] = []
+	for cell: Vector2i in land:
+		if cell.y == farm.footprint().end.y:
+			row.append(cell)
+	check(not row.is_empty() and town.place_road(row), "a road can cross the wheat")
+	var after := WheatLand.cells(town)
+	for cell in row:
+		check(not after.has(cell), "no wheat on the road at %s" % cell)
+	check(WheatLand.cells(town).hash() == after.hash(), "the same town gives the same field")
+
+
+## ร้านมีธงกับป้ายครบทุกตรา ต้นไม้ที่มีผลมีแบบมองไกล
+func test_shop_signs_and_fruit_have_models() -> void:
+	HomeBuilder.mesh_of(&"foot")
+	for trade in HomeBuilder.TRADES:
+		for part: String in ["shopflag_%d", "shopboard_%d"]:
+			check(HomeBuilder.mesh_of(StringName(part % trade)) != null, "%s is modelled" % (part % trade))
+	for plant: String in ["p_fruit", "p_orange", "p_wheat_land"]:
+		check(Look.mesh(StringName(plant)) != null and Look.mesh(StringName("far_" + plant)) != null, "%s has a near and a far shape" % plant)
+
+
 ## แม่น้ำไหลจากน้ำตกลงมาทางเดียวกันทั้งสายจนออกขอบแผนที่ บ่อที่ไม่มีทางเข้าออกนิ่ง
 func test_rivers_run_one_way() -> void:
 	for map_seed: int in [1, 3, 5, 8]:

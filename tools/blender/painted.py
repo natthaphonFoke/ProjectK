@@ -7,6 +7,7 @@ from mathutils import Vector, Matrix, noise
 import sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import dabs; from dabs import *
 COLORS=['tint','bark','birch','rose','gold','white','dark','wood','beak','comb','sail','red','stem','snow','face','brown']
 R=dabs.start(5); Shape.colors=COLORS
+Q=random.Random(8)   # things added later draw their own numbers, so that the older shapes stay as they were
 FAR=False
 def puff(t,c,r,count,size,mid,tall,squash=.88,color='tint',lift=0):
     """a ball of leaves: a dim inside and big strokes over it that catch the light from above"""
@@ -16,6 +17,15 @@ def puff(t,c,r,count,size,mid,tall,squash=.88,color='tint',lift=0):
         z=1-1.8*(k+.5)/count; a=k*2.39996+R.random()*.8; q=math.sqrt(max(0,1-z*z)); d=Vector((q*math.cos(a),q*math.sin(a),z)); p=c+Vector((d.x,d.y,d.z*squash))*r*R.uniform(.84,1.08)
         w=(d+Vector((R.gauss(0,.35),R.gauss(0,.35),R.gauss(0,.35)))).normalized(); l=max(0,min(1,shade(p)+R.gauss(0,.10))); n=(d*.6+(p-mid).normalized()*.7+Vector((0,0,.45)))
         g=R.uniform(.80,1.25); t.facing_dab(p,size*g*.92,size*g*R.uniform(.62,.86),color,round(l*6)/6,n)
+def hang(t,c,r,fruit,mid):
+    """round fruit all over a puff, a darker side below and a light spot above. moves .12 is fruit, gone in winter"""
+    kept=R.getstate(); n=7 if FAR else 13; big=.150 if FAR else .098; spin=Q.random()*TAU
+    for k in range(n):
+        z=.72-1.45*(k+.5)/n; a=spin+k*2.39996+Q.uniform(-.3,.3); q=math.sqrt(max(0,1-z*z)); d=Vector((q*math.cos(a),q*math.sin(a),z)); p=Vector(c)+Vector((d.x,d.y,d.z*.88))*r*Q.uniform(1.06,1.16)
+        if (p-mid).normalized().dot(d)<-.2: continue
+        s=big*Q.uniform(.85,1.15); n2=d*.6+Vector((0,0,.5)); t.facing_dab(p,s,s,fruit,Q.choice([.62,.75,.88]),n2,moves=.12)
+        if not FAR: t.facing_dab(p+d*.035+Vector((0,0,s*.30)),s*.42,s*.36,fruit,1.0,n2,moves=.12)
+    R.setstate(kept)
 def tree(name,puffs,trunk,color='bark',count=44,size=.21,fruit=None):
     t=Shape(name); mid=Vector((0,0,sum(p[0][2] for p in puffs)/len(puffs))); tall=max(p[0][2]+p[1] for p in puffs)-mid.z
     t.limb(*trunk,color,7,.55)
@@ -24,12 +34,13 @@ def tree(name,puffs,trunk,color='bark',count=44,size=.21,fruit=None):
         puff(t,c,r,int(count*r/.7),size,mid,tall)
         if fruit:
             for i in range(4): d=Vector((R.gauss(0,1),R.gauss(0,1),R.gauss(.2,.7))).normalized(); t.dab(Vector(c)+d*r*1.08,d,.07,.06,fruit,.95)
+            hang(t,c,r,fruit,mid)
     t.done()
 # every tree twice: 'far_' has few big strokes and also throws the shadows
 for SUF,FAR in(('',False),('far_',True)):
     tree(SUF+'p_round',[((0,.05,2.95),.80),((.80,.1,2.35),.68),((-.78,-.12,2.45),.70),((.25,-.72,2.2),.62),((-.2,.75,2.25),.64)],([(0,0,-.1),(0,0,.12),(.03,0,.9),(0,.02,2.0)],[.30,.20,.14,.10]))
     tree(SUF+'p_oval',[((0,0,3.05),.62),((.3,.1,2.45),.66),((-.32,-.08,2.3),.66),((.05,-.30,1.75),.60),((0,.34,1.80),.58)],([(0,0,-.1),(0,0,.1),(-.03,0,1.0),(0,0,1.8)],[.22,.14,.10,.07]))
-    tree(SUF+'p_fruit',[((0,0,2.35),.72),((.55,.1,1.85),.55),((-.55,-.1,1.9),.56),((.05,-.55,1.75),.50)],([(0,0,-.1),(0,0,.1),(.05,0,.7),(0,0,1.6)],[.22,.14,.11,.08]),fruit='gold')
+    tree(SUF+'p_fruit',[((0,0,2.35),.72),((.55,.1,1.85),.55),((-.55,-.1,1.9),.56),((.05,-.55,1.75),.50)],([(0,0,-.1),(0,0,.1),(.05,0,.7),(0,0,1.6)],[.22,.14,.11,.08]),fruit='red')
     tree(SUF+'p_birch',[((.05,0,3.35),.42),((.25,.1,2.8),.48),((-.25,-.06,2.6),.48),((.1,-.22,2.1),.44),((-.06,.24,2.0),.42)],([(0,0,-.1),(0,0,.1),(.03,0,1.4),(0,0,3.0)],[.13,.09,.07,.03]),'birch',40,.17)
     # tall blue-green column
     # a fir: rings of drooping sprays, light at their tips and dark where they meet the trunk
@@ -181,4 +192,17 @@ for x in(-1,1):
     front=[(x*.008,-.030,.004),(x*.050,-.095,.004),(x*.110,-.105,.004),(x*.135,-.060,.004),(x*.090,-.005,.004),(x*.008,.004,.004)]; back=[(x*.008,.000,.004),(x*.075,.006,.004),(x*.100,.050,.004),(x*.065,.085,.004),(x*.020,.050,.004)]
     t.face(front,'tint',1.0,(0,0,1),0,.5); t.face(back,'tint',.82,(0,0,1),0,.5); t.face([(x*.075,-.080,.007),(x*.105,-.088,.007),(x*.115,-.062,.007),(x*.088,-.052,.007)],'white',1,(0,0,1),0,.5); t.face([(x*.055,.035,.007),(x*.078,.040,.007),(x*.062,.064,.007)],'white',1,(0,0,1),0,.5)
 t.done()
+# the same tree with oranges, and ripe wheat that fills one cell (2 x 2 units): leaning stalks with a full ear
+R.seed(41); Shape.soft=False
+for SUF,FAR in(('',False),('far_',True)):
+    tree(SUF+'p_orange',[((0,0,2.30),.70),((.52,.16,1.86),.56),((-.50,-.16,1.84),.58),((-.05,.50,1.72),.50)],([(0,0,-.1),(0,0,.1),(-.05,0,.7),(0,0,1.6)],[.22,.14,.11,.08]),fruit='beak')
+FAR=False
+for name,count in(('p_wheat_land',150),('far_p_wheat_land',52)):
+    t=Shape(name); far=name[0]=='f'; side=math.ceil(math.sqrt(count)); wide=2.0 if far else 1.0
+    for i in range(count):
+        x,y=(i%side+R.random())/side*2-1,(i//side+R.random())/side*2-1; h=R.uniform(.62,.86); a=R.gauss(0,.9); lean=R.uniform(.02,.16); blade(t,x,y,h,.017*wide,lean,a)
+        f=Vector((-math.sin(a),math.cos(a),0)); top=Vector((x,y,h*.94))+f*lean; r=R.random(); l=R.uniform(.80,1.0); w=.034*wide; d=Vector((math.cos(a),math.sin(a),0)); tip=top+f*.10+Vector((0,0,.20)); m=top+f*.04+Vector((0,0,.09))
+        t.face([top,m+d*w,tip,m-d*w],'tint',[l*.72,l,l,l*.86],(0,0,1),r)
+        if not far: t.face([top,m+f*w,tip,m-f*w],'tint',[l*.66,l*.9,l,l*.8],(0,0,1),r)
+    t.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/painted.glb'),export_materials='NONE')

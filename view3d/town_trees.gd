@@ -6,7 +6,7 @@ extends Node3D
 ## ย่านเขียวเป็นพุ่มกลม ย่านดอกไม้เป็นต้นสูงเพรียวสีชมพู เหลืองนวล และแทน
 const GREENS: Array[Color] = [Color("7db56a"), Color("9cc268"), Color("68aa78"), Color("8dbb74")]
 const BLOOMS: Array[Color] = [Color("ee95a6"), Color("e8a2b4"), Color("cdbb78"), Color("cfae92"), Color("b7c46a")]
-const LEAFY: Array[StringName] = [&"p_round", &"p_oval", &"p_fruit", &"p_round"]
+const LEAFY: Array[StringName] = [&"p_round", &"p_oval", &"p_fruit", &"p_round", &"p_orange", &"p_fruit"]
 ## ช่องกี่ช่องรอบบ้านที่ต้นไม้ขึ้นได้
 const REACH := 1
 ## โอกาสขึ้นที่มุมระหว่างบ้าน และที่ว่างรอบนอก

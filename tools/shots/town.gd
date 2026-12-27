@@ -54,6 +54,11 @@ func go()->void:
 		if BrooksView.fall_of(b)>=0: at["bfall"]=b.points[BrooksView.fall_of(b)]; break
 	for k in so.knolls:
 		if k.radius>2.6 and not at.has("knoll") and t.check_building(&"storehouse",Vector2i(k.middle.round()))==0: at["knoll"]=k.middle
+	if OS.get_environment("FARM"):
+		# ไร่ที่สร้างเสร็จในที่โล่งใกล้เมืองที่สุด ดูทุ่งข้าวรอบไร่
+		var lands:=Town.cells_in(Rect2i(Vector2i(6,6),w.size-Vector2i(12,12))); lands.sort_custom(func(a,b): return (a-c).length()<(b-c).length())
+		var open:=lands.filter(func(q): return (q-c).length()>9 and t.check_building(&"farm",q)==0 and Town.cells_in(Rect2i(q-Vector2i(4,4),Vector2i(9,9))).filter(func(o): return t.check_cell(o)==0).size()>62)
+		var farm:=t.place_building(&"farm",open[0]); t.finish(farm); farm.ready=Production.MAX_READY*.8; at["farm"]=farm.middle(); t._after_change(); await fr(30); print("done farm ",at["farm"])
 	if OS.get_environment("ACT"):
 		var kc:=Vector2i(at["knoll"].round())
 		print("done place ",t.place_building(&"storehouse",kc)!=null," ",kc)

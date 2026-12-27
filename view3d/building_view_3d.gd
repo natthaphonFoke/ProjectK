@@ -9,7 +9,7 @@ const SOIL_SHIFT := 0.0637
 const COTTAGE_NAMES: Array[String] = ["บ้านหิน", "บ้านป่า", "บ้านริมท่า", "บ้านกรอบไม้", "บ้านใต้ถุน", "บ้านปูนเก่า"]
 const BLOCK_NAME := "บ้านใหญ่"
 const GREEN := Color(0.42, 0.62, 0.34)
-const GOLD := Color(1.0, 0.86, 0.52)
+const GOLD := Color(1.0, 0.82, 0.42)
 const SAIL_SPEED := 0.55
 const LAMP_COLOR := Color("ffb35c")
 ## สีธงหน้าอาคาร
@@ -265,7 +265,8 @@ func _grow() -> void:
 	for i in many.instance_count:
 		var place := many.get_instance_transform(i)
 		var size := lerpf(0.4, 1.15, growth) * (0.88 + 0.24 * fposmod(i * 0.618, 1.0))
-		place.basis = Basis(Vector3.UP, i * 2.4).scaled(Vector3(0.8, size, 0.8))
+		var wide := 1.25 if Look.painted else 0.8
+		place.basis = Basis(Vector3.UP, i * 2.4).scaled(Vector3(wide, size, wide))
 		many.set_instance_transform(i, place)
 		many.set_instance_color(i, GREEN.lerp(GOLD, growth))
 

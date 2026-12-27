@@ -32,9 +32,9 @@ class Shape:
         out=Vector(out).normalized(); u=out.cross(Vector((0,0,1))); u=u.normalized() if u.length>.05 else Vector((1,0,0)); v=u.cross(out); t=R.random()*TAU if roll is None else roll
         u,v=u*math.cos(t)+v*math.sin(t),v*math.cos(t)-u*math.sin(t); c=Vector(c); b0=len(s.v)
         s.face([c-u*a-v*b,c+u*a-v*b,c+u*a+v*b,c-u*a+v*b],color,light,norm or out,R.random(),moves); s.q[len(s.f)-1]=[(1,0),(2,0),(2,1),(1,1)]
-    def facing_dab(s,c,a,b,color,light,norm,upright=False):
+    def facing_dab(s,c,a,b,color,light,norm,upright=False,moves=0.0):
         """a round dab the shader turns to the camera: a speck here, its size in the fourth UV map, below 0 when it stays upright"""
-        s.round_dab(c,norm,a*.001,b*.001,color,light,norm,0); s.z[len(s.f)-1]=(-a if upright else a,b)
+        s.round_dab(c,norm,a*.001,b*.001,color,light,norm,0,moves); s.z[len(s.f)-1]=(-a if upright else a,b)
     def solid(s,c,r,color,light=lambda d:1,ico=ICO1,rough=0,moves=0.0,turn=None,rnd=0.0):
         c=Vector(c); r=Vector(r if hasattr(r,'__len__') else(r,r,r)); ico=ICO2 if s.soft and ico is ICO1 and max(r)>.07 else ico; vs,fs=ico; m=turn or Matrix.Identity(3); o=Vector((R.random()*9,R.random()*9,0))
         pos=[c+m@Vector((d.x*r.x,d.y*r.y,d.z*r.z))*(1+rough*noise.noise(d*1.6+o)) for d in vs]

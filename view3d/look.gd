@@ -74,6 +74,14 @@ static func crop() -> ShaderMaterial:
 	return material
 
 
+## ทุ่งข้าวรอบไร่ (WheatLand) เขียวอมทองในฤดูใบไม้ผลิ ทองทั้งทุ่งในฤดูร้อน หน้าหนาวเหลือตอ
+static func wheat() -> ShaderMaterial:
+	var material := _material(&"wheat", preload("res://view3d/painted/leaf.gdshader"))
+	material.set_shader_parameter(&"turns", 0.0)
+	material.set_shader_parameter(&"field", 1.0)
+	return material
+
+
 ## ดอกไม้ในทุ่ง หุบหายในฤดูหนาว
 static func flower() -> ShaderMaterial:
 	var material := _material(&"flower", preload("res://view3d/painted/leaf.gdshader"))

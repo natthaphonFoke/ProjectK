@@ -78,7 +78,9 @@ void fragment() {
 			+ textureLod(screen, SCREEN_UV + blur * vec2(1.0, -1.0), 0.0).rgb + textureLod(screen, SCREEN_UV - blur * vec2(1.0, -1.0), 0.0).rgb) * 0.25;
 	float shade = smoothstep(0.42, 0.18, pow(dot(lit, vec3(0.3, 0.59, 0.11)), 0.45)) * (1.0 - here.r);
 	shade = max(shade, woods * 0.75);
-	float low = exp(-above * mix(0.50, 0.30, town)) * settles;
+	// มองทั้งเมืองจากไกล: หมอกสูงขึ้นถึงชายคา หลังคากับยอดไม้โผล่พ้นเป็นชั้นๆ
+	float whole = smoothstep(58.0, 105.0, reach);
+	float low = exp(-above * mix(mix(0.50, 0.30, town), 0.24, whole)) * settles;
 	// หย่อมใหญ่สลับกับที่โล่ง ในหย่อมเป็นริ้ว ทั้งหมดลอยไปตามลมช้าๆ
 	vec2 blown = at.xz - WIND * now * 0.35;
 	float bank = smoothstep(0.38, 0.76, textureLod(noise, blown * vec2(0.0050, 0.0074) + 0.17, 0.0).r);
@@ -90,6 +92,7 @@ void fragment() {
 	float back = smoothstep(0.60, 1.9, far / reach);
 	float bright = mix(0.05, 0.24, back) + bank * mix(0.28, 0.68, back) + smoothstep(45.0, 130.0, far) * 0.12 + town * mix(0.10, 0.24, back);
 	// กลางวันฟ้าโปร่ง ทะเลไกลยังเห็นเป็นสีฟ้า
+	bright += whole * (0.15 + 0.34 * bank + 0.26 * town) * (1.0 - here.r);
 	bright *= mix(1.0, 0.86 - 0.50 * clear, here.r);
 	float dim = mix(0.34, 0.80, back) * woods + shade * mix(0.06, 0.30, back);
 	float amount = max(bright, dim) * mix(0.55, 1.0, wisps) * low;
@@ -97,6 +100,8 @@ void fragment() {
 	// บนบกหมอกอมเขียวตามทุ่ง ไกลออกไปกลายเป็นสีเดียวกับฟ้า
 	vec3 color = mix(mix(sunny, towny, town), tint, max(here.r, smoothstep(1.2, 4.0, far / reach) * 0.75));
 	color = mix(color, shady, shade * (1.0 - smoothstep(1.4, 4.5, far / reach) * 0.6));
+	// แดดส่องหมอกของเมืองเป็นสีครีมอุ่น
+	color = mix(color, towny * vec3(1.22, 1.12, 1.12), whole * (0.45 + 0.35 * town) * (1.0 - here.r) * (1.0 - shade * 0.4));
 	ALBEDO = paint(color);
 	ALPHA = clamp(amount * power * 2.2, 0.0, 0.86) * step(far, 600.0);
 }

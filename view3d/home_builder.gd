@@ -46,6 +46,10 @@ const STOREYS: Dictionary[StringName, Array] = {
 	HomeRules.SHORE: [Vector2(1, 0.25), Vector2(1, 0.6), Vector2(2, 0.12)],
 	HomeRules.WHEEL: [Vector2(1, 0.25), Vector2(1, 0.6), Vector2(2, 0.12)]}
 const TALLEST := 3
+## โอกาสที่เรือนในย่านร้านค้ามีหน้าร้าน ป้ายมีกี่ตรา และแขวนสูงจากพื้นเท่าไร
+const SHOPS := 0.62
+const TRADES := 6
+const SIGN_AT := 1.66
 ## ตัวเรือนกินที่กี่ส่วนของหน้ากว้าง ที่เหลือเป็นสวน
 const FULLNESS: Dictionary[StringName, float] = {HomeRules.HUT: 0.60, HomeRules.HOME: 0.70, HomeRules.TOWN: 0.88, HomeRules.SHORE: 0.76, HomeRules.WHEEL: 0.74}
 
@@ -138,6 +142,7 @@ static var _homes: Dictionary[String, Home] = {}
 
 var _site: HomeSite
 var _tier := 0
+var _number := 0
 var _rng := RandomNumberGenerator.new()
 var _bodies: Array[Body] = []
 var _home := Home.new()
@@ -202,6 +207,7 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 		_load_parts()
 	_site = site
 	_tier = tier
+	_number = number % 1000
 	_rng.seed = number
 	match site.look:
 		HomeRules.TREE:
@@ -473,7 +479,7 @@ func _finish(body: Body, number: int) -> void:
 	body.upper = _any(walls[1])
 	body.roof = "h" if _chance(THATCH[_site.style]) else "r"
 	body.jetty = JETTY if body.upper == "t" and body.ground != "p" else 0.0
-	body.is_shop = _site.look == HomeRules.TOWN and number < 7 and body.x1 - body.x0 > 1.5 and _chance(0.45)
+	body.is_shop = _site.look == HomeRules.TOWN and number < 7 and body.x1 - body.x0 > 1.5 and _chance(SHOPS)
 	# หลังคาปั้นหยาแทรกบ้างให้เส้นหลังคาไม่ซ้ำ
 	var length := body.x1 - body.x0 if body.along_x else body.front_of(body.floors - 1) - body.z0
 	var spare := length - body.half() * 2.0
@@ -694,6 +700,9 @@ func _wall(body: Body, side: int, level: int, y: float, high: float, kind: Strin
 				kinds = 1
 		var version := _rng.randi() % kinds
 		_add(StringName(part + (str(version) if version else "")), place)
+		if i == shop:
+			# ป้ายไม้มีตราของร้านแขวนเหนือประตูร้าน
+			_add(StringName("shopboard_%d" % _trade(body)), Transform3D(Basis(along, Vector3.UP, out), start + along * (wide * 0.5 - 0.5 + (-0.5 if door < shop else 0.5) * wide) + Vector3.UP * SIGN_AT + (out * body.jetty if body.floors > 1 else Vector3.ZERO)))
 		if level == 0 and body.base == 0.0:
 			# ฐานหินลึกลงไปอีกชั้น บ้านบนเนินจึงไม่ลอย
 			_add(&"foot", Transform3D(place.basis, place.origin))
@@ -702,6 +711,13 @@ func _wall(body: Body, side: int, level: int, y: float, high: float, kind: Strin
 			_add(&"joists", place)
 	if kind == "s" and not _is_hidden(body, from + (out - along) * 0.1 + Vector3.UP * (y + 0.6)):
 		_add(&"corner_g" if level == 0 else &"corner_u", Transform3D(Basis(along, Vector3.UP, out), from + Vector3.UP * y))
+
+
+## ร้านนี้ขายอะไร ป้ายกับธงใช้ตราเดียวกัน (0 ขนมปัง 1 กุญแจ 2 เหล้า 3 ช่างเหล็ก 4 ดอกไม้ 5 ปลา)
+func _trade(body: Body) -> int:
+	if _site.style == HomeRules.LAKE and body.floors % 2 == 0:
+		return TRADES - 1
+	return absi(hash(Vector3i(roundi(body.x0 * 8.0), roundi(body.z0 * 8.0), roundi((body.x1 - body.x0) * 8.0) + _number * 31))) % TRADES
 
 
 ## หลังคาจั่วหรือปั้นหยา ลาดเท่ากันทุกหลัง
@@ -824,7 +840,10 @@ func _cling(body: Body) -> void:
 			var high := body.base + GROUND + UPPER * 0.62
 			var reach := out * body.jetty
 			var roll := _rng.randf()
-			if _site.look == HomeRules.TOWN and roll < 0.34:
+			if body.is_shop:
+				# ผ้ายาวมีตราเดียวกับป้าย ยื่นออกมาเหนือถนนที่มุมบ้าน
+				_add(StringName("shopflag_%d" % _trade(body)), Transform3D(frame, from + along * (length - 0.08 if roll < 0.5 else 0.08) + Vector3.UP * (body.base + GROUND + UPPER * 0.92) + reach))
+			elif _site.look == HomeRules.TOWN and roll < 0.34:
 				_add(StringName("sign_%d" % (_rng.randi() % 3)), Transform3D(frame, from + along * (length - 0.75 if _chance(0.5) else -0.25) + Vector3.UP * (high - 0.10) + reach))
 			elif roll < 0.55 and _tier > 0 or roll < 0.42:
 				_add(StringName("banner_%d" % (_rng.randi() % 3)), Transform3D(frame, from + along * (length - 0.12 if _chance(0.5) else 0.12) + Vector3.UP * (high + 0.30) + reach))

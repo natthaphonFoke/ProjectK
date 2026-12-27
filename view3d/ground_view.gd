@@ -76,7 +76,7 @@ func setup(sim: Simulation) -> void:
 	_texture = ImageTexture.create_from_image(_cells)
 	_road_paint = RoadPaint.new(sim.world.size, PAD)
 	_paint_roads()
-	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_RG8)
+	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGB8)
 	_paint_yards()
 	_paved_texture = ImageTexture.create_from_image(_paved)
 	_ground.set_shader_parameter(&"paved", _paved_texture)
@@ -401,6 +401,11 @@ func _paint_yards() -> void:
 			_paved.set_pixelv(around, Color(_paved.get_pixelv(around).r, 0.5 if _sim.town.era > 0 else 0.16, 0))
 		# รอบกองไฟของหมู่บ้านเป็นวงดินเล็กๆ นอกนั้นเป็นหญ้า
 		_paved.set_pixelv(spot, Color(0, 1.0 if _sim.town.era > 0 else 0.30, 0))
+	if Look.painted:
+		for cell in WheatLand.cells(_sim.town):
+			var dot := cell + Vector2i(PAD, PAD)
+			var was := _paved.get_pixelv(dot)
+			_paved.set_pixelv(dot, Color(was.r, was.g, 1.0))
 
 
 ## คนย่ำจนหญ้าบาง ไม่ทับลานหินที่วาดไว้

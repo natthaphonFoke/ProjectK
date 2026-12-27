@@ -2,7 +2,7 @@ class_name PaintedNature
 extends NatureView
 ## ต้นไม้และทุ่งหญ้าแนวภาพวาด หญ้าหนึ่งกอเต็มหนึ่งช่อง ต้นไม้สั่นตอนถูกฟันและล้มเมื่อหมด
 
-const BIG: Array[StringName] = [&"p_round", &"p_oval", &"p_fruit", &"p_birch", &"p_column", &"p_spire"]
+const BIG: Array[StringName] = [&"p_round", &"p_oval", &"p_fruit", &"p_orange", &"p_birch", &"p_column", &"p_spire"]
 const GREENS: Array[Color] = [Color("76b06c"), Color("93bd62"), Color("62a67c"), Color("b0bf72")]
 const TEALS: Array[Color] = [Color("659c93"), Color("588c8f"), Color("70a996")]
 const BLOSSOMS: Array[Color] = [Color("f08fa0"), Color("e9a7c4"), Color("f0b27c"), Color("bf93c4")]
@@ -20,6 +20,7 @@ const REST_SECONDS := 1.4
 const MEADOW_FLOWERS: Array[StringName] = [&"p_lavender", &"p_poppies"]
 ## ไกลกว่านี้ใช้แบบที่มีแต้มน้อยลง
 ## ดอกไม้สูงแค่เข่าถึงเอวคน
+const RIM_REDS: Array[Color] = [Color("e2574a"), Color("ea6f5e"), Color("7f9be0")]
 const SHRUNK: Dictionary[StringName, float] = {&"p_lavender": 0.62, &"p_poppies": 0.66, &"p_blossom_bush": 0.8}
 const NEAR_GRASS := 58.0
 const NEAR_TREES := 72.0
@@ -31,6 +32,8 @@ var _flowers := FastNoiseLite.new()
 var soils: Soils
 ## ช่องว่างรอบอาคาร สวนรอบบ้านมีดอกไม้ ลานโรงงานโล่ง
 var _sides: Dictionary[Vector2i, Surroundings.Ground] = {}
+## ทุ่งข้าวรอบไร่
+var _wheat: Dictionary[Vector2i, bool] = {}
 ## ช่องที่มีของตั้งข้างบ้าน ไม่ปลูกดอกไม้แทงทะลุ (PropsView.furnished)
 var furnished: Dictionary[Vector2i, bool] = {}
 ## ช่องที่เพิ่งกลายเป็นสวน และเวลาที่เปลี่ยน
@@ -48,6 +51,7 @@ func setup(sim: Simulation) -> void:
 	# ต้องรู้ว่าต้นไหนหายไปก่อนที่ผืนจะถูกวาดใหม่
 	sim.world.terrain_changed.connect(_fell)
 	_sides = Surroundings.sides(sim.town)
+	_wheat = WheatLand.cells(sim.town)
 	super(sim)
 	# โขดหินอยู่กับช่องซ้ายบนของมุม ช่องหินข้างๆ หมดไปแล้วผืนของช่องนั้นต้องวาดใหม่ด้วย
 	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void:
@@ -82,6 +86,15 @@ func take_sides(now_furnished: Dictionary[Vector2i, bool]) -> void:
 				_bloomed[cell] = Look.now + 0.3
 			else:
 				_bloomed.erase(cell)
+	var wheat := WheatLand.cells(_sim.town)
+	for cell in _wheat.merged(wheat):
+		if _wheat.has(cell) != wheat.has(cell) or (wheat.has(cell) and WheatLand.is_rim(cell, _wheat) != WheatLand.is_rim(cell, wheat)):
+			dirty[cell / chunk_size] = true
+			if wheat.has(cell):
+				_bloomed[cell] = Look.now + 0.3
+			else:
+				_bloomed.erase(cell)
+	_wheat = wheat
 	for chunk in dirty:
 		_refresh_chunk(chunk)
 
@@ -139,11 +152,12 @@ func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints
 	if not String(kind).begins_with("p_"):
 		super(node, kind, spots, tints)
 		return
-	var is_grass := kind in [&"p_grass", &"p_grass_tall"]
-	var material := Look.grass() if is_grass else Look.flower() if kind in MEADOW_FLOWERS else Look.leaf()
+	var is_wheat := kind == &"p_wheat_land"
+	var is_grass := is_wheat or kind in [&"p_grass", &"p_grass_tall"]
+	var material := Look.wheat() if is_wheat else Look.grass() if is_grass else Look.flower() if kind in MEADOW_FLOWERS else Look.leaf()
 	var births: Array[float] = []
 	var newer := _sprouted if kind in BIG else _bloomed
-	if not is_grass:
+	if not is_grass or is_wheat:
 		for i in spots.size():
 			var cell := Grid3D.to_cell(spots[i].origin)
 			births.append(newer[cell] + (i % 5) * 0.08 if newer.has(cell) else 0.0)
@@ -250,6 +264,13 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			if Grid3D.height_at(cell) < TREE_LINE and rng.randf() < 0.62:
 				for i in rng.randi_range(1, 2):
 					add.call(&"p_column" if rng.randf() < 0.5 else &"p_spire", _spot(rng) * 0.9, rng.randf_range(0.55, 0.95), TEALS[rng.randi() % TEALS.size()])
+		WorldMap.Terrain.GRASS when _wheat.has(cell):
+			tuft.call(&"p_wheat_land")
+			# ริมทุ่งมีดอกแดงแซมเหมือนดอกป๊อปปี้ขึ้นเอง
+			if WheatLand.is_rim(cell, _wheat):
+				tuft.call(&"p_grass")
+				if rng.randf() < 0.55:
+					add.call(&"p_poppies", _spot(rng) * 0.9, rng.randf_range(0.9, 1.2), RIM_REDS[rng.randi() % RIM_REDS.size()])
 		WorldMap.Terrain.GRASS when _sides.get(cell, -1) == Surroundings.Ground.DECOR:
 			# หญ้าไม่แทงทะลุแปลงดอกไม้และฐานหิน
 			if _sim.town.decor_at(cell) not in [Decor.FLOWERS, Decor.WELL, Decor.STATUE, Decor.LIGHTHOUSE, Decor.CRYSTAL, Decor.WINDMILL]:
@@ -346,7 +367,7 @@ func _add_leafy(cell: Vector2i, spot: Vector2, rng: RandomNumberGenerator, add: 
 	elif pick < 0.66:
 		add.call(&"p_oval", spot, rng.randf_range(0.70, 1.05), GREENS[rng.randi() % GREENS.size()])
 	elif pick < 0.80:
-		add.call(&"p_fruit", spot, rng.randf_range(0.75, 1.0), GREENS[rng.randi() % GREENS.size()])
+		add.call(&"p_fruit" if pick < 0.74 else &"p_orange", spot, rng.randf_range(0.75, 1.0), GREENS[rng.randi() % GREENS.size()])
 	else:
 		add.call(&"p_birch", spot, rng.randf_range(0.80, 1.1), WARMS[rng.randi() % WARMS.size()] if pick > 0.94 else GREENS[3])
 

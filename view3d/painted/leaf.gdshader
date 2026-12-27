@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 // ต้นไม้ ดอกไม้ สัตว์ เรือ และธง จาก painted.glb
-// UV.x ช่องสี (0 คือสีของแต่ละต้น) UV.y แสงที่วาดไว้ UV2.x เลขสุ่มของแต้ม UV2.y ส่วนที่ขยับ: 0 ใบหรือตัว 0.5 ปีก 1 ผ้า
+// UV.x ช่องสี (0 คือสีของแต่ละต้น) UV.y แสงที่วาดไว้ UV2.x เลขสุ่มของแต้ม UV2.y ส่วนที่ขยับ: 0 ใบหรือตัว 0.12 ผลไม้ 0.5 ปีก 1 ผ้า
 // INSTANCE_CUSTOM.x เวลาที่ถูกฟันล่าสุด
 
 #include "painted.gdshaderinc"
@@ -12,6 +12,8 @@ uniform float sway = 1.0;
 uniform float flower = 0.0;
 // 0 คือพืชในไร่ สีมาจากการโตของมันเอง ไม่ใช่ฤดู
 uniform float turns = 1.0;
+// 1 คือทุ่งข้าว สูงและเหลืองตามฤดู
+uniform float field = 0.0;
 const vec3 PALETTE[16] = {
 	vec3(1.0), vec3(0.42, 0.30, 0.24), vec3(0.86, 0.83, 0.76), vec3(0.95, 0.55, 0.60),
 	vec3(0.96, 0.76, 0.32), vec3(0.97, 0.95, 0.90), vec3(0.24, 0.20, 0.22), vec3(0.62, 0.43, 0.29),
@@ -35,6 +37,10 @@ vec3 turned(vec3 base, vec3 root, float mark) {
 
 void vertex() {
 	VERTEX *= grown(INSTANCE_CUSTOM.y) * (1.0 - flower * min(1.0, season.w * 1.6 + season.z * 0.25));
+	VERTEX.y *= 1.0 - field * (0.62 * season.w + 0.10 * season.x);
+	// ผลไม้ร่วงหมดก่อนหิมะลง
+	float fruit = step(0.06, UV2.y) * step(UV2.y, 0.20);
+	float ripe = 1.0 - fruit * smoothstep(0.3, 0.7, season.w);
 	vec3 root = MODEL_MATRIX[3].xyz;
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float power = gust(root.xz);
@@ -68,7 +74,7 @@ void vertex() {
 	if (CUSTOM0.w > 0.001) {
 		// แต้มใบไม้หันหาคนมองเสมอ ขอบจึงกลมทุกมุมกล้องและไม่ตัดกันเป็นเหลี่ยม (facing_dab ใน tools/blender/dabs.py)
 		// ขนาดติดลบคือแต้มที่ตั้งตรง ใบสนห้อยลง
-		vec2 corner = dab.xy * vec2(abs(CUSTOM0.z), CUSTOM0.w) * length(turn[0]);
+		vec2 corner = dab.xy * vec2(abs(CUSTOM0.z), CUSTOM0.w) * length(turn[0]) * ripe;
 		float roll = CUSTOM0.z < 0.0 ? (UV2.x - 0.5) * 0.9 : UV2.x * 40.0;
 		corner = vec2(corner.x * cos(roll) - corner.y * sin(roll), corner.x * sin(roll) + corner.y * cos(roll));
 		push += INV_VIEW_MATRIX[0].xyz * corner.x + INV_VIEW_MATRIX[1].xyz * corner.y;
@@ -80,6 +86,13 @@ void vertex() {
 	vec3 base = slot == 0 ? COLOR.rgb : PALETTE[slot];
 	if (grows) {
 		base = mix(turned(base, root, UV2.x), base * vec3(0.92, 0.80, 0.62), flower * season.z);
+	}
+	if (field > 0.5) {
+		// ทั้งทุ่งสีไม่เท่ากัน เป็นปื้นกว้างๆ โคนต้นยังอมเขียว
+		float patch_of = 0.5 + 0.5 * sin(root.x * 0.31 + sin(root.z * 0.23) * 1.7) * cos(root.z * 0.27);
+		vec3 young = mix(vec3(0.66, 0.74, 0.36), vec3(0.93, 0.80, 0.40), smoothstep(0.35, 0.95, UV.y + patch_of * 0.25));
+		vec3 gold = mix(vec3(0.86, 0.66, 0.28), vec3(1.0, 0.84, 0.42), clamp(UV.y * 0.7 + patch_of * 0.4, 0.0, 1.0));
+		base = mix(mix(gold, young, season.x), vec3(0.74, 0.64, 0.44), season.w) * COLOR.rgb;
 	}
 	// ด้านมืดเอนไปทางเขียวน้ำเงิน ด้านสว่างอุ่นขึ้น
 	vec3 dim = base * vec3(0.78, 0.86, 0.92);

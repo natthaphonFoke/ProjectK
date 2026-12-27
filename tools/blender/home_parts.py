@@ -384,4 +384,37 @@ for i in range(7):
 for s in(-1,1): h.face([Vector((s*.27,p(0,math.pi*k/7).y,p(0,math.pi*k/7).z)) for k in range(8)],'plank',.75,(s,0,0))
 for x in(-.20,.20): h.block((x,-.175,.17),(.06,.02,.31),'iron',0,.95)
 h.block((0,-.18,.27),(.09,.03,.11),'gold',0,.9); h.done()
+# ===== what a shop hangs out: a long cloth with the mark of the trade, and a painted board over the door
+def mark(h,put,k,color,dim,light=1.06):
+    """the mark of trade k drawn with flat shapes. put(points,color,light) takes points of about -1..1"""
+    ring=lambda x,y,r,t,c,a0=0,a1=TAU,n=10:[put([(x+q*math.cos(a),y+q*math.sin(a)) for q,a in((r-t,a0+(a1-a0)*i/n),(r,a0+(a1-a0)*i/n),(r,a0+(a1-a0)*(i+1)/n),(r-t,a0+(a1-a0)*(i+1)/n))],c,light) for i in range(n)]
+    oval=lambda x,y,a,b,c,l=light,n=12,t=0:put([(x+a*math.cos(TAU*i/n)*math.cos(t)-b*math.sin(TAU*i/n)*math.sin(t),y+a*math.cos(TAU*i/n)*math.sin(t)+b*math.sin(TAU*i/n)*math.cos(t)) for i in range(n)],c,l)
+    if k==0:   # a loaf
+        oval(0,-.05,.95,.58,color); [put([(x-.10,-.34),(x+.06,-.34),(x+.22,.30),(x+.06,.30)],dim,.9) for x in(-.50,-.08,.34)]
+    elif k==1:   # a key
+        ring(0,.52,.46,.20,color); put([(-.10,.10),(.10,.10),(.10,-1.0),(-.10,-1.0)],color,light); [put([(.10,y),(.46,y),(.46,y+.18),(.10,y+.18)],color,light) for y in(-.98,-.62)]
+    elif k==2:   # a mug with foam
+        put([(-.62,-.85),(.38,-.85),(.44,.38),(-.68,.38)],color,light); ring(.46,-.22,.42,.15,color,-math.pi/2,math.pi/2,6); [oval(x,.46,.27,.24,'plaster',1.12) for x in(-.52,-.12,.28)]; [put([(x-.06,-.66),(x+.06,-.66),(x+.06,.12),(x-.06,.12)],dim,.9) for x in(-.36,.06)]
+    elif k==3:   # a hammer
+        put([(-.11,-1.0),(.11,-1.0),(.11,.40),(-.11,.40)],color,light); put([(-.72,.34),(.56,.34),(.56,.86),(-.72,.86)],color,light); put([(.56,.34),(.92,.52),(.92,.68),(.56,.86)],color,.98)
+    elif k==4:   # a flower
+        [oval(.52*math.cos(TAU*i/5+.3),.52*math.sin(TAU*i/5+.3),.42,.30,color,light,10,TAU*i/5+.3) for i in range(5)]; oval(0,0,.28,.28,dim,1.1)
+    else:   # a fish
+        oval(-.14,0,.72,.42,color); put([(.42,0),(.98,.46),(.84,0),(.98,-.46)],color,light); oval(-.52,.10,.09,.09,dim,.8,8)
+TRADES=[('gold','plaster','timber'),('shutter','plaster','gold'),('cloth','plaster','gold'),('slate','plaster','gold'),('bloom','plaster','gold'),('plaster','slate','gold')]
+for k,(c,m,d) in enumerate(TRADES):
+    h=House('shopflag_%d'%k); h.bar((0,.03,-.02),(0,-.86,.12),.026); h.solid((0,-.88,.123),.045,'gold',lambda d:1.0+.2*d.z,ICO1); h.bar((0,0,-.38),(0,-.40,.03),.014,'iron')
+    a,b=Vector((0,-.13,-.005)),Vector((0,-.80,.105)); drop=1.42; h.cloth(a,b,drop,c,.26,1.02,(1,0,.1),7); at=lambda x,y,o:a.lerp(b,x)-Z*drop*y+Vector((o,0,0))
+    for o in(-.012,.012):
+        n=Vector((1,0,.1)); put=lambda pts,color,light:h.face([at(.5+q[0]*.38,.41-q[1]*.38*.67/drop,o*(1 if color==m else 1.7)) for q in pts],color,light,n,[(.41-q[1]*.38*.67/drop)*.8 for q in pts],1)
+        mark(h,put,k,m,d); [h.face([at(x,y,o) for x,y in((0,v),(1,v),(1,v+.035),(0,v+.035))],m,1.0,n,[v*.8,v*.8,(v+.035)*.8,(v+.035)*.8],1) for v in(.05,.76)]
+    h.done()
+    h=House('shopboard_%d'%k); w=face(); h.bar(w.at(.5,.06,.0),w.at(.5,.06,.74),.020,'iron'); h.bar(w.at(.5,-.20,.0),w.at(.5,.05,.34),.013,'iron'); h.solid(w.at(.5,.06,.76),.030,'iron')
+    o=w.at(.5,-.27,.42); [h.bar(o+Vector((0,s*.20,.20)),o+Vector((0,s*.20,.33)),.007,'iron') for s in(-1,1)]; r=lambda e:[(.34*sx+e*sx-(.09 if i%2 else 0)*sx,.21*sz+e*sz-(0 if i%2 else .09)*sz) for i,(sx,sz) in enumerate(((1,-1),(1,-1),(1,1),(1,1),(-1,1),(-1,1),(-1,-1),(-1,-1)))]
+    q=r(0); q=[q[0],q[1],q[3],q[2],q[4],q[5],q[7],q[6]]; q=sorted(q,key=lambda t:math.atan2(t[1]/.21,t[0]/.34)); big=[(x*1.13,z*1.18) for x,z in q]
+    for i in range(len(big)): x,y=big[i],big[(i+1)%len(big)]; nn=Vector((0,(x[0]+y[0])/2,(x[1]+y[1])/2)); h.quad([o+Vector((-.03,x[0],x[1])),o+Vector((.03,x[0],x[1])),o+Vector((.03,y[0],y[1])),o+Vector((-.03,y[0],y[1]))],'timber',.95,nn,.4)
+    for s in(-1,1):
+        n=Vector((s,0,0)); h.face([o+Vector((s*.03,x,z)) for x,z in big],'timber',.9,n,.4); h.face([o+Vector((s*.034,x,z)) for x,z in q],c,1.06,n,.5)
+        put=lambda pts,color,light:h.face([o+Vector((s*(.040 if color==m else .043),p[0]*.155,p[1]*.155)) for p in pts],color,light,n,.5); mark(h,put,k,m,d)
+    h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/home_parts.glb'),export_materials='NONE')
