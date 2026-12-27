@@ -57,6 +57,8 @@ func _show(mesh: Mesh, material: Material) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = material
+	if material == Look.water():
+		WaterMirror.hide_from(node)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(node)
 

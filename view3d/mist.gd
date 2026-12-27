@@ -29,6 +29,7 @@ func _init() -> void:
 	material_override = _material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	extra_cull_margin = 16384.0
+	WaterMirror.hide_from(self)
 
 
 func show_at(hour: float, reach: float) -> void:
@@ -46,6 +47,7 @@ func show_at(hour: float, reach: float) -> void:
 	_tell(&"towny", tint.lerp(TOWNY.lerp(SNOWY, snow), noon))
 	_tell(&"shady", (tint * Color(0.42, 0.42, 0.72)).lerp(SHADY.lerp(SNOWY * 0.72, snow), noon))
 	_material.set_shader_parameter(&"power", lerpf(POWER[next - 1], POWER[next], part) * Look.season.dot(SEASONS))
+	_material.set_shader_parameter(&"clear", noon * 0.72)
 	_material.set_shader_parameter(&"reach", reach)
 
 

@@ -16,14 +16,18 @@ uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform vec2 map_size;
 uniform float cell_size;
 uniform float pad;
+// เงาสะท้อนจริงของฉาก กลับหัวอยู่ (WaterMirror) mirror_at คือความสูงของผิวน้ำที่กระจกนี้ใช้ได้
+uniform sampler2D mirror : filter_linear, repeat_disable;
+uniform float mirror_at = -1000.0;
 varying vec2 place;
+varying float surface;
 
 // ไล่สีจากริมฝั่งออกไปกลางน้ำ และสองสีของบ่อ
 const vec3 NEAR = vec3(0.560, 0.745, 0.765);
 const vec3 MIDDLE = vec3(0.395, 0.655, 0.715);
 const vec3 DEEP = vec3(0.165, 0.545, 0.660);
-const vec3 JADE = vec3(0.200, 0.520, 0.430);
-const vec3 JADE_LIGHT = vec3(0.330, 0.640, 0.480);
+const vec3 JADE = vec3(0.400, 0.735, 0.550);
+const vec3 JADE_LIGHT = vec3(0.470, 0.790, 0.600);
 
 vec2 cell_uv(vec2 at) {
 	return (at / cell_size + 0.5 + pad) / (map_size + 2.0 * pad);
@@ -31,11 +35,24 @@ vec2 cell_uv(vec2 at) {
 
 void vertex() {
 	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	surface = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 }
 
 // เส้นลากแนวตั้งบนจอ ลายสุ่มเอียงไปข้างเดียวเสมอ จึงเฉลี่ยกับภาพกลับด้านของตัวเองให้ตั้งตรง
 float drips(vec2 along, vec2 scale) {
 	return (texture(noise, along * scale).r + texture(noise, vec2(-along.x, along.y) * scale + 0.37).r) * 0.5;
+}
+
+// ขีดหญ้าใต้น้ำใส: เส้นอ่อนพลิ้วๆ ตั้งเรียงกันเป็นแถว คืนความเข้ม 0 ถึง 1
+float blades(vec2 at, vec2 grid, float seed) {
+	vec2 spot = at / grid;
+	float lane = floor(spot.x);
+	spot.y += fract(sin(lane * 12.9898 + seed) * 43758.5453) * 7.0;
+	float id = fract(sin(dot(vec2(lane, floor(spot.y)), vec2(39.346, 11.135)) + seed) * 24634.6345);
+	vec2 inner = fract(spot);
+	float bend = sin(inner.y * 6.5 + id * 40.0 + now * 0.7) * 0.16 + (id - 0.5) * 0.45;
+	float line = smoothstep(0.20 + 0.10 * id, 0.05, abs(inner.x - 0.5 - bend));
+	return line * smoothstep(0.02, 0.22, inner.y) * smoothstep(0.98, 0.60, inner.y) * step(0.22, id);
 }
 
 void fragment() {
@@ -83,11 +100,46 @@ void fragment() {
 	float bank_far = 1.0 - texture(cells, cell_uv(place + ahead * (2.2 + shiver))).r;
 	float wood = texture(cells, cell_uv(place + ahead * (3.6 + shiver * 2.0))).g + texture(cells, cell_uv(place + ahead * (6.4 + shiver * 2.5))).g * 0.6;
 	float house = smoothstep(0.80, 0.98, texture(feet, cell_uv(place + ahead * (2.7 + shiver))).r) + smoothstep(0.80, 0.98, texture(feet, cell_uv(place + ahead * (4.3 + shiver * 1.5))).r) * 0.7;
-	color = mix(color, color * vec3(0.80, 0.87, 0.84), clamp(bank * 0.6 + bank_far * 0.35, 0.0, 1.0) * mix(0.44, 0.60, drag));
-	wood *= smoothstep(13.0, 1.0, far);
+	float mirrored = 1.0 - smoothstep(0.1, 0.5, abs(surface - mirror_at));
+	float guessed = 1.0 - mirrored;
+	color = mix(color, color * vec3(0.80, 0.87, 0.84), guessed * clamp(bank * 0.6 + bank_far * 0.35, 0.0, 1.0) * mix(0.44, 0.60, drag));
+	wood *= smoothstep(13.0, 1.0, far) * guessed;
+	house *= guessed;
 	color = mix(color, color * vec3(0.55, 0.78, 0.78), clamp(wood, 0.0, 1.0) * mix(0.24, 0.31, drag));
 	float bars = smoothstep(0.47, 0.60, texture(noise, along * vec2(0.30, 1.0) + vec2(0.0, now * 0.012)).r);
 	color = mix(color, vec3(0.86, 0.93, 0.94), clamp(house, 0.0, 1.0) * (bars * 0.20 + 0.10) * drag);
+
+	// เงาสะท้อนจริง: ลากลงมาตรงๆ แล้วพลิ้วเป็นเส้นพู่กันแบบกอหญ้าในน้ำ ยิ่งไกลฝั่งยิ่งพลิ้ว
+	if (mirrored > 0.0) {
+		vec2 unit = 1.0 / max(zoom, 0.001) / VIEWPORT_SIZE;
+		float loose = mix(0.45, 1.0, smoothstep(0.3, 5.0, far));
+		float sway = texture(noise, along * vec2(0.060, 0.170) + vec2(0.0, now * 0.004)).r + texture(noise, along * vec2(0.150, 0.380) - vec2(now * 0.003, now * 0.006) + 0.31).r * 0.5 - 0.75;
+		float pull = texture(noise, upright * vec2(0.300, 0.020) + 0.63).r - 0.5;
+		vec2 at = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + vec2(sway * 1.25, pull * 2.6) * unit * loose;
+		// เฉลี่ยหลายจุดตามแนวตั้ง เงาจึงเป็นรอยลากนุ่มๆ ไม่คมเหมือนกระจก
+		vec4 seen_there = vec4(0.0);
+		for (int i = 0; i < 5; i++) {
+			vec2 off = vec2((float(i % 2) - 0.5) * 0.10, (float(i) - 2.0) * 0.17) * unit * loose;
+			seen_there += texture(mirror, clamp(at + off, vec2(0.002), vec2(0.998))) * 0.2;
+		}
+		vec3 other = seen_there.rgb / max(seen_there.a, 0.05);
+		float shown = seen_there.a * mirrored * (1.0 - season.w * 0.4);
+		// ในบ่อสีของสิ่งที่สะท้อนอมหยก ยอดหญ้าที่โดนแดดเป็นเส้นสว่าง ในทะเลจางกว่า
+		vec3 pond = mix(color * (0.80 + 0.50 * dot(other, vec3(0.30, 0.55, 0.15))), other * 0.85 + color * 0.25, 0.32);
+		vec3 lake = mix(color * (0.74 + 0.40 * dot(other, vec3(0.30, 0.55, 0.15))), other, 0.22);
+		color = mix(color, mix(lake, pond, calm), shown * mix(0.80, 1.0, calm));
+	}
+	if (calm > 0.01) {
+		// น้ำใสจนเห็นหญ้าใต้น้ำ แน่นใกล้ฝั่ง เว้นเป็นผืนเรียบกลางบึง
+		float grown_here = smoothstep(0.40, 0.58, texture(noise, place * 0.026 + 0.17).r + smoothstep(5.0, 0.8, far) * 0.16) * calm * (1.0 - smoothstep(0.09, 0.20, zoom));
+		float pale = max(blades(along, vec2(0.21, 0.92), 3.0), blades(along + 0.37, vec2(0.17, 0.70), 8.0) * 0.8);
+		float dark = blades(along + 0.71, vec2(0.25, 1.05), 21.0);
+		color = mix(color, color * vec3(0.76, 0.88, 0.82), dark * grown_here * 0.55);
+		color = mix(color, color * 0.55 + vec3(0.30, 0.42, 0.32), pale * grown_here * 0.55);
+	}
+	// กลางบึงเป็นระลอกเส้นนอนเล็กๆ สว่างกว่าผิวน้ำนิดเดียว
+	float ripple = smoothstep(0.53, 0.66, texture(noise, along * vec2(0.42, 1.90) + vec2(now * 0.006, 0.0)).r);
+	color += vec3(0.075, 0.080, 0.070) * ripple * calm * smoothstep(1.5, 4.5, far) * (1.0 - smoothstep(0.10, 0.22, zoom));
 
 	// โคนตลิ่งและโคนไม้ละลายหายไปในน้ำ ไม่ตัดเป็นเส้น
 	float foot = smoothstep(0.75, 0.0, far + shiver * 0.3);

@@ -3939,3 +3939,34 @@ func test_town_trees_come_with_the_homes() -> void:
 	check(kept >= small.size() * 0.85, "the old trees stay: %d of %d" % [kept, small.size()])
 	Look.painted = was_painted
 	trees.free()
+
+
+## กล้องสะท้อนเห็นของเหนือน้ำที่จุดเดียวกับที่ผู้เล่นเห็นเงา แค่ภาพกลับหัว
+func test_water_mirror_lines_up() -> void:
+	var at := GroundView.WATER_HEIGHT
+	var eye := Transform3D(Basis(Vector3.UP, 0.7) * Basis(Vector3.RIGHT, -0.7), Vector3(12, 21, 30))
+	var below := WaterMirror.mirrored(eye, at)
+	check(below.basis.determinant() > 0.99 and below.basis.is_conformal(), "still a plain turn, nothing inside out")
+	check(is_equal_approx(below.origin.y - at, at - eye.origin.y), "as far under the water as the eye is above")
+	for thing: Vector3 in [Vector3(4, 3, 9), Vector3(10, 0.5, 2), Vector3(-6, 7, -4)]:
+		var ghost := Vector3(thing.x, 2.0 * at - thing.y, thing.z)
+		var seen := eye.affine_inverse() * ghost
+		var caught := below.affine_inverse() * thing
+		check(Vector2(seen.x / seen.z, seen.y / seen.z).distance_to(Vector2(caught.x / caught.z, -caught.y / caught.z)) < 0.001, "%s shows where its reflection is" % thing)
+
+
+func test_pond_rims_are_full_of_leaves() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true)
+	var ponds := Shores.ponds_of(sim.world)
+	var plants := WaterPlants.new()
+	plants.setup(sim)
+	var rims := 0
+	var leafy := 0
+	for cell in ponds:
+		if not Neighborhoods.around(cell).any(func(near: Vector2i) -> bool: return not sim.town.is_water(near)):
+			continue
+		rims += 1
+		leafy += int(plants._plants.get(cell, []).any(func(plant: Array) -> bool: return plant[0] in WaterPlants.DRIFTS))
+	check(rims > 20 and leafy > rims * 0.7, "leaves along the banks: %d of %d" % [leafy, rims])
+	check(plants._plants.keys().all(func(cell: Vector2i) -> bool: return ponds.has(cell) or plants._plants[cell].all(func(plant: Array) -> bool: return plant[0] not in WaterPlants.FLOATING)), "none on the open sea")
+	plants.free()

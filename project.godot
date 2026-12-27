@@ -45,6 +45,10 @@ season={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 0)
 }
+mirror_plane={
+"type": "float",
+"value": -0.5
+}
 land_heights={
 "type": "sampler2D",
 "value": ""

@@ -97,7 +97,8 @@ func setup(sim: Simulation) -> void:
 			material.set_shader_parameter(&"feet", footings.texture)
 		_water.set_shader_parameter(&"feet", footings.texture)
 		Look.mist().set_shader_parameter(&"feet", footings.texture)
-		_water.set_shader_parameter(&"shores", shores.far_texture)
+		for material: ShaderMaterial in [_water, Look.mist()]:
+			material.set_shader_parameter(&"shores", shores.far_texture)
 		for material: ShaderMaterial in [_ground, _water, Look.grass()]:
 			material.set_shader_parameter(&"walls", shores.texture)
 		add_child(_palisade)
@@ -134,6 +135,7 @@ func setup(sim: Simulation) -> void:
 	sea.mesh = sea_mesh
 	sea.position = Vector3(sim.world.size.x, 0.0, sim.world.size.y) * Grid3D.CELL / 2.0 + Vector3(0, WATER_HEIGHT, 0)
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	WaterMirror.hide_from(sea)
 	add_child(sea)
 	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void:
 		_paint(cell)
@@ -168,7 +170,8 @@ func reshape(cells: Array[Vector2i]) -> Array[Vector2i]:
 		_tell_soils()
 		if shores:
 			shores.measure()
-			_water.set_shader_parameter(&"shores", shores.far_texture)
+			for material: ShaderMaterial in [_water, Look.mist()]:
+				material.set_shader_parameter(&"shores", shores.far_texture)
 			shores.refresh()
 		cells = Grid3D.relief.reshape(cells, around)
 	elif Grid3D.relief:

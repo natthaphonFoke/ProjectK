@@ -57,6 +57,10 @@ void fragment() {
 	if (at.y - stands_on > built_to + (texture(noise, at.xz * 0.35).r - 0.5) * 0.7) {
 		discard;
 	}
+	// ในภาพสะท้อน เสาส่วนที่จมน้ำต้องไม่บังสิ่งที่สะท้อน
+	if (INV_VIEW_MATRIX[2].y < 0.0 && at.y < mirror_plane) {
+		discard;
+	}
 	vec3 base = PALETTE[slot];
 	float mark = UV2.x;
 	if (slot == 0) {

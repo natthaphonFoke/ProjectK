@@ -15,6 +15,10 @@ const BEND_PARTS := 5
 var _height: float
 
 
+func _enter_tree() -> void:
+	WaterMirror.hide_from(self)
+
+
 func _init(height: float) -> void:
 	_height = height
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

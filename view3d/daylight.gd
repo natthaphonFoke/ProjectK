@@ -36,7 +36,7 @@ var lamp_power := 0.0
 ## 0 คืนปกติ 1 คืนฝนดาวตก ฟ้าสว่างและน้ำเงินกว่า
 var stars := 0.0
 var _sun := DirectionalLight3D.new()
-var _environment := Environment.new()
+var air := Environment.new()
 
 
 func _ready() -> void:
@@ -49,15 +49,15 @@ func _ready() -> void:
 		# เงาบางและอมฟ้า หมอกอยู่ไกลสุดขอบภาพเท่านั้น
 		_sun.shadow_opacity = 0.60
 		_sun.shadow_blur = 3.0
-	_environment.background_mode = Environment.BG_COLOR
-	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_environment.fog_enabled = true
-	_environment.fog_mode = Environment.FOG_MODE_DEPTH
-	_environment.fog_depth_begin = 80.0 if Look.painted else 90.0
-	_environment.fog_depth_end = 380.0 if Look.painted else 320.0
-	_environment.fog_density = 1.0
+	air.background_mode = Environment.BG_COLOR
+	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	air.fog_enabled = true
+	air.fog_mode = Environment.FOG_MODE_DEPTH
+	air.fog_depth_begin = 80.0 if Look.painted else 90.0
+	air.fog_depth_end = 380.0 if Look.painted else 320.0
+	air.fog_density = 1.0
 	var world := WorldEnvironment.new()
-	world.environment = _environment
+	world.environment = air
 	add_child(world)
 	set_hour(PHASE_HOURS[Phase.DAY])
 
@@ -71,25 +71,25 @@ func set_hour(value: float) -> void:
 	_sun.light_color = SUN_COLORS[next - 1].lerp(SUN_COLORS[next], part)
 	_sun.light_energy = lerpf(SUN_POWER[next - 1], SUN_POWER[next], part)
 	_sun.rotation_degrees = _light_angle()
-	_environment.ambient_light_color = AMBIENT[next - 1].lerp(AMBIENT[next], part)
-	_environment.ambient_light_energy = lerpf(AMBIENT_POWER[next - 1], AMBIENT_POWER[next], part)
-	_environment.background_color = SKY[next - 1].lerp(SKY[next], part)
-	_environment.fog_light_color = _environment.background_color
+	air.ambient_light_color = AMBIENT[next - 1].lerp(AMBIENT[next], part)
+	air.ambient_light_energy = lerpf(AMBIENT_POWER[next - 1], AMBIENT_POWER[next], part)
+	air.background_color = SKY[next - 1].lerp(SKY[next], part)
+	air.fog_light_color = air.background_color
 	if Look.painted:
-		_environment.ambient_light_color = _environment.ambient_light_color.lerp(PAINTED_AMBIENT, 0.45)
-		_environment.ambient_light_energy *= 1.42
+		air.ambient_light_color = air.ambient_light_color.lerp(PAINTED_AMBIENT, 0.45)
+		air.ambient_light_energy *= 1.42
 	if Look.painted:
 		var bright := clampf(_sun.light_energy, 0.0, 1.0) if hour > SUNRISE and hour < SUNSET else 0.0
 		_sun.light_color = _sun.light_color.lerp(AUTUMN_LIGHT, Look.season.z * 0.35).lerp(WINTER_LIGHT, Look.season.w * 0.2)
 		_sun.light_energy *= 1.0 - 0.24 * Look.season.w
-		_environment.background_color = _environment.background_color.lerp(WINTER_SKY, Look.season.w * 0.65 * bright)
-		_environment.fog_light_color = _environment.background_color
+		air.background_color = air.background_color.lerp(WINTER_SKY, Look.season.w * 0.65 * bright)
+		air.fog_light_color = air.background_color
 	if stars > 0.0:
 		_sun.light_energy *= 1.0 + 0.55 * stars
-		_environment.ambient_light_color = _environment.ambient_light_color.lerp(STAR_LIGHT, 0.35 * stars)
-		_environment.ambient_light_energy *= 1.0 + 0.18 * stars
-		_environment.background_color = _environment.background_color.lerp(STAR_SKY, 0.5 * stars)
-		_environment.fog_light_color = _environment.background_color
+		air.ambient_light_color = air.ambient_light_color.lerp(STAR_LIGHT, 0.35 * stars)
+		air.ambient_light_energy *= 1.0 + 0.18 * stars
+		air.background_color = air.background_color.lerp(STAR_SKY, 0.5 * stars)
+		air.fog_light_color = air.background_color
 	lamp_power = lerpf(LAMP_POWER[next - 1], LAMP_POWER[next], part)
 	BuildingModels.set_glow(lerpf(WINDOW_GLOW[next - 1], WINDOW_GLOW[next], part))
 

@@ -4,6 +4,13 @@ extends Node3D
 ## บ้านยกเสา สะพาน หรือท่าเรือมาสร้างตรงไหน ของตรงนั้นหลบให้
 
 const PADS: Array[StringName] = [&"l_pads_0", &"l_pads_1", &"l_pads_2"]
+## กอใบเล็กสีเขียวเข้มเรียงแน่นตามขอบบึง และลอยเป็นแพกลางน้ำ
+const DRIFTS: Array[StringName] = [&"l_drift_0", &"l_drift_1", &"l_drift_2"]
+const FLOATING: Array[StringName] = [&"l_pads_0", &"l_pads_1", &"l_pads_2", &"l_drift_0", &"l_drift_1", &"l_drift_2"]
+## ใบเล็กอยู่ห่างฝั่งไม่เกินกี่ช่อง ช่องละกี่กอ และแพกลางน้ำหายากแค่ไหน
+const RIM := 0.27
+const RIM_DRIFTS := 7
+const RAFT := 0.34
 const SEEN := 110.0
 ## บัวขึ้นเป็นหย่อม ค่ายิ่งมากยิ่งหายาก
 const RARE := 0.02
@@ -64,8 +71,33 @@ func _find() -> void:
 			add.call(PADS[rng.randi() % PADS.size()], Vector2(cell) + (Vector2(shore) * 0.08 if shore else Vector2.ZERO), rng.randf_range(0.85, 1.1))
 		if shore and not is_rocky and rng.randf() < REEDS and patches.get_noise_2d(cell.x + 60.0, cell.y) > -0.05:
 			add.call(&"l_reeds", Vector2(cell) + Vector2(shore) * 0.36 + Vector2(shore.y, shore.x) * rng.randf_range(-0.3, 0.3), rng.randf_range(0.8, 1.15))
+		if ponds.has(cell):
+			var bare := sim.world.level_at(cell) > 0
+			for i in RIM_DRIFTS:
+				var at := Vector2(cell) + Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.5))
+				var bank := _bank_from(at, cell)
+				var is_raft := patches.get_noise_2d(at.x * 1.6 + 30.0, at.y * 1.6) > (RAFT + 0.1 if bare else RAFT)
+				if bank == Vector2.ZERO and not is_raft:
+					continue
+				# กอยาวทอดไปตามแนวฝั่ง
+				var turn := atan2(bank.x, bank.y) if bank else rng.randf() * TAU
+				found.append([DRIFTS[rng.randi() % DRIFTS.size()], Transform3D(Basis(Vector3.UP, turn + rng.randf_range(-0.35, 0.35)).scaled(Vector3.ONE * rng.randf_range(0.8, 1.15)), Grid3D.to_water(at) + Vector3.UP * (0.008 + 0.002 * i))])
 		if not found.is_empty():
 			_plants[cell] = found
+
+
+## ทิศไปหาฝั่งที่อยู่ใกล้จุดนี้ ศูนย์คือไม่มีฝั่งในระยะ RIM
+func _bank_from(at: Vector2, cell: Vector2i) -> Vector2:
+	var best := Vector2.ZERO
+	var nearest := RIM
+	for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)):
+		if not _sim.world.in_bounds(near) or _sim.town.is_water(near):
+			continue
+		var edge := at.clamp(Vector2(near) - Vector2.ONE * 0.5, Vector2(near) + Vector2.ONE * 0.5) - at
+		if edge.length() < nearest:
+			nearest = edge.length()
+			best = edge.normalized() if edge else Vector2(near - cell).normalized()
+	return best
 
 
 ## เรียกเมื่อเมืองเปลี่ยน วาดใหม่เฉพาะเมื่อมีของมาทับหรือพ้นไป
@@ -90,6 +122,8 @@ func refresh() -> void:
 		colors.fill(Color.WHITE)
 		var many := Look.scatter_mesh(self, HomeBuilder.mesh_of(part), spots, colors, BuildingModels.thing_material())
 		many.visibility_range_end = SEEN
+		if part in FLOATING:
+			WaterMirror.hide_from(many)
 		many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if part != &"l_stones":
 			_leafy.append(many)

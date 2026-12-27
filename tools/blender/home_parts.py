@@ -325,6 +325,18 @@ for k in(0,1,2):
         if all(math.hypot(x-a,y-b)>(r+c)*.92 for a,b,c in spots): spots.append((x,y,r)); pad(h,x,y,r,R.uniform(.85,1.08))
     for j in range(k): x,y,r=spots[j]; lily(h,x+r*.4,y+r*.3,R.uniform(.13,.17),['bloom','plaster'][(j+k)%2])
     h.done()
+STATE=R.getstate()
+for k in(0,1,2):   # a drift of many small dark leaves, thick in the middle
+    h=House('l_drift_%d'%k); spots=[]
+    for t in range(900):
+        if len(spots)>=[20,28,36][k]: break
+        r=R.uniform(.045,.100); x,y=R.gauss(0,.40+.08*k),R.gauss(0,.22+.05*k)
+        if all(math.hypot(x-a,y-b)>(r+c)*.88 for a,b,c in spots): spots.append((x,y,r))
+    for x,y,r in spots:
+        n=7; t=R.random()*TAU; l=R.uniform(.62,.95); rnd=R.uniform(.02,.34) if R.random()<.8 else .5; e=R.uniform(.62,.85); f=R.random()*TAU; o=Vector((math.cos(f),math.sin(f),0)); s=o.cross(Z)
+        h.face([Vector((x,y,.010+R.uniform(0,.006)))+o*(r*math.cos(t+TAU*i/n))+s*(r*e*math.sin(t+TAU*i/n)) for i in range(n)],'leaf',[l*R.uniform(.92,1.10) for i in range(n)],Z,rnd)
+    h.done()
+R.setstate(STATE)
 h=House('l_reeds')
 for i in range(15):
     x,y=R.gauss(0,.24),R.gauss(0,.18); t=R.uniform(.45,.95); a=R.random()*TAU; b=Vector((x+math.cos(a)*.16*t,y+math.sin(a)*.16*t,t)); o=Vector((-math.sin(a),math.cos(a),0))*.022; m=Vector((x,y,0)).lerp(b,.55)+Z*.06

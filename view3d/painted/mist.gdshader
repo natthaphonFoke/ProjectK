@@ -10,6 +10,9 @@ uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap, repeat_dis
 // 1 ใต้อาคาร ลดหนึ่งต่อหนึ่งช่อง (Footings)
 uniform sampler2D feet : filter_linear, repeat_disable;
 uniform sampler2D cells : filter_linear, repeat_disable;
+// g เป็นบึง (Shores) กลางวันหมอกเปิดให้เห็นน้ำใส clear คือเปิดแค่ไหน
+uniform sampler2D shores : filter_linear, repeat_disable;
+uniform float clear = 0.0;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 global uniform sampler2D land_heights : filter_linear, repeat_disable;
 uniform vec2 map_size;
@@ -89,6 +92,7 @@ void fragment() {
 	bright *= mix(1.0, 0.86, here.r);
 	float dim = mix(0.34, 0.80, back) * woods + shade * mix(0.06, 0.30, back);
 	float amount = max(bright, dim) * mix(0.55, 1.0, wisps) * low;
+	amount *= 1.0 - clear * textureLod(shores, spot, 0.0).g * (1.0 - smoothstep(1.0, 2.4, far / reach));
 	// บนบกหมอกอมเขียวตามทุ่ง ไกลออกไปกลายเป็นสีเดียวกับฟ้า
 	vec3 color = mix(mix(sunny, towny, town), tint, max(here.r, smoothstep(1.2, 4.0, far / reach) * 0.75));
 	color = mix(color, shady, shade * (1.0 - smoothstep(1.4, 4.5, far / reach) * 0.6));

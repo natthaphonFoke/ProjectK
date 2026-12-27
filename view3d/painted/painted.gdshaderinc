@@ -4,6 +4,8 @@
 uniform float now = 0.0;
 // น้ำหนักของฤดู: ใบไม้ผลิ ร้อน ใบไม้ร่วง หิมะ ตั้งจาก Look.set_season()
 global uniform vec4 season;
+// ความสูงของผิวน้ำที่กล้องสะท้อนใช้อยู่ (WaterMirror)
+global uniform float mirror_plane;
 const vec3 SNOW = vec3(0.835, 0.87, 0.91);
 const vec2 WIND = vec2(0.93, 0.36);
 // พื้นลาดรับแสงเงาแรงกว่าความชันจริงกี่เท่า พื้นกับหญ้าต้องเท่ากัน
