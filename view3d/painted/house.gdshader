@@ -76,8 +76,8 @@ void fragment() {
 		base = mix(base, base * vec3(1.04, 0.97, 0.90), step(0.55, mark));
 		base = mix(base, base * vec3(0.90, 0.98, 1.06), step(mark, 0.28));
 	} else if (slot == 9) {
-		base = mix(base, vec3(0.62, 0.70, 0.36), step(0.72, mark));
-		base = mix(base, vec3(0.30, 0.50, 0.38), step(mark, 0.35));
+		base = mix(base, vec3(0.62, 0.70, 0.36), step(0.72, mark) * 0.45);
+		base = mix(base, vec3(0.30, 0.50, 0.38), step(mark, 0.35) * 0.45);
 	}
 	// ฝีแปรง: ปื้นใหญ่บนผนังและเส้นลากตามแนวราบ
 	vec2 along = vec2(dot(at.xz, vec2(-facing.z, facing.x)), at.y);
@@ -92,6 +92,13 @@ void fragment() {
 	vec3 dim = base * (slot == 1 ? vec3(0.88, 0.90, 0.93) : vec3(0.76, 0.80, 0.87));
 	vec3 bright = min(base * vec3(1.08, 1.05, 0.98), vec3(1.0));
 	vec3 color = mix(dim, bright, clamp(light, 0.0, 1.12));
+	if (slot == 9 || slot == 10) {
+		// พุ่มไม้และเถาวัลย์แบ่งสามชั้นเหมือนต้นไม้ (leaf.gdshader) ลายจุดเล็กๆ คือใบในแต้มเดียวกัน
+		float leaves = smoothstep(0.42, 0.58, texture(noise, vec2(at.x + at.y * 0.6, at.z - at.y * 0.8) * 1.15).r);
+		float light_of = UV.y * 0.76 + dot(facing, sun_way) * 0.42 - 0.06 + (fract(mark * 7.31) - 0.5) * 0.20 + (leaves - 0.5) * 0.34;
+		color = mix(base * (slot == 9 ? vec3(0.42, 0.58, 0.68) : vec3(0.66, 0.54, 0.72)), base * vec3(0.90, 0.95, 0.95), smoothstep(0.02, 0.46, light_of));
+		color = mix(color, min(base * vec3(1.12, 1.09, 0.97) + 0.03, vec3(1.0)), smoothstep(0.56, 0.98, light_of));
+	}
 	ALBEDO = paint(max(color, vec3(0.0))) * COLOR.rgb;
 	vec3 lit = seen_normal;
 	// หิมะบนหลังคาและของทุกชิ้นที่หงายขึ้น ขอบเป็นปื้นไม่เรียบ

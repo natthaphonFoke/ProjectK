@@ -29,6 +29,8 @@ varying vec3 seen_normal;
 varying vec3 tone;
 // ตำแหน่งในแต้มกลม -1 ถึง 1 และเลขสุ่มของแต้ม
 varying vec3 dab;
+// 1 คือพุ่มใบ แต้มแต่ละแต้มมีขอบล่างเข้มกว่า
+varying float depth_of;
 
 // สีของใบเปลี่ยนตามฤดู สนไม่เปลี่ยน (รู้จากสีเขียวอมฟ้าที่ต้นไม้นั้นได้มา)
 vec3 turned(vec3 base, vec3 root, float mark) {
@@ -109,6 +111,23 @@ void vertex() {
 	// ด้านมืดเอนไปทางเขียวน้ำเงิน ด้านสว่างอุ่นขึ้น ในทุ่งข้าวเงาระหว่างต้นยังเป็นสีทอง
 	vec3 dim = base * mix(vec3(0.78, 0.86, 0.92), vec3(0.88, 0.84, 0.74), field);
 	tone = paint(mix(dim, min(base * vec3(1.12, 1.09, 0.98), vec3(1.0)), UV.y));
+	depth_of = 0.0;
+	if (grows && flower + field < 0.5) {
+		// พุ่มใบสามชั้น: ซอกและใต้พุ่มเข้มอมน้ำเงิน เนื้อพุ่ม และใบฝั่งแดดสว่างอมทอง
+		vec3 faces = normalize(mat3(MODEL_MATRIX) * NORMAL);
+		float sunny = dot(faces, sun_way);
+		float light_of = UV.y * 0.76 + sunny * 0.42 - 0.06 + (fract(UV2.x * 7.31) - 0.5) * 0.20;
+		vec3 deep = base * vec3(0.38, 0.55, 0.68);
+		vec3 body = base * vec3(0.86, 0.93, 0.94);
+		// ดอกสีชมพูโดนแดดแล้วอ่อนลงเฉยๆ ไม่กลายเป็นสีส้ม
+		float rosy = smoothstep(-0.02, 0.10, base.r - base.g) * smoothstep(-0.12, 0.02, base.b - base.g);
+		vec3 gold = min(mix(base * vec3(1.12, 1.09, 0.97) + vec3(0.03, 0.03, 0.01), base * 1.08 + vec3(0.05, 0.05, 0.05), rosy), vec3(1.0));
+		deep = mix(deep, base * vec3(0.62, 0.50, 0.72), rosy);
+		vec3 layered = mix(deep, body, smoothstep(0.02, 0.46, light_of));
+		layered = mix(layered, gold, smoothstep(0.56, 0.98, light_of));
+		tone = paint(layered);
+		depth_of = 1.0;
+	}
 	// หิมะเกาะแต้มที่หงายขึ้นและรับแสง
 	float top = normalize(mat3(MODEL_MATRIX) * NORMAL).y;
 	float cap = smoothstep(0.30, 0.62, top * 0.55 + UV.y * 0.42 + (UV2.x - 0.5) * 0.35) * step(0.001, sway) * smoothstep(0.1, 0.8, season.w);
@@ -118,11 +137,24 @@ void vertex() {
 void fragment() {
 	// ขอบแต้มเป็นลอนมนเหมือนปลายพู่กันกลม
 	float angle = atan(dab.y, dab.x);
-	if (length(dab.xy) > 0.92 + 0.035 * sin(angle * 5.0 + dab.z * 30.0) + 0.045 * sin(angle * 2.0 + dab.z * 17.0)) {
+	float leaf_tone = 1.0;
+	if (depth_of > 0.5) {
+		// แต้มของพุ่มใบเป็นกระจุกใบเล็กหกใบ กว้างยาวและสว่างไม่เท่ากัน ระหว่างใบเห็นเงาข้างใน
+		float turn = (angle + 0.42 * sin(angle * 2.0 + dab.z * 23.0) + 0.25 * sin(angle * 3.0 + dab.z * 51.0)) * 0.9549 + dab.z * 6.0;
+		float leaf = floor(turn);
+		float across = abs(fract(turn) - 0.5) * 2.0;
+		float pick = fract(sin(mod(leaf, 6.0) * 12.99 + dab.z * 78.2) * 437.5);
+		float tip = mix(1.0, 0.62 - 0.10 * pick, pow(across, 1.6)) - 0.30 * pick * pick;
+		float out_by = length(dab.xy);
+		if (out_by > tip) {
+			discard;
+		}
+		leaf_tone = (0.90 + 0.20 * pick) * (1.0 - 0.16 * smoothstep(0.70, 1.0, across) * smoothstep(0.15, 0.5, out_by));
+	} else if (length(dab.xy) > 0.92 + 0.035 * sin(angle * 5.0 + dab.z * 30.0) + 0.045 * sin(angle * 2.0 + dab.z * 17.0)) {
 		discard;
 	}
 	// ในแต้มเดียวกันสีไล่นิดๆ เหมือนสีหมาด ขอบล่างจมลงไปในพุ่ม
-	ALBEDO = tone * (1.0 + 0.08 * dab.y - 0.05 * smoothstep(0.55, 0.95, length(dab.xy)));
+	ALBEDO = tone * leaf_tone * (1.0 + mix(0.08, 0.12, depth_of) * dab.y - 0.05 * smoothstep(0.55, 0.95, length(dab.xy)));
 	NORMAL = normalize(seen_normal);
 	ROUGHNESS = 1.0;
 }
