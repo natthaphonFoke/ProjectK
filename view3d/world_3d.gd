@@ -43,6 +43,7 @@ var _posts := Node3D.new()
 var _props := PropsView.new()
 var _streets := StreetsView.new()
 var _water_plants := WaterPlants.new()
+var _cliffs := CliffsView.new()
 var _sounds := TownSounds.new()
 ## ของที่มีเฉพาะแนวภาพวาด
 var _nature: PaintedNature
@@ -87,6 +88,11 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	if Look.painted:
 		add_child(_water_plants)
 		_water_plants.setup(sim)
+		var streams := HighWater.new()
+		add_child(streams)
+		streams.setup(sim)
+		add_child(_cliffs)
+		_cliffs.setup(sim)
 	var nature := PaintedNature.new() if Look.painted else NatureView.new()
 	add_child(nature)
 	if Look.painted:
@@ -148,6 +154,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	var chores: Array[Callable] = [_props.refresh, _streets.refresh, _ground.refresh, nature.refresh]
 	if Look.painted:
 		chores.append(_water_plants.refresh)
+		chores.append(_cliffs.refresh)
 	if _nature:
 		chores.append(func() -> void: _nature.take_sides(_props.furnished))
 	sim.town.changed.connect(func() -> void:
@@ -406,7 +413,7 @@ func _show_watched() -> void:
 			_arrow.position = view.position + Vector3(0, 2.1 + 0.12 * sin(Time.get_ticks_msec() * 0.005), 0)
 			_arrow.scale = Vector3.ONE * maxf(camera.distance / 24.0, 0.6)
 			if camera.following:
-				camera.focus = Vector3(view.position.x, 0, view.position.z)
+				camera.focus = Vector3(view.position.x, camera.focus.y, view.position.z)
 
 
 static func _ring_mesh() -> Mesh:

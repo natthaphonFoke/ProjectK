@@ -10,7 +10,7 @@ func _init() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	var map_seed := int(arguments[0]) if arguments.size() > 0 else 1
 	var days := int(arguments[1]) if arguments.size() > 1 else 3
-	var player := AutoPlayer.new(Simulation.new(Vector2i(64, 64), map_seed))
+	var player := AutoPlayer.new(Simulation.new(Vector2i(64, 64), map_seed, true))
 	var sim := player.sim
 	if arguments.size() > 2:
 		sim.raids.level = Raids.Level.HARD

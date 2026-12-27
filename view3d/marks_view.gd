@@ -6,6 +6,7 @@ const LINE := 0.09
 ## ความกว้างของแถบถนนเทียบกับหนึ่งช่อง
 const STRIP := 0.9
 const ROUND := 14
+const PIECE := Grid3D.CELL / Relief.STEPS
 
 var _height: float
 
@@ -98,10 +99,16 @@ func _plot(tool: SurfaceTool, spots: PackedVector2Array, color: Color, filled: b
 
 func _triangle(tool: SurfaceTool, a: Vector2, b: Vector2, c: Vector2) -> void:
 	for corner: Vector2 in [a, b, c]:
-		tool.add_vertex(Vector3(corner.x, _height, corner.y))
+		tool.add_vertex(Vector3(corner.x, _height + Grid3D.height_at(corner / Grid3D.CELL), corner.y))
 
 
 func _quad(tool: SurfaceTool, from: Vector2, to: Vector2, color: Color) -> void:
 	tool.set_color(color)
-	for corner: Vector2 in [from, Vector2(to.x, from.y), to, from, to, Vector2(from.x, to.y)]:
-		tool.add_vertex(Vector3(corner.x, _height, corner.y))
+	# บนเนินซอยเป็นชิ้นเล็กให้แนบไปกับพื้น
+	var pieces := Vector2i(((to - from) / PIECE).ceil()).max(Vector2i.ONE) if Grid3D.relief else Vector2i.ONE
+	for y in pieces.y:
+		for x in pieces.x:
+			var a := from + (to - from) * Vector2(x, y) / Vector2(pieces)
+			var b := from + (to - from) * Vector2(x + 1, y + 1) / Vector2(pieces)
+			_triangle(tool, a, Vector2(b.x, a.y), b)
+			_triangle(tool, a, b, Vector2(a.x, b.y))

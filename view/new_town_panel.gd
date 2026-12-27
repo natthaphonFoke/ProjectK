@@ -6,7 +6,12 @@ signal chosen(map_seed: int, level: Raids.Level)
 
 const COLORS: Dictionary[int, Color] = {
 	WorldMap.Terrain.GRASS: Color("8fae5d"), WorldMap.Terrain.FOREST: Color("3f6b43"),
-	WorldMap.Terrain.ROCK: Color("a9a39a"), WorldMap.Terrain.WATER: Color("4f93a8")}
+	WorldMap.Terrain.ROCK: Color("a9a39a"), WorldMap.Terrain.WATER: Color("4f93a8"),
+	WorldMap.Terrain.CLIFF: Color("75695f"), WorldMap.Terrain.SLOPE: Color("a5a765"), WorldMap.Terrain.PEAK: Color("a7a6ad")}
+const SNOW := Color("f4f7fa")
+const BRIDGE := Color("b98a57")
+## เนินสูงขึ้นหนึ่งชั้นสีสว่างขึ้นเท่านี้
+const LIGHTER := 0.11
 const PICTURE := 288.0
 
 var map_seed := 0
@@ -44,23 +49,36 @@ func setup(map_size: Vector2i) -> void:
 
 
 func another() -> void:
-	show_map(MapFinder.find(_size, randi_range(1, 1000000)))
+	show_map(MapFinder.find(_size, randi_range(1, 1000000), true))
 
 
 func show_map(new_seed: int) -> void:
 	map_seed = new_seed
-	var world := WorldMap.new(_size, map_seed)
+	var world := WorldMap.new(_size, map_seed, true)
 	var picture := Image.create_empty(_size.x, _size.y, false, Image.FORMAT_RGB8)
-	var counts: Array[int] = [0, 0, 0, 0]
+	var counts: Array[int] = []
+	counts.resize(WorldMap.Terrain.size())
+	counts.fill(0)
+	var high := 0
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
 		var terrain := world.terrain_at(cell)
 		counts[terrain] += 1
 		# สีไม่เท่ากันเล็กน้อยให้เหมือนระบายด้วยพู่กัน
-		picture.set_pixelv(cell, COLORS[terrain].darkened(fposmod(sin(cell.x * 12.9 + cell.y * 78.2) * 437.5, 1.0) * 0.12))
+		var level := world.level_at(cell)
+		var color := COLORS[terrain]
+		if terrain == WorldMap.Terrain.PEAK:
+			color = color.lerp(SNOW, clampf((level - 4) / 4.0, 0.0, 1.0))
+		elif terrain != WorldMap.Terrain.WATER:
+			color = color.lightened(level * LIGHTER)
+			high += int(level > 0)
+		picture.set_pixelv(cell, color.darkened(fposmod(sin(cell.x * 12.9 + cell.y * 78.2) * 437.5, 1.0) * 0.12))
+	for bridge in world.old_bridges:
+		for cell: Vector2i in bridge:
+			picture.set_pixelv(cell, BRIDGE)
 	picture.fill_rect(Rect2i(_size / 2 - Vector2i.ONE, Vector2i(3, 3)), Color("d8593f"))
 	_picture.texture = ImageTexture.create_from_image(picture)
 	var cells := _size.x * _size.y / 100.0
-	_facts.text = "ป่า %d%%  หิน %d%%  น้ำ %d%%  จุดแดงคือศาลากลาง" % [counts[WorldMap.Terrain.FOREST] / cells, counts[WorldMap.Terrain.ROCK] / cells, counts[WorldMap.Terrain.WATER] / cells]
+	_facts.text = "ป่า %d%%  หิน %d%%  น้ำ %d%%  ที่สูง %d%%\nจุดแดงคือศาลากลาง สีน้ำตาลคือสะพานเก่า" % [counts[WorldMap.Terrain.FOREST] / cells, counts[WorldMap.Terrain.ROCK] / cells, counts[WorldMap.Terrain.WATER] / cells, high / cells]
 
 
 func _button(parent: Control, text: String, action: Callable) -> Button:

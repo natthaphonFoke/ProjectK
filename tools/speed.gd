@@ -34,7 +34,7 @@ func _init() -> void:
 
 
 func _make_town(path: String, map_seed: int, days: int) -> void:
-	var sim := Simulation.new(Vector2i(64, 64), map_seed)
+	var sim := Simulation.new(Vector2i(64, 64), map_seed, true)
 	var player := AutoPlayer.new(sim)
 	while sim.day() < days or sim.hour() < 6.0:
 		player.tick()

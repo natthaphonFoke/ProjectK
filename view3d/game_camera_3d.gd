@@ -11,6 +11,9 @@ const HOME_YAW := 35.0
 const HOME_PITCH := 42.0
 const HOME_DISTANCE := 34.0
 const SMOOTH := 14.0
+const RISE_SMOOTH := 4.0
+## กล้องอยู่เหนือพื้นใต้ตัวเองอย่างน้อยเท่านี้ ไม่มุดเข้าภูเขา
+const HEADROOM := 2.0
 
 ## จุดบนพื้นที่กล้องมอง
 var focus := Vector3.ZERO
@@ -32,6 +35,7 @@ func _ready() -> void:
 
 ## ใช้ตอนโหลดเกม ไม่ให้กล้องค่อยๆ เลื่อนไปหา
 func snap() -> void:
+	focus.y = Grid3D.floor_under(focus)
 	_shown_distance = distance
 	_place()
 
@@ -43,7 +47,10 @@ func _process(delta: float) -> void:
 	if direction != Vector3.ZERO:
 		following = false
 	focus += Basis(Vector3.UP, deg_to_rad(yaw)) * direction * (distance * 0.75 + 4.0) * delta
-	focus = focus.clamp(Vector3.ZERO, Vector3(limit.x, 0, limit.y))
+	focus.x = clampf(focus.x, 0.0, limit.x)
+	focus.z = clampf(focus.z, 0.0, limit.y)
+	# จุดมองขึ้นลงตามเนินอย่างนุ่มนวล
+	focus.y = lerpf(focus.y, Grid3D.floor_under(focus), 1.0 - exp(-RISE_SMOOTH * delta))
 	yaw += (float(Input.is_physical_key_pressed(KEY_E)) - float(Input.is_physical_key_pressed(KEY_Q))) * SPIN_SPEED * delta
 	_shown_distance = lerpf(_shown_distance, distance, 1.0 - exp(-SMOOTH * delta))
 	_place()
@@ -76,3 +83,4 @@ func _axis(neg_a: Key, neg_b: Key, pos_a: Key, pos_b: Key) -> float:
 func _place() -> void:
 	basis = Basis(Vector3.UP, deg_to_rad(yaw)) * Basis(Vector3.RIGHT, deg_to_rad(-pitch))
 	position = focus + basis.z * _shown_distance
+	position.y = maxf(position.y, Grid3D.floor_under(position) + HEADROOM)

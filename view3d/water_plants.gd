@@ -7,6 +7,7 @@ const PADS: Array[StringName] = [&"l_pads_0", &"l_pads_1", &"l_pads_2"]
 const SEEN := 110.0
 ## บัวขึ้นเป็นหย่อม ค่ายิ่งมากยิ่งหายาก
 const RARE := 0.02
+const RARE_HIGH := 0.18
 const REEDS := 0.42
 const STONES := 0.35
 
@@ -25,6 +26,9 @@ func setup(sim: Simulation) -> void:
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
 		if not sim.town.is_water(cell):
 			continue
+		# น้ำที่เพิ่งตกลงมายังไหลแรง
+		if Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)).any(sim.world.is_fall):
+			continue
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(cell) + 5
 		var found: Array = []
@@ -40,7 +44,7 @@ func setup(sim: Simulation) -> void:
 			found.append([part, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), Grid3D.to_world(at) + Vector3.UP * (GroundView.WATER_HEIGHT + 0.015))])
 		if shore and is_rocky and rng.randf() < STONES:
 			add.call(&"l_stones", Vector2(cell) + Vector2(shore) * 0.12, rng.randf_range(0.8, 1.3))
-		elif patches.get_noise_2dv(cell) > RARE and is_near:
+		elif patches.get_noise_2dv(cell) > (RARE if sim.world.level_at(cell) == 0 else RARE_HIGH) and is_near:
 			add.call(PADS[rng.randi() % PADS.size()], Vector2(cell) + (Vector2(shore) * 0.08 if shore else Vector2.ZERO), rng.randf_range(0.85, 1.1))
 		if shore and not is_rocky and rng.randf() < REEDS and patches.get_noise_2d(cell.x + 60.0, cell.y) > -0.05:
 			add.call(&"l_reeds", Vector2(cell) + Vector2(shore) * 0.36 + Vector2(shore.y, shore.x) * rng.randf_range(-0.3, 0.3), rng.randf_range(0.8, 1.15))

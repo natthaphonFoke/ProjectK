@@ -13,6 +13,8 @@ uniform sampler2D steps : filter_linear, repeat_disable;
 uniform vec2 map_size;
 uniform float cell_size;
 uniform float pad;
+uniform sampler2D heights : filter_linear, repeat_disable;
+uniform bool is_hilly = false;
 varying vec3 low;
 varying vec3 high;
 
@@ -24,8 +26,21 @@ float pressed(vec2 at) {
 	return textureLod(steps, (at / cell_size + 0.5) / map_size, 0.0).r * 2.0 - 1.0;
 }
 
+// ความสูงของพื้นใต้ใบหญ้าแต่ละใบ
+float floor_at(vec2 at) {
+	vec2 size = vec2(textureSize(heights, 0));
+	return textureLod(heights, ((at / cell_size + 0.5) * 3.0 + 0.5) / size, 0.0).r;
+}
+
 void vertex() {
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	at.y -= MODEL_MATRIX[3].y;
+	float ground = 0.0;
+	float cliff = 0.0;
+	if (is_hilly) {
+		ground = floor_at(at.xz);
+		cliff = max(abs(floor_at(at.xz + vec2(0.35, 0.0)) - floor_at(at.xz - vec2(0.35, 0.0))), abs(floor_at(at.xz + vec2(0.0, 0.35)) - floor_at(at.xz - vec2(0.0, 0.35))));
+	}
 	float broad = textureLod(noise, at.xz * 0.011, 0.0).r;
 	float middle = textureLod(noise, at.xz * 0.06, 0.0).r;
 	vec4 here = textureLod(cells, cell_uv(at.xz), 0.0);
@@ -37,6 +52,7 @@ void vertex() {
 	room *= 1.0 - smoothstep(0.24, 0.50, textureLod(roads, cell_uv(at.xz), 0.0).r + rough * 0.25 + tuft * 0.36);
 	room *= 1.0 - smoothstep(0.14, 0.40, floor_kind.g + floor_kind.r + rough * 0.25 + tuft * 0.4);
 	room *= 1.0 - 0.75 * smoothstep(0.35, 0.65, here.b);
+	room *= 1.0 - smoothstep(0.45, 0.80, cliff);
 	float tall = room * mix(0.65, 1.25, smoothstep(0.35, 0.65, broad)) * (0.85 + 0.5 * middle);
 	tall *= 1.0 - 0.52 * season.w;
 	float up = UV.y;
@@ -48,6 +64,7 @@ void vertex() {
 	vec2 lean = WIND * (power * 0.24 + flutter * (0.5 + power)) + away * 0.30;
 	at.y = at.y * tall * (1.0 - 0.6 * max(press, 0.0)) - (1.0 - smoothstep(0.0, 0.15, room)) * 0.3;
 	at.xz += lean * up * up * tall;
+	at.y += ground;
 	mat3 turn = mat3(MODEL_MATRIX);
 	VERTEX = transpose(turn) * (at - MODEL_MATRIX[3].xyz) / dot(turn[0], turn[0]);
 	NORMAL = vec3(0.0, 1.0, 0.0);

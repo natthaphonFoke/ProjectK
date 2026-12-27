@@ -53,7 +53,8 @@ func waiting() -> Array[HomePlan.Lot]:
 
 ## ระบายช่องนี้ได้ไหม ป่าก็ได้ พอโค่นหมดแล้วบ้านจึงขึ้น น้ำใกล้ฝั่งก็ได้ บ้านยกเสา
 func can_paint(cell: Vector2i) -> bool:
-	if not _town.world.in_bounds(cell) or _town.has_road(cell) or _town.world.terrain_at(cell) == WorldMap.Terrain.ROCK:
+	if not _town.world.in_bounds(cell) or _town.has_road(cell) or _town.world.is_fall(cell) \
+			or _town.world.terrain_at(cell) not in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST, WorldMap.Terrain.WATER]:
 		return false
 	if _town.is_water(cell) and not Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(WADE)).any(func(near: Vector2i) -> bool:
 			return _town.world.in_bounds(near) and not _town.is_water(near)):
@@ -147,12 +148,12 @@ func replan() -> void:
 func _way_at(cell: Vector2i, open: Dictionary[Vector2i, bool]) -> int:
 	if _town.has_road(cell):
 		return 4
-	if not _town.world.in_bounds(cell) or _town.world.terrain_at(cell) == WorldMap.Terrain.WATER or _town.building_at(cell):
+	if _town.world.is_barrier(cell) or _town.building_at(cell):
 		return 0
 	# ช่องเดียวที่ถูกล้อมไว้ไม่ใช่ทางเข้า
 	return int(HomePlan.SIDES.any(func(side: Vector2i) -> bool:
 		var next := cell + side
-		return not open.has(next) and _town.world.in_bounds(next) and _town.world.terrain_at(next) != WorldMap.Terrain.WATER and _town.building_at(next) == null))
+		return not open.has(next) and not _town.world.is_barrier(next) and _town.building_at(next) == null))
 
 
 func _find_waiting() -> void:

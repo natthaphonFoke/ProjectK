@@ -1,0 +1,119 @@
+class_name HighWater
+extends Node3D
+## ลำธารและแอ่งบนที่สูง ซึ่งทะเลผืนใหญ่ของ GroundView ไปไม่ถึง และน้ำตกทุกแห่ง
+
+## ผิวน้ำเลยเข้าไปใต้ตลิ่งเท่านี้ส่วนของช่อง
+const UNDER_BANK := 0.42
+const LIP := 0.30
+const WIDTH := 1.72
+## ผืนน้ำตกแบ่งกี่ท่อน
+const FOLDS := 10
+const FOAM := 9
+const SEEN := 170.0
+
+var _sim: Simulation
+
+
+func setup(sim: Simulation) -> void:
+	_sim = sim
+	if Grid3D.relief == null:
+		return
+	var pools := SurfaceTool.new()
+	pools.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var falls := SurfaceTool.new()
+	falls.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_falls := false
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		if not sim.town.is_water(cell):
+			continue
+		if sim.world.level_at(cell) > 0:
+			_add_pool(pools, cell)
+		for step in Town.NEIGHBORS:
+			var below := cell + step
+			if sim.town.is_water(below) and sim.world.level_at(below) < sim.world.level_at(cell):
+				_add_fall(falls, cell, step)
+				has_falls = true
+	var pool_mesh := pools.commit()
+	if pool_mesh:
+		_show(pool_mesh, Look.water())
+	if has_falls:
+		_show(falls.commit(), Look.fall())
+
+
+static func surface_at(world: WorldMap, cell: Vector2i) -> float:
+	return world.level_at(cell) * Relief.RISE + GroundView.WATER_HEIGHT
+
+
+func _show(mesh: Mesh, material: Material) -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+
+
+## แผ่นน้ำเต็มช่อง ยื่นเข้าใต้ตลิ่งเฉพาะด้านที่พื้นสูงเท่ากัน ไม่โผล่ออกจากหน้าผา
+func _add_pool(tool: SurfaceTool, cell: Vector2i) -> void:
+	var world := _sim.world
+	var y := surface_at(world, cell)
+	var reach: Array[float] = []
+	for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var next := cell + step
+		var is_bank := not _sim.town.is_water(next) and (world.level_at(next) >= world.level_at(cell))
+		reach.append(0.5 + (UNDER_BANK if is_bank else 0.0))
+	var from := (Vector2(cell) - Vector2(reach[0], reach[2])) * Grid3D.CELL
+	var to := (Vector2(cell) + Vector2(reach[1], reach[3])) * Grid3D.CELL
+	tool.set_normal(Vector3.UP)
+	for corner: Vector2 in [from, Vector2(to.x, from.y), to, from, to, Vector2(from.x, to.y)]:
+		tool.add_vertex(Vector3(corner.x, y, corner.y))
+
+
+## ม่านน้ำโค้งออกจากปากผาแล้วตกตรงถึงผิวน้ำล่าง
+func _add_fall(tool: SurfaceTool, cell: Vector2i, step: Vector2i) -> void:
+	var world := _sim.world
+	var high := surface_at(world, cell)
+	var low := surface_at(world, cell + step)
+	var drop := high - low
+	var out := Vector3(step.x, 0, step.y)
+	var across := Vector3(-step.y, 0, step.x)
+	var edge := Vector3(cell.x + step.x * 0.5, 0, cell.y + step.y * 0.5) * Grid3D.CELL
+	var rows: Array[Vector3] = [edge - out * 0.45 + Vector3.UP * (high + 0.01)]
+	for i in FOLDS + 1:
+		var part := float(i) / FOLDS
+		rows.append(edge + out * (LIP * 0.2 + (LIP + drop * 0.07) * sqrt(part)) + Vector3.UP * (high + 0.02 - (drop + 0.25) * pow(part, 1.25)))
+	var run := 0.0
+	for i in rows.size() - 1:
+		var next := run + rows[i].distance_to(rows[i + 1])
+		var normal := (rows[i + 1] - rows[i]).cross(across).normalized()
+		normal *= signf(normal.dot(out + Vector3.UP))
+		var half := across * WIDTH / 2.0 * (1.0 + 0.06 * i / rows.size())
+		for corner: Array in [[rows[i] - half, 0.0, run], [rows[i] + half, 1.0, run], [rows[i + 1] + half, 1.0, next], [rows[i] - half, 0.0, run], [rows[i + 1] + half, 1.0, next], [rows[i + 1] - half, 0.0, next]]:
+			tool.set_normal(normal)
+			tool.set_uv(Vector2(corner[1], corner[2]))
+			tool.set_uv2(Vector2(0.0, drop + 0.6))
+			tool.add_vertex(corner[0])
+		run = next
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(cell)
+	var count := FOAM + int(drop * 1.5)
+	for i in count:
+		var side := lerpf(-1.0, 1.0, (i + 0.5) / count) * WIDTH * 0.55 + rng.randf_range(-0.12, 0.12)
+		var middle := edge + across * side + out * (LIP + drop * 0.07 + rng.randf_range(-0.12, 0.42)) + Vector3.UP * (low + rng.randf_range(-0.05, 0.06))
+		_add_puff(tool, middle, rng.randf_range(0.14, 0.27) * (1.0 + drop * 0.05), rng.randf())
+
+
+## ฟองหนึ่งก้อน ครึ่งบนของทรงกลมเหลี่ยมๆ
+func _add_puff(tool: SurfaceTool, middle: Vector3, size: float, seed_of: float) -> void:
+	const SIDES := 7
+	for i in SIDES:
+		var a := TAU * (i + seed_of) / SIDES
+		var b := TAU * (i + 1 + seed_of) / SIDES
+		var rings: Array[Vector3] = []
+		for angle: float in [a, b]:
+			for lift: Vector2 in [Vector2(1.0, 0.0), Vector2(0.72, 0.62)]:
+				rings.append(Vector3(cos(angle) * lift.x, lift.y, sin(angle) * lift.x))
+		for normal: Vector3 in [rings[0], rings[2], rings[3], rings[0], rings[3], rings[1], rings[1], rings[3], Vector3.UP * 0.9]:
+			tool.set_normal(normal.normalized())
+			tool.set_uv(Vector2(0.0, 0.35 + 0.65 * normal.y))
+			tool.set_uv2(Vector2(1.0, seed_of))
+			tool.add_vertex(middle + normal * size)

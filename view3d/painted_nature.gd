@@ -17,6 +17,7 @@ const MEADOW_FLOWERS: Array[StringName] = [&"p_lavender", &"p_poppies"]
 const NEAR_GRASS := 58.0
 const NEAR_TREES := 72.0
 const SMALL_THINGS := 120.0
+const TREE_LINE := 9.0
 
 var _flowers := FastNoiseLite.new()
 ## ช่องว่างรอบอาคาร สวนรอบบ้านมีดอกไม้ ลานโรงงานโล่ง
@@ -186,6 +187,19 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			add.call(&"rock_big", Vector2.from_angle(angle) * 0.27, rng.randf_range(0.65, 1.25), Color(1.35, 1.33, 1.36))
 			for i in rng.randi_range(1, 3):
 				add.call(&"rock_small", Vector2.from_angle(angle + 1.4 + i * 1.2) * 0.38, rng.randf_range(0.6, 1.2), Color(1.35, 1.33, 1.36))
+		WorldMap.Terrain.CLIFF:
+			tuft.call(&"p_grass")
+			if rng.randf() < 0.22:
+				add.call(&"p_bush", _spot(rng) * 0.8, rng.randf_range(0.6, 1.0), GREENS[rng.randi() % GREENS.size()])
+		WorldMap.Terrain.SLOPE:
+			tuft.call(&"p_grass")
+			if rng.randf() < 0.4:
+				add.call(&"p_poppies", _spot(rng) * 0.7, rng.randf_range(0.7, 1.0), _pick(CUPS, cell, 5))
+		WorldMap.Terrain.PEAK:
+			# สนเกาะตีนเขาจนถึงแนวหิมะ
+			if Grid3D.height_at(cell) < TREE_LINE and rng.randf() < 0.62:
+				for i in rng.randi_range(1, 2):
+					add.call(&"p_column" if rng.randf() < 0.5 else &"p_spire", _spot(rng) * 0.9, rng.randf_range(0.55, 0.95), TEALS[rng.randi() % TEALS.size()])
 		WorldMap.Terrain.GRASS when _sides.get(cell, -1) == Surroundings.Ground.DECOR:
 			# หญ้าไม่แทงทะลุแปลงดอกไม้และฐานหิน
 			if _sim.town.decor_at(cell) not in [Decor.FLOWERS, Decor.WELL, Decor.STATUE, Decor.LIGHTHOUSE, Decor.CRYSTAL, Decor.WINDMILL]:

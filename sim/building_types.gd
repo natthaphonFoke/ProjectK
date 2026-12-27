@@ -164,6 +164,8 @@ const HOME_CELLS := 4
 
 ## ถนนข้ามน้ำต่อช่อง รื้อแล้วได้คืนครึ่งหนึ่ง
 const BRIDGE_COST: Dictionary[int, int] = {Goods.Kind.WOOD: 3}
+## บันไดหินขึ้นหน้าผาหนึ่งช่อง
+const STAIRS_COST: Dictionary[int, int] = {Goods.Kind.STONE: 8}
 
 const COTTAGE_VARIANTS := 6
 ## คนที่อยู่เพิ่มได้ต่อบ้านหนึ่งหลังเมื่อรวมเป็นบ้านใหญ่ (รวมทั้งหลัง 20 คน)

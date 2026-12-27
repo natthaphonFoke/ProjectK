@@ -31,10 +31,13 @@ var _paved: Image
 var _paved_texture: ImageTexture
 var _ground := ShaderMaterial.new()
 var _water := ShaderMaterial.new()
+var _chunks: Dictionary[Vector2i, MeshInstance3D] = {}
+var _flat: PlaneMesh
 
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
+	Grid3D.relief = Relief.new(sim.town) if sim.world.is_hilly() else null
 	var size := sim.world.size + Vector2i(PAD, PAD) * 2
 	_cells = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
 	if Look.painted:
@@ -59,6 +62,7 @@ func setup(sim: Simulation) -> void:
 	var users: Array[ShaderMaterial] = [_ground, _water]
 	if Look.painted:
 		users.append(Look.grass())
+		users.append(Look.fall())
 		Look.grass().set_shader_parameter(&"paved", _paved_texture)
 	for material in users:
 		material.set_shader_parameter(&"cells", _texture)
@@ -67,26 +71,29 @@ func setup(sim: Simulation) -> void:
 		material.set_shader_parameter(&"map_size", Vector2(sim.world.size))
 		material.set_shader_parameter(&"cell_size", Grid3D.CELL)
 		material.set_shader_parameter(&"pad", float(PAD))
-	var mesh := PlaneMesh.new()
-	mesh.size = Vector2(CHUNK, CHUNK) * Grid3D.CELL
-	mesh.subdivide_width = CHUNK * STEPS_PER_CELL - 1
-	mesh.subdivide_depth = CHUNK * STEPS_PER_CELL - 1
-	mesh.material = _ground
+		material.set_shader_parameter(&"heights", Grid3D.relief.texture if Grid3D.relief else null)
+		material.set_shader_parameter(&"is_hilly", Grid3D.relief != null)
+	_flat = PlaneMesh.new()
+	_flat.size = Vector2(CHUNK, CHUNK) * Grid3D.CELL
+	_flat.subdivide_width = CHUNK * STEPS_PER_CELL - 1
+	_flat.subdivide_depth = CHUNK * STEPS_PER_CELL - 1
 	# แบ่งเป็นผืนย่อย เพราะหนึ่ง mesh รับแสงจากตะเกียงได้จำกัด
 	for y in range(-CHUNK, sim.world.size.y + CHUNK, CHUNK):
 		for x in range(-CHUNK, sim.world.size.x + CHUNK, CHUNK):
 			var chunk := MeshInstance3D.new()
-			chunk.mesh = mesh
-			chunk.position = Grid3D.rect_center(Rect2i(x, y, CHUNK, CHUNK))
-			chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var middle := Grid3D.rect_center(Rect2i(x, y, CHUNK, CHUNK))
+			chunk.position = Vector3(middle.x, 0.0, middle.z)
+			chunk.material_override = _ground
 			chunk.extra_cull_margin = 2.0
 			add_child(chunk)
+			_chunks[Vector2i(x, y)] = chunk
+			_shape_chunk(Vector2i(x, y))
 	var sea := MeshInstance3D.new()
 	var sea_mesh := PlaneMesh.new()
 	sea_mesh.size = Vector2(WATER_SIZE, WATER_SIZE)
 	sea_mesh.material = _water
 	sea.mesh = sea_mesh
-	sea.position = Grid3D.to_world(Vector2(sim.world.size) / 2.0) + Vector3(0, WATER_HEIGHT, 0)
+	sea.position = Vector3(sim.world.size.x, 0.0, sim.world.size.y) * Grid3D.CELL / 2.0 + Vector3(0, WATER_HEIGHT, 0)
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sea)
 	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void:
@@ -96,9 +103,64 @@ func setup(sim: Simulation) -> void:
 
 ## เรียกเมื่อเมืองเปลี่ยน
 func refresh() -> void:
+	if Grid3D.relief:
+		var dirty: Dictionary[Vector2i, bool] = {}
+		for cell in Grid3D.relief.refresh():
+			for near in Neighborhoods.around(cell):
+				dirty[Vector2i((Vector2(near) / CHUNK).floor()) * CHUNK] = true
+		for corner in dirty:
+			_shape_chunk(corner)
 	_refresh_roads()
 	_paint_yards()
 	_paved_texture.update(_paved)
+
+
+## ผืนที่มีเนินเป็น mesh ของตัวเอง ผืนราบใช้แผ่นเดียวกันทั้งหมด
+func _shape_chunk(corner: Vector2i) -> void:
+	var chunk := _chunks[corner]
+	var relief := Grid3D.relief
+	if relief == null or relief.is_flat(Rect2i(corner, Vector2i(CHUNK, CHUNK))):
+		chunk.mesh = _flat
+		chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return
+	var count := CHUNK * Relief.STEPS + 1
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var order := PackedInt32Array()
+	var gap := Grid3D.CELL / Relief.STEPS
+	var half := CHUNK * Grid3D.CELL / 2.0
+	var from := corner * Relief.STEPS
+	for y in count:
+		for x in count:
+			var at := from + Vector2i(x, y)
+			points.append(Vector3(x * gap - half, relief.vertex(at.x, at.y), y * gap - half))
+			normals.append(Vector3(relief.vertex(at.x - 1, at.y) - relief.vertex(at.x + 1, at.y), gap * 2.0, relief.vertex(at.x, at.y - 1) - relief.vertex(at.x, at.y + 1)).normalized())
+	for y in count - 1:
+		for x in count - 1:
+			var a := y * count + x
+			# เส้นทแยงตามแนวที่ต่างกันน้อยกว่า สันเขาจึงไม่เป็นฟันเลื่อย
+			if absf(points[a].y - points[a + count + 1].y) < absf(points[a + 1].y - points[a + count].y):
+				order.append_array([a, a + 1, a + count + 1, a, a + count + 1, a + count])
+			else:
+				order.append_array([a, a + 1, a + count, a + 1, a + count + 1, a + count])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = order
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	chunk.mesh = mesh
+	chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+## พื้นดินที่ยื่นออกนอกแผนที่ไม่เท่ากัน ให้เกาะมีชายฝั่งเว้าแหว่ง มีไว้ดูอย่างเดียว
+static func is_beach(cell: Vector2i, size: Vector2i) -> bool:
+	var out := Vector2(maxi(-cell.x, cell.x - size.x + 1), maxi(-cell.y, cell.y - size.y + 1)).max(Vector2.ZERO).length()
+	if out <= 0.0:
+		return false
+	var at := Vector2(cell)
+	return out < 2.3 + 1.5 * sin(at.x * 0.31 + at.y * 0.23) + 1.2 * sin(at.x * 0.17 - at.y * 0.39 + 2.0)
 
 
 func show_grid(on: bool) -> void:
@@ -128,7 +190,7 @@ func _find_walks() -> Dictionary[Vector2i, Vector2]:
 				continue
 			walks[cell] = WAYS[Streets.Way.COBBLE if town.era > 0 else Streets.Way.GRAVEL]
 	for cell in town.road_cells():
-		if not town.is_water(cell):
+		if not town.is_water(cell) and not town.is_stairs(cell):
 			walks[cell] = WAYS[town.way_of(cell)]
 	return walks
 
@@ -173,6 +235,10 @@ func _paint_yards() -> void:
 
 func _paint_all() -> void:
 	_cells.fill(Color(1, 0, 0, 0))
+	for y in _cells.get_height():
+		for x in _cells.get_width():
+			if is_beach(Vector2i(x, y) - Vector2i(PAD, PAD), _sim.world.size):
+				_cells.set_pixel(x, y, Color.BLACK)
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _sim.world.size)):
 		_paint(cell)
 

@@ -4,7 +4,8 @@ extends RefCounted
 
 signal terrain_changed(cell: Vector2i)
 
-enum Terrain { GRASS, FOREST, ROCK, WATER }
+## CLIFF หน้าผาระหว่างที่ราบสองระดับ เดินผ่านไม่ได้จนกว่าจะมีบันได SLOPE ทางลาดธรรมชาติ PEAK ตัวภูเขา
+enum Terrain { GRASS, FOREST, ROCK, WATER, CLIFF, SLOPE, PEAK }
 
 ## ของที่เก็บได้จากหนึ่งช่องก่อนกลายเป็นทุ่งหญ้า
 const YIELDS: Dictionary[int, int] = {
@@ -15,13 +16,20 @@ const YIELDS: Dictionary[int, int] = {
 var size: Vector2i
 var _cells: PackedByteArray
 var _remaining: PackedInt32Array
+## พื้นแต่ละช่องอยู่ชั้นที่เท่าไร 0 คือที่ราบเดิม
+var _levels: PackedByteArray
+## สะพานเก่าข้ามแม่น้ำของแผนที่ใหม่ ใช้ครั้งเดียวตอนตั้งเมือง
+var old_bridges: Array[Array] = []
 
 
-func _init(map_size: Vector2i, map_seed: int) -> void:
+func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	size = map_size
 	_cells.resize(size.x * size.y)
 	_remaining.resize(size.x * size.y)
+	_levels.resize(size.x * size.y)
 	_generate(map_seed)
+	if is_hilly:
+		Land.shape(self, map_seed)
 
 
 func in_bounds(cell: Vector2i) -> bool:
@@ -33,6 +41,59 @@ func terrain_at(cell: Vector2i) -> Terrain:
 	if not in_bounds(cell):
 		return Terrain.WATER
 	return _cells[cell.y * size.x + cell.x] as Terrain
+
+
+func level_at(cell: Vector2i) -> int:
+	return _levels[cell.y * size.x + cell.x] if in_bounds(cell) else 0
+
+
+## ที่ราบบนดิน ไม่ใช่น้ำ หน้าผา ทางลาด หรือภูเขา
+func is_plain(cell: Vector2i) -> bool:
+	return in_bounds(cell) and terrain_at(cell) <= Terrain.ROCK
+
+
+## เดินไม่ได้ถ้าไม่มีสะพานหรือบันได
+func is_barrier(cell: Vector2i) -> bool:
+	return terrain_at(cell) in [Terrain.WATER, Terrain.CLIFF, Terrain.PEAK]
+
+
+## แผนที่นี้มีเนินไหม
+func is_hilly() -> bool:
+	return _levels.count(0) < _levels.size()
+
+
+## ทิศขึ้นของช่องทางลาดหรือหน้าผาที่ขึ้นลงตรงๆ ได้ ศูนย์คือไม่มี
+func uphill(cell: Vector2i) -> Vector2i:
+	var here := level_at(cell)
+	match terrain_at(cell):
+		Terrain.CLIFF:
+			for step in Town.NEIGHBORS:
+				if is_plain(cell + step) and level_at(cell + step) == here + 1 and is_plain(cell - step) and level_at(cell - step) == here:
+					return step
+		Terrain.SLOPE:
+			for step in Town.NEIGHBORS:
+				if is_plain(cell + step) and level_at(cell + step) == here + 1:
+					return step
+			for step in Town.NEIGHBORS:
+				if terrain_at(cell + step) == Terrain.SLOPE and is_plain(cell + step * 2) and level_at(cell + step * 2) == here + 1:
+					return step
+	return Vector2i.ZERO
+
+
+## น้ำที่ไหลตกไปอีกชั้น หรือน้ำที่รับน้ำตก
+func is_fall(cell: Vector2i) -> bool:
+	return terrain_at(cell) == Terrain.WATER and in_bounds(cell) and Town.NEIGHBORS.any(func(step: Vector2i) -> bool:
+		return in_bounds(cell + step) and terrain_at(cell + step) == Terrain.WATER and level_at(cell + step) != level_at(cell))
+
+
+## ใช้ตอนปั้นที่ดินเท่านั้น
+func set_terrain(cell: Vector2i, terrain: Terrain) -> void:
+	_cells[cell.y * size.x + cell.x] = terrain
+	_remaining[cell.y * size.x + cell.x] = YIELDS.get(terrain, 0)
+
+
+func set_level(cell: Vector2i, level: int) -> void:
+	_levels[cell.y * size.x + cell.x] = level
 
 
 func remaining_at(cell: Vector2i) -> int:
@@ -66,12 +127,17 @@ func grow(cell: Vector2i) -> void:
 
 
 func to_data() -> Dictionary:
-	return {"size": size, "cells": _cells.duplicate(), "remaining": _remaining.duplicate()}
+	return {"size": size, "cells": _cells.duplicate(), "remaining": _remaining.duplicate(), "levels": _levels.duplicate()}
 
 
 func load_data(data: Dictionary) -> void:
 	_cells = data.cells.duplicate()
 	_remaining = data.remaining.duplicate()
+	_levels = PackedByteArray()
+	if data.has("levels"):
+		_levels = data.levels.duplicate()
+	# เมืองก่อนมีเนินเป็นที่ราบทั้งแผนที่
+	_levels.resize(_cells.size())
 
 
 func _generate(map_seed: int) -> void:

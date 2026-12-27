@@ -70,8 +70,8 @@ func show_at(merchant: Traveler, place: Region.Place, is_chatting: bool, fractio
 	_steps += step.length() * delta / Simulation.STEP * HOP.x * PI
 	_pull(_donkey, at, LEAD)
 	_pull(_wagon, _donkey.position, SHAFT)
-	_donkey.position.y = absf(sin(_steps)) * HOP.y
-	_wagon.position.y = 0.012 * sin(_steps * 1.7)
+	_donkey.position.y = Grid3D.floor_under(_donkey.position) + absf(sin(_steps)) * HOP.y
+	_wagon.position.y = Grid3D.floor_under(_wagon.position) + 0.012 * sin(_steps * 1.7)
 
 
 ## ลากให้อยู่ห่างจากตัวข้างหน้าเท่าเดิมเสมอ

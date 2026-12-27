@@ -128,7 +128,7 @@ func _first_place(kind: StringName, index: int) -> Vector3:
 
 func _suits(kind: StringName, cell: Vector2i) -> bool:
 	if WAYS[kind] == Way.WALK:
-		return _sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS and not _sim.town.has_road(cell) and _sim.town.building_at(cell) == null
+		return _sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS and not _sim.town.has_road(cell) and _sim.town.building_at(cell) == null and not _sim.town.is_yard(cell)
 	for around in Neighborhoods.around(cell):
 		if not _sim.town.is_water(around) or _sim.town.building_at(around):
 			return false
@@ -173,7 +173,7 @@ func _roam(critter: Critter, delta: float) -> void:
 	var at := critter.place
 	var stretch := 1.0
 	if swims:
-		at.y = GroundView.WATER_HEIGHT - 0.01 + sin(Look.now * 1.7 + critter.phase) * 0.025
+		at.y += GroundView.WATER_HEIGHT - 0.01 + sin(Look.now * 1.7 + critter.phase) * 0.025
 		turn *= Basis(Vector3.BACK, sin(Look.now * 1.4 + critter.phase) * 0.07)
 		# จุ่มหัวหาอาหาร
 		var dip := smoothstep(0.92, 0.99, sin(Look.now * 0.5 + critter.phase * 3.0))
@@ -181,7 +181,7 @@ func _roam(critter: Critter, delta: float) -> void:
 	elif moving:
 		var hop := HOPS[critter.kind]
 		var beat := critter.part * hop.x * PI
-		at.y = absf(sin(beat)) * hop.y
+		at.y = Grid3D.floor_under(at) + absf(sin(beat)) * hop.y
 		stretch = 1.0 + 0.10 * (absf(sin(beat)) - 0.5)
 		turn *= Basis(Vector3.BACK, sin(beat) * 0.07)
 	elif critter.kind == &"p_hen":
@@ -224,7 +224,7 @@ func _someone_near(place: Vector3) -> bool:
 
 
 func _fly(critter: Critter) -> void:
-	var middle := Grid3D.to_world(Vector2(_sim.world.size) / 2.0)
+	var middle := Vector3(_sim.world.size.x, 0.0, _sim.world.size.y) * Grid3D.CELL / 2.0
 	var angle := critter.index * 2.4
 	var center := middle + Vector3(cos(angle), 0, sin(angle)) * (9.0 + critter.index * 3.0)
 	var radius := 6.0 + critter.index % 4 * 2.2
@@ -232,6 +232,8 @@ func _fly(critter: Critter) -> void:
 	var turn := Look.now * way * 2.6 / radius + critter.phase
 	var at := center + Vector3(cos(turn) * radius, 6.0 + critter.index % 5 * 0.9 + sin(Look.now * 0.6 + critter.phase) * 0.7, sin(turn) * radius * 0.8)
 	var ahead := Vector3(-sin(turn), 0, cos(turn) * 0.8) * way
+	# บินข้ามเนินโดยไม่ชน
+	at.y += Grid3D.floor_under(at)
 	critter.place = at
 	_show(critter, at, Basis(Vector3.UP, atan2(ahead.x, ahead.z)) * Basis(Vector3.BACK, 0.35 * way), Vector3.ONE)
 
@@ -250,7 +252,7 @@ func _sail(critter: Critter, delta: float) -> void:
 		at = point.call(critter.phase)
 		var ahead: Vector3 = point.call(critter.phase + 0.01) - at
 		critter.heading = atan2(ahead.x, ahead.z)
-	at.y = GroundView.WATER_HEIGHT + 0.06 + sin(Look.now * 1.1 + critter.index * 2.0) * 0.05
+	at.y = (Grid3D.floor_under(at) if critter.index < 2 else 0.0) + GroundView.WATER_HEIGHT + 0.06 + sin(Look.now * 1.1 + critter.index * 2.0) * 0.05
 	var rock := Basis(Vector3.BACK, sin(Look.now * 0.9 + critter.index) * 0.06) * Basis(Vector3.RIGHT, sin(Look.now * 1.3 + critter.index) * 0.04)
 	_show(critter, at, Basis(Vector3.UP, critter.heading) * rock, Vector3.ONE)
 

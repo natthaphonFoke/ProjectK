@@ -6,10 +6,12 @@ extends RefCounted
 const ROAD_COST := 1.0
 ## เดินอ้อมกองไฟและของตกแต่ง เว้นแต่ไม่มีทางอื่น
 const YARD_COST := 4.0
+const STAIRS_COST := 1.6
 const TERRAIN_COSTS: Dictionary[int, float] = {
 	WorldMap.Terrain.GRASS: 1.6,
 	WorldMap.Terrain.FOREST: 2.5,
 	WorldMap.Terrain.ROCK: 2.5,
+	WorldMap.Terrain.SLOPE: 2.0,
 }
 
 var _grid := AStarGrid2D.new()
@@ -46,12 +48,12 @@ func rebuild(town: Town) -> void:
 		cells.append_array(_used)
 	for cell in cells:
 		var terrain := world.terrain_at(cell)
-		var solid := (terrain == WorldMap.Terrain.WATER and not town.is_crossed(cell)) or town.building_at(cell) != null
+		var solid := (world.is_barrier(cell) and not town.is_crossed(cell)) or town.building_at(cell) != null
 		if solid != _grid.is_point_solid(cell):
 			_grid.set_point_solid(cell, solid)
 			is_moved = true
 		if not solid:
-			_grid.set_point_weight_scale(cell, ROAD_COST if town.is_crossed(cell) else TERRAIN_COSTS[terrain])
+			_grid.set_point_weight_scale(cell, STAIRS_COST if terrain == WorldMap.Terrain.CLIFF else ROAD_COST if town.is_crossed(cell) else TERRAIN_COSTS[terrain])
 	for cell in town.decor_cells():
 		_grid.set_point_weight_scale(cell, YARD_COST)
 	for cell in town.street_things():
@@ -107,7 +109,7 @@ func _way_out(from: Vector2i, town: Town, swims: bool) -> Array[Vector2i]:
 			return way
 		for step in Town.NEIGHBORS:
 			var next := cell + step
-			if not came.has(next) and _grid.is_in_boundsv(next) and (swims or not town.is_water(next) or town.is_crossed(next)):
+			if not came.has(next) and _grid.is_in_boundsv(next) and (swims or not town.world.is_barrier(next) or town.is_crossed(next)):
 				came[next] = cell
 				queue.append(next)
 	return []

@@ -11,6 +11,8 @@ uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float glow = 0.0;
 // อาคารที่กำลังสร้างเห็นแค่ความสูงนี้
 uniform float built_to = 1000.0;
+// พื้นที่อาคารตั้งอยู่ ใช้คู่กับ built_to
+uniform float stands_on = 0.0;
 const vec3 PALETTE[17] = {
 	vec3(0.62, 0.42, 0.36), vec3(0.95, 0.92, 0.86), vec3(0.70, 0.52, 0.39), vec3(0.67, 0.65, 0.62),
 	vec3(0.50, 0.53, 0.60), vec3(0.23, 0.26, 0.32), vec3(0.31, 0.52, 0.47), vec3(0.50, 0.38, 0.29),
@@ -18,6 +20,7 @@ const vec3 PALETTE[17] = {
 	vec3(0.87, 0.80, 0.66), vec3(0.30, 0.30, 0.34), vec3(0.78, 0.33, 0.29), vec3(0.88, 0.75, 0.44),
 	vec3(0.56, 0.80, 0.98)};
 varying vec3 at;
+varying float above;
 varying vec3 seen_normal;
 varying vec3 facing;
 varying flat int slot;
@@ -26,6 +29,7 @@ void vertex() {
 	VERTEX *= grown(INSTANCE_CUSTOM.y);
 	vec3 root = MODEL_MATRIX[3].xyz;
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	above = at.y - root.y;
 	float power = gust(root.xz);
 	vec3 push = vec3(0.0);
 	if (UV2.y > 0.75) {
@@ -43,7 +47,7 @@ void vertex() {
 }
 
 void fragment() {
-	if (at.y > built_to + (texture(noise, at.xz * 0.35).r - 0.5) * 0.7) {
+	if (at.y - stands_on > built_to + (texture(noise, at.xz * 0.35).r - 0.5) * 0.7) {
 		discard;
 	}
 	vec3 base = PALETTE[slot];
@@ -70,7 +74,7 @@ void fragment() {
 	float stroke = texture(noise, along * vec2(0.22, 0.95)).r - 0.5;
 	float light = UV.y + blot * (slot == 1 ? 0.55 : 0.36) + stroke * 0.34;
 	// ชื้นและเขียวใกล้พื้น
-	float damp = smoothstep(1.15, 0.0, at.y + blot * 1.6) * (1.0 - smoothstep(0.3, 0.7, abs(facing.y)));
+	float damp = smoothstep(1.15, 0.0, above + blot * 1.6) * (1.0 - smoothstep(0.3, 0.7, abs(facing.y)));
 	base = mix(base, base * vec3(0.76, 0.90, 0.76), damp * 0.8);
 	vec3 dim = base * vec3(0.58, 0.65, 0.76);
 	vec3 bright = min(base * vec3(1.08, 1.05, 0.98), vec3(1.0));

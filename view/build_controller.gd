@@ -44,6 +44,7 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.ONLY_ONE: "มีได้หลังเดียว",
 	Town.BuildError.NOT_CLOSE: "ต้องเป็นเมืองพี่เมืองน้องกันก่อน",
 	Town.BuildError.NO_COINS: "เหรียญไม่พอ",
+	Town.BuildError.TOO_STEEP: "ชันเกินไป บันไดขึ้นหน้าผาได้ตรงที่หน้าผาเป็นแนวตรง",
 	Town.BuildError.NO_SHORE: "สะพานและท่าเรือต้องเริ่มจากฝั่ง",
 }
 const UPGRADE_TEXT: Dictionary[int, String] = {

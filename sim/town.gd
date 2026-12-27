@@ -5,7 +5,7 @@ extends RefCounted
 signal changed
 signal decor_removed(type: StringName)
 
-enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE, NOT_CLOSE, NO_COINS, NO_SHORE }
+enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE, NOT_CLOSE, NO_COINS, NO_SHORE, TOO_STEEP }
 enum UpgradeError { OK, NOT_HOME, ALREADY_FINE, NO_TAVERN, CANT_AFFORD, TOO_EARLY }
 
 const NOWHERE := Vector2i(-1, -1)
@@ -90,7 +90,7 @@ func road_shape() -> RoadShape:
 func bend_roads(cells: Array[Vector2i]) -> RoadShape:
 	var fixed: Dictionary[Vector2i, bool] = {}
 	for cell in cells:
-		if is_water(cell) or _street_kinds.get(cell, Streets.Kind.STREET) == Streets.Kind.QUAY:
+		if is_water(cell) or not world.is_plain(cell) or _street_kinds.get(cell, Streets.Kind.STREET) == Streets.Kind.QUAY:
 			fixed[cell] = true
 	return RoadShape.new(cells, fixed)
 
@@ -123,7 +123,7 @@ func is_open_water(cell: Vector2i) -> bool:
 	return is_water(cell) and not _roads.has(cell) and not _building_at.has(cell) and not quarter.is_deck(cell)
 
 
-## เดินข้ามน้ำช่องนี้ได้ เพราะมีสะพาน ท่าเรือ หรือซอยไม้ของย่านริมน้ำ
+## เดินข้ามน้ำหรือหน้าผาช่องนี้ได้ เพราะมีสะพาน ท่าเรือ บันได หรือซอยไม้ของย่านริมน้ำ
 func is_crossed(cell: Vector2i) -> bool:
 	return _roads.has(cell) or quarter.is_deck(cell)
 
@@ -413,9 +413,23 @@ func plan_building(type: StringName, origin: Vector2i, turned := -1) -> Building
 	return building
 
 
+## บันไดหินบนหน้าผา ขึ้นลงได้เฉพาะที่ที่หน้าผาตรง
+func is_stairs(cell: Vector2i) -> bool:
+	return _roads.has(cell) and world.terrain_at(cell) == WorldMap.Terrain.CLIFF
+
+
 ## ช่องที่มีถนนอยู่แล้วถือว่าผ่าน น้ำไม่ผ่าน แต่ทั้งแนวข้ามน้ำได้ ดู check_path
 func check_road(cell: Vector2i) -> BuildError:
-	return BuildError.OK if _roads.has(cell) else check_spot(cell)
+	if _roads.has(cell):
+		return BuildError.OK
+	match world.terrain_at(cell):
+		WorldMap.Terrain.SLOPE:
+			return BuildError.OK
+		WorldMap.Terrain.CLIFF:
+			return BuildError.OK if world.uphill(cell) != Vector2i.ZERO else BuildError.TOO_STEEP
+		WorldMap.Terrain.PEAK:
+			return BuildError.TOO_STEEP
+	return check_spot(cell)
 
 
 ## ข้ามน้ำเป็นสะพานหรือท่าเรือได้ ใช้ไม้ตามจำนวนช่อง แต่ต้องเริ่มจากฝั่งหรือสะพานเดิม
@@ -424,6 +438,8 @@ func check_path(path: Array[Vector2i]) -> BuildError:
 		var error := check_road(cell)
 		if error != BuildError.OK and not is_water(cell):
 			return error
+		if world.is_fall(cell):
+			return BuildError.TOO_STEEP
 	var over_water := path.filter(is_water)
 	if not over_water.is_empty():
 		var roads := road_cells()
@@ -431,9 +447,7 @@ func check_path(path: Array[Vector2i]) -> BuildError:
 		for part in Streets.crossings(self, roads):
 			if Streets.shores(self, part).is_empty():
 				return BuildError.NO_SHORE
-		if not stock.missing(path_cost(path)).is_empty():
-			return BuildError.CANT_AFFORD
-	return BuildError.OK
+	return BuildError.OK if stock.missing(path_cost(path)).is_empty() else BuildError.CANT_AFFORD
 
 
 ## ถนนที่ไม่ได้เลือกผิวเป็นทางกรวดในหมู่บ้าน และปูหินเองเมื่อเป็นเมือง
@@ -442,12 +456,30 @@ func way_of(cell: Vector2i) -> Streets.Way:
 
 
 func path_cost(path: Array[Vector2i]) -> Dictionary[int, int]:
-	var count := path.filter(func(cell: Vector2i) -> bool: return is_water(cell) and not _roads.has(cell)).size()
 	var cost: Dictionary[int, int] = {}
-	if count > 0:
-		for kind in BuildingTypes.BRIDGE_COST:
-			cost[kind] = BuildingTypes.BRIDGE_COST[kind] * count
+	for cell in path:
+		if not _roads.has(cell):
+			var price := _road_price(cell)
+			for kind in price:
+				cost[kind] = cost.get(kind, 0) + price[kind]
 	return cost
+
+
+func _road_price(cell: Vector2i) -> Dictionary[int, int]:
+	if is_water(cell):
+		return BuildingTypes.BRIDGE_COST
+	if world.terrain_at(cell) == WorldMap.Terrain.CLIFF:
+		return BuildingTypes.STAIRS_COST
+	return {}
+
+
+## สะพานเก่าที่มีอยู่ก่อนตั้งเมือง ไม่ต้องจ่าย
+func lay_old_road(path: Array[Vector2i]) -> void:
+	for cell in path:
+		_roads[cell] = true
+		if not is_water(cell):
+			_ways[cell] = Streets.Way.PATH
+	_after_change()
 
 
 ## วางทั้งแนวหรือไม่วางเลย ถ้ามีช่องใดวางไม่ได้จะคืน false วางทับทางเดิมคือเปลี่ยนผิว way ติดลบคือไม่เลือก
@@ -537,10 +569,9 @@ func demolish(cell: Vector2i) -> bool:
 		_decor.erase(cell)
 	elif _roads.erase(cell):
 		_ways.erase(cell)
-		if is_water(cell):
-			refund.assign(BuildingTypes.BRIDGE_COST)
-			for kind in refund:
-				refund[kind] /= 2
+		var price := _road_price(cell)
+		for kind in price:
+			refund[kind] = price[kind] / 2
 		# ส่วนที่ไม่ติดฝั่งแล้วลอยอยู่กลางน้ำไม่ได้
 		for part in Streets.crossings(self, road_cells()):
 			if Streets.shores(self, part).is_empty():

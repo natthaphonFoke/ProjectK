@@ -135,6 +135,7 @@ func _set_up_site(rect: Rect2i) -> void:
 
 func _show_progress() -> void:
 	for paint in _site_paint:
+		paint.set_shader_parameter(&"stands_on", position.y)
 		paint.set_shader_parameter(&"built_to", lerpf(0.25, _site_height + 0.4, building.progress()))
 	if _site_paint.is_empty():
 		_model.scale.y = lerpf(0.08, 1.0, building.progress())

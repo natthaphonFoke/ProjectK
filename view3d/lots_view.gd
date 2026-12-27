@@ -119,5 +119,5 @@ func show_brush() -> void:
 	var rect := _build.brush_rect()
 	(_brush.mesh as PlaneMesh).size = Vector2.ONE * (rect.size.x * Grid3D.CELL + 1.6)
 	var middle := Grid3D.rect_center(rect)
-	_brush.position = Vector3(middle.x, 0.12, middle.z)
+	_brush.position = Vector3(middle.x, middle.y + 0.12, middle.z)
 	_chalk.set_shader_parameter(&"tint", Color("e8604a") if _build.is_erasing() else Color("fff6de"))

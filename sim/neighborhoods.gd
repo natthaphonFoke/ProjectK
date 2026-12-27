@@ -76,7 +76,7 @@ static func are_neighbors(town: Town, a: Building, b: Building) -> bool:
 	var between := Rect2i(Vector2i(mini(from.x, to.x), mini(from.y, to.y)), gap.abs())
 	return Town.cells_in(between).all(func(cell: Vector2i) -> bool:
 		return not town.has_road(cell) and town.building_at(cell) == null \
-			and town.world.terrain_at(cell) != WorldMap.Terrain.WATER)
+			and town.world.is_plain(cell))
 
 
 ## แปดช่องรอบลาน
@@ -88,7 +88,7 @@ static func around(cell: Vector2i) -> Array[Vector2i]:
 
 ## นั่งบนถนนไม่ได้ และที่ในย่านบ้านเก็บไว้ให้บ้าน
 static func is_seat(town: Town, cell: Vector2i) -> bool:
-	return town.world.in_bounds(cell) and town.world.terrain_at(cell) != WorldMap.Terrain.WATER \
+	return town.world.is_plain(cell) \
 		and not town.has_road(cell) and town.building_at(cell) == null and not town.quarter.has(cell)
 
 

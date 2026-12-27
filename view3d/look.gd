@@ -89,6 +89,10 @@ static func ground() -> ShaderMaterial:
 	return _material(&"ground", preload("res://view3d/painted/ground.gdshader"))
 
 
+static func fall() -> ShaderMaterial:
+	return _material(&"fall", preload("res://view3d/painted/fall.gdshader"))
+
+
 static func water() -> ShaderMaterial:
 	return _material(&"water", preload("res://view3d/painted/water.gdshader"))
 

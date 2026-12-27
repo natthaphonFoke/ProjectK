@@ -9,6 +9,9 @@ const TERRAIN_NAMES: Dictionary[int, String] = {
 	WorldMap.Terrain.FOREST: "ป่า",
 	WorldMap.Terrain.ROCK: "หิน",
 	WorldMap.Terrain.WATER: "น้ำ",
+	WorldMap.Terrain.CLIFF: "หน้าผา",
+	WorldMap.Terrain.SLOPE: "ทางลาด",
+	WorldMap.Terrain.PEAK: "ภูเขา",
 }
 
 ## วินาทีจริงระหว่างบันทึกอัตโนมัติ
@@ -78,7 +81,7 @@ func _ready() -> void:
 		data = _latest_town()
 	var is_new := data.is_empty()
 	if is_new:
-		sim = Simulation.new(MAP_SIZE, _next_seed)
+		sim = Simulation.new(MAP_SIZE, _next_seed, true)
 		sim.raids.level = _next_level
 		_town_id = _new_id()
 	else:

@@ -531,11 +531,127 @@ func test_default_map_has_resources_and_clearing() -> void:
 		for x in 64:
 			var terrain := map.terrain_at(Vector2i(x, y))
 			counts[terrain] = counts.get(terrain, 0) + 1
-	for terrain: int in WorldMap.Terrain.values():
+	for terrain: int in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST, WorldMap.Terrain.ROCK, WorldMap.Terrain.WATER]:
 		check(counts.get(terrain, 0) >= 50, "terrain %d has enough cells: %d" % [terrain, counts.get(terrain, 0)])
 	for y in range(28, 36):
 		for x in range(28, 36):
 			check(map.terrain_at(Vector2i(x, y)) == WorldMap.Terrain.GRASS, "clearing at %d,%d" % [x, y])
+
+
+## แผนที่มีเนินที่ใช้ทดสอบหลายข้อ
+func _hilly(map_seed := 3) -> WorldMap:
+	return WorldMap.new(Vector2i(64, 64), map_seed, true)
+
+
+func test_hilly_maps_are_well_formed() -> void:
+	for map_seed: int in [1, 3, 4, 8]:
+		var map := _hilly(map_seed)
+		check(map.is_hilly(), "map %d has high ground" % map_seed)
+		check(map.to_data() == _hilly(map_seed).to_data(), "map %d is the same every time" % map_seed)
+		var kinds := {}
+		for cell in Town.cells_in(Rect2i(Vector2i.ZERO, map.size)):
+			var kind := map.terrain_at(cell)
+			kinds[kind] = kinds.get(kind, 0) + 1
+			if Vector2(cell - map.size / 2).length() < 9.0:
+				check(map.level_at(cell) == 0 and map.is_plain(cell) or kind == WorldMap.Terrain.WATER, "map %d: the middle is flat at %s" % [map_seed, cell])
+			# พื้นที่ราบกับน้ำต้องราบทั้งช่อง ของที่ต่ำกว่าเพื่อนบ้านจึงเป็นหน้าผาหรือทางลาดเสมอ
+			if not map.is_plain(cell):
+				continue
+			for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)):
+				if map.in_bounds(near) and map.terrain_at(near) != WorldMap.Terrain.PEAK and map.terrain_at(near) != WorldMap.Terrain.WATER:
+					check(map.level_at(near) <= map.level_at(cell), "map %d: nothing rises straight out of flat ground at %s" % [map_seed, cell])
+		check(kinds.get(WorldMap.Terrain.PEAK, 0) > 40, "map %d has a mountain" % map_seed)
+		check(kinds.get(WorldMap.Terrain.SLOPE, 0) >= 4, "map %d has ramps" % map_seed)
+		for slope in Town.cells_in(Rect2i(Vector2i.ZERO, map.size)):
+			if map.terrain_at(slope) == WorldMap.Terrain.SLOPE:
+				check(map.uphill(slope) != Vector2i.ZERO, "map %d: ramp %s leads up" % [map_seed, slope])
+
+
+func test_high_ground_is_reachable() -> void:
+	for map_seed: int in [3, 8]:
+		var town := Town.new(_hilly(map_seed))
+		var paths := Pathfinder.new(town)
+		var walked := 0
+		var high := 0
+		for cell in Town.cells_in(Rect2i(Vector2i.ZERO, town.world.size)):
+			if town.world.is_plain(cell) and town.world.level_at(cell) > 0:
+				high += 1
+				walked += int(paths.is_reachable(town.world.size / 2, cell))
+		check(high > 200, "map %d has room to build on the hills: %d" % [map_seed, high])
+		check(walked > high * 0.7, "map %d: ramps lead to the hills: %d of %d" % [map_seed, walked, high])
+
+
+## หน้าผาตรงที่ทำบันไดได้ใกล้กลางแผนที่
+func _straight_cliff(town: Town) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, town.world.size)):
+		var up := town.world.uphill(cell)
+		if town.world.terrain_at(cell) == WorldMap.Terrain.CLIFF and town.check_road(cell) == Town.BuildError.OK \
+				and town.check_road(cell - up) == Town.BuildError.OK and town.check_road(cell + up) == Town.BuildError.OK \
+				and (best.x < 0 or (cell - town.world.size / 2).length() < (best - town.world.size / 2).length()):
+			best = cell
+	return best
+
+
+func test_stairs_climb_cliffs() -> void:
+	var town := Town.new(_hilly())
+	town.stock.add(Goods.Kind.STONE, 100)
+	var cliff := _straight_cliff(town)
+	var up := town.world.uphill(cliff)
+	var path: Array[Vector2i] = [cliff - up, cliff, cliff + up]
+	var before := Pathfinder.new(town)
+	check(not before.is_walkable(cliff), "nobody walks through a cliff")
+	check(town.path_cost(path) == BuildingTypes.STAIRS_COST, "only the cliff cell costs stone")
+	var stone := town.stock.amount(Goods.Kind.STONE)
+	check(town.place_road(path), "stairs are built with the road")
+	check(town.is_stairs(cliff) and not town.is_stairs(cliff + up), "the cliff cell is stairs")
+	check(town.stock.amount(Goods.Kind.STONE) == stone - BuildingTypes.STAIRS_COST[Goods.Kind.STONE], "stairs use stone")
+	var after := Pathfinder.new(town)
+	check(after.find_path(cliff - up, cliff + up).size() <= 3, "people take the stairs")
+	check(town.check_building(BuildingTypes.COTTAGE, cliff) != Town.BuildError.OK, "no house on a cliff")
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, town.world.size)):
+		if town.world.terrain_at(cell) == WorldMap.Terrain.CLIFF and town.world.uphill(cell) == Vector2i.ZERO:
+			check(town.check_road(cell) == Town.BuildError.TOO_STEEP, "a corner is too steep for stairs")
+			break
+
+
+func test_hilly_town_saves_and_old_bridges() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true)
+	check(not sim.world.old_bridges.is_empty(), "the river has an old bridge")
+	for bridge in sim.world.old_bridges:
+		for cell: Vector2i in bridge:
+			check(sim.town.has_road(cell), "the old bridge stands at %s" % cell)
+	for i in 200:
+		sim.tick()
+	var loaded := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(loaded.world.is_hilly() and loaded.to_data() == sim.to_data(), "high ground is saved")
+	var old := sim.to_data()
+	old.world.erase("levels")
+	check(not Simulation.from_data(old).world.is_hilly(), "saves from before the hills are flat")
+
+
+func test_relief_follows_the_levels() -> void:
+	var town := Town.new(_hilly())
+	town.stock.add(Goods.Kind.STONE, 100)
+	var relief := Relief.new(town)
+	var wrong := 0
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, town.world.size)):
+		if town.world.is_plain(cell):
+			for corner: Vector2 in [Vector2.ZERO, Vector2(0.45, 0.45), Vector2(-0.45, 0.45)]:
+				wrong += int(absf(relief.height_at(Vector2(cell) + corner) - town.world.level_at(cell) * Relief.RISE) > 0.01)
+	check(wrong == 0, "flat cells are flat in the picture: %d wrong" % wrong)
+	var cliff := _straight_cliff(town)
+	var up := town.world.uphill(cliff)
+	town.place_road([cliff - up, cliff, cliff + up] as Array[Vector2i])
+	check(relief.refresh() == [cliff], "new stairs change the ground there")
+	check(absf(relief.height_at(cliff) - (town.world.level_at(cliff) + 0.5) * Relief.RISE) < 0.05, "the middle of the stairs is half way up")
+	check(relief.refresh().is_empty(), "nothing changes twice")
+	# เมาส์ชี้บนเนินได้ช่องที่เห็น
+	Grid3D.relief = relief
+	var goal := Grid3D.to_world(cliff + up * 2)
+	var from := goal + Vector3(14, 30, 14)
+	check(Grid3D.ground_point(from, (goal - from).normalized()).distance_to(goal) < 0.05, "the mouse finds high ground")
+	Grid3D.relief = null
 
 
 func test_out_of_bounds() -> void:

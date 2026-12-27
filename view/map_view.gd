@@ -9,6 +9,9 @@ const COLORS: Dictionary[int, Color] = {
 	WorldMap.Terrain.FOREST: Color("3f6b3a"),
 	WorldMap.Terrain.ROCK: Color("8d8a86"),
 	WorldMap.Terrain.WATER: Color("4a86a8"),
+	WorldMap.Terrain.CLIFF: Color("6f665c"),
+	WorldMap.Terrain.SLOPE: Color("94a65c"),
+	WorldMap.Terrain.PEAK: Color("b9bac2"),
 }
 
 var _world: WorldMap

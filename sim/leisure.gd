@@ -47,7 +47,7 @@ func refresh() -> void:
 ## เรียกเมื่อได้แผนที่ใหม่ น้ำไม่เปลี่ยนระหว่างเล่น จึงหาครั้งเดียว
 func map_loaded() -> void:
 	_beside_water.assign(Town.cells_in(Rect2i(Vector2i.ZERO, _town.world.size)).filter(func(cell: Vector2i) -> bool:
-		return _town.world.terrain_at(cell) != WorldMap.Terrain.WATER and water_beside(_town, cell) != Vector2i.ZERO))
+		return _town.world.is_plain(cell) and water_beside(_town, cell) != Vector2i.ZERO))
 	refresh()
 
 

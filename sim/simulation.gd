@@ -68,10 +68,13 @@ var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
 
-func _init(map_size: Vector2i, map_seed: int) -> void:
+## is_hilly คือแผนที่แบบใหม่ที่มีเนิน ภูเขา และแม่น้ำ
+func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	_rng.seed = map_seed
-	world = WorldMap.new(map_size, map_seed)
+	world = WorldMap.new(map_size, map_seed, is_hilly)
 	town = Town.new(world)
+	for bridge: Array[Vector2i] in world.old_bridges:
+		town.lay_old_road(bridge)
 	town.place_building(BuildingTypes.TOWN_HALL, map_size / 2 - Vector2i.ONE)
 	pathfinder = Pathfinder.new(town)
 	zones = WorkZones.new(world)

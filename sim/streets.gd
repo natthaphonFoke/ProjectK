@@ -75,7 +75,7 @@ static func shores(town: Town, part: Array) -> Array[Array]:
 	var banks: Dictionary[Vector2i, bool] = {}
 	for cell: Vector2i in part:
 		for step in Town.NEIGHBORS:
-			if town.world.in_bounds(cell + step) and not town.is_water(cell + step):
+			if town.world.is_plain(cell + step):
 				banks[cell + step] = true
 	var sides: Array[Array] = []
 	while not banks.is_empty():

@@ -16,7 +16,11 @@ uniform float pad;
 uniform float grid = 0.0;
 const float STONE = 0.40;
 const float GRIT = 0.15;
+uniform bool is_hilly = false;
+// หิมะบนยอดเขาเริ่มที่ความสูงนี้
+const float SNOW_LINE = 14.0;
 varying vec2 place;
+varying vec3 where;
 
 vec2 cell_uv(vec2 at) {
 	return (at / cell_size + 0.5 + pad) / (map_size + 2.0 * pad);
@@ -49,6 +53,7 @@ vec4 nearest_stone(vec2 at) {
 void vertex() {
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	place = world.xz;
+	where = world;
 	float wet = textureLod(cells, cell_uv(place), 0.0).r;
 	VERTEX.y -= smoothstep(0.42, 0.95, wet) * 1.5;
 }
@@ -76,9 +81,32 @@ void fragment() {
 
 	vec3 color = mix(grass, forest, smoothstep(0.3, 0.65, near.g));
 	color = mix(color, rock, smoothstep(0.35, 0.6, near.b));
+	float steep = 0.0;
+	vec3 facet = vec3(0.0, 1.0, 0.0);
+	float peak_snow = 0.0;
+	if (is_hilly) {
+		// หน้าผาเป็นเหลี่ยมหินตัดคม แถบชั้นหินตามแนวนอน
+		facet = normalize(cross(dFdy(where), dFdx(where)));
+		facet *= sign(facet.y);
+		steep = smoothstep(0.80, 0.70, facet.y + (stroke - 0.5) * 0.10);
+		float layer = where.y * 0.40 + broad * 5.0 + middle * 1.4 + facet.x * 0.6;
+		float band = texture(noise, vec2(layer * 0.13, broad * 0.7 + facet.z * 0.05)).r;
+		vec3 crag = mix(vec3(0.555, 0.545, 0.575), vec3(0.665, 0.635, 0.61), smoothstep(0.34, 0.64, band));
+		// เหลี่ยมที่หันคนละทางสีต่างกัน เห็นเป็นก้อนแม้อยู่ในเงา
+		crag *= 0.90 + 0.16 * dot(facet, vec3(0.45, 0.55, 0.70));
+		crag = mix(crag, vec3(0.60, 0.55, 0.50), smoothstep(0.55, 0.70, fine) * 0.5);
+		crag *= 0.86 + 0.30 * stroke;
+		color = mix(color, paint(crag), steep);
+		float above = where.y - SNOW_LINE + (middle - 0.5) * 5.0 + (stroke - 0.5) * 2.0;
+		float high = smoothstep(-6.6, -4.6, above);
+		// เหนือแนวต้นไม้หญ้าบางลงเป็นหิน แล้วเป็นหิมะบนที่ไม่ชันนัก
+		color = mix(color, paint(crag * 1.04), high);
+		peak_snow = smoothstep(-0.15, 0.15, above * 0.16 + (facet.y - 0.66) * 3.0);
+		peak_snow *= step(-1.6, above);
+	}
 	float shore = texture(cells, cell_uv(place)).r;
-	color = mix(color, sand, smoothstep(0.30, 0.40, shore + (middle - 0.5) * 0.25));
-	color = mix(color, sand * vec3(0.35, 0.60, 0.58), smoothstep(0.55, 0.85, shore));
+	color = mix(color, sand, smoothstep(0.30, 0.40, shore + (middle - 0.5) * 0.25) * (1.0 - steep * 0.8));
+	color = mix(color, sand * vec3(0.35, 0.60, 0.58), smoothstep(0.55, 0.85, shore) * (1.0 - steep));
 	// ขอบดินแหว่งเป็นนิ้วๆ หญ้าบางลงก่อนถึงดิน ไม่มีเส้นขอบ
 	float tuft = texture(noise, place * 0.62 + 0.21).r;
 	float fray = (tuft - 0.5) * 0.42 + (fine - 0.5) * 0.16;
@@ -140,10 +168,15 @@ void fragment() {
 	bare = max(bare, smoothstep(0.35, 0.6, near.b) * 0.35);
 	bare = max(bare, smoothstep(0.42, 0.60, shore));
 	float snow = smoothstep(0.0, 0.35, season.w * 1.25 - bare - (stroke * 0.7 + fine * 0.3) * 0.55 * (0.4 + bare));
-	color = mix(color, paint(SNOW * mix(vec3(0.89, 0.93, 0.985), vec3(1.05, 1.03, 1.0), smoothstep(0.30, 0.66, broad * 0.6 + stroke * 0.4))), snow * smoothstep(0.0, 0.3, season.w));
+	color = mix(color, paint(SNOW * mix(vec3(0.89, 0.93, 0.985), vec3(1.05, 1.03, 1.0), smoothstep(0.30, 0.66, broad * 0.6 + stroke * 0.4))), snow * smoothstep(0.0, 0.3, season.w) * (1.0 - steep * 0.55));
+	color = mix(color, paint(SNOW * mix(vec3(0.90, 0.94, 0.99), vec3(1.10, 1.08, 1.05), smoothstep(0.34, 0.62, stroke))), peak_snow);
 
 	vec2 edge = abs(fract(place / cell_size + 0.5) - 0.5) * cell_size;
 	float line = 1.0 - smoothstep(0.0, 0.05, (cell_size * 0.5 - max(edge.x, edge.y)));
 	ALBEDO = mix(color, vec3(1.0), line * grid);
+	if (is_hilly) {
+		vec3 bend = normalize(mix((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, facet, max(steep, step(6.2, where.y))));
+		NORMAL = normalize((VIEW_MATRIX * vec4(bend, 0.0)).xyz);
+	}
 	ROUGHNESS = 1.0;
 }
