@@ -27,6 +27,7 @@ var _looks_due := true
 var _street_kinds: Dictionary[Vector2i, Streets.Kind] = {}
 var _street_things: Dictionary[Vector2i, Array] = {}
 var _streets_due := true
+var _road_shape: RoadShape
 var quarter: Quarter
 var _roads: Dictionary[Vector2i, bool] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
@@ -66,11 +67,27 @@ func street_things() -> Dictionary[Vector2i, Array]:
 	return _street_things
 
 
+## แนวถนนที่เกลี่ยให้โค้งแล้ว ใช้วาดพื้นและให้คนเดินตาม
+func road_shape() -> RoadShape:
+	_find_streets()
+	return _road_shape
+
+
+## สะพาน ท่าเรือ และขอบน้ำเป็นชิ้นตรงกลางช่อง ถนนตรงนั้นจึงไม่ขยับ
+func bend_roads(cells: Array[Vector2i]) -> RoadShape:
+	var fixed: Dictionary[Vector2i, bool] = {}
+	for cell in cells:
+		if is_water(cell) or _street_kinds.get(cell, Streets.Kind.STREET) == Streets.Kind.QUAY:
+			fixed[cell] = true
+	return RoadShape.new(cells, fixed)
+
+
 func _find_streets() -> void:
 	if _streets_due:
 		_streets_due = false
 		_street_kinds = Streets.kinds(self)
 		_street_things = Streets.things(self, _street_kinds)
+		_road_shape = bend_roads(road_cells())
 
 
 ## ช่องที่มีม้านั่ง ทั้งที่ผู้เล่นวางและที่ขึ้นเองบนลาน
@@ -394,6 +411,17 @@ func demolish(cell: Vector2i) -> bool:
 	if gone:
 		decor_removed.emit(gone)
 	return true
+
+
+## ลากเส้นต่อจากช่องสุดท้ายไปถึงช่องนี้แบบไม่ขาดตอน แต่ละก้าวติดกันทางด้าน จึงเดินต่อกันได้
+static func freehand(path: Array[Vector2i], to: Vector2i) -> void:
+	var from := path[-1]
+	var steps := maxi(absi(to.x - from.x), absi(to.y - from.y))
+	for i in range(1, steps + 1):
+		var next := Vector2i(Vector2(from).lerp(Vector2(to), i / float(steps)).round())
+		if next.x != path[-1].x and next.y != path[-1].y:
+			path.append(Vector2i(next.x, path[-1].y))
+		path.append(next)
 
 
 ## แนวถนนรูปตัว L จากจุดเริ่มไปจุดจบ เดินตามด้านที่ยาวกว่าก่อน ไม่มีช่องซ้ำ

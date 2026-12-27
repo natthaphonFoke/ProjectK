@@ -5,6 +5,7 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 #include "painted.gdshaderinc"
 
 uniform sampler2D cells : filter_linear, repeat_disable;
+uniform sampler2D roads : filter_linear, repeat_disable;
 uniform sampler2D paved : filter_linear, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 // รอยเท้า 0.5 คือไม่มีใครเหยียบ มากกว่านั้นคือลู่ลง น้อยกว่าคือดีดกลับ
@@ -31,7 +32,7 @@ void vertex() {
 	vec2 floor_kind = textureLod(paved, cell_uv(at.xz), 0.0).rg;
 	float rough = (middle - 0.5) * 0.5;
 	float room = 1.0 - smoothstep(0.18, 0.34, here.r + rough * 0.4);
-	room *= 1.0 - smoothstep(0.16, 0.40, here.a + rough * 0.5);
+	room *= 1.0 - smoothstep(0.16, 0.40, textureLod(roads, cell_uv(at.xz), 0.0).r + rough * 0.5);
 	room *= 1.0 - smoothstep(0.10, 0.34, floor_kind.g + floor_kind.r + rough * 0.4);
 	room *= 1.0 - 0.75 * smoothstep(0.35, 0.65, here.b);
 	float tall = room * mix(0.65, 1.25, smoothstep(0.35, 0.65, broad)) * (0.85 + 0.5 * middle);

@@ -5,6 +5,8 @@ render_mode diffuse_lambert_wrap, specular_disabled;
 #include "painted.gdshaderinc"
 
 uniform sampler2D cells : filter_linear, repeat_disable;
+// ทางเดิน 1 กลางทาง 0 ห่างหนึ่งช่อง ละเอียดกว่า cells
+uniform sampler2D roads : filter_linear, repeat_disable;
 uniform sampler2D paved : filter_linear, repeat_disable;
 uniform sampler2D paving_paint : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
@@ -60,7 +62,6 @@ void fragment() {
 	float stroke = texture(noise, vec2(dot(place, vec2(0.8, 0.6)) * 0.10, dot(place, vec2(-0.6, 0.8)) * 0.26)).r;
 	vec2 wobble = (vec2(middle, texture(noise, place.yx * 0.06 + 0.37).r) - 0.5) * 1.5;
 	vec4 near = texture(cells, cell_uv(place + wobble));
-	vec4 exact = texture(cells, cell_uv(place + wobble * 0.35));
 
 	vec3 grass = meadow(broad, middle) * (0.78 + 0.34 * stroke);
 	vec3 forest = paint(mix(vec3(0.33, 0.50, 0.38), vec3(0.44, 0.52, 0.34), smoothstep(0.4, 0.65, middle))) * (0.72 + 0.5 * stroke);
@@ -81,7 +82,7 @@ void fragment() {
 	color = mix(color, sand * vec3(0.35, 0.60, 0.58), smoothstep(0.55, 0.85, shore));
 	float worn = texture(paved, cell_uv(place + wobble * 0.3)).g + (fine - 0.5) * 0.2;
 	color = mix(color, dirt, smoothstep(0.26, 0.40, worn) * 0.95);
-	float road = exact.a + (fine - 0.5) * 0.18;
+	float road = texture(roads, cell_uv(place + wobble * 0.35)).r + (fine - 0.5) * 0.18;
 	color = mix(color, dirt * 0.66, smoothstep(0.30, 0.34, road));
 	color = mix(color, dirt, smoothstep(0.39, 0.44, road));
 	if (max(road, worn) > 0.20) {
@@ -92,7 +93,7 @@ void fragment() {
 		float crisp = 1.0 - smoothstep(0.25, 0.75, fwidth(spot.x) + fwidth(spot.y));
 		float slope = dot(away, vec2(-0.55, -0.83)) * 0.10;
 		// ปูหิน ก้อนริมทางหลุดบ้าง หญ้าแทรกร่อง
-		float laid = texture(cells, cell_uv(rock_at.xy * STONE + wobble * 0.2)).a + (rock_at.w - 0.5) * 0.16;
+		float laid = texture(roads, cell_uv(rock_at.xy * STONE + wobble * 0.2)).r + (rock_at.w - 0.5) * 0.16;
 		vec3 tone = mix(vec3(0.585, 0.595, 0.625), vec3(0.715, 0.705, 0.70), rock_at.w);
 		tone = mix(tone, vec3(0.70, 0.645, 0.585), step(0.80, fract(rock_at.w * 7.0)));
 		tone *= 0.96 + 0.10 * smoothstep(0.44, 0.56, patches);

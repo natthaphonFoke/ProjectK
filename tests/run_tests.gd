@@ -259,6 +259,29 @@ func _line(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	return Town.road_path(from, to)
 
 
+func test_roads_curve() -> void:
+	var straight := RoadShape.new(_line(Vector2i(2, 2), Vector2i(9, 2)))
+	check(range(2, 10).all(func(x: int) -> bool: return straight.spot(Vector2i(x, 2)) == Vector2(x, 2)), "a straight road stays in the middle of its cells")
+	var stairs: Array[Vector2i] = [Vector2i(0, 0)]
+	Town.freehand(stairs, Vector2i(10, 10))
+	check(stairs.size() == 21, "drawn without gaps, got %d" % stairs.size())
+	check(range(1, stairs.size()).all(func(i: int) -> bool: return (stairs[i] - stairs[i - 1]).length_squared() == 1), "each step touches the last")
+	var slope := RoadShape.new(stairs)
+	var off := 0.0
+	for i in range(6, 15):
+		var at := slope.spot(stairs[i])
+		off = maxf(off, absf(at.x - at.y - 0.5) / sqrt(2.0))
+	check(off < 0.08, "a staircase becomes a diagonal line, off by %.2f" % off)
+	check(stairs.all(func(cell: Vector2i) -> bool: return slope.spot(cell).distance_to(cell) <= RoadShape.MOST + 0.001), "people in the middle of a cell are still on it")
+	check(slope.along(stairs[10]).dot(Vector2.ONE.normalized()) > 0.99 or slope.along(stairs[10]).dot(Vector2.ONE.normalized()) < -0.99, "it runs diagonally")
+	check(slope.bend(Vector2(stairs[8])) == slope.spot(stairs[8]) and slope.bend(Vector2(30, 3)) == Vector2(30, 3), "people follow the bend")
+	var town := _river_town(4)
+	town.place_road(_line(Vector2i(30, 30), Vector2i(36, 36)))
+	check(town.road_shape().spot(Vector2i(36, 30)) != Vector2(36, 30), "corners are rounded")
+	town.place_road(_line(Vector2i(37, 36), Vector2i(41, 36)))
+	check(town.road_shape().spot(Vector2i(38, 36)) == Vector2(38, 36), "bridges stay put")
+
+
 func test_roads_cross_water() -> void:
 	var town := _river_town(4)
 	check(town.place_building(BuildingTypes.TOWN_HALL, Vector2i(31, 27)) != null, "a town hall")

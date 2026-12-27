@@ -69,6 +69,7 @@ const MOOD_POSES: Dictionary[int, StringName] = {
 	Neighbors.Mood.SINGING: &"sing", Neighbors.Mood.PLAYING: &"play",
 }
 ## ความเร็วที่ขยับจากกลางช่องไปนั่งที่ม้านั่ง
+const BEND_SPEED := 4.0
 const SEAT_SPEED := 5.0
 ## ขยับเข้าบ้านได้ใกล้ขนาดนี้แล้วซ่อนตัว หน่วยเป็นช่อง
 const INSIDE := 0.1
@@ -90,6 +91,8 @@ const LOAD_COLORS: Dictionary[int, Color] = {
 var villager: Villager
 var _sim: Simulation
 ## ระยะที่ขยับจากกลางช่องเข้าหากองไฟ หน่วยเป็นช่อง
+## เลื่อนจากกลางช่องไปอยู่บนถนนที่โค้ง
+var _bend := Vector2.ZERO
 var _seat := Vector2.ZERO
 var _mood := Neighbors.Mood.SITTING
 var _mood_tick := -1
@@ -265,7 +268,9 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	visible = not villager.indoors or _seat.distance_to(seat) > INSIDE
 	if not visible:
 		return
-	var place := villager.previous_position.lerp(villager.position, fraction) + _seat
+	var place := villager.previous_position.lerp(villager.position, fraction)
+	_bend = _bend.lerp(_sim.town.road_shape().bend(place) - place if yard == null else Vector2.ZERO, 1.0 - exp(-BEND_SPEED * delta))
+	place += _seat + _bend
 	var spot := Grid3D.to_world(place)
 	if spot != position:
 		position = spot

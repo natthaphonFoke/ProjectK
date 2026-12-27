@@ -28,6 +28,8 @@ const QUARTER_COLOR := Color(1.0, 0.93, 0.76, 0.17)
 const LOT_COLOR := Color(1.0, 0.97, 0.88, 0.75)
 const BRUSH_COLOR := Color(1.0, 0.98, 0.90, 0.42)
 const MAX_BRUSH := 3
+## ลากย้อนกลับไม่เกินกี่ช่องจึงนับว่าลบปลาย ไกลกว่านั้นคือวนมาตัดแนวเดิม
+const TAKE_BACK := 6
 const NO_CELL := Vector2i(-9999, -9999)
 const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.OK: "",
@@ -70,6 +72,8 @@ var _brushing := false
 var _erasing := false
 var _brushed := NO_CELL
 var _drag_start := NO_CELL
+## แนวถนนที่ลากมาแล้ว ลากย้อนกลับคือลบปลาย
+var _stroke: Array[Vector2i] = []
 var _erasing_roads := false
 ## กดค้างแล้วลากเพื่อวางของตกแต่งต่อเนื่อง
 var _painting := false
@@ -89,6 +93,7 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 		town.quarter.reserve.assign(BuildingTypes.cost_of(type))
 	_lift_brush()
 	_drag_start = NO_CELL
+	_stroke.clear()
 	_erasing_roads = false
 	_painting = false
 	turned = -1
@@ -162,6 +167,9 @@ func _road_hint() -> String:
 		lines.append("ข้ามน้ำใช้ %s ถึงอีกฝั่งเป็นสะพาน ไม่ถึงเป็นท่าเรือ" % Goods.describe(cost))
 	elif road_width == MAX_BRUSH:
 		lines.append("ลานกว้างที่มีอาคารล้อมจะมีน้ำพุ แผงขายของ และม้านั่ง")
+	elif not _stroke.is_empty():
+		lines.append("ลากย้อนกลับเพื่อลบปลาย")
+	lines.append("ลากโค้งตามมือได้ กด Shift ค้างให้ตรง")
 	lines.append("ถนนกว้าง %d ช่อง กด R เปลี่ยนความกว้าง" % road_width)
 	return "\n".join(lines)
 
@@ -215,6 +223,8 @@ func _process(_delta: float) -> void:
 	if cell == _hover:
 		return
 	_hover = cell
+	if not _stroke.is_empty():
+		_draw_to(cell)
 	if _erasing_roads and town.has_road(cell):
 		town.demolish(cell)
 	if _painting:
@@ -237,7 +247,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.ROAD:
 		road_width = road_width % MAX_BRUSH + 1
 		preview_changed.emit()
-	elif event is InputEventKey and event.keycode == KEY_SHIFT and tool == Tool.HOMES:
+	elif event is InputEventKey and event.keycode == KEY_SHIFT and tool in [Tool.HOMES, Tool.ROAD]:
+		if not _stroke.is_empty():
+			_draw_to(_hover)
 		preview_changed.emit()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_hover = pick.call()
@@ -250,7 +262,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _press() -> void:
 	match tool:
-		Tool.ROAD, Tool.ZONE_WOOD, Tool.ZONE_STONE, Tool.ZONE_CLEAR:
+		Tool.ROAD:
+			_stroke = [_hover]
+		Tool.ZONE_WOOD, Tool.ZONE_STONE, Tool.ZONE_CLEAR:
 			_drag_start = _hover
 		Tool.BUILDING:
 			sim.build(building_type, _building_origin(), turned)
@@ -277,10 +291,11 @@ func _press() -> void:
 
 
 func _release() -> void:
+	if not _stroke.is_empty():
+		town.place_road(_road_cells())
+		_stroke.clear()
 	if _drag_start != NO_CELL:
 		match tool:
-			Tool.ROAD:
-				town.place_road(_road_cells())
 			Tool.ZONE_WOOD, Tool.ZONE_STONE:
 				sim.mark_zone(_drag_rect(), ZONE_GOODS[tool])
 			Tool.ZONE_CLEAR:
@@ -289,6 +304,18 @@ func _release() -> void:
 	_drag_start = NO_CELL
 	_erasing_roads = false
 	_painting = false
+
+
+## ต่อแนวถนนไปถึงช่องที่ชี้ กด Shift ค้างเป็นแนวตรงจากจุดเริ่ม
+func _draw_to(cell: Vector2i) -> void:
+	if Input.is_key_pressed(KEY_SHIFT):
+		_stroke = Town.road_path(_stroke[0], cell)
+		return
+	var met := _stroke.rfind(cell)
+	if met >= maxi(_stroke.size() - TAKE_BACK, 0):
+		_stroke.resize(met + 1)
+	else:
+		Town.freehand(_stroke, cell)
 
 
 ## ระบายทุกช่องตั้งแต่จุดก่อนหน้า เมาส์ที่ลากเร็วจึงไม่ขาดตอน
@@ -335,12 +362,14 @@ func _building_rect() -> Rect2i:
 
 ## ถนนกว้างข้ามช่องริมที่วางไม่ได้ แต่แนวกลางต้องวางได้ทุกช่อง
 func _road_cells() -> Array[Vector2i]:
-	var path := Town.road_path(_hover if _drag_start == NO_CELL else _drag_start, _hover)
-	if road_width == 1:
-		return path
+	var path := _stroke
+	if path.is_empty():
+		path = [_hover]
 	var cells: Dictionary[Vector2i, bool] = {}
 	for cell in path:
 		cells[cell] = true
+	if road_width == 1:
+		return cells.keys()
 	for cell in path:
 		for near in Town.cells_in(Rect2i(cell - Vector2i(road_width, road_width) / 2, Vector2i(road_width, road_width))):
 			if town.check_road(near) == Town.BuildError.OK or town.is_water(near):
@@ -368,8 +397,19 @@ func marks() -> Array[Dictionary]:
 					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BAD_COLOR if erasing else BRUSH_COLOR, "filled": true})
 		Tool.ROAD:
 			var is_ok := town.check_path(_road_cells()) == Town.BuildError.OK
-			for cell in _road_cells():
-				result.append(_fill(Rect2i(cell, Vector2i.ONE), is_ok or town.check_road(cell) == Town.BuildError.OK))
+			var path := _road_cells()
+			# แถบโค้งตามแนวที่จะได้จริง ต่อกับถนนเดิม
+			var all := town.road_cells()
+			all.append_array(path.filter(func(cell: Vector2i) -> bool: return not town.has_road(cell)))
+			var shape := town.bend_roads(all)
+			for cell in path:
+				var mark := _fill(Rect2i(cell, Vector2i.ONE), is_ok or town.check_road(cell) == Town.BuildError.OK)
+				var ends: Array[Vector2] = []
+				for step in Town.NEIGHBORS:
+					if shape.has(cell + step):
+						ends.append(shape.spot(cell).lerp(shape.spot(cell + step), 0.5))
+				mark["strip"] = {"spot": shape.spot(cell), "ends": ends}
+				result.append(mark)
 		Tool.BUILDING:
 			if building_type == BuildingTypes.HUNTER:
 				result.append(_outline(_building_rect().grow(Production.HUNT_RANGE), OK_COLOR))

@@ -362,8 +362,13 @@ func _lamp_places() -> Array[Transform3D]:
 			continue
 		for side: Vector2i in [Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
 			if not _sim.town.has_road(cell + side):
-				var into := Vector2(-side)
-				lamps.append(Transform3D(Basis(Vector3.UP, atan2(-into.y, into.x)), Grid3D.to_world(Vector2(cell) + Vector2(side) * LAMP_SIDE)))
+				var shape := _sim.town.road_shape()
+				# ยืนริมถนนที่โค้ง ด้านเดียวกับช่องที่ไม่มีถนน
+				var along := shape.along(cell)
+				var into := along.orthogonal() if along else Vector2(-side)
+				if into.dot(Vector2(-side)) < 0.0:
+					into = -into
+				lamps.append(Transform3D(Basis(Vector3.UP, atan2(-into.y, into.x)), Grid3D.to_world(shape.spot(cell) - into * LAMP_SIDE)))
 				break
 	return lamps
 

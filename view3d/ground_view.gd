@@ -22,6 +22,7 @@ var _cells: Image
 ## ทางเดินที่วาดไว้แล้ว: ถนน ซอย ลาน และพื้นใต้เรือนแถว ใช้หาช่องที่เปลี่ยน
 var _walks: Dictionary[Vector2i, float] = {}
 var _texture: ImageTexture
+var _road_paint: RoadPaint
 ## r ลานปูหินใต้ศาลากลาง คลัง และบ้านใหญ่ g ลานดินรอบกองไฟ
 var _paved: Image
 var _paved_texture: ImageTexture
@@ -42,6 +43,8 @@ func setup(sim: Simulation) -> void:
 	_walks = _find_walks()
 	_paint_all()
 	_texture = ImageTexture.create_from_image(_cells)
+	_road_paint = RoadPaint.new(sim.world.size, PAD)
+	_road_paint.refresh(_walks, sim.town.road_shape())
 	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_RG8)
 	_paint_yards()
 	_show_age()
@@ -57,6 +60,7 @@ func setup(sim: Simulation) -> void:
 		Look.grass().set_shader_parameter(&"paved", _paved_texture)
 	for material in users:
 		material.set_shader_parameter(&"cells", _texture)
+		material.set_shader_parameter(&"roads", _road_paint.texture)
 		material.set_shader_parameter(&"noise", noise)
 		material.set_shader_parameter(&"map_size", Vector2(sim.world.size))
 		material.set_shader_parameter(&"cell_size", Grid3D.CELL)
@@ -130,6 +134,8 @@ func _refresh_roads() -> void:
 	var changed := walks.keys().filter(func(cell: Vector2i) -> bool: return _walks.get(cell, 0.0) != walks[cell])
 	changed.append_array(_walks.keys().filter(func(cell: Vector2i) -> bool: return not walks.has(cell)))
 	_walks = walks
+	if Look.painted:
+		_road_paint.refresh(walks, _sim.town.road_shape())
 	if changed.is_empty():
 		return
 	for cell: Vector2i in changed:

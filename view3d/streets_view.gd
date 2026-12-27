@@ -162,13 +162,14 @@ func _moor_boat(part: Array) -> void:
 
 func _stand(cell: Vector2i, thing: Streets.Thing, facing: int) -> void:
 	var yaw := facing * PI / 2.0
+	var spot := _sim.town.road_shape().spot(cell)
 	match thing:
 		Streets.Thing.FOUNTAIN:
-			_add(&"s_fountain", Vector2(cell), 0.0, 0.0)
+			_add(&"s_fountain", spot, 0.0, 0.0)
 		Streets.Thing.STALL:
-			_add(StringName("s_stall_%d" % (absi(hash(cell * 5)) % STALLS)), Vector2(cell), yaw, 0.0)
+			_add(StringName("s_stall_%d" % (absi(hash(cell * 5)) % STALLS)), spot, yaw, 0.0)
 		Streets.Thing.BENCH:
-			_add(&"q_seat", Vector2(cell), yaw, 0.0)
+			_add(&"q_seat", spot, yaw, 0.0)
 		Streets.Thing.TREE:
-			_add(&"s_ring", Vector2(cell), 0.0, 0.0)
-			_add(&"p_round", Vector2(cell), absi(hash(cell)) % 6, 0.05, PropsView.TREE_SIZE)
+			_add(&"s_ring", spot, 0.0, 0.0)
+			_add(&"p_round", spot, absi(hash(cell)) % 6, 0.05, PropsView.TREE_SIZE)

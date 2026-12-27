@@ -30,10 +30,12 @@ static func kinds(town: Town) -> Dictionary[Vector2i, Kind]:
 		for step in Town.NEIGHBORS:
 			if town.is_water(cell + step) and not town.has_road(cell + step):
 				found[cell] = Kind.QUAY
-		for corner: Vector2i in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.UP, Vector2i(-1, -1)]:
-			if Town.cells_in(Rect2i(cell + corner, Vector2i(2, 2))).all(func(near: Vector2i) -> bool: return town.has_road(near) and not town.is_water(near)):
-				found[cell] = Kind.PLAZA
-				break
+	# ลานคือช่องที่อยู่ในสี่เหลี่ยม 3x3 ที่เป็นถนนทั้งหมด กว้างแค่สองช่องยังเป็นถนนใหญ่
+	for cell in found.keys():
+		var block := Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1))
+		if block.all(func(near: Vector2i) -> bool: return found.has(near)):
+			for near in block:
+				found[near] = Kind.PLAZA
 	for part in crossings(town, town.road_cells()):
 		var kind := _crossing_kind(town, part)
 		for cell in part:
