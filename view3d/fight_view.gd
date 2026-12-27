@@ -32,6 +32,8 @@ var _queue: Array[Dictionary] = []
 var _in_round := 0
 var _now := 0.0
 var _shake := 0.0
+## ฝ่ายที่กำลังวิ่งหนี 1 คือศัตรู -1 คือเรา 0 คือยังสู้กันอยู่
+var _losers := 0
 ## กล้องใกล้แค่ไหน
 var _near := 1.0
 
@@ -74,8 +76,14 @@ func watch(trip: Trip) -> void:
 		fighter.position = fighter.home + Vector3(-3.0 if fighter.villager else 3.0, 0, 0)
 
 
+## สู้จบแล้ว ฝ่ายที่แพ้วิ่งหนีออกจากลาน เรื่องที่ค้างอยู่ในคิวเล่นต่อจนหมด
+func finish(won: bool) -> void:
+	_losers = 1 if won else -1
+
+
 func stop() -> void:
 	_trip = null
+	_losers = 0
 	_ours.clear()
 	_foes.clear()
 	_fallen.clear()
@@ -108,11 +116,13 @@ func _process(delta: float) -> void:
 
 ## กล้องเข้าใกล้เมื่อคนน้อย ถอยออกเมื่อคนมาก 1 คือไกลสุด
 func _room_needed() -> float:
+	if _losers:
+		return _near
 	var widest := 3.2
 	for fighter: Fighter3D in _ours.values() + _foes.values():
 		if not fighter.is_down:
 			widest = maxf(widest, absf(fighter.home.x) + absf(fighter.home.z) * 0.35 + (0.7 if _trip.foe_kind == Foe.Kind.OGRE else 0.0))
-	return clampf(widest / 4.7, 0.72, 1.0)
+	return clampf(widest / 4.7, 0.80, 1.0)
 
 
 ## แนวหน้าเรียงชิดกัน แนวหลังเยื้องไปด้านหลัง ศัตรูเข้าแถวตามจำนวนที่เหลือ
@@ -138,6 +148,11 @@ func _line_up() -> void:
 		var gap := FOE_GAP * (1.8 if big else 1.0)
 		fighter.home = Vector3(FRONT + (0.5 if big else 0.0) + column * gap.x + (i % 2) * 0.22, 0, ((i % deep) - (many - 1) / 2.0) * gap.y)
 		i += 1
+
+
+	for fighter: Fighter3D in foes if _losers > 0 else _ours.values() if _losers < 0 else []:
+		if not fighter.is_down:
+			fighter.home.x += 12.0 * _losers
 
 
 func _stand(line: Array[Fighter3D], x: float, gap: float) -> void:
@@ -180,7 +195,7 @@ func _on_struck(trip: Trip, who: Villager, foe: int, power: float, by_skill: boo
 				return
 			target.be_hit(left)
 			_spark(target.middle(), by_skill)
-			_say(str(roundi(power * 100.0)), target.middle(), SkillEffect.COLORS[who.hero] if by_skill and who.hero >= 0 else Color.WHITE, 1.25 if by_skill else 0.9)
+			_say(str(roundi(power * 100.0 / Skirmish.PACE)), target.middle(), SkillEffect.COLORS[who.hero] if by_skill and who.hero >= 0 else Color.WHITE, 0.95 if by_skill else 0.75)
 		if is_far:
 			var is_magic := by_skill or who.hero in [Heroes.Kind.MAGE, Heroes.Kind.HEALER]
 			var shot := ShotView.new(fighter.position, target.position, SkillEffect.COLORS[who.hero] if is_magic and who.hero >= 0 else Color.TRANSPARENT)
@@ -204,11 +219,11 @@ func _on_bitten(trip: Trip, foe: int, who: Villager, power: float) -> void:
 			if not is_instance_valid(target) or target.is_down:
 				return
 			if power <= 0.0:
-				_say("หลบ", target.middle(), Color("bfe6ff"), 0.7)
+				_say("หลบ", target.middle(), Color("bfe6ff"), 0.6)
 				return
 			target.be_hit(left)
 			_spark(target.middle(), false)
-			_say(str(roundi(power * 100.0)), target.middle(), Color("ff8a78"), 0.95)
+			_say(str(roundi(power * 100.0 / Skirmish.PACE)), target.middle(), Color("ff8a78"), 0.75)
 			if left <= 0.0:
 				target.fall()))
 
@@ -233,7 +248,7 @@ func _on_skill(trip: Trip, who: Villager) -> void:
 		if not _ours.has(who.id):
 			return
 		var fighter := _ours[who.id]
-		_say(Heroes.SKILL_NAMES[who.hero], fighter.position + Vector3(0, 2.0, 0), SkillEffect.COLORS[who.hero], 1.5)
+		_say(Heroes.SKILL_NAMES[who.hero], fighter.position + Vector3(0, 1.35, 0), SkillEffect.COLORS[who.hero], 0.95)
 		if who.hero not in [Heroes.Kind.MAGE, Heroes.Kind.RANGER]:
 			_screen.add_child(SkillEffect.at_target(fighter.position, who.hero))
 		if who.hero == Heroes.Kind.HEALER:
@@ -249,7 +264,7 @@ func _say(text: String, at: Vector3, color: Color, size: float) -> void:
 	label.text = text
 	label.font = preload("res://assets/fonts/title.tres")
 	label.font_size = 64
-	label.pixel_size = 0.0052 * size
+	label.pixel_size = 0.0052 * size * _near
 	label.outline_size = 18
 	label.outline_modulate = Color(0.16, 0.13, 0.14, 0.92)
 	label.modulate = color

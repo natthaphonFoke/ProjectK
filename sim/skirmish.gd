@@ -13,6 +13,8 @@ enum Result { GOING, WON, LOST }
 
 const ROUND := 1.5
 const FOE_HIT := 0.8
+## แรงและการรักษาของทั้งสองฝ่ายคูณเท่านี้ การสู้จึงนานพอให้ดูหรือไปทำอย่างอื่น โดยโอกาสชนะเท่าเดิม
+const PACE := 0.4
 ## ศัตรูเหลือสัดส่วนนี้แล้วแตกหนี
 const BREAKS := 0.25
 ## รุมศัตรูตัวเดียวกันไม่เกินกี่คน
@@ -71,7 +73,7 @@ func play(trip: Trip) -> Result:
 			break
 		var who := ours[i]
 		var aim := (i / GANG) % trip.foes.size()
-		var power := Battle.damage_of(who) * ROUND / Battle.STRIKE_TIME
+		var power := Battle.damage_of(who) * PACE * ROUND / Battle.STRIKE_TIME
 		who.skill_wait = maxf(who.skill_wait - ROUND, 0.0)
 		if Heroes.is_hero(who) and who.skill_wait <= 0.0:
 			who.skill_wait = Heroes.SKILL_TIME[who.hero]
@@ -93,7 +95,7 @@ func play(trip: Trip) -> Result:
 		if _rng.randf() >= FOE_HIT:
 			bitten.emit(trip, id, victim, 0.0)
 			continue
-		var power := Heroes.soften(victim, Foe.DAMAGE[trip.foe_kind] * ROUND / Foe.STRIKE_TIME[trip.foe_kind])
+		var power := Heroes.soften(victim, Foe.DAMAGE[trip.foe_kind] * PACE * ROUND / Foe.STRIKE_TIME[trip.foe_kind])
 		victim.health = maxf(victim.health - power, 0.0)
 		_memories.record(victim, Memories.Kind.WOUNDED if victim.health > 0.0 else Memories.Kind.FELL, Foe.NAMES[trip.foe_kind])
 		bitten.emit(trip, id, victim, power)
@@ -165,9 +167,9 @@ func _use_skill(trip: Trip, who: Villager, aim: int, power: float) -> void:
 			trip.taunt_left = TAUNT_SECONDS
 		Heroes.Kind.HEALER:
 			for other in trip.able():
-				other.health = minf(other.health + Heroes.HEAL * Heroes.power_of(who), 1.0)
+				other.health = minf(other.health + Heroes.HEAL * PACE * Heroes.power_of(who), 1.0)
 		Heroes.Kind.REAPER:
-			who.health = minf(who.health + Heroes.REAP_HEAL * hit.size(), 1.0)
+			who.health = minf(who.health + Heroes.REAP_HEAL * PACE * hit.size(), 1.0)
 	for i in hit.size():
 		_hit(trip, who, hit[i], power * (skill[0] if i == 0 else skill[1]), true)
 
@@ -175,7 +177,7 @@ func _use_skill(trip: Trip, who: Villager, aim: int, power: float) -> void:
 func _hit(trip: Trip, who: Villager, id: int, power: float, by_skill: bool) -> void:
 	var at := trip.foe_ids.find(id)
 	trip.foes[at] -= power
-	trip.valor[who.id] = trip.valor.get(who.id, 0.0) + Heroes.FIGHT_VALOR
+	trip.valor[who.id] = trip.valor.get(who.id, 0.0) + Heroes.FIGHT_VALOR * PACE
 	struck.emit(trip, who, id, power, by_skill)
 	if trip.foes[at] > 0.0:
 		return

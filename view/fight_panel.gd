@@ -142,6 +142,7 @@ func _on_fought(trip: Trip) -> void:
 	if not visible or trip != _trip:
 		return
 	_refresh()
+	_view.finish(trip.has_won)
 	_over.text = "ชนะแล้ว!" if trip.has_won else "ถอยก่อน"
 	_over.add_theme_color_override(&"font_color", Color("ffd84a") if trip.has_won else Color("e6edf5"))
 	_over.add_theme_color_override(&"font_outline_color", Color("5a2c10") if trip.has_won else Color("2c3644"))

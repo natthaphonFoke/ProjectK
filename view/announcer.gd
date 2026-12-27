@@ -31,7 +31,14 @@ const TEXT_WIDTH := 340.0
 const BIG := 27
 const OPEN_SECONDS := 0.42
 const CLOSE_SECONDS := 0.30
+## กลางผ้าอยู่สูงจากขอบบนของจอเท่านี้ และปลายหอกอยู่เหนือกลางผ้าเท่านี้
+const TOP := 196.0
+const REACH_UP := 122.0
 
+## แถบที่ผ้าต้องหลบลงไปอยู่ข้างใต้เมื่อแถบนั้นแสดงอยู่
+var below: Control
+
+var _top := TOP
 var _waiting: Array[Dictionary] = []
 var _shown: Dictionary = {}
 var _age := 0.0
@@ -80,12 +87,14 @@ func _process(delta: float) -> void:
 			return
 		_shown = _waiting.pop_front()
 		_age = 0.0
+		_top = _lowest()
 		_scatter()
 		_emblem = Kit.glyph(EMBLEMS[_shown.kind])
 		_portrait.visible = _shown.who != null
 		if _shown.who:
 			_portrait.texture = Portraits.of(_shown.who)
 	_age += delta
+	_top = move_toward(_top, _lowest(), 260.0 * delta)
 	for bit in _bits:
 		bit.speed.y += 150.0 * delta
 		bit.speed *= 1.0 - 1.1 * delta
@@ -110,7 +119,11 @@ func _scatter() -> void:
 
 ## กลางผ้าบนจอ อยู่ใต้แถบคลังและแถบเตือนภัย
 func middle() -> Vector2:
-	return Vector2(size.x / 2.0 + 42.0, 196.0)
+	return Vector2(size.x / 2.0 + 42.0, _top)
+
+
+func _lowest() -> float:
+	return maxf(TOP, below.position.y + below.size.y + REACH_UP) if below and below.visible else TOP
 
 
 func _draw() -> void:

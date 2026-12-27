@@ -2943,6 +2943,7 @@ func test_hero_teams_fight_in_two_lines() -> void:
 	var trips := sim.expeditions
 	var used: Dictionary[int, int] = {}
 	var hurt := [0.0, 0.0]
+	var long: Array[float] = []
 	trips.skirmish.used_skill.connect(func(_trip: Trip, who: Villager) -> void: used[who.hero] = used.get(who.hero, 0) + 1)
 	trips.skirmish.bitten.connect(func(_trip: Trip, _foe: int, who: Villager, power: float) -> void: hurt[int(Skirmish.is_back(who))] += power)
 	var wins: Array[int] = [0, 0, 0, 0]
@@ -2969,7 +2970,10 @@ func test_hero_teams_fight_in_two_lines() -> void:
 					check(trip.foe_ids.size() == trip.foes.size(), "every foe has a number")
 					fights[level] += 1
 					wins[level] += int(trip.has_won)
-	print("  hero wins by odds: %s of %s, hurt front %.0f back %.0f" % [wins, fights, hurt[0], hurt[1]])
+					long.append(trip.seconds)
+	long.sort()
+	print("  hero wins by odds: %s of %s, hurt front %.0f back %.0f, seconds %.0f/%.0f/%.0f" % [wins, fights, hurt[0], hurt[1], long[long.size() / 10], long[long.size() / 2], long[-1]])
+	check(long[long.size() / 2] > 12.0 and long[-1] < 180.0, "long enough to watch, short enough to wait")
 	check(used.size() == Heroes.NAMES.size(), "every kind used its skill: %s" % used)
 	check(wins[0] < fights[0] * 0.35 and wins[2] > fights[2] * 0.7 and wins[3] >= fights[3] * 0.95, "honest odds")
 	check(hurt[0] > hurt[1] * 1.5, "the front line takes the blows")
@@ -4499,6 +4503,19 @@ func test_danger_is_announced_first() -> void:
 	for i in 8:
 		news._process(0.1)
 	check(news._shown.kind == Announcer.Kind.DANGER, "danger cuts in")
+	var strip := Control.new()
+	strip.position.y = 58.0
+	strip.size = Vector2(300, 48)
+	news.below = strip
+	for i in 10:
+		news._process(0.1)
+	check(news.middle().y - Announcer.REACH_UP >= 106.0, "hangs below the alert strip")
+	strip.hide()
+	for i in 10:
+		news._process(0.1)
+	check(news.middle().y == Announcer.TOP, "and rises again")
+	strip.free()
+	news.below = null
 	for i in 200:
 		news._process(0.1)
 	check(not news.is_showing() and news._waiting.is_empty(), "and all are gone in the end")

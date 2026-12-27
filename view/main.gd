@@ -361,10 +361,13 @@ func _watch_trips() -> void:
 	trips.lost.connect(func(villager: Villager) -> void:
 		_messages.post("ไม่มีใครไปช่วย %s ทัน" % villager.name, Kit.BAD))
 	trips.returned.connect(func(trip: Trip) -> void:
+		if trip.kind == Trip.Kind.HUNT:
+			# อยู่ใกล้เมือง ใบรายงานบอกครบแล้ว
+			return
 		var brought := PackedStringArray(["%d เหรียญ" % trip.coins] if trip.coins > 0 else [])
 		for goods in trip.cargo:
 			brought.append("%s %d" % [Goods.NAMES[goods], trip.cargo[goods]])
-		_messages.post("%s%s%s" % [_trip_name(trip), "กำลังเดินกลับบ้าน" if trip.kind == Trip.Kind.HUNT else "กลับถึงเมืองแล้ว", " ได้ " + " ".join(brought) if brought else ""], Kit.GOOD))
+		_messages.post("%sกลับถึงเมืองแล้ว%s" % [_trip_name(trip), " ได้ " + " ".join(brought) if brought else ""], Kit.GOOD))
 
 
 func _watch_stories() -> void:
@@ -469,6 +472,7 @@ static func _trip_name(trip: Trip) -> String:
 func _watch_raids() -> void:
 	_order_bar.setup(_build)
 	_alert.setup(sim)
+	_news.below = _alert
 	# อยู่ใต้แถบของเสมอ แถบมีหนึ่งหรือสองแถว
 	_stock_bar.resized.connect(func() -> void: _alert.position.y = _stock_bar.position.y + _stock_bar.size.y + 8.0)
 	_alert.look_requested.connect(_world.look_at_cell)
