@@ -18,6 +18,8 @@ const APART := 0.24
 const DECK := 0.16
 ## พื้นไม้ใต้บ้านที่อยู่เหนือน้ำ
 const FLOOR := 0.05
+## ของในสวนแตะพื้นแคบกว่าที่ที่มันจองไว้
+const THING_FOOT := 0.4
 const WATER_BED := -1.25
 
 ## สีหลังคากับบานหน้าต่างของแต่ละแนว บ้านในละแวกเดียวกันใช้สีเดียวกันแต่เข้มอ่อนไม่เท่ากัน
@@ -119,6 +121,8 @@ class Home:
 	var wheel := Transform3D()
 	var has_wheel := false
 	var height := 0.0
+	## กรอบของเรือนและของในสวนที่แตะพื้น
+	var feet: Array[Rect2] = []
 
 
 static var _parts: Dictionary[StringName, Array] = {}
@@ -211,6 +215,7 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 		_reach_water()
 		_fence_yard()
 	_fill_yard()
+	_leave_feet()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _points
@@ -220,6 +225,18 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 	_home.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_home.height = _home.mesh.get_aabb().end.y
 	return _home
+
+
+## บ้านบนพื้นไม้เหนือน้ำไม่แตะพื้น
+func _leave_feet() -> void:
+	if _site.is_afloat():
+		return
+	for body in _bodies:
+		if body.base < 0.5:
+			_home.feet.append(Rect2(body.x0, body.z0, body.x1 - body.x0, body.z1 - body.z0))
+	for thing in _things:
+		var r := thing.z * THING_FOOT
+		_home.feet.append(Rect2(thing.x - r, thing.y - r, r * 2.0, r * 2.0))
 
 
 func _add(part: StringName, place: Transform3D) -> void:

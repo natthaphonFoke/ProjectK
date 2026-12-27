@@ -10,6 +10,13 @@ uniform sampler2D roads : filter_linear, repeat_disable;
 uniform sampler2D paved : filter_linear, repeat_disable;
 uniform sampler2D paving_paint : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+// 1 ใต้ฐานของบ้านและของที่ตั้งอยู่ ลดหนึ่งต่อหนึ่งช่อง (Footings)
+uniform sampler2D feet : filter_linear, repeat_disable;
+// แผ่นหินแต่ละแผ่นใน paving_paint: rg ทางไปกลางแผ่น b ระยะถึงขอบ a เลขประจำแผ่น (tools/ground/slabs.py)
+uniform sampler2D slabs : filter_nearest, repeat_enable;
+const float SLAB_TILE = 3.0;
+const float SLAB_REACH = 1.125;
+const vec2 SLAB_SEAM = vec2(0.5789, 0.5651);
 uniform vec2 map_size;
 uniform float cell_size;
 uniform float pad;
@@ -138,11 +145,18 @@ void fragment() {
 	float tuft = texture(noise, place * 0.62 + 0.21).r;
 	float fray = (tuft - 0.5) * 0.42 + (fine - 0.5) * 0.16;
 	vec3 thin = mix(grass, dirt, 0.42) * 0.92;
-	float worn = texture(paved, cell_uv(place + wobble * 0.3)).g + fray * 0.7;
+	float drift = (texture(noise, place * 0.043 + 0.11).r - 0.5) * 1.1 + (texture(noise, place * 0.13 + 0.53).r - 0.5) * 0.7;
+	float worn = texture(paved, cell_uv(place + wobble * 0.3)).g;
+	worn += fray * 0.7 + drift * 0.75 * smoothstep(0.02, 0.10, worn) * (1.0 - smoothstep(0.7, 0.9, worn));
 	color = mix(color, thin, smoothstep(0.12, 0.26, worn) * 0.85);
 	color = mix(color, dirt, smoothstep(0.28, 0.38, worn) * 0.95);
+	// ริมผนังและฐานของทุกอย่างหญ้าบางลงเป็นดินย่ำ กว้างแคบไม่เท่ากัน
+	float foot = texture(feet, cell_uv(place)).r;
+	float rim = foot + drift * 0.30 + fray * 0.55;
+	color = mix(color, thin, smoothstep(0.58, 0.78, rim) * 0.85);
+	color = mix(color, dirt * 0.90, smoothstep(0.80, 0.92, rim) * step(0.45, foot));
 	vec2 way = texture(roads, cell_uv(place + wobble * 0.30)).rg;
-	float road = way.r + fray * 0.55;
+	float road = way.r + fray * 0.55 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r);
 	float kind = way.g + (fine - 0.5) * 0.24;
 	float paving = step(0.70, kind);
 	float gravel = step(0.20, kind) * (1.0 - paving);
@@ -154,7 +168,7 @@ void fragment() {
 	color = mix(color, earth, smoothstep(0.32, 0.50, road));
 	color = mix(color, grass * 0.92, smoothstep(0.60, 0.68, tuft) * smoothstep(0.38, 0.42, road) * (1.0 - smoothstep(0.50, 0.66, way.r)));
 	float open = max(sandy, earthy) - 0.12;
-	if (max(max(road, worn), open) > 0.20) {
+	if (max(max(road, worn), max(open, rim - 0.45)) > 0.20) {
 		vec2 spot = place / STONE;
 		vec4 rock_at = nearest_stone(spot);
 		vec2 away = spot - rock_at.xy;
@@ -163,10 +177,12 @@ void fragment() {
 		float slope = dot(away, vec2(-0.55, -0.83)) * 0.10;
 		if (paving > 0.0) {
 			// ปูหิน ก้อนริมทางหลุดบ้าง หญ้าแทรกร่อง
-			float laid = texture(roads, cell_uv(rock_at.xy * STONE + wobble * 0.2)).r + (rock_at.w - 0.5) * 0.30;
+			float laid = texture(roads, cell_uv(rock_at.xy * STONE + wobble * 0.2)).r + (rock_at.w - 0.5) * 0.36 + drift * 0.42;
 			vec3 tone = mix(vec3(0.585, 0.595, 0.625), vec3(0.715, 0.705, 0.70), rock_at.w);
 			tone = mix(tone, vec3(0.70, 0.645, 0.585), step(0.80, fract(rock_at.w * 7.0)));
 			tone *= 0.96 + 0.10 * smoothstep(0.44, 0.56, patches);
+			// ใกล้ลานใหญ่สีซีดเข้าหาแผ่นหินของลาน
+			tone = mix(tone, vec3(0.76, 0.745, 0.72) * (0.92 + 0.16 * rock_at.w), smoothstep(0.05, 0.40, texture(paved, cell_uv(place)).r) * 0.75);
 			vec3 gap = mix(paint(vec3(0.47, 0.47, 0.475)), grass * 0.70, smoothstep(0.42, 0.56, middle + (0.60 - way.r) * 0.4));
 			vec3 stones = mix(gap, paint(tone + slope), mix(0.75, smoothstep(0.06, 0.13, rock_at.z), crisp));
 			color = mix(color, stones, step(0.44, laid));
@@ -183,16 +199,34 @@ void fragment() {
 		// ก้อนหินกระจายบนทางดิน
 		float round_at = length(away);
 		float size = 0.08 + 0.13 * fract(rock_at.w * 13.0);
-		float pebble = max(step(0.78, rock_at.w) * smoothstep(0.34, 0.42, max(road, worn)), step(0.93, rock_at.w) * smoothstep(0.34, 0.42, open) * (1.0 - steep)) * crisp * (1.0 - paving * smoothstep(0.34, 0.42, road));
+		float pebble = max(max(step(0.78, rock_at.w) * smoothstep(0.34, 0.42, max(road, worn)), step(0.58, rock_at.w) * smoothstep(0.76, 0.84, rim) * step(0.45, foot)), step(0.93, rock_at.w) * smoothstep(0.34, 0.42, open) * (1.0 - steep)) * crisp * (1.0 - paving * smoothstep(0.34, 0.42, road));
 		color = mix(color, dirt * 0.62, pebble * smoothstep(size + 0.05, size + 0.02, length(away - vec2(0.03, 0.05))));
 		color = mix(color, paint(vec3(0.72, 0.70, 0.67) + slope * 4.0), pebble * smoothstep(size, size - 0.03, round_at));
 	}
-	float yard = texture(paved, cell_uv(place + wobble * 0.2)).r + (fine - 0.5) * 0.12;
-	color = mix(color, stone * 0.6, smoothstep(0.40, 0.43, yard));
-	color = mix(color, stone, smoothstep(0.455, 0.485, yard));
+	// ลานหินแผ่นใหญ่: ริมลานหินหายไปทีละแผ่น เหลือแผ่นเล็กประปรายในหญ้า ร่องกลายเป็นดินและหญ้า
+	float yard = 0.0;
+	float spread = texture(paved, cell_uv(place)).r;
+	if (spread > 0.02) {
+		vec4 slab = texture(slabs, place / SLAB_TILE);
+		vec2 middle_of = (floor(place / SLAB_TILE * 512.0) + 0.5) / 512.0 * SLAB_TILE + (slab.rg - 0.5) * SLAB_REACH;
+		float luck = fract(slab.a * 17.0 + dot(floor(middle_of / SLAB_TILE + SLAB_SEAM), vec2(0.7548, 0.5698)));
+		float bend = (textureLod(noise, middle_of * 0.043 + 0.11, 0.0).r - 0.5) * 0.75 + (textureLod(noise, middle_of * 0.13 + 0.53, 0.0).r - 0.5) * 0.5;
+		float laid = texture(paved, cell_uv(middle_of)).r;
+		// กลางลานครบทุกแผ่น
+		laid += bend * (1.0 - smoothstep(0.62, 0.80, laid));
+		float stays = max(smoothstep(0.48, 0.52, laid + (luck - 0.5) * 0.16), step(0.74, luck) * smoothstep(0.22, 0.27, laid));
+		float whole = smoothstep(0.52, 0.74, spread + drift * 0.6 + (fine - 0.5) * 0.3) * stays;
+		// ร่องกลางลานเป็นทรายตามภาพ ร่องริมลานเห็นพื้นข้างใต้
+		float body = smoothstep(0.10, 0.22, slab.b);
+		color = mix(color, color * 0.72, stays * smoothstep(0.0, 0.10, slab.b) * (1.0 - body) * (1.0 - whole));
+		yard = max(body * stays, whole);
+		color = mix(color, stone, yard);
+	}
+	// เงาจางตรงที่ผนังชนพื้น
+	color *= 1.0 - 0.26 * smoothstep(0.86, 0.99, foot);
 
 	// หิมะบางตรงที่คนเดินและในป่า เห็นพื้นลอดเป็นปื้น
-	float bare = max(max(smoothstep(0.30, 0.50, road), smoothstep(0.26, 0.40, worn)) * 0.75, smoothstep(0.36, 0.52, yard) * 0.65);
+	float bare = max(max(smoothstep(0.30, 0.50, road), smoothstep(0.26, 0.40, worn)) * 0.75, yard * 0.65);
 	bare = max(bare, smoothstep(0.35, 0.6, near.b) * 0.35);
 	bare = max(bare, smoothstep(0.42, 0.60, shore));
 	float snow = smoothstep(0.0, 0.35, season.w * 1.25 - bare - (stroke * 0.7 + fine * 0.3) * 0.55 * (0.4 + bare));

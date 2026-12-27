@@ -8,6 +8,7 @@ uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D roads : filter_linear, repeat_disable;
 uniform sampler2D paved : filter_linear, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+uniform sampler2D feet : filter_linear, repeat_disable;
 // รอยเท้า 0.5 คือไม่มีใครเหยียบ มากกว่านั้นคือลู่ลง น้อยกว่าคือดีดกลับ
 uniform sampler2D steps : filter_linear, repeat_disable;
 uniform vec2 map_size;
@@ -61,8 +62,14 @@ void vertex() {
 	float room = 1.0 - smoothstep(0.18, 0.34, here.r + rough * 0.4);
 	// หญ้าเตี้ยลงแล้วล้ำขอบทางเข้าไปนิดหนึ่ง
 	float tuft = textureLod(noise, at.xz * 0.62 + 0.21, 0.0).r - 0.5;
-	room *= 1.0 - smoothstep(0.24, 0.50, textureLod(roads, cell_uv(at.xz), 0.0).r + rough * 0.25 + tuft * 0.36);
-	room *= 1.0 - smoothstep(0.14, 0.40, floor_kind.g + floor_kind.r + rough * 0.25 + tuft * 0.4);
+	float drift = (textureLod(noise, at.xz * 0.043 + 0.11, 0.0).r - 0.5) * 1.1 + (textureLod(noise, at.xz * 0.13 + 0.53, 0.0).r - 0.5) * 0.7;
+	vec2 way = textureLod(roads, cell_uv(at.xz), 0.0).rg;
+	room *= 1.0 - smoothstep(0.24, 0.50, way.r + tuft * 0.36 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r));
+	room *= 1.0 - smoothstep(0.14, 0.40, floor_kind.g + tuft * 0.4 + drift * 0.75 * smoothstep(0.02, 0.10, floor_kind.g));
+	room *= 1.0 - smoothstep(0.34, 0.56, floor_kind.r + drift * 0.6 + tuft * 0.3);
+	// ขึ้นชิดผนังเป็นหย่อมๆ ไม่ทะลุเข้าไปในตัวบ้าน
+	float foot = textureLod(feet, cell_uv(at.xz), 0.0).r;
+	room *= (1.0 - 0.9 * smoothstep(0.72, 0.94, foot + drift * 0.30 + tuft * 0.5)) * (1.0 - smoothstep(0.95, 0.99, foot));
 	room *= 1.0 - 0.75 * smoothstep(0.35, 0.65, here.b);
 	room *= 1.0 - 0.90 * smoothstep(0.16, 0.62, soil.g + rough * 0.3 + tuft * 0.45);
 	room *= 1.0 - smoothstep(0.14, 0.56, soil.r + rough * 0.3 + tuft * 0.45);

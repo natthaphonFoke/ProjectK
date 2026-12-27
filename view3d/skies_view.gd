@@ -2,12 +2,11 @@ class_name SkiesView
 extends Node3D
 ## คืนฝนดาวตก: เส้นแสงวาบผ่านเหนือเมืองแล้วจางก่อนถึงพื้น กล้องมองลงเสมอจึงให้ดาวตกผ่านหน้ากล้อง ไม่ใช่บนฟ้า
 
-const STREAKS := 22
+const STREAKS := 18
 const SECONDS := Vector2(0.55, 1.15)
 const PAUSE := Vector2(0.2, 2.8)
-const SPEED := 34.0
-const LENGTH := 9.5
-const WIDTH := 0.21
+const LENGTH := 7.5
+const WIDTH := 0.16
 const COLORS: Array[Color] = [Color("dff2ff"), Color("9fd4ff"), Color("fff0c8")]
 
 
@@ -16,6 +15,7 @@ class Streak:
 	var material: StandardMaterial3D
 	var from := Vector3.ZERO
 	var way := Vector3.DOWN
+	var speed := 1.0
 	var life := 1.0
 	var age := 0.0
 	var color := Color.WHITE
@@ -52,37 +52,40 @@ func _init(sim: Simulation) -> void:
 
 
 ## คืน 0 ถึง 1 ว่าฟ้าคืนนี้สว่างกว่าคืนปกติแค่ไหน
-func show_at(camera: Camera3D, focus: Vector3, distance: float, delta: float) -> float:
+func show_at(camera: Camera3D, distance: float, delta: float) -> float:
 	visible = _sim.skies.is_falling()
 	if not visible:
 		return 0.0
 	for streak in _streaks:
 		streak.age += delta
 		if streak.age >= streak.life:
-			_restart(streak, camera, focus, distance)
+			_restart(streak, camera, distance)
 		streak.node.visible = streak.age >= 0.0
 		if not streak.node.visible:
 			continue
 		var part := streak.age / streak.life
-		var at := streak.from + streak.way * SPEED * streak.age
+		var at := streak.from + streak.way * streak.speed * streak.age
 		# แผ่นบางหันหน้าหากล้องเสมอ
 		var side := streak.way.cross(camera.global_position - at).normalized()
-		var size := clampf(distance / 38.0, 0.6, 2.2)
+		var size := clampf(distance / 46.0, 0.4, 2.2)
 		streak.node.global_transform = Transform3D(side * size, -streak.way * size * smoothstep(0.0, 0.25, part), side.cross(-streak.way), at)
 		streak.material.albedo_color = streak.color * (smoothstep(0.0, 0.12, part) * (1.0 - smoothstep(0.55, 1.0, part)))
 	return 1.0
 
 
-func _restart(streak: Streak, camera: Camera3D, focus: Vector3, distance: float) -> void:
-	var right := camera.global_basis.x
-	var ahead := Vector3(-camera.global_basis.z.x, 0, -camera.global_basis.z.z).normalized()
-	streak.way = (right * -0.72 + Vector3.DOWN * 0.62 + ahead * _rng.randf_range(-0.05, 0.12)).normalized()
+## วิ่งเฉียงลงผ่านหน้าจอ ลอยอยู่ระหว่างกล้องกับหลังคา ไม่ว่ากล้องจะใกล้ไกลหรือก้มแค่ไหน
+func _restart(streak: Streak, camera: Camera3D, distance: float) -> void:
+	var screen := camera.get_viewport().get_visible_rect().size
+	var spot := Vector2(_rng.randf_range(0.22, 1.12), _rng.randf_range(-0.12, 0.50))
+	var goal := spot + Vector2(-0.36, 0.40) * _rng.randf_range(0.8, 1.2)
+	var depth := distance * _rng.randf_range(0.50, 0.66)
+	streak.from = camera.project_position(spot * screen, depth)
+	streak.way = camera.project_position(goal * screen, depth * 1.08) - streak.from
 	streak.life = _rng.randf_range(SECONDS.x, SECONDS.y)
+	streak.speed = streak.way.length() / streak.life
+	streak.way = streak.way.normalized()
 	streak.age = -_rng.randf_range(PAUSE.x, PAUSE.y)
 	streak.color = COLORS[_rng.randi() % COLORS.size()] * _rng.randf_range(0.6, 1.0)
-	# เริ่มสูงพอที่จะดับก่อนถึงหลังคา
-	streak.from = focus + right * _rng.randf_range(-0.1, 1.05) * distance + ahead * _rng.randf_range(-0.1, 1.0) * distance
-	streak.from.y = focus.y + 8.0 - streak.way.y * SPEED * streak.life + _rng.randf_range(0.0, 5.0)
 
 
 ## หัวสว่างอยู่ที่จุดกำเนิด หางเรียวไปทาง +Y

@@ -57,6 +57,8 @@ const SHINING: Dictionary[StringName, float] = {Decor.LIGHTHOUSE: 9.0, Decor.CRY
 const TREE_SIZE := 0.72
 ## ของริมน้ำ อยู่ในไฟล์เดียวกับบ้านในย่าน
 const WATERSIDE: Array[StringName] = [&"boat"]
+## ของที่แตะพื้นแค่ปลายเสา
+const HANGING: Array[StringName] = [&"laundry", &"lamp", &"fence"]
 
 var _sim: Simulation
 ## ช่องข้างบ้านที่มีของตั้งอยู่
@@ -68,6 +70,8 @@ var _standing: Dictionary[String, bool] = {}
 var _glass := StandardMaterial3D.new()
 var _pool := StandardMaterial3D.new()
 var _power := 0.0
+## รอยฐานของทุกชิ้น (Footings)
+var _feet: Array[Transform2D] = []
 ## แสงเย็นของผลึก
 var _cool := StandardMaterial3D.new()
 var _cool_pool: StandardMaterial3D
@@ -116,6 +120,10 @@ func set_power(power: float) -> void:
 	_power = power
 
 
+func feet() -> Array[Transform2D]:
+	return _feet
+
+
 func _process(delta: float) -> void:
 	for sails in _sails:
 		sails.rotate_object_local(Vector3.BACK, delta * SAIL_SPEED)
@@ -126,6 +134,7 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	_sails.clear()
 	_beams.clear()
+	_feet.clear()
 	for child in get_children():
 		child.queue_free()
 	var places: Dictionary[StringName, Array] = {}
@@ -142,6 +151,9 @@ func refresh() -> void:
 	var standing: Dictionary[String, bool] = {}
 	_decorate(standing)
 	for kind in places:
+		if Look.painted and kind not in WATERSIDE and kind not in HANGING:
+			for spot: Transform3D in places[kind]:
+				_feet.append(Footings.under(BuildingModels.thing(kind), spot))
 		var spots: Array[Transform3D] = []
 		spots.assign(places[kind])
 		var colors: Array[Color] = []
@@ -175,6 +187,8 @@ func _decorate(standing: Dictionary[String, bool]) -> void:
 		var colors: Array[Color] = []
 		for spot in spots:
 			colors.append(tree_color(Grid3D.to_cell(spot.origin)) if type == Decor.TREE else Color.WHITE)
+			if type not in [Decor.TREE, Decor.BANNER, Decor.SILK_ARCH]:
+				_feet.append(Footings.under(decor_mesh(type), spot))
 		Look.scatter_mesh(self, decor_mesh(type), spots, colors, Look.leaf() if type == Decor.TREE else BuildingModels.thing_material(),
 			_births(type, spots, standing)).visibility_range_end = 160.0
 		if SHINING.has(type):

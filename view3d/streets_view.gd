@@ -8,6 +8,7 @@ const SINK := -0.028
 const STALLS := 3
 const BOLLARD_EVERY := 4
 const SEEN := 170.0
+const GROUNDED: Array[StringName] = [&"s_fountain", &"s_ring", &"c_board", &"c_herbs", &"c_table", &"c_haycart", &"c_hearth", &"c_trough", &"c_treering"]
 const STATUE_SIZE := 1.22
 ## ดอกแสงจันทร์รอบรูปปั้น: กี่กอ และห่างจากกลางกี่หน่วย
 const MOON_PATCHES := 9
@@ -88,6 +89,21 @@ func _scatter(piece: StringName, standing: Dictionary[String, bool]) -> void:
 		births.append(0.0 if _is_first or _standing.has(key) else Look.now + i % 12 * 0.05)
 		colors.append(PropsView.tree_color(Grid3D.to_cell(spots[i].origin)) if piece == &"p_round" else Color.WHITE)
 	Look.scatter_mesh(self, _mesh_for(piece), spots, colors, Look.leaf() if piece == &"p_round" else BuildingModels.thing_material(), births).visibility_range_end = SEEN
+
+
+## สะพาน ราว ธง และเรือไม่มีฐานบนดิน
+static func _leaves_foot(piece: StringName) -> bool:
+	return piece in GROUNDED or (piece.begins_with("q_") and not piece.ends_with("boat"))
+
+
+## รอยฐานของของที่ตั้งอยู่ (Footings)
+func feet() -> Array[Transform2D]:
+	var found: Array[Transform2D] = []
+	for piece in _places:
+		if _leaves_foot(piece):
+			for spot: Transform3D in _places[piece]:
+				found.append(Footings.under(_mesh_for(piece), spot))
+	return found
 
 
 func _mesh_for(piece: StringName) -> Mesh:

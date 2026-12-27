@@ -3562,3 +3562,123 @@ func test_homes_stand_in_the_water() -> void:
 	town.erase_homes(decks)
 	paths.rebuild(town)
 	check(decks.all(func(cell: Vector2i) -> bool: return not paths.is_walkable(cell)), "no deck, no way")
+
+
+func test_ruins_hide_in_the_woods() -> void:
+	for map_seed in [3, 5, 8]:
+		var sim := Simulation.new(Vector2i(64, 64), map_seed, true)
+		var ruins := sim.town.ruins()
+		check(ruins.size() <= 3, "at most three ruins on map %d" % map_seed)
+		for cell in ruins:
+			check(sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS, "ruin %s stands on grass" % cell)
+			check(sim.ruins.has_chest(cell), "nobody has been at %s" % cell)
+			for other in ruins:
+				check(other == cell or (other - cell).length() >= 12.9, "ruins %s and %s are apart" % [cell, other])
+	var sim := Simulation.new(Vector2i(64, 64), 3, true)
+	check(not sim.town.ruins().is_empty(), "map 3 has a ruin")
+	check(sim.town.check_decor(Decor.RUIN, sim.world.size / 2) != Town.BuildError.OK, "ruins cannot be bought")
+	# คนแรกที่ยืนใกล้ๆ นานพอเจอหีบครั้งเดียว
+	var cell := sim.town.ruins()[0]
+	var finds: Array[int] = []
+	sim.ruins.found.connect(func(_who: Villager, coins: int) -> void: finds.append(coins))
+	var before := sim.trade.coins
+	var guest := sim.villagers[0]
+	guest.position = Vector2(cell) + Vector2(1, 0)
+	for i in 4000:
+		sim.ruins.tick(i * roundi(Ruins.LOOK_SECONDS / Simulation.STEP))
+	check(finds.size() == 1, "the chest is found once, not %d times" % finds.size())
+	check(finds.size() == 1 and sim.trade.coins == before + finds[0], "the coins go to the town")
+	check(not sim.ruins.has_chest(cell), "the chest is gone")
+	var again := Simulation.from_data(sim.to_data())
+	check(again.town.ruins() == sim.town.ruins() and not again.ruins.has_chest(cell), "ruins survive saving")
+
+
+func test_star_night_comes_once_a_year() -> void:
+	var nights := range(1, 25).filter(Skies.is_star_day)
+	check(nights.size() == 2 and nights[1] - nights[0] == 12, "one night a year: %s" % [nights])
+	var sim := Simulation.new(Vector2i(32, 32), 1)
+	var day: int = nights[0]
+	for sample: Array in [[day, 19.0, false], [day, 21.0, true], [day + 1, 2.0, true], [day + 1, 5.0, false], [day + 1, 21.0, false], [day, 2.0, false]]:
+		sim.ticks = Raids.tick_of(sample[0], sample[1])
+		check(sim.skies.is_falling() == sample[2], "stars on day %d at %.1f" % [sample[0], sample[1]])
+	for villager in sim.villagers:
+		villager.indoors = false
+		villager.task = Villager.Task.NONE
+	sim.villagers[0].indoors = true
+	sim.skies.tick(Raids.tick_of(day, Skies.REMEMBER_HOUR))
+	var saw := func(villager: Villager) -> bool: return villager.memories.any(func(memory: Dictionary) -> bool: return memory.kind == Memories.Kind.STARGAZED)
+	check(not saw.call(sim.villagers[0]), "nobody sees stars through a roof")
+	check(saw.call(sim.villagers[1]), "people outside remember the night")
+
+
+func test_travellers_come_and_go() -> void:
+	var stop := Wayfarers.stop_at
+	check(stop.call(1, 14.0) == Wayfarers.Stop.AWAY, "nobody on the first day")
+	var plan := [[8.0, Wayfarers.Stop.AWAY], [14.0, Wayfarers.Stop.SIGHT], [19.0, Wayfarers.Stop.FIRE], [23.0, Wayfarers.Stop.INN]]
+	for visit in [Wayfarers.FIRST_DAY, Wayfarers.FIRST_DAY + Wayfarers.EVERY]:
+		for part: Array in plan:
+			check(stop.call(visit, part[0]) == part[1], "day %d at %.0f" % [visit, part[0]])
+		check(stop.call(visit + 1, 3.0) == Wayfarers.Stop.INN and stop.call(visit + 1, 8.0) == Wayfarers.Stop.ROAD, "they leave the next morning")
+		check(stop.call(visit + 1, 20.0) == Wayfarers.Stop.AWAY and stop.call(visit + 2, 14.0) == Wayfarers.Stop.AWAY, "gone after that")
+
+
+func test_footings_follow_the_walls() -> void:
+	var feet := Footings.new(Vector2i(20, 20), 2)
+	var home := Footings.patch(Rect2(-2, -1, 4, 2), Transform3D(Basis(Vector3.UP, 0.6), Grid3D.to_world(Vector2(8, 8))))
+	var pot := Footings.patch(Rect2(-0.2, -0.2, 0.4, 0.4), Transform3D(Basis.IDENTITY, Grid3D.to_world(Vector2(15, 4))))
+	check(feet.refresh([home, pot]), "two things stand")
+	check(feet.at(Vector2(8, 8)) > 0.99 and feet.at(Vector2(15, 4)) > 0.9, "full under the middle")
+	# ปลายด้านยาวของบ้านที่เอียงอยู่ในรอย ส่วนมุมของกรอบตรงอยู่นอกรอย
+	var tip := Vector3(1.8, 0, 0).rotated(Vector3.UP, 0.6) / Grid3D.CELL
+	check(feet.at(Vector2(8 + tip.x, 8 + tip.z)) > 0.95, "the print turns with the house")
+	check(feet.at(Vector2(8 + tip.x, 8 - tip.z)) < 0.75, "and leaves the other corner free")
+	check(feet.at(Vector2(8, 12)) == 0.0, "nothing far away")
+	check(not feet.refresh([pot, home]), "the same things need no new paint")
+	check(feet.refresh([home]) and feet.at(Vector2(15, 4)) == 0.0 and feet.at(Vector2(8, 8)) > 0.99, "a thing taken away leaves no print")
+
+
+func test_paving_slabs_are_whole() -> void:
+	# กลางแผ่นที่แต่ละจุดชี้ไปต้องเป็นจุดของแผ่นเดียวกัน ไม่อย่างนั้นริมลานจะมีหินขาดครึ่ง
+	var image: Image = (load("res://assets/ground/paving_slabs.png") as Texture2D).get_image()
+	var size := image.get_size()
+	check(size == Vector2i(512, 512) and not image.has_mipmaps(), "one tile of slabs, kept exact")
+	var lost := 0
+	for y in range(0, size.y, 16):
+		for x in range(0, size.x, 16):
+			var dot := image.get_pixel(x, y)
+			var middle := Vector2i((Vector2(x, y) + (Vector2(dot.r, dot.g) - Vector2.ONE * 0.5) * 192.0).round())
+			if absf(image.get_pixel(posmod(middle.x, size.x), posmod(middle.y, size.y)).a - dot.a) > 0.002:
+				lost += 1
+	check(lost == 0, "%d dots point at another slab" % lost)
+
+
+func test_a_statue_stands_on_a_town_plaza() -> void:
+	for era in [Eras.Era.VILLAGE, Eras.Era.TOWN]:
+		var town := _grass_town()
+		town.era = era
+		town.stock.capacity = 5000
+		town.stock.add(Goods.Kind.WOOD, 2000)
+		town.stock.add(Goods.Kind.STONE, 2000)
+		var from := Vector2i(16, 16)
+		for cell in Town.cells_in(Rect2i(from, Vector2i(8, 8)).grow(3)):
+			town.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+		check(town.place_road(Town.cells_in(Rect2i(from, Vector2i(8, 8)))), "a plaza")
+		for i in 4:
+			for origin: Vector2i in [from + Vector2i(i * 2, -2), from + Vector2i(8, i * 2)]:
+				check(town.place_building(BuildingTypes.COTTAGE, origin) != null, "a cottage at %s" % origin)
+		var things := town.street_things().values().map(func(part: Array) -> Streets.Thing: return part[0])
+		check(things.count(Streets.Thing.STATUE) == int(era == Eras.Era.TOWN), "statues in era %d" % era)
+		check(things.has(Streets.Thing.FOUNTAIN) or era == Eras.Era.TOWN, "a village has a fountain")
+
+
+## ทุกอาคารมีผนังให้ดินไล่เข้าหา และรอยไม่ล้นที่ดินของตัวเอง
+func test_every_building_leaves_a_print() -> void:
+	var town := _grass_town()
+	for type in BuildingTypes.NAMES:
+		if type in BuildingModels.OPEN_YARDS:
+			continue
+		var building := town.plan_building(type, Vector2i(30, 30))
+		var feet := BuildingModels.feet(building, 0, null)
+		check(feet.size() == 1, "%s leaves one print" % type)
+		var half := feet[0].x.length() * feet[0].y.length()
+		check(half > 0.08 and feet[0].x.length() <= building.size / 2.0 + 0.15 and feet[0].y.length() <= building.size / 2.0 + 0.15, "%s has a sound print %s" % [type, feet[0]])

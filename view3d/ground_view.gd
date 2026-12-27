@@ -22,6 +22,12 @@ const PAVED_LOOKS: Array[StringName] = [HomeRules.TOWN, HomeRules.BELFRY]
 ## ขอบลานเข้ามาจากขอบช่องเล็กน้อย เห็นถนนหินล้อมลาน
 const PLAZA_PAVING := 0.86
 const PAVED_TYPES: Array[StringName] = [BuildingTypes.TOWN_HALL, BuildingTypes.STOREHOUSE]
+## หญ้าบางแค่ไหนรอบโรงงาน และในรั้วของอาคารที่มีลาน
+const WORK_WEAR := 0.66
+const WEARS: Dictionary[StringName, float] = {
+	BuildingTypes.STOREHOUSE: WORK_WEAR, BuildingTypes.WOODCUTTER: WORK_WEAR, BuildingTypes.QUARRY: WORK_WEAR, BuildingTypes.HUNTER: WORK_WEAR,
+	BuildingTypes.WEAVER: WORK_WEAR, BuildingTypes.MINE: WORK_WEAR, BuildingTypes.SMITHY: WORK_WEAR, BuildingTypes.WATCHTOWER: WORK_WEAR,
+	BuildingTypes.FARM: 0.55, BuildingTypes.PASTURE: 0.40, BuildingTypes.SCHOOL: 0.40, BuildingTypes.TRAINING_YARD: 0.62, BuildingTypes.CASTLE: 0.5}
 
 ## ผืนดินหลายแบบ มีในแนวภาพวาดเท่านั้น
 var soils: Soils
@@ -34,6 +40,9 @@ var _cells: Image
 var _walks: Dictionary[Vector2i, Vector2] = {}
 var _texture: ImageTexture
 var _road_paint: RoadPaint
+## ของที่ตั้งบนพื้นนอกจากอาคาร แต่ละวิวคืนรอยฐานของตัวเอง
+var things: Array[Callable] = []
+var _feet: Footings
 ## r ลานปูหินใต้ศาลากลาง คลัง และบ้านใหญ่ g ลานดินรอบกองไฟ
 var _paved: Image
 var _paved_texture: ImageTexture
@@ -64,6 +73,7 @@ func setup(sim: Simulation) -> void:
 	_paint_yards()
 	_paved_texture = ImageTexture.create_from_image(_paved)
 	_ground.set_shader_parameter(&"paved", _paved_texture)
+	_feet = Footings.new(sim.world.size, PAD)
 	_ground.set_shader_parameter(&"grass_paint", preload("res://assets/ground/grass.jpg"))
 	_ground.set_shader_parameter(&"road_paint", preload("res://assets/ground/road.jpg"))
 	_ground.set_shader_parameter(&"paving_paint", preload("res://assets/ground/paving.jpg"))
@@ -74,6 +84,9 @@ func setup(sim: Simulation) -> void:
 		users.append(Look.fall())
 		users.append(Look.brook())
 		Look.grass().set_shader_parameter(&"paved", _paved_texture)
+		for material: ShaderMaterial in [_ground, Look.grass()]:
+			material.set_shader_parameter(&"feet", _feet.texture)
+		_ground.set_shader_parameter(&"slabs", preload("res://assets/ground/paving_slabs.png"))
 		_tell_soils()
 	for material in users:
 		material.set_shader_parameter(&"cells", _texture)
@@ -175,6 +188,18 @@ func refresh() -> void:
 	_refresh_roads()
 	_paint_yards()
 	_paved_texture.update(_paved)
+
+
+## เรียกหลังจากของทุกชิ้นตั้งเสร็จ
+func show_feet() -> void:
+	if not Look.painted:
+		return
+	var feet: Array[Transform2D] = []
+	for building: Building in _sim.town.buildings.values():
+		feet.append_array(BuildingModels.feet(building, _sim.town.tier_of(building), _sim.town.site_of(building)))
+	for thing in things:
+		feet.append_array(thing.call())
+	_feet.refresh(feet)
 
 
 ## ผืนที่มีเนินเป็น mesh ของตัวเอง ผืนราบใช้แผ่นเดียวกันทั้งหมด
@@ -294,18 +319,59 @@ func _paint_yards() -> void:
 		var sides := Surroundings.sides(_sim.town)
 		for cell in sides:
 			if sides[cell] == Surroundings.Ground.WORK:
-				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(0, 0.62, 0))
+				_wear(cell, WORK_WEAR)
+		for building: Building in _sim.town.buildings.values():
+			if WEARS.has(building.type):
+				for cell in building.cells():
+					_wear(cell, WEARS[building.type])
 	if _sim.town.era > 0:
 		# ลานของเมืองปูแผ่นหินใหญ่ ต่างจากถนนที่ปูหินก้อน
 		var kinds := _sim.town.street_kinds()
 		for cell in kinds:
 			if kinds[cell] == Streets.Kind.PLAZA:
 				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(PLAZA_PAVING, 0, 0))
+	if Look.painted:
+		_soften_paving()
 	for yard in _sim.town.yards:
 		var spot := yard.cell + Vector2i(PAD, PAD)
 		for around in Neighborhoods.around(spot):
 			_paved.set_pixelv(around, Color(_paved.get_pixelv(around).r, 0.5, 0))
 		_paved.set_pixelv(spot, Color(0, 1, 0))
+
+
+## คนย่ำจนหญ้าบาง ไม่ทับลานหินที่วาดไว้
+func _wear(cell: Vector2i, much: float) -> void:
+	var dot := cell + Vector2i(PAD, PAD)
+	_paved.set_pixelv(dot, Color(_paved.get_pixelv(dot).r, much, 0))
+
+
+## มุมลานมน ริมลานค่อยๆ จาง shader ใช้ค่านี้เลือกว่าหินแผ่นไหนยังอยู่
+## ด้านที่ชนอาคารหรือน้ำไม่จาง ลานจึงไปถึงหน้าบ้านและท่าน้ำ
+func _soften_paving() -> void:
+	# ค่าในหนึ่งช่องคือ (ลานหิน ดินย่ำ)
+	var laid: Dictionary[Vector2i, Vector2] = {}
+	var near: Dictionary[Vector2i, bool] = {}
+	for y in range(1, _paved.get_height() - 1):
+		for x in range(1, _paved.get_width() - 1):
+			var value := _paved.get_pixel(x, y)
+			if value.r > 0.0 or value.g > 0.0:
+				laid[Vector2i(x, y)] = Vector2(value.r, value.g)
+				near[Vector2i(x, y)] = true
+				for around in Neighborhoods.around(Vector2i(x, y)):
+					near[around] = true
+	for dot in near:
+		var sum := Vector2.ZERO
+		var share := 0.0
+		for around in Town.cells_in(Rect2i(dot - Vector2i.ONE, Vector2i(3, 3))):
+			var cell := around - Vector2i(PAD, PAD)
+			if not laid.has(around) and (_sim.town.building_at(cell) or _sim.town.is_water(cell)):
+				continue
+			var off := (around - dot).abs()
+			var weight := 1.0 / (1 << (off.x + off.y))
+			sum += weight * laid.get(around, Vector2.ZERO)
+			share += weight
+		sum /= maxf(share, 0.01)
+		_paved.set_pixelv(dot, Color(sum.x, sum.y, 0))
 
 
 func _paint_all() -> void:

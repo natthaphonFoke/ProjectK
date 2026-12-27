@@ -166,11 +166,15 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.festival.began.connect(func() -> void: _sounds.event(&"glory"))
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
+	_ground.things = [_props.feet, _streets.feet]
+	if _courts:
+		_ground.things.append(_courts.feet)
+	_ground.show_feet()
 	# เนินเตี้ยราบลงก่อนที่อาคารจะวางตัว แล้วค่อยวาดของรอบๆ ใหม่
 	sim.town.changed.connect(_ground.settle)
 	_ground.settled.connect(_reset_around.bind(nature))
 	sim.town.changed.connect(_sync_buildings.bind(true))
-	var chores: Array[Callable] = [_props.refresh, _streets.refresh, _ground.refresh, nature.refresh]
+	var chores: Array[Callable] = [_props.refresh, _streets.refresh, _ground.refresh, _ground.show_feet, nature.refresh]
 	if Look.painted:
 		chores.append(_water_plants.refresh)
 		chores.append(_cliffs.refresh)
@@ -383,7 +387,7 @@ func _move_scene(delta: float) -> void:
 	var night := clampf(daylight.lamp_power / 1.5, 0.0, 1.0)
 	_wildlife.update(delta, night, camera.focus, _footprints)
 	_ruins.show_at(night)
-	daylight.stars = move_toward(daylight.stars, _skies.show_at(camera, camera.focus, camera.distance, delta), delta * 0.4)
+	daylight.stars = move_toward(daylight.stars, _skies.show_at(camera, camera.distance, delta), delta * 0.4)
 	_drift.follow(camera.focus, camera.distance)
 	_finish.set_shader_parameter(&"day", 1.0 - 0.45 * daylight.lamp_power / 1.5)
 

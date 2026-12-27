@@ -103,6 +103,9 @@ const GRAND_COLORS: Array[Array] = [
 	[Color("3f5a8a"), Color("f0c050")], [Color("7a3f6a"), Color("f0b85a")], [Color("2f6f6a"), Color("f2c860")],
 	[Color("9a3a44"), Color("f0c878")], [Color("4a4f7a"), Color("e8a860")]]
 
+## ลานโล่งในรั้ว ไม่มีผนังรอบ พื้นสึกตาม GroundView.WEARS แทน
+const OPEN_YARDS: Array[StringName] = [BuildingTypes.PASTURE, BuildingTypes.TRAINING_YARD]
+
 static var _glow := 0.0
 static var _materials: Dictionary[BaseMaterial3D, bool] = {}
 static var _houses: Dictionary[StringName, Mesh] = {}
@@ -158,18 +161,14 @@ static func smokes(model: Node3D) -> Array[Node]:
 static func _create_painted(building: Building, tier: int, site: HomeSite) -> Node3D:
 	if site:
 		return create_home(site, HomePlan.Lot.of(building).core(), tier)
-	var kind: StringName = PAINTED_MODELS.get(building.type, PAINTED_BLOCK)
+	var kind := _painted_kind(building)
 	var colors: Array = WORK_COLORS.get(building.type, [HOME_COLORS, FINE_COLORS, GRAND_COLORS][tier][building.id % HOME_COLORS.size()])
-	if building.type == BuildingTypes.COTTAGE and not building.is_merged():
-		kind = PAINTED_COTTAGES[building.variant]
 	var holder := Node3D.new()
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = house(kind)
 	mesh.material_override = _paint(colors[0], colors[1])
+	mesh.position = _painted_offset(building)
 	holder.add_child(mesh)
-	if building.type == BuildingTypes.FARM:
-		var corner := (building.size * Grid3D.CELL - FARM_BARN_SIZE) / 2.0 - 0.15
-		mesh.position = Vector3(-corner, 0, -corner)
 	for top: Vector3 in PAINTED_CHIMNEYS.get(kind, []):
 		var smoke := Puffs.create(14, 4.5, Color(0.90, 0.90, 0.90, 0.5), 0.85, null)
 		smoke.position = top
@@ -177,9 +176,44 @@ static func _create_painted(building: Building, tier: int, site: HomeSite) -> No
 	return holder
 
 
+static func _painted_kind(building: Building) -> StringName:
+	if building.type == BuildingTypes.COTTAGE and not building.is_merged():
+		return PAINTED_COTTAGES[building.variant]
+	return PAINTED_MODELS.get(building.type, PAINTED_BLOCK)
+
+
+## โรงนาอยู่มุมหนึ่งของแปลงข้าว
+static func _painted_offset(building: Building) -> Vector3:
+	if building.type != BuildingTypes.FARM:
+		return Vector3.ZERO
+	var corner := (building.size * Grid3D.CELL - FARM_BARN_SIZE) / 2.0 - 0.15
+	return Vector3(-corner, 0, -corner)
+
+
+## รอยฐานบนพื้นของอาคารนี้ บ้านในย่านมีรอยละเรือน (Footings)
+static func feet(building: Building, tier: int, site: HomeSite) -> Array[Transform2D]:
+	var found: Array[Transform2D] = []
+	if building.type in OPEN_YARDS or (building.is_merged() and not building.is_block_anchor()):
+		return found
+	var middle := Grid3D.rect_center(building.block) if building.is_merged() else Grid3D.to_world(building.middle())
+	var place := Transform3D(Basis(Vector3.UP, building.yaw()), middle)
+	if site:
+		for base in HomeBuilder.build(site, tier, _number_of(HomePlan.Lot.of(building).core())).feet:
+			found.append(Footings.patch(base, place))
+	else:
+		# อ่างน้ำพุเตี้ยกว่าผนัง ดูที่พื้นแทน
+		var band := Vector2(-1.0, Footings.LOW) if building.type == BuildingTypes.FOUNTAIN else Footings.WALL
+		found.append(Footings.under(house(_painted_kind(building)), place.translated_local(_painted_offset(building)), band))
+	return found
+
+
+static func _number_of(at: Vector2i) -> int:
+	return absi(hash(at)) % 97
+
+
 ## บ้านในย่าน at คือช่องของที่ดิน แปลงเดิมจึงได้หลังเดิมทุกครั้งที่เปิดเกม
 static func create_home(site: HomeSite, at: Vector2i, tier: int) -> Node3D:
-	var number := absi(hash(at)) % 97
+	var number := _number_of(at)
 	var home := HomeBuilder.build(site, tier, number)
 	var colors := HomeBuilder.colors_of(site, number)
 	var holder := Node3D.new()

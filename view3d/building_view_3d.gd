@@ -4,6 +4,8 @@ extends Node3D
 
 const ROWS := 11
 const SOIL := preload("res://assets/ground/soil.jpg")
+const SOIL_SCALE := 0.956
+const SOIL_SHIFT := 0.0637
 const COTTAGE_NAMES: Array[String] = ["บ้านหิน", "บ้านป่า", "บ้านริมท่า", "บ้านกรอบไม้", "บ้านใต้ถุน", "บ้านปูนเก่า"]
 const BLOCK_NAME := "บ้านใหญ่"
 const GREEN := Color(0.42, 0.62, 0.34)
@@ -218,13 +220,22 @@ func _plant_field() -> void:
 	var soil := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(side, side) * 0.98
-	var earth := StandardMaterial3D.new()
-	earth.albedo_texture = SOIL
-	# ร่องดินในภาพมี 12 แถว ปรับให้ตรงกับแถวข้าว
-	earth.uv1_scale = Vector3.ONE * 0.956
-	earth.uv1_offset = Vector3(0.0637, 0, 0)
-	earth.roughness = 1.0
-	plane.material = earth
+	if Look.painted:
+		# ขอบแปลงไม่ตัดตรง ดินร่วนล้ำเข้าไปในหญ้า
+		var ragged := ShaderMaterial.new()
+		ragged.shader = preload("res://view3d/painted/soil.gdshader")
+		ragged.set_shader_parameter(&"soil", SOIL)
+		ragged.set_shader_parameter(&"noise", GroundView.create_noise())
+		ragged.set_shader_parameter(&"side", side)
+		plane.material = ragged
+	else:
+		var earth := StandardMaterial3D.new()
+		earth.albedo_texture = SOIL
+		# ร่องดินในภาพมี 12 แถว ปรับให้ตรงกับแถวข้าว
+		earth.uv1_scale = Vector3.ONE * SOIL_SCALE
+		earth.uv1_offset = Vector3(SOIL_SHIFT, 0, 0)
+		earth.roughness = 1.0
+		plane.material = earth
 	soil.mesh = plane
 	soil.position.y = 0.025
 	soil.rotation.y = PI / 2.0

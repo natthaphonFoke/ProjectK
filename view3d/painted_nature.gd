@@ -52,6 +52,14 @@ func setup(sim: Simulation) -> void:
 					_refresh_chunk(corner))
 
 
+## หญ้ารอบตัวบ้านขึ้นชิดผนัง shader ตัดส่วนที่อยู่ใต้ฐานและบนลานหินออกเอง (Footings)
+func _plant_yard(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dictionary[StringName, Array]) -> void:
+	if not _sim.world.is_plain(cell) or _sim.town.has_road(cell):
+		return
+	places.get_or_add(&"p_grass", []).append(Transform3D(Basis(Vector3.UP, absi(hash(cell)) % 4 * PI / 2.0), Grid3D.to_world(Vector2(cell))))
+	colors.get_or_add(&"p_grass", []).append(Color.WHITE)
+
+
 ## วาดใหม่เฉพาะผืนที่มีช่องเปลี่ยนฝั่งหรือมีของมาตั้ง
 func take_sides(now_furnished: Dictionary[Vector2i, bool]) -> void:
 	var before := _sides

@@ -165,7 +165,9 @@ func _refresh_chunk(chunk: Vector2i) -> void:
 	var places: Dictionary[StringName, Array] = {}
 	var colors: Dictionary[StringName, Array] = {}
 	for cell in Town.cells_in(area):
-		if not _occupied.has(cell):
+		if _occupied.has(cell):
+			_plant_yard(cell, places, colors)
+		else:
 			_plant(cell, places, colors)
 	for kind in places:
 		var spots: Array[Transform3D] = []
@@ -173,6 +175,10 @@ func _refresh_chunk(chunk: Vector2i) -> void:
 		var tints: Array[Color] = []
 		tints.assign(colors[kind])
 		_draw_kind(node, kind, spots, tints)
+
+
+func _plant_yard(_cell: Vector2i, _places: Dictionary[StringName, Array], _colors: Dictionary[StringName, Array]) -> void:
+	pass
 
 
 func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints: Array[Color]) -> void:
