@@ -39,7 +39,7 @@ func _ready() -> void:
 	_full.toggled.connect(set_full_screen)
 	column.add_child(_full)
 	_painted.text = "ภาพแนวภาพวาด"
-	_painted.icon = Kit.picture(&"brush")
+	_painted.icon = Kit.picture(&"tile_decor")
 	for button: CheckButton in [_full, _painted]:
 		button.add_theme_constant_override(&"icon_max_width", 28)
 		button.add_theme_constant_override(&"h_separation", 10)

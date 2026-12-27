@@ -1,16 +1,27 @@
 class_name MessageLog
 extends VBoxContainer
-## ข้อความแจ้งเหตุการณ์มุมซ้ายล่าง เป็นแผ่นกระดาษเล็กมีสัญลักษณ์ หายไปเองเมื่อครบเวลา
+## ข้อความแจ้งเหตุการณ์มุมซ้ายล่าง เป็นแผ่นขาวเล็กมีสัญลักษณ์ หายไปเองเมื่อครบเวลา
 
 const SECONDS := 10.0
 const FADE_SECONDS := 0.6
 const MAX_LINES := 6
+## ขอบล่างปกติ และตอนที่ตัวเลือกก่อสร้างลอยอยู่ข้างๆ
+const LOW := 96.0
+const RAISED := 206.0
 ## สัญลักษณ์ตามสีของเรื่อง
 const GLYPHS: Dictionary[Color, StringName] = {Kit.GOOD: &"check", Kit.BAD: &"alert", Kit.WARN: &"alert", Kit.TITLE: &"star", Kit.BLUE: &"night"}
 
 
 func _ready() -> void:
 	add_theme_constant_override(&"separation", 4)
+
+
+## หลบขึ้นไปเหนือตัวเลือกก่อสร้าง
+func rise(on: bool) -> void:
+	var bottom := -RAISED if on else -LOW
+	if offset_bottom != bottom:
+		offset_top = bottom - size.y
+		offset_bottom = bottom
 
 
 func post(text: String, color := Kit.INK) -> void:
@@ -21,9 +32,7 @@ func post(text: String, color := Kit.INK) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 6)
 	note.add_child(row)
-	var icon := Kit.image(Kit.glyph(GLYPHS.get(color, &"look")), 15.0)
-	icon.modulate = color.lightened(0.15) * 1.6
-	icon.modulate.a = 1.0
+	var icon := Kit.image(Kit.glyph(GLYPHS.get(color, &"look")), 18.0)
 	row.add_child(icon)
 	row.add_child(Kit.label(text.trim_prefix("★ "), 14, color))
 	for part: Control in [row, icon]:

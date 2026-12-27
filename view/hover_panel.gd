@@ -2,7 +2,8 @@ class_name HoverPanel
 extends PanelContainer
 ## บอกว่าใต้เมาส์คืออะไร มุมขวาล่าง หลบไปทางซ้ายเมื่อหน้าต่างด้านขวายาวลงมาถึง
 
-const WIDTH := 214.0
+## กว้างสุดเท่านี้ ข้อความสั้นได้แผ่นเล็ก
+const WIDTH := 236.0
 const GAP := 8.0
 const MARGIN := 14.0
 const LOW := 116.0
@@ -28,8 +29,10 @@ func _init() -> void:
 func show_text(what: String, problem := "") -> void:
 	visible = what != "" or problem != ""
 	_what.text = what
+	_fit(_what)
 	_what.visible = what != ""
 	_problem.text = problem
+	_fit(_problem)
 	_problem.visible = problem != ""
 
 
@@ -48,9 +51,14 @@ func _process(_delta: float) -> void:
 		offset_bottom = bottom
 
 
+static func _fit(label: Label) -> void:
+	var font := label.get_theme_font(&"font")
+	var wide := font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 4.0
+	label.custom_minimum_size.x = minf(wide, WIDTH)
+
+
 static func _create_label(color: Color) -> Label:
 	var label := Label.new()
-	label.custom_minimum_size.x = WIDTH
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	Kit.tint(label, color)
 	label.add_theme_font_size_override(&"font_size", 14)

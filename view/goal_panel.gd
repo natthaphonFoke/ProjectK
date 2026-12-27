@@ -4,9 +4,9 @@ extends PanelContainer
 
 const REFRESH_SECONDS := 0.4
 const PICTURES: Dictionary[StringName, StringName] = {
-	&"people": &"people", &"tavern": &"ale", &"tools": &"tools", &"homes": &"house", &"coins": &"coin", &"castle": &"castle", &"build": &"castle", &"siege": &"tower"}
+	&"people": &"people", &"tavern": &"ale", &"tools": &"tools", &"homes": &"tile_homes", &"coins": &"coin", &"castle": &"card_castle", &"build": &"card_castle", &"siege": &"card_watchtower"}
 ## ภาพของแต่ละยุค
-const ERA_PICTURES: Array[StringName] = [&"field", &"house", &"castle"]
+const ERA_PICTURES: Array[StringName] = [&"card_farm", &"tile_homes", &"card_castle"]
 
 var _sim: Simulation
 var _title := Button.new()
@@ -84,7 +84,7 @@ func _refresh() -> void:
 	if _go.visible:
 		_go.text = "เป็น%s!" % Eras.NAMES[era + 1]
 		_go.tooltip_text = "ประกาศเป็น%s\nใช้ %d เหรียญ แล้วสร้างอาคารใหม่ได้" % [Eras.NAMES[era + 1], Eras.COINS[era + 1]]
-		_go.self_modulate = Color("ffdf9a").lerp(Color.WHITE, 0.5 + 0.5 * sin(Time.get_ticks_msec() / 260.0))
+		_go.self_modulate = Color("ffe08a").lerp(Color.WHITE, 0.5 + 0.5 * sin(Time.get_ticks_msec() / 260.0))
 	reset_size()
 
 

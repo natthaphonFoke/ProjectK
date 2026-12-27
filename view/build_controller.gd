@@ -169,6 +169,23 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	tool_changed.emit()
 
 
+## เลือกทางตามลำดับใน ROADS
+func select_road(index: int) -> void:
+	road_choice = index
+	select_tool(Tool.ROAD)
+
+
+## สลับระหว่างวางอิสระกับวางตรงตามช่อง ภาพ 2D วางตามช่องอย่างเดียว
+func toggle_grid() -> void:
+	if not pick_point.is_valid():
+		return
+	on_grid = not on_grid
+	aim = NAN
+	turned = -1
+	preview_changed.emit()
+	tool_changed.emit()
+
+
 ## เหตุผลที่วางตรงที่ชี้อยู่ไม่ได้ ว่างเปล่าถ้าวางได้
 func problem_text() -> String:
 	match tool:
@@ -367,11 +384,8 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		select_tool(Tool.NONE)
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G and tool in [Tool.BUILDING, Tool.DECOR, Tool.ROAD] and pick_point.is_valid():
-		on_grid = not on_grid
-		aim = NAN
-		turned = -1
-		preview_changed.emit()
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
+		toggle_grid()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in [Tool.BUILDING, Tool.DECOR] and is_free():
 		var now := planned_building().yaw() if tool == Tool.BUILDING else decor_yaw()
 		var way := -1.0 if event.shift_pressed else 1.0
@@ -391,6 +405,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.ROAD:
 		road_choice = posmod(road_choice + (-1 if event.shift_pressed else 1), ROADS.size())
 		preview_changed.emit()
+		tool_changed.emit()
 	elif event is InputEventKey and event.keycode == KEY_SHIFT and tool in [Tool.HOMES, Tool.ROAD]:
 		if not _stroke.is_empty():
 			_draw_to(_hover)

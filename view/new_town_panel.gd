@@ -86,8 +86,8 @@ func show_map(new_seed: int) -> void:
 	for child in _facts.get_children():
 		_facts.remove_child(child)
 		child.queue_free()
-	for fact: Array in [[&"forest", counts[WorldMap.Terrain.FOREST], "ป่า"], [&"stone", counts[WorldMap.Terrain.ROCK], "หิน"],
-			[&"ship", counts[WorldMap.Terrain.WATER], "น้ำ"], [&"cliff", high, "ที่สูง"]]:
+	for fact: Array in [[&"tile_wood", counts[WorldMap.Terrain.FOREST], "ป่า"], [&"stone", counts[WorldMap.Terrain.ROCK], "หิน"],
+			[&"tile_water", counts[WorldMap.Terrain.WATER], "น้ำ"], [&"tile_land", high, "ที่สูง"]]:
 		var icon := Kit.image(Kit.picture(fact[0]), 34.0)
 		icon.tooltip_text = fact[2]
 		_facts.add_child(icon)

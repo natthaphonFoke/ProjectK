@@ -1,145 +1,200 @@
 class_name BuildBar
 extends VBoxContainer
-## ถาดเครื่องมือก่อสร้างล่างจอ เหรียญกลมด้านบนคือหมวด ทางเดินและรื้อเลือกได้เสมอ กดการ์ดเดิมซ้ำเพื่อยกเลิก
+## แถบก่อสร้างล่างจอ: วงกลมขาวลอยบนฉาก ไม่มีถาด แปดหมวดกดด้วยเลข 1 ถึง 8 แล้วตัวเลือกย่อยลอยขึ้นเหนือหมวดนั้น
+## ด้านขวาคือ จัดตามช่อง รื้อ และตั้งค่า กดซ้ำเพื่อยกเลิก
 
-const TAB_SIZE := 50.0
-## ชื่อหมวด ภาพ และสิ่งที่อยู่ในหมวด ตัวเลขคือเครื่องมือ ชื่อคืออาคาร
+const TILE := 62.0
+const CHOICE := 58.0
+const SMALL := 54.0
+## ที่ว่างเหนือหมวดสำหรับตัวเลือกย่อย
+const SHELF := 116.0
+const EDGE_GAP := 12.0
+## ชื่อหมวด ภาพ และสิ่งที่อยู่ในหมวด ตัวเลขคือเครื่องมือ ชื่อคืออาคารหรือของตกแต่ง หมวดทางมีทุกทางใน BuildController.ROADS
 const GROUPS: Array[Array] = [
-	["บ้านเมือง", &"house", [BuildController.Tool.HOMES, BuildController.Tool.UPGRADE, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.TRAINING_YARD]],
-	["ไม้และหิน", &"forest", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.MINE]],
-	["อาหารและงานช่าง", &"field", [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
-	["เมืองใหญ่", &"castle", [BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.WATCHTOWER, BuildingTypes.CASTLE]],
-	["ปรับที่ดิน", &"cliff", [BuildController.Tool.RAISE, BuildController.Tool.LOWER, BuildController.Tool.DIG, BuildController.Tool.FILL]],
-	["ตกแต่ง", &"flowers", [Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.WELL, Decor.STATUE]],
+	["ทางเดินและถนน", &"road", []],
+	["บ้านเมือง", &"homes", [BuildController.Tool.HOMES, BuildController.Tool.UPGRADE, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.TRAINING_YARD]],
+	["ไม้และหิน", &"wood", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.MINE]],
+	["อาหารและงานช่าง", &"wheat", [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
+	["เมืองใหญ่", &"city", [BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.WATCHTOWER, BuildingTypes.CASTLE]],
+	["ปรับที่ดิน", &"land", [BuildController.Tool.RAISE, BuildController.Tool.LOWER, BuildController.Tool.DIG, BuildController.Tool.FILL]],
+	["ตกแต่ง", &"decor", [Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.WELL, Decor.STATUE]],
 	["ของขวัญจากเมืองพี่เมืองน้อง", &"gift", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
 ]
+## ชื่อสั้นใต้วงของแต่ละทาง
+const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางขอบไม้", "ทางกรวด", "ถนนหิน", "ถนนใหญ่", "ลานหิน"]
 const TOOL_NAMES: Dictionary[int, String] = {
 	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ระบายบ้าน",
 	BuildController.Tool.RAISE: "ยกเนิน", BuildController.Tool.LOWER: "ลดเนิน", BuildController.Tool.DIG: "ขุดน้ำ", BuildController.Tool.FILL: "ถมน้ำ",
 	BuildController.Tool.ZONE_WOOD: "เขตตัดไม้", BuildController.Tool.ZONE_STONE: "เขตขุดหิน", BuildController.Tool.ZONE_CLEAR: "ยกเลิกเขต",
 }
 const TOOL_PICTURES: Dictionary[int, StringName] = {
-	BuildController.Tool.ROAD: &"road", BuildController.Tool.DEMOLISH: &"demolish", BuildController.Tool.UPGRADE: &"upgrade", BuildController.Tool.HOMES: &"homes",
+	BuildController.Tool.DEMOLISH: &"demolish", BuildController.Tool.UPGRADE: &"upgrade", BuildController.Tool.HOMES: &"homes",
 	BuildController.Tool.RAISE: &"raise", BuildController.Tool.LOWER: &"lower", BuildController.Tool.DIG: &"dig", BuildController.Tool.FILL: &"fill",
 	BuildController.Tool.ZONE_WOOD: &"zone_wood", BuildController.Tool.ZONE_STONE: &"zone_stone", BuildController.Tool.ZONE_CLEAR: &"zone_clear",
 }
 
 const HOMES_HINT := "กดค้างแล้วลากเหมือนระบายสี บ้านจะขึ้นเองตามรูปที่ระบาย\nระบายน้อยได้กระท่อมหลังเล็ก ระบายกว้างได้หลังใหญ่และเป็นชุมชนที่มีซอยและลาน\nวางถนนหรืออาคารทับได้ บ้านจะเปลี่ยนรูปตามที่ที่เหลือ"
 
-var group := 0
+## หมวดที่เปิดอยู่ -1 คือไม่ได้เปิด
+var group := -1
+## ปุ่มตั้งค่าท้ายแถบ หน้าจอหลักเป็นคนผูกหน้าต่าง
+var settings: ToolCard
 var _controller: BuildController
+## ทุกวงที่เลือกเครื่องมือได้
 var _cards: Array[ToolCard] = []
-var _tabs: Array[Button] = []
-## การ์ดของแต่ละหมวด
+var _tabs: Array[ToolCard] = []
+## ตัวเลือกย่อยของแต่ละหมวด
 var _members: Array[Array] = []
+var _rows: Array[HBoxContainer] = []
+var _shelf := Control.new()
+var _grid: ToolCard
 ## การ์ดที่กำลังชี้ให้ผู้เล่นใหม่เห็น
 var _pointed: ToolCard
 
 
 func setup(controller: BuildController) -> void:
 	_controller = controller
-	add_theme_constant_override(&"separation", -13)
-	var tabs := HBoxContainer.new()
-	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
-	tabs.add_theme_constant_override(&"separation", 8)
-	tabs.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(tabs)
-	var tray := PanelContainer.new()
-	tray.theme_type_variation = &"TrayPanel"
-	tray.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	# เหรียญหมวดทับขอบถาด
-	tray.z_index = -1
-	add_child(tray)
+	add_theme_constant_override(&"separation", 0)
+	_shelf.custom_minimum_size.y = SHELF
+	_shelf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_shelf)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override(&"separation", 3)
-	tray.add_child(row)
-	_add_card(row, BuildController.Tool.ROAD)
-	row.add_child(_line())
+	row.add_theme_constant_override(&"separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(row)
 	for i in GROUPS.size():
-		var tab := Button.new()
-		tab.theme_type_variation = &"PlainButton"
-		tab.icon = Kit.picture(GROUPS[i][1])
-		tab.expand_icon = true
-		tab.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tab.tooltip_text = GROUPS[i][0]
-		tab.toggle_mode = true
-		tab.focus_mode = Control.FOCUS_NONE
-		tab.custom_minimum_size = Vector2(TAB_SIZE, TAB_SIZE)
-		tab.pivot_offset = Vector2(TAB_SIZE * 0.5, TAB_SIZE)
-		tab.pressed.connect(show_group.bind(i))
-		tab.draw.connect(_draw_tab.bind(tab))
-		tabs.add_child(tab)
+		var tab := ToolCard.new(Kit.tile("tile_" + GROUPS[i][1]), TILE, str(i + 1))
+		tab.toggle_mode = false
+		tab.tooltip_text = "%s (%d)" % [GROUPS[i][0], i + 1]
+		tab.pressed.connect(toggle_group.bind(i))
+		row.add_child(tab)
 		_tabs.append(tab)
-		var members: Array[ToolCard] = []
-		for item: Variant in GROUPS[i][2]:
-			if item is StringName:
-				members.append(_add_card(row, BuildController.Tool.DECOR if Decor.NAMES.has(item) else BuildController.Tool.BUILDING, item))
-			else:
-				members.append(_add_card(row, item))
-		_members.append(members)
-	row.add_child(_line())
-	_add_card(row, BuildController.Tool.DEMOLISH)
+		_add_choices(i)
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 26.0
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(gap)
+	_grid = _add_small(row, Kit.tile(&"tile_grid"), "G", controller.toggle_grid)
+	_grid.visible = controller.pick_point.is_valid()
+	var eraser := ToolCard.new(Kit.tile(&"card_demolish"), SMALL, "9")
+	eraser.tool = BuildController.Tool.DEMOLISH
+	_add_card(row, eraser)
+	settings = _add_small(row, Kit.glyph(&"settings"), "", Callable())
+	settings.tooltip_text = "ตั้งค่า"
 	controller.tool_changed.connect(_refresh)
 	controller.town.stock.changed.connect(_refresh)
 	controller.town.changed.connect(_refresh)
 	controller.sim.region.changed.connect(_refresh)
 	controller.sim.trade.changed.connect(_refresh)
-	show_group(0)
+	show_group(-1)
 	_refresh()
+
+
+func _add_choices(index: int) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 4)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shelf.add_child(row)
+	_rows.append(row)
+	var members: Array[ToolCard] = []
+	if index == 0:
+		for i in BuildController.ROADS.size():
+			var road := ToolCard.new(Kit.tile("card_road_%d" % i), CHOICE, "", ROAD_NAMES[i])
+			road.tool = BuildController.Tool.ROAD
+			road.choice = i
+			members.append(_add_card(row, road))
+	for item: Variant in GROUPS[index][2]:
+		var is_type := item is StringName
+		var title: String = _name_of(item) if is_type else TOOL_NAMES[item]
+		var card := ToolCard.new(Kit.tile("card_" + (item if is_type else TOOL_PICTURES[item])), CHOICE, "", title)
+		card.tool = item if not is_type else BuildController.Tool.DECOR if Decor.NAMES.has(item) else BuildController.Tool.BUILDING
+		card.type = item if is_type else &""
+		members.append(_add_card(row, card))
+	_members.append(members)
+
+
+func _add_card(row: Control, card: ToolCard) -> ToolCard:
+	card.size_flags_vertical = Control.SIZE_SHRINK_END
+	card.pressed.connect(_choose.bind(card))
+	row.add_child(card)
+	_cards.append(card)
+	return card
+
+
+func _add_small(row: Control, picture: Texture2D, key: String, action: Callable) -> ToolCard:
+	var card := ToolCard.new(picture, SMALL, key)
+	card.size_flags_vertical = Control.SIZE_SHRINK_END
+	card.toggle_mode = false
+	if action.is_valid():
+		card.pressed.connect(action)
+	row.add_child(card)
+	return card
+
+
+func _choose(card: ToolCard) -> void:
+	if _is_active(card):
+		_controller.select_tool(BuildController.Tool.NONE)
+	elif card.choice >= 0:
+		_controller.select_road(card.choice)
+	else:
+		_controller.select_tool(card.tool, card.type)
+
+
+## กดหมวดที่เปิดอยู่ซ้ำคือปิดและวางเครื่องมือลง
+func toggle_group(index: int) -> void:
+	if group == index:
+		if _members[index].any(_is_active):
+			_controller.select_tool(BuildController.Tool.NONE)
+		show_group(-1)
+	else:
+		show_group(index)
 
 
 func show_group(index: int) -> void:
 	group = index
-	for i in _tabs.size():
-		_tabs[i].set_pressed_no_signal(i == group)
-		_tabs[i].queue_redraw()
-		for card: ToolCard in _members[i]:
-			card.visible = i == group
-
-
-## กะพริบการ์ดนี้ ถ้าอยู่หมวดอื่นจะกะพริบเหรียญหมวด ไม่ใส่อะไรคือเลิกชี้
-func point_at(tool := BuildController.Tool.NONE, type: StringName = &"") -> void:
-	_pointed = null
-	for card in _cards:
-		card.is_pointed = card.tool == tool and card.type == type
-		if card.is_pointed:
-			_pointed = card
-	show_group(group)
+	for i in _rows.size():
+		_rows[i].visible = i == group
 	_refresh()
 
 
-func _process(delta: float) -> void:
-	for i in _tabs.size():
-		var is_pointed := _pointed != null and i != group and _pointed in _members[i]
-		var want := 1.14 if i == group else 1.08 if _tabs[i].is_hovered() else 1.0
-		if is_pointed:
-			want = 1.12 + 0.12 * sin(Time.get_ticks_msec() / 180.0)
-		_tabs[i].scale = _tabs[i].scale.lerp(Vector2.ONE * want, minf(delta * 16.0, 1.0))
-		_tabs[i].self_modulate = Color.WHITE if i == group or is_pointed or _tabs[i].is_hovered() else Color(0.9, 0.88, 0.85)
+## กะพริบตัวเลือกนี้ ถ้าหมวดยังไม่เปิดจะกะพริบที่หมวด ไม่ใส่อะไรคือเลิกชี้
+func point_at(tool := BuildController.Tool.NONE, type: StringName = &"") -> void:
+	_pointed = null
+	for card in _cards:
+		if _pointed == null and tool != BuildController.Tool.NONE and card.tool == tool and card.type == type:
+			_pointed = card
+	_refresh()
 
 
-## หมวดที่เปิดอยู่มีวงทองรอบเหรียญ
-func _draw_tab(tab: Button) -> void:
-	if tab.button_pressed:
-		tab.draw_circle(tab.size / 2.0, TAB_SIZE * 0.5 - 1.0, ToolCard.GLOW, false, 3.5, true)
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo or key.ctrl_pressed:
+		return
+	var number := key.physical_keycode - KEY_1
+	if number >= 0 and number < GROUPS.size():
+		toggle_group(number)
+	elif key.physical_keycode == KEY_9:
+		_choose(_cards.back())
+	elif key.keycode == KEY_ESCAPE and _controller.tool == BuildController.Tool.NONE:
+		# กดครั้งแรกวางเครื่องมือลง กดอีกครั้งปิดตัวเลือก
+		show_group(-1)
 
 
-static func _line() -> Control:
-	var line := ColorRect.new()
-	line.color = Color(Kit.SOFT, 0.3)
-	line.custom_minimum_size = Vector2(1.5, 66.0)
-	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return line
+func _process(_delta: float) -> void:
+	if group < 0:
+		return
+	# กลางตัวเลือกตรงกับหมวด แต่ไม่ล้นจอ
+	var row := _rows[group]
+	row.reset_size()
+	var left := _shelf.global_position.x
+	var middle := _tabs[group].global_position.x + _tabs[group].size.x / 2.0
+	var from := clampf(middle - row.size.x / 2.0, EDGE_GAP, maxf(get_viewport_rect().size.x - row.size.x - EDGE_GAP, EDGE_GAP))
+	row.position = Vector2(from - left, SHELF - row.size.y - 8.0)
 
 
 static func _name_of(type: StringName) -> String:
 	return Decor.NAMES[type] if Decor.NAMES.has(type) else BuildingTypes.NAMES[type]
-
-
-static func picture_of(tool: BuildController.Tool, type: StringName) -> StringName:
-	return type if type else TOOL_PICTURES[tool]
 
 
 static func _cost(tool: BuildController.Tool, type: StringName) -> Dictionary[int, int]:
@@ -166,62 +221,60 @@ static func _hint(tool: BuildController.Tool, type: StringName) -> String:
 	return BuildingTypes.HINTS.get(type if type else &"upgrade" if tool == BuildController.Tool.UPGRADE else &"", "")
 
 
-func _add_card(row: Control, tool: BuildController.Tool, type: StringName = &"") -> ToolCard:
-	var card := ToolCard.new(picture_of(tool, type))
-	card.tool = tool
-	card.type = type
-	card.pressed.connect(func() -> void:
-		if _is_active(card):
-			_controller.select_tool(BuildController.Tool.NONE)
-		else:
-			_controller.select_tool(tool, type))
-	row.add_child(card)
-	_cards.append(card)
-	return card
-
-
 func _is_active(card: ToolCard) -> bool:
-	return card.tool == _controller.tool and card.type == _controller.building_type
+	return card.tool == _controller.tool and card.type == _controller.building_type and (card.choice < 0 or card.choice == _controller.road_choice)
 
 
 func _refresh() -> void:
+	for i in _tabs.size():
+		_tabs[i].is_picked = i == group or _members[i].any(_is_active)
+		_tabs[i].is_pointed = _pointed != null and i != group and _pointed in _members[i]
+	_grid.is_picked = _controller.on_grid
+	_grid.tooltip_text = "จัดตามช่อง (G)\n%s" % ("ตอนนี้วางตรงตามช่อง กดเพื่อวางอิสระ" if _controller.on_grid else "ตอนนี้วางอิสระ กดเพื่อวางตรงตามช่อง")
 	for card in _cards:
 		card.set_pressed_no_signal(_is_active(card))
-		card.queue_redraw()
-		var cost := _cost(card.tool, card.type)
-		var name := _name_of(card.type) if card.type else TOOL_NAMES[card.tool]
-		var note := ""
-		var coins := 0
-		var is_locked := false
-		card.progress.hide()
-		if Decor.GIFTS.has(card.type):
-			var place := Decor.GIFTS[card.type]
-			var region := _controller.sim.region
-			coins = Decor.COINS[card.type]
-			is_locked = not region.is_close(place)
-			if is_locked:
-				card.progress.value = region.friendship[place] / Region.LEVELS[-1]
-				card.progress.show()
-				note = "ไมตรีกับ%s %d/%d" % [Region.NAMES[place], floori(region.friendship[place] * 100.0), roundi(Region.LEVELS[-1] * 100.0)]
-		else:
-			var era: int = Decor.ERAS.get(card.type, BuildingTypes.ERAS.get(card.type, 0))
-			is_locked = era > _controller.town.era
-			if is_locked:
-				note = "สร้างได้เมื่อเป็น%s" % Eras.NAMES[era]
-		card.set_locked(is_locked)
+		card.is_pointed = card == _pointed
+		_fill(card)
+
+
+func _fill(card: ToolCard) -> void:
+	var cost := _cost(card.tool, card.type)
+	var name: String = BuildController.ROADS[card.choice][0] if card.choice >= 0 else _name_of(card.type) if card.type else TOOL_NAMES[card.tool]
+	if card.tool == BuildController.Tool.DEMOLISH:
+		name += " (9)\nลากคลุมสิ่งที่จะรื้อ"
+	var note := ""
+	var coins := 0
+	var is_locked := false
+	card.progress.hide()
+	if Decor.GIFTS.has(card.type):
+		var place := Decor.GIFTS[card.type]
+		var region := _controller.sim.region
+		coins = Decor.COINS[card.type]
+		is_locked = not region.is_close(place)
+		if is_locked:
+			card.progress.value = region.friendship[place] / Region.LEVELS[-1]
+			card.progress.show()
+			note = "ไมตรีกับ%s %d/%d" % [Region.NAMES[place], floori(region.friendship[place] * 100.0), roundi(Region.LEVELS[-1] * 100.0)]
+	else:
+		var era: int = Decor.ERAS.get(card.type, BuildingTypes.ERAS.get(card.type, 0))
+		is_locked = era > _controller.town.era
+		if is_locked:
+			note = "สร้างได้เมื่อเป็น%s" % Eras.NAMES[era]
+	card.set_locked(is_locked)
+	if card.tool != BuildController.Tool.DEMOLISH:
 		if not is_locked:
-			Kit.fill_price(card.price, cost, 13 if cost.size() < 3 else 11, coins, _controller.town.stock)
+			Kit.fill_price(card.price, cost, 12, coins, _controller.town.stock)
 			if coins > _controller.sim.trade.coins:
 				Kit.tint(card.price.get_child(1), Kit.BAD)
 		card.fit()
-		var words := PackedStringArray([name])
-		if not cost.is_empty():
-			words[0] += "  %s%s" % ["เริ่มที่ " if card.tool == BuildController.Tool.HOMES else "ช่องละ " if BuildController.LAND_WORKS.has(card.tool) else "", Goods.describe(cost)]
-		if coins > 0:
-			words[0] += "  " + Decor.describe_cost(card.type)
-		if note:
-			words.append(note)
-		var hint := _hint(card.tool, card.type)
-		if hint:
-			words.append(hint)
-		card.tooltip_text = "\n".join(words)
+	var words := PackedStringArray([name])
+	if not cost.is_empty():
+		words[0] += "  %s%s" % ["เริ่มที่ " if card.tool == BuildController.Tool.HOMES else "ช่องละ " if BuildController.LAND_WORKS.has(card.tool) else "", Goods.describe(cost)]
+	if coins > 0:
+		words[0] += "  " + Decor.describe_cost(card.type)
+	if note:
+		words.append(note)
+	var hint := _hint(card.tool, card.type)
+	if hint:
+		words.append(hint)
+	card.tooltip_text = "\n".join(words)

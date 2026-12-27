@@ -9,7 +9,7 @@ const BLOCKER_TEXT: Dictionary[int, String] = {
 	Migration.Blocker.CROWDED: "คนเต็มยุคนี้แล้ว ทำเป้าหมายมุมขวาให้ครบเพื่อเติบโตต่อ",
 }
 const BLOCKER_PICTURES: Dictionary[int, StringName] = {
-	Migration.Blocker.NO_HOUSING: &"house", Migration.Blocker.NO_FOOD: &"bread", Migration.Blocker.CROWDED: &"castle"}
+	Migration.Blocker.NO_HOUSING: &"tile_homes", Migration.Blocker.NO_FOOD: &"bread", Migration.Blocker.CROWDED: &"card_castle"}
 const ICON := 27.0
 
 var _sim: Simulation

@@ -1,17 +1,25 @@
 class_name Kit
 extends RefCounted
-## ชุดหน้าจอ: สี กรอบ ภาพ และชิ้นส่วนที่ทุกหน้าต่างใช้ร่วมกัน ภาพมาจาก tools/ui/make_ui.py
+## ชุดหน้าจอ: สี กรอบ ภาพ และชิ้นส่วนที่ทุกหน้าต่างใช้ร่วมกัน
+## ไอคอนมาจาก tools/ui/icons.py สัญลักษณ์บนปุ่มมาจาก tools/ui/glyphs.py กรอบขาวทั้งหมดวาดด้วยโค้ดในไฟล์นี้
 
-## สีหมึกบนกระดาษ
-const INK := Color("4a3a2c")
-const SOFT := Color("7f6c57")
-const TITLE := Color("875427")
-const GOOD := Color("4a7730")
-const BAD := Color("b3392a")
-const WARN := Color("a8620a")
-const BLUE := Color("3d6a93")
+## สีตัวหนังสือบนพื้นขาว
+const INK := Color("37312f")
+const SOFT := Color("7d766f")
+const TITLE := Color("9a5f0e")
+const GOOD := Color("3a8a2f")
+const BAD := Color("cf3a2c")
+const WARN := Color("b56a06")
+const BLUE := Color("2c74b8")
 ## ตัวหนังสือที่ลอยบนฉาก
-const LIGHT := Color("fdf6e6")
+const LIGHT := Color("ffffff")
+## พื้นขาวของทุกแผ่น วงทองของสิ่งที่เลือก และป้ายเลขสีเข้ม
+const PAPER := Color("ffffff")
+const PICKED := Color("ffeaa6")
+const RING := Color("ffc21f")
+const BADGE := Color("16181d")
+const EDGE := Color("dfe3e8")
+const BARS: Dictionary[StringName, Color] = {&"brass": Color("f7b52c"), &"green": Color("6cc04a"), &"red": Color("e4594b"), &"blue": Color("4a92dc")}
 
 const GOODS: Dictionary[int, StringName] = {
 	Goods.Kind.WOOD: &"wood", Goods.Kind.STONE: &"stone", Goods.Kind.CROPS: &"wheat", Goods.Kind.MEAT: &"meat", Goods.Kind.BREAD: &"bread",
@@ -23,18 +31,29 @@ const PLACES: Dictionary[int, StringName] = {
 	Region.Place.SALT_BAY: &"scene_lighthouse", Region.Place.SILK_HILL: &"scene_grove", Region.Place.GREY_MINE: &"scene_cliff", Region.Place.GRAIN_PLAIN: &"scene_windmill"}
 
 static var _installed := false
+## ภาพแผ่นพื้นที่ตัดที่ว่างรอบๆ ออกแล้ว
+static var _tight: Dictionary[StringName, Texture2D] = {}
 
 
+## ภาพสำหรับวางในแถวหรือหน้าต่าง ภาพแผ่นพื้นตัดที่ว่างรอบๆ ออกให้ ภาพเต็มสำหรับปุ่มวงกลมใช้ tile()
 static func picture(name: StringName) -> Texture2D:
+	var full := tile(name)
+	if full.get_height() == full.get_width():
+		return full
+	if not _tight.has(name):
+		var cut := AtlasTexture.new()
+		cut.atlas = full
+		cut.region = full.get_image().get_used_rect()
+		_tight[name] = cut
+	return _tight[name]
+
+
+static func tile(name: StringName) -> Texture2D:
 	return load("res://assets/ui/pictures/%s.png" % name)
 
 
 static func glyph(name: StringName) -> Texture2D:
 	return load("res://assets/ui/glyphs/%s.png" % name)
-
-
-static func frame(name: StringName) -> Texture2D:
-	return load("res://assets/ui/frames/%s.png" % name)
 
 
 static func goods_icon(kind: int, size := 26.0) -> TextureRect:
@@ -76,22 +95,24 @@ static func tint(control: Control, color: Color) -> void:
 
 static func title(text: String, size := 21) -> Label:
 	var made := label(text, size, TITLE)
+	made.add_theme_font_override(&"font", preload("res://assets/fonts/title.tres"))
 	made.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return made
 
 
-static func divider(width := 150.0, thin := false) -> TextureRect:
-	var line := image(frame(&"divider_thin" if thin else &"divider"))
-	line.custom_minimum_size = Vector2(width, width * line.texture.get_height() / line.texture.get_width())
-	line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+static func divider(width := 150.0, thin := false) -> ColorRect:
+	var line := ColorRect.new()
+	line.color = EDGE
+	line.custom_minimum_size = Vector2(width, 1.0 if thin else 2.0)
+	line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if thin else Control.SIZE_FILL
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return line
 
 
-## หัวหน้าต่าง: ชื่อกลาง ปุ่มปิดขวา เส้นลายใต้ชื่อ
+## หัวหน้าต่าง: ชื่อกลาง ปุ่มปิดขวา เส้นใต้ชื่อ
 static func header(text: String, on_close: Callable, tip := "ปิด") -> VBoxContainer:
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 0)
+	column.add_theme_constant_override(&"separation", 8)
 	var row := HBoxContainer.new()
 	column.add_child(row)
 	var gap := Control.new()
@@ -106,7 +127,7 @@ static func header(text: String, on_close: Callable, tip := "ปิด") -> VBox
 	return column
 
 
-## ปุ่มกลมขอบทองมีสัญลักษณ์ข้างใน
+## ปุ่มวงกลมขาวมีสัญลักษณ์ข้างใน
 static func round_button(symbol: StringName, tip: String, action := Callable(), size := 38.0) -> Button:
 	var button := Button.new()
 	button.theme_type_variation = &"RoundButton"
@@ -126,7 +147,7 @@ static func dress_round(button: Button, symbol: StringName, tip: String, size :=
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(size, size)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	button.add_theme_constant_override(&"icon_max_width", roundi(size * 0.52))
+	button.add_theme_constant_override(&"icon_max_width", roundi(size * 0.64))
 
 
 ## ปุ่มมีภาพนำหน้าข้อความ
@@ -170,7 +191,7 @@ static func fill_price(row: HBoxContainer, cost: Dictionary, size := 13, coins :
 		row.add_child(number)
 
 
-## แถบความคืบหน้าขอบเหล็ก สี brass green red blue
+## แถบความคืบหน้า สี brass green red blue
 static func bar(color := &"brass", height := 10.0) -> ProgressBar:
 	var made := ProgressBar.new()
 	made.max_value = 1.0
@@ -187,7 +208,7 @@ static func paint_bar(made: ProgressBar, color: StringName) -> void:
 	if made.get_meta(&"color", &"") == color:
 		return
 	made.set_meta(&"color", color)
-	made.add_theme_stylebox_override(&"fill", FrameBox.create(frame("fill_" + color), Vector4(30, 12, 1, 12), 0.36, Vector4.ZERO))
+	made.add_theme_stylebox_override(&"fill", _flat(BARS[color], 8))
 
 
 ## ภาพหน้าคนในวงกลม
@@ -207,65 +228,81 @@ static func install() -> void:
 		_dress_theme(ThemeDB.get_project_theme())
 
 
-static func _box(name: StringName, corner: float, zoom: float, across: float, down: float) -> FrameBox:
-	return FrameBox.create(frame(name), Vector4.ONE * corner, zoom, Vector4(across, down, across, down))
+## แผ่นสีเรียบมุมมน shadow คือความฟุ้งของเงา ring คือความหนาของขอบ
+static func _flat(fill: Color, radius: int, across := 0.0, down := 0.0, shadow := 0, ring := 0, edge := EDGE) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.set_corner_radius_all(radius)
+	box.corner_detail = 14
+	box.content_margin_left = across
+	box.content_margin_right = across
+	box.content_margin_top = down
+	box.content_margin_bottom = down
+	box.shadow_size = shadow
+	box.shadow_offset = Vector2(0, shadow * 0.25)
+	box.shadow_color = Color(0.05, 0.10, 0.14, 0.20 if shadow > 0 else 0.0)
+	box.set_border_width_all(ring)
+	box.border_color = edge
+	return box
 
 
 static func _dress_theme(made: Theme) -> void:
 	made.set_color(&"font_color", &"Label", INK)
-	made.set_stylebox(&"panel", &"PanelContainer", _box(&"panel", 44, 0.5, 18, 12))
-	made.set_stylebox(&"panel", &"Panel", _box(&"panel", 44, 0.5, 18, 12))
-	_vary(made, &"WindowPanel", &"PanelContainer", _box(&"window", 64, 0.62, 28, 20))
-	_vary(made, &"InsetPanel", &"PanelContainer", _box(&"inset", 24, 0.5, 12, 8))
-	_vary(made, &"CardPanel", &"PanelContainer", _box(&"card", 24, 0.5, 10, 6))
-	_vary(made, &"NotePanel", &"PanelContainer", _box(&"note", 16, 0.5, 9, 2))
-	_vary(made, &"RowPanel", &"PanelContainer", FrameBox.create(frame(&"row"), Vector4(39, 38, 39, 38), 0.5, Vector4(14, 4, 14, 4)))
-	_vary(made, &"BarPanel", &"PanelContainer", FrameBox.create(frame(&"bar"), Vector4(45, 43, 45, 43), 0.5, Vector4(16, 0, 18, 0)))
-	var tray := FrameBox.create(frame(&"tray"), Vector4(130, 131, 130, 1), 0.62, Vector4(56, 14, 56, 4))
-	tray.crest = frame(&"tray_crest")
-	# ปีกสองข้างของถาดยื่นออกนอกเนื้อที่
-	tray.spread = Vector4(16, 0, 16, 0)
-	_vary(made, &"TrayPanel", &"PanelContainer", tray)
-	made.set_stylebox(&"panel", &"TooltipPanel", _box(&"note", 16, 0.55, 12, 7))
+	var sheet := _flat(Color(PAPER, 0.96), 16, 16, 12, 8)
+	made.set_stylebox(&"panel", &"PanelContainer", sheet)
+	made.set_stylebox(&"panel", &"Panel", sheet)
+	_vary(made, &"WindowPanel", &"PanelContainer", _flat(Color(PAPER, 0.985), 24, 26, 20, 22))
+	_vary(made, &"InsetPanel", &"PanelContainer", _flat(Color("f2f4f7"), 14, 12, 8))
+	_vary(made, &"CardPanel", &"PanelContainer", _flat(PAPER, 14, 10, 6, 0, 1))
+	_vary(made, &"NotePanel", &"PanelContainer", _flat(Color(PAPER, 0.94), 10, 9, 2, 3))
+	_vary(made, &"PillPanel", &"PanelContainer", _flat(Color(PAPER, 0.96), 10, 6, 0, 3))
+	_vary(made, &"BadgePanel", &"PanelContainer", _flat(BADGE, 10, 6, 0))
+	_vary(made, &"RowPanel", &"PanelContainer", _flat(Color("f5f7f9"), 14, 14, 5))
+	_vary(made, &"BarPanel", &"PanelContainer", _flat(Color(PAPER, 0.96), 24, 18, 0, 8))
+	made.set_stylebox(&"panel", &"TooltipPanel", _flat(PAPER, 12, 12, 8, 6, 1))
 	made.set_color(&"font_color", &"TooltipLabel", INK)
 	made.set_color(&"font_shadow_color", &"TooltipLabel", Color.TRANSPARENT)
 	made.set_font_size(&"font_size", &"TooltipLabel", 14)
+	var fills: Dictionary[StringName, StyleBoxFlat] = {
+		&"normal": _flat(PAPER, 13, 12, 5, 0, 1, Color("d3d9e0")), &"hover": _flat(Color("fff8e2"), 13, 12, 5, 0, 1, RING),
+		&"pressed": _flat(PICKED, 13, 12, 5, 0, 2, RING), &"disabled": _flat(Color("f1f3f5"), 13, 12, 5, 0, 1)}
+	fills[&"hover_pressed"] = fills[&"pressed"]
 	for kind: StringName in [&"Button", &"OptionButton", &"MenuButton"]:
-		for state: StringName in [&"normal", &"hover", &"pressed", &"disabled"]:
-			made.set_stylebox(state, kind, _box(&"button" if state == &"normal" else StringName("button_" + state), 16, 0.5, 11, 4))
-		made.set_stylebox(&"hover_pressed", kind, _box(&"button_pressed", 16, 0.5, 11, 4))
+		for state in fills:
+			made.set_stylebox(state, kind, fills[state])
 		made.set_stylebox(&"focus", kind, StyleBoxEmpty.new())
 		_ink_button(made, kind)
 	made.set_type_variation(&"RoundButton", &"Button")
 	made.set_type_variation(&"PlainButton", &"Button")
-	for state: StringName in [&"normal", &"hover", &"pressed", &"disabled", &"hover_pressed"]:
-		var look: StringName = {&"normal": &"round", &"hover_pressed": &"round_pressed"}.get(state, StringName("round_" + state))
-		made.set_stylebox(state, &"RoundButton", FrameBox.create(frame(look), Vector4(78, 78, 78, 78), 0.5, Vector4.ZERO))
+	var rounds: Dictionary[StringName, StyleBoxFlat] = {
+		&"normal": _flat(PAPER, 60, 0, 0, 5), &"hover": _flat(Color("fff6da"), 60, 0, 0, 7, 2, Color("ffdf85")),
+		&"pressed": _flat(PICKED, 60, 0, 0, 5, 3, RING), &"disabled": _flat(Color(PAPER, 0.72), 60)}
+	rounds[&"hover_pressed"] = rounds[&"pressed"]
+	for state in rounds:
+		made.set_stylebox(state, &"RoundButton", rounds[state])
 		made.set_stylebox(state, &"PlainButton", StyleBoxEmpty.new())
-	made.set_color(&"icon_disabled_color", &"RoundButton", Color(1, 1, 1, 0.45))
+	made.set_color(&"icon_disabled_color", &"RoundButton", Color(1, 1, 1, 0.4))
 	for kind: StringName in [&"CheckBox", &"CheckButton"]:
 		for state: StringName in [&"normal", &"hover", &"pressed", &"disabled", &"hover_pressed", &"focus"]:
 			var empty := StyleBoxEmpty.new()
 			empty.set_content_margin_all(2.0)
 			made.set_stylebox(state, kind, empty)
 		_ink_button(made, kind)
-	made.set_icon(&"checked", &"CheckBox", _small(&"check_on", 22))
-	made.set_icon(&"unchecked", &"CheckBox", _small(&"check_off", 22))
+	made.set_icon(&"checked", &"CheckBox", _small(&"check_on", 24))
+	made.set_icon(&"unchecked", &"CheckBox", _small(&"check_off", 24))
 	made.set_icon(&"checked", &"CheckButton", _small(&"switch_on", 46))
 	made.set_icon(&"unchecked", &"CheckButton", _small(&"switch_off", 46))
-	made.set_stylebox(&"background", &"ProgressBar", FrameBox.create(frame(&"track"), Vector4(30, 12, 30, 12), 0.36, Vector4.ZERO))
-	made.set_stylebox(&"fill", &"ProgressBar", FrameBox.create(frame(&"fill_brass"), Vector4(30, 12, 1, 12), 0.36, Vector4.ZERO))
-	made.set_stylebox(&"slider", &"HSlider", FrameBox.create(frame(&"groove"), Vector4(31, 10, 31, 10), 0.5, Vector4(0, 5, 0, 5)))
+	made.set_stylebox(&"background", &"ProgressBar", _flat(Color("e4e8ed"), 8))
+	made.set_stylebox(&"fill", &"ProgressBar", _flat(BARS[&"brass"], 8))
+	made.set_stylebox(&"slider", &"HSlider", _flat(Color("e0e5ea"), 5, 0, 4))
 	for state: StringName in [&"grabber_area", &"grabber_area_highlight"]:
-		made.set_stylebox(state, &"HSlider", FrameBox.create(frame(&"groove_full"), Vector4(31, 10, 1, 10), 0.5, Vector4(0, 5, 0, 5)))
+		made.set_stylebox(state, &"HSlider", _flat(BARS[&"brass"], 5, 0, 4))
 	for state: StringName in [&"grabber", &"grabber_highlight", &"grabber_disabled"]:
-		made.set_icon(state, &"HSlider", _small(&"knob", 20))
-	var clear := StyleBoxEmpty.new()
-	made.set_stylebox(&"panel", &"ScrollContainer", clear)
-	made.set_stylebox(&"scroll", &"VScrollBar", FrameBox.create(frame(&"scroll"), Vector4(5, 8, 5, 8), 0.8, Vector4(5, 0, 5, 0)))
-	(made.get_stylebox(&"scroll", &"VScrollBar") as FrameBox).color = Color(1, 1, 1, 0.25)
+		made.set_icon(state, &"HSlider", _small(&"knob", 24))
+	made.set_stylebox(&"panel", &"ScrollContainer", StyleBoxEmpty.new())
+	made.set_stylebox(&"scroll", &"VScrollBar", _flat(Color("eef1f4"), 5, 5, 0))
 	for state: StringName in [&"grabber", &"grabber_highlight", &"grabber_pressed"]:
-		made.set_stylebox(state, &"VScrollBar", FrameBox.create(frame(&"scroll"), Vector4(5, 8, 5, 8), 0.8, Vector4(5, 0, 5, 0)))
+		made.set_stylebox(state, &"VScrollBar", _flat(Color("c3cad3"), 5, 5, 0))
 	made.set_color(&"font_color", &"LinkButton", INK)
 	made.set_color(&"font_hover_color", &"LinkButton", TITLE)
 
@@ -284,7 +321,7 @@ static func _ink_button(made: Theme, kind: StringName) -> void:
 
 ## ไอคอนในธีมวาดเท่าขนาดภาพเสมอ จึงย่อไว้ก่อน แต่เก็บความละเอียดเดิม
 static func _small(name: StringName, width: int) -> ImageTexture:
-	var source := frame(name)
+	var source := glyph(name)
 	var made := ImageTexture.create_from_image(source.get_image())
 	made.set_size_override(Vector2i(width, roundi(width * float(source.get_height()) / source.get_width())))
 	return made

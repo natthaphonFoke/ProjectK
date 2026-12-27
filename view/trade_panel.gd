@@ -114,7 +114,7 @@ func _refresh() -> void:
 	var friendship: float = _sim.region.friendship[trade.place]
 	for i in _hearts.get_child_count():
 		var is_full := i == 0 or friendship >= Region.LEVELS[i - 1]
-		(_hearts.get_child(i) as Control).modulate = Color(2.2, 0.75, 0.6) if is_full else Color(1, 1, 1, 0.25)
+		(_hearts.get_child(i) as Control).modulate = Color.WHITE if is_full else Color(0.55, 0.58, 0.62, 0.32)
 	_hearts.tooltip_text = "ไมตรี: %s" % _sim.region.level_name(trade.place)
 	_time.value = trade.time_left
 	_time.tooltip_text = "อยู่อีก %d วินาที" % ceili(trade.time_left)

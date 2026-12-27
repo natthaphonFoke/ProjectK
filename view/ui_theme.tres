@@ -1,12 +1,13 @@
 [gd_resource type="Theme" format=3]
 
-[ext_resource type="FontFile" path="res://assets/fonts/mali-latin.woff2" id="1"]
-[ext_resource type="FontFile" path="res://assets/fonts/mali-thai.woff2" id="2"]
+[ext_resource type="FontFile" path="res://assets/fonts/plex-thai-latin-500.woff2" id="1"]
+[ext_resource type="FontFile" path="res://assets/fonts/plex-thai-thai-500.woff2" id="2"]
 
 [sub_resource type="FontVariation" id="font"]
 base_font = ExtResource("1")
 fallbacks = Array[Font]([ExtResource("2")])
-spacing_top = 4
+spacing_top = -2
+spacing_bottom = -3
 
 [resource]
 default_font = SubResource("font")

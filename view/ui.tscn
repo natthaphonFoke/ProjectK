@@ -75,7 +75,7 @@ anchor_bottom = 1.0
 offset_left = 0.0
 offset_top = 0.0
 offset_right = 0.0
-offset_bottom = 0.0
+offset_bottom = -6.0
 grow_horizontal = 2
 grow_vertical = 0
 script = ExtResource("7")
@@ -103,10 +103,10 @@ script = ExtResource("32")
 [node name="SpeedBar" type="HBoxContainer" parent="."]
 theme_override_constants/separation = 3
 anchors_preset = 0
-offset_left = 100.0
-offset_top = 47.0
-offset_right = 100.0
-offset_bottom = 47.0
+offset_left = 90.0
+offset_top = 38.0
+offset_right = 90.0
+offset_bottom = 38.0
 script = ExtResource("15")
 
 [node name="HeroBar" type="GridContainer" parent="."]
@@ -133,7 +133,8 @@ grow_horizontal = 0
 layout_mode = 2
 size_flags_horizontal = 8
 mouse_filter = 2
-columns = 4
+theme_override_constants/h_separation = 6
+columns = 7
 
 [node name="WorldMap" type="Button" parent="Side/Toggles"]
 layout_mode = 2
@@ -151,10 +152,6 @@ layout_mode = 2
 toggle_mode = true
 
 [node name="AutoAccept" type="Button" parent="Side/Toggles"]
-layout_mode = 2
-toggle_mode = true
-
-[node name="Settings" type="Button" parent="Side/Toggles"]
 layout_mode = 2
 toggle_mode = true
 

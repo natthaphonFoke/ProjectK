@@ -1,12 +1,12 @@
 class_name SpeedBar
 extends HBoxContainer
-## ปุ่มหยุดและเร่งเวลา: เว้นวรรคหยุด/เดินต่อ, 1 2 3 เลือกความเร็ว
+## ปุ่มหยุดและเร่งเวลา: เว้นวรรคหยุดหรือเดินต่อ < ช้าลง > เร็วขึ้น เลข 1 ถึง 9 เป็นของแถบก่อสร้าง
 
 const SPEEDS: Array[float] = [0.0, 1.0, 2.0, 4.0]
 const GLYPHS: Array[StringName] = [&"pause", &"play", &"fast", &"faster"]
-const TIPS: Array[String] = ["หยุดหรือเดินเวลาต่อ (เว้นวรรค)", "ความเร็วปกติ (1)", "เร็ว 2 เท่า (2)", "เร็ว 4 เท่า (3)"]
+const TIPS: Array[String] = ["หยุดหรือเดินเวลาต่อ (เว้นวรรค)", "ความเร็วปกติ", "เร็ว 2 เท่า (< > ปรับช้าเร็ว)", "เร็ว 4 เท่า (< > ปรับช้าเร็ว)"]
 const BUTTON := 32.0
-const KEYS: Dictionary[int, int] = {KEY_1: 1, KEY_2: 2, KEY_3: 3}
+const KEYS: Dictionary[int, int] = {KEY_COMMA: -1, KEY_PERIOD: 1}
 
 ## ความเร็วตอนกลางคืนที่ทุกคนหลับ และตอนที่เหลือแค่คนนอนดึกหรือคนตื่นก่อน
 const NIGHT_SPEED := 10.0
@@ -60,7 +60,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key.physical_keycode == KEY_SPACE:
 		_select(_before_pause if _selected == 0 else 0)
 	elif KEYS.has(key.physical_keycode):
-		_select(KEYS[key.physical_keycode])
+		_select(clampi(_selected + KEYS[key.physical_keycode], 1, SPEEDS.size() - 1))
 
 
 func _select(index: int) -> void:

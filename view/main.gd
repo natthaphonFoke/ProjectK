@@ -172,7 +172,7 @@ func _ready() -> void:
 	_started = true
 
 
-## ปุ่มกลมมุมขวาบน แต่ละปุ่มเปิดหน้าต่างของตัวเอง เปิดได้ทีละหน้าต่าง
+## ปุ่มกลมมุมขวาบนและปุ่มตั้งค่าท้ายแถบล่าง แต่ละปุ่มเปิดหน้าต่างของตัวเอง เปิดได้ทีละหน้าต่าง
 func _dress_buttons() -> void:
 	var windows: Dictionary[StringName, Control] = {
 		&"WorldMap": _map_panel, &"Villagers": _villager_panel, &"Targets": _target_panel, &"Settings": $UI/SettingsPanel, &"Help": $UI/HelpPanel, &"Menu": _save_menu}
@@ -181,15 +181,19 @@ func _dress_buttons() -> void:
 		&"Targets": [&"sack", "เป้าคลัง: จะให้หาของแต่ละอย่างไว้เท่าไร"], &"AutoAccept": [&"welcome", "รับคนที่มาขออยู่ทุกคนเอง"],
 		&"Settings": [&"settings", "ตั้งค่า"], &"Help": [&"help", "วิธีเล่น (F1)"], &"Menu": [&"save", "บันทึก โหลด และเมืองใหม่"]}
 	for name in looks:
-		var button: Button = get_node("UI/Side/Toggles/%s" % name)
+		var button: Button = _build_bar.settings if name == &"Settings" else get_node("UI/Side/Toggles/%s" % name)
 		var tip := button.tooltip_text
-		Kit.dress_round(button, looks[name][0], tip if tip else looks[name][1], 40.0)
+		if button is not ToolCard:
+			Kit.dress_round(button, looks[name][0], tip if tip else looks[name][1], 40.0)
 		if not windows.has(name):
 			continue
 		var window := windows[name]
-		button.pressed.connect(func() -> void: window.visible = button.button_pressed)
+		button.pressed.connect(func() -> void: window.visible = not window.visible)
 		window.visibility_changed.connect(func() -> void:
-			button.set_pressed_no_signal(window.visible)
+			if button is ToolCard:
+				(button as ToolCard).is_picked = window.visible
+			else:
+				button.set_pressed_no_signal(window.visible)
 			if window.visible:
 				for other: Control in windows.values():
 					if other != window:
@@ -592,6 +596,7 @@ func _update_info() -> void:
 		var longest: float = starving.map(func(v: Villager) -> float: return v.starving_time).max()
 		info += "\nหิวจัด %d คน! คนแรกจะอดตายใน %d วินาที" % [
 			starving.size(), ceili(Needs.SECONDS_TO_DEATH - longest)]
+	_messages.rise(_build_bar.group >= 0)
 	var hint := _build.hint_text()
 	if hint:
 		info += "\n" + hint

@@ -11,6 +11,8 @@ func shot(c:Vector2,d:float,p:float,y:float,h:=10.0,day:=D)->void:
 	if kept:
 		if OS.get_environment("FARM")=="site": kept.labor_left=kept.labor_total()*.45
 		kept.on_road=true; kept.connected=true; m._world._buildings[kept.id].refresh(); await fr(5)
+	await snap()
+func snap()->void:
 	RenderingServer.render_loop_enabled=true; await fr(1 if OS.get_environment("LIVE") else 3); root.get_texture().get_image().save_png(OS.get_environment("OUT")+"/%d.png"%n); n+=1; RenderingServer.render_loop_enabled=false
 func go()->void:
 	RenderingServer.render_loop_enabled=false
@@ -19,7 +21,7 @@ func go()->void:
 	var sm:=Simulation.new(Vector2i(64,64),int(OS.get_environment("SEED")) if OS.get_environment("SEED") else 3,true)
 	M._next_data={"sim":sm.to_data(),"info":{"town_id":"1"}}
 	if OS.get_environment("OLDT"): M._next_data=SaveFile.read(OS.get_environment("OLDT")).data
-	m=load("res://view3d/main.tscn").instantiate(); root.add_child(m); await fr(3); m._save_menu.hide(); m._guide.hide(); m.get_node("UI").hide()
+	m=load("res://view3d/main.tscn").instantiate(); root.add_child(m); await fr(3); m._save_menu.hide(); m._guide.hide(); m.get_node("UI").visible=OS.get_environment("UI")!=""
 	var s:Simulation=m.sim; var t:=s.town; var w:=s.world; t.stock.capacity=9000
 	for k in [0,1]: t.stock.add(k,8000)
 	m._speed_bar._select(1)
@@ -121,6 +123,16 @@ func go()->void:
 func take(views:String,at:Dictionary)->void:
 	n=0
 	for v in views.split(";"):
+		# UI=1 เห็นหน้าจอเมนูด้วย: "!คำสั่ง" สั่งอะไรก็ได้ของ main.gd แล้วถ่ายที่มุมเดิม เช่น !_build.select_tool(16) "@x,y" เลื่อนเมาส์ไปจุดนั้นบนจอแล้วถ่าย
+		if v.begins_with("!") or v.begins_with("@"):
+			if v[0]=="@": root.warp_mouse(Vector2(float(v.substr(1).split(",")[0]),float(v.split(",")[1])))
+			else:
+				var x:=Expression.new()
+				if x.parse(v.substr(1).trim_suffix("~"),["at","tree"])!=OK: print("SCRIPT ",x.get_error_text())
+				x.execute([at,self],m)
+				if x.has_execute_failed(): print("SCRIPT ",x.get_error_text())
+			if v.ends_with("~"): continue
+			await fr(25); await snap(); continue
 		var p:=v.split(","); var o:=Vector2.ZERO; var k:=1
 		if at.has(p[0]): o=at[p[0]]
 		else: o=Vector2(float(p[0]),float(p[1])); k=2

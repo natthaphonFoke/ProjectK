@@ -38,7 +38,7 @@ func _fill(sim: Simulation) -> void:
 		_numbers.remove_child(child)
 		child.queue_free()
 	for fact: Array in [[Kit.picture(&"people"), people.size(), "ชาวเมือง"], [Kit.glyph(&"heart"), friends / 2, "คู่ที่เป็นเพื่อนกัน"],
-			[Kit.glyph(&"star"), sim.heroes.count(), "ฮีโร่"], [Kit.picture(&"house"), sim.town.homes_of_tier(1), "บ้านงามและคฤหาสน์"]]:
+			[Kit.glyph(&"star"), sim.heroes.count(), "ฮีโร่"], [Kit.picture(&"tile_homes"), sim.town.homes_of_tier(1), "บ้านงามและคฤหาสน์"]]:
 		var icon := Kit.image(fact[0], 40.0)
 		icon.tooltip_text = fact[2]
 		_numbers.add_child(icon)

@@ -6,7 +6,7 @@ signal pressed
 
 const SIZE := 66.0
 
-var _rose := Kit.image(Kit.frame(&"compass"), SIZE)
+var _rose := Kit.image(Kit.glyph(&"compass"), SIZE)
 
 
 func _ready() -> void:
