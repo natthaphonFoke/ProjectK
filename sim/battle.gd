@@ -71,6 +71,8 @@ const THINK_TICKS := 5
 var raids: Raids
 var order := Order.NONE
 var flag := Town.NOWHERE
+## คนที่ผู้เล่นเลือกเองให้ไปสู้ภัยที่บุกอยู่ (หมายเลข) เลิกเรียกเมื่อภัยหมด
+var called: Dictionary[int, bool] = {}
 var _flag_rest := 0.0
 var _posts: Array[Vector2i] = []
 var _town: Town
@@ -112,6 +114,12 @@ func clear_flag() -> void:
 	order = Order.NONE
 	flag = Town.NOWHERE
 	flag_changed.emit()
+
+
+## เรียกคนพวกนี้ไปสู้ผู้บุกรุกในเมืองทันที แม้ปกติไม่กล้าหรืออยู่ไกล
+func call_up(people: Array[Villager]) -> void:
+	for who in people:
+		called[who.id] = true
 
 
 func villager(id: int) -> Villager:
@@ -157,6 +165,8 @@ static func can_fight(who: Villager) -> bool:
 ## เรียกทุก tick ก่อนชาวบ้านขยับ
 func update(now: int, delta: float, hour: float) -> void:
 	var has_foes := not raids.foes.is_empty()
+	if not has_foes and not called.is_empty():
+		called.clear()
 	if order != Order.NONE:
 		_flag_rest = FLAG_REST if has_foes else _flag_rest - delta
 		if _flag_rest <= 0.0:
@@ -305,13 +315,14 @@ func map_changed() -> void:
 
 
 func to_data() -> Dictionary:
-	return {"order": order, "flag": flag, "flag_rest": _flag_rest}
+	return {"order": order, "flag": flag, "flag_rest": _flag_rest, "called": called.duplicate()}
 
 
 func load_data(data: Dictionary) -> void:
 	order = data.get("order", Order.NONE)
 	flag = data.get("flag", Town.NOWHERE)
 	_flag_rest = data.get("flag_rest", 0.0)
+	called.assign(data.get("called", {}))
 
 
 ## ใครเห็นผู้บุกรุกบ้าง ยามเห็นไกลกว่าคนอื่นมากในตอนกลางคืน
@@ -368,6 +379,11 @@ func _give_orders() -> void:
 
 ## คนที่ธงไม่ได้เรียก ตัดสินใจเองจากระยะและนิสัย
 func _choose_alone(who: Villager, seen: Array[Foe], attackers: Dictionary[int, int]) -> void:
+	if called.has(who.id) and who.health >= (GIVE_UP if who.task == Villager.Task.FIGHT else FIT):
+		var enemy := _choose(who, seen, attackers, INF)
+		if enemy:
+			_fight(who, enemy)
+			return
 	var nearest := INF
 	for enemy in seen:
 		nearest = minf(nearest, enemy.position.distance_to(who.position))

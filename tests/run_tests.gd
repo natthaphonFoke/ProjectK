@@ -2937,6 +2937,126 @@ func test_odds_are_honest() -> void:
 	check(wins[3] >= fights[3] * 0.97, "clear advantage")
 
 
+## ฮีโร่ทุกอาชีพใช้ความสามารถในการสู้แบบยกๆ และคำบอกโอกาสชนะยังตรงเมื่อมีฮีโร่
+func test_hero_teams_fight_in_two_lines() -> void:
+	var sim := _travel_town(24)
+	var trips := sim.expeditions
+	var used: Dictionary[int, int] = {}
+	var hurt := [0.0, 0.0]
+	trips.skirmish.used_skill.connect(func(_trip: Trip, who: Villager) -> void: used[who.hero] = used.get(who.hero, 0) + 1)
+	trips.skirmish.bitten.connect(func(_trip: Trip, _foe: int, who: Villager, power: float) -> void: hurt[int(Skirmish.is_back(who))] += power)
+	var wins: Array[int] = [0, 0, 0, 0]
+	var fights: Array[int] = [0, 0, 0, 0]
+	for size in range(1, 7):
+		for many in [2, 4, 7, 12, 18, 26]:
+			for kind: Foe.Kind in [Foe.Kind.WOLF, Foe.Kind.GOBLIN, Foe.Kind.OGRE]:
+				if kind == Foe.Kind.OGRE and many > 7:
+					continue
+				for attempt in 8:
+					var trip := Trip.new()
+					trip.kind = Trip.Kind.TRADE
+					for i in size:
+						var fighter := Villager.new()
+						fighter.load_data(sim.villagers[i].to_data())
+						fighter.health = 1.0
+						fighter.hero = (attempt + i * 3) % Heroes.NAMES.size()
+						fighter.valor = 25.0
+						trip.members.append(fighter)
+					var level := Expeditions.odds_level(Skirmish.odds(trip.members, kind, many))
+					trips._start_fight(trip, kind, many)
+					while trip.state == Trip.State.FIGHTING:
+						trips._fight(trip, 0)
+					check(trip.foe_ids.size() == trip.foes.size(), "every foe has a number")
+					fights[level] += 1
+					wins[level] += int(trip.has_won)
+	print("  hero wins by odds: %s of %s, hurt front %.0f back %.0f" % [wins, fights, hurt[0], hurt[1]])
+	check(used.size() == Heroes.NAMES.size(), "every kind used its skill: %s" % used)
+	check(wins[0] < fights[0] * 0.35 and wins[2] > fights[2] * 0.7 and wins[3] >= fights[3] * 0.95, "honest odds")
+	check(hurt[0] > hurt[1] * 1.5, "the front line takes the blows")
+
+
+## ฝูงมาพักก่อนบุก มีคนเห็น ยกพวกไปสู้แล้วไม่ถูกบุก ทีมกลับมาอยู่ในเมืองเอง
+func test_pack_seen_and_hunted() -> void:
+	var sim := _travel_town(20)
+	sim.raids.peaceful = false
+	sim.raids.next_kind = Foe.Kind.WOLF
+	sim.raids.next_tick = sim.ticks + roundi(Packs.LEAD * Simulation.DAY_SECONDS / Simulation.STEP) + 40
+	var raid := sim.raids.next_tick
+	var seen: Array[Pack] = []
+	var raided := [0]
+	var reports: Array[Dictionary] = []
+	sim.packs.spotted.connect(func(pack: Pack, _who: Villager) -> void: seen.append(pack))
+	sim.raids.started.connect(func(_kind: Foe.Kind, _count: int, _from: Vector2i) -> void: raided[0] += 1)
+	sim.expeditions.reported.connect(func(report: Dictionary) -> void: reports.append(report))
+	var back: Array[Vector2] = []
+	sim.villager_returned.connect(func(who: Villager) -> void: back.append(who.position))
+	check(_comes(sim, 100, func() -> bool: return sim.packs.packs.size() == 1), "a pack camps before the raid")
+	var pack := sim.packs.packs[0]
+	check(sim.town.buildings.values().all(func(b: Building) -> bool: return b.middle().distance_to(pack.spot) >= Packs.FROM_HOMES), "outside the town")
+	pack.seen = false
+	check(sim.expeditions.check_hunt(pack, sim.villagers.slice(0, 2)) == Expeditions.SendError.GONE, "nobody knows about it yet")
+	check(_comes(sim, 2000, func() -> bool: return pack.seen) and not seen.is_empty(), "somebody sees it or its tracks")
+	var team := sim.expeditions.best_team(pack.kind, pack.count)
+	check(Expeditions.odds_level(Skirmish.odds(team, pack.kind, pack.count)) == 3 and team.size() < 8, "a team that wins: %d" % team.size())
+	var fame := sim.heroes.fame
+	var trip := sim.expeditions.hunt(pack, team)
+	check(trip != null and sim.expeditions.check_hunt(pack, sim.villagers.slice(8, 10)) == Expeditions.SendError.ALREADY_THERE, "one team at a time")
+	check(_wait_trip(sim, trip, Trip.State.FIGHTING), "met and fighting")
+	check(trip.members.size() == team.size() and sim.villagers.size() == 20 - team.size() and sim.residents().size() == 20, "inside the cloud")
+	sim.tick()
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	copy.town.stock.capacity = sim.town.stock.capacity
+	copy.town.stock.load_data(sim.town.stock.to_data())
+	for i in 200:
+		sim.tick()
+		copy.tick()
+	check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "same future in the middle of a hunt")
+	check(_comes(sim, 1500, func() -> bool: return sim.expeditions.trips.is_empty()), "over")
+	check(reports.size() == 1 and reports[0].won and reports[0].people.size() == team.size() and reports[0].coins > 0, "a report")
+	check(sim.villagers.size() == 20 and back.size() == team.size() and back.all(func(at: Vector2) -> bool: return at.distance_to(pack.spot) < 9.0), "standing where they fought, on the way home")
+	check(sim.packs.packs.is_empty() and sim.raids.next_tick != raid and sim.heroes.fame == fame + 1, "that raid never comes")
+	while sim.ticks < raid + 100:
+		sim.tick()
+	check(raided[0] == 0, "no raid")
+
+
+## ไม่ไปสู้ ฝูงก็บุกตามเวลา และแพ้แล้วฝูงยังอยู่แต่น้อยลง คนล้มมีคนออกไปหาม
+func test_pack_marches_or_beats_us() -> void:
+	var sim := _travel_town(20)
+	sim.raids.peaceful = false
+	sim.ticks = Raids.tick_of(5, 10.0)
+	sim.raids.next_kind = Foe.Kind.GOBLIN
+	sim.raids.next_tick = sim.ticks + 3000
+	check(_comes(sim, 100, func() -> bool: return sim.packs.packs.size() == 1), "camping")
+	var pack := sim.packs.packs[0]
+	var count := pack.count
+	pack.seen = true
+	pack.count = 14
+	var trip := sim.expeditions.hunt(pack, sim.villagers.slice(0, 3))
+	check(_wait_trip(sim, trip, Trip.State.FIGHTING), "three against fourteen")
+	for who in trip.members:
+		who.health = 0.36
+	check(_comes(sim, 1500, func() -> bool: return sim.expeditions.trips.is_empty()) and not trip.has_won, "beaten")
+	check(sim.villagers.size() == 20 and sim.packs.packs.size() == 1 and pack.count <= 14, "all on the map, the pack stays")
+	check(_comes(sim, 3000, func() -> bool: return sim.villagers.all(func(v: Villager) -> bool: return v.task != Villager.Task.DOWN)), "carried home")
+	check(sim.villagers.size() == 20, "nobody died")
+	pack.count = count
+	sim.raids.next_tick = sim.ticks + 20
+	check(_comes(sim, 100, func() -> bool: return not sim.raids.foes.is_empty()), "they come at their time")
+	check(sim.packs.packs.is_empty() and sim.raids.foes.size() == count and sim.raids.foes[0].position.distance_to(pack.spot) < 8.0, "from the camp")
+	# คนที่ผู้เล่นเรียกไปสู้เอง
+	var timid := sim.villagers[15]
+	timid.traits.assign([Traits.Kind.TIMID])
+	timid.health = 1.0
+	for enemy in sim.raids.foes:
+		enemy.spotted = true
+	sim.battle.call_up([timid] as Array[Villager])
+	check(_comes(sim, 30, func() -> bool: return timid.task == Villager.Task.FIGHT), "goes because we asked")
+	check(_comes(sim, 4000, func() -> bool: return sim.raids.is_calm()), "over")
+	sim.tick()
+	check(sim.battle.called.is_empty(), "free again")
+
+
 func test_people_called_back_and_old_saves() -> void:
 	var sim := _travel_town()
 	sim.trade.coins = 0

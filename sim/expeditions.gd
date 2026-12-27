@@ -1,6 +1,6 @@
 class_name Expeditions
 extends RefCounted
-## ส่งคนออกนอกเมือง: ค้าขายกับเมืองเพื่อนบ้าน ปราบรัง และไปช่วยกลุ่มที่ติดอยู่
+## ส่งคนออกนอกเมือง: ค้าขายกับเมืองเพื่อนบ้าน บุกถิ่นของศัตรู ไปช่วยกลุ่มที่ติดอยู่ และยกพวกไปสู้ฝูงที่มีคนเห็น
 ## คนที่ไปไม่อยู่ในรายชื่อชาวบ้านจนกว่าจะกลับ จึงไม่มีระบบไหนในเมืองยุ่งกับเขา
 
 signal changed
@@ -8,6 +8,9 @@ signal set_out(trip: Trip)
 signal sold(trip: Trip, coins: int)
 signal ambushed(trip: Trip)
 signal fought(trip: Trip)
+signal fight_began(trip: Trip)
+## สรุปผลหลังสู้จบ (ดู _report)
+signal reported(report: Dictionary)
 signal got_stranded(trip: Trip)
 signal returned(trip: Trip)
 signal left_map(villager: Villager)
@@ -15,7 +18,7 @@ signal came_back(villager: Villager)
 ## ไม่มีใครไปช่วยทัน
 signal lost(villager: Villager)
 
-enum SendError { OK, NOBODY, TOO_MANY, NEEDED_AT_HOME, NOT_FIT, NO_FOOD, NO_GOODS, TOO_HEAVY, QUIET, ALREADY_THERE, NOT_ENOUGH_HANDS, NO_WAY_OUT }
+enum SendError { OK, NOBODY, TOO_MANY, NEEDED_AT_HOME, NOT_FIT, NO_FOOD, NO_GOODS, TOO_HEAVY, QUIET, ALREADY_THERE, NOT_ENOUGH_HANDS, NO_WAY_OUT, GONE }
 
 const MAX_PARTY := 10
 ## ต้องเหลือคนอยู่เมืองอย่างน้อยเท่านี้
@@ -34,18 +37,14 @@ const AMBUSH_AT := 0.5
 const HURT_PACE := 0.7
 ## วินาทีที่กลุ่มซึ่งล้มหมดรอความช่วยเหลือได้
 const RESCUE_TIME := 600.0
-const ROUND := 1.5
-const FOE_HIT := 0.8
-## ใช้ความสามารถเป็นระยะ คิดเฉลี่ยเป็นแรงโจมตีที่เพิ่มขึ้น
+## ฮีโร่มีความสามารถ คิดเป็นแรงที่เพิ่มขึ้นตอนเรียงคนที่เหมาะ
 const HERO_FORCE := 1.35
-## อาชีพที่โจมตีได้หลายตัว
-const SWEEPERS: Array[Heroes.Kind] = [Heroes.Kind.AXEMAN, Heroes.Kind.MAGE]
-const SWEEP_SHARE := 0.4
-const TAUNT_CHANCE := 0.5
-const HEAL_PER_ROUND := 0.05
-## ศัตรูเหลือสัดส่วนนี้แล้วแตกหนี
-const BREAKS := 0.25
 const CONQUEST_FAME := 2
+const HUNT_FAME := 1
+## รวมพลห่างจากฝูงเท่านี้ แล้วค่อยเข้าไปพร้อมกัน
+const STAND_OFF := 5.0
+## เกมจัดทีมให้โดยลองจากคนที่เหมาะที่สุดเท่านี้คน
+const PICK_FROM := 24
 const ODDS: Array[float] = [0.8, 1.3, 2.2]
 const ODDS_NAMES: Array[String] = ["เสี่ยงมาก", "สูสี", "ได้เปรียบ", "ได้เปรียบมาก"]
 ## คนที่ทำงานพวกนี้ไปไม่ได้
@@ -53,6 +52,7 @@ const BUSY: Array[Villager.Task] = [Villager.Task.DOWN, Villager.Task.RECOVER, V
 	Villager.Task.LEAVE, Villager.Task.SET_OUT]
 
 var trips: Array[Trip] = []
+var skirmish: Skirmish
 var _next_id := 1
 var _town: Town
 var _pathfinder: Pathfinder
@@ -65,6 +65,7 @@ var _heroes: Heroes
 var _region: Region
 var _trade: Trade
 var _chronicle: Chronicle
+var _sim: Simulation
 
 
 func _init(sim: Simulation, rng: RandomNumberGenerator) -> void:
@@ -79,6 +80,8 @@ func _init(sim: Simulation, rng: RandomNumberGenerator) -> void:
 	_region = sim.region
 	_trade = sim.trade
 	_chronicle = sim.chronicle
+	_sim = sim
+	skirmish = Skirmish.new(rng, sim.memories)
 
 
 ## ทุกคนที่อยู่นอกแผนที่
@@ -182,6 +185,82 @@ func send(kind: Trip.Kind, place: Region.Place, people: Array[Villager], now: in
 	return trip
 
 
+## ยกพวกไปสู้ฝูงใกล้เมืองได้หรือไม่
+func check_hunt(pack: Pack, people: Array[Villager]) -> SendError:
+	if pack == null or not pack.seen or _sim.packs.find(pack.id) == null:
+		return SendError.GONE
+	if people.is_empty():
+		return SendError.NOBODY
+	if people.size() > MAX_PARTY:
+		return SendError.TOO_MANY
+	if _villagers.size() - people.size() < KEEP_HOME:
+		return SendError.NEEDED_AT_HOME
+	if not people.all(can_go):
+		return SendError.NOT_FIT
+	if hunters_of(pack):
+		return SendError.ALREADY_THERE
+	return SendError.OK if people.all(func(who: Villager) -> bool: return _pathfinder.is_reachable(who.cell(), pack.spot)) else SendError.NO_WAY_OUT
+
+
+## ยกพวกไปสู้ฝูงที่มีคนเห็น เดินไปรวมพลก่อนแล้วเข้าไปพร้อมกัน คืน null ถ้าไปไม่ได้
+func hunt(pack: Pack, people: Array[Villager]) -> Trip:
+	if check_hunt(pack, people) != SendError.OK:
+		return null
+	var trip := Trip.new()
+	trip.id = _next_id
+	_next_id += 1
+	trip.kind = Trip.Kind.HUNT
+	trip.target = pack.id
+	trip.foe_kind = pack.kind
+	trip.foe_count = pack.count
+	trip.goal = 0.0
+	var from := _pathfinder.in_town(_town.world.size / 2 + Vector2i(3, 3))
+	var way := _pathfinder.find_path(from, pack.spot)
+	trip.exit = from
+	for cell in way:
+		if cell.distance_to(pack.spot) <= STAND_OFF:
+			break
+		trip.exit = cell
+	var places := _pathfinder.nearest_walkable(trip.exit, people.size())
+	for i in people.size():
+		trip.waiting.append(people[i].id)
+		_send_off(people[i], places[i % places.size()])
+	trips.append(trip)
+	changed.emit()
+	return trip
+
+
+## กลุ่มที่กำลังไปสู้หรือสู้อยู่กับฝูงนี้
+func hunters_of(pack: Pack) -> Trip:
+	for trip in trips:
+		if trip.kind == Trip.Kind.HUNT and trip.target == pack.id and trip.state != Trip.State.RETURNING:
+			return trip
+	return null
+
+
+func is_fighting(pack: Pack) -> bool:
+	var trip := hunters_of(pack)
+	return trip != null and trip.state == Trip.State.FIGHTING
+
+
+## เลือกทีมให้: เพิ่มทีละคนที่ช่วยเพิ่มโอกาสชนะมากที่สุด จนได้เปรียบมากหรือคนเต็ม
+func best_team(kind: Foe.Kind, many: int) -> Array[Villager]:
+	var pool: Array[Villager] = candidates(Trip.Kind.FIGHT).slice(0, PICK_FROM)
+	var most := clampi(_villagers.size() - KEEP_HOME, 0, MAX_PARTY)
+	var team: Array[Villager] = []
+	while team.size() < most and not pool.is_empty() and Skirmish.odds(team, kind, many) < ODDS[-1]:
+		var best := pool[0]
+		var best_odds := -1.0
+		for who in pool:
+			var found := Skirmish.odds(team + ([who] as Array[Villager]), kind, many)
+			if found > best_odds:
+				best = who
+				best_odds = found
+		team.append(best)
+		pool.erase(best)
+	return team
+
+
 ## สั่งกลับกลางทาง
 func call_back(trip: Trip) -> void:
 	match trip.state:
@@ -213,16 +292,9 @@ func worth(place: Region.Place, cargo: Dictionary[int, int]) -> int:
 	return roundi(total * ROAD_PRICE * (1.0 + Region.FRIENDLY_PRICE * _region.friendship[place]))
 
 
-## เทียบกำลังสองฝ่าย มากกว่า 1 คือเราได้เปรียบ
+## เทียบกำลังกับถิ่นของศัตรู มากกว่า 1 คือเราได้เปรียบ
 func odds(place: Region.Place, people: Array[Villager]) -> float:
-	var force := 0.0
-	var toughness := 0.0
-	for who in people:
-		force += _force_of(who) * (1.0 + SWEEP_SHARE if who.hero in SWEEPERS else 1.0) * Battle.HIT_CHANCE / Battle.STRIKE_TIME
-		toughness += maxf(who.health - _give_up(who), 0.0) / Heroes.soften(who, 1.0)
-	var kind: Foe.Kind = Region.LAIR_FOES[place]
-	var many := _region.foes_at(place)
-	return force * toughness / (many * Foe.DAMAGE[kind] * FOE_HIT / Foe.STRIKE_TIME[kind] * many * Foe.HEALTH[kind] * (1.0 - BREAKS))
+	return Skirmish.odds(people, Region.LAIR_FOES[place], _region.foes_at(place))
 
 
 static func odds_level(value: float) -> int:
@@ -234,7 +306,10 @@ func tick(now: int, delta: float) -> void:
 	for trip: Trip in trips.duplicate():
 		match trip.state:
 			Trip.State.GATHERING:
-				_gather(trip)
+				if trip.kind == Trip.Kind.HUNT:
+					_muster(trip)
+				else:
+					_gather(trip)
 			Trip.State.GOING:
 				trip.far = minf(trip.far + delta / Region.TRAVEL[trip.place], trip.goal)
 				if trip.will_be_ambushed and trip.far >= AMBUSH_AT:
@@ -246,7 +321,7 @@ func tick(now: int, delta: float) -> void:
 			Trip.State.FIGHTING:
 				trip.round_left -= delta
 				if trip.round_left <= 0.0:
-					trip.round_left = ROUND
+					trip.round_left = Skirmish.ROUND
 					_fight(trip, now)
 			Trip.State.STRANDED:
 				trip.time_left -= delta
@@ -280,10 +355,6 @@ static func _score(who: Villager, kind: Trip.Kind) -> float:
 
 static func _force_of(who: Villager) -> float:
 	return Battle.damage_of(who) * (HERO_FORCE if Heroes.is_hero(who) else 1.0)
-
-
-static func _give_up(who: Villager) -> float:
-	return Battle.BRAVE_GIVE_UP if Battle.is_brave(who) or Heroes.is_hero(who) else Battle.GIVE_UP
 
 
 func _send_off(who: Villager, exit: Vector2i) -> void:
@@ -351,6 +422,34 @@ func _gather(trip: Trip) -> void:
 	changed.emit()
 
 
+## รอจนทุกคนถึงจุดรวมพล แล้วเข้าไปพร้อมกัน ระหว่างสู้ทุกคนอยู่ในเมฆต่อสู้ ไม่มีระบบอื่นในเมืองยุ่งด้วย
+func _muster(trip: Trip) -> void:
+	var pack := _sim.packs.find(trip.target)
+	if pack == null:
+		call_back(trip)
+		return
+	var ready: Array[Villager] = []
+	for id: int in trip.waiting.duplicate():
+		var who := _battle.villager(id)
+		if who == null or who.task != Villager.Task.SET_OUT:
+			# ถูกทำร้ายหรือมีเรื่องอื่นแทรกกลางทาง ที่เหลือไปกันต่อ
+			trip.waiting.erase(id)
+		elif not who.is_walking():
+			if who.cell().distance_to(trip.exit) <= STAND_OFF or not who.walk_to(trip.exit, _pathfinder):
+				ready.append(who)
+	if ready.size() < trip.waiting.size():
+		return
+	trip.waiting.clear()
+	for who in ready:
+		_villagers.erase(who)
+		trip.members.append(who)
+		left_map.emit(who)
+	if trip.members.is_empty():
+		_turn_back(trip)
+		return
+	_start_fight(trip, pack.kind, pack.count)
+
+
 func _arrive(trip: Trip) -> void:
 	match trip.kind:
 		Trip.Kind.TRADE:
@@ -401,66 +500,23 @@ func _pick_up(trip: Trip, stuck: Trip) -> void:
 
 func _start_fight(trip: Trip, kind: Foe.Kind, count: int) -> void:
 	trip.state = Trip.State.FIGHTING
-	trip.foe_kind = kind
-	trip.foe_count = count
-	trip.foes.clear()
-	for i in count:
-		trip.foes.append(Foe.HEALTH[kind])
-	trip.round_left = ROUND
-	for who in trip.members:
-		who.deeds[Battle.Deed.FOUGHT] = who.deeds.get(Battle.Deed.FOUGHT, 0) + 1
-		_memories.record(who, Memories.Kind.FOUGHT, Foe.NAMES[kind])
+	skirmish.begin(trip, kind, count)
+	fight_began.emit(trip)
 	changed.emit()
 
 
 func _fight(trip: Trip, now: int) -> void:
-	var front := _front(trip)
-	for who in front:
-		if trip.foes.is_empty() or _rng.randf() >= Battle.HIT_CHANCE:
-			continue
-		var damage := _force_of(who) * ROUND / Battle.STRIKE_TIME
-		if who.hero in SWEEPERS and trip.foes.size() > 1:
-			trip.foes[1] -= damage * SWEEP_SHARE
-		trip.foes[0] -= damage
-		trip.valor[who.id] = trip.valor.get(who.id, 0.0) + Heroes.FIGHT_VALOR
-		if trip.foes[0] <= 0.0:
-			trip.foes.pop_front()
-			trip.valor[who.id] += Heroes.FELL_VALOR
-			who.deeds[Battle.Deed.FELLED] = who.deeds.get(Battle.Deed.FELLED, 0) + 1
-			_memories.record(who, Memories.Kind.FELLED, Foe.NAMES[trip.foe_kind])
-		if who.hero == Heroes.Kind.HEALER:
-			var weakest := front[0]
-			for other in front:
-				if other.health < weakest.health:
-					weakest = other
-			weakest.health = minf(weakest.health + HEAL_PER_ROUND * Heroes.power_of(who), 1.0)
-	if trip.foes.size() <= trip.foe_count * BREAKS:
-		_win(trip, now)
-		return
-	for i in trip.foes.size():
-		front = _front(trip)
-		if front.is_empty():
-			break
-		if _rng.randf() >= FOE_HIT:
-			continue
-		var victim := front[_rng.randi_range(0, front.size() - 1)]
-		for who in front:
-			if who.hero == Heroes.Kind.GUARDIAN and _rng.randf() < TAUNT_CHANCE:
-				victim = who
-		victim.health = maxf(victim.health - Heroes.soften(victim, Foe.DAMAGE[trip.foe_kind] * ROUND / Foe.STRIKE_TIME[trip.foe_kind]), 0.0)
-		_memories.record(victim, Memories.Kind.WOUNDED if victim.health > 0.0 else Memories.Kind.FELL, Foe.NAMES[trip.foe_kind])
-	if _front(trip).is_empty():
-		_retreat(trip)
-
-
-## คนที่ยังสู้ไหว คนเจ็บหนักถอยไปข้างหลังเอง
-static func _front(trip: Trip) -> Array[Villager]:
-	return trip.members.filter(func(who: Villager) -> bool: return who.health > _give_up(who))
+	match skirmish.play(trip):
+		Skirmish.Result.WON:
+			_win(trip, now)
+		Skirmish.Result.LOST:
+			_retreat(trip)
 
 
 func _win(trip: Trip, now: int) -> void:
 	trip.has_won = true
 	trip.foes.clear()
+	trip.foe_ids.clear()
 	for who in trip.members:
 		_memories.record(who, Memories.Kind.WON, Foe.NAMES[trip.foe_kind])
 	if trip.kind == Trip.Kind.FIGHT:
@@ -470,9 +526,17 @@ func _win(trip: Trip, now: int) -> void:
 		_heroes.fame += CONQUEST_FAME
 		_chronicle.add(Chronicle.Kind.CONQUERED, Region.NAMES[trip.place])
 		_turn_back(trip)
+	elif trip.kind == Trip.Kind.HUNT:
+		trip.coins = Packs.coins_of(trip.foe_kind, trip.foe_count)
+		trip.cargo = Packs.loot_of(trip.foe_kind, trip.foe_count)
+		_heroes.fame += HUNT_FAME
+		_chronicle.add(Chronicle.Kind.HUNTED, Foe.NAMES[trip.foe_kind])
+		_end_hunt(trip, 0, now)
+		_turn_back(trip)
 	else:
 		# ไล่โจรที่ดักไปได้ เดินทางต่อ
 		trip.state = Trip.State.GOING
+	reported.emit(_report(trip))
 	fought.emit(trip)
 	changed.emit()
 
@@ -480,16 +544,46 @@ func _win(trip: Trip, now: int) -> void:
 ## ถอยถ้ายังหามคนล้มได้หมด ไม่อย่างนั้นติดอยู่ที่นั่นจนกว่าจะมีคนไปช่วย
 func _retreat(trip: Trip) -> void:
 	trip.has_won = false
+	var left := trip.foes.size()
 	trip.foes.clear()
+	trip.foe_ids.clear()
 	trip.cargo.clear()
-	if trip.fallen().size() > trip.able().size():
+	if trip.kind == Trip.Kind.HUNT:
+		# อยู่ใกล้เมือง คนล้มมีคนจากในเมืองออกไปหาม
+		_end_hunt(trip, left, _sim.ticks)
+		_turn_back(trip)
+	elif trip.fallen().size() > trip.able().size():
 		trip.state = Trip.State.STRANDED
 		trip.time_left = RESCUE_TIME
 		got_stranded.emit(trip)
 	else:
 		_turn_back(trip)
+	reported.emit(_report(trip, left))
 	fought.emit(trip)
 	changed.emit()
+
+
+func _end_hunt(trip: Trip, left: int, now: int) -> void:
+	var pack := _sim.packs.find(trip.target)
+	if pack:
+		_sim.packs.beaten(pack, left, now)
+
+
+## ใครทำอะไรได้เท่าไรในการสู้ครั้งนั้น left คือศัตรูที่ยังเหลือ
+func _report(trip: Trip, left := 0) -> Dictionary:
+	var people: Array[Dictionary] = []
+	for who in trip.members:
+		var valor: float = trip.valor.get(who.id, 0.0)
+		var level := Heroes.level_of(who)
+		who.valor += valor
+		var grown := Heroes.level_of(who) - level
+		who.valor -= valor
+		people.append({"who": who, "before": trip.before.get(who.id, 1.0), "health": who.health, "felled": trip.felled.get(who.id, 0),
+			"level": level, "grown": grown if Heroes.is_hero(who) else 0})
+	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.felled > b.felled if a.felled != b.felled else a.who.id < b.who.id)
+	return {"trip": trip.id, "kind": trip.kind, "place": trip.place, "won": trip.has_won, "stranded": trip.state == Trip.State.STRANDED,
+		"foe_kind": trip.foe_kind, "foes": trip.foe_count, "left": left, "coins": trip.coins if trip.has_won else 0,
+		"loot": trip.cargo.duplicate() if trip.has_won else {}, "seconds": trip.seconds, "people": people, "spot": trip.exit}
 
 
 func _give_up_hope(trip: Trip) -> void:
@@ -512,18 +606,24 @@ func _come_home(trip: Trip, _now: int) -> void:
 	for kind in trip.cargo:
 		_town.stock.add(kind, trip.cargo[kind])
 	_trade.coins += trip.coins
+	var is_near := trip.kind == Trip.Kind.HUNT
 	var gate := trip.exit
 	if not _pathfinder.is_reachable(_pathfinder.in_town(_town.world.size / 2 + Vector2i(3, 3)), gate):
 		gate = _pathfinder.in_town(_town.world.size / 2 + Vector2i(3, 3))
 	var helpers := trip.able()
-	for who in trip.members:
+	var spots: Array[Vector2i] = [gate]
+	if is_near:
+		spots = _pathfinder.nearest_walkable(gate, trip.members.size())
+	for i in trip.members.size():
+		var who := trip.members[i]
 		who.task = Villager.Task.NONE
-		who.position = Vector2(gate)
+		who.position = Vector2(spots[i % spots.size()])
 		who.previous_position = who.position
 		who.path.clear()
 		who.rest_time = 0.0
-		who.hunger = 0.4
-		who.tiredness = maxf(who.tiredness, 0.5)
+		if not is_near:
+			who.hunger = 0.4
+			who.tiredness = maxf(who.tiredness, 0.5)
 		_villagers.append(who)
 	for who in trip.fallen():
 		who.task = Villager.Task.DOWN

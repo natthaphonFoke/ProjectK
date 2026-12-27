@@ -60,6 +60,7 @@ var tavern: Tavern
 var region := Region.new()
 var trade: Trade
 var expeditions: Expeditions
+var packs: Packs
 var festival: Festival
 var stories: Stories
 var eras: Eras
@@ -116,6 +117,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	raids.region = region
 	heroes.everyone = residents
 	expeditions = Expeditions.new(self, _rng)
+	packs = Packs.new(self)
 	festival = Festival.new(town, pathfinder, villagers, _rng, memories, bonds)
 	festival.ended.connect(func(guests: int) -> void: chronicle.add(Chronicle.Kind.FESTIVAL, str(guests)))
 	stories = Stories.new(self, _rng)
@@ -204,6 +206,7 @@ func tick() -> void:
 		regrowth.update(ticks)
 	if ticks % GROW_TICKS == 0:
 		_grow_homes()
+	packs.tick(ticks)
 	raids.tick(ticks, STEP)
 	trade.tick(ticks, STEP, raids.is_calm())
 	expeditions.tick(ticks, STEP)
@@ -389,6 +392,7 @@ func to_data() -> Dictionary:
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
+		"packs": packs.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -432,6 +436,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.ruins.load_data(data.get("ruins", {}))
 	sim.wages.load_data(data.get("wages", {}))
 	sim.works.load_data(data.get("works", {}))
+	sim.packs.load_data(data.get("packs", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):

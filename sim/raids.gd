@@ -71,6 +71,8 @@ var _villagers: Array[Villager]
 var _rng: RandomNumberGenerator
 var _battle: Battle
 var region: Region
+## ฝูงที่พักรออยู่นอกหมู่บ้านก่อนบุก
+var packs: Packs
 
 
 func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: RandomNumberGenerator, battle: Battle) -> void:
@@ -110,15 +112,16 @@ func tick(now: int, delta: float) -> void:
 		_act(enemy, delta)
 
 
-## เรียกผู้บุกรุกมาทันที ใช้ตอนถึงเวลาและในชุดทดสอบ คืน false ถ้าไม่มีทางเข้า
-func send(kind: Foe.Kind, count: int) -> bool:
+## เรียกผู้บุกรุกมาทันที ใช้ตอนถึงเวลาและในชุดทดสอบ คืน false ถ้าไม่มีทางเข้า camp คือที่พักถ้าไม่ได้มาจากขอบแผนที่
+func send(kind: Foe.Kind, count: int, camp := Town.NOWHERE) -> bool:
 	var goal := _loot_spot(null, kind)
 	if goal == Town.NOWHERE:
 		return false
-	var entrances := _town.world.edge_cells().filter(func(cell: Vector2i) -> bool: return _pathfinder.is_reachable(goal, cell))
+	var entrances := _town.world.edge_cells() if camp == Town.NOWHERE else _pathfinder.nearest_walkable(camp, count + 4)
+	entrances = entrances.filter(func(cell: Vector2i) -> bool: return _pathfinder.is_reachable(goal, cell))
 	if entrances.is_empty():
 		return false
-	var from: Vector2i = entrances[_rng.randi_range(0, entrances.size() - 1)]
+	var from: Vector2i = entrances[_rng.randi_range(0, entrances.size() - 1)] if camp == Town.NOWHERE else entrances[0]
 	entrances.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		var da := a.distance_squared_to(from)
 		var db := b.distance_squared_to(from)
@@ -214,13 +217,25 @@ static func tick_of(day: int, hour: float) -> int:
 	return roundi(((day - 1) * 24.0 + hour - Simulation.START_HOUR) / 24.0 * Simulation.DAY_SECONDS / Simulation.STEP)
 
 
+## พวกนี้จะมาจริงหรือไม่เมื่อถึงเวลา
+func will_come(kind: Foe.Kind, when: int) -> bool:
+	return _villagers.size() >= MIN_PEOPLE[kind] and Simulation.day_at(when) >= MIN_DAY[kind] and (region.sends(kind, when) or _strays(kind))
+
+
+## luck ราว 1.0 คือมากันตามปกติ
+func size_of(kind: Foe.Kind, when: int, luck: float) -> int:
+	if kind in LONERS:
+		return 1
+	var many := _villagers.size() / PEOPLE_PER_FOE[kind] * luck * CROWD[level] * (1.0 if region.sends(kind, when) else STRAY_SIZE)
+	return clampi(1 + roundi(many), 2, MAX_FOES[level])
+
+
 func _start(now: int) -> void:
-	var day := Simulation.day_at(now)
-	var from_lair := region.sends(next_kind, now)
-	if _villagers.size() >= MIN_PEOPLE[next_kind] and day >= MIN_DAY[next_kind] and (from_lair or _strays(next_kind)):
-		var many := _villagers.size() / PEOPLE_PER_FOE[next_kind] * _rng.randf_range(0.8, 1.25) * CROWD[level] * (1.0 if from_lair else STRAY_SIZE)
-		send(next_kind, 1 if next_kind in LONERS else clampi(1 + roundi(many), 2, MAX_FOES[level]))
-	_plan(now)
+	if packs and packs.march(now):
+		return
+	if will_come(next_kind, now):
+		send(next_kind, size_of(next_kind, now, _rng.randf_range(0.8, 1.25)))
+	plan(now)
 
 
 ## เมืองที่โตแล้วยังเจอพวกพเนจรกลุ่มเล็กแม้ปราบรังไปแล้ว ยกเว้นยักษ์
@@ -229,7 +244,7 @@ func _strays(kind: Foe.Kind) -> bool:
 
 
 ## เลือกครั้งต่อไปจากชนิดที่เมืองขนาดนี้เจอได้
-func _plan(now: int) -> void:
+func plan(now: int) -> void:
 	var day := Simulation.day_at(now)
 	var total := 0.0
 	var possible: Array[int] = []
