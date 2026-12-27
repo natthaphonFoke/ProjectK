@@ -3888,3 +3888,54 @@ func test_cliffs_slope_down() -> void:
 	check(walls <= steps / 20, "hardly a wall among them: %d of %d" % [walls, steps])
 	check(rad_to_deg(atan(slopes[steps / 2])) < 66.0, "most lean back: %.0f degrees at the steepest" % rad_to_deg(atan(slopes[steps / 2])))
 	check(relief.crags.get_size() == relief.texture.get_size(), "the rock paint covers the same land")
+
+
+## ต้นไม้ในเมืองขึ้นเองเมื่อบ้านเสร็จ ไม่ขวางทาง ไม่ชิดผนัง และต้นเดิมไม่ย้ายเมื่อเมืองโต
+func test_town_trees_come_with_the_homes() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true)
+	var town := sim.town
+	town.stock.capacity = 9000
+	for kind: int in [0, 1]:
+		town.stock.add(kind, 8000)
+	var soils := Soils.new(town)
+	var footings := Footings.new(town.world.size, 2)
+	var tread := func() -> void:
+		var feet: Array[Transform2D] = []
+		for building: Building in town.buildings.values():
+			feet.append_array(BuildingModels.feet(building, town.tier_of(building), town.site_of(building)))
+		footings.refresh(feet)
+	tread.call()
+	var was_painted := Look.painted
+	Look.painted = true
+	var trees := TownTrees.new()
+	trees.setup(sim, soils, footings)
+	var before := trees.spots()
+	var paint := func(area: Rect2i) -> void:
+		sim.paint_homes(Town.cells_in(area).filter(func(cell: Vector2i) -> bool: return town.world.terrain_at(cell) == WorldMap.Terrain.GRASS and not town.has_road(cell)))
+		for i in 40:
+			town.grow_homes()
+			for site: Building in town.sites().duplicate():
+				town.finish(site)
+		tread.call()
+		trees.refresh()
+	var middle := town.world.size / 2
+	paint.call(Rect2i(middle + Vector2i(-8, 2), Vector2i(8, 8)))
+	var small := trees.spots()
+	check(small.size() > before.size() + 8, "homes bring trees: %d to %d" % [before.size(), small.size()])
+	var bad := 0
+	for spot in small:
+		var cell := Vector2i(spot.round())
+		bad += int(town.is_water(cell) or footings.at(spot) > 1.0 - TownTrees.TIGHT + 0.01 or (town.has_road(cell) and spot.distance_to(cell) < TownTrees.OFF_PATH - 0.01))
+	check(bad == 0, "none in a wall, on a path or in the water: %d" % bad)
+	var apart := INF
+	for i in small.size():
+		for j in i:
+			apart = minf(apart, small[i].distance_to(small[j]))
+	check(apart > 0.4, "room between trunks: %.2f" % apart)
+	paint.call(Rect2i(middle + Vector2i(4, 2), Vector2i(7, 8)))
+	var large := trees.spots()
+	var kept := small.filter(func(spot: Vector2) -> bool: return large.any(func(other: Vector2) -> bool: return other.distance_to(spot) < 0.02)).size()
+	check(large.size() > small.size(), "a bigger town has more: %d" % large.size())
+	check(kept >= small.size() * 0.85, "the old trees stay: %d of %d" % [kept, small.size()])
+	Look.painted = was_painted
+	trees.free()

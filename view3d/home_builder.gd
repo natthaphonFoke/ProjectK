@@ -1006,6 +1006,19 @@ func _fill_yard() -> void:
 				_put(focus, at, _rng.randf() * TAU, Vector3.ONE * _between(1.0, 1.2))
 				_things.append(Vector3(at.x, at.z, 0.6))
 				break
+	# ต้นไม้ชิดขอบสวน หลังบ้านก่อนหน้าบ้าน ให้พุ่มใบล้อมหลังคา
+	if not is_afloat:
+		var trees := clampi(roundi(wide * deep * 0.30), 1, 4) if _site.style != HomeRules.LAKE else 1
+		for tries in 26:
+			if trees <= 0:
+				break
+			var at := Vector3(_between(-wide, wide), 0, _between(-deep, deep * (0.35 if tries < 16 else 1.0)))
+			if maxf(absf(at.x) / wide, absf(at.z) / deep) < 0.55 or not _room_at(at, 0.46):
+				continue
+			var size := _between(0.78, 1.18)
+			_put(&"gtree_bloom" if _chance(0.30) else &"gtree", at, _rng.randf() * TAU, Vector3(size, size * _between(1.0, 1.25), size))
+			_things.append(Vector3(at.x, at.z, 0.40))
+			trees -= 1
 	var things: Array = {
 		HomeRules.LAKE: [&"gshrub_green", &"gbarrel", &"gnet", &"gshrub", &"gwash", &"gherbs", &"gflowers"],
 		HomeRules.CRAG: [&"gwood", &"gshrub_green", &"gsacks", &"gherbs", &"gbeds", &"gshrub"],

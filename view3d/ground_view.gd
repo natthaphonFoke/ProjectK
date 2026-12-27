@@ -47,7 +47,7 @@ var _texture: ImageTexture
 var _road_paint: RoadPaint
 ## ของที่ตั้งบนพื้นนอกจากอาคาร แต่ละวิวคืนรอยฐานของตัวเอง
 var things: Array[Callable] = []
-var _feet: Footings
+var footings: Footings
 ## r ลานปูหินใต้ศาลากลาง คลัง และบ้านใหญ่ g ลานดินรอบกองไฟ
 var _paved: Image
 var _paved_texture: ImageTexture
@@ -79,7 +79,7 @@ func setup(sim: Simulation) -> void:
 	_paint_yards()
 	_paved_texture = ImageTexture.create_from_image(_paved)
 	_ground.set_shader_parameter(&"paved", _paved_texture)
-	_feet = Footings.new(sim.world.size, PAD)
+	footings = Footings.new(sim.world.size, PAD)
 	if Look.painted:
 		_ground.set_shader_parameter(&"soil_paint", preload("res://assets/ground/soil_paint.png"))
 	_ground.set_shader_parameter(&"grass_paint", preload("res://assets/ground/grass.jpg"))
@@ -94,9 +94,9 @@ func setup(sim: Simulation) -> void:
 		users.append(Look.mist())
 		Look.grass().set_shader_parameter(&"paved", _paved_texture)
 		for material: ShaderMaterial in [_ground, Look.grass()]:
-			material.set_shader_parameter(&"feet", _feet.texture)
-		_water.set_shader_parameter(&"feet", _feet.texture)
-		Look.mist().set_shader_parameter(&"feet", _feet.texture)
+			material.set_shader_parameter(&"feet", footings.texture)
+		_water.set_shader_parameter(&"feet", footings.texture)
+		Look.mist().set_shader_parameter(&"feet", footings.texture)
 		_water.set_shader_parameter(&"shores", shores.far_texture)
 		for material: ShaderMaterial in [_ground, _water, Look.grass()]:
 			material.set_shader_parameter(&"walls", shores.texture)
@@ -232,7 +232,7 @@ func show_feet() -> void:
 		feet.append_array(BuildingModels.feet(building, _sim.town.tier_of(building), _sim.town.site_of(building)))
 	for thing in things:
 		feet.append_array(thing.call())
-	_feet.refresh(feet)
+	footings.refresh(feet)
 
 
 ## ผืนที่มีเนินเป็น mesh ของตัวเอง ผืนราบใช้แผ่นเดียวกันทั้งหมด
