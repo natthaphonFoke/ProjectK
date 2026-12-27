@@ -9,8 +9,10 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_disabled, diff
 
 uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D walls : filter_linear, repeat_disable;
-// r ระยะถึงฝั่ง g เป็นบ่อ (Shores)
+// r ระยะถึงฝั่ง g เป็นบ่อ b น้ำไหลแรงแค่ไหน (Shores)
 uniform sampler2D shores : filter_linear, repeat_disable;
+// r ระยะขวางสายน้ำ g ระยะตามสายน้ำ b ฟองใต้น้ำตก (Currents) หน่วยเป็นช่อง
+uniform sampler2D currents : filter_nearest, repeat_disable;
 uniform sampler2D feet : filter_linear, repeat_disable;
 uniform sampler2D heights : filter_linear, repeat_disable;
 uniform bool is_hilly = false;
@@ -45,6 +47,21 @@ float drips(vec2 along, vec2 scale) {
 	return (texture(noise, along * scale).r + texture(noise, vec2(-along.x, along.y) * scale + 0.37).r) * 0.5;
 }
 
+// ที่อยู่บนสายน้ำ เกลี่ยจากช่องรอบๆ ให้โค้งเรียบ
+vec3 stream_at(vec2 spot) {
+	ivec2 cell = ivec2(floor(spot));
+	vec2 t = fract(spot);
+	ivec2 most = textureSize(currents, 0) - 1;
+	vec2 weight[3] = vec2[3]((1.0 - t) * (1.0 - t) * 0.5, 0.75 - (t - 0.5) * (t - 0.5), t * t * 0.5);
+	vec3 sum = vec3(0.0);
+	for (int j = 0; j < 3; j++) {
+		for (int i = 0; i < 3; i++) {
+			sum += texelFetch(currents, clamp(cell + ivec2(i - 1, j - 1), ivec2(0), most), 0).rgb * weight[i].x * weight[j].y;
+		}
+	}
+	return sum;
+}
+
 // ขีดหญ้าใต้น้ำใส: เส้นอ่อนพลิ้วๆ ตั้งเรียงกันเป็นแถว คืนความเข้ม 0 ถึง 1
 float blades(vec2 at, vec2 grid, float seed) {
 	vec2 spot = at / grid;
@@ -70,7 +87,17 @@ void fragment() {
 	float over = WATER_AT - min(bed, 0.0) + bank_drop(depth, wall.r);
 	float out_near = clamp(over, 0.0, 0.7) * 1.9;
 	float far = mix(mix(out_near, max(out_far, out_near), smoothstep(0.35, 0.7, over)), max((wall.g - 0.5) * 2.0 * cell_size - 0.12, 0.0), smoothstep(0.25, 0.75, wall.r));
-	float calm = texture(shores, cell_uv(place)).g;
+	vec2 kind = texture(shores, cell_uv(place)).gb;
+	float calm = kind.x;
+	// แม่น้ำไหลไปทางเดียวกันทั้งสาย ลายทั้งหมดวาดบนแถบที่คลี่ตรงแล้ว
+	float flow = smoothstep(0.02, 0.75, kind.y) * (1.0 - season.w * 0.45);
+	vec3 stream = vec3(0.0);
+	vec2 run = vec2(0.0);
+	if (flow > 0.0) {
+		stream = stream_at(place / cell_size + 0.5 + pad);
+		run = stream.xy * cell_size;
+		run.y -= now * 1.05;
+	}
 
 	// แกนตามจอแต่ติดอยู่กับน้ำ x ขวาง y ลึกเข้าไปในภาพ
 	vec2 side = normalize(INV_VIEW_MATRIX[0].xz);
@@ -133,7 +160,7 @@ void fragment() {
 		// ในบ่อสีของสิ่งที่สะท้อนอมหยก ยอดหญ้าที่โดนแดดเป็นเส้นสว่าง ในทะเลจางกว่า
 		vec3 pond = mix(color * (0.82 + 0.40 * min(dot(other, vec3(0.30, 0.55, 0.15)), 0.62)), other * 0.70 + color * 0.30, 0.24);
 		vec3 lake = mix(color * (0.84 + 0.32 * dot(other, vec3(0.30, 0.55, 0.15))), other, 0.16);
-		color = mix(color, mix(lake, pond, calm), shown * mix(0.80, 1.0, calm));
+		color = mix(color, mix(lake, pond, calm), shown * mix(0.80, 1.0, calm) * (1.0 - 0.45 * flow));
 	}
 	if (calm > 0.01) {
 		// น้ำใสจนเห็นหญ้าใต้น้ำ แน่นใกล้ฝั่ง เว้นเป็นผืนเรียบกลางบึง
@@ -144,10 +171,40 @@ void fragment() {
 		color = mix(color, color * 0.55 + vec3(0.30, 0.42, 0.32), pale * grown_here * 0.55);
 	}
 	// น้ำทะเลใกล้ฝั่งมีขีดพู่กันแนวตั้งจางๆ เหมือนแสงสะท้อนพลิ้ว
-	float shimmer = smoothstep(5.5, 0.8, far) * (1.0 - calm) * (1.0 - smoothstep(0.09, 0.20, zoom));
+	float shimmer = smoothstep(5.5, 0.8, far) * (1.0 - calm) * (1.0 - flow) * (1.0 - smoothstep(0.09, 0.20, zoom));
 	if (shimmer > 0.01) {
 		color = mix(color, color * 0.86 + vec3(0.135, 0.150, 0.145), blades(upright + 0.13, vec2(0.17, 0.62), 5.0) * shimmer * 0.36);
 		color = mix(color, color * vec3(0.90, 0.95, 0.96), blades(upright + 0.57, vec2(0.21, 0.74), 13.0) * shimmer * 0.30);
+	}
+	// สาหร่ายใบยาวใต้น้ำตื้น ลู่ไปตามน้ำแล้วส่ายช้าๆ ใต้น้ำตกกับกลางสายไม่มี
+	if (flow > 0.0) {
+		vec2 bed = stream.xy * cell_size;
+		bed.x += sin(bed.y * 1.3 - now * 1.4 + texture(noise, bed * 0.05).r * 9.0) * 0.045;
+		float weedy = smoothstep(0.50, 0.62, texture(noise, bed * vec2(0.085, 0.034) + 0.31).r + smoothstep(2.6, 0.5, far) * 0.13);
+		weedy *= flow * (1.0 - smoothstep(0.1, 0.6, stream.z)) * (1.0 - smoothstep(0.08, 0.20, zoom)) * (1.0 - 0.8 * season.w);
+		color = mix(color, vec3(0.215, 0.400, 0.330), max(blades(bed, vec2(0.17, 1.80), 31.0), blades(bed + 0.23, vec2(0.21, 1.45), 57.0)) * weedy * 0.62);
+		color = mix(color, vec3(0.470, 0.640, 0.400), blades(bed + 0.41, vec2(0.15, 1.50), 44.0) * weedy * 0.55);
+	}
+	// น้ำไหล: ริ้วพู่กันยาวตามสายน้ำ เข้ม นวล และขีดขาวห่างๆ ใต้น้ำตกขาวถี่
+	if (flow > 0.0) {
+		float wide = texture(noise, run * vec2(0.21, 0.030)).r;
+		float thin = texture(noise, run * vec2(0.62, 0.075) + vec2(0.4, now * 0.012)).r;
+		float hair = texture(noise, run * vec2(1.30, 0.150) + 0.7).r;
+		float ribbon = wide * 0.55 + thin * 0.45;
+		float froth = smoothstep(0.0, 1.0, stream.z);
+		float seen_near = 1.0 - smoothstep(0.10, 0.24, zoom);
+		color = mix(color, color * vec3(0.76, 0.88, 0.90), smoothstep(0.50, 0.43, ribbon) * flow * 0.55);
+		color = mix(color, color * 0.55 + vec3(0.315, 0.405, 0.395), smoothstep(0.510, 0.575, ribbon + froth * 0.05) * flow * 0.58);
+		color = mix(color, vec3(0.930, 0.980, 0.965), smoothstep(0.640, 0.668, thin * 0.62 + hair * 0.38 + froth * 0.105) * flow * mix(0.30, 0.85, seen_near));
+		// ใบไม้กับกลีบดอกลอยตามน้ำมาห่างๆ
+		vec2 leaf_at = run * vec2(0.62, 0.34);
+		vec2 leaf_id = floor(leaf_at);
+		float leaf = fract(sin(dot(leaf_id, vec2(41.31, 17.77))) * 9631.17);
+		vec2 leaf_in = (fract(leaf_at) - vec2(0.25 + 0.5 * fract(leaf * 71.0), 0.25 + 0.5 * fract(leaf * 37.0))) / vec2(0.62, 0.34);
+		float spin = leaf * 40.0 + sin(now * 0.8 + leaf * 60.0) * 0.6;
+		leaf_in = mat2(vec2(cos(spin), sin(spin)), vec2(-sin(spin), cos(spin))) * leaf_in * vec2(1.0, 1.9);
+		vec3 leaf_color = mix(mix(vec3(0.40, 0.62, 0.25), vec3(0.93, 0.66, 0.72), season.x * step(0.5, fract(leaf * 13.0))), vec3(0.86, 0.50, 0.24), season.z);
+		color = mix(color, leaf_color, smoothstep(0.135, 0.105, length(leaf_in)) * step(leaf, 0.16) * step(0.6, flow) * seen_near * (1.0 - season.w));
 	}
 	// กลางบึงเป็นระลอกเส้นนอนเล็กๆ สว่างกว่าผิวน้ำนิดเดียว
 	float ripple = smoothstep(0.53, 0.66, texture(noise, along * vec2(0.42, 1.90) + vec2(now * 0.006, 0.0)).r);
@@ -164,19 +221,23 @@ void fragment() {
 	vec2 dot_in = (fract(dot_at) - 0.5 - (vec2(dot_seed, fract(dot_seed * 57.0)) - 0.5) * 0.8) * vec2(0.85, 1.0);
 	float twinkle = smoothstep(-0.7, 0.3, sin(now * (0.3 + dot_seed * 0.5) + dot_seed * 40.0));
 	float size = 0.016 + 0.016 * fract(dot_seed * 31.0);
-	color = mix(color, vec3(0.97, 0.99, 0.98), smoothstep(size, size * 0.55, length(dot_in)) * step(0.30, dot_seed) * twinkle * near_eye * smoothstep(1.0, 2.5, far) * 0.95);
+	color = mix(color, vec3(0.97, 0.99, 0.98), smoothstep(size, size * 0.55, length(dot_in)) * step(0.30, dot_seed) * twinkle * near_eye * (1.0 - flow) * smoothstep(1.0, 2.5, far) * 0.95);
 
 	// ฟองขาวเป็นขีดสั้นๆ เล็กๆ เกาะรอบฝั่ง แน่นที่โคนแล้วจางเร็ว ขยับเข้าออกช้าๆ
 	float swell = sin(now * 0.6 + a * 9.0 + place.x * 0.12) * 0.07;
 	float crumbs = texture(noise, along * vec2(0.26, 0.60) + vec2(now * 0.004, sin(now * 0.3) * 0.015)).r * 0.55
 			+ texture(noise, along * vec2(0.80, 1.55) - vec2(now * 0.005, 0.0) + 0.37).r * 0.45;
+	// ฟองริมแม่น้ำถูกน้ำพาไปตามฝั่ง
+	if (flow > 0.0) {
+		crumbs = mix(crumbs, texture(noise, run * vec2(0.80, 0.17)).r * 0.55 + texture(noise, run * vec2(1.70, 0.42) + 0.37).r * 0.45, flow);
+	}
 	// บางช่วงฟองหนา บางช่วงแทบไม่มี
 	float patchy = smoothstep(0.34, 0.62, b);
 	float band = smoothstep(mix(0.8, 2.3, patchy), 0.10, far + swell);
 	float foam = smoothstep(0.0, 0.03, crumbs - mix(0.70, 0.435, band)) * smoothstep(0.0, 0.10, band);
 	// ไกลจนเห็นเศษไม่ชัด เหลือเป็นขอบขาวนวล
 	foam = mix(band * band * 0.42, foam, 1.0 - smoothstep(0.07, 0.18, zoom));
-	foam *= 1.0 - 0.80 * calm;
+	foam *= (1.0 - 0.80 * calm) * (1.0 - 0.35 * flow);
 	color = mix(color, mix(vec3(0.965, 0.985, 0.975), vec3(0.960, 0.945, 0.900), smoothstep(0.6, 0.1, far) * (1.0 - smoothstep(0.25, 0.75, wall.r))), foam * 0.93);
 	// น้ำแข็งบางริมฝั่ง
 	color = mix(color, vec3(0.84, 0.91, 0.95), smoothstep(1.4, 0.7, far + (b - 0.5) * 1.6) * season.w * 0.8);

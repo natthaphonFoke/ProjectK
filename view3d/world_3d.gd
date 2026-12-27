@@ -107,7 +107,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_bridges.setup(sim)
 	if Look.painted:
 		add_child(_water_plants)
-		_water_plants.setup(sim)
+		_water_plants.setup(sim, _ground.shores)
 		add_child(_streams)
 		_streams.setup(sim)
 		add_child(_cliffs)

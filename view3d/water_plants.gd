@@ -17,16 +17,24 @@ const RARE := 0.02
 const RARE_HIGH := 0.18
 const REEDS := 0.42
 const STONES := 0.35
+## หญ้าน้ำในลำธารที่ไหล ขึ้นเป็นหย่อมตรงน้ำตื้นชิดตลิ่ง คนละชนิดกับหญ้าทุ่ง: ใบเรียวโค้งเป็นพุ่ม สีเขียวเข้มอมฟ้า
+const SEDGE := &"sedge"
+const SEDGE_RARE := -0.10
+const SEDGE_COLORS: Array[Color] = [Color("5c8f55"), Color("6f9d58"), Color("4d8260"), Color("86a65c")]
+const SEDGE_BLADES := 30
 
 var _sim: Simulation
 ## ของแต่ละช่อง: [ชื่อชิ้น, ตำแหน่ง]
 var _plants: Dictionary[Vector2i, Array] = {}
 var _drawn: Array[Vector2i] = []
 var _leafy: Array[Node3D] = []
+var _shores: Shores
+static var _sedge: ArrayMesh
 
 
-func setup(sim: Simulation) -> void:
+func setup(sim: Simulation, shores: Shores = null) -> void:
 	_sim = sim
+	_shores = shores
 	_find()
 	refresh()
 
@@ -71,6 +79,8 @@ func _find() -> void:
 			add.call(PADS[rng.randi() % PADS.size()], Vector2(cell) + (Vector2(shore) * 0.08 if shore else Vector2.ZERO), rng.randf_range(0.85, 1.1))
 		if shore and not is_rocky and rng.randf() < REEDS and patches.get_noise_2d(cell.x + 60.0, cell.y) > -0.05:
 			add.call(&"l_reeds", Vector2(cell) + Vector2(shore) * 0.36 + Vector2(shore.y, shore.x) * rng.randf_range(-0.3, 0.3), rng.randf_range(0.8, 1.15))
+		if _shores and _shores.currents.strength_at(cell) > 0.3:
+			_add_sedge(cell, patches, rng, found)
 		if ponds.has(cell):
 			var bare := sim.world.level_at(cell) > 0
 			for i in RIM_DRIFTS:
@@ -84,6 +94,48 @@ func _find() -> void:
 				found.append([DRIFTS[rng.randi() % DRIFTS.size()], Transform3D(Basis(Vector3.UP, turn + rng.randf_range(-0.35, 0.35)).scaled(Vector3.ONE * rng.randf_range(0.8, 1.15)), Grid3D.to_water(at) + Vector3.UP * (0.008 + 0.002 * i))])
 		if not found.is_empty():
 			_plants[cell] = found
+
+
+## พุ่มหญ้าน้ำเรียงชิดตลิ่งทุกด้านที่เป็นดิน กลางสายน้ำเว้นโล่ง
+func _add_sedge(cell: Vector2i, patches: FastNoiseLite, rng: RandomNumberGenerator, found: Array) -> void:
+	for step in Town.NEIGHBORS:
+		var bank := cell + step
+		if not _sim.world.in_bounds(bank) or not _sim.world.is_plain(bank) or _sim.world.terrain_at(bank) == WorldMap.Terrain.ROCK:
+			continue
+		if patches.get_noise_2d(cell.x * 1.7 + step.x * 3.0 - 80.0, cell.y * 1.7 + step.y * 3.0) < SEDGE_RARE:
+			continue
+		for i in rng.randi_range(2, 4):
+			var at := Vector2(cell) + Vector2(step) * rng.randf_range(0.24, 0.40) + Vector2(step.y, step.x) * rng.randf_range(-0.48, 0.48)
+			var size := rng.randf_range(0.65, 1.15)
+			found.append([SEDGE, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(size, size * rng.randf_range(0.85, 1.2), size)), Grid3D.to_water(at)), SEDGE_COLORS[rng.randi() % SEDGE_COLORS.size()]])
+
+
+## ใบเรียวพุ่งขึ้นจากโคนเดียวแล้วโค้งลงรอบตัว ใช้กับ leaf.gdshader จึงไหวตามลม
+static func sedge() -> ArrayMesh:
+	if _sedge:
+		return _sedge
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in SEDGE_BLADES:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU)
+		var foot := way * rng.randf_range(0.0, 0.10) + Vector3(rng.randf_range(-0.05, 0.05), -0.25, rng.randf_range(-0.05, 0.05))
+		var tall := rng.randf_range(0.38, 0.82)
+		var out := rng.randf_range(0.10, 0.46) * tall / 0.6
+		var half := way.cross(Vector3.UP) * rng.randf_range(0.013, 0.022)
+		var spine: Array[Vector3] = [foot, foot + way * out * 0.25 + Vector3.UP * (0.25 + tall * 0.62), foot + way * out * 0.62 + Vector3.UP * (0.25 + tall), foot + way * out * 1.15 + Vector3.UP * (0.25 + tall * (1.02 - out * 0.5))]
+		var widths: Array[float] = [0.8, 1.0, 0.75, 0.0]
+		var lights: Array[float] = [0.05, 0.42, 0.80, 1.0]
+		var mark := rng.randf()
+		for k in spine.size() - 1:
+			for corner: Vector2i in [Vector2i(k, -1), Vector2i(k, 1), Vector2i(k + 1, 1), Vector2i(k, -1), Vector2i(k + 1, 1), Vector2i(k + 1, -1)]:
+				tool.set_normal((Vector3.UP * 1.4 + way * 0.5).normalized())
+				tool.set_uv(Vector2(0.0, lights[corner.x] * (0.75 + 0.25 * mark)))
+				tool.set_uv2(Vector2(mark, 0.0))
+				tool.add_vertex(spine[corner.x] + half * widths[corner.x] * corner.y)
+	_sedge = tool.commit()
+	return _sedge
 
 
 ## ทิศไปหาฝั่งที่อยู่ใกล้จุดนี้ ศูนย์คือไม่มีฝั่งในระยะ RIM
@@ -111,16 +163,18 @@ func refresh() -> void:
 	for child in get_children():
 		child.queue_free()
 	var places: Dictionary[StringName, Array] = {}
+	var tints: Dictionary[StringName, Array] = {}
 	for cell in free:
 		for plant: Array in _plants[cell]:
 			places.get_or_add(plant[0], []).append(plant[1])
+			tints.get_or_add(plant[0], []).append(plant[2] if plant.size() > 2 else Color.WHITE)
 	for part in places:
 		var spots: Array[Transform3D] = []
 		spots.assign(places[part])
 		var colors: Array[Color] = []
-		colors.resize(spots.size())
-		colors.fill(Color.WHITE)
-		var many := Look.scatter_mesh(self, HomeBuilder.mesh_of(part), spots, colors, BuildingModels.thing_material())
+		colors.assign(tints[part])
+		var is_sedge: bool = part == SEDGE
+		var many := Look.scatter_mesh(self, sedge() if is_sedge else HomeBuilder.mesh_of(part), spots, colors, Look.leaf() if is_sedge else BuildingModels.thing_material())
 		many.visibility_range_end = SEEN
 		if part in FLOATING:
 			WaterMirror.hide_from(many)

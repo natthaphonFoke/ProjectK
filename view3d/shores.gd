@@ -25,8 +25,9 @@ const POND := 90
 var walls: Array[PackedVector2Array] = []
 ## r อยู่ใกล้แนวไม้แค่ไหน g ระยะจากแนว 0.5 คือบนแนว มากกว่านั้นคือฝั่งน้ำ ±1 ช่อง
 var texture: ImageTexture
-## ต่อช่อง r ระยะถึงฝั่ง g เป็นบ่อ
+## ต่อช่อง r ระยะถึงฝั่ง g เป็นบ่อ b น้ำไหลแรงแค่ไหน
 var far_texture: ImageTexture
+var currents: Currents
 var _town: Town
 var _size: Vector2i
 var _dots := PackedByteArray()
@@ -296,13 +297,14 @@ func measure() -> void:
 						least = minf(least, far[index - way * size.x + 1] + SLANT)
 				far[index] = least
 	_ponds = ponds_of(world)
-	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RG8)
+	currents = Currents.new(world)
+	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGB8)
 	for y in size.y:
 		for x in size.x:
 			var cell := Vector2i(x - PAD, y - PAD)
 			# ริมบ่อก็ต้องเป็นสีบ่อ
 			var calm := Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)).any(is_pond)
-			image.set_pixel(x, y, Color(far[y * size.x + x] / FAR, float(calm), 0.0))
+			image.set_pixel(x, y, Color(far[y * size.x + x] / FAR, float(calm), currents.strength_at(cell)))
 	far_texture = ImageTexture.create_from_image(image)
 
 

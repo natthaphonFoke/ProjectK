@@ -59,8 +59,8 @@ void vertex() {
 	float middle = textureLod(noise, at.xz * 0.06, 0.0).r;
 	vec4 here = textureLod(cells, cell_uv(at.xz), 0.0);
 	vec4 soil = textureLod(soils, cell_uv(at.xz), 0.0);
-	// ไกลน้ำไม่ต้องคิดแนวฝั่ง
-	here.r = soil.a < 0.99 ? wetness(cells, noise, at.xz, cell_size, pad) : 0.0;
+	// ไกลน้ำไม่ต้องคิดแนวฝั่ง soil.a นับเฉพาะน้ำชั้นล่างสุด ลำธารบนเขาดูจากช่องเอง
+	here.r = soil.a < 0.99 || here.r > 0.0 ? wetness(cells, noise, at.xz, cell_size, pad) : 0.0;
 	vec2 wall = textureLod(walls, cell_uv(at.xz), 0.0).rg;
 	here.r = behind_wall(here.r, wall);
 	// หลังแนวไม้เป็นหญ้าถึงขอบ ไม่ใช่หาด

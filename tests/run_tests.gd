@@ -4060,6 +4060,61 @@ func test_sun_crosses_the_sky() -> void:
 	Look.painted = was_painted
 
 
+## แม่น้ำไหลจากน้ำตกลงมาทางเดียวกันทั้งสายจนออกขอบแผนที่ บ่อที่ไม่มีทางเข้าออกนิ่ง
+func test_rivers_run_one_way() -> void:
+	for map_seed: int in [1, 3, 5, 8]:
+		var world := Simulation.new(Vector2i(64, 64), map_seed, true).world
+		var currents := Currents.new(world)
+		var drops := 0
+		for cell in currents.ways:
+			for step in Town.NEIGHBORS:
+				if not world.is_water(cell + step) or world.level_at(cell + step) == world.level_at(cell):
+					continue
+				drops += 1
+				var is_down := world.level_at(cell + step) < world.level_at(cell)
+				check(currents.ways[cell].dot(Vector2(step)) * (1.0 if is_down else -1.0) > 0.0, "map %d: water at the fall %s runs down" % [map_seed, cell])
+		check(drops >= 4, "map %d: the falls are on the river" % map_seed)
+		# ลอยตามน้ำจากช่องบนสุดไปเรื่อยๆ ต้องออกทะเล ไม่วนกลับ
+		var place := Vector2.ZERO
+		var highest := -1
+		for cell in currents.ways:
+			if world.level_at(cell) > highest:
+				highest = world.level_at(cell)
+				place = Vector2(cell)
+		var cell := Vector2i(place)
+		var last := -INF
+		var is_out := false
+		var seen: Dictionary[Vector2i, bool] = {}
+		while not seen.has(cell) and currents._runs.has(cell):
+			seen[cell] = true
+			var level := world.level_at(cell)
+			var best := cell
+			var least := INF
+			for step in Town.NEIGHBORS:
+				var next := cell + step
+				if not world.in_bounds(next):
+					is_out = is_out or currents.strength_at(cell) > 0.15
+				elif currents._press.has(next) and world.level_at(next) <= level and currents._press[next] - (level - world.level_at(next)) * 2.0 < least:
+					least = currents._press[next] - (level - world.level_at(next)) * 2.0
+					best = next
+			var along: float = currents._spots[cell].y
+			check(along > last - 0.3, "map %d: the strokes run on downstream at %s" % [map_seed, cell])
+			last = along
+			if is_out:
+				break
+			cell = best
+		check(is_out, "map %d: a leaf from the mountain reaches the sea" % map_seed)
+		check(not currents.mouths().is_empty() and currents.mouths().keys().all(func(open: Vector2i) -> bool: return not world.in_bounds(open)), "map %d: the beach opens for the river" % map_seed)
+		var ponds := Shores.ponds_of(world)
+		check(ponds.keys().all(func(pond: Vector2i) -> bool: return currents.strength_at(pond) == 0.0), "map %d: ponds are still" % map_seed)
+	var flat := WorldMap.new(Vector2i(30, 20), 1)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, flat.size)):
+		flat.set_terrain(cell, WorldMap.Terrain.WATER if Rect2i(3, 5, 9, 9).has_point(cell) or (cell.y in [9, 10] and cell.x > 10) else WorldMap.Terrain.GRASS)
+	var out := Currents.new(flat)
+	check(out.ways.get(Vector2i(20, 9), Vector2.ZERO).x > 0.9 and out.ways.get(Vector2i(27, 10), Vector2.ZERO).x > 0.9, "a big lake runs out through a small stream")
+	check(out.strength_at(Vector2i(4, 6)) < 0.05, "and stays still itself")
+
+
 func test_pond_rims_are_full_of_leaves() -> void:
 	var sim := Simulation.new(Vector2i(64, 64), 3, true)
 	var ponds := Shores.ponds_of(sim.world)
@@ -4072,6 +4127,14 @@ func test_pond_rims_are_full_of_leaves() -> void:
 			continue
 		rims += 1
 		leafy += int(plants._plants.get(cell, []).any(func(plant: Array) -> bool: return plant[0] in WaterPlants.DRIFTS))
+	# หญ้าน้ำขึ้นริมแม่น้ำที่ไหลเท่านั้น
+	var shores := Shores.new(sim.town)
+	var river := WaterPlants.new()
+	river.setup(sim, shores)
+	var sedges := river._plants.keys().filter(func(cell: Vector2i) -> bool: return river._plants[cell].any(func(plant: Array) -> bool: return plant[0] == WaterPlants.SEDGE))
+	check(sedges.size() > 8, "water grass grows along the river: %d" % sedges.size())
+	check(sedges.all(func(cell: Vector2i) -> bool: return shores.currents.strength_at(cell) > 0.0 and Neighborhoods.around(cell).any(func(near: Vector2i) -> bool: return not sim.town.is_water(near))), "only beside the banks of running water")
+	river.free()
 	check(rims > 20 and leafy > rims * 0.7, "leaves along the banks: %d of %d" % [leafy, rims])
 	check(plants._plants.keys().all(func(cell: Vector2i) -> bool: return ponds.has(cell) or plants._plants[cell].all(func(plant: Array) -> bool: return plant[0] not in WaterPlants.FLOATING)), "none on the open sea")
 	plants.free()

@@ -101,8 +101,7 @@ func setup(sim: Simulation) -> void:
 			material.set_shader_parameter(&"feet", footings.texture)
 		_water.set_shader_parameter(&"feet", footings.texture)
 		Look.mist().set_shader_parameter(&"feet", footings.texture)
-		for material: ShaderMaterial in [_water, Look.mist()]:
-			material.set_shader_parameter(&"shores", shores.far_texture)
+		_tell_water()
 		for material: ShaderMaterial in [_ground, _water, Look.grass()]:
 			material.set_shader_parameter(&"walls", shores.texture)
 		add_child(_palisade)
@@ -146,6 +145,12 @@ func setup(sim: Simulation) -> void:
 		_texture.update(_cells))
 
 
+func _tell_water() -> void:
+	for material: ShaderMaterial in [_water, Look.mist()]:
+		material.set_shader_parameter(&"shores", shores.far_texture)
+	_water.set_shader_parameter(&"currents", shores.currents.texture)
+
+
 func _tell_soils() -> void:
 	for material: ShaderMaterial in [_ground, Look.grass()]:
 		material.set_shader_parameter(&"soils", soils.texture)
@@ -174,8 +179,7 @@ func reshape(cells: Array[Vector2i]) -> Array[Vector2i]:
 		_tell_soils()
 		if shores:
 			shores.measure()
-			for material: ShaderMaterial in [_water, Look.mist()]:
-				material.set_shader_parameter(&"shores", shores.far_texture)
+			_tell_water()
 			shores.refresh()
 		cells = Grid3D.relief.reshape(cells, around)
 	elif Grid3D.relief:
@@ -186,6 +190,8 @@ func reshape(cells: Array[Vector2i]) -> Array[Vector2i]:
 	_shape_around(cells)
 	for cell in cells:
 		_paint(cell)
+	if shores:
+		_paint_outside()
 	_texture.update(_cells)
 	if shores:
 		_palisade.rebuild()
@@ -433,13 +439,19 @@ func _soften_paving() -> void:
 
 
 func _paint_all() -> void:
-	_cells.fill(Color(1, 0, 0, 0))
-	for y in _cells.get_height():
-		for x in _cells.get_width():
-			if is_beach(Vector2i(x, y) - Vector2i(PAD, PAD), _sim.world.size):
-				_cells.set_pixel(x, y, Color.BLACK)
+	_paint_outside()
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _sim.world.size)):
 		_paint(cell)
+
+
+## ทะเลกับหาดนอกแผนที่ หาดเปิดให้แม่น้ำไหลออกทะเล
+func _paint_outside() -> void:
+	var mouths := shores.currents.mouths() if shores else {} as Dictionary[Vector2i, bool]
+	for y in range(-PAD, _sim.world.size.y + PAD):
+		for x in range(-PAD, _sim.world.size.x + PAD):
+			var cell := Vector2i(x, y)
+			if not _sim.world.in_bounds(cell):
+				_cells.set_pixelv(cell + Vector2i(PAD, PAD), Color.BLACK if is_beach(cell, _sim.world.size) and not mouths.has(cell) else Color(1, 0, 0, 0))
 
 
 func _paint(cell: Vector2i) -> void:
