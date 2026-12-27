@@ -1362,6 +1362,21 @@ func test_gifts_from_neighbours() -> void:
 		check(Decor.HINTS.has(type) and Decor.BEAUTY.has(type) and Decor.COSTS.has(type) and (Decor.COINS.has(type) == Decor.GIFTS.has(type)), "complete: %s" % type)
 
 
+## ถ้าเปิดไว้ Godot จะแก้ไฟล์ .import เองตอนเปิดเกม แล้ว git pull ในเครื่องเจ้าของจะไม่ผ่าน
+func test_godot_leaves_import_files_alone() -> void:
+	var folders: Array[String] = ["res://assets"]
+	var seen := 0
+	while not folders.is_empty():
+		var folder: String = folders.pop_back()
+		for inner in DirAccess.get_directories_at(folder):
+			folders.append(folder.path_join(inner))
+		for file in DirAccess.get_files_at(folder):
+			if file.ends_with(".import"):
+				seen += 1
+				check(not "detect_3d/compress_to=1" in FileAccess.get_file_as_string(folder.path_join(file)), "%s: set detect_3d/compress_to=0" % file)
+	check(seen > 50, "found the import files")
+
+
 func test_danger_levels() -> void:
 	var sim := _village()
 	check(Simulation.new(Vector2i(32, 32), 1).raids.level == Raids.Level.NORMAL, "normal at first")
