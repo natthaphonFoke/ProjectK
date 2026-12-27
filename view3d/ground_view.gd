@@ -39,6 +39,7 @@ func setup(sim: Simulation) -> void:
 	_texture = ImageTexture.create_from_image(_cells)
 	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_RG8)
 	_paint_yards()
+	_show_age()
 	_paved_texture = ImageTexture.create_from_image(_paved)
 	_ground.set_shader_parameter(&"paved", _paved_texture)
 	_ground.set_shader_parameter(&"grass_paint", preload("res://assets/ground/grass.jpg"))
@@ -86,11 +87,17 @@ func setup(sim: Simulation) -> void:
 func refresh() -> void:
 	_refresh_roads()
 	_paint_yards()
+	_show_age()
 	_paved_texture.update(_paved)
 
 
 func show_grid(on: bool) -> void:
 	_ground.set_shader_parameter(&"grid", GRID_STRENGTH if on else 0.0)
+
+
+## หมู่บ้านเดินบนทางดิน พอเป็นเมืองแล้วถนนปูหิน
+func _show_age() -> void:
+	_ground.set_shader_parameter(&"cobbled", 1.0 if _sim.town.era > 0 else 0.0)
 
 
 func _refresh_roads() -> void:

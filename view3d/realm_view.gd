@@ -68,14 +68,12 @@ func _light_up() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 45.0
 	_screen.add_child(sun)
-	# ผิวพู่กันเดียวกับตัวเกม
+	# ความคมและสีเดียวกับตัวเกม
 	var sheet := ColorRect.new()
 	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var brush := ShaderMaterial.new()
-	brush.shader = preload("res://view3d/painted/brush.gdshader")
-	brush.set_shader_parameter(&"noise", GroundView.create_noise())
-	brush.set_shader_parameter(&"radius", 1.1)
-	sheet.material = brush
+	var finish := ShaderMaterial.new()
+	finish.shader = preload("res://view3d/painted/finish.gdshader")
+	sheet.material = finish
 	_screen.add_child(sheet)
 	_camera.keep_aspect = Camera3D.KEEP_WIDTH
 	_camera.fov = FOV

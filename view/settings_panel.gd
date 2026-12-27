@@ -5,6 +5,12 @@ extends PanelContainer
 signal painted_chosen(on: bool)
 
 const DEFAULT_VOLUME := 0.7
+const SHARPNESS: Array[String] = ["ปกติ", "คมชัด", "คมชัดสุด"]
+const DEFAULT_SHARPNESS := 1
+## วาดฉากใหญ่กว่าจอกี่เท่าแล้วย่อลงมา ขอบของเล็กๆ จึงเนียน
+const DETAIL: Array[float] = [1.0, 1.5, 2.0]
+## ความสูงของฉากที่วาด ไม่เกินนี้แม้จอละเอียดมาก
+const MOST_LINES := 2880.0
 
 ## แนวภาพเลือกได้เฉพาะตัวเกม 3D และเมื่ออยู่ในเมือง
 var can_choose_look := false:
@@ -15,6 +21,7 @@ var _slider := HSlider.new()
 var _music := HSlider.new()
 var _full := CheckButton.new()
 var _painted := CheckButton.new()
+var _sharpness: Array[Button] = []
 
 
 func _ready() -> void:
@@ -23,6 +30,7 @@ func _ready() -> void:
 	add_child(column)
 	_add_slider(column, _slider, "เสียงทั้งหมด", "volume", DEFAULT_VOLUME, apply_volume)
 	_add_slider(column, _music, "เพลง", "music", Music.DEFAULT_VOLUME, Music.set_volume)
+	_add_sharpness(column)
 	_full.text = "เต็มจอ (F11)"
 	_full.focus_mode = Control.FOCUS_NONE
 	_full.toggled.connect(set_full_screen)
@@ -59,6 +67,40 @@ static func _add_slider(column: Control, slider: HSlider, title: String, key: St
 static func apply_volume(volume: float) -> void:
 	AudioServer.set_bus_volume_linear(0, volume)
 	AudioServer.set_bus_mute(0, volume <= 0.0)
+
+
+static func apply_sharpness(screen: Viewport, level: int) -> void:
+	var lines := maxf(screen.get_visible_rect().size.y * screen.get_final_transform().get_scale().y, 1.0)
+	screen.scaling_3d_scale = clampf(MOST_LINES / lines, 1.0, DETAIL[level])
+
+
+func _add_sharpness(column: Control) -> void:
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	var label := Label.new()
+	label.text = "ภาพ"
+	label.custom_minimum_size.x = 96.0
+	row.add_child(label)
+	for level in SHARPNESS.size():
+		var button := Button.new()
+		button.text = SHARPNESS[level]
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(func() -> void:
+			Settings.write("view", "sharpness", level)
+			_show_sharpness())
+		row.add_child(button)
+		_sharpness.append(button)
+	get_tree().root.size_changed.connect(_show_sharpness)
+	_show_sharpness()
+
+
+func _show_sharpness() -> void:
+	var level := clampi(Settings.read("view", "sharpness", DEFAULT_SHARPNESS), 0, SHARPNESS.size() - 1)
+	for i in _sharpness.size():
+		_sharpness[i].set_pressed_no_signal(i == level)
+	apply_sharpness(get_tree().root, level)
 
 
 static func is_full_screen() -> bool:

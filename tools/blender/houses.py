@@ -91,7 +91,7 @@ class House(Shape):
                 if b-a<.004: continue
                 gone=R.random()<dark; l=(.86+band+.07*math.sin(j*.9+k*.5+wave)+R.uniform(-.07,.07))*(.55 if gone else 1); d=R.uniform(-.10,.10)/n; v0,v1=max(-.02,(k+d*.6)/n),min(1,(k+1.06)/n); h=lift*(.2 if gone else R.uniform(.8,1.15)); g=min(.012,(b-a)*.1)
                 p=[point(a+g,v0,h),point(b-g,v0,h),point(b,v1,.006),point(a,v1,.006)]; nn=(p[1]-p[0]).cross(p[3]-p[0]); nn=nn if nn.z>0 else -nn; r=R.random(); s.face(p,color,l,nn,r)
-                q=[point(a+g,v0,h),point(b-g,v0,h),point(b-g,v0,-.02),point(a+g,v0,-.02)]; s.face(q,color,l*.42,nn-Z*.6,r)
+                q=[point(a+g,v0,h),point(b-g,v0,h),point(b-g,v0,-.02),point(a+g,v0,-.02)]; s.face(q,color,l*.56,nn-Z*.6,r)
     def gable(s,x0,x1,y0,y1,z,top,axis='x',over=.22,ends=.20,sag=.05,color='roof',fill='timber',close=(1,1),board='timber'):
         """a ridge roof on a box; axis is the way the ridge runs"""
         if axis=='x': A,B,mid,half=x0-ends,x1+ends,(y0+y1)/2,(y1-y0)/2; pos=lambda u,c,h:Vector((A+(B-A)*u,mid+c,h))
@@ -100,7 +100,7 @@ class House(Shape):
         for sd in(-1,1):
             def point(u,v,l=0,sd=sd): return pos(u,sd*reach*(1-v),z-over*rise+(reach*rise)*v+drop(u,v)+.05)+Vector(pos(0,sd,0)-pos(0,0,0)).normalized()*l*rise/math.hypot(1,rise)+Z*l/math.hypot(1,rise)
             s.tiles(point,B-A,math.hypot(reach,reach*rise),color)
-            for q in range(6): a,b=q/6,(q+1)/6; s.quad([point(a,0,-.05),point(b,0,-.05),point(b,1,-.05),point(a,1,-.05)],'timber',.35,-Z)
+            for q in range(6): a,b=q/6,(q+1)/6; s.quad([point(a,.01,-.004),point(b,.01,-.004),point(b,1,-.004),point(a,1,-.004)],color,.66,Z,.5); s.quad([point(a,0,-.05),point(b,0,-.05),point(b,1,-.05),point(a,1,-.05)],'timber',.35,-Z)
             for u in(0,1):   # boards along the gable edge
                 a,b=point(u,-.01,.035),point(u,1,.045); o=(pos(1,0,0)-pos(0,0,0)).normalized()*(1 if u else -1); w=Z*.13; r=R.random()
                 s.quad([a+o*.03,b+o*.03,b+o*.03-w,a+o*.03-w],board,.95,o,r); s.quad([a-o*.05,b-o*.05,b+o*.03,a+o*.03],board,1.02,Z,r); s.quad([a-o*.02,b-o*.02,b-o*.02-w,a-o*.02-w],board,.5,-o,r)
@@ -129,7 +129,7 @@ class House(Shape):
         """a roof that leans on a wall from height v1 down to v0"""
         n=(w.n*(v1-v0)+Z*out).normalized()
         point=lambda u,v,l=0:w.at(u0+(u1-u0)*u,v0+(v1-v0)*v,out*(1-v))+n*l
-        s.tiles(point,u1-u0,math.hypot(out,v1-v0),color,row); s.quad([point(0,0,-.04),point(1,0,-.04),point(1,1,-.04),point(0,1,-.04)],'timber',.4,-Z)
+        s.tiles(point,u1-u0,math.hypot(out,v1-v0),color,row); s.quad([point(0,0,-.04),point(1,0,-.04),point(1,1,-.04),point(0,1,-.04)],'timber',.4,-Z); s.quad([point(0,.01,-.004),point(1,.01,-.004),point(1,1,-.004),point(0,1,-.004)],color,.66,Z,.5)
         for u in(0,1): a,b=point(u,0,.03),point(u,1,.03); o=w.d*(1 if u else -1)*.03; s.quad([a+o,b+o,b+o-Z*.1,a+o-Z*.1],'timber',.95,w.d*(1 if u else -1))
         s.bar(w.at(u0,v0-.05,out-.08),w.at(u1,v0-.05,out-.08),.045)
         if posts:
@@ -141,6 +141,7 @@ class House(Shape):
             a,b=turn+TAU*k/n,turn+TAU*(k+1)/n; A,B=Vector((math.cos(a),math.sin(a),0)),Vector((math.cos(b),math.sin(b),0)); out=(A+B).normalized()
             def point(u,v,l=0): q=(1-v)+flare*(1-v)**4; return c+(A.lerp(B,.5+(u-.5)*min(1,1)))*R0*q+Z*(z0+(z1-z0)*v)+out*l
             s.tiles(point,(B-A).length*R0*.72,z1-z0,color,.24,.30 if n==4 else .2,.03,.04)
+            s.quad([point(0,.01,-.004),point(1,.01,-.004),point(1,1,-.004),point(0,1,-.004)],color,.66,out+Z*.4,.5)
             if n==4: s.bar(c+A*R0*1.0+Z*z0,c+Z*z1,.035,color,.8)
         s.face([c+Vector((math.cos(turn+TAU*k/n),math.sin(turn+TAU*k/n),0))*R0*.99+Z*(z0-.01) for k in range(n)],'timber',.4,-Z)
         s.bar(c+Z*(z1-.05),c+Z*(z1+.34),.022,'iron'); s.solid(c+Z*(z1+.36),.05,'gold')

@@ -42,15 +42,15 @@ func _ready() -> void:
 	_sun.shadow_normal_bias = 1.5
 	add_child(_sun)
 	if Look.painted:
-		# เงาบางและอมฟ้า หมอกจางเริ่มใกล้กว่าเดิม
+		# เงาบางและอมฟ้า หมอกอยู่ไกลสุดขอบภาพเท่านั้น
 		_sun.shadow_opacity = 0.86
 		_sun.shadow_blur = 2.0
 	_environment.background_mode = Environment.BG_COLOR
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_environment.fog_enabled = true
 	_environment.fog_mode = Environment.FOG_MODE_DEPTH
-	_environment.fog_depth_begin = 45.0 if Look.painted else 90.0
-	_environment.fog_depth_end = 260.0 if Look.painted else 320.0
+	_environment.fog_depth_begin = 80.0 if Look.painted else 90.0
+	_environment.fog_depth_end = 380.0 if Look.painted else 320.0
 	_environment.fog_density = 1.0
 	var world := WorldEnvironment.new()
 	world.environment = _environment

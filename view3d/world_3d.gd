@@ -52,7 +52,7 @@ var _festival: FestivalView
 var _last_hour := -1
 var _footprints: Footprints
 var _drift: Drift
-var _brush: ShaderMaterial
+var _finish: ShaderMaterial
 ## ช่วงเวลาที่ผู้เล่นให้อยู่กับที่ -1 คือเดินเองตามเกม
 var _held := -1
 var _shown_lamp := -1.0
@@ -274,10 +274,9 @@ func _paint_scene() -> void:
 	var sheet := ColorRect.new()
 	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
 	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_brush = ShaderMaterial.new()
-	_brush.shader = preload("res://view3d/painted/brush.gdshader")
-	_brush.set_shader_parameter(&"noise", GroundView.create_noise())
-	sheet.material = _brush
+	_finish = ShaderMaterial.new()
+	_finish.shader = preload("res://view3d/painted/finish.gdshader")
+	sheet.material = _finish
 	layer.add_child(sheet)
 	add_child(layer)
 
@@ -291,7 +290,7 @@ func _move_scene(delta: float) -> void:
 		_footprints.refresh()
 	_critters.update(delta, _footprints)
 	_drift.follow(camera.focus, camera.distance)
-	_brush.set_shader_parameter(&"day", 1.0 - 0.45 * daylight.lamp_power / 1.5)
+	_finish.set_shader_parameter(&"day", 1.0 - 0.45 * daylight.lamp_power / 1.5)
 
 
 ## เทียบกับชั่วโมงก่อนหน้า จึงดังครั้งเดียวต่อชั่วโมงแม้เร่งเวลา
