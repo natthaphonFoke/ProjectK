@@ -10,6 +10,8 @@ global uniform float mirror_plane;
 global uniform vec3 sun_way;
 const vec3 SNOW = vec3(0.835, 0.87, 0.91);
 const vec2 WIND = vec2(0.93, 0.36);
+// แดดสีเหลืองทำให้ดิน ทราย และหินออกสีกากี ชดเชยให้ยังเป็นน้ำตาลอมชมพูกับเทา
+const vec3 LESS_YELLOW = vec3(1.0, 0.99, 1.09);
 // พื้นลาดรับแสงเงาแรงกว่าความชันจริงกี่เท่า พื้นกับหญ้าต้องเท่ากัน
 const float SWELL = 3.2;
 
@@ -113,7 +115,7 @@ vec3 painted_sun() {
 vec3 rolled(vec3 color, vec3 lie, float bare) {
 	float lit = dot(lie, painted_sun());
 	color = mix(color, color * mix(vec3(0.62, 0.80, 0.80), vec3(0.78, 0.75, 0.77), bare), smoothstep(0.70, 0.12, lit));
-	return color * mix(vec3(1.0), vec3(1.16, 1.12, 0.94), smoothstep(0.72, 0.98, lit));
+	return color * mix(vec3(1.0), mix(vec3(1.16, 1.12, 0.94), vec3(1.10, 1.07, 1.06), bare), smoothstep(0.72, 0.98, lit));
 }
 
 // สีทุ่งเปลี่ยนช้าๆ เป็นผืนกว้าง ไม่เป็นด่าง หญ้าและพื้นใช้สีเดียวกันจึงกลืนกัน

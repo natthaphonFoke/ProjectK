@@ -73,7 +73,7 @@ void fragment() {
 		cover = smoothstep(0.42, 0.56, up.y + (stroke - 0.5) * 0.5) * smoothstep(0.05, 0.75, season.w + (blot - 0.5) * 0.6);
 	}
 	color = mix(color, SNOW * mix(0.80, 1.04, clamp(UV.y, 0.0, 1.0)), cover * 0.95);
-	ALBEDO = paint(max(color, vec3(0.0))) * COLOR.rgb;
+	ALBEDO = paint(max(color, vec3(0.0)) * mix(vec3(1.0), LESS_YELLOW, float(slot == 3))) * COLOR.rgb;
 	NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
 	ROUGHNESS = 1.0;
 }

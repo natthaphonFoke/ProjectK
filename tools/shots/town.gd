@@ -1,5 +1,5 @@
 extends SceneTree
-# แผนที่มีเนิน: VW = "x,y,dist,pitch,yaw,hour;" x,y เป็นช่อง หรือชื่อจุด: fall top river ramp stairs peak
+# แผนที่มีเนิน: VW = "x,y,dist,pitch,yaw,hour;" x,y เป็นช่อง หรือชื่อจุด: fall top river ramp stairs peak pond beach rocks
 var m; var n:=0; var WAIT:=int(OS.get_environment("WAIT")); var D:=int(OS.get_environment("DAY")) if OS.get_environment("DAY") else 3
 func _init()->void: go()
 func fr(k:int)->void:
@@ -84,6 +84,12 @@ func go()->void:
 		at["sight"]=Vector2(m._world._wayfarers._sight()); 
 		if t.yards.size(): at["fire"]=Vector2(t.yards[0].cell)
 		print("done wild ",at)
+	var everywhere:=Town.cells_in(Rect2i(Vector2i(2,2),w.size-Vector2i(4,4))); everywhere.sort_custom(func(a,b): return (a-c).length()<(b-c).length())
+	var ponds:=Shores.ponds_of(w)
+	for q in everywhere:
+		if not at.has("pond") and ponds.has(q) and Neighborhoods.around(q).all(func(e): return ponds.has(e)): at["pond"]=Vector2(q)
+		if not at.has("beach") and so.sand_at(q)>0.6 and Neighborhoods.around(q).any(func(e): return t.is_water(e) and w.level_at(e)==0): at["beach"]=Vector2(q)
+		if not at.has("rocks") and w.terrain_at(q)==WorldMap.Terrain.ROCK: at["rocks"]=Vector2(q)
 	if OS.get_environment("LIVE"): await load("res://tools/shots/live.gd").serve(self,take.bind(at))
 	else: await take(OS.get_environment("VW"),at)
 	quit()

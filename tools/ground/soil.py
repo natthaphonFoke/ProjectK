@@ -1,4 +1,5 @@
 """วาดลายดินด้วยรอยพู่กัน ปูต่อกันได้ทุกด้าน: r ดินบนพื้นราบ g หน้าตลิ่ง (แนวตั้งคือความสูง) b หินที่ฝังในตลิ่ง
+a ขีดพู่กันเล็กๆ เอียงๆ กับเม็ดทราย
 ใช้: python tools/ground/soil.py assets/ground/soil_paint.png
 ค่ากลางคือ 0.5 สีจริงอยู่ใน view3d/painted/ground.gdshader"""
 import sys
@@ -109,11 +110,28 @@ def paint_bank():
     return done, soften(stones, 1.2)
 
 
+def paint_ticks():
+    """ขีดสั้นๆ เอียงไปทางเดียวกันเกือบหมด เข้มเป็นหลัก สว่างบ้าง รวมเป็นกลุ่มหนาบางไม่เท่ากัน"""
+    canvas = np.full((SIZE, SIZE), 0.5, np.float32)
+    crowd = rough(5, 5, 91, 3)
+    for count, long, wide, power in [(9000, 7, 3.2, 0.20), (5200, 13, 3.6, 0.25), (900, 21, 4.2, 0.22)]:
+        for _ in range(count):
+            x, y = rng.integers(0, SIZE, 2)
+            if rng.random() > 0.55 + crowd[y, x] * 1.3:
+                continue
+            grow = rng.uniform(0.6, 1.4)
+            turn = 1.02 + rng.normal(0, 0.30) if rng.random() < 0.8 else -0.75 + rng.normal(0, 0.35)
+            deep = -power if rng.random() < 0.66 else power * 0.75
+            dab(canvas, x, y, long * grow, wide * rng.uniform(0.7, 1.2), turn, 0.5 + deep * rng.uniform(0.6, 1.4), rng.uniform(0.5, 0.95), 0.4)
+    return canvas + 0.5 - canvas.mean()
+
+
 floor = paint_floor()
 bank, stones = paint_bank()
+ticks = paint_ticks()
 floor = 0.5 + (floor - floor.mean()) / floor.std() * 0.085
 bank = np.clip(0.5 + (bank - bank.mean()) / bank.std() * 0.135, 0.14, 0.88)
-picture = np.clip(np.dstack([stones, bank, floor]) * 255, 0, 255).astype(np.uint8)
+picture = np.clip(np.dstack([stones, bank, floor, np.clip(ticks, 0.08, 0.95)]) * 255, 0, 255).astype(np.uint8)
 cv2.imwrite(sys.argv[1], picture)
-cv2.imwrite(sys.argv[1] + ".look.png", np.hstack([picture[..., 2], picture[..., 1]])) if "--look" in sys.argv else None
+cv2.imwrite(sys.argv[1] + ".look.png", np.hstack([picture[..., 2], picture[..., 1], picture[..., 3]])) if "--look" in sys.argv else None
 print(floor.std(), bank.std(), stones.mean())

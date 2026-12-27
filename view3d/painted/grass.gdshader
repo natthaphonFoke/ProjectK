@@ -113,12 +113,12 @@ void vertex() {
 	base = mix(base, base * WANING, smoothstep(0.60, 0.10, ground - bank_drop(here.r, wall.r) - WATER_AT) * smoothstep(0.95, 0.70, soil.a) * (1.0 - smoothstep(0.1, 0.6, wall.r)));
 	base = mix(base, paint(vec3(0.33, 0.52, 0.40)), smoothstep(0.35, 0.75, here.g) * 0.75);
 	float snow = season.w * (0.62 + 0.38 * smoothstep(0.35, 0.60, middle));
-	low = mix(base * vec3(0.80, 0.88, 0.84), paint(SNOW * mix(vec3(0.82, 0.88, 0.96), vec3(0.95, 0.96, 0.98), smoothstep(0.35, 0.62, broad))), snow);
+	low = mix(base * vec3(0.72, 0.84, 0.80), paint(SNOW * mix(vec3(0.82, 0.88, 0.96), vec3(0.95, 0.96, 0.98), smoothstep(0.35, 0.62, broad))), snow);
 	// ลมพัดผ่านแล้วปลายหญ้าพลิกเป็นสีอ่อน เห็นเป็นระลอกวิ่งไปทั้งทุ่ง
 	// ส่วนใหญ่ใกล้สีพื้น บางใบเหลืองสด บางใบเขียวเข้ม เหมือนขีดพู่กันบางๆ
-	high = base * mix(vec3(1.10, 1.10, 1.0), vec3(1.55, 1.48, 1.25), smoothstep(0.45, 1.0, power) * 0.6) * (0.88 + 0.24 * UV2.x);
-	high = mix(high, high * vec3(1.14, 1.07, 0.90), step(0.86, UV2.x));
-	high *= mix(vec3(1.0), vec3(0.80, 0.90, 0.90), step(UV2.x, 0.12));
+	high = base * mix(vec3(1.10, 1.10, 1.0), vec3(1.55, 1.48, 1.25), smoothstep(0.45, 1.0, power) * 0.6) * (0.84 + 0.36 * UV2.x);
+	high = mix(high, high * vec3(1.16, 1.09, 0.90), step(0.80, UV2.x));
+	high *= mix(vec3(1.0), vec3(0.76, 0.88, 0.88), step(UV2.x, 0.16));
 	high = mix(high, paint(mix(SNOW * mix(vec3(0.90, 0.94, 1.0), vec3(1.07, 1.05, 1.02), smoothstep(0.35, 0.62, broad)), vec3(0.72, 0.68, 0.56), step(0.66, UV2.x))), snow);
 }
 

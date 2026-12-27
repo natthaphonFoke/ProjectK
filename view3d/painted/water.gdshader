@@ -28,8 +28,8 @@ varying float surface;
 const vec3 NEAR = vec3(0.560, 0.745, 0.765);
 const vec3 MIDDLE = vec3(0.395, 0.655, 0.715);
 const vec3 DEEP = vec3(0.165, 0.545, 0.660);
-const vec3 JADE = vec3(0.400, 0.735, 0.550);
-const vec3 JADE_LIGHT = vec3(0.470, 0.790, 0.600);
+const vec3 JADE = vec3(0.385, 0.625, 0.520);
+const vec3 JADE_LIGHT = vec3(0.440, 0.680, 0.565);
 
 vec2 cell_uv(vec2 at) {
 	return (at / cell_size + 0.5 + pad) / (map_size + 2.0 * pad);
@@ -92,6 +92,8 @@ void fragment() {
 	color = mix(color, DEEP, smoothstep(6.0, 22.0, reach));
 	color = mix(color, mix(JADE, JADE_LIGHT, smoothstep(0.35, 0.65, texture(noise, place * 0.03).r)), calm);
 	color = mix(color, color * vec3(0.98, 0.98, 1.06) + vec3(0.06, 0.02, 0.02), season.w);
+	// บึงหน้าหนาวเป็นน้ำแข็งบางสีฟ้าซีด
+	color = mix(color, vec3(0.600, 0.735, 0.760), season.w * calm * 0.72);
 	// แดดสีเหลืองทำให้น้ำอมเขียว ชดเชยให้ยังเป็นสีฟ้า
 	color *= mix(vec3(0.97, 1.00, 1.09), vec3(1.0, 1.0, 1.04), calm);
 	// เนื้อสีบนกระดาษบางๆ เห็นตอนมองใกล้
@@ -129,7 +131,7 @@ void fragment() {
 		vec3 other = seen_there.rgb / max(seen_there.a, 0.05);
 		float shown = seen_there.a * mirrored * (1.0 - season.w * 0.4);
 		// ในบ่อสีของสิ่งที่สะท้อนอมหยก ยอดหญ้าที่โดนแดดเป็นเส้นสว่าง ในทะเลจางกว่า
-		vec3 pond = mix(color * (0.80 + 0.50 * dot(other, vec3(0.30, 0.55, 0.15))), other * 0.85 + color * 0.25, 0.32);
+		vec3 pond = mix(color * (0.82 + 0.40 * min(dot(other, vec3(0.30, 0.55, 0.15)), 0.62)), other * 0.70 + color * 0.30, 0.24);
 		vec3 lake = mix(color * (0.84 + 0.32 * dot(other, vec3(0.30, 0.55, 0.15))), other, 0.16);
 		color = mix(color, mix(lake, pond, calm), shown * mix(0.80, 1.0, calm));
 	}
