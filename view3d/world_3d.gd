@@ -183,7 +183,7 @@ func _watch_battle() -> void:
 	_watch_heroes()
 	_sim.battle.tower_shot.connect(func(tower: Building, enemy: Foe, is_hit: bool) -> void:
 		var goal := Grid3D.to_world(enemy.position)
-		add_child(ShotView.new(Grid3D.rect_center(tower.footprint()) + Vector3(0, TOWER_TOP, 0), goal))
+		add_child(ShotView.new(Grid3D.to_world(tower.middle()) + Vector3(0, TOWER_TOP, 0), goal))
 		_sounds.strike(&"bow", goal)
 		if is_hit and _foes.has(enemy.id):
 			_foes[enemy.id].be_hit())
@@ -317,8 +317,14 @@ func view_state() -> Dictionary:
 
 
 func hovered_cell() -> Vector2i:
+	return Vector2i(hovered_point().round())
+
+
+## จุดที่เมาส์ชี้ หน่วยเป็นช่อง
+func hovered_point() -> Vector2:
 	var mouse := get_viewport().get_mouse_position()
-	return Grid3D.to_cell(Grid3D.ground_point(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse)))
+	var ground := Grid3D.ground_point(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
+	return Vector2(ground.x, ground.z) / Grid3D.CELL
 
 
 func hovered_villager() -> Villager:
@@ -519,7 +525,6 @@ func _sync_buildings(animate: bool) -> void:
 		if not _sim.town.buildings.has(id):
 			_buildings[id].queue_free()
 			_buildings.erase(id)
-	var looks := _sim.town.home_looks()
 	var told := false
 	for id in _sim.town.buildings:
 		var is_new := not _buildings.has(id)
@@ -529,7 +534,7 @@ func _sync_buildings(animate: bool) -> void:
 		var building: Building = _sim.town.buildings[id]
 		_buildings[id].is_telling = not building.in_quarter or building.on_road or not told
 		told = told or (building.in_quarter and not building.on_road)
-		_buildings[id].refresh(_sim.town.tier_of(building), looks.get(building.footprint(), &"") if building.in_quarter else &"")
+		_buildings[id].refresh(_sim.town.tier_of(building), _sim.town.site_of(building))
 		_light(_buildings[id])
 		if is_new and animate and _sim.town.buildings[id].is_done():
 			_buildings[id].rise()
@@ -606,9 +611,9 @@ func _show_preview() -> void:
 			add_child(_ghost)
 	if planned:
 		_ghost_overlay.albedo_color = GHOST_OK if _build.can_place() else GHOST_BAD
-		_ghost.position = Grid3D.rect_center(planned.footprint())
-		_ghost.rotation.y = planned.facing * PI / 2.0
+		_ghost.position = Grid3D.to_world(planned.middle())
+		_ghost.rotation.y = planned.yaw()
 	elif is_decor:
 		_ghost_overlay.albedo_color = GHOST_OK if _build.can_place() else GHOST_BAD
-		_ghost.transform = PropsView.decor_place(_build.building_type, _build.hovered(), _sim.town.planned_facing(_build.hovered(), _build.turned))
+		_ghost.transform = PropsView.decor_place(_build.building_type, _build.decor_spot(), _build.decor_yaw())
 		_ghost.visible = _sim.world.in_bounds(_build.hovered())

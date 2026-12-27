@@ -206,7 +206,7 @@ func test_painted_homes_save_and_continue() -> void:
 	for i in 900:
 		sim.tick()
 	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
-	check(copy.town.home_looks() == sim.town.home_looks(), "homes look the same after loading")
+	check(_site_keys(copy.town) == _site_keys(sim.town), "homes look the same after loading")
 	for i in 900:
 		sim.tick()
 		copy.tick()
@@ -217,13 +217,13 @@ func test_painted_homes_save_and_continue() -> void:
 func test_home_rules() -> void:
 	var town := _quarter_town()
 	town.paint_homes([Vector2i(22, 35)] as Array[Vector2i])
-	check(town.home_looks()[Rect2i(22, 35, 1, 1)] == HomeRules.HUT, "alone in the grass is a hut")
+	check(town.home_sites()[Rect2i(22, 35, 1, 1)].look == HomeRules.HUT, "alone in the grass is a hut")
 	town.paint_homes(Town.cells_in(Rect2i(30, 35, 2, 2)))
 	town.paint_homes(Town.cells_in(Rect2i(33, 35, 2, 2)))
 	town.paint_homes(Town.cells_in(Rect2i(30, 32, 5, 2)))
-	check(town.home_looks()[Rect2i(30, 35, 2, 2)] == HomeRules.HOME, "a home near others is half-timbered")
+	check(town.home_sites()[Rect2i(30, 35, 2, 2)].look == HomeRules.HOME, "a home near others is half-timbered")
 	town.paint_homes(Town.cells_in(Rect2i(24, 36, 14, 12)))
-	var kinds := town.home_looks().values()
+	var kinds := _looks_in(town)
 	check(kinds.count(HomeRules.TOWN) >= 4, "the middle of a wide quarter is a town")
 	# ถนนล้อมบ้านสี่ด้าน
 	var ring: Array[Vector2i] = []
@@ -233,13 +233,13 @@ func test_home_rules() -> void:
 	town.erase_homes(Town.cells_in(Rect2i(38, 35, 8, 6)))
 	town.place_road(ring)
 	town.paint_homes(Town.cells_in(Rect2i(41, 36, 2, 2)))
-	check(town.home_looks()[Rect2i(41, 36, 2, 2)] == HomeRules.BELFRY, "roads all around make a bell house")
+	check(town.home_sites()[Rect2i(41, 36, 2, 2)].look == HomeRules.BELFRY, "roads all around make a bell house")
 	var farm := town.place_building(BuildingTypes.FARM, Vector2i(21, 25))
 	check(farm != null, "a farm")
 	town.paint_homes(Town.cells_in(Rect2i(24, 26, 2, 2)))
-	check(town.home_looks()[Rect2i(24, 26, 2, 2)] == HomeRules.MILL, "alone beside a field is a mill")
+	check(town.home_sites()[Rect2i(24, 26, 2, 2)].look == HomeRules.MILL, "alone beside a field is a mill")
 	town.paint_homes(Town.cells_in(Rect2i(24, 23, 2, 2)))
-	check(town.home_looks().values().count(HomeRules.MILL) == 1, "mills keep apart")
+	check(_looks_in(town).count(HomeRules.MILL) == 1, "mills keep apart")
 
 
 ## ทุ่งโล่งมีแม่น้ำตั้งตรงกว้าง width ช่องที่ x = 38
@@ -280,6 +280,105 @@ func test_roads_curve() -> void:
 	check(town.road_shape().spot(Vector2i(36, 30)) != Vector2(36, 30), "corners are rounded")
 	town.place_road(_line(Vector2i(37, 36), Vector2i(41, 36)))
 	check(town.road_shape().spot(Vector2i(38, 36)) == Vector2(38, 36), "bridges stay put")
+
+
+func test_free_buildings() -> void:
+	var town := _river_town(1)
+	town.stock.add(Goods.Kind.WOOD, 500)
+	town.stock.add(Goods.Kind.STONE, 500)
+	town.place_road(_line(Vector2i(20, 32), Vector2i(34, 32)))
+	check(town.place_building(BuildingTypes.TOWN_HALL, Vector2i(31, 29)) != null, "a town hall")
+	var tilt := deg_to_rad(30.0)
+	var stock := town.stock.amount(Goods.Kind.WOOD)
+	var first := town.place_free(BuildingTypes.STOREHOUSE, Vector2(25.3, 29.7), tilt)
+	check(first != null and first.is_free and first.yaw() == tilt and first.middle() == Vector2(25.3, 29.7), "placed where asked, turned as asked")
+	check(town.stock.amount(Goods.Kind.WOOD) == stock - BuildingTypes.cost_of(BuildingTypes.STOREHOUSE).get(Goods.Kind.WOOD, 0), "paid once")
+	check(first.cells().all(func(cell: Vector2i) -> bool: return town.building_at(cell) == first), "it owns its cells")
+	check(first.on_road, "a free building finds the road beside it")
+	check(town.place_free(BuildingTypes.STOREHOUSE, Vector2(26.2, 29.2), 0.2) == null, "walls do not cross")
+	var beside := first.middle() + Plot.side_of(tilt) * (first.size - 0.02)
+	var second := town.place_free(BuildingTypes.STOREHOUSE, beside, tilt)
+	check(second != null and not Plot.overlap(first, second), "wall to wall is fine")
+	check(town.place_free(BuildingTypes.STOREHOUSE, Vector2(25.3, 32.4), tilt) == null, "not on the road")
+	check(not town.check_road(first.cells()[0]) == Town.BuildError.OK, "no road through it")
+	var shared := first.cells().filter(func(cell: Vector2i) -> bool: return cell in second.cells())
+	town.demolish(first.origin)
+	check(not town.buildings.has(first.id) and second.cells().all(func(cell: Vector2i) -> bool: return town.building_at(cell) == second), "the other one keeps its cells (%d shared)" % shared.size())
+	check(Town.cells_in(first.footprint()).all(func(cell: Vector2i) -> bool: return cell in second.cells() or town.building_at(cell) == null), "nothing is left behind")
+	var plain := town.place_free(BuildingTypes.STOREHOUSE, Vector2(21, 28) + Vector2.ONE * (BuildingTypes.SIZES[BuildingTypes.STOREHOUSE] - 1) / 2.0, PI / 2.0)
+	check(plain != null and not plain.is_free and plain.facing == 1, "on the grid it is an ordinary building")
+	town.place_decor_free(Decor.FLOWERS, Vector2(28.3, 34.2), 0.7)
+	check(town.decor_spot(Vector2i(28, 34)) == Vector2(28.3, 34.2) and town.decor_yaw(Vector2i(28, 34)) == 0.7, "decor stands anywhere in its cell")
+	var copy := Town.new(town.world)
+	copy.load_data(bytes_to_var(var_to_bytes(town.to_data())))
+	var again: Building = copy.buildings[second.id]
+	check(again.is_free and again.spot == second.spot and again.heading == second.heading and again.cells() == second.cells(), "saved")
+	check(copy.decor_spot(Vector2i(28, 34)) == Vector2(28.3, 34.2) and copy.to_data() == town.to_data(), "decor saved")
+	# บ้านในย่านหลีกทางให้อาคารที่เอียง
+	town.paint_homes(Town.cells_in(Rect2i(22, 34, 10, 6)))
+	town.quarter.settle()
+	var over := town.place_free(BuildingTypes.TAVERN, Vector2(26.4, 37.3), 0.4)
+	check(over != null, "homes make way")
+	for lot in town.quarter.plan.lots:
+		check(not Plot.hits(over.middle(), Vector2(over.front()), over.yaw(), lot.middle(), Vector2(lot.front()), lot.yaw(), 0.35), "no home inside the tavern %s" % lot.rect)
+
+
+func test_siting_follows_the_road() -> void:
+	var town := _river_town(1)
+	town.stock.add(Goods.Kind.WOOD, 500)
+	town.stock.add(Goods.Kind.STONE, 500)
+	town.place_road(_line(Vector2i(20, 32), Vector2i(34, 32)))
+	var type: StringName = BuildingTypes.STOREHOUSE
+	var size: int = BuildingTypes.SIZES[type]
+	var south := Siting.snug(town, type, Vector2(26.1, 34.2))
+	check(south.facing == 2 and not south.is_free and south.footprint().position.y == 33, "faces the road from below, right beside it")
+	var north := Siting.snug(town, type, Vector2(26.4, 30.1))
+	check(north.facing == 0 and north.footprint().end.y == 32, "and from above")
+	check(Siting.snug(town, type, Vector2(26.4, 24.2)).middle() == Vector2(26.4, 24.2), "far from roads it stays under the mouse")
+	town.place_free(type, north.middle(), 0.0)
+	var next := Siting.snug(town, type, Vector2(28.1, 30.1))
+	check(town.room_for(next) == Town.BuildError.OK and next.middle().distance_to(north.middle()) >= size - 0.11, "slides along to free ground")
+	var stairs: Array[Vector2i] = [Vector2i(22, 36)]
+	Town.freehand(stairs, Vector2i(30, 44))
+	town.place_road(stairs)
+	var tilted := Siting.snug(town, type, Vector2(27.5, 38.5))
+	check(absf(wrapf(tilted.yaw() + PI * 0.25, -PI, PI)) < 0.1, "turned with the slanted road, %.0f degrees" % rad_to_deg(tilted.yaw()))
+	check(town.room_for(tilted) == Town.BuildError.OK and town.is_by_road(tilted), "and it touches the road")
+
+
+func test_homes_follow_curves() -> void:
+	var town := _river_town(1)
+	town.stock.add(Goods.Kind.WOOD, 500)
+	var road: Array[Vector2i] = [Vector2i(18, 20)]
+	Town.freehand(road, Vector2i(34, 36))
+	town.place_road(road)
+	var beside: Array[Vector2i] = []
+	for cell in road:
+		for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(3)):
+			if near not in beside and town.quarter.can_paint(near):
+				beside.append(near)
+	town.paint_homes(beside)
+	var plan := town.quarter.plan
+	var tilted := plan.lots.filter(func(lot: HomePlan.Lot) -> bool: return lot.is_free)
+	check(tilted.size() >= 8, "homes line the slanted road, %d of %d" % [tilted.size(), plan.lots.size()])
+	var cores: Dictionary[Vector2i, bool] = {}
+	for lot in plan.lots:
+		check(lot.cells().all(func(cell: Vector2i) -> bool: return town.quarter.has(cell)), "%s keeps to the paint" % lot.key())
+		check(not cores.has(lot.core()), "each lot has a cell of its own %s" % lot.key())
+		cores[lot.core()] = true
+		for other in plan.lots:
+			if other != lot and other.rect.grow(1).intersects(lot.rect):
+				check(not Plot.hits(lot.middle(), Vector2(lot.front()), lot.yaw(), other.middle(), Vector2(other.front()), other.yaw(), 0.45), "%s and %s do not cross" % [lot.key(), other.key()])
+	town.quarter.settle()
+	for home: Building in town.buildings.values():
+		home.labor_left = 0.0
+	var copy := Town.new(town.world)
+	copy.load_data(bytes_to_var(var_to_bytes(town.to_data())))
+	check(_site_keys(copy) == _site_keys(town) and copy.to_data() == town.to_data(), "loading keeps every tilted home")
+	var before := town.buildings.size()
+	town.quarter.replan()
+	town.quarter.settle()
+	check(town.buildings.size() == before or not town.sites().is_empty(), "planning again changes nothing")
 
 
 func test_roads_cross_water() -> void:
@@ -330,17 +429,37 @@ func test_stone_bridge_and_plaza() -> void:
 	check(town.seats().all(town.is_bench), "seats are benches")
 
 
-## ทุกแบบที่กฎให้ได้ต้องมีโมเดล
-func test_every_home_look_has_a_model() -> void:
+func _looks_in(town: Town) -> Array:
+	return town.home_sites().values().map(func(site: HomeSite) -> StringName: return site.look)
+
+
+func _site_keys(town: Town) -> Dictionary:
+	var keys := {}
+	for lot in town.home_sites():
+		keys[lot] = town.home_sites()[lot].key()
+	return keys
+
+
+## ทุกแบบที่กฎให้ได้ต่อขึ้นได้ในทุกแนวและทุกขนาด ไม่ว่าจะติดบ้านอื่นหรือน้ำด้านไหน
+func test_every_home_can_be_built() -> void:
 	for rule in HomeRules.RULES:
+		check(HomeRules.NAMES.has(rule.look), "a name for %s" % rule.look)
 		for size in HomePlan.SHAPES:
 			if rule.has("areas") and size.x * size.y not in rule.areas:
 				continue
-			var key := StringName("%s_%dx%d" % [rule.look, size.x, size.y])
-			check(HomeModels.MODELS.has(key), "a model for %s" % key)
-			for model: StringName in HomeModels.MODELS.get(key, []):
-				check(HomeModels.mesh_of(model) != null, "the mesh %s" % model)
-		check(HomeRules.NAMES.has(rule.look), "a name for %s" % rule.look)
+			for style in HomeRules.STYLE_NAMES:
+				var site := HomeSite.new()
+				site.look = rule.look
+				site.style = style
+				site.front = size
+				site.joined = [0, 0xF0F0, 0x0F00][absi(hash(style)) % 3]
+				site.water = 0xF if rule.look in [HomeRules.SHORE, HomeRules.WHEEL] else 0
+				var home := HomeBuilder.build(site, 0, 3)
+				var box := home.mesh.get_aabb()
+				check(box.end.y > 1.8 and box.end.y < 9.0, "%s %s has a roof" % [rule.look, size])
+				# พุ่มของต้นไม้ใหญ่แผ่เลยที่ดินได้
+				var reach := 1.4 if rule.look == HomeRules.TREE else 0.75
+				check(maxf(-box.position.x, box.end.x) < size.x + reach and -box.position.z < size.y + reach, "%s %s %s stays on its lot %s" % [rule.look, size, style, box])
 
 
 func test_buildings_face_the_road() -> void:

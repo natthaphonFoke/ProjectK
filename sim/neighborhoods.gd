@@ -141,7 +141,7 @@ static func _can_use(town: Town, house: Building, cell: Vector2i) -> bool:
 
 
 static func _middle_distance(house: Building, cell: Vector2i) -> float:
-	return (Vector2(house.origin) + Vector2(house.footprint().size - Vector2i.ONE) / 2.0).distance_to(cell)
+	return house.middle().distance_to(cell)
 
 
 static func _spacing(a: Vector2i, b: Vector2i) -> int:

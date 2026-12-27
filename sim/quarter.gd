@@ -10,6 +10,8 @@ signal joined(from: int, to: int)
 
 ## บ้านในย่านที่สร้างพร้อมกันได้ เพื่อให้เสร็จเป็นหลังๆ ไม่ค้างทั้งย่าน
 const MAX_SITES := 4
+## เว้นที่รอบอาคารที่วางเอียงเท่านี้ช่อง
+const LEAN := 0.35
 
 var plan: HomePlan
 ## เก็บของไว้ให้สิ่งที่ผู้เล่นกำลังเลือกจะสร้างก่อน ไม่บันทึก
@@ -67,7 +69,7 @@ func paint(wanted: Array[Vector2i]) -> Array[Vector2i]:
 		if home and not home.in_quarter:
 			for part in _town.block_of(home):
 				part.in_quarter = true
-				for spot in Town.cells_in(part.footprint()):
+				for spot in part.cells():
 					_cells[spot] = true
 	return added
 
@@ -87,7 +89,7 @@ func lift(wanted: Array) -> bool:
 		var home := _town.building_at(cell)
 		if home and home.in_quarter:
 			_town.lift_home(home)
-			for spot in Town.cells_in(home.footprint()):
+			for spot in home.cells():
 				_lifted[spot] = home
 	return not _lifted.is_empty()
 
@@ -95,7 +97,15 @@ func lift(wanted: Array) -> bool:
 ## คิดผังใหม่ถ้าที่ว่างในย่านเปลี่ยนไป
 func replan() -> void:
 	var open: Dictionary[Vector2i, bool] = {}
+	# กำแพงของอาคารที่วางเอียงล้ำเข้ามาในช่องที่ไม่ได้ใช้
+	var leant: Dictionary[Vector2i, bool] = {}
+	for building: Building in _town.buildings.values():
+		if building.is_free and not building.in_quarter:
+			for cell in Plot.cells_of(building.spot, Vector2(building.front()), building.heading, LEAN):
+				leant[cell] = true
 	for cell in _cells:
+		if leant.has(cell):
+			continue
 		var building := _town.building_at(cell)
 		if _town.world.terrain_at(cell) == WorldMap.Terrain.GRASS and not _town.has_road(cell) and not _town.decor_at(cell) \
 				and (building == null or building.in_quarter):
@@ -111,8 +121,9 @@ func replan() -> void:
 		plan = HomePlan.new(open, ways)
 		_lot_at.clear()
 		for lot in plan.lots:
-			for cell in Town.cells_in(lot.rect):
-				_lot_at[cell] = lot
+			for cell in lot.cells():
+				if not _lot_at.has(cell) or cell == lot.core():
+					_lot_at[cell] = lot
 	_find_waiting()
 
 
@@ -130,8 +141,8 @@ func _way_at(cell: Vector2i, open: Dictionary[Vector2i, bool]) -> int:
 func _find_waiting() -> void:
 	_waiting.clear()
 	for lot in plan.lots:
-		var home := _town.building_at(lot.rect.position)
-		if home and home.in_quarter and home.footprint() == lot.rect:
+		var home := _town.building_at(lot.core())
+		if home and home.in_quarter and lot.is_same(home):
 			home.facing = lot.facing
 		else:
 			_waiting.append(lot)
@@ -206,12 +217,12 @@ func still_needs() -> Dictionary[int, int]:
 
 ## จำนวนคนที่อยู่ได้เมื่อครบตามผัง
 func places() -> int:
-	return plan.lots.reduce(func(sum: int, lot: HomePlan.Lot) -> int: return sum + BuildingTypes.HOME_PLACES[lot.rect.get_area()], 0) if plan else 0
+	return plan.lots.reduce(func(sum: int, lot: HomePlan.Lot) -> int: return sum + BuildingTypes.HOME_PLACES[lot.area()], 0) if plan else 0
 
 
 ## ของทั้งหมดที่ลงไปกับบ้านหลังนี้รวมค่ายกระดับ
 static func worth(home: Building) -> Dictionary[int, int]:
-	return cost_of(home.footprint().get_area(), home.tier)
+	return cost_of(home.area(), home.tier)
 
 
 static func cost_of(area: int, tier := 0) -> Dictionary[int, int]:
@@ -237,24 +248,32 @@ func _group(lots: Array[HomePlan.Lot], homes: Array[Building]) -> Dictionary:
 	var next_home := 0
 	while next_lot < lots.size() or next_home < homes.size():
 		if next_lot < lots.size():
-			for cell in Town.cells_in(lots[next_lot].rect):
+			for cell in lots[next_lot].cells():
 				var home := _home_at(cell)
 				if home and home not in homes:
 					homes.append(home)
 			next_lot += 1
 		else:
-			for cell in Town.cells_in(homes[next_home].footprint()):
+			for cell in homes[next_home].cells():
 				if _lot_at.has(cell) and _lot_at[cell] not in lots:
 					lots.append(_lot_at[cell])
 			next_home += 1
 	return {"lots": lots, "homes": homes}
 
 
+## ช่องที่แปลงกับบ้านใช้ร่วมกัน
+static func _common(lot: HomePlan.Lot, home: Building) -> int:
+	if not lot.is_free and not home.is_free:
+		return home.footprint().intersection(lot.rect).get_area()
+	var mine := home.cells()
+	return lot.cells().filter(func(cell: Vector2i) -> bool: return cell in mine).size()
+
+
 ## บ้านแต่ละหลังทับแปลงนี้กี่ช่อง
 func _shared(lot: HomePlan.Lot, homes: Array[Building]) -> Dictionary[Building, int]:
 	var shared: Dictionary[Building, int] = {}
 	for home in homes:
-		var part := home.footprint().intersection(lot.rect).get_area()
+		var part := _common(lot, home)
 		if part > 0:
 			shared[home] = part
 	return shared
@@ -279,7 +298,7 @@ func _tier_of(lot: HomePlan.Lot, homes: Array[Building]) -> int:
 func _price(group: Dictionary) -> Dictionary[int, int]:
 	var price: Dictionary[int, int] = {}
 	for lot: HomePlan.Lot in group.lots:
-		var cost := cost_of(lot.rect.get_area(), _tier_of(lot, group.homes))
+		var cost := cost_of(lot.area(), _tier_of(lot, group.homes))
 		for kind in cost:
 			price[kind] = price.get(kind, 0) + cost[kind]
 	for home: Building in group.homes:
@@ -328,7 +347,7 @@ func _rebuild(group: Dictionary, is_forced: bool) -> int:
 	var done := 0.0
 	var tiers: Dictionary[HomePlan.Lot, int] = {}
 	for lot in lots:
-		labor += BuildingTypes.HOME_LABOR[lot.rect.get_area()]
+		labor += BuildingTypes.HOME_LABOR[lot.area()]
 		tiers[lot] = _tier_of(lot, homes)
 	for home in homes:
 		done += home.labor_total() - home.labor_left
@@ -343,7 +362,7 @@ func _rebuild(group: Dictionary, is_forced: bool) -> int:
 		shares.append(_shared(lot, homes))
 	var lived: Dictionary[Building, float] = {}
 	for home in homes:
-		lived[home] = Housing.places_of(home) / float(home.footprint().get_area())
+		lived[home] = Housing.places_of(home) / float(home.cells().size())
 	var taken: Dictionary[Building, bool] = {}
 	var heir: Dictionary[Building, Building] = {}
 	var most: Dictionary[Building, int] = {}
@@ -362,8 +381,8 @@ func _rebuild(group: Dictionary, is_forced: bool) -> int:
 		else:
 			best = Building.new()
 		_town.put_home(best, lot, tiers[lot])
-		best.labor_left = BuildingTypes.HOME_LABOR[lot.rect.get_area()] * maxf(1.0 - done / labor, 0.0)
-		best.kept = mini(roundi(kept), BuildingTypes.HOME_PLACES[lot.rect.get_area()])
+		best.labor_left = BuildingTypes.HOME_LABOR[lot.area()] * maxf(1.0 - done / labor, 0.0)
+		best.kept = mini(roundi(kept), BuildingTypes.HOME_PLACES[lot.area()])
 		for home in shared:
 			if shared[home] > most.get(home, 0):
 				most[home] = shared[home]
@@ -371,13 +390,13 @@ func _rebuild(group: Dictionary, is_forced: bool) -> int:
 	for home in heir:
 		if not taken.has(home):
 			joined.emit(home.id, heir[home].id)
-	return lots.filter(func(lot: HomePlan.Lot) -> bool: return not _town.building_at(lot.rect.position).is_done()).size()
+	return lots.filter(func(lot: HomePlan.Lot) -> bool: return not _town.building_at(lot.core()).is_done()).size()
 
 
 func _overlap(lot: HomePlan.Lot, homes: Array[Building]) -> int:
 	var total := 0
 	for home in homes:
-		total += home.footprint().intersection(lot.rect).get_area()
+		total += _common(lot, home)
 	return total
 
 

@@ -113,7 +113,7 @@ func _find_occupied() -> Dictionary[Vector2i, bool]:
 	for cell in _sim.town.road_cells():
 		found[cell] = true
 	for building: Building in _sim.town.buildings.values():
-		for cell in Town.cells_in(building.footprint()):
+		for cell in Plot.cells_of(building.spot, Vector2(building.front()), building.heading, 0.4) if building.is_free else building.cells():
 			found[cell] = true
 	if _sim.town.quarter.plan:
 		found.merge(_sim.town.quarter.plan.lanes)

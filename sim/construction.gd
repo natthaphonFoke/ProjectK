@@ -62,7 +62,7 @@ func seek(villager: Villager) -> bool:
 
 
 static func crew_of(site: Building) -> int:
-	return maxi(site.footprint().get_area() / CELLS_PER_BUILDER, MAX_BUILDERS)
+	return maxi(site.area() / CELLS_PER_BUILDER, MAX_BUILDERS)
 
 
 ## เรียกทุก tick เมื่อไม่ได้กำลังเดิน

@@ -409,6 +409,14 @@ func build(type: StringName, origin: Vector2i, turned := -1) -> Building:
 	return site
 
 
+## วางตรงไหนและเอียงเท่าไรก็ได้
+func build_free(type: StringName, at: Vector2, heading: float) -> Building:
+	var site := town.place_free(type, at, heading, BuildingTypes.LABOR.get(type, 0.0))
+	if site:
+		_call_builders()
+	return site
+
+
 ## ระบายย่านบ้าน ป่าในย่านถูกสั่งโค่นให้ด้วย บ้านขึ้นเองเมื่อของพอ
 func paint_homes(cells: Array[Vector2i]) -> Array[Vector2i]:
 	var added := town.paint_homes(cells)
@@ -448,8 +456,14 @@ func check_decor(type: StringName, cell: Vector2i) -> Town.BuildError:
 
 
 func place_decor(type: StringName, cell: Vector2i, turned := -1) -> bool:
-	if check_decor(type, cell) != Town.BuildError.OK or not town.place_decor(type, cell, turned):
-		return false
+	return check_decor(type, cell) == Town.BuildError.OK and town.place_decor(type, cell, turned) and _pay_decor(type)
+
+
+func place_decor_free(type: StringName, spot: Vector2, heading: float) -> bool:
+	return check_decor(type, Vector2i(spot.round())) == Town.BuildError.OK and town.place_decor_free(type, spot, heading) and _pay_decor(type)
+
+
+func _pay_decor(type: StringName) -> bool:
 	if Decor.COINS.has(type):
 		trade.earn(-Decor.COINS[type])
 	return true

@@ -10,8 +10,14 @@ var size: int
 var extent := Vector2i.ZERO
 ## อยู่ในย่านที่ระบายไว้ จึงเปลี่ยนรูปตามที่ว่างได้
 var in_quarter := false
+## วางอิสระ ไม่ตรงช่อง: จุดกลางเป็นหน่วยช่อง และทิศหน้าบ้านเป็นเรเดียน ใช้แทน origin กับ facing
+var is_free := false
+var spot := Vector2.ZERO
+var heading := 0.0
 ## คนที่ยังอยู่ได้ระหว่างต่อเติม 0 คือเพิ่งเริ่มสร้าง
 var kept := 0
+## แนวของละแวกตอนที่บ้านในย่านขึ้น (HomeRules) ป่าหมดทีหลังบ้านก็ไม่เปลี่ยนหลังคา
+var style: StringName
 ## ติดถนนที่เชื่อมไปถึงศาลากลางหรือไม่ ถ้าไม่ อาคารใช้งานไม่ได้
 var connected := false
 ## ติดถนนแล้วแต่อาจยังสร้างไม่เสร็จ
@@ -34,6 +40,11 @@ var ready := 0.0
 var efficiency := 1.0
 
 
+var _cells: Array[Vector2i] = []
+var _beside: Array[Vector2i] = []
+var _frame := Rect2i()
+
+
 func is_done() -> bool:
 	return labor_left <= 0.0
 
@@ -44,7 +55,7 @@ func progress() -> float:
 
 
 func labor_total() -> float:
-	return BuildingTypes.HOME_LABOR[footprint().get_area()] if in_quarter else BuildingTypes.LABOR.get(type, 1.0)
+	return BuildingTypes.HOME_LABOR[area()] if in_quarter else BuildingTypes.LABOR.get(type, 1.0)
 
 
 ## ใช้งานได้แล้ว บ้านที่กำลังต่อเติมคนยังอยู่ได้
@@ -52,12 +63,62 @@ func is_open() -> bool:
 	return is_done() or kept > 0
 
 
+## วางอิสระ size คือกว้างและลึกเมื่อมองจากหน้าบ้าน
+func set_free(at: Vector2, towards: float) -> void:
+	is_free = true
+	spot = at
+	heading = towards
+	origin = Vector2i(at.round())
+	facing = posmod(roundi(towards / (PI / 2.0)), 4)
+	turned = facing
+	_cells = Plot.cells_of(spot, Vector2(front()), heading)
+	_beside = Plot.cells_of(spot, Vector2(front()), heading, Town.NEXT_TO).filter(func(cell: Vector2i) -> bool: return cell not in _cells)
+	_frame = Rect2i(origin, Vector2i.ONE)
+	for cell in _cells:
+		_frame = _frame.merge(Rect2i(cell, Vector2i.ONE))
+
+
+func set_plain() -> void:
+	is_free = false
+	_cells.clear()
+	_beside.clear()
+
+
+## ช่องที่อาคารใช้
+func cells() -> Array[Vector2i]:
+	return _cells if is_free else Town.cells_in(footprint())
+
+
+## ช่องที่ยืนติดอาคารได้ เฉพาะอาคารที่วางอิสระ
+func beside() -> Array[Vector2i]:
+	return _beside
+
+
+func middle() -> Vector2:
+	return spot if is_free else Vector2(origin) + Vector2(footprint().size - Vector2i.ONE) / 2.0
+
+
+## มุมที่หน้าบ้านหันไป เรเดียน
+func yaw() -> float:
+	return heading if is_free else facing * PI / 2.0
+
+
+## พื้นที่ของตัวอาคาร ไม่ขึ้นกับว่าเอียงทับกี่ช่อง
+func area() -> int:
+	return extent.x * extent.y if extent else size * size
+
+
+## กรอบตรงที่คลุมทุกช่องของอาคาร
 func footprint() -> Rect2i:
+	if is_free:
+		return _frame
 	return Rect2i(origin, extent if extent else Vector2i(size, size))
 
 
 ## กว้างและลึกเมื่อมองจากหน้าบ้าน
 func front() -> Vector2i:
+	if is_free:
+		return extent if extent else Vector2i(size, size)
 	var rect := footprint()
 	return rect.size if facing % 2 == 0 else Vector2i(rect.size.y, rect.size.x)
 

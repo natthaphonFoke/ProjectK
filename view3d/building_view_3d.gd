@@ -28,9 +28,10 @@ var _model: Node3D
 ## สิ่งที่โมเดลปัจจุบันแสดงอยู่ เปลี่ยนเมื่อบ้านรวมหรือแยก
 var _shown := Rect2i()
 var _tier := 0
-var _look: StringName
+var _site_key := ""
 var _front := Vector2i.ZERO
-var _sails: MeshInstance3D
+## ใบพัดและกังหันน้ำ
+var _turning: Array[Node3D] = []
 ## นั่งร้านและวัสดุของอาคารที่ยังสร้างไม่เสร็จ
 var _scaffold: MultiMeshInstance3D
 var _site_paint: Array[ShaderMaterial] = []
@@ -73,36 +74,37 @@ func _init(target: Building) -> void:
 	add_child(lamp)
 
 
-## tier คือขั้นของบ้านที่ยกระดับแล้ว look คือแบบบ้านในย่าน
-func refresh(tier := 0, look: StringName = &"") -> void:
+## tier คือขั้นของบ้านที่ยกระดับแล้ว site คือที่ตั้งของบ้านในย่าน
+func refresh(tier := 0, site: HomeSite = null) -> void:
 	# บ้านใหญ่แสดงครั้งเดียวจากหลังที่เป็นตัวแทน
 	visible = not building.is_merged() or building.is_block_anchor()
 	var rect := building.block if building.is_merged() else building.footprint()
-	position = Grid3D.rect_center(rect)
+	position = Grid3D.rect_center(rect) if building.is_merged() else Grid3D.to_world(building.middle())
 	var just_done := _scaffold != null and building.is_done()
 	var polished := tier > _tier and _model != null
 	var front := building.front()
-	var reshaped := _model != null and (_shown != rect or look != _look or front != _front)
+	var site_key := site.key() if site else ""
+	var reshaped := _model != null and (_shown != rect or site_key != _site_key or front != _front)
 	if _model == null or reshaped or just_done or tier != _tier or building.is_done() == (_scaffold != null):
 		if _model:
 			_model.queue_free()
 		_shown = rect
 		_tier = tier
-		_look = look
+		_site_key = site_key
 		_front = front
-		_model = BuildingModels.create(building, tier, look)
-		_sails = _model.get_node_or_null("Sails")
+		_model = BuildingModels.create(building, tier, site)
+		_turning.assign(["Sails", "Wheel"].map(_model.get_node_or_null).filter(func(part: Node) -> bool: return part != null))
 		add_child(_model)
 		_set_up_site(rect)
 		if building.type == BuildingTypes.FARM:
 			_plant_field()
 		if building.type == BuildingTypes.FOUNTAIN and building.is_done():
 			_spray()
-	_model.rotation.y = building.facing * PI / 2.0
+	_model.rotation.y = building.yaw()
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
 		mesh.material_overlay = null if building.on_road or not building.is_done() else _overlay()
 	_label.visible = not building.on_road and not Look.painted
-	var half := (Vector2(front) if building.in_quarter else Vector2(rect.size)) * Grid3D.CELL / 2.0
+	var half := (Vector2(rect.size) if building.is_merged() else Vector2(front)) * Grid3D.CELL / 2.0
 	_label.position = Vector3(0, maxf(half.x, half.y) * 1.5 + 0.8, 0)
 	_raise_flags(half)
 	lamp.position = Basis(Vector3.UP, _model.rotation.y) * Vector3(0.2, 1.7, half.y + 0.5)
@@ -124,8 +126,9 @@ func _set_up_site(rect: Rect2i) -> void:
 		if mesh.material_override is ShaderMaterial and Look.painted:
 			mesh.material_override = mesh.material_override.duplicate()
 			_site_paint.append(mesh.material_override)
-	var wide := Vector2(rect.size) / 2.0
-	_scaffold = Look.scatter_mesh(self, BuildingModels.thing(&"scaffold"), [Transform3D(Basis().scaled(Vector3(wide.x, maxf(_site_height / 3.0, 0.8), wide.y)), Vector3.ZERO)] as Array[Transform3D],
+	var wide := Vector2(building.front() if building.is_free else rect.size) / 2.0
+	var turned := Basis(Vector3.UP, building.yaw() if building.is_free else 0.0)
+	_scaffold = Look.scatter_mesh(self, BuildingModels.thing(&"scaffold"), [Transform3D(turned * Basis.from_scale(Vector3(wide.x, maxf(_site_height / 3.0, 0.8), wide.y)), Vector3.ZERO)] as Array[Transform3D],
 		[Color.WHITE] as Array[Color], BuildingModels.thing_material())
 	_show_progress()
 
@@ -183,8 +186,9 @@ func rise() -> void:
 
 
 func _process(delta: float) -> void:
-	if _sails and building.connected:
-		_sails.rotate_object_local(Vector3.BACK, delta * SAIL_SPEED)
+	if building.connected:
+		for part in _turning:
+			part.rotate_object_local(Vector3.BACK, delta * SAIL_SPEED)
 	if _scaffold:
 		_show_progress()
 		if _crops:

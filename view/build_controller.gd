@@ -30,6 +30,9 @@ const BRUSH_COLOR := Color(1.0, 0.98, 0.90, 0.42)
 const MAX_BRUSH := 3
 ## ลากย้อนกลับไม่เกินกี่ช่องจึงนับว่าลบปลาย ไกลกว่านั้นคือวนมาตัดแนวเดิม
 const TAKE_BACK := 6
+## หมุนอาคารและของตกแต่งทีละเท่านี้ และเมาส์ต้องขยับเกินนี้ช่องจึงคิดที่วางใหม่
+const TURN := PI / 12.0
+const NUDGE := 0.04
 const NO_CELL := Vector2i(-9999, -9999)
 const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.OK: "",
@@ -58,6 +61,12 @@ var town: Town:
 		return sim.town
 ## คืนช่องที่เมาส์ชี้อยู่
 var pick: Callable
+## คืนจุดที่เมาส์ชี้ หน่วยเป็นช่อง ไม่มีในภาพ 2D ซึ่งวางตามช่องอย่างเดียว
+var pick_point: Callable
+## วางตามช่องแทนการวางอิสระ สลับด้วยปุ่ม G
+var on_grid := false
+## มุมที่ผู้เล่นหมุนไว้ตอนวางอิสระ NAN คือหันหาถนนเอง
+var aim := NAN
 var tool := Tool.NONE
 var building_type: StringName
 ## ทิศที่ผู้เล่นหมุนไว้ -1 คือหันหาถนนเอง
@@ -67,6 +76,9 @@ var brush := 2
 ## ความกว้างของถนนที่จะวาง
 var road_width := 1
 var _hover := NO_CELL
+var _point := Vector2(NO_CELL)
+var _plan: Building
+var _planned_for := []
 ## กำลังลากพู่กันอยู่ และช่องสุดท้ายที่พู่กันผ่าน
 var _brushing := false
 var _erasing := false
@@ -77,6 +89,11 @@ var _stroke: Array[Vector2i] = []
 var _erasing_roads := false
 ## กดค้างแล้วลากเพื่อวางของตกแต่งต่อเนื่อง
 var _painting := false
+var _painted_at := Vector2.INF
+
+
+func is_free() -> bool:
+	return pick_point.is_valid() and not on_grid
 
 
 func select_tool(new_tool: Tool, type: StringName = &"") -> void:
@@ -97,6 +114,7 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	_erasing_roads = false
 	_painting = false
 	turned = -1
+	aim = NAN
 	preview_changed.emit()
 	tool_changed.emit()
 
@@ -105,7 +123,7 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 func problem_text() -> String:
 	match tool:
 		Tool.BUILDING:
-			var error := town.check_building(building_type, _building_origin())
+			var error := town.check_free(planned_building())
 			if error == Town.BuildError.CANT_AFFORD:
 				var cost := BuildingTypes.cost_of(building_type)
 				var missing := town.stock.missing(cost)
@@ -174,6 +192,12 @@ func _road_hint() -> String:
 	return "\n".join(lines)
 
 
+func _turn_hint() -> String:
+	if not pick_point.is_valid():
+		return "กด R เพื่อหมุน"
+	return "กด R หมุน, G วางอิสระ" if on_grid else "กด R หมุนทีละนิด (Shift+R ย้อน), G จัดตามช่อง"
+
+
 func hint_text() -> String:
 	if tool == Tool.HOMES:
 		return _homes_hint()
@@ -193,7 +217,7 @@ func hint_text() -> String:
 	if tool == Tool.FLAG_DEFEND:
 		return "คลิกที่จะให้ป้องกัน คนจะยืนรอบธงและสู้ในกรอบ"
 	if tool == Tool.DECOR:
-		return "บ้านที่จะได้ชื่นชม %d หลัง\nกดค้างแล้วลากเพื่อวางต่อ" % Surroundings.homes_near_decor(town, _hover)
+		return "บ้านที่จะได้ชื่นชม %d หลัง\nกดค้างแล้วลากเพื่อวางต่อ\n%s" % [Surroundings.homes_near_decor(town, _hover), _turn_hint()]
 	if tool != Tool.BUILDING:
 		return ""
 	var lines := PackedStringArray()
@@ -204,30 +228,34 @@ func hint_text() -> String:
 	if Surroundings.CHEER.has(building_type):
 		lines.append("บ้านที่จะได้ชื่นชม %d หลัง" % Surroundings.homes_cheered(town, building_type, _building_rect()))
 	var near := _noise_partners()
-	var moved: Dictionary[int, bool] = {}
-	for cell in Town.cells_in(_building_rect()):
-		var home := town.building_at(cell)
-		if home and home.in_quarter:
-			moved[home.id] = true
+	var moved := town.homes_under(planned_building())
 	if not moved.is_empty():
 		lines.append("บ้าน %d หลังจะเปลี่ยนรูปตามที่ที่เหลือ" % moved.size())
 	if building_type == BuildingTypes.COTTAGE and not near.is_empty():
 		lines.append("ใกล้%s คนในบ้านจะไม่ค่อยพอใจ" % BuildingTypes.NAMES[near[0].type])
 	elif not near.is_empty():
 		lines.append("รบกวนบ้านใกล้ๆ %d หลัง วางห่างกว่านี้หรือให้มีป่าคั่นจะดีกว่า" % near.size())
+	if not town.is_by_road(planned_building()):
+		lines.append("ยังไม่ติดถนน ต้องมีถนนมาถึงจึงใช้งานได้")
+	lines.append(_turn_hint())
 	return "\n".join(lines)
 
 
 func _process(_delta: float) -> void:
+	var is_moved := _aim_at_mouse()
 	var cell: Vector2i = pick.call()
+	if _painting and is_free():
+		_paint_along()
 	if cell == _hover:
+		if is_moved and tool in [Tool.BUILDING, Tool.DECOR]:
+			preview_changed.emit()
 		return
 	_hover = cell
 	if not _stroke.is_empty():
 		_draw_to(cell)
 	if _erasing_roads and town.has_road(cell):
 		town.demolish(cell)
-	if _painting:
+	if _painting and not is_free():
 		sim.place_decor(building_type, cell, turned)
 	if _brushing:
 		_brush_to(cell)
@@ -237,6 +265,17 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		select_tool(Tool.NONE)
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G and tool in [Tool.BUILDING, Tool.DECOR] and pick_point.is_valid():
+		on_grid = not on_grid
+		aim = NAN
+		turned = -1
+		preview_changed.emit()
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in [Tool.BUILDING, Tool.DECOR] and is_free():
+		var now := planned_building().yaw() if tool == Tool.BUILDING else decor_yaw()
+		var way := -1.0 if event.shift_pressed else 1.0
+		# ลงมุมที่หาร 15 องศาลงตัวเสมอ จึงหมุนกลับมาตรงได้
+		aim = (floorf(now / TURN * way + 0.01) + 1.0) * TURN * way
+		preview_changed.emit()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in [Tool.BUILDING, Tool.DECOR]:
 		# เริ่มหมุนต่อจากทิศที่เห็นอยู่
 		turned = ((planned_building().facing if tool == Tool.BUILDING else town.planned_facing(_hover, turned)) + 1) % 4
@@ -253,6 +292,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		preview_changed.emit()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_hover = pick.call()
+		_aim_at_mouse(true)
 		if event.pressed:
 			_press()
 		else:
@@ -267,7 +307,11 @@ func _press() -> void:
 		Tool.ZONE_WOOD, Tool.ZONE_STONE, Tool.ZONE_CLEAR:
 			_drag_start = _hover
 		Tool.BUILDING:
-			sim.build(building_type, _building_origin(), turned)
+			if is_free():
+				var plan := planned_building()
+				sim.build_free(building_type, plan.middle(), plan.yaw())
+			else:
+				sim.build(building_type, _building_origin(), turned)
 		Tool.HOMES:
 			_erasing = Input.is_key_pressed(KEY_SHIFT)
 			_brushing = true
@@ -275,7 +319,11 @@ func _press() -> void:
 			_brush_to(_hover)
 		Tool.DECOR:
 			_painting = true
-			sim.place_decor(building_type, _hover, turned)
+			_painted_at = Vector2.INF
+			if is_free():
+				_paint_along()
+			else:
+				sim.place_decor(building_type, _hover, turned)
 		Tool.UPGRADE:
 			town.upgrade(_hover)
 		Tool.FLAG_ATTACK, Tool.FLAG_DEFEND:
@@ -304,6 +352,43 @@ func _release() -> void:
 	_drag_start = NO_CELL
 	_erasing_roads = false
 	_painting = false
+
+
+## คืน true ถ้าเมาส์ขยับพอให้ที่วางเปลี่ยน
+func _aim_at_mouse(always := false) -> bool:
+	if not pick_point.is_valid():
+		return false
+	var point: Vector2 = pick_point.call()
+	if not always and point.distance_to(_point) < NUDGE:
+		return false
+	_point = point
+	return true
+
+
+## ของตกแต่งที่ลากวาง ห่างกันหนึ่งช่องตามเส้นที่ลาก
+func _paint_along() -> void:
+	if _painted_at != Vector2.INF and _point.distance_to(_painted_at) < 1.0:
+		return
+	if sim.place_decor_free(building_type, decor_spot(), decor_yaw()):
+		_painted_at = _point
+
+
+## ของตกแต่งไม่ล้ำออกนอกช่องของตัวเอง
+func decor_spot() -> Vector2:
+	if not is_free():
+		return Vector2(_hover)
+	var cell := _point.round()
+	return cell + (_point - cell).clampf(-0.4, 0.4)
+
+
+func decor_yaw() -> float:
+	if is_free():
+		if not is_nan(aim):
+			return aim
+		var toward := Siting.toward_road(town, decor_spot())
+		if not is_nan(toward):
+			return toward
+	return town.planned_facing(_hover, turned) * PI / 2.0
 
 
 ## ต่อแนวถนนไปถึงช่องที่ชี้ กด Shift ค้างเป็นแนวตรงจากจุดเริ่ม
@@ -356,8 +441,7 @@ func _building_origin() -> Vector2i:
 
 
 func _building_rect() -> Rect2i:
-	var size := BuildingTypes.SIZES[building_type]
-	return Rect2i(_building_origin(), Vector2i(size, size))
+	return planned_building().footprint()
 
 
 ## ถนนกว้างข้ามช่องริมที่วางไม่ได้ แต่แนวกลางต้องวางได้ทุกช่อง
@@ -391,7 +475,7 @@ func marks() -> Array[Dictionary]:
 			for cell in town.quarter.cells():
 				result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": QUARTER_COLOR, "filled": true})
 			for lot in town.quarter.waiting():
-				result.append({"rect": lot.rect, "color": LOT_COLOR, "filled": false})
+				result.append({"rect": lot.rect, "plot": lot.outline(), "color": LOT_COLOR, "filled": false})
 			for cell in _brush_cells():
 				if erasing or town.quarter.can_paint(cell):
 					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BAD_COLOR if erasing else BRUSH_COLOR, "filled": true})
@@ -423,18 +507,18 @@ func marks() -> Array[Dictionary]:
 				result.append(_outline(_building_rect().grow(Surroundings.CHEER_RANGES[building_type] - 1), OK_COLOR))
 			for other in _noise_partners():
 				result.append({"rect": other.footprint().grow(1), "color": NOISE_COLOR, "filled": true})
-			result.append(_fill(_building_rect(), can_place()))
+			result.append(_fill_building(planned_building(), can_place()))
 		Tool.DECOR:
 			result.append(_outline(Rect2i(_hover, Vector2i.ONE).grow(Decor.RANGE), OK_COLOR))
 			result.append(_fill(Rect2i(_hover, Vector2i.ONE), can_place()))
 		Tool.UPGRADE:
 			var home := town.building_at(_hover)
 			if home and home.type == BuildingTypes.COTTAGE:
-				result.append(_fill(home.block if home.is_merged() else home.footprint(), town.check_upgrade(_hover) == Town.UpgradeError.OK))
+				result.append(_fill_building(home, town.check_upgrade(_hover) == Town.UpgradeError.OK, true))
 		Tool.DEMOLISH:
 			if town.can_demolish(_hover):
 				var building := town.building_at(_hover)
-				result.append(_fill(building.footprint() if building else Rect2i(_hover, Vector2i.ONE), false))
+				result.append(_fill_building(building, false) if building else _fill(Rect2i(_hover, Vector2i.ONE), false))
 		Tool.ZONE_WOOD, Tool.ZONE_STONE:
 			result.append(_outline(_drag_rect(), OK_COLOR))
 			for cell in sim.zones.harvestable_in(_drag_rect(), ZONE_GOODS[tool]):
@@ -466,18 +550,31 @@ func hovered() -> Vector2i:
 func can_place() -> bool:
 	if tool == Tool.DECOR:
 		return sim.check_decor(building_type, _hover) == Town.BuildError.OK
-	return town.check_building(building_type, _building_origin()) == Town.BuildError.OK
+	return town.check_free(planned_building()) == Town.BuildError.OK
 
 
 ## อาคารตัวอย่างที่เมาส์ชี้อยู่ คืน null ถ้าไม่ได้กำลังวางอาคาร
 func planned_building() -> Building:
 	if tool != Tool.BUILDING:
 		return null
-	return town.plan_building(building_type, _building_origin(), turned)
+	if not is_free():
+		return town.plan_building(building_type, _building_origin(), turned)
+	var wanted := [building_type, _point, aim, town.version]
+	if wanted != _planned_for:
+		_planned_for = wanted
+		_plan = Siting.snug(town, building_type, _point) if is_nan(aim) else town.plan_free(building_type, _point, aim)
+	return _plan
 
 
 func _outline(rect: Rect2i, color: Color) -> Dictionary:
 	return {"rect": rect, "color": Color(color, 1.0), "filled": false}
+
+
+func _fill_building(building: Building, ok: bool, with_block := false) -> Dictionary:
+	var mark := _fill(building.block if with_block and building.is_merged() else building.footprint(), ok)
+	if building.is_free:
+		mark["plot"] = {"corners": Plot.corners(building.middle(), Vector2(building.front()), building.yaw())}
+	return mark
 
 
 func _fill(rect: Rect2i, ok: bool) -> Dictionary:

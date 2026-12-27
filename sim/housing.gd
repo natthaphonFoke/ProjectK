@@ -10,7 +10,7 @@ static func capacity_of(building: Building) -> int:
 ## ที่อยู่ในอาคารนี้ถ้าติดถนนแล้ว
 static func places_of(building: Building) -> int:
 	if building.in_quarter:
-		var area := building.footprint().get_area()
+		var area := building.area()
 		return BuildingTypes.HOME_PLACES[area] + BuildingTypes.home_bonus(area) * building.tier if building.is_done() else building.kept
 	if not building.is_done():
 		return 0

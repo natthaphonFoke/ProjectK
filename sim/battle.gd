@@ -466,7 +466,7 @@ func _towers() -> Array:
 
 
 static func _top_of(tower: Building) -> Vector2:
-	return Vector2(tower.origin) + Vector2.ONE * (tower.size - 1) / 2.0
+	return tower.middle()
 
 
 ## ready ของหอยามคือวินาทีก่อนยิงครั้งต่อไป

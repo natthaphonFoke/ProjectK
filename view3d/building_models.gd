@@ -111,11 +111,11 @@ static var _painted: Dictionary[Color, ShaderMaterial] = {}
 
 
 ## หน้าบ้านหันไปทาง +Z จุดศูนย์กลางอยู่กลางที่ดิน
-## look คือแบบบ้านในย่านจาก HomeRules
-static func create(building: Building, tier := 0, look: StringName = &"") -> Node3D:
+## site คือที่ตั้งของบ้านในย่าน บ้านต่อขึ้นจากชิ้นส่วนให้เข้ากับที่ตั้ง
+static func create(building: Building, tier := 0, site: HomeSite = null) -> Node3D:
 	# อาคารรุ่นหลังมีแต่แบบภาพวาด
 	if Look.painted or not (MODELS.has(building.type) or building.type == BuildingTypes.COTTAGE):
-		return _create_painted(building, tier, look)
+		return _create_painted(building, tier, site)
 	var lot := building.size * Grid3D.CELL * FILL
 	var file := MODELS.get(building.type, "") as String
 	if building.type == BuildingTypes.COTTAGE:
@@ -155,9 +155,9 @@ static func smokes(model: Node3D) -> Array[Node]:
 
 
 ## โมเดลแนวภาพวาดสร้างตามขนาดจริงของที่ดินแล้ว จึงไม่ต้องปรับขนาด
-static func _create_painted(building: Building, tier: int, look: StringName) -> Node3D:
-	if look:
-		return create_home(look, building.front(), building.origin, tier)
+static func _create_painted(building: Building, tier: int, site: HomeSite) -> Node3D:
+	if site:
+		return create_home(site, HomePlan.Lot.of(building).core(), tier)
 	var kind: StringName = PAINTED_MODELS.get(building.type, PAINTED_BLOCK)
 	var colors: Array = WORK_COLORS.get(building.type, [HOME_COLORS, FINE_COLORS, GRAND_COLORS][tier][building.id % HOME_COLORS.size()])
 	if building.type == BuildingTypes.COTTAGE and not building.is_merged():
@@ -177,30 +177,35 @@ static func _create_painted(building: Building, tier: int, look: StringName) -> 
 	return holder
 
 
-## บ้านในย่าน front คือกว้างและลึกเมื่อมองจากหน้าบ้าน
-static func create_home(look: StringName, front: Vector2i, origin: Vector2i, tier: int) -> Node3D:
-	var model := HomeModels.model_of(look, front, origin)
-	var colors: Array = [HOME_COLORS, FINE_COLORS, GRAND_COLORS][tier][absi(origin.x * 3 + origin.y * 5) % HOME_COLORS.size()]
+## บ้านในย่าน at คือช่องของที่ดิน แปลงเดิมจึงได้หลังเดิมทุกครั้งที่เปิดเกม
+static func create_home(site: HomeSite, at: Vector2i, tier: int) -> Node3D:
+	var number := absi(hash(at)) % 97
+	var home := HomeBuilder.build(site, tier, number)
+	var colors := HomeBuilder.colors_of(site.style, number)
 	var holder := Node3D.new()
 	var mesh := MeshInstance3D.new()
-	mesh.mesh = HomeModels.mesh_of(model)
+	mesh.mesh = home.mesh
 	mesh.material_override = _paint(colors[0], colors[1])
-	var side := -1.0 if HomeModels.is_flipped(look, origin) else 1.0
-	mesh.scale.x = side
 	holder.add_child(mesh)
-	for top: Vector3 in HomeModels.chimneys(model):
+	for top in home.smokes:
 		var smoke := Puffs.create(14, 4.5, Color(0.90, 0.90, 0.90, 0.5), 0.85, null)
-		smoke.position = top * Vector3(side, 1, 1)
+		smoke.position = top
 		holder.add_child(smoke)
-	if HomeModels.HUBS.has(model):
-		var sails := MeshInstance3D.new()
-		sails.name = "Sails"
-		sails.mesh = thing(&"sails")
-		sails.material_override = mesh.material_override
-		sails.position = HomeModels.HUBS[model]
-		sails.scale = Vector3.ONE * HomeModels.SAIL_SIZES[model]
-		holder.add_child(sails)
+	if home.sails > 0.0:
+		_add_turning(holder, "Sails", thing(&"sails"), Transform3D(Basis.from_scale(Vector3.ONE * home.sails), home.hub), mesh.material_override)
+	if home.has_wheel:
+		_add_turning(holder, "Wheel", HomeBuilder.mesh_of(&"wheel"), home.wheel, mesh.material_override)
 	return holder
+
+
+## ใบพัดและกังหันน้ำหมุนรอบแกน z ของตัวเอง
+static func _add_turning(holder: Node3D, title: String, shape: Mesh, place: Transform3D, paint: Material) -> void:
+	var part := MeshInstance3D.new()
+	part.name = title
+	part.mesh = shape
+	part.material_override = paint
+	part.transform = place
+	holder.add_child(part)
 
 
 static func house(kind: StringName) -> Mesh:

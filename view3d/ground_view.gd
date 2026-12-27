@@ -114,10 +114,9 @@ func _find_walks() -> Dictionary[Vector2i, float]:
 	var walks: Dictionary[Vector2i, float] = {}
 	var town := _sim.town
 	if town.quarter.plan:
-		var looks := town.home_looks()
 		for building: Building in town.buildings.values():
-			if building.in_quarter and looks.get(building.footprint(), &"") in PAVED_LOOKS:
-				for cell in Town.cells_in(building.footprint()):
+			if town.look_of(building) in PAVED_LOOKS:
+				for cell in building.cells():
 					walks[cell] = UNDER_ROW
 		for cell in town.quarter.plan.lanes:
 			walks[cell] = LANE
@@ -147,8 +146,8 @@ func _paint_yards() -> void:
 	_paved.fill(Color.BLACK)
 	for building: Building in _sim.town.buildings.values():
 		if building.type in PAVED_TYPES or building.is_merged():
-			var rect := building.footprint()
-			_paved.fill_rect(Rect2i(rect.position + Vector2i(PAD, PAD), rect.size), Color(1, 0, 0))
+			for cell in building.cells():
+				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(1, 0, 0))
 	if Look.painted:
 		var sides := Surroundings.sides(_sim.town)
 		for cell in sides:

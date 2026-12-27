@@ -88,6 +88,8 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	_build.sim = sim
 	_build.pick = _world.hovered_cell
+	if _world.has_method(&"hovered_point"):
+		_build.pick_point = _world.hovered_point
 	_world.setup(sim, _build, data.get("info", {}))
 	_build_bar.setup(_build)
 	_stock_bar.setup(sim)
@@ -574,8 +576,8 @@ func _update_info() -> void:
 
 
 func _name_of(building: Building) -> String:
-	var look := sim.town.look_of(building)
-	return HomeRules.name_of(look, building.footprint().get_area()) if look else BuildingTypes.NAMES[building.type]
+	var site := sim.town.site_of(building)
+	return HomeRules.name_of(site.look, building.area(), site.style) if site else BuildingTypes.NAMES[building.type]
 
 
 func _neighbors_text(house: Building) -> String:

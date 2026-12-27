@@ -100,7 +100,7 @@ func _fill_pens() -> void:
 
 func _pen_spot(pen: Building) -> Vector3:
 	var spot := Vector3(_rng.randf_range(MEADOW.position.x, MEADOW.end.x), 0, _rng.randf_range(MEADOW.position.y, MEADOW.end.y))
-	return Grid3D.rect_center(pen.footprint()) + Basis(Vector3.UP, pen.facing * PI / 2.0) * spot
+	return Grid3D.to_world(pen.middle()) + Basis(Vector3.UP, pen.yaw()) * spot
 
 
 func update(delta: float, footprints: Footprints) -> void:

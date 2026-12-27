@@ -1,0 +1,869 @@
+class_name HomeBuilder
+extends RefCounted
+## ต่อบ้านในย่านทีละหลังจากชิ้นส่วน (tools/blender/home_parts.py) ให้เข้ากับที่ดิน บ้านข้างๆ และสิ่งแวดล้อม
+## บ้านหนึ่งแปลงเป็นเรือนแคบๆ หลายหลังซ้อนกัน สูงไม่เท่ากัน ด้านที่ติดบ้านอื่นชิดกันจนเห็นเป็นหมู่เดียว ที่เหลือเป็นสวน
+
+const FILE := preload("res://assets/models/home_parts.glb")
+## ขนาดของชิ้นส่วน ต้องตรงกับ home_parts.py
+const GROUND := 1.30
+const UPPER := 1.15
+const PITCH := 1.12
+const OVER := 0.24
+const HALVES: Array[float] = [0.75, 1.0, 1.3, 1.65]
+## ชั้นบนยื่นเลยชั้นล่างทางหน้าบ้านชั้นละเท่านี้
+const JETTY := 0.08
+## ชิดบ้านข้างๆ โดยล้ำเข้าไปนิดหนึ่ง ด้านที่โล่งเว้นไว้
+const FLUSH := 0.05
+const APART := 0.24
+const DECK := 0.16
+const WATER_BED := -1.25
+
+## สีหลังคากับบานหน้าต่างของแต่ละแนว บ้านในละแวกเดียวกันใช้สีเดียวกันแต่เข้มอ่อนไม่เท่ากัน
+const COLORS: Dictionary[StringName, Array] = {
+	HomeRules.STREET: [[Color("7c414c"), Color("4f8578")], [Color("6b3c50"), Color("5b8f6b")], [Color("86504c"), Color("4f7f8a")]],
+	HomeRules.LAKE: [[Color("47756c"), Color("b5563f")], [Color("3b6365"), Color("a86a3c")], [Color("587f6c"), Color("8a4a5e")]],
+	HomeRules.CRAG: [[Color("56567a"), Color("4f8578")], [Color("4b5272"), Color("8a5a72")], [Color("675f82"), Color("5a7f9a")]],
+	HomeRules.WOODS: [[Color("5c6843"), Color("8f5a4e")], [Color("6a5d42"), Color("4f7f6a")], [Color("4f5e42"), Color("a8804a")]],
+	HomeRules.FIELD: [[Color("a5705e"), Color("4f8578")], [Color("9a6a50"), Color("5a7f9a")], [Color("ab8a62"), Color("8f5a4e")]],
+}
+## ผนังชั้นล่าง ชั้นบน และเพิง ของแต่ละแนว: t กรอบไม้ s หิน w ปูนบนตีนหิน p ไม้กระดาน
+const WALLS: Dictionary[StringName, Array] = {
+	HomeRules.STREET: ["sstw", "ttt", "ps"], HomeRules.LAKE: ["sspw", "ttp", "p"], HomeRules.CRAG: ["s", "sss", "s"],
+	HomeRules.WOODS: ["spp", "ppt", "p"], HomeRules.FIELD: ["twws", "ttw", "pt"]}
+## โอกาสที่เรือนหนึ่งหลังมุงฟาง
+const THATCH: Dictionary[StringName, float] = {
+	HomeRules.STREET: 0.0, HomeRules.LAKE: 0.0, HomeRules.CRAG: 0.0, HomeRules.WOODS: 0.55, HomeRules.FIELD: 1.0}
+const FLOORS: Dictionary[StringName, int] = {
+	HomeRules.HUT: 1, HomeRules.HOME: 2, HomeRules.TOWN: 3, HomeRules.SHORE: 2, HomeRules.WHEEL: 2, HomeRules.BELFRY: 2, HomeRules.MILL: 1, HomeRules.TREE: 1}
+## ตัวเรือนกินที่กี่ส่วนของหน้ากว้าง ที่เหลือเป็นสวน
+const FULLNESS: Dictionary[StringName, float] = {HomeRules.HUT: 0.60, HomeRules.HOME: 0.70, HomeRules.TOWN: 0.88, HomeRules.SHORE: 0.76, HomeRules.WHEEL: 0.74}
+
+## ทรงของเรือน: ธรรมดา ผอมสูงหลังคาแหลม เตี้ยอ้วนกว้าง และใหญ่ทั้งกว้างทั้งสูง
+enum Form { PLAIN, TOWER, STOUT, HALL }
+const WIDTHS: Array[Vector2] = [Vector2(1.45, 2.0), Vector2(1.05, 1.35), Vector2(1.9, 3.2), Vector2(2.6, 3.7)]
+const DEPTHS: Array[Vector2] = [Vector2(1.5, 2.05), Vector2(1.1, 1.35), Vector2(2.1, 2.9), Vector2(1.9, 2.4)]
+## โอกาสของแต่ละทรงตามลำดับของ Form
+const FORMS: Dictionary[StringName, Array] = {
+	HomeRules.HUT: [0.25, 0.10, 0.65, 0.0], HomeRules.HOME: [0.30, 0.24, 0.30, 0.16], HomeRules.TOWN: [0.36, 0.26, 0.10, 0.28],
+	HomeRules.SHORE: [0.34, 0.30, 0.24, 0.12], HomeRules.WHEEL: [0.35, 0.20, 0.25, 0.20]}
+
+
+## เรือนสี่เหลี่ยมหนึ่งหลัง พิกัดของที่ดิน +z คือหน้าบ้าน
+class Body:
+	var x0 := 0.0
+	var x1 := 0.0
+	var z0 := 0.0
+	var z1 := 0.0
+	var base := 0.0
+	var floors := 1
+	## สันหลังคาขนานกับหน้าบ้าน ไม่อย่างนั้นหันจั่วออกหน้าบ้าน
+	var along_x := true
+	var ground := "t"
+	var upper := "t"
+	var roof := "r"
+	var jetty := 0.0
+	var door := -1
+	var is_shop := false
+	var hips := 0
+	var is_shed := false
+	## มุขของเรือนใหญ่ ไม่มีปล่องไฟหรือปีกของตัวเอง
+	var is_part := false
+	var form := Form.PLAIN
+	## หลังคาชันกว่าปกติกี่เท่า
+	var steep := 1.0
+
+
+	static func at(from_x: float, to_x: float, from_z: float, to_z: float) -> Body:
+		var body := Body.new()
+		body.x0 = from_x
+		body.x1 = to_x
+		body.z0 = from_z
+		body.z1 = to_z
+		return body
+
+
+	func top() -> float:
+		return base + GROUND + UPPER * (floors - 1)
+
+
+	func front_of(level: int) -> float:
+		return z1 + jetty * level
+
+
+	func half() -> float:
+		return (front_of(floors - 1) - z0 if along_x else x1 - x0) / 2.0
+
+
+	func ridge() -> float:
+		return top() + half() * PITCH * steep
+
+
+	func middle() -> Vector2:
+		return Vector2(x0 + x1, z0 + z1) / 2.0
+
+
+	func holds(x: float, z: float, grow := 0.0) -> bool:
+		return x > x0 - grow and x < x1 + grow and z > z0 - grow and z < z1 + grow
+
+
+## บ้านที่ต่อเสร็จแล้ว ใช้ร่วมกันได้ทุกหลังที่ที่ตั้งเหมือนกัน
+class Home:
+	var mesh := ArrayMesh.new()
+	var smokes: Array[Vector3] = []
+	## ดุมใบพัดและกังหันน้ำ ขนาด 0 คือไม่มี
+	var hub := Vector3.ZERO
+	var sails := 0.0
+	var wheel := Transform3D()
+	var has_wheel := false
+	var height := 0.0
+
+
+static var _parts: Dictionary[StringName, Array] = {}
+static var _homes: Dictionary[String, Home] = {}
+
+var _site: HomeSite
+var _tier := 0
+var _rng := RandomNumberGenerator.new()
+var _bodies: Array[Body] = []
+var _home := Home.new()
+var _points := PackedVector3Array()
+var _normals := PackedVector3Array()
+var _colors := PackedVector2Array()
+var _marks := PackedVector2Array()
+## ของในสวนที่วางแล้ว: x z รัศมี
+var _things: Array[Vector3] = []
+
+
+## seed ต่างกันได้บ้านไม่ซ้ำ ชุดเดียวกันได้หลังเดิมทุกครั้งที่เปิดเกม
+static func build(site: HomeSite, tier: int, number: int) -> Home:
+	var key := "%s %d %d" % [site.key(), tier, number]
+	if not _homes.has(key):
+		_homes[key] = HomeBuilder.new()._build(site, tier, hash(key))
+	return _homes[key]
+
+
+static func colors_of(style: StringName, number: int) -> Array:
+	var choices: Array = COLORS[style]
+	return choices[number % choices.size()]
+
+
+## ชิ้นส่วนหรือของที่ตั้งเดี่ยวๆ ในไฟล์เดียวกัน
+static func mesh_of(part: StringName) -> Mesh:
+	var scene := FILE.instantiate()
+	var found: Mesh = (scene.find_child(part, true, false) as MeshInstance3D).mesh
+	scene.free()
+	return found
+
+
+static func _load_parts() -> void:
+	var scene := FILE.instantiate()
+	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		var arrays := node.mesh.surface_get_arrays(0)
+		var from: Array = [arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_TEX_UV], arrays[Mesh.ARRAY_TEX_UV2]]
+		var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		# แตกเป็นสามเหลี่ยมล้วน จะได้ต่อกันเป็นก้อนเดียวได้เร็ว
+		var points := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var colors := PackedVector2Array()
+		var marks := PackedVector2Array()
+		points.resize(order.size())
+		normals.resize(order.size())
+		colors.resize(order.size())
+		marks.resize(order.size())
+		for i in order.size():
+			points[i] = from[0][order[i]]
+			normals[i] = from[1][order[i]]
+			colors[i] = from[2][order[i]]
+			marks[i] = from[3][order[i]]
+		_parts[StringName(node.name)] = [points, normals, colors, marks]
+	scene.free()
+
+
+func _build(site: HomeSite, tier: int, number: int) -> Home:
+	if _parts.is_empty():
+		_load_parts()
+	_site = site
+	_tier = tier
+	_rng.seed = number
+	match site.look:
+		HomeRules.TREE:
+			_plan_tree_house()
+		HomeRules.MILL:
+			_plan_mill()
+		HomeRules.BELFRY:
+			_plan_belfry()
+		_:
+			_plan_row()
+	for body in _bodies:
+		_raise(body)
+	for body in _bodies:
+		_dress(body)
+	if site.look != HomeRules.TREE:
+		_reach_water()
+		_fence_yard()
+	_fill_yard()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _points
+	arrays[Mesh.ARRAY_NORMAL] = _normals
+	arrays[Mesh.ARRAY_TEX_UV] = _colors
+	arrays[Mesh.ARRAY_TEX_UV2] = _marks
+	_home.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_home.height = _home.mesh.get_aabb().end.y
+	return _home
+
+
+func _add(part: StringName, place: Transform3D) -> void:
+	var data: Array = _parts[part]
+	_points.append_array(place * (data[0] as PackedVector3Array))
+	_normals.append_array(Transform3D(place.basis, Vector3.ZERO) * (data[1] as PackedVector3Array))
+	_colors.append_array(data[2])
+	_marks.append_array(data[3])
+
+
+func _put(part: StringName, at: Vector3, turn := 0.0, size := Vector3.ONE) -> void:
+	_add(part, Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(size), at))
+
+
+func _chance(odds: float) -> bool:
+	return _rng.randf() < odds
+
+
+func _between(low: float, high: float) -> float:
+	return _rng.randf_range(low, high)
+
+
+func _any(choices: String) -> String:
+	return choices[_rng.randi() % choices.length()]
+
+
+static func _out(side: int) -> Vector3:
+	return [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT][side]
+
+
+static func _along(side: int) -> Vector3:
+	return Vector3.UP.cross(_out(side))
+
+
+## อาร์เรย์ที่มีชนิดใช้กับ if ในบรรทัดเดียวไม่ได้ถ้าเขียนตรงๆ
+static func _pair(a: int, b: int) -> Array[int]:
+	return [a, b]
+
+
+# ===== ผัง
+
+func _edge(side: int) -> float:
+	var reach := _site.wide_of((side + 1) % 4) * 1.0
+	return reach + FLUSH if _site.is_joined(side) else reach - APART
+
+
+## แถวเรือนหน้าบ้าน ปีกด้านหลัง และลานตรงกลางถ้าที่ดินใหญ่
+func _plan_row() -> void:
+	var left := -_edge(HomeSite.Face.LEFT)
+	var right := _edge(HomeSite.Face.RIGHT)
+	var back := -_edge(HomeSite.Face.BACK)
+	var deep := float(_site.front.y)
+	var total := right - left
+	var is_hut := _site.look == HomeRules.HUT
+	var tall: int = mini(FLOORS[_site.look] + int(_tier >= 2 and _site.look != HomeRules.TOWN), 3)
+	var full: float = FULLNESS[_site.look] if _site.front.x > 1 else (0.86 if is_hut else (0.66 if _chance(0.35) else 1.0))
+	var forms := _pick_forms(total * full)
+	var count := forms.size()
+	# สวนข้างเรือนอยู่ด้านที่โล่ง ถ้าชิดทั้งสองด้านเป็นช่องประตูตรงกลาง
+	var slots: Array[int] = []
+	if not _site.is_joined(HomeSite.Face.LEFT):
+		slots.append(0)
+	if not _site.is_joined(HomeSite.Face.RIGHT):
+		slots.append(count)
+	if count > 1 and (slots.is_empty() or _chance(0.4)):
+		slots.assign([1 + _rng.randi() % (count - 1)])
+	var garden: int = slots[_rng.randi() % slots.size()] if not slots.is_empty() else -1
+	var gap := total * (1.0 - full) if garden >= 0 else 0.0
+	var x := left
+	var fronts: Array[Body] = []
+	for i in count:
+		if i == garden:
+			x += gap
+		var form: Form = forms[i].x as int
+		var wide := forms[i].y * (total - gap) / (total * full)
+		var body := Body.at(x - (0.03 if i > 0 else 0.0), x + wide, 0.0, 0.0)
+		x += wide
+		body.form = form
+		body.z1 = deep - (_between(0.75, 1.15) if is_hut and deep > 1.0 else _between(0.30, 0.62))
+		var depth: Vector2 = DEPTHS[form]
+		var most := body.z1 - back - (0.0 if _site.is_joined(HomeSite.Face.BACK) else _between(0.0, 0.15))
+		body.z0 = body.z1 - minf(_between(depth.x, depth.y), most)
+		if deep <= 1.0 and form != Form.TOWER:
+			body.z0 = body.z1 - most
+		match form:
+			Form.TOWER:
+				body.floors = clampi(tall + 1, 2, 4)
+				body.steep = _between(1.7, 2.2)
+				body.along_x = false
+			Form.STOUT:
+				body.floors = 1
+				body.steep = _between(0.92, 1.08)
+				body.along_x = wide > body.z1 - body.z0 - 0.3
+			Form.HALL:
+				body.floors = maxi(tall, 2)
+				body.steep = _between(1.0, 1.2)
+				body.along_x = true
+			_:
+				body.floors = clampi(tall - _rng.randi() % 2, 1, 3)
+				body.steep = _between(1.0, 1.3)
+				body.along_x = wide > 2.35 or (wide > 1.45 and _chance(0.5))
+		_finish(body, i)
+		body.door = HomeSite.Face.FRONT
+		fronts.append(body)
+		_bodies.append(body)
+		if form == Form.HALL and wide > 2.5:
+			_add_bay(body)
+	if deep > 1.0:
+		_plan_wings(fronts, back)
+
+
+## ทรงของเรือนแต่ละหลังในแถวและความกว้าง หลังที่ติดกันไม่ซ้ำทรง
+func _pick_forms(room: float) -> Array[Vector2]:
+	var odds: Array = FORMS[_site.look]
+	var picked: Array[Vector2] = []
+	var left := room
+	var before := -1
+	while left > 1.0 or picked.is_empty():
+		var roll := _rng.randf()
+		var form := -1
+		for tries in 2:
+			for i in odds.size():
+				if i == before or WIDTHS[i].x > left:
+					continue
+				form = i
+				roll -= odds[i]
+				if roll <= 0.0:
+					break
+			if roll <= 0.0 or form < 0:
+				break
+		form = form if form >= 0 else Form.TOWER
+		var wide := minf(_between(WIDTHS[form].x, WIDTHS[form].y), maxf(left, 0.9))
+		# เศษที่แคบเกินกว่าจะเป็นเรือนยกให้หลังนี้
+		if left - wide < WIDTHS[Form.TOWER].x:
+			wide = left if left < WIDTHS[form].y + 0.45 else left - WIDTHS[Form.TOWER].x
+		picked.append(Vector2(form, wide))
+		left -= wide
+		before = form
+	return picked
+
+
+## มุขยื่นออกหน้าเรือนใหญ่ จั่วหันออกถนน
+func _add_bay(hall: Body) -> void:
+	var wide := _between(1.15, 1.45)
+	var at := lerpf(hall.x0 + 0.1, hall.x1 - wide - 0.1, _rng.randf())
+	var bay := Body.at(at, at + wide, hall.z0 + 0.5, hall.z1 + 0.22)
+	bay.along_x = false
+	_finish(bay, 3)
+	bay.hips = 0
+	bay.is_shop = false
+	bay.floors = hall.floors
+	bay.steep = _between(1.3, 1.6)
+	bay.ground = hall.ground
+	bay.upper = hall.upper
+	bay.jetty = hall.jetty
+	bay.roof = hall.roof
+	bay.is_part = true
+	_bodies.append(bay)
+
+
+func _plan_wings(fronts: Array[Body], back: float) -> void:
+	var is_court := _site.front.x >= 3 and _site.front.y >= 3
+	var odds: float = {HomeRules.HUT: 0.35, HomeRules.TOWN: 0.8}.get(_site.look, 0.62)
+	for i in fronts.size():
+		var body := fronts[i]
+		if body.form == Form.TOWER and _site.look != HomeRules.TOWN:
+			continue
+		var room := body.z0 - back
+		var is_outer := i == 0 or i == fronts.size() - 1
+		if room < 0.9 or not (_chance(odds) or (is_court and is_outer)) or (is_court and not is_outer):
+			continue
+		var wide := clampf(body.x1 - body.x0 - _between(0.1, 0.5), 1.3, 1.75)
+		var is_left := i == 0 if is_court else _chance(0.5)
+		var from := body.x0 if is_left else body.x1 - wide
+		var length := room if room < 1.9 or is_court or _site.is_joined(HomeSite.Face.BACK) else _between(1.3, room)
+		var wing := Body.at(from, from + wide, body.z0 - length, body.z0 + 0.05)
+		wing.along_x = false
+		wing.floors = maxi(body.floors - 1, 1)
+		_finish(wing, i + 7)
+		if not _site.is_joined(HomeSite.Face.LEFT if is_left else HomeSite.Face.RIGHT) or is_court:
+			wing.door = HomeSite.Face.RIGHT if is_left else HomeSite.Face.LEFT
+		_bodies.append(wing)
+	if is_court and (_site.front.y >= 4 or _chance(0.55)):
+		var inner := Vector2(-INF, INF)
+		for body in _bodies:
+			if body not in fronts:
+				inner = Vector2(maxf(inner.x, body.x1), inner.y) if body.x0 < 0.0 else Vector2(inner.x, minf(inner.y, body.x0))
+		if inner.y - inner.x > 1.5 and inner.y - inner.x < 9.0:
+			var rear := Body.at(inner.x - 0.03, inner.y + 0.03, back, back + _between(1.4, 1.7))
+			rear.floors = 1 + int(_chance(0.4))
+			_finish(rear, 13)
+			rear.door = HomeSite.Face.FRONT
+			_bodies.append(rear)
+	# เพิงเล็กในสวนหลังบ้าน
+	if not is_court and _site.front.x * _site.front.y >= 4:
+		for tries in 6:
+			var spot := Vector2(_between(-_site.front.x + 1.0, _site.front.x - 1.0), back + 0.75)
+			if _bodies.all(func(body: Body) -> bool: return not body.holds(spot.x, spot.y, 0.95)):
+				var shed := Body.at(spot.x - 0.68, spot.x + 0.68, spot.y - 0.62, spot.y + 0.62)
+				shed.is_shed = true
+				shed.along_x = _chance(0.5)
+				_finish(shed, 17)
+				shed.door = HomeSite.Face.FRONT
+				_bodies.append(shed)
+				break
+
+
+## วัสดุและรายละเอียดตามแนวของละแวก
+func _finish(body: Body, number: int) -> void:
+	var walls: Array = WALLS[_site.style]
+	body.ground = _any(walls[2] if body.is_shed else walls[0])
+	body.upper = _any(walls[1])
+	body.roof = "h" if _chance(THATCH[_site.style]) else "r"
+	body.jetty = JETTY if body.upper == "t" and body.ground != "p" else 0.0
+	body.is_shop = _site.look == HomeRules.TOWN and number < 7 and body.x1 - body.x0 > 1.5 and _chance(0.45)
+	# หลังคาปั้นหยาแทรกบ้างให้เส้นหลังคาไม่ซ้ำ
+	var length := body.x1 - body.x0 if body.along_x else body.front_of(body.floors - 1) - body.z0
+	var spare := length - body.half() * 2.0
+	if body.form == Form.TOWER and _chance(0.55):
+		# ยอดแหลมสี่ด้าน
+		body.z0 = body.front_of(body.floors - 1) - (body.x1 - body.x0)
+		body.hips = 3
+	elif body.form != Form.HALL and spare > 0.1 and _chance(0.45 if _site.style == HomeRules.LAKE else 0.16):
+		body.hips = 3 if spare > 0.6 else 2
+
+
+func _plan_belfry() -> void:
+	var deep := float(_site.front.y)
+	var wide := float(_site.front.x)
+	var hall := Body.at(-wide + 0.35, wide * 0.45, -deep + 0.35, deep - 0.75)
+	hall.along_x = false
+	hall.ground = "s"
+	hall.floors = 1 + int(wide > 2.0)
+	hall.upper = "s"
+	hall.x1 = minf(hall.x1, hall.x0 + 3.1)
+	hall.door = HomeSite.Face.FRONT
+	_bodies.append(hall)
+	var tower := Body.at(hall.x1 - 0.1, hall.x1 + 1.14, deep - 1.9, deep - 0.66)
+	tower.ground = "s"
+	tower.upper = "s"
+	tower.floors = 3
+	tower.hips = -1
+	_bodies.append(tower)
+	_put(&"bell", Vector3(tower.middle().x, tower.top(), tower.middle().y))
+	if wide > 2.0:
+		var wing := Body.at(hall.x0 + 0.2, hall.x0 + 1.9, -deep + 0.2, -deep + 1.4)
+		_finish(wing, 9)
+
+
+func _plan_mill() -> void:
+	var deep := float(_site.front.y)
+	var wide := float(_site.front.x)
+	var size := 1.08 if wide < 3.0 else 1.3
+	var at := Vector3(-wide * 0.22, 0.0, -deep * 0.18)
+	_put(&"mill_tower", at, 0.0, Vector3(size, size, size))
+	_things.append(Vector3(at.x, at.z, size * 1.2))
+	_home.hub = at + Vector3(0.0, 3.17, 1.16) * size
+	_home.sails = 1.85 * size
+	var barn := Body.at(wide - 1.75, wide - 0.3, -deep + 0.3, -deep + (1.75 if deep < 3.0 else 2.6))
+	barn.along_x = false
+	_finish(barn, 9)
+	barn.ground = "p"
+	barn.door = HomeSite.Face.FRONT
+	_bodies.append(barn)
+
+
+## บ้านบนต้นไม้ใหญ่ มีชานรอบและบันไดลิง
+func _plan_tree_house() -> void:
+	var is_big := _site.front.x * _site.front.y >= 4
+	var middle := Vector2(0.0, -0.25) if not is_big else Vector2(-0.55, -0.55)
+	var high := 2.35
+	_put(&"trunk", Vector3(middle.x, 0, middle.y), _between(-0.4, 0.4), Vector3(1, high / 2.85, 1))
+	_put(&"crown", Vector3(middle.x, high - 2.35, middle.y - 0.1))
+	_things.append(Vector3(middle.x, middle.y, 0.8))
+	_deck(middle.x - 1.0, middle.x + 1.0, middle.y - 0.85, middle.y + 1.15, high, false, 0b1011)
+	var hut := Body.at(middle.x - 0.70, middle.x + 0.70, middle.y - 0.75, middle.y + 0.62)
+	hut.base = high + 0.02
+	hut.along_x = false
+	hut.ground = "p"
+	hut.roof = "h"
+	hut.door = HomeSite.Face.FRONT
+	_bodies.append(hut)
+	_put(&"ladder", Vector3(middle.x - 0.5, 0, middle.y + 1.15), 0.0, Vector3(1, high + 0.02, 1.4))
+	if is_big:
+		var low := Body.at(0.35, 1.75, 0.0, 1.4)
+		low.ground = "p"
+		low.roof = "h"
+		low.door = HomeSite.Face.FRONT
+		_bodies.append(low)
+		_put(&"beam", Vector3(0.7, 2.1, 0.25), 0.7, Vector3(0.6, 1, 1))
+		_put(&"wash", Vector3(0.1, 1.9, 0.9), 0.9, Vector3(0.8, 1, 1))
+
+
+# ===== ตัวเรือน
+
+## จุดนี้อยู่ในเรือนหลังอื่นไหม
+func _is_hidden(body: Body, point: Vector3) -> bool:
+	return _bodies.any(func(other: Body) -> bool:
+		return other != body and other.holds(point.x, point.z, -0.01) and point.y < other.top() and point.y > other.base)
+
+
+func _corner(body: Body, side: int, level: int) -> Vector3:
+	var front := body.front_of(level)
+	return [Vector3(body.x0, 0, front), Vector3(body.x1, 0, front), Vector3(body.x1, 0, body.z0), Vector3(body.x0, 0, body.z0)][side]
+
+
+## ด้านนี้ของเรือนชิดบ้านแปลงข้างๆ
+func _is_against(body: Body, side: int) -> bool:
+	if not _site.is_joined(side):
+		return false
+	var reach := _site.wide_of((side + 1) % 4) * 1.0
+	return absf(_corner(body, side, 0).dot(_out(side)) - reach) < 0.45
+
+
+func _raise(body: Body) -> void:
+	for level in body.floors:
+		var y := body.base + (0.0 if level == 0 else GROUND + UPPER * (level - 1))
+		var kind := body.ground if level == 0 else body.upper
+		var high := GROUND if level == 0 else UPPER
+		for side in 4:
+			_wall(body, side, level, y, high, kind)
+	if body.hips >= 0:
+		_cover(body)
+
+
+func _wall(body: Body, side: int, level: int, y: float, high: float, kind: String) -> void:
+	var from := _corner(body, side, level)
+	var to := _corner(body, (side + 1) % 4, level)
+	var out := _out(side)
+	var along := _along(side)
+	var length := (to - from).dot(along)
+	var count := maxi(1, roundi(length))
+	var wide := length / count
+	var letter := kind + ("g" if level == 0 else "u")
+	var is_against := _is_against(body, side)
+	var door := _rng.randi() % count if level == 0 and body.door == side else -1
+	var shop := (door + 1) % count if door >= 0 and body.is_shop and count > 1 else -1
+	for i in count:
+		var start := from + along * wide * i + Vector3.UP * y
+		var middle := start + along * wide * 0.5 + Vector3.UP * high * 0.5
+		if _is_hidden(body, middle + out * 0.12):
+			continue
+		var place := Transform3D(Basis(along * wide, Vector3.UP, out), start)
+		var is_shy := is_against or _is_hidden(body, middle + out * 0.8)
+		var part := letter + "_blank"
+		var kinds := 3 if kind == "t" else 2
+		if i == door:
+			part = letter + "_door"
+			kinds = 1
+		elif i == shop:
+			part = "shop_%d" % (_rng.randi() % 3)
+			kinds = 1
+		elif not is_shy and _chance([0.94, 0.62, 0.5, 0.62][side] - (0.35 if body.is_shed else 0.0)):
+			part = letter + "_win"
+			if kind == "s" and side != 0 and _chance(0.3):
+				part = letter + "_slit"
+				kinds = 1
+		var version := _rng.randi() % kinds
+		_add(StringName(part + (str(version) if version else "")), place)
+		if level == 0 and body.base == 0.0:
+			_add(&"foot", Transform3D(place.basis, place.origin))
+		if level > 0 and side == HomeSite.Face.FRONT and body.jetty > 0.0:
+			_add(&"joists", place)
+	if kind == "s" and not _is_hidden(body, from + (out - along) * 0.1 + Vector3.UP * (y + 0.6)):
+		_add(&"corner_g" if level == 0 else &"corner_u", Transform3D(Basis(along, Vector3.UP, out), from + Vector3.UP * y))
+
+
+## หลังคาจั่วหรือปั้นหยา ลาดเท่ากันทุกหลัง
+func _cover(body: Body) -> void:
+	var half := body.half()
+	var step := 0
+	for i in HALVES.size():
+		if absf(HALVES[i] - half) < absf(HALVES[step] - half):
+			step = i
+	var size := half / HALVES[step]
+	var high := size * body.steep
+	var level := body.floors - 1
+	var up := Vector3.UP * body.top()
+	var sides: Array[int] = _pair(HomeSite.Face.FRONT, HomeSite.Face.BACK) if body.along_x else _pair(HomeSite.Face.RIGHT, HomeSite.Face.LEFT)
+	# ปลายที่เป็นปั้นหยา: บิต 0 คือปลายที่ลาดด้านแรกเริ่ม บิต 1 คือปลายอีกข้าง
+	for k in 2:
+		var side := sides[k]
+		var out := _out(side)
+		var along := _along(side)
+		var from := _corner(body, side, level)
+		var length := (_corner(body, (side + 1) % 4, level) - from).dot(along)
+		var start := from - out * half + up
+		var is_hipped := body.hips & (1 << k) != 0
+		var is_hipped_after := body.hips & (1 << (1 - k)) != 0
+		var skip := half if is_hipped else 0.0
+		var run := length - skip - (half if is_hipped_after else 0.0)
+		var name := "%s%d_" % [body.roof, step]
+		var lean := Basis(along, Vector3.UP * high, out * size)
+		if run > 0.05:
+			var count := maxi(1, roundi(run))
+			for i in count:
+				_add(StringName(name + str(_rng.randi() % 2)), Transform3D(Basis(along * run / count, Vector3.UP * high, out * size), start + along * (skip + run * i / count)))
+		if is_hipped:
+			_add(StringName(name + "hip"), Transform3D(Basis(along * size, Vector3.UP * high, out * size), start))
+		else:
+			_add(StringName(name + "left"), Transform3D(lean, start))
+		if not is_hipped_after:
+			_add(StringName(name + "right"), Transform3D(lean, start + along * length))
+		# จั่วอยู่ปลายที่ลาดด้านนี้เริ่ม
+		if not is_hipped:
+			var end := (side + 3) % 4
+			var middle := start
+			if not _is_hidden(body, middle + _out(end) * 0.15 + Vector3.UP * half * 0.5):
+				var kind := body.upper if body.floors > 1 else body.ground
+				var part := "gable_" + kind
+				if half > 0.85 and not _is_against(body, end) and _chance(0.7):
+					part += "_win"
+				elif kind in ["t", "p"] and half > 0.9 and end == HomeSite.Face.FRONT and _chance(0.5):
+					part += "_hatch"
+				_add(StringName(part), Transform3D(Basis(_along(end) * half, Vector3.UP * half * body.steep, _out(end)), middle))
+
+
+## ความสูงของหลังคาที่ระยะ across จากสัน
+static func _roof_at(body: Body, across: float) -> float:
+	return body.top() + (body.half() - absf(across)) * PITCH * body.steep + 0.05
+
+
+# ===== ของบนเรือน
+
+func _dress(body: Body) -> void:
+	if body.hips < 0:
+		return
+	if body.is_part:
+		return
+	var middle := body.middle()
+	var half := body.half()
+	var is_main := body == _bodies[0]
+	var ends: Array[int] = _pair(HomeSite.Face.LEFT, HomeSite.Face.RIGHT) if body.along_x else _pair(HomeSite.Face.BACK, HomeSite.Face.FRONT)
+	# ปล่องไฟ: กลางหลังคา หรือก่ออยู่นอกผนังจั่ว
+	if body.base == 0.0 and (is_main or (not body.is_shed and _chance(0.38))):
+		var end := ends[_rng.randi() % 2]
+		var wall := middle + Vector2(_out(end).x, _out(end).z) * ((body.x1 - body.x0) if body.along_x else (body.z1 - body.z0)) / 2.0
+		var is_open := end != HomeSite.Face.FRONT and not _is_against(body, end) and body.hips == 0 and not _is_hidden(body, Vector3(wall.x, 0.6, wall.y) + _out(end) * 0.4)
+		if is_open and (_site.look == HomeRules.HUT or _site.style != HomeRules.STREET) and _chance(0.7):
+			var at := Vector3(wall.x, 0, wall.y)
+			_add(&"stack", Transform3D(Basis(_along(end), Vector3.UP * (body.top() + 0.15), _out(end)), at))
+			_chimney(&"chimney_wide", at + _out(end) * 0.17 + Vector3.UP * (body.top() + 0.05), body.ridge() + 0.45, 1.5)
+			_things.append(Vector3(at.x, at.z, 0.4))
+		else:
+			var along := (_between(0.2, 0.32) * (1.0 if _chance(0.5) else -1.0)) * ((body.x1 - body.x0) if body.along_x else (body.z1 - body.z0))
+			var across := -half * 0.38 if body.along_x else half * 0.38 * (1.0 if _chance(0.5) else -1.0)
+			var spot := middle + (Vector2(along, across) if body.along_x else Vector2(across, along))
+			var foot := _roof_at(body, across)
+			_chimney(&"chimney", Vector3(spot.x, foot - 0.5, spot.y), minf(body.ridge() + _between(0.35, 0.6), foot + 0.95), 1.55)
+	# บานหน้าต่างบนหลังคา
+	if body.along_x and half > 0.93 and body.hips == 0 and body.roof == "r" and _chance(0.9 if body.form == Form.HALL or body.form == Form.STOUT else 0.45):
+		var count := maxi(1, roundi((body.x1 - body.x0) / 1.7) - int(_chance(0.4)))
+		for i in count:
+			var x := lerpf(body.x0, body.x1, (i + 0.5) / count)
+			_put(&"dormer", Vector3(x, body.top() + 0.18, body.front_of(body.floors - 1) - 0.14))
+	_cling(body)
+
+
+func _chimney(part: StringName, from: Vector3, top: float, high: float) -> void:
+	_put(part, from, 0.0, Vector3(1, (top - from.y) / high, 1))
+	_home.smokes.append(Vector3(from.x, top + 0.25, from.z))
+
+
+## เถาไม้ ป้าย ธง ตะเกียง ระเบียง และชานหน้าบ้าน
+func _cling(body: Body) -> void:
+	var is_green := _site.style in [HomeRules.WOODS, HomeRules.LAKE, HomeRules.CRAG]
+	for side in 4:
+		var out := _out(side)
+		var along := _along(side)
+		var from := _corner(body, side, 0)
+		var length := (_corner(body, (side + 1) % 4, 0) - from).dot(along)
+		var middle := from + along * length / 2.0
+		if _is_against(body, side) or _is_hidden(body, middle + out * 0.5 + Vector3.UP * 0.6):
+			continue
+		var frame := Basis(along, Vector3.UP, out)
+		if body.base == 0.0 and _chance(0.5 if is_green else 0.3):
+			var at := from + along * (0.0 if _chance(0.5) else length - 1.0) * (1.0 if length > 1.0 else 0.0)
+			_add(StringName("ivy_%d" % mini(_rng.randi() % 3, body.floors)), Transform3D(frame, at))
+		if side == HomeSite.Face.FRONT and body.floors > 1:
+			var high := body.base + GROUND + UPPER * 0.62
+			var reach := out * body.jetty
+			var roll := _rng.randf()
+			if _site.look == HomeRules.TOWN and roll < 0.34:
+				_add(StringName("sign_%d" % (_rng.randi() % 3)), Transform3D(frame, from + along * (length - 0.75 if _chance(0.5) else -0.25) + Vector3.UP * (high - 0.10) + reach))
+			elif roll < 0.55 and _tier > 0 or roll < 0.42:
+				_add(StringName("banner_%d" % (_rng.randi() % 3)), Transform3D(frame, from + along * (length - 0.12 if _chance(0.5) else 0.12) + Vector3.UP * (high + 0.30) + reach))
+			elif roll < 0.62 and length > 1.3:
+				_add(&"balcony", Transform3D(Basis(along * 1.1, Vector3.UP, out), middle - along * 0.55 + Vector3.UP * (body.base + GROUND + 0.12) + reach))
+		if side == body.door and body.base == 0.0:
+			_add(&"lantern", Transform3D(frame, from + along * (length * 0.5 - 0.5) + Vector3.UP * 1.12))
+			if _chance(0.35):
+				_add(&"blooms", Transform3D(frame, from + along * (length - 0.95)))
+		# ชานมีหลังคาพาดออกจากผนังด้านที่เป็นสวน
+		var room := _room_at(middle + out * 0.45, 0.5)
+		if body.base == 0.0 and side != HomeSite.Face.FRONT and room and length > 1.2 and not body.is_shed and _chance(0.4):
+			var count := clampi(roundi(length * _between(0.4, 0.9)), 1, 2)
+			var begin := (length - count) * (0.0 if _chance(0.5) else 1.0)
+			if begin < 0.0:
+				continue
+			for i in count:
+				var place := Transform3D(frame, from + along * (begin + i))
+				_add(&"porch_h" if body.roof == "h" else &"porch_r", place)
+			_things.append(Vector3(middle.x + out.x * 0.45, middle.z + out.z * 0.45, 0.6))
+	if is_green and body.roof == "r":
+		var sides: Array[int] = _pair(HomeSite.Face.FRONT, HomeSite.Face.BACK) if body.along_x else _pair(HomeSite.Face.RIGHT, HomeSite.Face.LEFT)
+		for side in sides:
+			var length := (_corner(body, (side + 1) % 4, 0) - _corner(body, side, 0)).dot(_along(side))
+			for i in maxi(1, floori(length)):
+				if _chance(0.7 if _site.style == HomeRules.WOODS else 0.35):
+					var half := body.half()
+					_add(StringName("moss_%d" % (_rng.randi() % 2)), Transform3D(Basis(_along(side), Vector3.UP * half * body.steep, _out(side) * half),
+						_corner(body, side, body.floors - 1) - _out(side) * half + Vector3.UP * body.top() + _along(side) * minf(i, length - 1.0)))
+
+
+# ===== ริมน้ำ
+
+## พื้นไม้บนเสา rails คือด้านที่มีราว บิตตามลำดับของด้าน
+func _deck(x0: float, x1: float, z0: float, z1: float, y: float, on_posts := true, rails := 0) -> void:
+	var across := maxi(1, roundi(x1 - x0))
+	var deep := maxi(1, roundi(z1 - z0))
+	var step := Vector2((x1 - x0) / across, (z1 - z0) / deep)
+	for i in across:
+		for j in deep:
+			_put(&"deck", Vector3(x0 + step.x * i, y, z0 + step.y * j), 0.0, Vector3(step.x, 1, step.y))
+	var corners: Array[Vector3] = [Vector3(x0, y, z1), Vector3(x1, y, z1), Vector3(x1, y, z0), Vector3(x0, y, z0)]
+	for side in 4:
+		var along := _along(side)
+		var length := (corners[(side + 1) % 4] - corners[side]).dot(along)
+		var count := maxi(1, roundi(length))
+		for i in count:
+			var place := Transform3D(Basis(along * length / count, Vector3.UP, _out(side)), corners[side] + along * length * i / count)
+			_add(&"deck_edge", place)
+			if rails & (1 << side):
+				_add(&"deck_rail", Transform3D(place.basis, place.origin - _out(side) * 0.05))
+	if not on_posts:
+		return
+	for i in across + 1:
+		for j in deep + 1:
+			var at := Vector3(clampf(x0 + step.x * i, x0 + 0.1, x1 - 0.1), WATER_BED, clampf(z0 + step.y * j, z0 + 0.1, z1 - 0.1))
+			_put(&"post", at, 0.0, Vector3(1, y - WATER_BED + (0.35 if (i == 0 or i == across) and (j == 0 or j == deep) else 0.0), 1))
+
+
+## ด้านที่ติดน้ำ: ชานไม้ยื่นออกไป และเรือนไม้ยกเสาคร่อมน้ำ
+func _reach_water() -> void:
+	for side: int in HomeSite.Face.values():
+		if not _site.is_wet(side):
+			continue
+		var wide := _site.wide_of(side) * 1.0
+		var reach := _site.wide_of((side + 1) % 4) * 1.0
+		var out := _out(side)
+		var along := _along(side)
+		var from := -wide + 0.15
+		var to := wide - 0.15
+		if wide > 1.0:
+			from += _between(0.0, wide * 0.5)
+			to -= _between(0.0, wide * 0.35)
+		var a := along * from + out * (reach - 0.30)
+		var b := along * to + out * (reach + _between(0.95, 1.35))
+		var rails := 0b1111 & ~(1 << ((side + 2) % 4)) & ~(1 << side)
+		_deck(minf(a.x, b.x), maxf(a.x, b.x), minf(a.z, b.z), maxf(a.z, b.z), DECK, true, rails)
+		var end := along * lerpf(from, to, 0.5) + out * (reach + 0.95)
+		_put(&"gbarrel", Vector3(end.x, DECK, end.z) - along * 0.4, _rng.randf() * TAU)
+		if _chance(0.6):
+			_add(&"gnet", Transform3D(Basis(along, Vector3.UP, out), Vector3(end.x, DECK, end.z) + along * 0.5 - out * 0.55))
+		if _site.look == HomeRules.WHEEL and not _home.has_wheel:
+			_home.has_wheel = true
+			_home.wheel = Transform3D(Basis(along, Vector3.UP, out), along * (from - 0.55 if from > -wide + 0.9 else to + 0.35) + out * (reach + 0.34) + Vector3.UP * 0.30)
+
+
+# ===== สวน
+
+func _is_inside(x: float, z: float, r: float) -> bool:
+	return absf(x) < _site.front.x - r and absf(z) < _site.front.y - r
+
+
+func _room_at(at: Vector3, r: float) -> bool:
+	return _is_inside(at.x, at.z, r * 0.6) and _bodies.all(func(body: Body) -> bool: return not body.holds(at.x, at.z, r * 0.7) or body.base > 1.0) \
+		and _things.all(func(thing: Vector3) -> bool: return Vector2(thing.x - at.x, thing.y - at.z).length() > thing.z + r)
+
+
+## กำแพงหินเตี้ยหรือรั้วไม้ปิดช่องว่างระหว่างเรือนตามขอบที่ดิน
+func _fence_yard() -> void:
+	var is_stone := _site.style != HomeRules.WOODS and not (_site.look == HomeRules.HUT and _chance(0.4))
+	for side: int in HomeSite.Face.values():
+		# ด้านที่ติดบ้านอื่นกั้นแค่ฝั่งเดียว
+		if _site.is_wet(side) or (_site.is_joined(side) and side in [HomeSite.Face.LEFT, HomeSite.Face.BACK]):
+			continue
+		var wide := _site.wide_of(side) * 1.0
+		var reach := _site.wide_of((side + 1) % 4) * 1.0 - 0.14
+		var along := _along(side)
+		var out := _out(side)
+		var count := roundi(wide * 2.0 / 0.9)
+		var step := (wide * 2.0 - 0.28) / count
+		var free: Array[bool] = []
+		for i in count:
+			var at := along * (-wide + 0.14 + step * (i + 0.5)) + out * reach
+			# ด้านหน้าไม่กั้นหน้าประตู
+			var inner := at - out * (0.75 if side == HomeSite.Face.FRONT else 0.12)
+			free.append(_bodies.all(func(body: Body) -> bool: return not body.holds(at.x, at.z, 0.02) and not body.holds(inner.x, inner.z, 0.10)))
+		var gate := -1
+		for i in count:
+			if free[i] and side == HomeSite.Face.FRONT and (gate < 0 or _chance(0.5)):
+				gate = i
+		for i in count:
+			var at := along * (-wide + 0.14 + step * i) + out * reach
+			if not free[i]:
+				continue
+			var place := Transform3D(Basis(along * step, Vector3.UP, out), at)
+			if i == gate:
+				_add(&"wicket", Transform3D(place.basis, at))
+				_put(&"gpath", at + along * step * 0.5 - out * 1.0 - Vector3(0.5, 0, 0), 0.0)
+			else:
+				_add((&"gwall_%d" % (_rng.randi() % 2) if is_stone else &"gfence") as StringName, place)
+				if is_stone and (i == 0 or i == count - 1 or not free[i - 1]):
+					_put(&"gwall_end", at)
+
+
+## ของที่คนในบ้านใช้ ลานใหญ่มีจุดเด่นหนึ่งอย่างตรงกลาง
+func _fill_yard() -> void:
+	var wide := _site.front.x * 1.0
+	var deep := _site.front.y * 1.0
+	if wide >= 3.0 and deep >= 3.0:
+		var focus: StringName = [&"gtree", &"gtree_bloom", &"gtree"][_rng.randi() % 3]
+		for tries in 12:
+			var at := Vector3(_between(-0.8, 0.8), 0, _between(-1.2, 0.8))
+			if _room_at(at, 0.75):
+				_put(focus, at, _rng.randf() * TAU, Vector3.ONE * _between(1.0, 1.2))
+				_things.append(Vector3(at.x, at.z, 0.6))
+				break
+	var things: Array = {
+		HomeRules.LAKE: [&"gshrub_green", &"gbarrel", &"gnet", &"gshrub", &"gwash", &"gherbs", &"gflowers"],
+		HomeRules.CRAG: [&"gwood", &"gshrub_green", &"gsacks", &"gherbs", &"gbeds", &"gshrub"],
+		HomeRules.WOODS: [&"gwood", &"gstump", &"gshrub_green", &"gherbs", &"gbarrel", &"gshrub_green"],
+		HomeRules.FIELD: [&"gbeds", &"ghay", &"gsacks", &"gwash", &"gflowers", &"gtree", &"gwood"],
+	}.get(_site.style, [&"gflowers", &"gshrub", &"gwash", &"gbeds", &"gsacks", &"gtree_bloom", &"gbarrel"])
+	var sizes: Dictionary[StringName, float] = {&"gwash": 0.8, &"gbeds": 0.62, &"gflowers": 0.6, &"gtree": 0.6, &"gtree_bloom": 0.55, &"ghay": 0.6, &"gnet": 0.55, &"gherbs": 0.45, &"gwood": 0.5}
+	var wanted := roundi(wide * deep * 1.5) + 1
+	var number := _rng.randi() % things.size()
+	for tries in wanted * 6:
+		if wanted <= 0:
+			break
+		var kind: StringName = things[number % things.size()]
+		var r: float = sizes.get(kind, 0.35)
+		var at := Vector3(_between(-wide, wide), 0, _between(-deep, deep))
+		if not _room_at(at, r):
+			if tries % 4 == 3:
+				number += 1
+			continue
+		var turn := 0.0 if _chance(0.5) else PI / 2.0
+		if r < 0.4 or kind.begins_with("gtree"):
+			turn = _rng.randf() * TAU
+		var offset := Vector3(-0.5, 0, 0) if kind in [&"gbeds", &"gflowers"] else Vector3.ZERO
+		_put(kind, at + Basis(Vector3.UP, turn) * offset, turn, Vector3.ONE * (_between(0.7, 0.95) if kind.begins_with("gtree") else 1.0))
+		_things.append(Vector3(at.x, at.z, r * 0.9))
+		number += 1
+		wanted -= 1

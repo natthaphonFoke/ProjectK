@@ -24,6 +24,7 @@ func _init(height: float) -> void:
 
 
 ## แต่ละชิ้นคือ {rect: Rect2i, color: Color, filled: bool} ใส่ inset ถ้าให้ร่นเข้าจากขอบ
+## ใส่ plot: {corners} สี่มุมหน่วยเป็นช่อง ถ้าเอียง ใช้แทน rect
 ## ใส่ strip: {spot, ends} ถ้าเป็นแถบถนนจากกลางช่องไปหาช่องข้างๆ
 func show_marks(marks: Array[Dictionary]) -> void:
 	if marks.is_empty():
@@ -34,6 +35,9 @@ func show_marks(marks: Array[Dictionary]) -> void:
 	for mark in marks:
 		if mark.has("strip"):
 			_strip(tool, mark.strip.spot, mark.strip.ends, mark.color)
+			continue
+		if mark.has("plot"):
+			_plot(tool, mark.plot.corners, mark.color, mark.filled, mark.get("inset", 0.0))
 			continue
 		var rect: Rect2i = mark.rect
 		var inset := Vector2.ONE * (mark.get("inset", 0.0) as float)
@@ -72,6 +76,24 @@ func _strip(tool: SurfaceTool, spot: Vector2, ends: Array, color: Color) -> void
 			var turn := ways[other].orthogonal() * half
 			_triangle(tool, middle, middle + side, middle - turn)
 			_triangle(tool, middle, middle - side, middle + turn)
+
+
+func _plot(tool: SurfaceTool, spots: PackedVector2Array, color: Color, filled: bool, inset: float) -> void:
+	tool.set_color(color)
+	var middle := (spots[0] + spots[2]) / 2.0
+	var at := PackedVector2Array()
+	var within := PackedVector2Array()
+	for spot in spots:
+		var along := ((spot - middle) as Vector2)
+		at.append((middle + along) * Grid3D.CELL - along.normalized() * inset * sqrt(2.0))
+		within.append(at[-1] - along.normalized() * LINE * sqrt(2.0))
+	if filled:
+		_triangle(tool, at[0], at[1], at[2])
+		_triangle(tool, at[0], at[2], at[3])
+		return
+	for i in 4:
+		_triangle(tool, at[i], at[(i + 1) % 4], within[(i + 1) % 4])
+		_triangle(tool, at[i], within[(i + 1) % 4], within[i])
 
 
 func _triangle(tool: SurfaceTool, a: Vector2, b: Vector2, c: Vector2) -> void:

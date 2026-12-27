@@ -40,18 +40,20 @@ func refresh() -> Dictionary[int, bool]:
 	var hidden: Dictionary[int, bool] = {}
 	var is_painting := _build.tool == BuildController.Tool.HOMES
 	var wanted: Dictionary[Array, bool] = {}
-	var empty: Array[Rect2i] = []
-	var looks := _sim.town.home_looks()
+	var lots: Dictionary[Rect2i, HomePlan.Lot] = {}
+	var empty: Array[HomePlan.Lot] = []
+	var sites := _sim.town.home_sites()
 	for lot in _sim.town.quarter.waiting():
 		var homes: Dictionary[int, bool] = {}
-		for cell in Town.cells_in(lot.rect):
+		for cell in lot.cells():
 			var home := _sim.town.building_at(cell)
 			if home:
 				homes[home.id] = true
 		if homes.is_empty():
-			empty.append(lot.rect)
+			empty.append(lot)
 		if is_painting and (homes.is_empty() or _build.is_brushing()):
-			wanted[[lot.rect, looks.get(lot.rect, HomeRules.HUT), lot.facing]] = true
+			wanted[[lot.key(), sites[lot.key()].key(), lot.yaw()]] = true
+			lots[lot.key()] = lot
 			hidden.merge(homes)
 	for key in _models.keys():
 		if not wanted.has(key):
@@ -59,20 +61,19 @@ func refresh() -> Dictionary[int, bool]:
 			_models.erase(key)
 	for key in wanted:
 		if not _models.has(key):
-			_models[key] = _raise(key[0], key[1], key[2])
+			_models[key] = _raise(lots[key[0]], sites[key[0]])
 	if is_painting:
 		empty.clear()
 	_stake(empty)
 	return hidden
 
 
-func _raise(rect: Rect2i, look: StringName, facing: int) -> Node3D:
-	var front := rect.size if facing % 2 == 0 else Vector2i(rect.size.y, rect.size.x)
-	var model := BuildingModels.create_home(look, front, rect.position, 0)
+func _raise(lot: HomePlan.Lot, site: HomeSite) -> Node3D:
+	var model := BuildingModels.create_home(site, lot.core(), 0)
 	for mesh: MeshInstance3D in BuildingModels.meshes(model):
 		mesh.material_overlay = _paper
-	model.position = Grid3D.rect_center(rect)
-	model.rotation.y = facing * PI / 2.0
+	model.position = Grid3D.to_world(lot.middle())
+	model.rotation.y = lot.yaw()
 	add_child(model)
 	model.scale = Vector3(0.75, 0.05, 0.75)
 	var bounce := model.create_tween()
@@ -88,23 +89,24 @@ func _drop(model: Node3D) -> void:
 
 
 ## หลักสี่มุมและเชือกรอบแปลงที่รอของอยู่
-func _stake(lots: Array[Rect2i]) -> void:
+func _stake(lots: Array[HomePlan.Lot]) -> void:
 	var marks: Array[Dictionary] = []
 	if _pegs:
 		_pegs.queue_free()
 		_pegs = null
 	var spots: Array[Transform3D] = []
 	var colors: Array[Color] = []
-	for rect in lots:
-		var middle := Grid3D.rect_center(rect)
-		var half := Vector2(rect.size) * Grid3D.CELL / 2.0 - Vector2.ONE * PEG_INSET
+	for lot in lots:
+		var middle := Grid3D.to_world(lot.middle())
+		var turned := Basis(Vector3.UP, lot.yaw())
+		var half := Vector2(lot.front()) * Grid3D.CELL / 2.0 - Vector2.ONE * PEG_INSET
 		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-			spots.append(Transform3D(Basis(Vector3.UP, spots.size() * 1.3), middle + Vector3(corner.x * half.x, 0, corner.y * half.y)))
+			spots.append(Transform3D(Basis(Vector3.UP, spots.size() * 1.3), middle + turned * Vector3(corner.x * half.x, 0, corner.y * half.y)))
 			colors.append(Color.WHITE)
-		marks.append({"rect": rect, "color": ROPE, "filled": false, "inset": PEG_INSET})
+		marks.append({"rect": lot.rect, "plot": lot.outline(), "color": ROPE, "filled": false, "inset": PEG_INSET})
 	_ropes.show_marks(marks)
 	if not spots.is_empty():
-		_pegs = Look.scatter_mesh(self, HomeModels.mesh_of(&"q_peg"), spots, colors, BuildingModels.thing_material())
+		_pegs = Look.scatter_mesh(self, HomeBuilder.mesh_of(&"q_peg"), spots, colors, BuildingModels.thing_material())
 
 
 ## รอยพู่กันนุ่มๆ ใต้เมาส์

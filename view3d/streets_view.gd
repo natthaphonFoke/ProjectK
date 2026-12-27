@@ -76,7 +76,7 @@ func _scatter(piece: StringName, standing: Dictionary[String, bool]) -> void:
 	if piece == &"p_round":
 		mesh = Look.mesh(piece)
 	elif piece.begins_with("q_"):
-		mesh = HomeModels.mesh_of(piece) if piece == &"q_sailboat" or piece == &"q_boat" else BuildingModels.house(piece)
+		mesh = HomeBuilder.mesh_of(piece) if piece == &"q_sailboat" or piece == &"q_boat" else BuildingModels.house(piece)
 	else:
 		mesh = mesh_of(piece)
 	Look.scatter_mesh(self, mesh, spots, colors, Look.leaf() if piece == &"p_round" else BuildingModels.thing_material(), births).visibility_range_end = SEEN

@@ -5,10 +5,103 @@ extends RefCounted
 ## ระบายน้อยได้หลังเล็ก ระบายกว้างได้หลังใหญ่ และกว้างมากมีซอยผ่าน ที่ส่วนไหนเปลี่ยนบ้านแถวนั้นเปลี่ยนตาม
 
 
-## ที่ดินหนึ่งแปลง หันหน้าไปทางที่คนเดินถึง
+## ที่ดินหนึ่งแปลง หันหน้าไปทางที่คนเดินถึง ริมถนนโค้งหรือขอบย่านที่เฉียง แปลงเอียงตาม (is_free)
 class Lot:
+	## กรอบที่คลุมทุกช่อง แปลงที่ตรงช่องคือตัวแปลงเอง
 	var rect: Rect2i
 	var facing: int
+	## แปลงตรงช่องคือขนาดของ rect แปลงเอียงคือกว้างและลึกเมื่อมองจากหน้าบ้าน
+	var size: Vector2i
+	var is_free := false
+	var spot := Vector2.ZERO
+	var heading := 0.0
+	var _cells: Array[Vector2i] = []
+
+
+	static func plain(at: Rect2i, side: int) -> Lot:
+		var lot := Lot.new()
+		lot.rect = at
+		lot.size = at.size
+		lot.facing = side
+		return lot
+
+
+	static func tilted(at: Vector2, wide: Vector2i, towards: float) -> Lot:
+		var lot := Lot.new()
+		lot.is_free = true
+		lot.spot = at
+		lot.size = wide
+		lot.heading = towards
+		lot.facing = posmod(roundi(towards / (PI / 2.0)), 4)
+		lot._cells = Plot.cells_of(at, Vector2(wide), towards)
+		lot.rect = Rect2i(lot._cells[0], Vector2i.ONE)
+		for cell in lot._cells:
+			lot.rect = lot.rect.merge(Rect2i(cell, Vector2i.ONE))
+		return lot
+
+
+	static func of(home: Building) -> Lot:
+		return tilted(home.spot, home.front(), home.heading) if home.is_free else plain(home.footprint(), home.facing)
+
+
+	func cells() -> Array[Vector2i]:
+		return _cells if is_free else Town.cells_in(rect)
+
+
+	## ช่องที่เป็นของแปลงนี้แน่ๆ แปลงเอียงที่ติดกันอาจแตะช่องริมร่วมกัน
+	func core() -> Vector2i:
+		return Vector2i(spot.round()) if is_free else rect.position
+
+
+	func area() -> int:
+		return size.x * size.y
+
+
+	func middle() -> Vector2:
+		return spot if is_free else Vector2(rect.position) + Vector2(rect.size - Vector2i.ONE) / 2.0
+
+
+	func yaw() -> float:
+		return heading if is_free else facing * PI / 2.0
+
+
+	## กว้างและลึกเมื่อมองจากหน้าบ้าน
+	func front() -> Vector2i:
+		return size if is_free or facing % 2 == 0 else Vector2i(size.y, size.x)
+
+
+	## ชื่อของแปลง แปลงเอียงใช้ขนาดติดลบ จึงไม่ซ้ำกับแปลงที่ตรงช่อง
+	func key() -> Rect2i:
+		return Rect2i(Vector2i(spot.round()), -size) if is_free else rect
+
+
+	## สี่มุมของแปลง ใช้วาดกรอบ
+	func outline() -> Dictionary:
+		return {"corners": Plot.corners(middle(), Vector2(front()), yaw())}
+
+
+	func is_same(home: Building) -> bool:
+		if is_free != home.is_free:
+			return false
+		return home.spot == spot and home.heading == heading and home.extent == size if is_free else home.footprint() == rect
+
+
+	## ช่องที่ติดด้านนอกของแต่ละด้าน เรียงตาม SIDES หรือเริ่มจากหน้าบ้านถ้าเอียง
+	func edges() -> Array[Array]:
+		var all: Array[Array] = []
+		for side in 4:
+			if not is_free:
+				all.append(HomePlan.beside(rect, side))
+				continue
+			var out := Plot.front_of(heading + side * PI / 2.0)
+			var wide := size if side % 2 == 0 else Vector2i(size.y, size.x)
+			var cells: Array[Vector2i] = []
+			for i in wide.x:
+				var cell := Vector2i((spot + out * (wide.y / 2.0 + 0.55) + out.orthogonal() * (i - (wide.x - 1) / 2.0)).round())
+				if cell not in cells and cell not in _cells:
+					cells.append(cell)
+			all.append(cells)
+		return all
 
 
 ## ขนาดที่ดิน และน้ำหนักว่าชอบขนาดนั้นแค่ไหนเมื่อเลือกได้
@@ -24,6 +117,10 @@ const LANE_AFTER := 6
 ## ซอยห่างกันราวกี่ช่อง และอยู่ห่างขอบย่านอย่างน้อยเท่าใด
 const LANE_EVERY := 6
 const LANE_INSIDE := 2
+## บ้านที่เอียงห่างจากขอบย่านเท่าใด และขยับหาที่ลงทีละกี่ช่อง
+const RIM_GAP := 0.06
+const MARCH := 0.25
+const LEAST_BESIDE := 4
 ## หนึ่งในกี่แยกของซอยเป็นลานโล่ง
 const GREEN_EVERY := 3
 ## ทิศหน้าบ้านตามลำดับของ Building.facing
@@ -37,12 +134,23 @@ var _open: Dictionary[Vector2i, bool]
 var _ways: Dictionary[Vector2i, int] = {}
 
 
+## ช่องที่เป็นที่ดินของบ้านสักหลัง
+var _covered: Dictionary[Vector2i, bool] = {}
+## แปลงเอียงที่อยู่ใกล้ช่องนี้
+var _tilted: Dictionary[Vector2i, Array] = {}
+
+
 ## open คือช่องที่ระบายไว้และว่างให้สร้าง ways คือช่องรอบนอกที่ติดกัน 0 เดินผ่านไม่ได้ 1 ที่โล่ง 4 ถนน
 func _init(open: Dictionary[Vector2i, bool], ways: Dictionary[Vector2i, int]) -> void:
 	_open = open
 	_ways = ways.duplicate()
 	_carve()
+	for rim in Rim.runs(_open):
+		_line_up(rim)
 	_divide()
+	for lot in lots:
+		for cell in lot.cells():
+			_covered[cell] = true
 
 
 ## ซอยแนวนอนยาวตลอด ซอยแนวตั้งเหลื่อมกันทีละช่วง ย่านจึงไม่เป็นตาราง
@@ -53,15 +161,15 @@ func _carve() -> void:
 	var corners: Array[Vector2i] = []
 	for cell in _open:
 		var band := floori(cell.y / float(LANE_EVERY))
-		var line := band * LANE_EVERY + _pick(Vector2i(band, 7), 2)
+		var line := band * LANE_EVERY + pick(Vector2i(band, 7), 2)
 		if cell.y < line:
 			band -= 1
 		var column := floori(cell.x / float(LANE_EVERY))
 		var is_across := cell.y == line and _is_wide(down[cell])
-		var is_down := cell.x == column * LANE_EVERY + _pick(Vector2i(column, band), 3) and _is_wide(across[cell])
+		var is_down := cell.x == column * LANE_EVERY + pick(Vector2i(column, band), 3) and _is_wide(across[cell])
 		if is_across or is_down:
 			found[cell] = true
-		if is_across and is_down and _pick(cell, GREEN_EVERY) == 0:
+		if is_across and is_down and pick(cell, GREEN_EVERY) == 0:
 			corners.append(cell)
 	# ซอยที่ไม่ต่อออกไปข้างนอกเดินเข้าไม่ได้ จึงเป็นที่ของบ้านตามเดิม
 	var queue: Array[Vector2i] = []
@@ -105,6 +213,58 @@ static func _is_wide(run: Vector2i) -> bool:
 	return run.x + run.y + 1 > LANE_AFTER and mini(run.x, run.y) >= LANE_INSIDE
 
 
+## บ้านเรียงตามขอบย่านที่เฉียงหรือโค้ง หันหน้าออก เริ่มจากจุดเดิมเสมอไม่ว่าขอบจะยาวออกไปทางไหน
+func _line_up(rim: Rim) -> void:
+	var start := rim.anchor()
+	_march(rim, start, 1.0)
+	_march(rim, start, -1.0)
+
+
+func _march(rim: Rim, start: float, way: float) -> void:
+	var at := start
+	while at >= 0.0 and at <= rim.length:
+		var next := -1.0
+		var shapes := SHAPES.keys()
+		var mark := Vector2i((rim.point(at) * 2.0).round())
+		var liked := func(shape: Vector2i) -> float: return SHAPES[shape] + VARIETY * pick(mark * 5 + shape, 100) / 100.0
+		shapes.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return liked.call(a) > liked.call(b))
+		for shape: Vector2i in shapes:
+			var end := rim.across(at, shape.x, way)
+			if end < 0.0:
+				continue
+			var out := rim.outward(at, end)
+			var spot := (rim.point(at) + rim.point(end)) / 2.0 - out * (shape.y / 2.0 + rim.dent(at, end, out) + RIM_GAP)
+			var lot := Lot.tilted(spot, shape, Plot.heading_to(out))
+			if _is_free(lot):
+				_place(lot)
+				next = end
+				break
+		at = next if next >= 0.0 else at + way * MARCH
+
+
+func has_lot(cell: Vector2i) -> bool:
+	return _covered.has(cell)
+
+
+func _is_free(lot: Lot) -> bool:
+	for cell in lot.cells():
+		if not _open.has(cell) or _ways.has(cell):
+			return false
+		for other: Lot in _tilted.get(cell, []):
+			if other.core() == lot.core():
+				return false
+			if Plot.hits(lot.middle(), Vector2(lot.front()), lot.yaw(), other.middle(), Vector2(other.front()), other.yaw()):
+				return false
+	return lot.is_free == false or Plot.cells_of(lot.spot, Vector2(lot.size), lot.heading, Town.NEXT_TO).any(func(cell: Vector2i) -> bool: return _ways.get(cell, 0) > 0)
+
+
+func _place(lot: Lot) -> void:
+	lots.append(lot)
+	if lot.is_free:
+		for cell in Plot.cells_of(lot.spot, Vector2(lot.size), lot.heading, 1.0):
+			_tilted.get_or_add(cell, []).append(lot)
+
+
 ## เลือกที่ดินที่ดีที่สุดก่อนทีละแปลง
 func _divide() -> void:
 	var spots: Array[Rect2i] = []
@@ -117,12 +277,19 @@ func _divide() -> void:
 			var edge := _edge(rect)
 			if edge.y == 0:
 				continue
-			var score := SHAPES[shape] + SNUG * edge.x / float(2 * (shape.x + shape.y)) + VARIETY * _pick(cell * 5 + shape, 100) / 100.0
+			# เศษที่ข้างบ้านที่เอียงเป็นสวน ไม่ใช่กระท่อมเล็กๆ เบียดกัน
+			if not _tilted.is_empty() and Town.cells_in(rect).any(func(cell: Vector2i) -> bool: return _tilted.has(cell)):
+				if rect.get_area() < LEAST_BESIDE or not _is_free(Lot.plain(rect, 0)):
+					continue
+			var score := SHAPES[shape] + SNUG * edge.x / float(2 * (shape.x + shape.y)) + VARIETY * pick(cell * 5 + shape, 100) / 100.0
 			# เรียงเป็นตัวเลขล้วนเร็วกว่าเรียงด้วยฟังก์ชันมาก
 			order.append(-(roundi(score * 1000.0) << 20) + spots.size())
 			spots.append(rect)
 	order.sort()
 	var used: Dictionary[Vector2i, bool] = {}
+	for lot in lots:
+		for cell in lot.cells():
+			used[cell] = true
 	for key in order:
 		var rect := spots[posmod(key, 1 << 20)]
 		var cells := Town.cells_in(rect)
@@ -130,10 +297,7 @@ func _divide() -> void:
 			continue
 		for cell in cells:
 			used[cell] = true
-		var lot := Lot.new()
-		lot.rect = rect
-		lot.facing = _front_of(rect)
-		lots.append(lot)
+		lots.append(Lot.plain(rect, _front_of(rect)))
 
 
 func _fits(rect: Rect2i) -> bool:
@@ -149,7 +313,7 @@ func _fits(rect: Rect2i) -> bool:
 func _edge(rect: Rect2i) -> Vector2i:
 	var found := Vector2i.ZERO
 	for side in 4:
-		for cell in _beside(rect, side):
+		for cell in beside(rect, side):
 			if _ways.has(cell):
 				found += Vector2i(1, int(_ways[cell] > 0))
 	return found
@@ -160,11 +324,11 @@ func _front_of(rect: Rect2i) -> int:
 	var best := 0
 	var best_score := -1.0
 	for side in 4:
-		var cells := _beside(rect, side)
+		var cells := beside(rect, side)
 		var score := 0.0
 		for cell in cells:
 			score += _ways.get(cell, 0)
-		score = score / cells.size() + 0.1 * float(side == _pick(rect.position, 4))
+		score = score / cells.size() + 0.1 * float(side == pick(rect.position, 4))
 		if score > best_score:
 			best_score = score
 			best = side
@@ -172,7 +336,7 @@ func _front_of(rect: Rect2i) -> int:
 
 
 ## ช่องที่ติดด้านหนึ่งของแปลง
-static func _beside(rect: Rect2i, side: int) -> Array[Vector2i]:
+static func beside(rect: Rect2i, side: int) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	if side % 2 == 0:
 		for i in rect.size.x:
@@ -184,7 +348,7 @@ static func _beside(rect: Rect2i, side: int) -> Array[Vector2i]:
 
 
 ## เลขสุ่มที่ช่องเดิมได้เลขเดิมเสมอทุกเครื่อง
-static func _pick(cell: Vector2i, many: int) -> int:
+static func pick(cell: Vector2i, many: int) -> int:
 	var mixed := (cell.x * 73856093) ^ (cell.y * 19349663)
 	mixed = (mixed ^ (mixed >> 13)) * 1274126177
 	return posmod(mixed ^ (mixed >> 16), many)

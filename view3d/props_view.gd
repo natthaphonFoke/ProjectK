@@ -32,6 +32,8 @@ const HOME_THINGS: Array[StringName] = [&"pots", &"planter", &"barrel", &"firewo
 const THINGS_PER_HOME := 2
 ## ของตั้งชิดบ้านแค่ไหน วัดจากกลางช่อง
 const TO_WALL := 0.22
+## ของชิดผนังที่เอียงห่างผนังเท่านี้ช่อง
+const FROM_WALL := 0.24
 const LAMP_EVERY := 5
 ## ถนนที่ห่างอาคารเกินนี้ไม่มีโคม
 const LAMP_NEAR := 3
@@ -53,7 +55,7 @@ const BEAM_SPEED := 0.45
 const SHINING: Dictionary[StringName, float] = {Decor.LIGHTHOUSE: 9.0, Decor.CRYSTAL: 5.5, Decor.SILK_ARCH: 4.0, Decor.STATUE: 3.0}
 const TREE_SIZE := 0.72
 ## ของริมน้ำ อยู่ในไฟล์เดียวกับบ้านในย่าน
-const WATERSIDE: Array[StringName] = [&"landing", &"boat"]
+const WATERSIDE: Array[StringName] = [&"boat"]
 
 var _sim: Simulation
 ## ช่องข้างบ้านที่มีของตั้งอยู่
@@ -145,7 +147,7 @@ func refresh() -> void:
 		colors.fill(Color.WHITE)
 		var many: MultiMeshInstance3D
 		if Look.painted:
-			many = Look.scatter_mesh(self, HomeModels.mesh_of(StringName("q_" + kind)) if kind in WATERSIDE else BuildingModels.thing(kind), spots, colors, BuildingModels.thing_material(), _births(kind, spots, standing))
+			many = Look.scatter_mesh(self, HomeBuilder.mesh_of(StringName("q_" + kind)) if kind in WATERSIDE else BuildingModels.thing(kind), spots, colors, BuildingModels.thing_material(), _births(kind, spots, standing))
 		else:
 			many = NatureView.scatter(self, kind, spots, colors)
 		many.visibility_range_end = 130.0
@@ -164,7 +166,7 @@ func _decorate(standing: Dictionary[String, bool]) -> void:
 	for cell in _sim.town.decor_cells():
 		var type := _sim.town.decor_at(cell)
 		if type != Decor.LAMP:
-			places.get_or_add(type, []).append(decor_place(type, cell, _sim.town.decor_facing(cell)))
+			places.get_or_add(type, []).append(decor_place(type, _sim.town.decor_spot(cell), _sim.town.decor_yaw(cell)))
 	for type in places:
 		var spots: Array[Transform3D] = []
 		spots.assign(places[type])
@@ -230,21 +232,21 @@ static func tree_color(cell: Vector2i) -> Color:
 	return PaintedNature.BLOSSOMS[absi(hash(cell)) % 2]
 
 
-static func decor_place(type: StringName, cell: Vector2i, facing: int) -> Transform3D:
+static func decor_place(type: StringName, spot: Vector2, yaw: float) -> Transform3D:
 	var size := TREE_SIZE if type == Decor.TREE else 1.0
 	# แขนโคมชี้ไปทาง +X ของอื่นหันหน้าไปทาง +Z
-	var turn := facing * PI / 2.0 - (PI / 2.0 if type == Decor.LAMP else 0.0)
-	return Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Grid3D.to_world(Vector2(cell)))
+	var turn := yaw - (PI / 2.0 if type == Decor.LAMP else 0.0)
+	return Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * size), Grid3D.to_world(spot))
 
 
 ## ช่องหญ้าว่างรอบอาคาร พร้อมทิศที่หันเข้าหาอาคาร
 func open_sides(building: Building) -> Dictionary[Vector2i, Vector2i]:
 	var found: Dictionary[Vector2i, Vector2i] = {}
-	var rect := building.footprint()
-	for cell in Town.cells_in(rect):
+	var own := building.cells()
+	for cell in own:
 		for side: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
 			var next := cell + side
-			if not rect.has_point(next) and _sim.town.check_cell(next) == Town.BuildError.OK and not _sim.town.quarter.has(next) \
+			if next not in own and _sim.town.check_cell(next) == Town.BuildError.OK and not _sim.town.quarter.has(next) \
 					and _sim.world.terrain_at(next) == WorldMap.Terrain.GRASS \
 					and not _sim.town.yards.any(func(yard: Yard) -> bool: return yard.cell == next or next in yard.seats()):
 				found[next] = -side
@@ -272,9 +274,30 @@ func _furnish(building: Building, places: Dictionary[StringName, Array], taken: 
 		var near := 0.0 if thing in WIDE else TO_WALL
 		var along := to_wall.orthogonal() * rng.randf_range(-0.12, 0.12)
 		var turn := atan2(to_wall.x, to_wall.y) + PI + rng.randf_range(-0.2, 0.2)
+		var spot := Vector2(cell) + to_wall * near + along
+		if building.is_free:
+			# ผนังเอียง ของตั้งชิดแนวผนังจริงและหันตามผนัง
+			var wall := _by_wall(building, Vector2(cell), 0.0 if thing in WIDE else 1.0)
+			spot = wall.origin
+			turn = wall.get_rotation() + rng.randf_range(-0.2, 0.2)
 		if not places.has(thing):
 			places[thing] = []
-		places[thing].append(Transform3D(Basis(Vector3.UP, turn), Grid3D.to_world(Vector2(cell) + to_wall * near + along)))
+		places[thing].append(Transform3D(Basis(Vector3.UP, turn), Grid3D.to_world(spot)))
+
+
+## จุดชิดผนังด้านที่ใกล้ช่องนี้ที่สุด มุมคือทิศที่หันออกจากผนัง snug 0 คืออยู่ที่เดิมแต่ไม่ล้ำผนัง
+func _by_wall(building: Building, at: Vector2, snug: float) -> Transform2D:
+	var half := Vector2(building.front()) / 2.0
+	var local := Plot.inside(at, building.spot, building.heading)
+	var past := local.abs() - half
+	var turn := building.heading
+	if past.x > past.y:
+		local.x = signf(local.x) * (half.x + lerpf(maxf(past.x, 0.45), FROM_WALL, snug))
+		turn += signf(local.x) * PI / 2.0
+	else:
+		local.y = signf(local.y) * (half.y + lerpf(maxf(past.y, 0.45), FROM_WALL, snug))
+		turn += 0.0 if local.y > 0.0 else PI
+	return Transform2D(turn, building.spot + Plot.side_of(building.heading) * local.x + Plot.front_of(building.heading) * local.y)
 
 
 ## เวลาเกิดของแต่ละชิ้น ตอนเปิดเกมทุกชิ้นมีอยู่แล้ว
@@ -287,16 +310,15 @@ func _births(kind: StringName, spots: Array[Transform3D], standing: Dictionary[S
 	return births
 
 
-## ท่าไม้และเรือของบ้านริมน้ำ หลังละหนึ่งท่า
+## เรือของบ้านริมน้ำ หลังละหนึ่งลำ ชานไม้อยู่กับตัวบ้าน (HomeBuilder)
 func _line_shore(places: Dictionary[StringName, Array]) -> void:
-	var looks := _sim.town.home_looks()
 	var used: Dictionary[Vector2i, bool] = {}
 	for building: Building in _sim.town.buildings.values():
-		if not building.is_done() or looks.get(building.footprint(), &"") != HomeRules.SHORE or not building.in_quarter:
+		if not building.is_done() or _sim.town.look_of(building) != HomeRules.SHORE:
 			continue
 		var best := Vector2i.ZERO
 		var side_of := Vector2i.ZERO
-		for cell in Town.cells_in(building.footprint()):
+		for cell in building.cells():
 			for side: Vector2i in HomePlan.SIDES:
 				var next := cell + side
 				if not used.has(next) and _is_water(next) and (side_of == Vector2i.ZERO or hash(next) < hash(best)):
@@ -306,7 +328,6 @@ func _line_shore(places: Dictionary[StringName, Array]) -> void:
 			continue
 		used[best] = true
 		var turn := atan2(side_of.x, side_of.y)
-		places.get_or_add(&"landing", []).append(Transform3D(Basis(Vector3.UP, turn), Grid3D.to_world(Vector2(best))))
 		# เรือจอดข้างท่าถ้ามีน้ำพอ
 		for step: Vector2i in [side_of, Vector2i(side_of.y, side_of.x), -Vector2i(side_of.y, side_of.x)]:
 			var spot := best + step
@@ -339,6 +360,14 @@ func _line_greens(places: Dictionary[StringName, Array]) -> void:
 
 ## รั้วตามขอบไร่ เว้นด้านที่ติดถนนหรืออาคาร
 func _fence(building: Building, places: Dictionary[StringName, Array]) -> void:
+	if building.is_free:
+		for i in 4 * building.size:
+			var out := Plot.front_of(building.heading + i / building.size * PI / 2.0)
+			var along := out.orthogonal() * (i % building.size - (building.size - 1) / 2.0)
+			var beside := Vector2i((building.spot + along + out * (building.size / 2.0 + 0.5)).round())
+			if not _sim.town.has_road(beside) and _sim.town.building_at(beside) in [null, building]:
+				places.get_or_add(&"fence", []).append(Transform3D(Basis(Vector3.UP, Plot.heading_to(out)), Grid3D.to_world(building.spot + along + out * (building.size / 2.0 - 0.03))))
+		return
 	var rect := building.footprint()
 	for cell in Town.cells_in(rect):
 		for step: Vector2i in Town.NEIGHBORS:
@@ -356,7 +385,7 @@ func _lamp_places() -> Array[Transform3D]:
 	var lamps: Array[Transform3D] = []
 	for cell in _sim.town.decor_cells():
 		if _sim.town.decor_at(cell) == Decor.LAMP:
-			lamps.append(decor_place(Decor.LAMP, cell, _sim.town.decor_facing(cell)))
+			lamps.append(decor_place(Decor.LAMP, _sim.town.decor_spot(cell), _sim.town.decor_yaw(cell)))
 	for cell in _sim.town.road_cells():
 		if posmod(cell.x + cell.y, LAMP_EVERY) != 0 or not _near_building(cell) or _sim.town.street_things().has(cell):
 			continue
