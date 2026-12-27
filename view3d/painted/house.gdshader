@@ -62,9 +62,9 @@ void fragment() {
 	if (slot == 0) {
 		base = pow(roof, vec3(1.0 / 2.2));
 		// กระเบื้องแต่ละแผ่นสีเพี้ยนกันเล็กน้อย บางแผ่นซีด บางแผ่นมีมอส
-		base = mix(base, base.gbr, (mark - 0.5) * 0.10);
-		base = mix(base, vec3(0.80, 0.72, 0.62), step(0.90, mark) * 0.18);
-		base = mix(base, vec3(0.52, 0.58, 0.40), step(mark, 0.07) * 0.28);
+		base = mix(base, base.gbr, (mark - 0.5) * 0.08);
+		base = mix(base, vec3(0.80, 0.72, 0.62), step(0.90, mark) * 0.12);
+		base = mix(base, vec3(0.52, 0.58, 0.40), step(mark, 0.07) * 0.20);
 	} else if (slot == 6) {
 		base = pow(shutter, vec3(1.0 / 2.2));
 	} else if (slot == 3 || slot == 4 || slot == 12) {
@@ -79,12 +79,12 @@ void fragment() {
 	along = abs(facing.y) > 0.75 ? at.xz : along;
 	float blot = texture(noise, along * 0.16 + 0.3).r - 0.5;
 	float stroke = texture(noise, along * vec2(0.22, 0.95)).r - 0.5;
-	float light = UV.y + blot * (slot == 1 ? 0.55 : 0.36) + stroke * 0.34;
+	float light = UV.y + blot * (slot == 1 ? 0.50 : 0.34) + stroke * 0.22;
 	// ชื้นและเขียวใกล้พื้น
 	float damp = smoothstep(1.15, 0.0, above + blot * 1.6) * (1.0 - smoothstep(0.3, 0.7, abs(facing.y)));
 	base = mix(base, base * vec3(0.76, 0.90, 0.76), damp * (slot == 1 ? 0.35 : 0.8));
 	// ปูนขาวในเงายังสว่างเหมือนโดนแสงสะท้อนจากน้ำและทุ่ง
-	vec3 dim = base * (slot == 1 ? vec3(0.80, 0.83, 0.90) : vec3(0.58, 0.65, 0.76));
+	vec3 dim = base * (slot == 1 ? vec3(0.81, 0.84, 0.89) : vec3(0.64, 0.70, 0.79));
 	vec3 bright = min(base * vec3(1.08, 1.05, 0.98), vec3(1.0));
 	vec3 color = mix(dim, bright, clamp(light, 0.0, 1.12));
 	ALBEDO = paint(max(color, vec3(0.0))) * COLOR.rgb;

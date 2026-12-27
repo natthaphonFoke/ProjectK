@@ -3834,3 +3834,25 @@ func test_walking_costs_survive_a_save() -> void:
 	var apart := Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)).filter(func(cell: Vector2i) -> bool:
 		return sim.pathfinder.is_walkable(cell) != again.pathfinder.is_walkable(cell) or not is_equal_approx(sim.pathfinder.cost_at(cell), again.pathfinder.cost_at(cell)))
 	check(apart.is_empty(), "cells that cost something else after loading: %s" % [apart.slice(0, 8)])
+
+
+func test_mist_follows_the_hour_and_the_season() -> void:
+	var kept := Look.season
+	Look.season = Vector4(1, 0, 0, 0)
+	var mist := Mist.new()
+	var material := mist.material_override as ShaderMaterial
+	check(Mist.HOURS.size() == Mist.COLORS.size() and Mist.HOURS.size() == Mist.POWER.size(), "ทุกชั่วโมงมีสีและความหนา")
+	var powers := {}
+	for hour: float in [0.0, 6.2, 11.0, 18.2, 23.99]:
+		mist.show_at(hour, 45.0)
+		powers[hour] = float(material.get_shader_parameter(&"power"))
+	check(powers[6.2] > powers[11.0] and powers[18.2] > powers[11.0], "เช้าและเย็นหมอกหนากว่ากลางวัน")
+	check(absf(powers[0.0] - powers[23.99]) < 0.01, "ข้ามเที่ยงคืนไม่กระตุก")
+	mist.show_at(12.0, 45.0)
+	var field: Vector3 = material.get_shader_parameter(&"sunny")
+	Look.season = Vector4(0, 0, 0, 1)
+	mist.show_at(12.0, 45.0)
+	var snow: Vector3 = material.get_shader_parameter(&"sunny")
+	check(field.y > field.z + 0.1 and snow.z > snow.y, "หมอกบนทุ่งเขียวอมเขียว บนหิมะอมฟ้า")
+	Look.season = kept
+	mist.free()

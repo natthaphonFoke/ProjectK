@@ -12,11 +12,11 @@ const MOON_ANGLE := Vector3(-50, 30, 0)
 ## ค่าที่ชั่วโมงต่างๆ ระหว่างนั้นไล่สีให้เนียน
 const HOURS: Array[float] = [0.0, 4.4, 5.2, 6.2, 7.8, 16.0, 18.0, 19.1, 19.6, 20.6, 24.0]
 const SUN_COLORS: Array[Color] = [Color("7f9be0"), Color("7f9be0"), Color("d59a94"), Color("ffc08c"), Color("fff0d2"),
-	Color("fff0d2"), Color("ffb27a"), Color("ff9a72"), Color("b08cb0"), Color("7f9be0"), Color("7f9be0")]
-const SUN_POWER: Array[float] = [0.30, 0.30, 0.0, 0.6, 1.0, 1.0, 0.95, 0.4, 0.0, 0.30, 0.30]
+	Color("fff0d2"), Color("ffc88a"), Color("ffa878"), Color("b08cb0"), Color("7f9be0"), Color("7f9be0")]
+const SUN_POWER: Array[float] = [0.30, 0.30, 0.0, 0.75, 1.0, 1.0, 1.25, 0.6, 0.0, 0.30, 0.30]
 const AMBIENT: Array[Color] = [Color("4a5a94"), Color("4a5a94"), Color("7a76a8"), Color("a8a0c4"), Color("c3d2ec"),
 	Color("c3d2ec"), Color("9a92c4"), Color("8078b0"), Color("6468a4"), Color("4a5a94"), Color("4a5a94")]
-const AMBIENT_POWER: Array[float] = [0.55, 0.55, 0.6, 0.6, 0.62, 0.62, 0.55, 0.6, 0.6, 0.55, 0.55]
+const AMBIENT_POWER: Array[float] = [0.55, 0.55, 0.6, 0.68, 0.62, 0.62, 0.72, 0.66, 0.6, 0.55, 0.55]
 const SKY: Array[Color] = [Color("141b33"), Color("141b33"), Color("6a5f7c"), Color("e2b59a"), Color("a9cfe0"),
 	Color("a9cfe0"), Color("e0a582"), Color("a5707c"), Color("4c4668"), Color("141b33"), Color("141b33")]
 const WINDOW_GLOW: Array[float] = [1.1, 1.1, 1.0, 0.5, 0.0, 0.0, 0.6, 1.0, 1.1, 1.1, 1.1]
@@ -47,8 +47,8 @@ func _ready() -> void:
 	add_child(_sun)
 	if Look.painted:
 		# เงาบางและอมฟ้า หมอกอยู่ไกลสุดขอบภาพเท่านั้น
-		_sun.shadow_opacity = 0.68
-		_sun.shadow_blur = 2.0
+		_sun.shadow_opacity = 0.60
+		_sun.shadow_blur = 3.0
 	_environment.background_mode = Environment.BG_COLOR
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_environment.fog_enabled = true

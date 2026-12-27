@@ -65,6 +65,7 @@ var _festival: FestivalView
 var _last_hour := -1
 var _footprints: Footprints
 var _drift: Drift
+var _mist: Mist
 var _finish: ShaderMaterial
 ## ช่วงเวลาที่ผู้เล่นให้อยู่กับที่ -1 คือเดินเองตามเกม
 var _held := -1
@@ -372,6 +373,8 @@ func _paint_scene() -> void:
 	var sheet := ColorRect.new()
 	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
 	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mist = Mist.new()
+	add_child(_mist)
 	_finish = ShaderMaterial.new()
 	_finish.shader = preload("res://view3d/painted/finish.gdshader")
 	sheet.material = _finish
@@ -392,6 +395,7 @@ func _move_scene(delta: float) -> void:
 	_ruins.show_at(night)
 	daylight.stars = move_toward(daylight.stars, _skies.show_at(camera, camera.distance, delta), delta * 0.4)
 	_drift.follow(camera.focus, camera.distance)
+	_mist.show_at(daylight.hour, camera.distance)
 	_finish.set_shader_parameter(&"day", 1.0 - 0.45 * daylight.lamp_power / 1.5)
 
 

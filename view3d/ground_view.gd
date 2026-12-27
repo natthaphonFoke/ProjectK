@@ -91,10 +91,12 @@ func setup(sim: Simulation) -> void:
 		users.append(Look.grass())
 		users.append(Look.fall())
 		users.append(Look.brook())
+		users.append(Look.mist())
 		Look.grass().set_shader_parameter(&"paved", _paved_texture)
 		for material: ShaderMaterial in [_ground, Look.grass()]:
 			material.set_shader_parameter(&"feet", _feet.texture)
 		_water.set_shader_parameter(&"feet", _feet.texture)
+		Look.mist().set_shader_parameter(&"feet", _feet.texture)
 		_water.set_shader_parameter(&"shores", shores.far_texture)
 		for material: ShaderMaterial in [_ground, _water, Look.grass()]:
 			material.set_shader_parameter(&"walls", shores.texture)

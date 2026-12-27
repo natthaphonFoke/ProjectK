@@ -104,6 +104,10 @@ static func brook() -> ShaderMaterial:
 	return _material(&"brook", preload("res://view3d/painted/brook.gdshader"))
 
 
+static func mist() -> ShaderMaterial:
+	return _material(&"mist", preload("res://view3d/painted/mist.gdshader"))
+
+
 static func water() -> ShaderMaterial:
 	return _material(&"water", preload("res://view3d/painted/water.gdshader"))
 

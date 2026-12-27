@@ -81,7 +81,7 @@ void vertex() {
 		base = mix(turned(base, root, UV2.x), base * vec3(0.92, 0.80, 0.62), flower * season.z);
 	}
 	// ด้านมืดเอนไปทางเขียวน้ำเงิน ด้านสว่างอุ่นขึ้น
-	vec3 dim = base * vec3(0.60, 0.73, 0.82);
+	vec3 dim = base * vec3(0.66, 0.78, 0.86);
 	tone = paint(mix(dim, min(base * vec3(1.10, 1.07, 0.98), vec3(1.0)), UV.y));
 	// หิมะเกาะแต้มที่หงายขึ้นและรับแสง
 	float top = normalize(mat3(MODEL_MATRIX) * NORMAL).y;
@@ -96,7 +96,7 @@ void fragment() {
 		discard;
 	}
 	// ในแต้มเดียวกันสีไล่นิดๆ เหมือนสีหมาด ขอบล่างจมลงไปในพุ่ม
-	ALBEDO = tone * (1.0 + 0.10 * dab.y - 0.10 * smoothstep(0.55, 0.95, length(dab.xy)));
+	ALBEDO = tone * (1.0 + 0.08 * dab.y - 0.05 * smoothstep(0.55, 0.95, length(dab.xy)));
 	NORMAL = normalize(seen_normal);
 	ROUGHNESS = 1.0;
 }
