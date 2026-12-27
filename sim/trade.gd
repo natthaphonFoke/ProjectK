@@ -103,7 +103,7 @@ func tick(now: int, delta: float, is_calm: bool) -> void:
 
 ## เรียกพ่อค้าจากเมืองนั้นมาทันที คืน false ถ้าไม่มีทางเข้าเมือง
 func come(from: Region.Place) -> bool:
-	var spots := _town.hall_cells().filter(_pathfinder.is_walkable)
+	var spots := _town.hall_cells().filter(func(cell: Vector2i) -> bool: return _pathfinder.is_walkable(cell) and not _pathfinder.is_cut_off(cell))
 	if spots.is_empty():
 		return false
 	var entrances := _town.world.edge_cells().filter(func(cell: Vector2i) -> bool: return _pathfinder.is_reachable(spots[0], cell))

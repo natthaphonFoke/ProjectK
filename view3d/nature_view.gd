@@ -107,6 +107,17 @@ func refresh() -> void:
 	_refresh_changed(before, _occupied)
 
 
+## ผู้เล่นปรับที่ดิน ปลูกใหม่บนความสูงใหม่
+func reshape(cells: Array[Vector2i]) -> void:
+	var dirty: Dictionary[Vector2i, bool] = {}
+	for cell in cells:
+		for near in Neighborhoods.around(cell):
+			if _sim.world.in_bounds(near):
+				dirty[near / chunk_size] = true
+	for chunk in dirty:
+		_refresh_chunk(chunk)
+
+
 ## ช่องที่มีถนน อาคาร หรือลานกองไฟ
 func _find_occupied() -> Dictionary[Vector2i, bool]:
 	var found: Dictionary[Vector2i, bool] = {}

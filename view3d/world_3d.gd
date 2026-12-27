@@ -4,6 +4,8 @@ extends Node3D
 ## ปุ่ม T: เวลาเดินเอง > กลางวันตลอด > เย็นตลอด > กลางคืนตลอด (เปลี่ยนแค่ภาพและเสียง คนยังตื่นและนอนตามนาฬิกา)
 
 ## หัวของคนสูงจากพื้นเท่านี้
+## ปรับที่ดินผืนใหญ่มีฝุ่นไม่เกินราวนี้จุด
+const MOST_DUST := 30
 const HEAD := Vector3(0, 1.6, 0)
 const ZONE_COLOR := Color(1.0, 0.85, 0.3)
 const GHOST_OK := Color(0.45, 1.0, 0.45, 0.45)
@@ -44,6 +46,7 @@ var _props := PropsView.new()
 var _streets := StreetsView.new()
 var _water_plants := WaterPlants.new()
 var _cliffs := CliffsView.new()
+var _streams := HighWater.new()
 var _sounds := TownSounds.new()
 ## ของที่มีเฉพาะแนวภาพวาด
 var _nature: PaintedNature
@@ -88,9 +91,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	if Look.painted:
 		add_child(_water_plants)
 		_water_plants.setup(sim)
-		var streams := HighWater.new()
-		add_child(streams)
-		streams.setup(sim)
+		add_child(_streams)
+		_streams.setup(sim)
 		add_child(_cliffs)
 		_cliffs.setup(sim)
 	var nature := PaintedNature.new() if Look.painted else NatureView.new()
@@ -161,6 +163,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 		for chore in chores:
 			if chore not in _chores:
 				_chores.append(chore))
+	sim.world.land_changed.connect(_reshape_land.bind(nature))
 	add_child(_lots)
 	_lots.setup(sim, build)
 	sim.town.quarter.planned.connect(_show_lots)
@@ -169,6 +172,33 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.zones.changed.connect(_show_zones)
 	_show_zones()
 	build.preview_changed.connect(_show_preview)
+
+
+## พื้นเปลี่ยนรูปทันที ของที่เหลือวาดใหม่เฟรมละอย่าง ฝุ่นช่วยบังระหว่างนั้น
+func _reshape_land(cells: Array[Vector2i], nature: NatureView) -> void:
+	_ground.reshape(cells)
+	if Look.painted:
+		for chore: Callable in [_cliffs.reshape, _streams.reshape, _critters.reshape, _water_plants.reshape]:
+			_chores.append(chore)
+	_chores.push_front(nature.reshape.bind(cells))
+	_sounds.event(&"build")
+	var gap := maxi(1, cells.size() / MOST_DUST)
+	for i in range(0, cells.size(), gap):
+		_kick_up(cells[i])
+
+
+func _kick_up(cell: Vector2i) -> void:
+	var is_wet := _sim.town.is_water(cell)
+	var dust := Puffs.create(7, 1.1, Color(0.80, 0.94, 0.98, 0.75) if is_wet else Color(0.80, 0.70, 0.55, 0.62), 1.1, null)
+	dust.one_shot = true
+	dust.explosiveness = 0.85
+	dust.spread = 70.0
+	dust.initial_velocity_min = 0.8
+	dust.initial_velocity_max = 1.9
+	dust.position = Grid3D.to_world(cell) + Vector3.UP * 0.2
+	add_child(dust)
+	dust.emitting = true
+	dust.finished.connect(dust.queue_free)
 
 
 func _watch_battle() -> void:

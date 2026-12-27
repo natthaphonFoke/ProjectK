@@ -20,6 +20,20 @@ var _leafy: Array[Node3D] = []
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
+	_find()
+	refresh()
+
+
+## ผู้เล่นขุดหรือถมน้ำ
+func reshape() -> void:
+	_drawn.clear()
+	_find()
+	refresh()
+
+
+func _find() -> void:
+	var sim := _sim
+	_plants.clear()
 	var patches := FastNoiseLite.new()
 	patches.seed = 11
 	patches.frequency = 0.16
@@ -50,14 +64,13 @@ func setup(sim: Simulation) -> void:
 			add.call(&"l_reeds", Vector2(cell) + Vector2(shore) * 0.36 + Vector2(shore.y, shore.x) * rng.randf_range(-0.3, 0.3), rng.randf_range(0.8, 1.15))
 		if not found.is_empty():
 			_plants[cell] = found
-	refresh()
 
 
 ## เรียกเมื่อเมืองเปลี่ยน วาดใหม่เฉพาะเมื่อมีของมาทับหรือพ้นไป
 func refresh() -> void:
 	var free: Array[Vector2i] = []
 	free.assign(_plants.keys().filter(_sim.town.is_open_water))
-	if free == _drawn and get_child_count() > 0:
+	if free == _drawn and not free.is_empty():
 		return
 	_drawn = free
 	_leafy.clear()

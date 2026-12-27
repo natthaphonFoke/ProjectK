@@ -76,6 +76,14 @@ func clear(rect: Rect2i) -> void:
 	changed.emit()
 
 
+## ที่ดินเปลี่ยนรูป ช่องที่ไม่มีของให้เก็บแล้วออกจากเขต
+func drop_spent(changed_cells: Array[Vector2i]) -> void:
+	for cell in changed_cells:
+		if _world.remaining_at(cell) == 0:
+			_cells.erase(cell)
+	changed.emit()
+
+
 func load_cells(saved: Array) -> void:
 	_cells.clear()
 	for cell: Vector2i in saved:

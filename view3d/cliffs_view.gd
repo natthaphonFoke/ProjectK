@@ -30,6 +30,12 @@ func refresh() -> void:
 		_draw()
 
 
+## วาดใหม่ทั้งหมดเมื่อผู้เล่นปรับที่ดิน
+func reshape() -> void:
+	if Grid3D.relief:
+		_draw()
+
+
 func _draw() -> void:
 	_stairs = _sim.town.road_cells().filter(_sim.town.is_stairs)
 	for child in get_children():

@@ -3,6 +3,8 @@ extends RefCounted
 ## ข้อมูลพื้นที่ของแผนที่ ไม่เกี่ยวกับการแสดงผล
 
 signal terrain_changed(cell: Vector2i)
+## ผู้เล่นปรับที่ดิน ระดับหรือชนิดของช่องเหล่านี้เปลี่ยนไปพร้อมกัน
+signal land_changed(cells: Array[Vector2i])
 
 ## CLIFF หน้าผาระหว่างที่ราบสองระดับ เดินผ่านไม่ได้จนกว่าจะมีบันได SLOPE ทางลาดธรรมชาติ PEAK ตัวภูเขา
 enum Terrain { GRASS, FOREST, ROCK, WATER, CLIFF, SLOPE, PEAK }
@@ -47,6 +49,10 @@ func level_at(cell: Vector2i) -> int:
 	return _levels[cell.y * size.x + cell.x] if in_bounds(cell) else 0
 
 
+func is_water(cell: Vector2i) -> bool:
+	return in_bounds(cell) and terrain_at(cell) == Terrain.WATER
+
+
 ## ที่ราบบนดิน ไม่ใช่น้ำ หน้าผา ทางลาด หรือภูเขา
 func is_plain(cell: Vector2i) -> bool:
 	return in_bounds(cell) and terrain_at(cell) <= Terrain.ROCK
@@ -86,7 +92,7 @@ func is_fall(cell: Vector2i) -> bool:
 		return in_bounds(cell + step) and terrain_at(cell + step) == Terrain.WATER and level_at(cell + step) != level_at(cell))
 
 
-## ใช้ตอนปั้นที่ดินเท่านั้น
+## ใช้ตอนปั้นที่ดินเท่านั้น คนเรียกแจ้ง land_changed เองเมื่อเสร็จ
 func set_terrain(cell: Vector2i, terrain: Terrain) -> void:
 	_cells[cell.y * size.x + cell.x] = terrain
 	_remaining[cell.y * size.x + cell.x] = YIELDS.get(terrain, 0)
@@ -94,6 +100,17 @@ func set_terrain(cell: Vector2i, terrain: Terrain) -> void:
 
 func set_level(cell: Vector2i, level: int) -> void:
 	_levels[cell.y * size.x + cell.x] = level
+
+
+## สำเนาไว้คืนที่ดินเดิม ใช้คู่กับ put_back
+func snapshot() -> Array:
+	return [_cells.duplicate(), _remaining.duplicate(), _levels.duplicate()]
+
+
+func put_back(before: Array) -> void:
+	_cells = before[0]
+	_remaining = before[1]
+	_levels = before[2]
 
 
 func remaining_at(cell: Vector2i) -> int:

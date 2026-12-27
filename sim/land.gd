@@ -27,6 +27,7 @@ const LONGEST_BRIDGE := 4
 const BRIDGES_APART := 15.0
 const BRIDGES := 3
 const SMOOTHING := 2
+const SMALLEST_POND := 7
 
 var _world: WorldMap
 var _size: Vector2i
@@ -49,11 +50,33 @@ func _shape(world: WorldMap, map_seed: int) -> void:
 	_wander.seed = map_seed + 9
 	_wander.frequency = 0.055
 	_center = Vector2(_size - Vector2i.ONE) / 2.0
+	_dry_puddles()
 	_pick_mountain()
 	_plan_levels()
 	_make_cliffs()
 	_make_ramps()
 	_make_stream()
+
+
+## แอ่งน้ำเล็กจิ๋วดูเป็นหลุม ไม่ใช่สระ
+func _dry_puddles() -> void:
+	var seen: Dictionary[Vector2i, bool] = {}
+	for cell in _all():
+		if seen.has(cell) or _world.terrain_at(cell) != WorldMap.Terrain.WATER:
+			continue
+		var pond: Array[Vector2i] = [cell]
+		seen[cell] = true
+		var head := 0
+		while head < pond.size():
+			for step in Town.NEIGHBORS:
+				var next := pond[head] + step
+				if _world.is_water(next) and not seen.has(next):
+					seen[next] = true
+					pond.append(next)
+			head += 1
+		if pond.size() < SMALLEST_POND:
+			for wet in pond:
+				_put(wet, WorldMap.Terrain.GRASS)
 
 
 ## ลองหลายทิศ เอาทิศที่ภูเขาทับน้ำน้อยที่สุด

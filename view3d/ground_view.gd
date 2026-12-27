@@ -71,8 +71,7 @@ func setup(sim: Simulation) -> void:
 		material.set_shader_parameter(&"map_size", Vector2(sim.world.size))
 		material.set_shader_parameter(&"cell_size", Grid3D.CELL)
 		material.set_shader_parameter(&"pad", float(PAD))
-		material.set_shader_parameter(&"heights", Grid3D.relief.texture if Grid3D.relief else null)
-		material.set_shader_parameter(&"is_hilly", Grid3D.relief != null)
+	_tell_heights()
 	_flat = PlaneMesh.new()
 	_flat.size = Vector2(CHUNK, CHUNK) * Grid3D.CELL
 	_flat.subdivide_width = CHUNK * STEPS_PER_CELL - 1
@@ -101,15 +100,41 @@ func setup(sim: Simulation) -> void:
 		_texture.update(_cells))
 
 
+func _tell_heights() -> void:
+	var users: Array[ShaderMaterial] = [_ground, _water]
+	if Look.painted:
+		users.append(Look.grass())
+	for material in users:
+		material.set_shader_parameter(&"heights", Grid3D.relief.texture if Grid3D.relief else null)
+		material.set_shader_parameter(&"is_hilly", Grid3D.relief != null)
+
+
+## ผู้เล่นปรับที่ดิน เปลี่ยนรูปพื้นทันที ของอื่นในฉากอ่านความสูงจากที่นี่
+func reshape(cells: Array[Vector2i]) -> void:
+	if Grid3D.relief:
+		Grid3D.relief.reshape()
+	elif _sim.world.is_hilly():
+		Grid3D.relief = Relief.new(_sim.town)
+		_tell_heights()
+	_shape_around(cells)
+	for cell in cells:
+		_paint(cell)
+	_texture.update(_cells)
+
+
+func _shape_around(cells: Array[Vector2i]) -> void:
+	var dirty: Dictionary[Vector2i, bool] = {}
+	for cell in cells:
+		for near in Neighborhoods.around(cell):
+			dirty[Vector2i((Vector2(near) / CHUNK).floor()) * CHUNK] = true
+	for corner in dirty:
+		_shape_chunk(corner)
+
+
 ## เรียกเมื่อเมืองเปลี่ยน
 func refresh() -> void:
 	if Grid3D.relief:
-		var dirty: Dictionary[Vector2i, bool] = {}
-		for cell in Grid3D.relief.refresh():
-			for near in Neighborhoods.around(cell):
-				dirty[Vector2i((Vector2(near) / CHUNK).floor()) * CHUNK] = true
-		for corner in dirty:
-			_shape_chunk(corner)
+		_shape_around(Grid3D.relief.refresh())
 	_refresh_roads()
 	_paint_yards()
 	_paved_texture.update(_paved)

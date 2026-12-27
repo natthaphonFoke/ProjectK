@@ -25,6 +25,9 @@ func setup(world: WorldMap, zones: WorkZones) -> void:
 		_rows.append(row)
 		add_child(row)
 	world.terrain_changed.connect(func(cell: Vector2i) -> void: _rows[cell.x + cell.y].queue_redraw())
+	world.land_changed.connect(func(cells: Array[Vector2i]) -> void:
+		for cell in cells:
+			_rows[cell.x + cell.y].queue_redraw())
 	zones.changed.connect(func() -> void:
 		for row in _rows:
 			row.queue_redraw())

@@ -513,8 +513,8 @@ func _come_home(trip: Trip, _now: int) -> void:
 		_town.stock.add(kind, trip.cargo[kind])
 	_trade.coins += trip.coins
 	var gate := trip.exit
-	if not _pathfinder.is_reachable(_pathfinder.nearest_walkable(_town.world.size / 2 + Vector2i(3, 3))[0], gate):
-		gate = _pathfinder.nearest_walkable(_town.world.size / 2 + Vector2i(3, 3))[0]
+	if not _pathfinder.is_reachable(_pathfinder.in_town(_town.world.size / 2 + Vector2i(3, 3)), gate):
+		gate = _pathfinder.in_town(_town.world.size / 2 + Vector2i(3, 3))
 	var helpers := trip.able()
 	for who in trip.members:
 		who.task = Villager.Task.NONE

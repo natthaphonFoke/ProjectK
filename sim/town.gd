@@ -786,6 +786,11 @@ func load_data(data: Dictionary) -> void:
 	stock.load_data(data.stock)
 
 
+## ที่ดินเปลี่ยนรูปแล้ว คิดทุกอย่างที่ขึ้นกับพื้นใหม่
+func land_reshaped() -> void:
+	_after_change()
+
+
 ## ตอนโหลดใช้ลานตามที่บันทึก เพราะที่ว่างอาจเปลี่ยนไปหลังลานถูกเลือก
 func _after_change(find_yards := true) -> void:
 	version += 1

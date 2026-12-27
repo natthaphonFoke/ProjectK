@@ -453,6 +453,47 @@ func _call_builders() -> void:
 			villager.drop_task()
 
 
+## ช่องที่พู่กันปรับที่ดินทำได้ และเหตุผลถ้าทำไม่ได้เลย at คือช่องใต้เมาส์
+func check_land(cells: Array[Vector2i], work: Earthworks.Work, base: int, at: Vector2i) -> Earthworks.Problem:
+	var able := Earthworks.able(town, cells, work, base)
+	if able.is_empty():
+		return Earthworks.check(town, at, work, base)
+	return Earthworks.Problem.OK if town.stock.missing(Earthworks.cost_of(work, able.size())).is_empty() else Earthworks.Problem.CANT_AFFORD
+
+
+## ปรับที่ดินทั้งแนวที่ระบาย ทำเฉพาะช่องที่ทำได้ ถ้าเมืองจะถูกปิดทางเข้าออกทั้งหมดจะไม่ทำเลย
+func work_land(cells: Array[Vector2i], work: Earthworks.Work, base: int) -> Earthworks.Problem:
+	var able := Earthworks.able(town, cells, work, base)
+	if able.is_empty():
+		return Earthworks.check(town, cells[0], work, base) if not cells.is_empty() else Earthworks.Problem.NOT_HERE
+	var cost := Earthworks.cost_of(work, able.size())
+	if not town.stock.missing(cost).is_empty():
+		return Earthworks.Problem.CANT_AFFORD
+	var before := world.snapshot()
+	var had_way_in := _has_way_in()
+	var changed := Earthworks.apply(town, able, work)
+	pathfinder.forget()
+	pathfinder.rebuild(town)
+	if had_way_in and not _has_way_in():
+		world.put_back(before)
+		pathfinder.forget()
+		pathfinder.rebuild(town)
+		return Earthworks.Problem.WOULD_SHUT_IN
+	town.stock.spend(cost)
+	# ภาพต้องได้ความสูงใหม่ก่อนทุกอย่างที่วาดตาม
+	world.land_changed.emit(changed)
+	zones.drop_spent(changed)
+	_production.refresh()
+	leisure.map_loaded()
+	town.land_reshaped()
+	return Earthworks.Problem.OK
+
+
+func _has_way_in() -> bool:
+	var home := pathfinder.in_town(world.size / 2 + Vector2i(3, 3))
+	return world.edge_cells().any(func(cell: Vector2i) -> bool: return pathfinder.is_reachable(home, cell))
+
+
 ## วางของตกแต่งได้หรือไม่ ของขวัญจากเพื่อนบ้านต้องสนิทกันก่อนและจ่ายเป็นเหรียญ
 func check_decor(type: StringName, cell: Vector2i) -> Town.BuildError:
 	if Decor.GIFTS.has(type) and not region.is_close(Decor.GIFTS[type]):
@@ -489,7 +530,7 @@ func take_in() -> Villager:
 
 ## คนใหม่เดินเข้ามาจากขอบแผนที่
 func _welcome(person: Migration.Applicant) -> Villager:
-	var home := pathfinder.nearest_walkable(world.size / 2 + Vector2i(3, 3))[0]
+	var home := pathfinder.in_town(world.size / 2 + Vector2i(3, 3))
 	var entrances: Array[Vector2i] = world.edge_cells().filter(
 		func(cell: Vector2i) -> bool: return pathfinder.is_reachable(home, cell))
 	var start := home if entrances.is_empty() else entrances[_rng.randi_range(0, entrances.size() - 1)]

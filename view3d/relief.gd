@@ -35,6 +35,12 @@ func _init(town: Town) -> void:
 	_shape()
 
 
+## ผู้เล่นปรับที่ดิน
+func reshape() -> void:
+	_find_stairs()
+	_shape()
+
+
 ## คืนช่องบันไดที่เพิ่งเพิ่มหรือหายไป พื้นตรงนั้นเปลี่ยนแล้ว
 func refresh() -> Array[Vector2i]:
 	var before := _stairs

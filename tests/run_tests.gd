@@ -581,6 +581,135 @@ func test_high_ground_is_reachable() -> void:
 		check(walked > high * 0.7, "map %d: ramps lead to the hills: %d of %d" % [map_seed, walked, high])
 
 
+## ช่องที่ผิดกติกาของที่สูง: พื้นต่างระดับชนกันโดยไม่มีหน้าผา หน้าผาที่ไม่ติดที่สูง หรือทางลาดที่ขึ้นไม่ได้
+func _land_faults(world: WorldMap) -> Array[Vector2i]:
+	var faults: Array[Vector2i] = []
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, world.size)):
+		var kind := world.terrain_at(cell)
+		if kind in [WorldMap.Terrain.PEAK, WorldMap.Terrain.WATER]:
+			continue
+		var highest := 0
+		var is_steep := false
+		for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)):
+			if world.in_bounds(near) and world.terrain_at(near) != WorldMap.Terrain.PEAK:
+				highest = maxi(highest, world.level_at(near))
+				is_steep = is_steep or absi(world.level_at(near) - world.level_at(cell)) > 1 and not world.is_water(near)
+		var is_under := highest > world.level_at(cell)
+		if is_steep or (kind == WorldMap.Terrain.SLOPE and world.uphill(cell) == Vector2i.ZERO) \
+				or (kind != WorldMap.Terrain.SLOPE and is_under != (kind == WorldMap.Terrain.CLIFF)):
+			faults.append(cell)
+	return faults
+
+
+func test_raising_and_lowering_land() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var town := sim.town
+	town.stock.capacity = 2000
+	town.stock.add(Goods.Kind.STONE, 1500)
+	town.stock.add(Goods.Kind.WOOD, 1500)
+	var spot := Vector2i(25, 27)
+	var patch := Town.cells_in(Rect2i(spot, Vector2i(4, 4)))
+	for cell in Town.cells_in(Rect2i(spot, Vector2i(4, 4)).grow(3)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var stone := town.stock.amount(Goods.Kind.STONE)
+	check(not sim.world.is_hilly(), "an old flat map")
+	check(sim.work_land(patch, Earthworks.Work.RAISE, 0) == Earthworks.Problem.OK, "a small hill")
+	check(town.stock.amount(Goods.Kind.STONE) == stone - 16 * 2, "it costs stone for each cell")
+	check(sim.world.level_at(spot) == 1 and sim.world.is_plain(spot), "the top is flat ground")
+	check(sim.world.terrain_at(spot - Vector2i.ONE) == WorldMap.Terrain.CLIFF, "cliffs all around")
+	check(_land_faults(sim.world).is_empty(), "the land is well formed")
+	check(not sim.pathfinder.is_reachable(sim.world.size / 2 + Vector2i(3, 3), spot), "nobody climbs a cliff")
+	check(town.place_road([spot + Vector2i(1, 5), spot + Vector2i(1, 4), spot + Vector2i(1, 3)] as Array[Vector2i]), "stairs up the new hill")
+	check(sim.pathfinder.is_reachable(sim.world.size / 2 + Vector2i(3, 3), spot), "people climb the stairs")
+	check(town.check_building(BuildingTypes.COTTAGE, spot) == Town.BuildError.OK, "a house fits on the hill")
+	check(Earthworks.check(town, spot + Vector2i(1, 2), Earthworks.Work.RAISE, 1) != Earthworks.Problem.OK, "the hill cannot grow over its own edge")
+	check(sim.work_land(patch, Earthworks.Work.LOWER, 1) == Earthworks.Problem.OK, "lowering what is free")
+	check(sim.world.level_at(spot + Vector2i(1, 3)) == 1, "the top of the stairs stays")
+	check(town.is_stairs(spot + Vector2i(1, 4)) and sim.world.uphill(spot + Vector2i(1, 4)) != Vector2i.ZERO, "and the stairs still lead up")
+	check(_land_faults(sim.world).is_empty(), "still well formed")
+	town.demolish(spot + Vector2i(1, 4))
+	town.demolish(spot + Vector2i(1, 3))
+	sim.work_land(patch, Earthworks.Work.LOWER, 1)
+	check(not sim.world.is_hilly() and _land_faults(sim.world).is_empty(), "all flat again")
+
+
+func test_digging_ponds_and_waterfalls() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var town := sim.town
+	town.stock.capacity = 2000
+	town.stock.add(Goods.Kind.STONE, 1500)
+	town.stock.add(Goods.Kind.WOOD, 1500)
+	var spot := Vector2i(24, 26)
+	for cell in Town.cells_in(Rect2i(spot, Vector2i(5, 5)).grow(3)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	sim.work_land(Town.cells_in(Rect2i(spot, Vector2i(5, 5))), Earthworks.Work.RAISE, 0)
+	check(sim.work_land([spot + Vector2i(2, 2), spot + Vector2i(2, 3)] as Array[Vector2i], Earthworks.Work.DIG, 1) == Earthworks.Problem.OK, "a pond on the hill")
+	check(Earthworks.check(town, spot, Earthworks.Work.DIG) == Earthworks.Problem.WOULD_SPILL, "no water on a corner")
+	check(sim.work_land([spot + Vector2i(2, 4)] as Array[Vector2i], Earthworks.Work.DIG, 1) == Earthworks.Problem.OK, "to the edge")
+	check(sim.world.is_fall(spot + Vector2i(2, 4)) and sim.world.is_fall(spot + Vector2i(2, 5)), "it falls down the cliff")
+	check(sim.world.level_at(spot + Vector2i(2, 5)) == 0, "into a pool below")
+	check(_land_faults(sim.world).is_empty(), "the land is well formed")
+	check(Earthworks.check(town, spot + Vector2i(3, 3), Earthworks.Work.LOWER, 1) == Earthworks.Problem.NEAR_WATER, "the bank stays")
+	check(sim.work_land([spot + Vector2i(2, 5)] as Array[Vector2i], Earthworks.Work.FILL, 0) == Earthworks.Problem.OK, "filling the pool")
+	check(sim.world.terrain_at(spot + Vector2i(2, 5)) == WorldMap.Terrain.CLIFF and sim.world.is_plain(spot + Vector2i(2, 4)), "the whole fall is gone")
+	check(_land_faults(sim.world).is_empty(), "still well formed")
+	# เนินที่ไม่มีบันไดหน้าศาลากลางไม่นับว่าปิดเมือง คนใหม่ยังเข้ามาถึง
+	var door := sim.world.size / 2 + Vector2i(3, 3)
+	check(sim.work_land(Town.cells_in(Rect2i(door, Vector2i(3, 3))), Earthworks.Work.RAISE, 0) == Earthworks.Problem.OK, "a hill by the town hall")
+	check(sim.pathfinder.is_cut_off(door) and not sim.pathfinder.is_cut_off(sim.pathfinder.in_town(door)), "the way in goes around it")
+	check(sim.pathfinder.is_reachable(sim.take_in().cell(), sim.pathfinder.in_town(door)), "a newcomer can walk to town")
+	# คูรอบเมืองทั้งหมดไม่ได้
+	var moat: Array[Vector2i] = []
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		if cell.x < 2 or cell.y < 2 or cell.x > 61 or cell.y > 61:
+			sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+			moat.append(cell)
+	sim.pathfinder.forget()
+	sim.pathfinder.rebuild(town)
+	town.stock.capacity = 9000
+	town.stock.add(Goods.Kind.WOOD, 7000)
+	var before := sim.world.to_data()
+	check(sim.work_land(moat, Earthworks.Work.DIG, 0) == Earthworks.Problem.WOULD_SHUT_IN, "the town keeps a way in")
+	check(sim.world.to_data() == before, "and nothing changes")
+
+
+## ปรับที่ดินมั่วๆ บนแผนที่มีเนิน กติกาต้องไม่พัง และคนต้องไม่ติดอยู่ในหน้าผา
+func test_random_earthworks_keep_the_land_sound() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true)
+	sim.raids.peaceful = true
+	var town := sim.town
+	town.stock.capacity = 90000
+	town.stock.add(Goods.Kind.STONE, 80000)
+	town.stock.add(Goods.Kind.WOOD, 80000)
+	check(_land_faults(sim.world).is_empty(), "a new map is well formed: %s" % [_land_faults(sim.world).slice(0, 4)])
+	check(Earthworks._mend(sim.world, {Vector2i(32, 32): true} as Dictionary[Vector2i, bool]).is_empty(), "nothing to mend")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var done := {}
+	for i in 160:
+		var at := Vector2i(rng.randi_range(2, 60), rng.randi_range(2, 60))
+		if i % 2 == 0:
+			at = sim.world.size / 2 + Vector2i(rng.randi_range(-12, 12), rng.randi_range(-12, 12))
+		var cells := Town.cells_in(Rect2i(at, Vector2i(rng.randi_range(1, 4), rng.randi_range(1, 4))))
+		var work := rng.randi_range(0, 3) as Earthworks.Work
+		var base := Earthworks.base_of(town, at, cells, work)
+		if sim.work_land(cells, work, base) == Earthworks.Problem.OK:
+			done[work] = done.get(work, 0) + 1
+			var faults := _land_faults(sim.world)
+			check(faults.is_empty(), "work %d at %s breaks the land at %s" % [work, at, faults.slice(0, 4)])
+			if not faults.is_empty():
+				break
+		sim.tick()
+	check(done.size() == 4, "every kind of work was tried: %s" % done)
+	for villager in sim.villagers:
+		check(sim.pathfinder.is_walkable(villager.cell()), "%s stands on open ground" % villager.name)
+	var loaded := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	for i in 100:
+		sim.tick()
+		loaded.tick()
+	check(loaded.to_data() == sim.to_data(), "a reshaped town goes on the same after loading")
+
+
 ## หน้าผาตรงที่ทำบันไดได้ใกล้กลางแผนที่
 func _straight_cliff(town: Town) -> Vector2i:
 	var best := Vector2i(-1, -1)

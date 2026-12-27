@@ -16,26 +16,35 @@ var _sim: Simulation
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
+	reshape()
+
+
+## วาดใหม่ทั้งหมด ใช้ตอนเริ่มและเมื่อผู้เล่นปรับที่ดิน
+func reshape() -> void:
+	for child in get_children():
+		child.queue_free()
 	if Grid3D.relief == null:
 		return
+	var sim := _sim
 	var pools := SurfaceTool.new()
 	pools.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var falls := SurfaceTool.new()
 	falls.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var has_falls := false
+	var has_pools := false
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
 		if not sim.town.is_water(cell):
 			continue
 		if sim.world.level_at(cell) > 0:
 			_add_pool(pools, cell)
+			has_pools = true
 		for step in Town.NEIGHBORS:
 			var below := cell + step
 			if sim.town.is_water(below) and sim.world.level_at(below) < sim.world.level_at(cell):
 				_add_fall(falls, cell, step)
 				has_falls = true
-	var pool_mesh := pools.commit()
-	if pool_mesh:
-		_show(pool_mesh, Look.water())
+	if has_pools:
+		_show(pools.commit(), Look.water())
 	if has_falls:
 		_show(falls.commit(), Look.fall())
 

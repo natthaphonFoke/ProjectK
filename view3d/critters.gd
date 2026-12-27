@@ -77,8 +77,25 @@ func setup(sim: Simulation) -> void:
 			colors.append(HEN_COLORS[i % HEN_COLORS.size()] if kind == &"p_hen" else DUCK_COLORS[i % DUCK_COLORS.size()] if kind == &"p_duck" else Color.WHITE)
 		var node := Look.scatter(self, kind, spots, colors, Look.body())
 		_many[kind] = node.multimesh
-		node.custom_aabb = AABB(Vector3(-60, -2, -60), Vector3(_sim.world.size.x * Grid3D.CELL + 120, 24, _sim.world.size.y * Grid3D.CELL + 120))
+		node.custom_aabb = AABB(Vector3(-60, -2, -60), Vector3(_sim.world.size.x * Grid3D.CELL + 120, 60, _sim.world.size.y * Grid3D.CELL + 120))
 	_fill_pens()
+
+
+## ผู้เล่นปรับที่ดิน ตัวที่ยืนอยู่ไม่ได้แล้วย้ายไปที่อื่น
+func reshape() -> void:
+	for critter in _critters:
+		if critter.pen or WAYS[critter.kind] not in [Way.WALK, Way.SWIM]:
+			continue
+		if not _suits(critter.kind, Grid3D.to_cell(critter.place)) or not _suits(critter.kind, Grid3D.to_cell(critter.to)):
+			critter.place = _first_place(critter.kind, critter.index)
+			critter.part = 1.0
+		critter.place.y = Grid3D.floor_under(critter.place)
+		critter.from = critter.place
+		if critter.part >= 1.0:
+			critter.to = critter.place
+		else:
+			critter.part = 0.0
+			critter.to.y = Grid3D.floor_under(critter.to)
 
 
 ## แจกแกะให้คอกที่สร้างเสร็จ คอกที่ถูกรื้อแกะหายไป

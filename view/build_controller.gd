@@ -6,7 +6,7 @@ extends Node
 signal tool_changed
 signal preview_changed
 
-enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES }
+enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL }
 
 const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
 const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
@@ -14,6 +14,30 @@ const ZONE_GOODS: Dictionary[int, Goods.Kind] = {
 	Tool.ZONE_WOOD: Goods.Kind.WOOD,
 	Tool.ZONE_STONE: Goods.Kind.STONE,
 }
+const LAND_WORKS: Dictionary[int, Earthworks.Work] = {
+	Tool.RAISE: Earthworks.Work.RAISE, Tool.LOWER: Earthworks.Work.LOWER,
+	Tool.DIG: Earthworks.Work.DIG, Tool.FILL: Earthworks.Work.FILL,
+}
+const LAND_TEXT: Dictionary[int, String] = {
+	Earthworks.Problem.OUT_OF_BOUNDS: "อยู่นอกแผนที่",
+	Earthworks.Problem.IN_USE: "ติดถนน อาคาร หรือย่านบ้าน ต้องเว้นที่ไว้เป็นหน้าผา",
+	Earthworks.Problem.NEAR_WATER: "ติดน้ำเกินไป เว้นริมฝั่งไว้หนึ่งช่อง",
+	Earthworks.Problem.NEAR_MOUNTAIN: "ติดตัวภูเขา ปรับไม่ได้",
+	Earthworks.Problem.TOO_HIGH: "สูงได้อีกไม่เกินนี้ ต้องยกทีละชั้นและเว้นชั้นล่างไว้หนึ่งช่อง",
+	Earthworks.Problem.WOULD_SPILL: "น้ำจะล้นลงข้างเนิน ถอยเข้ามา หรือขุดตรงกลางขอบผาที่ตรงเพื่อให้เป็นน้ำตก",
+	Earthworks.Problem.WOULD_SHUT_IN: "เมืองจะไม่เหลือทางเข้าออก",
+}
+const NOT_HERE_TEXT: Dictionary[int, String] = {
+	Tool.RAISE: "ยกได้บนพื้นดินที่สูงเท่าจุดที่เริ่มลาก", Tool.LOWER: "ลดได้เฉพาะบนเนิน",
+	Tool.DIG: "ขุดได้บนพื้นราบ", Tool.FILL: "ถมได้เฉพาะในน้ำ",
+}
+const LAND_HINTS: Dictionary[int, String] = {
+	Tool.RAISE: "ลากเพื่อยกพื้นขึ้นหนึ่งชั้น ขอบเป็นหน้าผา ลากทางเดินทับหน้าผาจะได้บันได",
+	Tool.LOWER: "ลากเพื่อลดเนินลงหนึ่งชั้น",
+	Tool.DIG: "ลากเพื่อขุดสระหรือลำธาร ขุดถึงริมผาจะเป็นน้ำตก",
+	Tool.FILL: "ลากเพื่อถมน้ำให้เป็นดิน",
+}
+const MAX_LAND_BRUSH := 4
 const FLAG_ORDERS: Dictionary[int, Battle.Order] = {
 	Tool.FLAG_ATTACK: Battle.Order.ATTACK, Tool.FLAG_DEFEND: Battle.Order.DEFEND,
 }
@@ -28,6 +52,11 @@ const QUARTER_COLOR := Color(1.0, 0.93, 0.76, 0.17)
 const LOT_COLOR := Color(1.0, 0.97, 0.88, 0.75)
 const BRUSH_COLOR := Color(1.0, 0.98, 0.90, 0.42)
 const MAX_BRUSH := 3
+const LAND_COLORS: Dictionary[int, Color] = {
+	Tool.RAISE: Color(0.98, 0.90, 0.62, 0.55), Tool.LOWER: Color(0.80, 0.62, 0.42, 0.55),
+	Tool.DIG: Color(0.42, 0.78, 1.0, 0.55), Tool.FILL: Color(0.72, 0.86, 0.46, 0.55),
+}
+const FAINT_COLOR := Color(1.0, 0.45, 0.35, 0.22)
 ## ลากย้อนกลับไม่เกินกี่ช่องจึงนับว่าลบปลาย ไกลกว่านั้นคือวนมาตัดแนวเดิม
 const TAKE_BACK := 6
 ## หมุนอาคารและของตกแต่งทีละเท่านี้ และเมาส์ต้องขยับเกินนี้ช่องจึงคิดที่วางใหม่
@@ -84,6 +113,11 @@ var _hover := NO_CELL
 var _point := Vector2(NO_CELL)
 var _plan: Building
 var _planned_for := []
+## พู่กันปรับที่ดินกว้างกี่ช่อง ช่องที่ลากผ่านแล้ว และระดับที่เริ่มลาก
+var land_brush := 3
+var _land_cells: Dictionary[Vector2i, bool] = {}
+var _land_base := 0
+var _land_problem := Earthworks.Problem.OK
 ## กำลังลากพู่กันอยู่ และช่องสุดท้ายที่พู่กันผ่าน
 var _brushing := false
 var _erasing := false
@@ -114,6 +148,8 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	if tool == Tool.BUILDING:
 		town.quarter.reserve.assign(BuildingTypes.cost_of(type))
 	_lift_brush()
+	_land_cells.clear()
+	_land_problem = Earthworks.Problem.OK
 	_drag_start = NO_CELL
 	_stroke.clear()
 	_erasing_roads = false
@@ -155,7 +191,49 @@ func problem_text() -> String:
 		Tool.HOMES:
 			if not is_erasing() and not _brush_cells().any(func(cell: Vector2i) -> bool: return town.quarter.has(cell) or town.quarter.can_paint(cell)):
 				return "ระบายบ้านได้บนทุ่งหญ้าหรือป่า"
+		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL:
+			return _land_problem_text()
 	return ""
+
+
+func _land_problem_text() -> String:
+	var work := LAND_WORKS[tool]
+	var problem := _land_problem
+	if problem == Earthworks.Problem.OK:
+		problem = sim.check_land(land_cells(), work, land_base(), _hover)
+	match problem:
+		Earthworks.Problem.OK:
+			return ""
+		Earthworks.Problem.NOT_HERE:
+			return NOT_HERE_TEXT[tool]
+		Earthworks.Problem.CANT_AFFORD:
+			var cost := Earthworks.cost_of(work, Earthworks.able(town, land_cells(), work, land_base()).size())
+			return "ทรัพยากรไม่พอ ขาด %s" % Goods.describe(town.stock.missing(cost))
+	return LAND_TEXT[problem]
+
+
+## ช่องที่พู่กันปรับที่ดินจะทำ ทั้งที่ลากผ่านแล้วและที่อยู่ใต้พู่กัน
+func land_cells() -> Array[Vector2i]:
+	if not _land_cells.is_empty():
+		return _land_cells.keys()
+	return _land_brush_cells()
+
+
+func land_base() -> int:
+	return _land_base if not _land_cells.is_empty() else Earthworks.base_of(town, _hover, _land_brush_cells(), LAND_WORKS[tool])
+
+
+func _land_brush_cells(at := _hover) -> Array[Vector2i]:
+	return Town.cells_in(Rect2i(at - Vector2i(land_brush, land_brush) / 2, Vector2i(land_brush, land_brush)).intersection(Rect2i(Vector2i.ZERO, sim.world.size)))
+
+
+func _land_hint() -> String:
+	var lines := PackedStringArray([LAND_HINTS[tool]])
+	var able := Earthworks.able(town, land_cells(), LAND_WORKS[tool], land_base())
+	if not able.is_empty():
+		lines.append("%d ช่อง ใช้ %s" % [able.size(), Goods.describe(Earthworks.cost_of(LAND_WORKS[tool], able.size()))])
+	lines.append("พู่กัน %dx%d กด R เปลี่ยนขนาด" % [land_brush, land_brush])
+	return "\n".join(lines)
 
 
 ## กด Shift ค้างคือลบย่านบ้าน
@@ -208,6 +286,8 @@ func hint_text() -> String:
 		return _homes_hint()
 	if tool == Tool.ROAD:
 		return _road_hint()
+	if LAND_WORKS.has(tool):
+		return _land_hint()
 	if tool == Tool.UPGRADE and town.check_upgrade(_hover) == Town.UpgradeError.OK:
 		var home := town.building_at(_hover)
 		var next := town.home_to_upgrade(_hover).tier + 1
@@ -258,6 +338,9 @@ func _process(_delta: float) -> void:
 	_hover = cell
 	if not _stroke.is_empty():
 		_draw_to(cell)
+	_land_problem = Earthworks.Problem.OK
+	if not _land_cells.is_empty():
+		_land_to(cell)
 	if _erasing_roads and town.has_road(cell):
 		town.demolish(cell)
 	if _painting and not is_free():
@@ -287,6 +370,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		preview_changed.emit()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.HOMES:
 		brush = brush % MAX_BRUSH + 1
+		preview_changed.emit()
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and LAND_WORKS.has(tool) and _land_cells.is_empty():
+		land_brush = land_brush % MAX_LAND_BRUSH + 1
 		preview_changed.emit()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.ROAD:
 		road_choice = posmod(road_choice + (-1 if event.shift_pressed else 1), ROADS.size())
@@ -322,6 +408,10 @@ func _press() -> void:
 			_brushing = true
 			_brushed = _hover
 			_brush_to(_hover)
+		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL:
+			_land_base = Earthworks.base_of(town, _hover, _land_brush_cells(), LAND_WORKS[tool])
+			_brushed = _hover
+			_land_to(_hover)
 		Tool.DECOR:
 			_painting = true
 			_painted_at = Vector2.INF
@@ -347,6 +437,10 @@ func _release() -> void:
 	if not _stroke.is_empty():
 		town.place_road(_road_cells(), ROADS[road_choice][1])
 		_stroke.clear()
+	if not _land_cells.is_empty():
+		# ทำตอนปล่อยเมาส์ครั้งเดียว ผู้เล่นเห็นรูปและราคาก่อน
+		_land_problem = sim.work_land(land_cells(), LAND_WORKS[tool], _land_base)
+		_land_cells.clear()
 	if _drag_start != NO_CELL:
 		match tool:
 			Tool.ZONE_WOOD, Tool.ZONE_STONE:
@@ -422,6 +516,14 @@ func _brush_to(cell: Vector2i) -> void:
 		sim.paint_homes(cells.keys())
 
 
+func _land_to(cell: Vector2i) -> void:
+	var steps := maxi(maxi(absi(cell.x - _brushed.x), absi(cell.y - _brushed.y)), 1)
+	for i in range(1, steps + 1):
+		for spot in _land_brush_cells(Vector2i(Vector2(_brushed).lerp(Vector2(cell), i / float(steps)).round())):
+			_land_cells[spot] = true
+	_brushed = cell
+
+
 ## ยกพู่กันแล้วบ้านจึงเริ่มขึ้น
 func _lift_brush() -> void:
 	if not _brushing:
@@ -484,6 +586,12 @@ func marks() -> Array[Dictionary]:
 			for cell in _brush_cells():
 				if erasing or town.quarter.can_paint(cell):
 					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BAD_COLOR if erasing else BRUSH_COLOR, "filled": true})
+		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL:
+			var base := land_base()
+			var is_paid := sim.check_land(land_cells(), LAND_WORKS[tool], base, _hover) == Earthworks.Problem.OK
+			for cell in land_cells():
+				var is_able := Earthworks.check(town, cell, LAND_WORKS[tool], base) == Earthworks.Problem.OK
+				result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": LAND_COLORS[tool] if is_able and is_paid else BAD_COLOR if is_able else FAINT_COLOR, "filled": true})
 		Tool.ROAD:
 			var is_ok := town.check_path(_road_cells()) == Town.BuildError.OK
 			var path := _road_cells()

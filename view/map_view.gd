@@ -28,6 +28,9 @@ func setup(world: WorldMap) -> void:
 			_chunks[Vector2i(x, y) / CHUNK] = chunk
 			add_child(chunk)
 	world.terrain_changed.connect(func(cell: Vector2i) -> void: _chunks[cell / CHUNK].queue_redraw())
+	world.land_changed.connect(func(cells: Array[Vector2i]) -> void:
+		for cell in cells:
+			_chunks[cell / CHUNK].queue_redraw())
 
 
 func _draw_chunk(chunk: Node2D, area: Rect2i) -> void:
@@ -36,7 +39,7 @@ func _draw_chunk(chunk: Node2D, area: Rect2i) -> void:
 		var terrain := _world.terrain_at(cell)
 		# ความต่างของแต่ละช่องมาจากพิกัด วาดใหม่กี่ครั้งก็เหมือนเดิม
 		var look := absi(hash(cell))
-		chunk.draw_colored_polygon(points, COLORS[terrain].darkened((look % 100) / 1600.0))
+		chunk.draw_colored_polygon(points, COLORS[terrain].lightened(minf(_world.level_at(cell), 4.0) * 0.08).darkened((look % 100) / 1600.0))
 		if terrain == WorldMap.Terrain.GRASS:
 			_draw_tufts(chunk, Iso.cell_to_world(cell), look)
 		points.append(points[0])

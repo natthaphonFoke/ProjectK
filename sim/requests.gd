@@ -167,7 +167,7 @@ func _can_make(kind: Goods.Kind) -> bool:
 func _send_cart(place: Region.Place) -> void:
 	var courier := Courier.new()
 	courier.place = place
-	var spots := _sim.town.hall_cells().filter(_sim.pathfinder.is_walkable)
+	var spots := _sim.town.hall_cells().filter(func(cell: Vector2i) -> bool: return _sim.pathfinder.is_walkable(cell) and not _sim.pathfinder.is_cut_off(cell))
 	if spots.is_empty():
 		return
 	var start: Vector2i = spots[_rng.randi_range(0, spots.size() - 1)]

@@ -6,6 +6,7 @@ extends RefCounted
 const ROAD_COST := 1.0
 ## เดินอ้อมกองไฟและของตกแต่ง เว้นแต่ไม่มีทางอื่น
 const YARD_COST := 4.0
+const IN_TOWN_TRIES := 400
 const STAIRS_COST := 1.6
 const TERRAIN_COSTS: Dictionary[int, float] = {
 	WorldMap.Terrain.GRASS: 1.6,
@@ -153,6 +154,17 @@ func nearest_walkable(center: Vector2i, count := 1) -> Array[Vector2i]:
 		var db := b.distance_squared_to(center)
 		return da < db if da != db else a < b)
 	return cells.slice(0, count)
+
+
+## ช่องใกล้จุดนี้ที่เดินถึงศาลากลางได้ จุดนั้นอาจกลายเป็นเนินที่ไม่มีบันไดหรืออยู่ในวงล้อม
+func in_town(near: Vector2i) -> Vector2i:
+	var first := nearest_walkable(near)[0]
+	if not is_cut_off(first):
+		return first
+	for cell in nearest_walkable(near, IN_TOWN_TRIES):
+		if not is_cut_off(cell):
+			return cell
+	return first
 
 
 ## เดินทแยงได้เฉพาะเมื่อสองข้างว่าง ดังนั้นไล่แค่สี่ทิศก็ครบ
