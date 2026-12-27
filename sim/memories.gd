@@ -87,6 +87,11 @@ var _town: Town
 var _surroundings: Surroundings
 
 
+## ความสุขที่บ้านขั้นนี้ให้คนที่อยู่
+static func joy_of_tier(tier: int) -> float:
+	return FINE_HOME_EFFECT + GRAND_HOME_EFFECT * (tier - 1) if tier > 0 else 0.0
+
+
 func _init(town: Town, surroundings: Surroundings) -> void:
 	_town = town
 	_surroundings = surroundings
@@ -185,7 +190,7 @@ func _conditions(villager: Villager) -> Array[Dictionary]:
 		found.append({"text": "ยังไม่มีบ้านของตัวเอง", "effect": NO_HOUSE_EFFECT})
 	elif _town.buildings.has(villager.home) and _town.buildings[villager.home].tier > 0:
 		var tier := _town.buildings[villager.home].tier
-		found.append({"text": "อยู่%s" % ("คฤหาสน์หรู" if tier > 1 else "บ้านหลังงาม"), "effect": FINE_HOME_EFFECT + GRAND_HOME_EFFECT * (tier - 1)})
+		found.append({"text": "อยู่%s" % ("คฤหาสน์หรู" if tier > 1 else "บ้านหลังงาม"), "effect": joy_of_tier(tier)})
 	for liked: StringName in _surroundings.cheers_of(villager.home):
 		found.append({"text": Surroundings.CHEER_NAMES[liked], "effect": Surroundings.CHEER[liked]})
 	var beauty := _surroundings.beauty_of(villager.home)

@@ -49,6 +49,11 @@ func watch(villager: Villager, following: bool) -> void:
 	_followed = villager if following else null
 
 
+## ภาพ 2D ไม่มีเส้นรอบบ้านที่เลือก
+func choose(_building: Building) -> void:
+	pass
+
+
 func look_at_cell(cell: Vector2i) -> void:
 	_followed = null
 	_camera.position = Iso.cell_to_world(cell)

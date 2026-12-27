@@ -75,8 +75,7 @@ func _create_row(index: int) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 0)
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
-	var body := PanelContainer.new()
-	body.theme_type_variation = &"CellPanel"
+	var body := Kit.cell(true, index > 0)
 	body.custom_minimum_size = Vector2(118.0, 56.0)
 	row.add_child(body)
 	var column := VBoxContainer.new()

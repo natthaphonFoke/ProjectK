@@ -16,6 +16,10 @@ const HOME_FIRE: Array[Vector2] = [Vector2(5.0, 9.0), Vector2(16.0, 23.5)]
 const WORK_FIRE: Array[Vector2] = [Vector2(6.5, 18.5)]
 const LAMP_STEP := 0.02
 ## ระยะบนจอที่ถือว่าชี้โดนคน
+## เครื่องมือที่ชี้อาคาร ไม่ใช่ชี้พื้น และช่วงความสูงที่ค้นหาอาคารตามสายตา
+const POINTING: Array[BuildController.Tool] = [BuildController.Tool.NONE, BuildController.Tool.UPGRADE, BuildController.Tool.DEMOLISH]
+const PICK_HEIGHT := 9.0
+const PICK_STEP := 0.4
 const PICK_PIXELS := 26.0
 ## ความสูงของชานหอยาม
 const TOWER_TOP := 3.4
@@ -29,8 +33,9 @@ var _build: BuildController
 var _ground := GroundView.new()
 var _zones := MarksView.new(0.035)
 var _preview := MarksView.new(0.055)
-var _cursor := MarksView.new(0.045)
-var _cursor_cell := Vector2i(-9999, -9999)
+var _cursor := ChalkRing.new()
+## เส้นทองรอบบ้านที่เปิดการ์ดอยู่
+var _chosen := ChalkRing.new(Color("ffd45e"))
 var _buildings: Dictionary[int, BuildingView3D] = {}
 var _villagers: Array[VillagerView3D] = []
 ## งานวาดที่ค้างหลังเมืองเปลี่ยน ทำเฟรมละอย่าง เกมจึงไม่กระตุกตอนวางของ
@@ -124,7 +129,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	if Look.painted:
 		_paint_scene()
 	add_child(_sounds)
-	for marks: MarksView in [_zones, _cursor, _preview]:
+	for marks: Node3D in [_zones, _cursor, _chosen, _preview]:
 		add_child(marks)
 	_ring.mesh = _ring_mesh()
 	_arrow.mesh = _arrow_mesh()
@@ -425,8 +430,30 @@ func view_state() -> Dictionary:
 		"focus": camera.focus, "yaw": camera.yaw, "pitch": camera.pitch, "distance": camera.distance}}
 
 
+## ตอนไม่ได้วางของ ชี้ตรงไหนของตัวอาคารก็นับเป็นอาคารนั้น ไม่ใช่พื้นที่อยู่ข้างหลัง
 func hovered_cell() -> Vector2i:
+	if _build.tool in POINTING:
+		var building := building_under(get_viewport().get_mouse_position())
+		if building:
+			return building.origin
 	return Vector2i(hovered_point().round())
+
+
+## อาคารแรกที่เส้นสายตาผ่านจุดนี้บนจอ ไล่จากระดับยอดหลังคาลงมาถึงพื้น
+func building_under(pixel: Vector2) -> Building:
+	var from := camera.project_ray_origin(pixel)
+	var along := camera.project_ray_normal(pixel)
+	if along.y > -0.05:
+		return null
+	var ground := Grid3D.ground_point(from, along)
+	var length := minf(PICK_HEIGHT / -along.y, from.distance_to(ground))
+	var steps := ceili(length / PICK_STEP)
+	for i in steps + 1:
+		var point := ground - along * length * (1.0 - float(i) / steps)
+		var building := _sim.town.building_at(Vector2i((Vector2(point.x, point.z) / Grid3D.CELL).round()))
+		if building and _buildings.has(building.id) and _buildings[building.id].holds(point):
+			return building
+	return null
 
 
 ## จุดที่เมาส์ชี้ หน่วยเป็นช่อง
@@ -484,13 +511,24 @@ func show_villagers(fraction: float, delta: float) -> void:
 	_festival.show_at(clampf(daylight.lamp_power / 1.5, 0.0, 1.0), real_delta)
 	for yard: YardView3D in _yards.values():
 		yard.show_at(real_delta)
+	_cursor.outline(_pointed_at())
+
+
+## มุมของอาคารที่กำลังจะวาง หรืออาคารหรือช่องที่เมาส์ชี้
+func _pointed_at() -> PackedVector2Array:
+	var planned := _build.planned_building()
+	if planned:
+		return ChalkRing.corners_of(planned)
 	var cell := hovered_cell()
-	if cell != _cursor_cell:
-		_cursor_cell = cell
-		var marks: Array[Dictionary] = []
-		if _sim.world.in_bounds(cell):
-			marks.append({"rect": Rect2i(cell, Vector2i.ONE), "color": Color(1, 1, 1, 0.8), "filled": false})
-		_cursor.show_marks(marks)
+	if _build.tool != BuildController.Tool.NONE or not _sim.world.in_bounds(cell):
+		return PackedVector2Array()
+	var building := _sim.town.building_at(cell)
+	return ChalkRing.corners_of(building) if building else ChalkRing.around(Rect2(cell, Vector2.ONE))
+
+
+## เส้นทองรอบอาคารที่เลือก null คือไม่เลือก
+func choose(building: Building) -> void:
+	_chosen.outline(ChalkRing.corners_of(building) if building else PackedVector2Array())
 
 
 ## วงแหวนใต้คนที่เลือก null คือไม่เลือกใคร

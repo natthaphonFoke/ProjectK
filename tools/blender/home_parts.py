@@ -417,4 +417,38 @@ for k,(c,m,d) in enumerate(TRADES):
         n=Vector((s,0,0)); h.face([o+Vector((s*.03,x,z)) for x,z in big],'timber',.9,n,.4); h.face([o+Vector((s*.034,x,z)) for x,z in q],c,1.06,n,.5)
         put=lambda pts,color,light:h.face([o+Vector((s*(.040 if color==m else .043),p[0]*.155,p[1]*.155)) for p in pts],color,light,n,.5); mark(h,put,k,m,d)
     h.done()
+# ===== what makes a home finer (tiers 1 and 2). they come last so that the parts above keep their shapes
+h=House('winbox'); w=face()   # flowers under a window, the sill at height 0
+h.slab(w,.22,.78,-.17,-.05,.02,.17,'timber',1.05); h.slab(w,.20,.80,-.065,-.035,.01,.19,'timber',1.15)
+for i in range(46): u=R.uniform(.22,.78); v=R.gauss(.0,.05); h.dab(w.at(u,v,R.uniform(.08,.21)),w.n+Z*R.uniform(.2,.9),.050,.045,'leaf' if i%5<2 else ['bloom','gold','plaster','bloom'][int(u*7)%4],R.uniform(.88,1.12),w.n+Z*.6,None,6,.25)
+for i in range(12): h.dab(w.at(R.uniform(.24,.76),R.uniform(-.24,-.10),.20),w.n+Z*.2,.045,.04,R.choice(['leaf','leaf','bloom']),R.uniform(.8,1.0),w.n+Z*.3,None,6,.25)
+h.done()
+h=House('hood')   # a small tiled roof over a door, x 0..1, its foot at height 0
+[h.bar((u,0,-.34),(u,-.46,.04),.032) for u in(.08,.92)]; [h.bar((u,.02,.05),(u,-.56,.05),.040) for u in(.08,.92)]; h.bar((.02,-.54,.06),(.98,-.54,.06),.040)
+h.gable(.06,.94,-.58,.02,.08,.52,'y',.12,.06,.0,'roof','plaster'); h.solid((.5,-.70,.62),.055,'gold',lambda d:1.0+.2*d.z,ICO1); h.done()
+h=House('finial'); h.limb([(0,0,-.12),(0,0,.10),(0,0,.16)],[.05,.035,.06],'slate',8); h.solid((0,0,.24),.085,'gold',lambda d:.95+.22*d.z,ICO1); h.limb([(0,0,.30),(0,0,.52)],[.030,.004],'gold',6,1.05); h.done()
+h=House('vane'); h.bar((0,0,-.15),(0,0,.80),.020,'iron'); h.solid((0,0,.20),.075,'gold',lambda d:.95+.22*d.z,ICO1); [h.bar((-.17*c,-.17*k,.36),(.17*c,.17*k,.36),.011,'iron') for c,k in((1,0),(0,1))]   # a golden cock that shows the wind
+for s in(-.012,.012):
+    n=Vector((0,s,0)); put=lambda q,l=1.05:h.face([Vector((x,s,.60+z)) for x,z in q],'gold',l,n,.5)
+    put([(-.34,.00),(.10,.02),(.10,.05),(-.34,.03)]); put([(-.42,.015),(-.30,-.05),(-.30,.08)]); put([(-.12,.06),(.08,.04),(.14,.16),(.02,.17),(-.10,.15)]); put([(.08,.10),(.30,.20),(.26,.36),(.14,.28)],1.12); put([(-.13,.12),(-.06,.15),(-.08,.30),(-.17,.28)]); put([(-.17,.24),(-.25,.21),(-.17,.20)],.9); h.face([Vector((x,s*1.2,.60+z)) for x,z in((-.17,.28),(-.08,.29),(-.07,.37),(-.12,.33),(-.16,.37))],'cloth',1.05,n,.5)
+h.done()
+h=House('gurn')   # a stone urn with flowers beside a door
+h.block((0,0,0),(.32,.32,.10),'sand'); h.limb([(0,0,.09),(0,0,.17),(0,0,.24),(0,0,.42),(0,0,.46)],[.07,.05,.11,.17,.19],'sand',12,1.04)
+for i in range(44): a,r=R.random()*TAU,R.random()**.5*.21; h.dab(Vector((r*math.cos(a),r*math.sin(a),.50+.16*(1-r/.21)+R.uniform(-.03,.05))),Vector((math.cos(a)*r*4,math.sin(a)*r*4,.8)),.055,.05,['bloom','leaf','bloom','plaster','leaf'][i%5],R.uniform(.88,1.12),None,None,6,.25)
+h.done()
+h=House('gball')   # a tree clipped into two balls in a pot
+h.block((0,0,0),(.36,.36,.05),'timber'); h.block((0,0,.04),(.32,.32,.24),'timber',0,1.05); h.bar((0,0,.24),(0,0,1.10),.030)
+for z,r in((.62,.25),(1.08,.18)):
+    h.solid((0,0,z),(r*.92,r*.92,r*.92),'leaf',lambda d:.55+.25*d.z)
+    for i in range(int(260*r)): d=Vector((R.gauss(0,1),R.gauss(0,1),R.gauss(.1,1))).normalized(); h.dab(Vector((0,0,z))+d*r,d,.055,.045,'leaf',.66+.36*d.z,d+Z*.2,None,6,.10)
+h.done()
+h=House('gfount')   # a small fountain in the yard of a mansion
+n=12
+for i in range(n):
+    a=TAU*(i+.5)/n; h.block((.62*math.cos(a),.62*math.sin(a),-.05),(.34,.17,.31),['sand','stone','sand'][i%3],a+math.pi/2,R.uniform(.94,1.06))
+h.face([Vector((.60*math.cos(TAU*k/18),.60*math.sin(TAU*k/18),.17)) for k in range(18)],'slate',1.9,Z,.5); h.limb([(0,0,0),(0,0,.30),(0,0,.52),(0,0,.60),(0,0,.66)],[.15,.09,.07,.27,.32],'sand',14,1.04)
+h.face([Vector((.29*math.cos(TAU*k/16),.29*math.sin(TAU*k/16),.665)) for k in range(16)],'slate',2.1,Z,.5); h.limb([(0,0,.64),(0,0,.84)],[.06,.035],'sand',10); h.solid((0,0,.90),.075,'gold',lambda d:1.0+.2*d.z,ICO1)
+for k in range(6):   # threads of falling water
+    a=TAU*k/6+.2; c,s=math.cos(a),math.sin(a); q=[Vector((c*r,s*r,z)) for r,z in((.30,.67),(.38,.62),(.43,.42),(.45,.18))]; [h.limb([x,y],[.020,.024],'plaster',5,1.15) for x,y in zip(q,q[1:])]
+h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/home_parts.glb'),export_materials='NONE')

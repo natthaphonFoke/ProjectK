@@ -124,6 +124,8 @@ func take(views:String,at:Dictionary)->void:
 	n=0
 	for v in views.split(";"):
 		# UI=1 เห็นหน้าจอเมนูด้วย: "!คำสั่ง" สั่งอะไรก็ได้ของ main.gd แล้วถ่ายที่มุมเดิม เช่น !_build.select_tool(16) "@x,y" เลื่อนเมาส์ไปจุดนั้นบนจอแล้วถ่าย
+		# "?ไฟล์.gd" รันสคริปต์ที่มี func go(main) ในฉากที่เปิดอยู่ ใช้ตรวจอะไรที่ต้องอ่านจากฉากจริง
+		if v.begins_with("?"): await load(v.substr(1)).new().go(m); continue
 		if v.begins_with("!") or v.begins_with("@"):
 			if v[0]=="@": root.warp_mouse(Vector2(float(v.substr(1).split(",")[0]),float(v.split(",")[1])))
 			else:

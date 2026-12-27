@@ -90,7 +90,7 @@ func _refresh() -> void:
 	_title.tooltip_text = "%s\nกดเพื่อย่อหรือขยาย" % ("เป้าหมายของนคร" if is_last else "จาก%s สู่%s" % [Eras.NAMES[era], Eras.NAMES[era + 1]])
 	_rows.visible = _open
 	while _rows.get_child_count() < goals.size():
-		_rows.add_child(_create_row())
+		_rows.add_child(_create_row(_rows.get_child_count() % 2 == 0))
 	for i in _rows.get_child_count():
 		var row: PanelContainer = _rows.get_child(i)
 		row.visible = i < goals.size()
@@ -104,9 +104,8 @@ func _refresh() -> void:
 	reset_size()
 
 
-static func _create_row() -> PanelContainer:
-	var cell := PanelContainer.new()
-	cell.theme_type_variation = &"CellPanel"
+static func _create_row(is_left: bool) -> PanelContainer:
+	var cell := Kit.cell(is_left)
 	cell.custom_minimum_size = CELL
 	cell.mouse_filter = Control.MOUSE_FILTER_PASS
 	var column := VBoxContainer.new()

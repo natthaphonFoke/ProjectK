@@ -20,18 +20,19 @@ func _init(town: Town, trade: Trade) -> void:
 	_trade = trade
 
 
-## บ้านในย่านใช้และจ่ายตามขนาด กระท่อมเล็กไม่เบิกอะไร
-static func uses_of(home: Building) -> Dictionary[int, int]:
+## บ้านในย่านใช้และจ่ายตามขนาด กระท่อมเล็กไม่เบิกอะไร ใส่ at เพื่อถามของขั้นอื่น
+static func uses_of(home: Building, at := -1) -> Dictionary[int, int]:
 	var needs: Dictionary[int, int] = {}
-	for kind: int in USES[home.tier]:
-		var amount := floori(USES[home.tier][kind] * _share(home))
+	var tier := home.tier if at < 0 else at
+	for kind: int in USES[tier]:
+		var amount := floori(USES[tier][kind] * _share(home))
 		if amount > 0:
 			needs[kind] = amount
 	return needs
 
 
-static func coins_of(home: Building) -> int:
-	return floori(COINS[home.tier] * _share(home))
+static func coins_of(home: Building, at := -1) -> int:
+	return floori(COINS[home.tier if at < 0 else at] * _share(home))
 
 
 static func _share(home: Building) -> float:

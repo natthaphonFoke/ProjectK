@@ -26,6 +26,7 @@
 [ext_resource type="Script" path="res://view/clock_panel.gd" id="32"]
 [ext_resource type="Script" path="res://view/compass.gd" id="33"]
 [ext_resource type="Script" path="res://view/announcer.gd" id="34"]
+[ext_resource type="Script" path="res://view/home_panel.gd" id="35"]
 
 [node name="UI" type="CanvasLayer"]
 
@@ -180,6 +181,12 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 8
 script = ExtResource("31")
+
+[node name="HomePanel" type="PanelContainer" parent="Side"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 8
+script = ExtResource("35")
 
 [node name="PersonPanel" type="PanelContainer" parent="Side"]
 visible = false

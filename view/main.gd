@@ -60,6 +60,7 @@ var _town_view: Dictionary = {}
 @onready var _target_panel: TargetPanel = $UI/TargetPanel
 @onready var _villager_panel: VillagerPanel = $UI/VillagerPanel
 @onready var _person_panel: PersonPanel = $UI/Side/PersonPanel
+@onready var _home_panel: HomePanel = $UI/Side/HomePanel
 @onready var _order_bar: OrderBar = $UI/OrderBar
 @onready var _hero_bar: HeroBar = $UI/HeroBar
 @onready var _alert: AlertPanel = $UI/AlertPanel
@@ -79,6 +80,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	add_child(Portraits.new())
+	add_child(HomePictures.new())
 	var data := _next_data
 	_next_data = {}
 	var on_title := shows_title and not _started
@@ -112,6 +114,11 @@ func _ready() -> void:
 		_villager_panel.hide()
 		_person_panel.open(villager, true))
 	_person_panel.watched.connect(_world.watch)
+	_home_panel.setup(sim)
+	_home_panel.chosen.connect(_world.choose)
+	_home_panel.person_chosen.connect(func(villager: Villager) -> void:
+		_home_panel.close()
+		_person_panel.open(villager, true))
 	var settings: SettingsPanel = $UI/SettingsPanel
 	# สลับแนวภาพโดยเปิดฉากใหม่จากเมืองเดียวกัน มีเฉพาะตัวเกม 3D
 	settings.can_choose_look = _world is World3DView
@@ -202,7 +209,8 @@ func _dress_buttons() -> void:
 						other.hide()
 				$UI/NewTownPanel.hide()
 				if window != _map_panel:
-					_person_panel.close())
+					_person_panel.close()
+					_home_panel.close())
 		if window.has_signal(&"closed"):
 			window.connect(&"closed", window.hide)
 
@@ -280,7 +288,7 @@ func _watch_trade() -> void:
 
 func _watch_requests() -> void:
 	var panel: RequestPanel = $UI/Side/RequestPanel
-	panel.others = [$UI/Side/GuidePanel, $UI/Side/PersonPanel]
+	panel.others = [$UI/Side/GuidePanel, $UI/Side/PersonPanel, _home_panel]
 	panel.setup(sim)
 	sim.requests.arrived.connect(func(request: Dictionary) -> void:
 		_messages.post("%sขอ%s %d ให้ %d เหรียญ" % [Region.NAMES[request.place], Goods.NAMES[request.kind], request.amount, request.coins], Kit.TITLE))
@@ -506,10 +514,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT or _build.tool != BuildController.Tool.NONE:
 		return
 	var villager: Villager = _world.hovered_villager()
+	var building := sim.town.building_at(_world.hovered_cell())
 	if villager:
+		_home_panel.close()
 		_person_panel.open(villager, false)
+	elif building and building.type == BuildingTypes.COTTAGE:
+		_person_panel.close()
+		_home_panel.open(building)
 	else:
 		_person_panel.close()
+		_home_panel.close()
 
 
 func _save_by_hand() -> void:

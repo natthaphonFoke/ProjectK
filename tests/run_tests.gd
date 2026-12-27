@@ -4291,3 +4291,47 @@ func test_danger_is_announced_first() -> void:
 	news.free()
 	for kind: Lacks.Kind in Lacks.Kind.values():
 		check(not NeedMark.sentence(kind, Goods.Kind.ALE, 0.5).contains("%d") and not NeedMark.sentence(kind, Goods.Kind.ALE, 0.5).contains("%s"), "sentence %d is whole" % kind)
+
+
+## ยกระดับแล้วยังเป็นบ้านหลังเดิม: เรือนเดิมอยู่ครบที่เดิม มีแค่ของเพิ่มเข้ามา
+func test_a_finer_home_is_still_the_same_home() -> void:
+	for look: StringName in [HomeRules.HUT, HomeRules.HOME, HomeRules.TOWN, HomeRules.SHORE, HomeRules.WHEEL, HomeRules.MILL, HomeRules.INN, HomeRules.TREE, HomeRules.BELFRY, HomeRules.MAGE]:
+		for size: Vector2i in [Vector2i(2, 2), Vector2i(3, 3)]:
+			var site := HomeSite.new()
+			site.look = look
+			site.style = HomeRules.STREET
+			site.front = size
+			var plain := HomeBuilder.build(site, 0, 5)
+			for tier in [1, 2]:
+				var finer := HomeBuilder.build(site, tier, 5)
+				var grown := 0
+				for wall in plain.walls:
+					grown += int(finer.walls.any(func(other: Rect2) -> bool: return other.position.distance_to(wall.position) < 0.2 and other.end.distance_to(wall.end) < 0.2))
+				check(grown == plain.walls.size(), "%s %s keeps its houses at tier %d: %d of %d" % [look, size, tier, grown, plain.walls.size()])
+				check(finer.mesh.get_aabb().end.y < 11.0, "%s %s is not a skyscraper" % [look, size])
+			if look in [HomeRules.HUT, HomeRules.HOME, HomeRules.TOWN]:
+				var counts: Array = [0, 1, 2].map(func(tier: int) -> int: return HomeBuilder.build(site, tier, 5).mesh.surface_get_array_len(0))
+				check(counts[0] < counts[1] and HomeBuilder.build(site, 2, 5).walls.size() == plain.walls.size() + 1, "%s %s gets flowers, then a tower: %s" % [look, size, counts])
+
+
+## การ์ดของบ้านบอกค่าจริงของขั้นนี้กับขั้นถัดไป และกดยกระดับได้จากการ์ด
+func test_the_home_card_tells_what_an_upgrade_gives() -> void:
+	var sim := _craft_town()
+	var home := sim.town.building_at(Vector2i(35, 35))
+	var panel := HomePanel.new()
+	panel.setup(sim)
+	var chosen: Array = []
+	panel.chosen.connect(func(target: Building) -> void: chosen.append(target))
+	panel.open(home)
+	check(panel._go.disabled and panel._reason.visible, "no cloth yet")
+	sim.town.stock.add(Goods.Kind.CLOTH, 20)
+	var places := Housing.places_of(home, 1)
+	var coins := Taxes.coins_of(home, 1)
+	panel._refresh()
+	check(not panel._go.disabled and not panel._reason.visible, "can be made finer")
+	panel._upgrade()
+	check(home.tier == 1 and Housing.places_of(home) == places and Taxes.coins_of(home) == coins, "gives what the card promised")
+	check(panel._reason.text == BuildController.UPGRADE_TEXT[Town.UpgradeError.TOO_EARLY], "and says what the next step needs")
+	panel.close()
+	check(chosen == [home, null], "the ring comes and goes")
+	panel.free()

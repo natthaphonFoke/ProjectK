@@ -38,6 +38,7 @@ var _scaffold: MultiMeshInstance3D
 var _site_paint: Array[ShaderMaterial] = []
 var _site_height := 0.0
 var _roof := 0.0
+var _half := Vector2.ONE
 var _crops: Array[MultiMeshInstance3D] = []
 var _drawn_ready := -1
 
@@ -93,10 +94,22 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
 		mesh.material_overlay = null if building.on_road or not building.is_done() else _overlay()
 	var half := (Vector2(rect.size) if building.is_merged() else Vector2(front)) * Grid3D.CELL / 2.0
+	_half = half
 	_raise_flags(half)
 	lamp.position = Basis(Vector3.UP, _model.rotation.y) * Vector3(0.2, 1.7, half.y + 0.5)
 	if just_done or polished or (reshaped and building.is_done()):
 		rise()
+	if polished:
+		var shine := UpgradeShine.new(half, _roof)
+		shine.rotation.y = _model.rotation.y
+		add_child(shine)
+
+
+## จุดนี้อยู่ในตัวอาคารไหม หลังคาลาดลงหาชายคา จึงนับเต็มที่แค่ช่วงผนัง
+func holds(point: Vector3) -> bool:
+	var at := (point - position) * Basis(Vector3.UP, _model.rotation.y)
+	var part := maxf(absf(at.x) / maxf(_half.x, 0.1), absf(at.z) / maxf(_half.y, 0.1))
+	return part <= 1.0 and at.y <= _roof * lerpf(1.0, 0.55, part)
 
 
 ## จุดเหนือยอดหลังคา ใช้วางไอคอน

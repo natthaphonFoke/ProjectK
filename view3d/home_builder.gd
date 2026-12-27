@@ -50,6 +50,11 @@ const TALLEST := 3
 const SHOPS := 0.62
 const TRADES := 6
 const SIGN_AT := 1.66
+## ขั้นที่เป็นคฤหาสน์ ความสูงของขอบหน้าต่างชั้นล่างกับชั้นบน และของหลังคาคลุมประตู
+const GRAND := 2
+const SILL := 0.50
+const UPPER_SILL := 0.42
+const HOOD_AT := 1.20
 ## ตัวเรือนกินที่กี่ส่วนของหน้ากว้าง ที่เหลือเป็นสวน
 const FULLNESS: Dictionary[StringName, float] = {HomeRules.HUT: 0.60, HomeRules.HOME: 0.70, HomeRules.TOWN: 0.88, HomeRules.SHORE: 0.76, HomeRules.WHEEL: 0.74}
 
@@ -83,6 +88,8 @@ class Body:
 	var is_shed := false
 	## มุขของเรือนใหญ่ ไม่มีปล่องไฟหรือปีกของตัวเอง
 	var is_part := false
+	## ป้อมมุมบ้านของคฤหาสน์
+	var is_turret := false
 	var form := Form.PLAIN
 	## หลังคาชันกว่าปกติกี่เท่า
 	var steep := 1.0
@@ -155,13 +162,16 @@ var _tints := PackedColorArray()
 var _is_loose := false
 ## ของในสวนที่วางแล้ว: x z รัศมี
 var _things: Array[Vector3] = []
+## ประตูหน้าของบ้านงาม ไว้ใส่หลังคาคลุมประตูหรือมุขเสา
+var _doors: Array[Transform3D] = []
 
 
 ## seed ต่างกันได้บ้านไม่ซ้ำ ชุดเดียวกันได้หลังเดิมทุกครั้งที่เปิดเกม
 static func build(site: HomeSite, tier: int, number: int) -> Home:
 	var key := "%s %d %d" % [site.key(), tier, number]
 	if not _homes.has(key):
-		_homes[key] = HomeBuilder.new()._build(site, tier, hash(key))
+		# ทุกขั้นใช้เลขสุ่มเดียวกัน ยกระดับแล้วจึงยังเป็นบ้านหลังเดิมที่งามขึ้น
+		_homes[key] = HomeBuilder.new()._build(site, tier, hash("%s 0 %d" % [site.key(), number]))
 	return _homes[key]
 
 
@@ -222,10 +232,20 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 			_plan_inn()
 		_:
 			_plan_row()
-	for body in _bodies:
-		_raise(body)
-	for body in _bodies:
-		_dress(body)
+	if tier >= GRAND and site.look in [HomeRules.HUT, HomeRules.HOME, HomeRules.TOWN, HomeRules.SHORE, HomeRules.WHEEL]:
+		_rng.seed = hash([number, 99])
+		_plan_turret()
+	# เริ่มสุ่มใหม่ทีละเรือน เรือนที่สูงขึ้นหนึ่งชั้นจะได้ไม่ทำให้เรือนอื่นเปลี่ยนไปด้วย
+	for i in _bodies.size():
+		_rng.seed = hash([number, i])
+		_raise(_bodies[i])
+	for i in _bodies.size():
+		_rng.seed = hash([number, i, 1])
+		_dress(_bodies[i])
+	if tier > 0:
+		_rng.seed = hash([number, 98])
+		_adorn()
+	_rng.seed = hash([number, 97])
 	if site.stands:
 		_stand_in_water()
 	if site.look != HomeRules.TREE:
@@ -700,6 +720,11 @@ func _wall(body: Body, side: int, level: int, y: float, high: float, kind: Strin
 				kinds = 1
 		var version := _rng.randi() % kinds
 		_add(StringName(part + (str(version) if version else "")), place)
+		if _tier > 0 and side == HomeSite.Face.FRONT and part.ends_with("_win"):
+			# กระถางดอกไม้ใต้หน้าต่างทุกบานด้านหน้า
+			_add(&"winbox", Transform3D(Basis(along, Vector3.UP, out), start + along * (wide * 0.5 - 0.5) + Vector3.UP * (SILL if level == 0 else UPPER_SILL)))
+		if i == door and side == HomeSite.Face.FRONT and _tier > 0 and body.base == 0.0 and not body.is_shed and not body.is_shop:
+			_doors.append(Transform3D(Basis(along, Vector3.UP, out), start + along * (wide * 0.5 - 0.5) + out * (body.jetty if body.floors > 1 else 0.0)))
 		if i == shop:
 			# ป้ายไม้มีตราของร้านแขวนเหนือประตูร้าน
 			_add(StringName("shopboard_%d" % _trade(body)), Transform3D(Basis(along, Vector3.UP, out), start + along * (wide * 0.5 - 0.5 + (-0.5 if door < shop else 0.5) * wide) + Vector3.UP * SIGN_AT + (out * body.jetty if body.floors > 1 else Vector3.ZERO)))
@@ -773,6 +798,78 @@ func _cover(body: Body) -> void:
 ## ความสูงของหลังคาที่ระยะ across จากสัน
 static func _roof_at(body: Body, across: float) -> float:
 	return body.top() + (body.half() - absf(across)) * PITCH * body.steep + 0.05
+
+
+# ===== บ้านงามและคฤหาสน์
+
+## ป้อมมุมบ้านยอดแหลมของคฤหาสน์ สูงกว่าเรือนใหญ่สุดหนึ่งช่วง ตั้งซ้อนมุมหน้าบ้านจึงไม่กินที่สวน
+func _plan_turret() -> void:
+	var hall: Body = _bodies[0]
+	for body in _bodies:
+		if body.base == 0.0 and not body.is_shed and not body.is_part and body.door == HomeSite.Face.FRONT and body.x1 - body.x0 > hall.x1 - hall.x0:
+			hall = body
+	var size := clampf((hall.x1 - hall.x0) * 0.55, 0.95, 1.2)
+	var is_left := _is_free_corner(hall, true) and (not _is_free_corner(hall, false) or _chance(0.5))
+	var from := hall.x0 - 0.10 if is_left else hall.x1 - size + 0.10
+	var front := minf(hall.front_of(hall.floors - 1) + 0.12, _site.front.y - 0.12)
+	var tower := Body.at(from, from + size, front - size, front)
+	tower.form = Form.TOWER
+	tower.floors = hall.floors + 1
+	tower.ground = "s"
+	tower.upper = "s" if hall.upper == "s" else "w"
+	tower.roof = "r"
+	tower.along_x = false
+	tower.hips = 3
+	tower.steep = 2.1
+	tower.is_part = true
+	tower.is_turret = true
+	if hall.x1 - hall.x0 < 2.2:
+		# เรือนแคบป้อมบังประตูเดิม เข้าบ้านทางป้อมแทน
+		tower.door = HomeSite.Face.FRONT
+	_bodies.append(tower)
+
+
+func _is_free_corner(body: Body, is_left: bool) -> bool:
+	var x := body.x0 - 0.4 if is_left else body.x1 + 0.4
+	return absf(x) < _site.front.x and _bodies.all(func(other: Body) -> bool: return other == body or not other.holds(x, body.z1 - 0.3))
+
+
+## ของที่ทำให้บ้านงามขึ้นตามขั้น: ยอดทองบนสันหลังคา หลังคาคลุมประตู กระถางหินข้างประตู และน้ำพุในลานคฤหาสน์
+func _adorn() -> void:
+	var is_grand := _tier >= GRAND
+	for body in _bodies:
+		if body.is_shed or body.hips < 0 or body.base > 0.5:
+			continue
+		if body.is_turret:
+			_put(&"vane", Vector3(body.middle().x, body.ridge() + 0.02, body.middle().y), _between(-0.6, 0.6))
+		elif body.hips == 3:
+			if body.half() * 2.0 >= (body.x1 - body.x0 if body.along_x else body.front_of(body.floors - 1) - body.z0) - 0.1 and _site.look != HomeRules.MAGE:
+				_put(&"finial", Vector3(body.middle().x, body.ridge() + 0.04, (body.front_of(body.floors - 1) + body.z0) / 2.0))
+		elif not body.is_part or is_grand:
+			var middle := (body.front_of(body.floors - 1) + body.z0) / 2.0
+			if body.along_x:
+				for x: float in [body.x0 - 0.05, body.x1 + 0.05]:
+					_put(&"finial", Vector3(x, body.ridge() + 0.06, middle))
+			else:
+				_put(&"finial", Vector3(body.middle().x, body.ridge() + 0.06, body.front_of(body.floors - 1) + 0.05))
+	for door in _doors:
+		if _bodies.any(func(body: Body) -> bool: return body.is_turret and body.holds(door.origin.x + 0.5, door.origin.z + 0.2, 0.12)):
+			continue
+		_add(&"hood", door.translated(Vector3.UP * HOOD_AT))
+		if _site.is_afloat():
+			continue
+		for side: float in [-0.12, 1.12]:
+			var at := Vector3(door.origin.x + side, 0.0, door.origin.z + 0.26)
+			if _room_at(at, 0.16):
+				_put(&"gball" if is_grand else &"gurn", at, _rng.randf() * TAU)
+				_things.append(Vector3(at.x, at.z, 0.2))
+	if is_grand and not _site.is_afloat():
+		for tries in 24:
+			var at := Vector3(_between(-_site.front.x + 0.8, _site.front.x - 0.8), 0, _between(-_site.front.y + 0.8, _site.front.y - 0.8))
+			if _room_at(at, 0.78):
+				_put(&"gfount", at)
+				_things.append(Vector3(at.x, at.z, 0.8))
+				break
 
 
 # ===== ของบนเรือน

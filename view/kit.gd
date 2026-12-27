@@ -160,6 +160,17 @@ static func band(line: Color, across: float, down: float, radius: int) -> PanelC
 	return made
 
 
+## ช่องในตั๋ว right กับ top คือด้านที่มีเส้นคั่น ช่องริมไม่มีเส้นจึงไม่ล้นมุมมนของตั๋ว
+static func cell(right: bool, top := true) -> PanelContainer:
+	var box := _flat(Color.TRANSPARENT, 0, 7, 3)
+	box.border_width_top = int(top)
+	box.border_width_right = int(right)
+	box.border_color = EDGE
+	var made := PanelContainer.new()
+	made.add_theme_stylebox_override(&"panel", box)
+	return made
+
+
 ## ภาพใหญ่กว่าที่ของมัน จึงโผล่พ้นขอบบนของแผ่นเหมือนปุ่มแถบล่าง
 static func crest(symbol: Texture2D, room := 40.0, high := 30.0, grown := 1.35) -> Control:
 	var place := Control.new()
@@ -302,11 +313,6 @@ static func _dress_theme(made: Theme) -> void:
 	_vary(made, &"CardPanel", &"PanelContainer", _flat(PAPER, 14, 10, 6, 0, 1))
 	# ตั๋ว: ช่องในตั๋วชิดขอบเอง
 	_vary(made, &"TicketPanel", &"PanelContainer", _flat(Color(PAPER, 0.98), 12, 0, 0, 8))
-	var cell_panel := _flat(Color.TRANSPARENT, 0, 7, 3)
-	cell_panel.border_width_top = 1
-	cell_panel.border_width_right = 1
-	cell_panel.border_color = EDGE
-	_vary(made, &"CellPanel", &"PanelContainer", cell_panel)
 	_vary(made, &"NotePanel", &"PanelContainer", _flat(Color(PAPER, 0.94), 10, 9, 2, 3))
 	_vary(made, &"PillPanel", &"PanelContainer", _flat(Color(PAPER, 0.96), 10, 6, 0, 3))
 	_vary(made, &"BadgePanel", &"PanelContainer", _flat(BADGE, 10, 6, 0))
