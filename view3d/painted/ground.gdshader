@@ -3,6 +3,7 @@ render_mode diffuse_lambert_wrap, specular_disabled;
 // พื้นแบบภาพวาด ข้อมูลช่องเหมือน ../ground.gdshader
 
 #include "painted.gdshaderinc"
+#include "sunlight.gdshaderinc"
 
 uniform sampler2D cells : filter_linear, repeat_disable;
 // r ทางเดิน ค่ามากคือกลางทาง ลดหนึ่งต่อหนึ่งช่อง ละเอียดกว่า cells  g ผิวทาง 0 ดินย่ำ 0.42 กรวด 1 ปูหิน
@@ -100,7 +101,7 @@ vec3 boulder_paint(vec3 at, vec3 way, float down, float big) {
 	float mass = around(at, part, 0.045);
 	float blot = around(at + 11.0, part, 0.13);
 	float grit = around(at + 5.0, part, 0.62);
-	float lit = 0.5 + 0.5 * dot(way, normalize(vec3(-0.45, 0.80, 0.40)));
+	float lit = 0.5 + 0.5 * dot(way, painted_sun());
 	lit = lit * 0.75 + (mass - 0.5) * 0.9 + (blot - 0.5) * 0.55 + (grit - 0.5) * 0.20 + 0.10;
 	vec3 color = mix(vec3(0.530, 0.515, 0.550), vec3(0.640, 0.620, 0.610), smoothstep(0.28, 0.62, lit));
 	color = mix(color, vec3(0.755, 0.722, 0.675), smoothstep(0.56, 0.95, lit));
@@ -313,7 +314,7 @@ void fragment() {
 	bare = max(bare, smoothstep(0.42, 0.60, shore));
 	float snow = smoothstep(0.0, 0.35, season.w * 1.25 - bare - (stroke * 0.7 + fine * 0.3) * 0.55 * (0.4 + bare));
 	color = mix(color, paint(SNOW * mix(vec3(0.89, 0.93, 0.985), vec3(1.05, 1.03, 1.0), smoothstep(0.30, 0.66, broad * 0.6 + stroke * 0.4))), snow * smoothstep(0.0, 0.3, season.w) * mix(1.0, smoothstep(0.40, 0.60, stroke * 0.7 + fine * 0.3) * 0.9 + 0.08, steep));
-	color = mix(color, paint(SNOW * mix(vec3(0.90, 0.94, 0.99), vec3(1.08, 1.06, 1.04), smoothstep(0.30, 0.80, 0.5 + 0.5 * dot(facet, normalize(vec3(-0.45, 0.70, 0.45))) + (middle - 0.5) * 0.5))), peak_snow);
+	color = mix(color, paint(SNOW * mix(vec3(0.90, 0.94, 0.99), vec3(1.08, 1.06, 1.04), smoothstep(0.30, 0.80, 0.5 + 0.5 * dot(facet, painted_sun()) + (middle - 0.5) * 0.5))), peak_snow);
 
 	vec2 edge = abs(fract(place / cell_size + 0.5) - 0.5) * cell_size;
 	float line = 1.0 - smoothstep(0.0, 0.05, (cell_size * 0.5 - max(edge.x, edge.y)));

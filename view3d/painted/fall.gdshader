@@ -4,6 +4,7 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap, depth_draw_o
 // เส้นน้ำสามเฉดวิ่งลง ขอบแหว่ง ตีนน้ำตกเป็นฟองกลมเดือด
 
 #include "painted.gdshaderinc"
+#include "sunlight.gdshaderinc"
 
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec3 at;

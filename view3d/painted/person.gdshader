@@ -3,6 +3,7 @@ render_mode diffuse_lambert_wrap, specular_disabled;
 // ชาวบ้านจาก little.glb UV.x เลือกช่องสี UV.y แสงที่วาดไว้
 
 #include "painted.gdshaderinc"
+#include "sunlight.gdshaderinc"
 
 // ผิว เสื้อ กางเกง ผม ผ้าพันคอ
 uniform vec3 colors[5] : source_color;

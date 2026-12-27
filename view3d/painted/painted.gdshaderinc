@@ -6,6 +6,8 @@ uniform float now = 0.0;
 global uniform vec4 season;
 // ความสูงของผิวน้ำที่กล้องสะท้อนใช้อยู่ (WaterMirror)
 global uniform float mirror_plane;
+// ทิศไปหาดวงอาทิตย์หรือดวงจันทร์ ตั้งจาก Daylight
+global uniform vec3 sun_way;
 const vec3 SNOW = vec3(0.835, 0.87, 0.91);
 const vec2 WIND = vec2(0.93, 0.36);
 // พื้นลาดรับแสงเงาแรงกว่าความชันจริงกี่เท่า พื้นกับหญ้าต้องเท่ากัน
@@ -101,11 +103,16 @@ vec2 lumps(sampler2D noise_map, vec2 at) {
 	return vec2(textureLod(noise_map, at * 0.019 + 0.13, 0.0).r, textureLod(noise_map, at.yx * 0.019 + 0.57, 0.0).r) - 0.5;
 }
 
+// ทิศแดดสำหรับแสงเงาที่วาดในสี หมุนตามดวงอาทิตย์แต่สูงเท่าเดิมเสมอ พื้นราบจึงสว่างเท่ากันทั้งวัน
+vec3 painted_sun() {
+	return vec3(normalize(sun_way.xz + vec2(0.0001)) * 0.65, 0.76).xzy;
+}
+
 // ด้านที่หันหาแดดอมเหลืองสด ด้านหลังเนินเขียวเข้มอมฟ้า
 // bare 1 คือดินหรือทราย เงาอุ่นกว่าหญ้า
 vec3 rolled(vec3 color, vec3 lie, float bare) {
-	float lit = dot(lie, vec3(-0.46, 0.76, 0.46));
-	color = mix(color, color * mix(vec3(0.46, 0.66, 0.68), vec3(0.66, 0.62, 0.64), bare), smoothstep(0.70, 0.12, lit));
+	float lit = dot(lie, painted_sun());
+	color = mix(color, color * mix(vec3(0.62, 0.80, 0.80), vec3(0.78, 0.75, 0.77), bare), smoothstep(0.70, 0.12, lit));
 	return color * mix(vec3(1.0), vec3(1.16, 1.12, 0.94), smoothstep(0.72, 0.98, lit));
 }
 

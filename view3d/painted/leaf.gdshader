@@ -5,6 +5,7 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 // INSTANCE_CUSTOM.x เวลาที่ถูกฟันล่าสุด
 
 #include "painted.gdshaderinc"
+#include "sunlight.gdshaderinc"
 
 uniform float sway = 1.0;
 // 1 คือดอกไม้ในทุ่ง เหี่ยวในฤดูใบไม้ร่วงและหายไปใต้หิมะ
@@ -81,8 +82,8 @@ void vertex() {
 		base = mix(turned(base, root, UV2.x), base * vec3(0.92, 0.80, 0.62), flower * season.z);
 	}
 	// ด้านมืดเอนไปทางเขียวน้ำเงิน ด้านสว่างอุ่นขึ้น
-	vec3 dim = base * vec3(0.66, 0.78, 0.86);
-	tone = paint(mix(dim, min(base * vec3(1.10, 1.07, 0.98), vec3(1.0)), UV.y));
+	vec3 dim = base * vec3(0.78, 0.86, 0.92);
+	tone = paint(mix(dim, min(base * vec3(1.12, 1.09, 0.98), vec3(1.0)), UV.y));
 	// หิมะเกาะแต้มที่หงายขึ้นและรับแสง
 	float top = normalize(mat3(MODEL_MATRIX) * NORMAL).y;
 	float cap = smoothstep(0.30, 0.62, top * 0.55 + UV.y * 0.42 + (UV2.x - 0.5) * 0.35) * step(0.001, sway) * smoothstep(0.1, 0.8, season.w);

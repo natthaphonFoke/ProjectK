@@ -3,6 +3,7 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 // หญ้าหนึ่งกอต่อหนึ่งช่อง โคนสีเดียวกับพื้น หายไปเองตรงถนน น้ำ และลานดิน
 
 #include "painted.gdshaderinc"
+#include "sunlight.gdshaderinc"
 
 uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D walls : filter_linear, repeat_disable;

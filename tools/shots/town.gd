@@ -4,11 +4,11 @@ var m; var n:=0; var WAIT:=int(OS.get_environment("WAIT")); var D:=int(OS.get_en
 func _init()->void: go()
 func fr(k:int)->void:
 	for i in k: await process_frame
-func shot(c:Vector2,d:float,p:float,y:float,h:=10.0)->void:
+func shot(c:Vector2,d:float,p:float,y:float,h:=10.0,day:=D)->void:
 	var cam=m._world.camera; cam.focus=Vector3(c.x*2,0,c.y*2); cam.distance=d; cam.pitch=p; cam.yaw=y; cam.snap(); root.warp_mouse(Vector2(1,1)); if WAIT:
 		m.sim.ticks=Raids.tick_of(D,h)-60; m._world._wayfarers._is_first=true; m._world._wayfarers._stop=0; m._world._wayfarers._guests.map(func(g): g.node.hide()); m._speed_bar._select(1); await fr(WAIT)
-	if not WAIT: m.sim.ticks=Raids.tick_of(int(OS.get_environment("DAY")) if OS.get_environment("DAY") else 3,h); await fr(25)
-	RenderingServer.render_loop_enabled=true; await fr(3); root.get_texture().get_image().save_png(OS.get_environment("OUT")+"/%d.png"%n); n+=1; RenderingServer.render_loop_enabled=false
+	if not WAIT: m.sim.ticks=Raids.tick_of(day,h); await fr(25)
+	RenderingServer.render_loop_enabled=true; await fr(1 if OS.get_environment("LIVE") else 3); root.get_texture().get_image().save_png(OS.get_environment("OUT")+"/%d.png"%n); n+=1; RenderingServer.render_loop_enabled=false
 func go()->void:
 	RenderingServer.render_loop_enabled=false
 	var big:=OS.get_environment("BIGSHOT")!=""; DisplayServer.window_set_size(Vector2i(1920,1080) if big else Vector2i(1280,720)); root.scaling_3d_scale=1.5 if big else 1.0
@@ -84,12 +84,17 @@ func go()->void:
 		at["sight"]=Vector2(m._world._wayfarers._sight()); 
 		if t.yards.size(): at["fire"]=Vector2(t.yards[0].cell)
 		print("done wild ",at)
-	for v in OS.get_environment("VW").split(";"):
+	if OS.get_environment("LIVE"): await load("res://tools/shots/live.gd").serve(self,take.bind(at))
+	else: await take(OS.get_environment("VW"),at)
+	quit()
+
+func take(views:String,at:Dictionary)->void:
+	n=0
+	for v in views.split(";"):
 		var p:=v.split(","); var o:=Vector2.ZERO; var k:=1
 		if at.has(p[0]): o=at[p[0]]
 		else: o=Vector2(float(p[0]),float(p[1])); k=2
-		await shot(o,float(p[k]),float(p[k+1]),float(p[k+2]),float(p[k+3]) if p.size()>k+3 else 10.0)
-	quit()
+		await shot(o,float(p[k]),float(p[k+1]),float(p[k+2]),float(p[k+3]) if p.size()>k+3 else 10.0,int(p[k+4]) if p.size()>k+4 else D)
 
 func plain_shots(_c)->void:
 	for v in OS.get_environment("VW").split(";"):

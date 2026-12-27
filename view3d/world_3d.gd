@@ -407,6 +407,7 @@ func _move_scene(delta: float) -> void:
 	_drift.follow(camera.focus, camera.distance)
 	_mist.show_at(daylight.hour, camera.distance)
 	_mirror.follow(camera, daylight.air, delta)
+	_finish.set_shader_parameter(&"haze", daylight.haze_on(camera))
 	_finish.set_shader_parameter(&"day", 1.0 - 0.45 * daylight.lamp_power / 1.5)
 
 
@@ -560,6 +561,8 @@ func time_note() -> String:
 func _pass_time(delta: float) -> void:
 	Look.set_season(Seasons.time_of_year(_sim.seconds_played()))
 	daylight.set_hour(_sim.hour() if _held == -1 else Daylight.PHASE_HOURS[_held])
+	if Look.painted:
+		daylight.drift_clouds(Look.now, _sim.day() + _sim.hour() / 24.0)
 	_until_smoke -= delta
 	if _until_smoke <= 0.0:
 		_until_smoke = 0.5

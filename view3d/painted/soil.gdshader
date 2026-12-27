@@ -2,6 +2,9 @@ shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_disabled;
 // แปลงข้าว: ร่องดินที่ขอบแหว่งไม่เท่ากัน ส่วนที่หายไปเห็นพื้นดินย่ำข้างใต้
 
+#include "painted.gdshaderinc"
+#include "sunlight.gdshaderinc"
+
 uniform sampler2D soil : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float side = 6.0;

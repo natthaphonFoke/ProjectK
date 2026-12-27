@@ -6,7 +6,7 @@ extends MeshInstance3D
 const HOURS: Array[float] = [0.0, 4.5, 6.2, 8.5, 11.0, 15.5, 18.2, 20.0, 24.0]
 const COLORS: Array[Color] = [Color(0.26, 0.37, 0.58), Color(0.46, 0.45, 0.62), Color(0.95, 0.82, 0.74), Color(0.87, 0.94, 0.83), Color(0.87, 0.95, 0.90),
 	Color(0.87, 0.94, 0.87), Color(0.95, 0.83, 0.64), Color(0.50, 0.44, 0.60), Color(0.26, 0.37, 0.58)]
-const POWER: Array[float] = [0.50, 0.70, 0.90, 0.78, 0.62, 0.68, 0.88, 0.60, 0.50]
+const POWER: Array[float] = [0.50, 0.70, 0.82, 0.50, 0.28, 0.28, 0.48, 0.58, 0.50]
 ## บนบกตอนกลางวัน โดนแดด ในร่ม ในเมือง ถอดจากรูปอ้างอิงแล้วเผื่อขั้นสุดท้ายของภาพ (finish.gdshader)
 const SUNNY := Color(0.60, 0.76, 0.46)
 const SHADY := Color(0.04, 0.36, 0.29)

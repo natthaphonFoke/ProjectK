@@ -53,3 +53,15 @@ land_heights={
 "type": "sampler2D",
 "value": ""
 }
+sun_way={
+"type": "vec3",
+"value": Vector3(-0.46, 0.76, 0.46)
+}
+cloud_map={
+"type": "sampler2D",
+"value": ""
+}
+clouds={
+"type": "vec3",
+"value": Vector3(0, 0, 0.3)
+}

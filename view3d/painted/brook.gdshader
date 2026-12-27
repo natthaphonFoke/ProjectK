@@ -4,6 +4,7 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 // ริ้วขาวไหลตามน้ำ ริมสองข้างเป็นฟองบางๆ แหว่งไปมา
 
 #include "painted.gdshaderinc"
+#include "sunlight.gdshaderinc"
 
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec3 at;

@@ -4,6 +4,7 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_disabled, diff
 // เงาสะท้อนของฝั่ง ป่า และบ้านลากลงมาตรงๆ เฉพาะริมน้ำ บ่อน้ำเป็นสีหยก
 
 #include "painted.gdshaderinc"
+#include "sunlight.gdshaderinc"
 
 uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D walls : filter_linear, repeat_disable;

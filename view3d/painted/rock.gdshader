@@ -4,6 +4,7 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 // UV.x ช่อง 3 หิน 9 ใบหญ้าและมอส UV.y แสงที่วาดไว้ UV2.x โทนของก้อน
 
 #include "painted.gdshaderinc"
+#include "sunlight.gdshaderinc"
 
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec3 at;
@@ -51,7 +52,7 @@ void fragment() {
 		vec3 base = mix(cool, warm, smoothstep(0.15, 0.85, mark * 0.7 + (blot - 0.5) * 1.6 + 0.12));
 		// สามเฉดขอบคมแบบรอยพู่กัน
 		float light = UV.y * 0.80 + 0.20 * up.y + (stroke - 0.5) * 0.42 + (fine - 0.5) * 0.10;
-		vec3 dim = base * vec3(0.68, 0.71, 0.80);
+		vec3 dim = base * vec3(0.78, 0.81, 0.88);
 		vec3 bright = min(base * vec3(1.16, 1.14, 1.09) + 0.03, vec3(1.0));
 		color = mix(dim, base * vec3(0.87, 0.89, 0.93), smoothstep(0.26, 0.44, light));
 		color = mix(color, base, smoothstep(0.48, 0.62, light));

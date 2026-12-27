@@ -37,7 +37,7 @@ func fr(k:int)->void:
 func shot(c:Vector2,d:float,p:float,y:float,h:=10.0)->void:
 	var cam=m._world.camera; cam.focus=Vector3(c.x*2,0,c.y*2); cam.distance=d; cam.pitch=p; cam.yaw=y; cam.snap(); root.warp_mouse(Vector2(1,1))
 	m.sim.ticks=Raids.tick_of(3,h); await fr(25)
-	RenderingServer.render_loop_enabled=true; await fr(3); root.get_texture().get_image().save_png(OS.get_environment("OUT")+"/%d.png"%n); n+=1; RenderingServer.render_loop_enabled=false
+	RenderingServer.render_loop_enabled=true; await fr(1 if OS.get_environment("LIVE") else 3); root.get_texture().get_image().save_png(OS.get_environment("OUT")+"/%d.png"%n); n+=1; RenderingServer.render_loop_enabled=false
 func cells(x:int,y:int,w:int,h:int)->Array[Vector2i]: return Town.cells_in(Rect2i(O.x+x,O.y+y,w,h))
 func pts(a:Array)->PackedVector2Array:
 	var r:=PackedVector2Array()
@@ -101,6 +101,11 @@ func go()->void:
 			for x in range(0,22):
 				var c:=Vector2i(x,y)+O; var h:=Grid3D.height_at(Vector2(c)); line+="%s%2d%2d%4.1f|"%["~" if w.is_water(c) else ("R" if t.has_road(c) else "g"),int(g.soils.sand_at(c)*9),int(g.soils.earth_at(c)*9),h]
 			print(line)
-	for v in OS.get_environment("VW").split(";"):
-		var a:=v.split(","); await shot(Vector2(float(a[0]),float(a[1]))+Vector2(O),float(a[2]),float(a[3]),float(a[4]),float(a[5]))
+	if OS.get_environment("LIVE"): await load("res://tools/shots/live.gd").serve(self,take)
+	else: await take(OS.get_environment("VW"))
 	quit()
+
+func take(views:String)->void:
+	n=0
+	for v in views.split(";"):
+		var a:=v.split(","); await shot(Vector2(float(a[0]),float(a[1]))+Vector2(O),float(a[2]),float(a[3]),float(a[4]),float(a[5]))

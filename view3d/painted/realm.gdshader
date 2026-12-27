@@ -4,6 +4,7 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 // UV.x ช่องสี UV.y แสงที่วาดไว้ UV2.x ความหลวมของผ้า UV2.y 0.5 ใบไม้ รวงข้าว และเปลวไฟ 1 ผ้า
 
 #include "painted.gdshaderinc"
+#include "sunlight.gdshaderinc"
 
 const vec3 PALETTE[16] = {
 	vec3(0.62, 0.74, 0.47), vec3(0.76, 0.79, 0.50), vec3(0.47, 0.66, 0.56), vec3(0.93, 0.86, 0.68),
