@@ -544,6 +544,18 @@ def _(c, name):
     axe(c, (0.72, -0.30, 0.34), math.radians(45), math.radians(-34), 1.0)
 
 
+@icon('card_works')
+def _(c, name):
+    lawn(c, lambda x, y: y < -0.10 or abs(x) > 0.84, 340)
+    stakes(c, (52, 122, 196), 0.40)
+    model('h_bakery', (-0.10, 0.20, 0), 1.24, 1.85, roof=(62, 122, 186), shutter=(244, 184, 66))
+    # ป้ายไม้หน้าร้าน
+    c.rod((0.56, -0.56, 0), (0.56, -0.56, 0.98), 0.05, WOOD_DARK)
+    c.rod((0.60, -0.56, 0.90), (0.06, -0.56, 0.90), 0.036, WOOD_DARK)
+    c.box((0.24, -0.56, 0.62), (0.50, 0.07, 0.36), WOOD)
+    c.cone((0.24, -0.60, 0.62), 0.11, 0.11, 0.03, (250, 206, 84), 16, tilt=(math.radians(90), 0))
+
+
 @icon('card_zone_stone')
 def _(c, name):
     lawn(c)

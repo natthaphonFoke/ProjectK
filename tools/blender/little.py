@@ -178,6 +178,16 @@ T=lambda p,f:{'tool':1}
 limb([(Vector((0,0,-.30)),.018),(Vector((0,0,.20)),.020),(Vector((0,0,.66)),.024)],'wood',T,8)
 for i in range(5): a=2.2+i*1.1; limb([(Vector((.030*math.cos(a),.030*math.sin(a),-.29)),.012),(Vector((.075*math.cos(a),.075*math.sin(a),-.37)),.011),(Vector((.060*math.cos(a),.060*math.sin(a),-.45)),.006)],'wood',T,5)
 ball(Vector((0,0,-.38)),(.056,.056,.062),'accent',T,7,12); part('staff')
+# a war scythe: a long handle with one grip, and a blade that curves away from the top
+limb([(Vector((0,-.02,.70)),.020),(Vector((0,.012,.30)),.021),(Vector((0,0,-.10)),.021),(Vector((0,-.012,-.44)),.024)],'wood',T,8); limb([(Vector((0,.01,.16)),.013),(Vector((0,.115,.13)),.015)],'wood',T,6)
+rings([(Vector((0,-.012,z)),.034,.034) for z in(-.36,-.45)],'accent',T,10)
+rings([(Vector((0,.02+.60*math.sin(1.25*q),-.41-.10*math.sin(3.0*q)+.30*q*q)),.013*(1-.75*q),.078*(1-q)**.55+.003,Vector((1,0,0)),Vector((0,-math.sin(.95*q-.25),math.cos(.95*q-.25)))) for q in [i/9 for i in range(10)]],'iron',T,8,light=lambda f:.92+.08*f); part('scythe')
+# a war hammer: a heavy head bound with bands
+limb([(Vector((0,0,.72)),.026),(Vector((0,0,.30)),.022),(Vector((0,0,-.02)),.024)],'wood',T,8); rings([(Vector((0,0,z)),.032,.032) for z in(.70,.76)],'accent',T,10)
+Y=(Vector((1,0,0)),Vector((0,0,1)))
+rings([(Vector((0,y,-.02)),r,r,*Y) for y,r in((-.205,.070),(-.190,.094),(-.110,.094),(-.090,.072),(.090,.072),(.110,.094),(.190,.094),(.205,.070))],'iron',T,8)
+for y in(-.150,.150): rings([(Vector((0,y+d,-.02)),.101,.101,*Y) for d in(-.018,.018)],'straw',T,8)
+rings([(Vector((0,0,z)),.050,.050) for z in(-.105,.065)],'leather',T,8); part('hammer')
 limb([(Vector((0,0,-.055)),.050),(Vector((0,0,.0)),.054),(Vector((0,0,.055)),.050)],'wood',T,9); ball(Vector((0,0,.062)),(.050,.050,.026),'white',T,5,9)
 for a,b in(((0,.050,.035),(0,.092,.022)),((0,.092,.022),(0,.092,-.022)),((0,.092,-.022),(0,.050,-.035))): limb([(Vector(a),.011),(Vector(b),.011)],'wood',T,5)
 part('mug')

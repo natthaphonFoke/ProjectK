@@ -16,7 +16,7 @@ var _sim: Simulation
 var _scroll := ScrollContainer.new()
 var _grid := GridContainer.new()
 var _rows: Array[Button] = []
-## ชิ้นในแถวที่ต้องอัปเดต: หน้า ชื่อ สิ่งที่ทำ อารมณ์ ทักษะ ระดับ หิว เหนื่อย
+## ชิ้นในแถวที่ต้องอัปเดต: หน้า ชื่อ สิ่งที่ทำ อารมณ์ ทักษะ ระดับ หิว เหนื่อย งานประจำ
 var _parts: Array[Array] = []
 var _until_refresh := 0.0
 var _log := VBoxContainer.new()
@@ -84,7 +84,13 @@ func _create_row() -> void:
 	var doing := Kit.label("", 12, Kit.SOFT)
 	doing.clip_text = true
 	doing.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	words.add_child(name)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override(&"separation", 6)
+	top.add_child(name)
+	var trade := Kit.label("", 12, Kit.BLUE)
+	trade.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(trade)
+	words.add_child(top)
 	words.add_child(doing)
 	var mood := Kit.image(null, 24.0)
 	row.add_child(mood)
@@ -111,7 +117,7 @@ func _create_row() -> void:
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE if part not in [mood, skill] else Control.MOUSE_FILTER_PASS
 	_grid.add_child(button)
 	_rows.append(button)
-	_parts.append([face, name, doing, mood, skill, level, needs[0], needs[1]])
+	_parts.append([face, name, doing, mood, skill, level, needs[0], needs[1], trade])
 
 
 ## เรื่องใหม่อยู่บนสุด
@@ -165,6 +171,7 @@ func _fill(index: int, who: Villager) -> void:
 	parts[1].text = who.name
 	Kit.tint(parts[1], Kit.TITLE if Heroes.is_hero(who) else Kit.INK)
 	parts[2].text = activity(who)
+	parts[8].text = trade_name(who)
 	parts[3].texture = Kit.mood_picture(who.mood)
 	parts[3].tooltip_text = "%s\n%s" % [Memories.level_name(who.mood), mood_text(_sim, who)]
 	var best := who.best_skill()
@@ -177,7 +184,12 @@ func _fill(index: int, who: Villager) -> void:
 	fill_need(parts[7], who.tiredness, 1.0)
 	var reason := reason_text(who)
 	var bonds := bonds_text(_sim, who, 4)
-	_rows[index].tooltip_text = "%s%s\n%s%s" % [activity(who), " เพราะ" + reason if reason else "", Traits.text(who.traits), "\n" + bonds if bonds else ""]
+	_rows[index].tooltip_text = "%s%s\n%s\n%s%s" % [activity(who), " เพราะ" + reason if reason else "", _sim.minds.thought(who), Traits.text(who.traits), "\n" + bonds if bonds else ""]
+
+
+## งานประจำ หรืออาชีพฮีโร่ ว่างเปล่าถ้ายังไม่มี
+static func trade_name(who: Villager) -> String:
+	return Heroes.NAMES[who.hero] if Heroes.is_hero(who) else Jobs.TITLES.get(who.trade, "")
 
 
 ## แถบเต็มคืออิ่มหรือสดชื่น สีแดงเมื่อถึงระดับ warning
@@ -244,6 +256,8 @@ static func activity(villager: Villager) -> String:
 			return "กำลังตกปลา"
 		Villager.Task.SIT:
 			return "กำลังนั่งเล่นริมน้ำพุ" if villager.work_building else "กำลังนั่งเล่นบนม้านั่ง"
+		Villager.Task.LOAF:
+			return "กำลังไปหาที่นั่งเล่น" if villager.is_walking() else "นั่งเล่น ไม่ช่วยงาน"
 		Villager.Task.GO_TO_BUILD:
 			return "กำลังไปช่วยก่อสร้าง"
 		Villager.Task.BUILD:
@@ -263,7 +277,7 @@ static func activity(villager: Villager) -> String:
 		Villager.Task.GO_TO_TRAIN:
 			return "กำลังไปลานฝึก"
 		Villager.Task.TRAIN:
-			return "กำลังฝึกฝีมือ"
+			return "กำลังฝึกฝีมือ" if Heroes.is_hero(villager) else "ซ้อมอาวุธคนเดียว"
 		Villager.Task.TEACH:
 			return "กำลังสอนชาวบ้าน"
 		Villager.Task.LEARN:
@@ -313,6 +327,8 @@ static func reason_text(villager: Villager) -> String:
 		return ""
 	if villager.task == Villager.Task.LEAVE:
 		return "ทุกข์ใจมานานเกินไป"
+	if villager.task == Villager.Task.LOAF:
+		return "ยังไม่อยากทำงาน"
 	if villager.task == Villager.Task.WATCH:
 		return "กล้าหาญ" if Traits.Kind.BRAVE in villager.traits else "ถึงเวรเฝ้ายาม"
 	if villager.task in Neighbors.TASKS:
@@ -329,6 +345,8 @@ static func reason_text(villager: Villager) -> String:
 			return goods + "ขาดกว่าอย่างอื่น"
 		Villager.Reason.SKILLED:
 			return "ถนัดงานนี้"
+		Villager.Reason.TRADE:
+			return "เป็นงานประจำของตัวเอง"
 		Villager.Reason.NEAR:
 			return "อยู่ใกล้"
 		Villager.Reason.BUILDING:

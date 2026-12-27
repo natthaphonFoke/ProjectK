@@ -142,6 +142,7 @@ func advance(villager: Villager, delta: float, hour: float) -> void:
 			villager.work_left -= delta
 			if villager.work_left <= 0.0:
 				villager.hunger = 0.0
+				villager.meals += 1
 				villager.starving_time = 0.0
 				if people_at(yard).size() > 1:
 					_memories.record(villager, Memories.Kind.SHARED_MEAL)

@@ -104,6 +104,7 @@ func tick(now: int, delta: float) -> void:
 		enemy.previous_position = enemy.position
 		enemy.is_struck = false
 		enemy.cooldown = maxf(enemy.cooldown - delta, 0.0)
+		enemy.dazed = maxf(enemy.dazed - delta, 0.0)
 		if (now + enemy.id) % THINK_TICKS == 0:
 			_think(enemy)
 		_act(enemy, delta)
@@ -295,7 +296,7 @@ func _act(enemy: Foe, delta: float) -> void:
 		var victim := _battle.villager(enemy.victim)
 		if victim and Battle.is_target(victim) and enemy.position.distance_to(victim.position) <= Foe.REACH:
 			enemy.path.clear()
-			if enemy.cooldown <= 0.0:
+			if enemy.cooldown <= 0.0 and enemy.dazed <= 0.0:
 				enemy.cooldown = Foe.STRIKE_TIME[enemy.kind]
 				if _rng.randf() < HIT_CHANCE:
 					_battle.wound(victim, Foe.DAMAGE[enemy.kind] * FORCE[level], enemy)

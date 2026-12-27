@@ -96,24 +96,36 @@ func assign(villager: Villager) -> bool:
 	return true
 
 
+## เร็วแค่ไหนเมื่อลงมือทำ รวมร่างกาย นิสัย อารมณ์ และฝีมือ
+static func effort(villager: Villager) -> float:
+	return villager.pace() * Traits.factor(villager.traits, Traits.WORK_SPEED) * Memories.work_factor(villager) * Minds.speed_of(villager)
+
+
 ## คะแนนงาน = ความขาดแคลน x ความถนัด / ระยะทาง
 func score_of(villager: Villager, kind: Goods.Kind, expected: int, distance: float) -> float:
-	return _need(kind, expected) * _skill_factor(villager, kind) * _distance_factor(villager, distance)
+	return need_of(kind, expected) * skill_factor(villager, kind) * _distance_factor(villager, distance) * _trade_factor(villager, kind)
+
+
+## งานประจำของตัวเองมาก่อน
+func _trade_factor(villager: Villager, kind: Goods.Kind) -> float:
+	return Jobs.FACTOR if villager.trade == kind else 1.0
 
 
 ## ปัจจัยที่ทำให้งานที่เลือกชนะงานอันดับสองมากที่สุด
 func _reason_for(villager: Villager, best: Job, second: Job, expected: Dictionary[int, int]) -> Villager.Reason:
 	if second == null:
 		return Villager.Reason.ONLY_JOB
-	var need := _need(best.kind, expected[best.kind]) / _need(second.kind, expected[second.kind])
-	var skill := _skill_factor(villager, best.kind) / _skill_factor(villager, second.kind)
+	var need := need_of(best.kind, expected[best.kind]) / need_of(second.kind, expected[second.kind])
+	var skill := skill_factor(villager, best.kind) / skill_factor(villager, second.kind)
 	var near := _distance_factor(villager, best.distance) / _distance_factor(villager, second.distance)
+	if villager.trade == best.kind and _trade_factor(villager, best.kind) >= maxf(need, near):
+		return Villager.Reason.TRADE
 	if need >= skill and need >= near:
 		return Villager.Reason.FAMINE if _is_famine(best.kind) else Villager.Reason.NEEDED
 	return Villager.Reason.SKILLED if skill >= near else Villager.Reason.NEAR
 
 
-func _need(kind: Goods.Kind, expected: int) -> float:
+func need_of(kind: Goods.Kind, expected: int) -> float:
 	var need := maxf(1.0 - float(expected) / _town.stock.stop_amount(kind), MIN_NEED)
 	if expected < _town.stock.low_target(kind):
 		need *= URGENT_FACTOR
@@ -126,7 +138,7 @@ func _is_famine(kind: Goods.Kind) -> bool:
 	return kind in Goods.FOODS and _town.stock.food() < _villagers.size() * Needs.MEAL
 
 
-func _skill_factor(villager: Villager, kind: Goods.Kind) -> float:
+func skill_factor(villager: Villager, kind: Goods.Kind) -> float:
 	return 1.0 + SKILL_WEIGHT * villager.skill_level(Skills.FOR_GOODS[kind])
 
 
@@ -206,7 +218,7 @@ func advance(villager: Villager, delta: float) -> void:
 			elif not villager.walk_to(villager.work_cell, _pathfinder):
 				villager.drop_task()
 		Villager.Task.GATHER:
-			villager.work_left -= delta * villager.pace() * Traits.factor(villager.traits, Traits.WORK_SPEED) * Memories.work_factor(villager)
+			villager.work_left -= delta * effort(villager)
 			if villager.work_left <= 0.0:
 				_pick_up(villager)
 		Villager.Task.HAUL:
@@ -229,6 +241,7 @@ func _pick_up(villager: Villager) -> void:
 	else:
 		_town.buildings[villager.work_building].ready -= LOAD
 		villager.carried = LOAD
+	villager.labor += 1.0
 	_memories.practice(villager, Skills.FOR_GOODS[villager.carried_kind])
 
 

@@ -6,7 +6,7 @@ extends Node
 signal tool_changed
 signal preview_changed
 
-enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL }
+enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL, WORKS }
 
 const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
 const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
@@ -51,6 +51,9 @@ const NOISE_COLOR := Color(1.0, 0.62, 0.2, 0.55)
 const QUARTER_COLOR := Color(1.0, 0.93, 0.76, 0.17)
 const LOT_COLOR := Color(1.0, 0.97, 0.88, 0.75)
 const BRUSH_COLOR := Color(1.0, 0.98, 0.90, 0.42)
+## ย่านงานที่ระบายแล้ว
+const WORKS_COLOR := Color(0.36, 0.66, 1.0, 0.24)
+const WORKS_BRUSH_COLOR := Color(0.62, 0.84, 1.0, 0.45)
 const MAX_BRUSH := 3
 const LAND_COLORS: Dictionary[int, Color] = {
 	Tool.RAISE: Color(0.98, 0.90, 0.62, 0.55), Tool.LOWER: Color(0.80, 0.62, 0.42, 0.55),
@@ -217,6 +220,9 @@ func problem_text() -> String:
 		Tool.HOMES:
 			if not is_erasing() and not _brush_cells().any(func(cell: Vector2i) -> bool: return town.quarter.has(cell) or town.quarter.can_paint(cell)):
 				return "ระบายบ้านได้บนทุ่งหญ้าหรือป่า"
+		Tool.WORKS:
+			if not is_erasing() and not _brush_cells().any(func(cell: Vector2i) -> bool: return sim.works.has(cell) or sim.works.can_paint(cell)):
+				return "ระบายย่านงานได้บนทุ่งหญ้าหรือป่าที่ไม่ใช่ย่านบ้าน"
 		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL:
 			return _land_problem_text()
 	return ""
@@ -262,7 +268,7 @@ func _land_hint() -> String:
 	return "\n".join(lines)
 
 
-## กด Shift ค้างคือลบย่านบ้าน
+## กด Shift ค้างคือลบย่าน
 func is_erasing() -> bool:
 	return _erasing if _brushing else Input.is_key_pressed(KEY_SHIFT)
 
@@ -283,6 +289,23 @@ func _homes_hint() -> String:
 		var needs := quarter.still_needs()
 		if not needs.is_empty():
 			lines.append("ยังต้องใช้ %s" % Goods.describe(needs))
+	lines.append("พู่กัน %dx%d กด R เปลี่ยนขนาด, Shift ค้างเพื่อลบ" % [brush, brush])
+	return "\n".join(lines)
+
+
+func _works_hint() -> String:
+	var lines := PackedStringArray()
+	var works := sim.works
+	if is_erasing():
+		lines.append("ลากเพื่อลบย่านงาน ร้านที่เปิดแล้วยังอยู่")
+	elif works.cells().is_empty():
+		lines.append("ระบายข้างถนน ชาวบ้านที่มีฝีมือจะมาเปิดร้านเอง วันละร้าน")
+	if not works.cells().is_empty():
+		var ideas := works.ideas()
+		if ideas.is_empty():
+			lines.append("ตอนนี้ยังไม่มีใครอยากเปิดร้านเพิ่ม")
+		else:
+			lines.append("%s อยากเปิด%s" % [ideas[0].who.name, BuildingTypes.NAMES[ideas[0].type]])
 	lines.append("พู่กัน %dx%d กด R เปลี่ยนขนาด, Shift ค้างเพื่อลบ" % [brush, brush])
 	return "\n".join(lines)
 
@@ -313,6 +336,8 @@ func _turn_hint() -> String:
 func hint_text() -> String:
 	if tool == Tool.HOMES:
 		return _homes_hint()
+	if tool == Tool.WORKS:
+		return _works_hint()
 	if tool == Tool.ROAD:
 		return _road_hint()
 	if LAND_WORKS.has(tool):
@@ -396,7 +421,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# เริ่มหมุนต่อจากทิศที่เห็นอยู่
 		turned = ((planned_building().facing if tool == Tool.BUILDING else town.planned_facing(_hover, turned)) + 1) % 4
 		preview_changed.emit()
-	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.HOMES:
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in [Tool.HOMES, Tool.WORKS]:
 		brush = brush % MAX_BRUSH + 1
 		preview_changed.emit()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and LAND_WORKS.has(tool) and _land_cells.is_empty():
@@ -406,7 +431,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		road_choice = posmod(road_choice + (-1 if event.shift_pressed else 1), ROADS.size())
 		preview_changed.emit()
 		tool_changed.emit()
-	elif event is InputEventKey and event.keycode == KEY_SHIFT and tool in [Tool.HOMES, Tool.ROAD]:
+	elif event is InputEventKey and event.keycode == KEY_SHIFT and tool in [Tool.HOMES, Tool.WORKS, Tool.ROAD]:
 		if not _stroke.is_empty():
 			_draw_to(_hover)
 		if not _trail.is_empty():
@@ -435,7 +460,7 @@ func _press() -> void:
 				sim.build_free(building_type, plan.middle(), plan.yaw())
 			else:
 				sim.build(building_type, _building_origin(), turned)
-		Tool.HOMES:
+		Tool.HOMES, Tool.WORKS:
 			_erasing = Input.is_key_pressed(KEY_SHIFT)
 			_brushing = true
 			_brushed = _hover
@@ -582,7 +607,12 @@ func _brush_to(cell: Vector2i) -> void:
 		for spot in _brush_cells(Vector2i(Vector2(_brushed).lerp(Vector2(cell), i / float(steps)).round())):
 			cells[spot] = true
 	_brushed = cell
-	if _erasing:
+	if tool == Tool.WORKS:
+		if _erasing:
+			sim.works.erase(cells.keys())
+		else:
+			sim.works.paint(cells.keys())
+	elif _erasing:
 		town.erase_homes(cells.keys())
 	else:
 		sim.paint_homes(cells.keys())
@@ -602,6 +632,8 @@ func _lift_brush() -> void:
 		return
 	_brushing = false
 	_brushed = NO_CELL
+	if tool == Tool.WORKS:
+		return
 	sim.settle_homes()
 	town.quarter.planned.emit()
 
@@ -661,6 +693,13 @@ func marks() -> Array[Dictionary]:
 			for cell in _brush_cells():
 				if erasing or town.quarter.can_paint(cell):
 					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BAD_COLOR if erasing else BRUSH_COLOR, "filled": true})
+		Tool.WORKS:
+			var erasing := is_erasing()
+			for cell in sim.works.cells():
+				result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": WORKS_COLOR, "filled": true})
+			for cell in _brush_cells():
+				if erasing or sim.works.can_paint(cell):
+					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BAD_COLOR if erasing else WORKS_BRUSH_COLOR, "filled": true})
 		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL:
 			var base := land_base()
 			var is_paid := sim.check_land(land_cells(), LAND_WORKS[tool], base, _hover) == Earthworks.Problem.OK

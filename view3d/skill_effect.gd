@@ -2,8 +2,8 @@ class_name SkillEffect
 extends Node3D
 ## ภาพของความสามารถฮีโร่: วงแสงที่กระจายออก ละอองสี และชื่อท่า หายไปเอง
 
-const COLORS: Array[Color] = [Color("ffb15a"), Color("ffe08a"), Color("bfe4ff"), Color("b7e88a"), Color("ff8a4c"), Color("9df0b4")]
-const RADIUS: Array[float] = [Heroes.SWEEP, Heroes.TAUNT, 1.3, 1.1, Heroes.BLAST, Heroes.HEAL_RANGE]
+const COLORS: Array[Color] = [Color("ffb15a"), Color("ffe08a"), Color("bfe4ff"), Color("b7e88a"), Color("ff8a4c"), Color("9df0b4"), Color("f2ec7a"), Color("d9a06a")]
+const RADIUS: Array[float] = [Heroes.SWEEP, Heroes.TAUNT, 1.3, 1.1, Heroes.BLAST, Heroes.HEAL_RANGE, Heroes.REAP, Heroes.QUAKE]
 const SECONDS := 0.75
 ## สูงพ้นยอดหญ้า
 const LIFT := 0.45

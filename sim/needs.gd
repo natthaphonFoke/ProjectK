@@ -77,6 +77,7 @@ func advance(villager: Villager, delta: float) -> void:
 		if food == Goods.Kind.BREAD:
 			_memories.record(villager, Memories.Kind.FRESH_BREAD)
 		villager.hunger = 0.0
+		villager.meals += 1
 		villager.starving_time = 0.0
 	villager.drop_task()
 

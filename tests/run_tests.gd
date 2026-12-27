@@ -2055,12 +2055,14 @@ func test_heroes_use_their_skills() -> void:
 		check(used == [hero.id], "%s uses a skill" % Heroes.NAMES[kind])
 		var hurt := foes.filter(func(enemy: Foe) -> bool: return enemy.health < 1.0).size()
 		match kind:
-			Heroes.Kind.AXEMAN, Heroes.Kind.MAGE:
+			Heroes.Kind.AXEMAN, Heroes.Kind.MAGE, Heroes.Kind.HAMMER:
 				check(hurt == 3, "%s hits all: %d" % [Heroes.NAMES[kind], hurt])
 			Heroes.Kind.GUARDIAN:
 				check(foes.all(func(enemy: Foe) -> bool: return enemy.taunted_by == hero.id), "all look at the guardian")
 			Heroes.Kind.HEALER:
 				check(sim.villagers[1].health > 0.5, "the wounded feel better: %f" % sim.villagers[1].health)
+			Heroes.Kind.REAPER:
+				check(hurt >= 1, "%s hits those ahead: %d" % [Heroes.NAMES[kind], hurt])
 			_:
 				check(hurt == 1, "%s hits one: %d" % [Heroes.NAMES[kind], hurt])
 		check(Heroes.soften(hero, 1.0) < 1.0 and Heroes.soften(sim.villagers[1], 1.0) == 1.0, "heroes are tougher")
@@ -2083,7 +2085,8 @@ func test_heroes_have_a_life_in_peace() -> void:
 		sim.tick()
 		for villager in sim.villagers:
 			seen[villager.task] = true
-			check(villager == hero or villager.task not in [Villager.Task.PATROL, Villager.Task.TRAIN, Villager.Task.TEACH], "only heroes patrol, train and teach")
+			check(villager == hero or villager.task not in [Villager.Task.PATROL, Villager.Task.TEACH], "only heroes patrol and teach")
+			check(villager == hero or villager.task != Villager.Task.TRAIN or villager.dream == Minds.Dream.HERO, "only dreamers train alone")
 		if hero.task == Villager.Task.PATROL and hero.position.distance_to(Vector2(34, 40)) < Heroes.POST_RANGE:
 			near_post = true
 	for task: Villager.Task in [Villager.Task.PATROL, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.SLEEP]:
@@ -2529,6 +2532,8 @@ func test_schools_chapels_and_fountains_help() -> void:
 	var sim := _open_town(1)
 	var who := sim.villagers[0]
 	who.practice = {}
+	who.talent = 1
+	who.gift = Skills.Kind.BOW
 	sim.memories.practice(who, Skills.Kind.AXE)
 	check(who.practice[Skills.Kind.AXE] == 1, "learns by doing")
 	check(_place(sim, BuildingTypes.SCHOOL) != null, "a school")
@@ -2580,6 +2585,7 @@ func test_old_saves_get_the_new_goods() -> void:
 func test_merchants_come_and_trade() -> void:
 	var sim := _village()
 	var trade := sim.trade
+	trade.coins = 0
 	sim.town.stock.capacity = 300
 	for kind: Goods.Kind in Goods.Kind.values():
 		sim.town.stock.add(kind, 100)
@@ -2662,6 +2668,7 @@ func _comes(sim: Simulation, limit: int, is_done: Callable) -> bool:
 
 func test_caravan_sells_far_away() -> void:
 	var sim := _travel_town()
+	sim.trade.coins = 0
 	var trips := sim.expeditions
 	var left := [0, 0]
 	sim.villager_set_out.connect(func(_who: Villager) -> void: left[0] += 1)
@@ -2698,6 +2705,7 @@ func test_caravan_sells_far_away() -> void:
 
 func test_beating_a_lair_keeps_the_town_safe() -> void:
 	var sim := _travel_town()
+	sim.trade.coins = 0
 	var trips := sim.expeditions
 	var place := Region.Place.WOLF_GORGE
 	var people := trips.candidates(Trip.Kind.FIGHT).slice(0, 8)
@@ -2727,6 +2735,7 @@ func test_beating_a_lair_keeps_the_town_safe() -> void:
 func test_stranded_party_can_be_saved_or_lost() -> void:
 	for is_saved: bool in [true, false]:
 		var sim := _travel_town()
+		sim.trade.coins = 0
 		var trips := sim.expeditions
 		var place := Region.Place.OGRE_CAVE
 		var stuck := [0]
@@ -2830,6 +2839,7 @@ func test_every_story_and_choice() -> void:
 
 func test_stories_wait_and_are_saved() -> void:
 	var sim := _travel_town()
+	sim.trade.coins = 0
 	sim.stories.enabled = true
 	sim.trade.coins = 0
 	sim.stories.next_tick = sim.ticks + 5
@@ -2929,6 +2939,7 @@ func test_odds_are_honest() -> void:
 
 func test_people_called_back_and_old_saves() -> void:
 	var sim := _travel_town()
+	sim.trade.coins = 0
 	var trips := sim.expeditions
 	var trip := trips.send(Trip.Kind.FIGHT, Region.Place.GOBLIN_DEN, trips.candidates(Trip.Kind.FIGHT).slice(0, 4), sim.ticks)
 	for i in 20:
@@ -4335,3 +4346,201 @@ func test_the_home_card_tells_what_an_upgrade_gives() -> void:
 	panel.close()
 	check(chosen == [home, null], "the ring comes and goes")
 	panel.free()
+
+
+func test_everyone_has_a_talent_and_a_dream() -> void:
+	var dreams: Dictionary[int, int] = {}
+	var talents: Dictionary[int, int] = {}
+	for id in 300:
+		var who := Villager.new()
+		who.id = id
+		who.traits.assign([Traits.Kind.TIMID] if id % 3 == 0 else [Traits.Kind.LAZY] if id % 3 == 1 else [Traits.Kind.DILIGENT, Traits.Kind.BRAVE])
+		Minds.give(who)
+		var again := [who.talent, who.gift, who.ambition, who.dream]
+		Minds.give(who)
+		check(again == [who.talent, who.gift, who.ambition, who.dream], "the same person every time")
+		check(id % 3 != 0 or who.dream != Minds.Dream.HERO, "the timid do not dream of fighting")
+		dreams[who.dream] = dreams.get(who.dream, 0) + 1
+		talents[who.talent] = talents.get(who.talent, 0) + 1
+	check(dreams.size() == Minds.Dream.size() and talents.size() == 3 and talents[1] > talents[0] and talents[1] > talents[2], "all kinds of people: %s %s" % [dreams, talents])
+	var quick := Villager.new()
+	quick.talent = 2
+	quick.gift = Skills.Kind.AXE
+	check(Minds.learning_of(quick, Skills.Kind.AXE) > Minds.learning_of(quick, Skills.Kind.BOW) and Minds.learning_of(quick, Skills.Kind.BOW) > 1.0, "gifted people learn fast")
+
+
+func test_people_take_jobs_themselves() -> void:
+	var sim := _village()
+	var hired := []
+	sim.jobs.hired.connect(func(who: Villager, trade: int) -> void: hired.append([who.id, trade]))
+	check(sim.jobs.posts().is_empty(), "no work yet")
+	var farm := _place(sim, BuildingTypes.FARM)
+	check(farm != null and sim.jobs.posts() == {Goods.Kind.CROPS: Jobs.POSTS[BuildingTypes.FARM]}, "a farm needs people: %s" % [sim.jobs.posts()])
+	for i in 200:
+		sim.jobs.update()
+		sim.tick()
+	check(sim.jobs.workers_of(Goods.Kind.CROPS).size() == Jobs.POSTS[BuildingTypes.FARM] and hired.size() >= 3, "all posts are filled")
+	var who := sim.jobs.workers_of(Goods.Kind.CROPS)[0]
+	who.labor = 2.0
+	sim.jobs.end_day()
+	check(who.trade_days == 1, "a day at the same work")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.villagers.map(func(v: Villager) -> int: return v.trade) == sim.villagers.map(func(v: Villager) -> int: return v.trade), "jobs are saved")
+	sim.town.demolish(farm.origin)
+	sim.jobs.update()
+	check(sim.jobs.workers_of(Goods.Kind.CROPS).is_empty() and who.trade == -1, "no farm, no farmers")
+
+
+func test_wages_and_taxes_go_round() -> void:
+	var sim := _village()
+	var wages := sim.wages
+	var worker := sim.villagers[0]
+	var idler := sim.villagers[1]
+	for villager in sim.villagers:
+		villager.purse = 0
+		villager.labor = 0.0
+		villager.meals = 0
+	worker.trade = Goods.Kind.WOOD
+	worker.labor = 8.0
+	worker.meals = 3
+	idler.meals = 3
+	sim.trade.coins = 100
+	wages.pay_day(1, 0)
+	check(worker.purse > 0 and idler.purse == 0 and sim.trade.coins + worker.purse == 100, "only workers are paid and no coin is lost: %d" % worker.purse)
+	check(wages.book.workers == 1 and wages.book.unpaid == 0 and wages.book.tax > 0, "the book: %s" % [wages.book])
+	var fair := wages.due_of(worker)
+	wages.set_wage(Wages.Level.HIGH)
+	check(wages.due_of(worker) > fair, "high wages")
+	check(wages.feelings(worker).any(func(cause: Dictionary) -> bool: return cause.effect > 0.0), "and people like it")
+	wages.set_tax(Wages.Level.HIGH)
+	check(wages.feelings(idler).any(func(cause: Dictionary) -> bool: return cause.effect < 0.0), "nobody likes high taxes")
+	sim.trade.coins = 0
+	worker.purse = 0
+	wages.pay_day(2, 0)
+	check(worker.purse == 0 and worker.unpaid == 1 and wages.book.unpaid == 1 and sim.trade.coins == 0, "no money, no wages and no debt")
+	check(worker.memories.any(func(event: Dictionary) -> bool: return event.kind == Memories.Kind.UNPAID), "the worker remembers")
+	worker.purse = 10
+	sim.wages.buy_drink(worker)
+	check(worker.purse == 10 - Wages.DRINK_PRICE and sim.trade.coins == Wages.DRINK_PRICE, "a drink is paid for")
+	wages.start_day()
+	check(worker.labor == 0.0 and worker.meals == 0, "a new day")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.wages.wage == Wages.Level.HIGH and copy.wages.tax == Wages.Level.HIGH and copy.wages.book == wages.book and copy.villagers[0].purse == worker.purse, "saved")
+
+
+func test_families_improve_their_own_home() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	_place(sim, BuildingTypes.TAVERN)
+	var home := sim.town.building_at(Vector2i(-1, -1))
+	for building: Building in sim.town.buildings.values():
+		if building.type == BuildingTypes.COTTAGE and sim.town.check_upgrade(building.origin) == Town.UpgradeError.OK:
+			home = building
+	check(home != null, "a home that can be better")
+	var family := sim.villagers.slice(0, 2)
+	for villager in family:
+		villager.home = home.id
+	for villager in sim.villagers:
+		villager.purse = 0
+	sim.wages.improve_a_home()
+	check(home.tier == 0, "no savings yet")
+	var price := Wages.price_of_better_home(home)
+	family[0].purse = price
+	family[1].purse = 4
+	var before := sim.trade.coins
+	sim.wages.improve_a_home()
+	check(home.tier == 1 and sim.trade.coins == before + price and family[0].purse + family[1].purse == 4, "paid with their own money: %d %d" % [family[0].purse, family[1].purse])
+
+
+func test_idle_people_are_scolded_and_forgiven() -> void:
+	var sim := _village_of([Traits.Kind.SOCIABLE])
+	var idler := sim.villagers[0]
+	idler.traits.assign([Traits.Kind.LAZY])
+	idler.dream = Minds.Dream.EASY
+	var lazy := sim.minds.drive_of(idler)
+	check(lazy < 0.5 and sim.minds.drive_of(sim.villagers[1]) > 0.5, "little will to work")
+	var said := []
+	var better := []
+	sim.minds.scolded.connect(func(who: Villager, by: Villager) -> void: said.append([who.id, by.id]))
+	sim.minds.reformed.connect(func(who: Villager) -> void: better.append(who.id))
+	for villager in sim.villagers:
+		villager.home = idler.home
+		villager.health = 1.0
+	for day in 2:
+		for villager in sim.villagers:
+			villager.labor = 6.0
+			villager.idle = 0.0
+		idler.labor = 1.0
+		idler.idle = Minds.TOO_IDLE + 1.0
+		sim.minds.judge()
+	check(said.size() == 1 and said[0][0] == idler.id and idler.shame >= Minds.SHAMED, "told off on the second day: %s" % [said])
+	check(sim.villagers[1].memories.any(func(event: Dictionary) -> bool: return event.kind == Memories.Kind.FED_IDLER), "the others are annoyed")
+	check(sim.minds.drive_of(idler) > lazy + 0.3, "now the idler gets up")
+	idler.labor = 6.0
+	idler.idle = 0.0
+	sim.minds.judge()
+	check(better == [idler.id] and idler.shame == 0.0, "and is forgiven")
+	# นั่งเล่นจริงในเกม
+	var seen := false
+	idler.shame = 0.0
+	for villager in sim.villagers:
+		villager.traits.assign([Traits.Kind.LAZY])
+		villager.dream = Minds.Dream.EASY
+	for i in 9000:
+		sim.tick()
+		seen = seen or sim.villagers.any(func(who: Villager) -> bool: return who.task == Villager.Task.LOAF and not who.is_walking())
+	check(seen, "somebody sits down instead of working")
+
+
+func test_heroes_rise_from_work_and_from_courage() -> void:
+	var sim := _village_of([Traits.Kind.SOCIABLE])
+	var farmer := sim.villagers[0]
+	farmer.trade = Goods.Kind.CROPS
+	farmer.dream = Minds.Dream.MASTER
+	farmer.practice[Skills.Kind.SICKLE] = 5000
+	farmer.trade_days = Heroes.WORK_DAYS - 1
+	check(farmer.skill_level(Skills.Kind.SICKLE) >= Heroes.WORK_LEVEL and not sim.heroes.spark(farmer), "not yet")
+	farmer.trade_days += 1
+	check(sim.heroes.spark(farmer) and farmer.hero == Heroes.Kind.REAPER and farmer.trade == -1, "a farmer becomes a reaper")
+	var smith := sim.villagers[1]
+	smith.practice = {}
+	smith.trade = Goods.Kind.TOOLS
+	smith.deeds = {Battle.Deed.FELLED: int(Heroes.COURAGE_DEEDS)}
+	check(Heroes.by_work(smith) < 1.0 and Heroes.readiness(smith) == 1.0, "courage alone is enough")
+	check(Heroes.kind_for(smith) == Heroes.FROM_TRADE[Goods.Kind.TOOLS], "the weapon comes from the work")
+	smith.traits.assign([Traits.Kind.TIMID])
+	check(Heroes.readiness(smith) == 0.0, "the timid stay home")
+	check(Heroes.NAMES.size() == Heroes.Kind.size() and Heroes.SKILL_NAMES.size() == Heroes.Kind.size() and VillagerView3D.HERO_TOOLS.size() == Heroes.Kind.size()
+		and VillagerView3D.HERO_GEAR.size() == Heroes.Kind.size() and VillagerView3D.HERO_FELT.size() == Heroes.Kind.size() and SkillEffect.RADIUS.size() == Heroes.Kind.size(), "every hero has looks")
+
+
+func test_people_open_shops_in_the_work_quarter() -> void:
+	var sim := _open_town(0)
+	var works := sim.works
+	check(works.grow(10.0) == null, "nothing without a quarter")
+	var cells := Town.cells_in(Rect2i(20, 20, 26, 26))
+	var painted := works.paint(cells)
+	check(not painted.is_empty() and painted.all(works.has) and works.paint(cells).is_empty(), "painted once: %d" % painted.size())
+	check(not painted.any(func(cell: Vector2i) -> bool: return sim.town.has_road(cell) or sim.town.is_water(cell) or sim.town.quarter.has(cell)), "not on roads, water or homes")
+	check(works.grow(3.0) == null, "nobody at night")
+	var asked := []
+	var opened := []
+	works.planned.connect(func(who: Villager, building: Building) -> void: asked.append([who.id, building.type]))
+	works.opened.connect(func(who: Villager, building: Building) -> void: opened.append([who.id, building.type]))
+	var shop := works.grow(10.0)
+	check(shop != null and asked.size() == 1 and shop.keeper == asked[0][0], "somebody wants a shop: %s" % [asked])
+	if shop == null:
+		return
+	check(shop.cells().all(works.has) and works.grow(10.0) == null, "inside the quarter, one a day")
+	check(_wait_for(sim, 6000, func() -> bool: return shop.is_done()) < 6000, "built together")
+	var keeper := works.keeper_of(shop)
+	check(opened.size() == 1 and keeper.trade == WorkQuarter.makes(shop.type) and works.shop_of(keeper) == shop, "the keeper works there")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.works.cells().size() == works.cells().size() and copy.town.buildings[shop.id].keeper == keeper.id, "saved")
+	for i in 1500:
+		sim.tick()
+		copy.tick()
+	check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "same future with shops, jobs and idlers")
+	var home_cells: Array[Vector2i] = works.cells().filter(func(cell: Vector2i) -> bool: return sim.town.building_at(cell) == null).slice(0, 4)
+	sim.paint_homes(home_cells)
+	check(not home_cells.any(func(cell: Vector2i) -> bool: return works.has(cell) and sim.town.quarter.has(cell)), "homes take over the ground")
+	check(works.erase(works.cells()) and works.cells().is_empty() and sim.town.buildings.has(shop.id), "erased, the shop stays")

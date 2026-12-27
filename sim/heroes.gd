@@ -1,6 +1,6 @@
 class_name Heroes
 extends RefCounted
-## ฮีโร่: ชาวบ้านที่ชำนาญและผ่านเหตุการณ์จุดประกาย หรือฮีโร่พเนจรที่ได้ยินชื่อเสียงของเมือง
+## ฮีโร่เกิดได้สามทาง: ทำอาชีพเดิมวันแล้ววันเล่าจนเก่ง กล้าสู้ตอนภัยมา หรือเป็นฮีโร่พเนจรที่ได้ยินชื่อเสียงของเมือง
 ## ยามสงบลาดตระเวน ฝึก และสอนชาวบ้าน เลือกเองจากคะแนนและนิสัย
 
 ## ชาวบ้านกลายเป็นฮีโร่
@@ -11,24 +11,30 @@ signal used_skill(villager: Villager, at: Vector2)
 signal posts_changed
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
-enum Kind { AXEMAN, GUARDIAN, SWORDSMAN, RANGER, MAGE, HEALER }
+enum Kind { AXEMAN, GUARDIAN, SWORDSMAN, RANGER, MAGE, HEALER, REAPER, HAMMER }
 
-const NAMES: Array[String] = ["นักรบขวาน", "ผู้พิทักษ์", "นักดาบ", "นักธนู", "จอมเวท", "ผู้รักษา"]
-const SKILL_NAMES: Array[String] = ["กวาดขวาน", "ท้าประจัญ", "แทงทะลวง", "ยิงเจาะ", "ลูกไฟ", "แสงรักษา"]
+const NAMES: Array[String] = ["นักรบขวาน", "ผู้พิทักษ์", "นักดาบ", "นักธนู", "จอมเวท", "ผู้รักษา", "นักรบเคียว", "นักรบค้อน"]
+const SKILL_NAMES: Array[String] = ["กวาดขวาน", "ท้าประจัญ", "แทงทะลวง", "ยิงเจาะ", "ลูกไฟ", "แสงรักษา", "เกี่ยวพายุ", "ทุบสะเทือน"]
 const HINTS: Array[String] = [
 	"กวาดขวานโดนศัตรูรอบตัวทุกตัว", "ดึงศัตรูมาหาตัวเองและทนกว่าใคร", "แทงทะลวงแรงเป็นพิเศษเป็นระยะ",
 	"ยิงไกลและแม่น", "ลูกไฟระเบิดใส่ศัตรูเป็นกลุ่ม", "รักษาคนเจ็บรอบตัวระหว่างสู้ และดูแลคนป่วยให้หายเร็ว",
+	"เกี่ยวศัตรูที่ยืนเรียงกันข้างหน้า แล้วฟื้นแรงจากที่เกี่ยวได้", "ทุบพื้นจนศัตรูรอบๆ ยืนไม่อยู่ชั่วขณะ",
 ]
 ## ฮีโร่ที่เกิดจากทักษะของชาวบ้าน จอมเวทมาจากฮีโร่พเนจรเท่านั้น
 const FROM_SKILL: Dictionary[int, Kind] = {
 	Skills.Kind.AXE: Kind.AXEMAN, Skills.Kind.PICK: Kind.GUARDIAN, Skills.Kind.SICKLE: Kind.SWORDSMAN, Skills.Kind.BOW: Kind.RANGER,
 	Skills.Kind.CRAFT: Kind.HEALER}
-const DAMAGE: Array[float] = [0.20, 0.14, 0.18, 0.16, 0.15, 0.09]
+## ฮีโร่ที่เกิดจากงานประจำ อาวุธคือเครื่องมือที่ใช้ทุกวัน
+const FROM_TRADE: Dictionary[int, Kind] = {
+	Goods.Kind.WOOD: Kind.AXEMAN, Goods.Kind.STONE: Kind.GUARDIAN, Goods.Kind.ORE: Kind.GUARDIAN, Goods.Kind.MEAT: Kind.RANGER,
+	Goods.Kind.CROPS: Kind.REAPER, Goods.Kind.WOOL: Kind.REAPER, Goods.Kind.TOOLS: Kind.HAMMER,
+	Goods.Kind.BREAD: Kind.HEALER, Goods.Kind.ALE: Kind.HEALER, Goods.Kind.CLOTH: Kind.HEALER}
+const DAMAGE: Array[float] = [0.20, 0.14, 0.18, 0.16, 0.15, 0.09, 0.17, 0.22]
 ## โดนโจมตีแล้วเจ็บเหลือเท่าใด
-const TOUGH: Array[float] = [0.70, 0.40, 0.60, 0.75, 0.85, 0.80]
-const REACH: Array[float] = [1.5, 1.5, 1.5, 6.5, 6.0, 5.0]
+const TOUGH: Array[float] = [0.70, 0.40, 0.60, 0.75, 0.85, 0.80, 0.68, 0.55]
+const REACH: Array[float] = [1.5, 1.5, 1.5, 6.5, 6.0, 5.0, 1.8, 1.5]
 ## วินาทีระหว่างใช้ความสามารถ
-const SKILL_TIME: Array[float] = [7.0, 6.0, 5.0, 6.0, 7.0, 6.0]
+const SKILL_TIME: Array[float] = [7.0, 6.0, 5.0, 6.0, 7.0, 6.0, 6.0, 8.0]
 const SWEEP := 2.2
 const TAUNT := 6.0
 const PIERCE := 2.6
@@ -37,6 +43,12 @@ const BLAST := 2.3
 const BLAST_POWER := 1.5
 const HEAL_RANGE := 6.0
 const HEAL := 0.18
+## เคียวเกี่ยวได้ไกลเท่านี้ข้างหน้า และฟื้นแรงต่อศัตรูหนึ่งตัวที่โดน
+const REAP := 2.8
+const REAP_HEAL := 0.05
+## ค้อนทำให้ศัตรูในระยะนี้ยืนไม่อยู่กี่วินาที
+const QUAKE := 2.4
+const DAZE := 2.2
 ## ผู้รักษาอยู่ในเมืองแล้วคนที่นอนพักหายเร็วขึ้นเท่านี้
 const CARE := 1.6
 const MAX_LEVEL := 10
@@ -52,6 +64,14 @@ const TRAIN_LEVEL := 4
 ## ชำนาญเท่านี้และผ่านเรื่องมาพอ จึงจุดประกาย
 const SPARK_LEVEL := 4
 const SPARK_DEEDS := 3.0
+## ทำงานประจำเดิมจนถึงระดับนี้ และต่อเนื่องกี่วัน จึงเป็นฮีโร่ของอาชีพนั้น คนที่ซ้อมเองใช้ระดับน้อยลง
+const WORK_LEVEL := 6
+const WORK_DAYS := 6
+const WORK_AMBITION := 0.55
+## ทุกคนที่กล้าสู้ถึงเท่านี้เป็นฮีโร่ได้ แม้ไม่ชำนาญอะไรเลย
+const COURAGE_DEEDS := 5.0
+## ซ้อมเองหนึ่งวินาทีได้แรงบันดาลใจเท่านี้
+const TRAIN_SPIRIT := 0.006
 const PEOPLE_PER_HERO := 14.0
 ## ปราสาทรับฮีโร่ได้เพิ่ม
 const CASTLE_HEROES := 2
@@ -68,6 +88,8 @@ const LESSON_ROUNDS := 3
 const LESSON_SPIRIT := 0.4
 const MAX_SPIRIT := 1.2
 const MAX_STUDENTS := 3
+## ลานฝึกไกลกว่านี้ก็ซ้อมข้างบ้าน
+const ALONE_REACH := 26.0
 ## ฮีโร่พเนจรมาหนึ่งคนต่อการชนะภัยเท่านี้ครั้ง ฮีโร่ส่วนใหญ่จึงยังเป็นชาวบ้านของเมือง
 const FAME_NEEDED := 2
 const WANDERER_CHANCE := 0.3
@@ -131,21 +153,46 @@ func limit() -> int:
 	return 1 + int(everyone.call().size() / PEOPLE_PER_HERO) + (CASTLE_HEROES if _town.count_of(BuildingTypes.CASTLE) > 0 else 0)
 
 
-## ความพร้อมของคนธรรมดาที่จะเป็นฮีโร่ 1 คือพร้อมแล้ว
+## ความพร้อมของคนธรรมดาที่จะเป็นฮีโร่ 1 คือพร้อมแล้ว ใช้ทางที่ใกล้ที่สุด
 static func readiness(villager: Villager) -> float:
-	var skill := villager.best_skill()
-	if skill == -1 or Traits.Kind.TIMID in villager.traits:
+	return maxf(by_deeds(villager), by_work(villager))
+
+
+## ทางของความกล้า: คนชำนาญใช้วีรกรรมน้อยกว่าคนที่ไม่ชำนาญอะไร คนขี้กลัวไม่เลือกทางนี้
+static func by_deeds(villager: Villager) -> float:
+	if Traits.Kind.TIMID in villager.traits:
 		return 0.0
-	var deeds: float = villager.deeds.get(Battle.Deed.FELLED, 0) + 1.5 * villager.deeds.get(Battle.Deed.SAVED, 0) \
-		+ 0.5 * villager.deeds.get(Battle.Deed.FOUGHT, 0) + villager.spirit
-	return minf(villager.skill_level(skill as Skills.Kind) / float(SPARK_LEVEL), 1.0) * minf(deeds / SPARK_DEEDS, 1.0)
+	var skill := villager.best_skill()
+	var fought: float = villager.deeds.get(Battle.Deed.FELLED, 0) + 1.5 * villager.deeds.get(Battle.Deed.SAVED, 0) \
+		+ 0.5 * villager.deeds.get(Battle.Deed.FOUGHT, 0)
+	var skilled := minf(villager.skill_level(skill as Skills.Kind) / float(SPARK_LEVEL), 1.0) if skill != -1 else 0.0
+	return maxf(skilled * minf((fought + villager.spirit) / SPARK_DEEDS, 1.0), minf(fought / COURAGE_DEEDS, 1.0))
 
 
-## เรียกหลังล้มศัตรูหรือช่วยชีวิตใคร คืน true ถ้าเหตุการณ์นี้จุดประกาย
+## ทางของงาน: อาชีพเดิมวันแล้ววันเล่า เฉพาะคนที่ฝันหรือทะเยอทะยานพอ
+static func by_work(villager: Villager) -> float:
+	if villager.trade == -1 or Traits.Kind.TIMID in villager.traits \
+			or (villager.dream not in [Minds.Dream.HERO, Minds.Dream.MASTER] and villager.ambition < WORK_AMBITION):
+		return 0.0
+	var need := WORK_LEVEL - int(villager.spirit)
+	var level := minf(villager.skill_level(Skills.FOR_GOODS[villager.trade]) / float(need), 1.0)
+	return (level + minf(villager.trade_days / float(WORK_DAYS), 1.0)) / 2.0
+
+
+## สายฮีโร่ของคนนี้: เครื่องมือของงานประจำ ไม่มีก็ทักษะที่เก่ง ไม่เก่งอะไรเลยก็หยิบดาบ
+static func kind_for(villager: Villager) -> Kind:
+	if villager.trade != -1:
+		return FROM_TRADE[villager.trade]
+	var skill := villager.best_skill()
+	return FROM_SKILL[skill] if skill != -1 and villager.skill_level(skill as Skills.Kind) >= SPARK_LEVEL else Kind.SWORDSMAN
+
+
+## เรียกหลังล้มศัตรู ช่วยชีวิตใคร หรือหมดวันทำงาน คืน true ถ้าเหตุการณ์นี้จุดประกาย
 func spark(villager: Villager) -> bool:
 	if is_hero(villager) or readiness(villager) < 1.0 or count() >= limit():
 		return false
-	raise(villager, FROM_SKILL[villager.best_skill()])
+	raise(villager, kind_for(villager))
+	villager.trade = -1
 	_memories.record(villager, Memories.Kind.BECAME_HERO, NAMES[villager.hero])
 	for friend in _bonds.friends_of(villager):
 		_memories.record(friend, Memories.Kind.PROUD_OF, villager.name)
@@ -217,6 +264,14 @@ func seek_lesson(villager: Villager) -> bool:
 				villager.partner = teacher.id
 				return true
 	return false
+
+
+## คนธรรมดาที่อยากเป็นฮีโร่ซ้อมเองที่ลานฝึก ไม่มีลานก็ข้างบ้านตัวเอง
+func train_alone(villager: Villager) -> bool:
+	var place := _yard_for(villager)
+	if place == null or place.middle().distance_to(villager.position) > ALONE_REACH:
+		place = _town.buildings.get(villager.home)
+	return place != null and _go_to_yard(villager, place, Villager.Task.TRAIN)
 
 
 ## เรียกทุก tick เมื่อไม่ได้กำลังเดิน
@@ -308,7 +363,9 @@ func _patrol(villager: Villager, delta: float) -> void:
 
 func _practice(villager: Villager, delta: float) -> void:
 	villager.work_left -= delta
-	if villager.task == Villager.Task.TRAIN and level_of(villager) < TRAIN_LEVEL:
+	if villager.task == Villager.Task.TRAIN and not is_hero(villager):
+		villager.spirit = minf(villager.spirit + TRAIN_SPIRIT * delta, MAX_SPIRIT)
+	elif villager.task == Villager.Task.TRAIN and level_of(villager) < TRAIN_LEVEL:
 		gain(villager, TRAIN_VALOR * delta * Traits.factor(villager.traits, Traits.WORK_SPEED))
 	if villager.task == Villager.Task.LEARN and not _villagers.any(func(other: Villager) -> bool:
 			return other.id == villager.partner and other.task == Villager.Task.TEACH):

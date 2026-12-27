@@ -918,7 +918,7 @@ func to_data() -> Dictionary:
 			"id": building.id, "type": building.type, "origin": building.origin,
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
 			"labor_left": building.labor_left, "tier": building.tier,
-			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "style": building.style,
+			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "style": building.style, "keeper": building.keeper,
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
@@ -950,6 +950,7 @@ func load_data(data: Dictionary) -> void:
 		building.in_quarter = saved.get("in_quarter", false)
 		building.kept = saved.get("kept", 0)
 		building.style = saved.get("style", &"")
+		building.keeper = saved.get("keeper", 0)
 		if building.extent:
 			building.size = maxi(building.extent.x, building.extent.y)
 		buildings[building.id] = building

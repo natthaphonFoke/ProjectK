@@ -10,6 +10,7 @@ var _face := Kit.portrait(null, FACE)
 var _name: Label
 var _skills := HBoxContainer.new()
 var _traits := HBoxContainer.new()
+var _mind := HBoxContainer.new()
 var _time := Kit.bar(&"brass", 5.0)
 
 
@@ -41,6 +42,7 @@ func setup(sim: Simulation) -> void:
 	body.add_child(facts)
 	facts.add_child(_skills)
 	facts.add_child(_traits)
+	facts.add_child(_mind)
 	var stub := HBoxContainer.new()
 	stub.add_theme_constant_override(&"separation", 6)
 	stub.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -62,11 +64,15 @@ func _process(_delta: float) -> void:
 		guest.id = _sim.next_villager_id()
 		guest.hero = person.hero
 		guest.practice = person.practice
+		guest.traits = person.traits
+		Minds.give(guest)
 		_face.texture = Portraits.of(guest)
 		_name.text = person.name
 		_name.tooltip_text = "ฮีโร่พเนจร %s\n%s" % [Heroes.NAMES[person.hero], Heroes.HINTS[person.hero]] if person.hero != -1 else "ขอย้ายเข้ามาอยู่"
 		_fill_skills(person)
 		fill_traits(_traits, person.traits)
+		_clear(_mind)
+		add_mind(_mind, guest)
 		if person.hero != -1:
 			_skills.add_child(Kit.image(Kit.glyph(&"star"), 20.0))
 			_skills.add_child(Kit.label(Heroes.NAMES[person.hero], 15, Kit.TITLE))
@@ -93,6 +99,17 @@ static func fill_traits(row: Container, traits: Array[int]) -> void:
 		chip.tooltip_text = Traits.hint(only)
 		chip.add_child(Kit.label(Traits.text(only), 13, Kit.SOFT))
 		row.add_child(chip)
+
+
+## ฝีมือที่ติดตัวมาและความฝัน (Minds) ต่อจากนิสัย
+static func add_mind(row: Container, who: Villager) -> void:
+	for chip: Array in [[Minds.TALENT_NAMES[who.talent], "เรียนรู้และทำงาน%s" % ["ช้ากว่าคนอื่น", "ได้ตามปกติ", "เร็วกว่าคนอื่น"][who.talent], Kit.BLUE if who.talent == 2 else Kit.SOFT],
+			[Minds.DREAM_NAMES[who.dream], "ความฝัน มีผลต่องานที่เลือกทำเอง", Kit.TITLE]]:
+		var made := PanelContainer.new()
+		made.theme_type_variation = &"NotePanel"
+		made.tooltip_text = chip[1]
+		made.add_child(Kit.label(chip[0], 13, chip[2]))
+		row.add_child(made)
 
 
 static func _clear(box: Container) -> void:

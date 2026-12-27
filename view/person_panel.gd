@@ -27,7 +27,9 @@ var _role := Kit.label("", 12, Color(1, 1, 1, 0.88))
 var _doing := Kit.label("", 13)
 var _mood := Kit.image(null, 32.0)
 var _follow: Button
-var _traits := HBoxContainer.new()
+var _traits := HFlowContainer.new()
+var _thought := Kit.label("", 13)
+var _purse := Kit.label("", 14)
 var _bars: Dictionary[StringName, ProgressBar] = {}
 var _skills: Array[Label] = []
 var _deeds := HBoxContainer.new()
@@ -80,6 +82,26 @@ func setup(sim: Simulation) -> void:
 	_doing.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_doing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	line.add_child(_doing)
+	# สิ่งที่คิดอยู่ กับเงินเก็บ
+	var mind := Kit.cell(false)
+	column.add_child(mind)
+	var inside := HBoxContainer.new()
+	inside.add_theme_constant_override(&"separation", 6)
+	mind.add_child(inside)
+	inside.add_child(Kit.image(Kit.glyph(&"dream"), 20.0))
+	_thought.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_thought.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_thought.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	inside.add_child(_thought)
+	var coins := HBoxContainer.new()
+	coins.add_theme_constant_override(&"separation", 1)
+	coins.tooltip_text = "เงินเก็บของตัวเอง"
+	coins.mouse_filter = Control.MOUSE_FILTER_PASS
+	inside.add_child(coins)
+	var coin := Kit.image(Kit.picture(&"coin"), 22.0)
+	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	coins.add_child(coin)
+	coins.add_child(_purse)
 	var needs := Kit.cell(false)
 	column.add_child(needs)
 	var bars := GridContainer.new()
@@ -135,7 +157,7 @@ func setup(sim: Simulation) -> void:
 	past.add_child(_scroll)
 	_history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_history)
-	_living = [now, needs, skills, _deeds, _friends, _home, _causes]
+	_living = [now, mind, needs, skills, _deeds, _friends, _home, _causes]
 
 
 ## following ให้กล้องไปหาและตามคนนั้นเลย
@@ -168,10 +190,10 @@ func _refresh() -> void:
 	_name.text = person.name
 	_follow.disabled = not is_here
 	ApplicantPanel.fill_traits(_traits, person.traits)
+	ApplicantPanel.add_mind(_traits, person)
 	for part in _living:
 		part.visible = is_here
-	_role.visible = Heroes.is_hero(person) or not is_here
-	_role.text = "%s ระดับ %d" % [Heroes.NAMES[person.hero], Heroes.level_of(person)] if Heroes.is_hero(person) else ""
+	_role.text = "%s ระดับ %d" % [Heroes.NAMES[person.hero], Heroes.level_of(person)] if Heroes.is_hero(person) else _trade_text()
 	_role.tooltip_text = "%s\n%s" % [Heroes.SKILL_NAMES[person.hero], Heroes.HINTS[person.hero]] if Heroes.is_hero(person) else ""
 	if not is_here:
 		_role.text = (_role.text + " ไม่อยู่แล้ว").strip_edges()
@@ -188,7 +210,16 @@ func _refresh() -> void:
 	reset_size()
 
 
+## งานประจำกับจำนวนวันที่ทำต่อเนื่อง
+func _trade_text() -> String:
+	if person.trade == -1:
+		return "ยังไม่มีงานประจำ" if person in _sim.villagers else ""
+	return Jobs.TITLES[person.trade] + ("  %d วันติดต่อกัน" % person.trade_days if person.trade_days > 0 else "")
+
+
 func _show_life() -> void:
+	_thought.text = _sim.minds.thought(person)
+	_purse.text = str(person.purse)
 	var reason := VillagerPanel.reason_text(person)
 	_doing.text = VillagerPanel.activity(person) + (" เพราะ" + reason if reason else "")
 	_mood.texture = Kit.mood_picture(person.mood)

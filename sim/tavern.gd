@@ -12,6 +12,7 @@ const REST_TICKS := 3000
 const CHANCE := 0.4
 const BOND := 0.05
 
+var wages: Wages
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
@@ -67,6 +68,8 @@ func advance(villager: Villager, delta: float) -> void:
 			villager.drop_task()
 			return
 		villager.task = Villager.Task.DRINK
+		if wages:
+			wages.buy_drink(villager)
 		villager.work_left = _rng.randf_range(SECONDS.x, SECONDS.y)
 		return
 	villager.work_left -= delta

@@ -515,6 +515,22 @@ func _use_skill(who: Villager, enemy: Foe, power: float) -> float:
 			for other: Foe in raids.foes.duplicate():
 				if other != enemy and other.position.distance_to(center) <= reach:
 					_hurt(who, other, power * 0.8)
+		Heroes.Kind.REAPER:
+			# เกี่ยวเป็นแนวไปทางเป้าหมาย
+			var way := (enemy.position - who.position).normalized()
+			power *= 1.3
+			for other: Foe in raids.foes.duplicate():
+				var ahead := (other.position - who.position).dot(way)
+				if other != enemy and ahead > 0.0 and ahead <= Heroes.REAP and absf((other.position - who.position).cross(way)) <= 1.0:
+					_hurt(who, other, power * 0.9)
+					who.health = minf(who.health + Heroes.REAP_HEAL, 1.0)
+			who.health = minf(who.health + Heroes.REAP_HEAL, 1.0)
+		Heroes.Kind.HAMMER:
+			for other: Foe in raids.foes.duplicate():
+				if other.position.distance_to(who.position) <= Heroes.QUAKE:
+					other.dazed = Heroes.DAZE
+					if other != enemy:
+						_hurt(who, other, power * 0.5)
 		Heroes.Kind.GUARDIAN:
 			for other in raids.foes:
 				if other.position.distance_to(who.position) <= Heroes.TAUNT and other.mode != Foe.Mode.LEAVING:

@@ -7,9 +7,9 @@ enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
 	GO_TO_REST_SPOT, GARDEN, FISH,
 	FIGHT, MUSTER, FLEE, HIDE, DOWN, GO_TO_RESCUE, CARRY, RECOVER,
 	PATROL, GO_TO_TRAIN, TRAIN, TEACH, LEARN,
-	FETCH_INPUT, CARRY_INPUT, CRAFT, GO_TO_TAVERN, DRINK, SET_OUT, GO_TO_FESTIVAL, CELEBRATE, SIT }
+	FETCH_INPUT, CARRY_INPUT, CRAFT, GO_TO_TAVERN, DRINK, SET_OUT, GO_TO_FESTIVAL, CELEBRATE, SIT, LOAF }
 ## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
-enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL, BUILDING }
+enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL, BUILDING, TRADE }
 
 ## ช่องต่อวินาทีบนถนน
 const SPEED := 2.4
@@ -22,6 +22,8 @@ const SAVED_FIELDS: Array[String] = [
 	"memories", "mood", "misery_time", "history",
 	"health", "down_time", "partner", "target", "deeds",
 	"hero", "valor", "skill_wait", "spirit", "next_task",
+	"talent", "gift", "ambition", "dream", "lesson", "trade", "trade_days",
+	"labor", "idle", "meals", "purse", "unpaid", "shame",
 ]
 
 var id: int
@@ -61,6 +63,31 @@ var valor := 0.0
 var skill_wait := 0.0
 ## แรงบันดาลใจจากการเรียนกับฮีโร่
 var spirit := 0.0
+## ฝีมือที่ติดตัวมา 0 เรียนรู้ช้า 1 ทั่วไป 2 เก่งเป็นพิเศษ (Minds)
+var talent := 1
+## ทักษะที่ถนัดมาแต่เกิด -1 ถ้าไม่มี
+var gift := -1
+## 0 อยู่ไปวันๆ, 1 ทะเยอทะยาน
+var ambition := 0.5
+## สิ่งที่อยากได้จากชีวิต (Minds.Dream)
+var dream := 1
+## เศษของการเรียนรู้ที่ยังไม่ครบหนึ่งรอบ
+var lesson := 0.0
+## งานประจำ เป็นชนิดของที่ทำ (Goods.Kind) -1 คือยังไม่มี
+var trade := -1
+## ทำงานประจำนี้ต่อเนื่องมากี่วัน
+var trade_days := 0
+## งานที่ทำวันนี้ นับเป็นรอบ และวินาทีที่นั่งเล่นในเวลางาน
+var labor := 0.0
+var idle := 0.0
+## มื้อที่กินวันนี้
+var meals := 0
+## เงินเก็บ
+var purse := 0
+## จำนวนวันที่ทำงานแล้วไม่ได้ค่าจ้าง
+var unpaid := 0
+## เพื่อนบ้านไม่พอใจเรื่องไม่ช่วยงานมากี่วัน
+var shame := 0.0
 ## สิ่งที่จะทำเมื่อถึงลานฝึก
 var next_task := 0
 var name: String

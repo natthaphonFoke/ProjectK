@@ -113,7 +113,7 @@ func _stake(lots: Array[HomePlan.Lot]) -> void:
 
 ## รอยพู่กันนุ่มๆ ใต้เมาส์
 func show_brush() -> void:
-	_brush.visible = _build.tool == BuildController.Tool.HOMES and _sim.world.in_bounds(_build.hovered())
+	_brush.visible = _build.tool in [BuildController.Tool.HOMES, BuildController.Tool.WORKS] and _sim.world.in_bounds(_build.hovered())
 	if not _brush.visible:
 		return
 	var rect := _build.brush_rect()

@@ -59,6 +59,7 @@ var _town_view: Dictionary = {}
 @onready var _news: Announcer = $UI/Announcer
 @onready var _target_panel: TargetPanel = $UI/TargetPanel
 @onready var _villager_panel: VillagerPanel = $UI/VillagerPanel
+@onready var _work_panel: WorkPanel = $UI/WorkPanel
 @onready var _person_panel: PersonPanel = $UI/Side/PersonPanel
 @onready var _home_panel: HomePanel = $UI/Side/HomePanel
 @onready var _order_bar: OrderBar = $UI/OrderBar
@@ -113,6 +114,11 @@ func _ready() -> void:
 	_villager_panel.person_chosen.connect(func(villager: Villager) -> void:
 		_villager_panel.hide()
 		_person_panel.open(villager, true))
+	_work_panel.setup(sim)
+	_work_panel.person_chosen.connect(func(villager: Villager) -> void:
+		_work_panel.hide()
+		_person_panel.open(villager, true))
+	_stock_bar.money_pressed.connect(func() -> void: _work_panel.visible = not _work_panel.visible)
 	_person_panel.watched.connect(_world.watch)
 	_home_panel.setup(sim)
 	_home_panel.chosen.connect(_world.choose)
@@ -138,6 +144,7 @@ func _ready() -> void:
 	_watch_trips()
 	_watch_stories()
 	_watch_eras()
+	_watch_work()
 	sim.departures.warned.connect(func(villager: Villager) -> void:
 		var causes := sim.memories.causes(villager).filter(func(cause: Dictionary) -> bool: return cause.effect < 0.0)
 		_messages.post("%s ทุกข์ใจจนคิดจะย้ายออก%s" % [villager.name, " เพราะ" + causes[0].text if causes else ""], Kit.WARN))
@@ -184,10 +191,10 @@ func _ready() -> void:
 ## ปุ่มกลมมุมขวาบนและปุ่มตั้งค่าท้ายแถบล่าง แต่ละปุ่มเปิดหน้าต่างของตัวเอง เปิดได้ทีละหน้าต่าง
 func _dress_buttons() -> void:
 	var windows: Dictionary[StringName, Control] = {
-		&"WorldMap": _map_panel, &"Villagers": _villager_panel, &"Targets": _target_panel, &"Settings": $UI/SettingsPanel, &"Help": $UI/HelpPanel, &"Menu": _save_menu}
+		&"WorldMap": _map_panel, &"Villagers": _villager_panel, &"Targets": _target_panel, &"Work": _work_panel, &"Settings": $UI/SettingsPanel, &"Help": $UI/HelpPanel, &"Menu": _save_menu}
 	var looks: Dictionary[StringName, Array] = {
 		&"WorldMap": [&"map", "แผนที่โลก (M)"], &"Festival": [&"festival", "จัดเทศกาล"], &"Villagers": [&"people", "ชาวเมืองและบันทึกของเมือง"],
-		&"Targets": [&"sack", "เป้าคลัง: จะให้หาของแต่ละอย่างไว้เท่าไร"], &"AutoAccept": [&"welcome", "รับคนที่มาขออยู่ทุกคนเอง"],
+		&"Targets": [&"sack", "เป้าคลัง: จะให้หาของแต่ละอย่างไว้เท่าไร"], &"Work": [&"hammer", "งานและเงิน: ใครทำอะไร ค่าจ้าง และภาษี (J)"], &"AutoAccept": [&"welcome", "รับคนที่มาขออยู่ทุกคนเอง"],
 		&"Settings": [&"settings", "ตั้งค่า"], &"Help": [&"help", "วิธีเล่น (F1)"], &"Menu": [&"save", "บันทึก โหลด และเมืองใหม่"]}
 	for name in looks:
 		var button: Button = _build_bar.settings if name == &"Settings" else get_node("UI/Side/Toggles/%s" % name)
@@ -284,6 +291,25 @@ func _watch_trade() -> void:
 		_messages.post("พ่อค้าจาก%sมาถึงศาลากลางแล้ว" % Region.NAMES[place], Kit.TITLE))
 	sim.trade.left.connect(func(place: Region.Place) -> void:
 		_messages.post("พ่อค้าจาก%sเดินทางกลับแล้ว" % Region.NAMES[place], Kit.TITLE))
+
+
+## งานประจำ ค่าจ้าง และเรื่องที่ชาวบ้านคิดทำเอง
+func _watch_work() -> void:
+	sim.works.planned.connect(func(who: Villager, building: Building) -> void:
+		_messages.post("%s ขอเปิด%sในย่านงาน" % [who.name, BuildingTypes.NAMES[building.type]], Kit.TITLE))
+	sim.works.opened.connect(func(who: Villager, building: Building) -> void:
+		_news.announce(Announcer.Kind.SUCCESS, "ร้านใหม่ในย่านงาน", "%sของ%s" % [BuildingTypes.NAMES[building.type], who.name], who))
+	sim.wages.paid.connect(func(book: Dictionary) -> void:
+		if book.unpaid > 0:
+			_messages.post("เงินเมืองไม่พอ มี %d คนได้ค่าจ้างไม่ครบ" % book.unpaid, Kit.BAD)
+		elif book.wages > 0:
+			_messages.post("จ่ายค่าจ้าง %d คน %d เหรียญ เก็บภาษีได้ %d" % [book.workers, book.wages, book.tax + book.homes], Kit.SOFT))
+	sim.wages.home_improved.connect(func(_home: Building, by: Villager) -> void:
+		_messages.post("%s เก็บเงินแต่งบ้านเองจนงามขึ้น" % by.name, Kit.GOOD))
+	sim.minds.scolded.connect(func(idler: Villager, by: Villager) -> void:
+		_messages.post("%s ว่า%s เรื่องไม่ช่วยงาน" % [by.name, idler.name], Kit.WARN))
+	sim.minds.reformed.connect(func(who: Villager) -> void:
+		_messages.post("%s ลุกมาช่วยงานจนเพื่อนบ้านยอมรับแล้ว" % who.name, Kit.GOOD))
 
 
 func _watch_requests() -> void:
@@ -503,8 +529,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		SettingsPanel.set_full_screen(not SettingsPanel.is_full_screen())
 	elif (event as InputEventKey).physical_keycode == KEY_M:
 		_map_panel.visible = not _map_panel.visible
+	elif (event as InputEventKey).physical_keycode == KEY_J:
+		_work_panel.visible = not _work_panel.visible
 	elif (event as InputEventKey).keycode == KEY_ESCAPE:
-		for window: Control in [_map_panel, _villager_panel, _target_panel, _save_menu, $UI/SettingsPanel, $UI/HelpPanel, $UI/NewTownPanel]:
+		for window: Control in [_map_panel, _villager_panel, _target_panel, _work_panel, _save_menu, $UI/SettingsPanel, $UI/HelpPanel, $UI/NewTownPanel]:
 			window.hide()
 
 

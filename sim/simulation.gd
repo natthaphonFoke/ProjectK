@@ -64,6 +64,10 @@ var festival: Festival
 var stories: Stories
 var eras: Eras
 var taxes: Taxes
+var wages: Wages
+var jobs: Jobs
+var minds: Minds
+var works: WorkQuarter
 var siege: Siege
 var requests: Requests
 var ruins: Ruins
@@ -121,6 +125,16 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	ruins = Ruins.new(self, _rng)
 	skies = Skies.new(self)
 	taxes = Taxes.new(town, trade)
+	wages = Wages.new(town, trade, villagers, memories)
+	trade.coins = Wages.START_COINS
+	memories.wages = wages
+	tavern.wages = wages
+	minds = Minds.new(town, pathfinder, villagers, memories, bonds, heroes)
+	minds.wages = wages
+	jobs = Jobs.new(town, zones, villagers, _work)
+	jobs.minds = minds
+	works = WorkQuarter.new(self)
+	jobs.keeps_shop = works.shop_of
 	expeditions.left_map.connect(func(who: Villager) -> void: villager_set_out.emit(who))
 	expeditions.came_back.connect(func(who: Villager) -> void: villager_returned.emit(who))
 	expeditions.lost.connect(_bury.bind(Chronicle.Kind.LOST_FAR))
@@ -178,7 +192,14 @@ func tick() -> void:
 		var lived_in: Dictionary[int, bool] = {}
 		for villager in residents():
 			lived_in[villager.home] = true
-		taxes.collect(lived_in)
+		_end_work_day(taxes.collect(lived_in))
+	if ticks % Jobs.CHECK_TICKS == 0:
+		jobs.update()
+	if ticks % roundi(DAY_SECONDS / STEP) == roundi(fposmod(Jobs.MORNING - START_HOUR, 24.0) / 24.0 * DAY_SECONDS / STEP):
+		jobs.reconsider()
+	if ticks % WorkQuarter.CHECK_TICKS == 0:
+		works.grow(now_hour)
+	minds.is_calm = raids.is_calm()
 	if ticks % Regrowth.CHECK_TICKS == 0:
 		regrowth.update(ticks)
 	if ticks % GROW_TICKS == 0:
@@ -224,6 +245,8 @@ func tick() -> void:
 			construction.advance(villager, STEP)
 		elif villager.task in Leisure.TASKS:
 			leisure.advance(villager, STEP)
+		elif villager.task == Villager.Task.LOAF:
+			minds.advance(villager, STEP)
 		elif villager.task in Crafts.TASKS:
 			crafts.advance(villager, STEP)
 		elif villager.task in Tavern.TASKS:
@@ -295,10 +318,24 @@ func _bury(villager: Villager, how: Chronicle.Kind) -> void:
 func _decide(villager: Villager) -> bool:
 	var now_hour := hour()
 	return departures.seek_exit(villager, now_hour) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, now_hour) \
+		or (minds.works_late(villager, now_hour) and _work.assign(villager)) \
+		or minds.seek_practice(villager, now_hour) \
 		or neighbors.seek_company(villager, now_hour < EVENING) \
-		or tavern.seek(villager, now_hour) or heroes.seek(villager, now_hour) \
+		or tavern.seek(villager, now_hour) or heroes.seek(villager, now_hour) or minds.seek_idle(villager, now_hour) \
 		or (now_hour < EVENING and construction.seek(villager)) or _work.assign(villager) \
 		or neighbors.seek_company(villager, false) or (not Rest.is_late(now_hour) and (heroes.seek_lesson(villager) or leisure.seek(villager)))
+
+
+## เลิกงาน: เพื่อนบ้านคุยกันว่าใครช่วยใครไม่ช่วย จ่ายค่าจ้าง นับวันทำงาน และดูว่าใครพร้อมเป็นฮีโร่
+func _end_work_day(homes: int) -> void:
+	minds.judge()
+	wages.pay_day(day(), homes)
+	wages.improve_a_home()
+	jobs.end_day()
+	for villager in villagers:
+		if heroes.spark(villager):
+			break
+	wages.start_day()
 
 
 ## ชั่วโมงของวัน 0-24 คิดจากเวลาที่เล่น จึงไม่ต้องบันทึกเพิ่ม
@@ -351,7 +388,7 @@ func to_data() -> Dictionary:
 		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
-		"requests": requests.to_data(), "ruins": ruins.to_data(),
+		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -370,6 +407,8 @@ static func from_data(data: Dictionary) -> Simulation:
 		villager.load_data(saved)
 		if villager.traits.is_empty():
 			villager.traits = Traits.for_id(villager.id)
+		if not saved.has("talent"):
+			Minds.give(villager)
 		if not saved.has("history"):
 			Memories.restore_history(villager)
 		sim.villagers.append(villager)
@@ -391,6 +430,8 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.siege.load_data(data.get("siege", {}))
 	sim.requests.load_data(data.get("requests", {}))
 	sim.ruins.load_data(data.get("ruins", {}))
+	sim.wages.load_data(data.get("wages", {}))
+	sim.works.load_data(data.get("works", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):
@@ -437,6 +478,7 @@ func build_free(type: StringName, at: Vector2, heading: float) -> Building:
 ## ระบายย่านบ้าน ป่าในย่านถูกสั่งโค่นให้ด้วย บ้านขึ้นเองเมื่อของพอ
 func paint_homes(cells: Array[Vector2i]) -> Array[Vector2i]:
 	var added := town.paint_homes(cells)
+	works.erase(added)
 	if added.any(town.is_water):
 		# ซอยเหนือน้ำเดินได้ทันทีที่ระบาย
 		pathfinder.rebuild(town)
@@ -627,6 +669,7 @@ func _add_villager(villager_name: String, practice: Dictionary[int, int], traits
 	villager.name = villager_name
 	villager.practice = practice
 	villager.traits = traits
+	Minds.give(villager)
 	villager.position = Vector2(cell)
 	villager.previous_position = villager.position
 	villager.rest_time = _rng.randf_range(0.0, REST_MAX)

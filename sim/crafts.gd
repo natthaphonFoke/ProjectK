@@ -11,6 +11,8 @@ const RECIPES: Dictionary[StringName, Dictionary] = {
 }
 const TASKS: Array[Villager.Task] = [Villager.Task.FETCH_INPUT, Villager.Task.CARRY_INPUT, Villager.Task.CRAFT]
 const MAX_WORKERS := 2
+## งานช่างหนึ่งรอบนับเป็นงานเก็บของเท่านี้รอบ
+const LABOR := 1.5
 ## หมักเอลเมื่อมีอาหารพอทั้งหมู่บ้านอย่างน้อยเท่านี้มื้อ
 const SPARE_MEALS := 3
 
@@ -80,12 +82,13 @@ func advance(villager: Villager, delta: float) -> void:
 			elif not villager.walk_to(villager.work_cell, _pathfinder):
 				villager.drop_task()
 		Villager.Task.CRAFT:
-			villager.work_left -= delta * villager.pace() * Traits.factor(villager.traits, Traits.WORK_SPEED) * Memories.work_factor(villager)
+			villager.work_left -= delta * WorkSystem.effort(villager)
 			if villager.work_left <= 0.0:
 				villager.carried_kind = recipe.makes
 				villager.carried = recipe.yield
 				villager.task = Villager.Task.HAUL
 				villager.rest_time = 0.0
+				villager.labor += LABOR
 				_memories.practice(villager, Skills.Kind.CRAFT)
 
 

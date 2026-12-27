@@ -3,6 +3,8 @@ extends VBoxContainer
 ## แถบบนกลาง: ภาพของแต่ละอย่างกับจำนวน คน เหรียญ และของในคลัง ของที่เต็มแล้วตัวเลขเป็นสีส้ม
 ## แถวบนคือของจากธรรมชาติ แถวล่างที่เล็กกว่าคือของจากโรงงาน มีเมื่อเมืองทำได้แล้ว
 
+signal money_pressed
+
 const BLOCKER_TEXT: Dictionary[int, String] = {
 	Migration.Blocker.NONE: "",
 	Migration.Blocker.NO_HOUSING: "สร้างบ้านเพิ่มเพื่อให้มีคนย้ายเข้ามา",
@@ -38,7 +40,14 @@ func setup(sim: Simulation) -> void:
 	_people_cell = _population.get_parent()
 	_people_cell.add_child(_blocker)
 	_blocker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_coins = _add_cell(row, Kit.picture(&"coin"), "เหรียญ\nได้จากการขายของ ภาษี และคำขอของเพื่อนบ้าน")
+	_coins = _add_cell(row, Kit.picture(&"coin"), "เหรียญ\nได้จากการขายของ ภาษี และคำขอของเพื่อนบ้าน จ่ายเป็นค่าจ้างทุกเย็น\nกดเพื่อดูงานและเงิน")
+	var purse: Control = _coins.get_parent()
+	purse.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	purse.gui_input.connect(func(event: InputEvent) -> void:
+		var button := event as InputEventMouseButton
+		if button and button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
+			money_pressed.emit()
+			purse.accept_event())
 	var line := ColorRect.new()
 	line.color = Color(Kit.SOFT, 0.35)
 	line.custom_minimum_size = Vector2(1.5, 22.0)

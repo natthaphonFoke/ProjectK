@@ -26,13 +26,15 @@ const HATS: Dictionary[int, StringName] = {
 ## ชุด อาวุธ ท่าสู้ และสีของฮีโร่แต่ละอาชีพ เรียงตาม Heroes.Kind
 const HERO_GEAR: Array[Array] = [
 	[&"pauldrons", &"cape", &"circlet"], [&"breastplate", &"pauldrons", &"helm", &"shield", &"cape"],
-	[&"breastplate", &"circlet", &"cape"], [&"cape", &"cowl", &"quiver"], [&"robe", &"hat_wizard", &"cape"], [&"robe", &"cowl"]]
-const HERO_TOOLS: Array[StringName] = [&"great_axe", &"sword", &"sword", &"bow", &"staff", &"staff"]
+	[&"breastplate", &"circlet", &"cape"], [&"cape", &"cowl", &"quiver"], [&"robe", &"hat_wizard", &"cape"], [&"robe", &"cowl"],
+	[&"pauldrons", &"hat_straw", &"cape"], [&"breastplate", &"pauldrons", &"beard"]]
+const HERO_TOOLS: Array[StringName] = [&"great_axe", &"sword", &"sword", &"bow", &"staff", &"staff", &"scythe", &"hammer"]
 ## อาวุธในโมเดลแบบเดิม
-const HERO_OLD_TOOLS: Array[StringName] = [&"axe", &"pick", &"axe", &"bow", &"rake", &"rake"]
-const HERO_POSES: Array[StringName] = [&"chop", &"chop", &"chop", &"shoot", &"chop", &"chop"]
-const HERO_FELT: Array[Color] = [Color("b5433a"), Color("3f6fa8"), Color("7a4f96"), Color("4f8052"), Color("4b4a94"), Color("efe6d0")]
-const HERO_ACCENT: Array[Color] = [Color("f0b64a"), Color("e85a4a"), Color("6fd0d8"), Color("e8c860"), Color("ff9a4a"), Color("7fe0a0")]
+const HERO_OLD_TOOLS: Array[StringName] = [&"axe", &"pick", &"axe", &"bow", &"rake", &"rake", &"rake", &"pick"]
+const HERO_POSES: Array[StringName] = [&"chop", &"chop", &"chop", &"shoot", &"chop", &"chop", &"chop", &"chop"]
+const HERO_FELT: Array[Color] = [Color("b5433a"), Color("3f6fa8"), Color("7a4f96"), Color("4f8052"), Color("4b4a94"), Color("efe6d0"), Color("8a8f3c"), Color("6a5a52")]
+const HERO_ACCENT: Array[Color] = [Color("f0b64a"), Color("e85a4a"), Color("6fd0d8"), Color("e8c860"), Color("ff9a4a"), Color("7fe0a0"), Color("ffd24a"), Color("f07a3a")]
+const SEATED: Array[Villager.Task] = [Villager.Task.SIT, Villager.Task.LOAF]
 const HERO_SIZE := 1.18
 ## จังหวะต่อวินาทีของเพลงเต้นรำ (loop_dance)
 const DANCE_BEATS := 2.5
@@ -55,7 +57,7 @@ const TURN_SPEED := 10.0
 ## ก้าวหนึ่งรอบของท่าเดินไปได้กี่หน่วย และเร่งท่าได้มากสุดเท่าใด
 const STRIDE := 0.95
 const MAX_WALK_RATE := 3.0
-const TOOLS: Array[StringName] = [&"rake", &"axe", &"pick", &"bow", &"bread", &"bowl", &"ladle", &"lute", &"club", &"sword", &"great_axe", &"staff", &"mug"]
+const TOOLS: Array[StringName] = [&"rake", &"axe", &"pick", &"bow", &"bread", &"bowl", &"ladle", &"lute", &"club", &"sword", &"great_axe", &"staff", &"mug", &"scythe", &"hammer"]
 const SKILL_TOOLS: Dictionary[int, StringName] = {
 	Skills.Kind.AXE: &"axe", Skills.Kind.PICK: &"pick", Skills.Kind.SICKLE: &"rake", Skills.Kind.BOW: &"bow", Skills.Kind.CRAFT: &"ladle",
 }
@@ -270,7 +272,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		seat = Vector2(yard.cell) + YardView3D.seat_offset(yard, villager.work_cell, distance) - villager.position
 	elif villager.indoors:
 		seat = _into_home()
-	elif villager.task == Villager.Task.SIT and _sim.town.is_bench(villager.work_cell):
+	elif villager.task in SEATED and _sim.town.is_bench(villager.work_cell):
 		seat = _sim.town.bench_spot(villager.work_cell) - villager.position
 	if villager.task == Villager.Task.DOWN and villager.partner:
 		_show_carried(fraction)
@@ -359,7 +361,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		pose = &"work"
 		tool = &"rake"
 		rate *= 0.7
-	elif villager.task in [Villager.Task.FISH, Villager.Task.SIT]:
+	elif villager.task in [Villager.Task.FISH, Villager.Task.SIT, Villager.Task.LOAF]:
 		pose = &"sit"
 		tool = &""
 	elif villager.task == Villager.Task.FIGHT:
@@ -417,7 +419,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.FISH:
 		var water := Leisure.water_beside(_sim.town, villager.cell())
 		_face(atan2(water.x, water.y), turn)
-	elif villager.task == Villager.Task.SIT and _sim.town.is_bench(villager.cell()):
+	elif villager.task in SEATED and _sim.town.is_bench(villager.cell()):
 		_face(_sim.town.bench_yaw(villager.cell()), turn)
 	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.CRAFT, Villager.Task.DRINK, Villager.Task.SIT] and _sim.town.buildings.has(villager.work_building):
 		var toward := _sim.town.buildings[villager.work_building].middle() - place

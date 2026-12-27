@@ -17,9 +17,10 @@ const RUN := 1.35
 const LOOT: Array[int] = [6, 12, 15, 6, 40]
 const LOOT_TIME: Array[float] = [5.0, 4.0, 6.0, 3.0, 8.0]
 const REACH := 1.5
+const DAZED_PACE := 0.2
 const SAVED_FIELDS: Array[String] = [
 	"id", "kind", "mode", "position", "previous_position", "path", "health", "cooldown", "victim",
-	"loot_kind", "loot", "wait", "spotted", "is_struck", "taunted_by",
+	"loot_kind", "loot", "wait", "spotted", "is_struck", "taunted_by", "dazed",
 ]
 
 var id: int
@@ -39,10 +40,12 @@ var spotted := false
 var is_struck := false
 ## หมายเลขผู้พิทักษ์ที่ดึงความสนใจไว้
 var taunted_by := 0
+## วินาทีที่ยังมึนจากค้อน เดินช้าและตีไม่ได้
+var dazed := 0.0
 
 
 func speed() -> float:
-	return SPEED[kind] * (RUN if mode == Mode.LEAVING else 1.0)
+	return SPEED[kind] * (RUN if mode == Mode.LEAVING else 1.0) * (DAZED_PACE if dazed > 0.0 else 1.0)
 
 
 func to_data() -> Dictionary:

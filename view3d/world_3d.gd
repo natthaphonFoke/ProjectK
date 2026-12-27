@@ -297,7 +297,7 @@ func _watch_heroes() -> void:
 			_shoot(who, place, true).landed.connect(func() -> void: add_child(SkillEffect.at_target(place, who.hero)))
 		else:
 			add_child(SkillEffect.at_target(place, who.hero))
-		_sounds.strike([&"slash", &"horn_short", &"slash", &"bow", &"magic", &"heal"][who.hero], place)
+		_sounds.strike([&"slash", &"horn_short", &"slash", &"bow", &"magic", &"heal", &"slash", &"horn_short"][who.hero], place)
 		_view_of(who).shout(Heroes.SKILL_NAMES[who.hero]))
 	for change: Signal in [_sim.heroes.risen, _sim.heroes.leveled]:
 		change.connect(func(who: Villager) -> void:

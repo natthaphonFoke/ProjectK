@@ -53,6 +53,11 @@ func bring_closer(a: Villager, b: Villager, amount: float) -> void:
 	_bonds[_key(a, b)] = clampf(between(a, b) + amount, -1.0, 1.0)
 
 
+## ขัดใจกัน มากเข้าก็กลายเป็นไม่ถูกกัน
+func strain(a: Villager, b: Villager, amount: float) -> void:
+	_grow(a, b, -amount)
+
+
 ## อยู่ด้วยกันครั้งหนึ่ง สนิทขึ้นตามนิสัยที่เข้ากัน
 func meet(a: Villager, b: Villager, amount: float) -> void:
 	_grow(a, b, amount * harmony(a, b))

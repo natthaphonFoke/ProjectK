@@ -10,6 +10,8 @@ const MAX_BUILDERS := 4
 const CELLS_PER_BUILDER := 3
 ## คนที่ไปก่อสร้างพร้อมกันได้ไม่เกินสัดส่วนนี้ของหมู่บ้าน
 const MAX_SHARE := 0.5
+## ก่อสร้างนานเท่านี้นับเป็นงานหนึ่งรอบ
+const LABOR_SECONDS := 30.0
 
 var _town: Town
 var _pathfinder: Pathfinder
@@ -76,7 +78,8 @@ func advance(villager: Villager, delta: float) -> void:
 			villager.drop_task()
 		return
 	villager.task = Villager.Task.BUILD
-	site.labor_left -= delta * villager.pace() * Traits.factor(villager.traits, Traits.WORK_SPEED) * Memories.work_factor(villager)
+	site.labor_left -= delta * WorkSystem.effort(villager)
+	villager.labor += delta / LABOR_SECONDS
 	if not site.is_done():
 		return
 	for other in _villagers:
