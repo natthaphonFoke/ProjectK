@@ -11,7 +11,7 @@ const PROUD: Array[Memories.Kind] = [Memories.Kind.MASTERED, Memories.Kind.NEW_H
 ## เรื่องระหว่างสู้มีแถบเลือดบอกอยู่แล้ว
 const SILENT: Array[Memories.Kind] = [Memories.Kind.FOUGHT, Memories.Kind.WOUNDED, Memories.Kind.FELL]
 const SECONDS := 2.6
-const HEAD := 1.3
+const HEAD := 0.98
 const RISE := 0.45
 
 

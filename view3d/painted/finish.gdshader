@@ -18,9 +18,9 @@ void fragment() {
 	vec3 most = max(color, max(max(up, down), max(left, right)));
 	color = clamp(color + (color - (up + down + left + right) * 0.25) * sharp * 2.0, least, most);
 	// เงาอมเขียวน้ำเงินนิดๆ แสงอุ่น สีสด
-	vec3 graded = mix(vec3(0.225, 0.285, 0.315), vec3(1.02, 1.005, 0.965), color);
+	vec3 graded = mix(vec3(0.165, 0.215, 0.235), vec3(1.03, 1.005, 0.980), color);
 	color = mix(color, graded, 0.78 * day);
 	float light = dot(color, vec3(0.3, 0.59, 0.11));
-	color = mix(vec3(light), color, 1.0 - 0.10 * day);
+	color = mix(vec3(light), color, 1.0 - 0.15 * day);
 	COLOR = vec4(clamp(color, 0.0, 1.0), 1.0);
 }

@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 // อาคารจาก houses.glb สีล้วนไม่มีภาพ
-// UV.x ช่องสี (0 หลังคา 6 บานหน้าต่าง เปลี่ยนได้ทีละหลัง) UV.y แสงที่วาดไว้ UV2.x เลขสุ่มของชิ้นหรือความหลวมของผ้า UV2.y 0 นิ่ง 0.25 ใบไม้ 1 ผ้า
+// UV.x ช่องสี (0 หลังคา 6 บานหน้าต่าง เปลี่ยนได้ทีละหลัง 17 กับ 18 ไม้ตากแดดฝนของสะพานและแนวกั้นน้ำ) UV.y แสงที่วาดไว้ UV2.x เลขสุ่มของชิ้นหรือความหลวมของผ้า UV2.y 0 นิ่ง 0.25 ใบไม้ 1 ผ้า
 
 #include "painted.gdshaderinc"
 
@@ -13,12 +13,12 @@ uniform float glow = 0.0;
 uniform float built_to = 1000.0;
 // พื้นที่อาคารตั้งอยู่ ใช้คู่กับ built_to
 uniform float stands_on = 0.0;
-const vec3 PALETTE[17] = {
-	vec3(0.62, 0.42, 0.36), vec3(0.95, 0.92, 0.86), vec3(0.70, 0.52, 0.39), vec3(0.67, 0.65, 0.62),
+const vec3 PALETTE[19] = {
+	vec3(0.62, 0.42, 0.36), vec3(0.985, 0.975, 0.960), vec3(0.690, 0.555, 0.475), vec3(0.67, 0.65, 0.62),
 	vec3(0.50, 0.53, 0.60), vec3(0.23, 0.26, 0.32), vec3(0.31, 0.52, 0.47), vec3(0.50, 0.38, 0.29),
 	vec3(0.69, 0.57, 0.44), vec3(0.47, 0.62, 0.34), vec3(0.92, 0.60, 0.66), vec3(0.93, 0.74, 0.38),
 	vec3(0.87, 0.80, 0.66), vec3(0.30, 0.30, 0.34), vec3(0.78, 0.33, 0.29), vec3(0.88, 0.75, 0.44),
-	vec3(0.56, 0.80, 0.98)};
+	vec3(0.56, 0.80, 0.98), vec3(0.680, 0.570, 0.520), vec3(0.500, 0.440, 0.410)};
 varying vec3 at;
 varying float above;
 varying vec3 seen_normal;
@@ -75,8 +75,9 @@ void fragment() {
 	float light = UV.y + blot * (slot == 1 ? 0.55 : 0.36) + stroke * 0.34;
 	// ชื้นและเขียวใกล้พื้น
 	float damp = smoothstep(1.15, 0.0, above + blot * 1.6) * (1.0 - smoothstep(0.3, 0.7, abs(facing.y)));
-	base = mix(base, base * vec3(0.76, 0.90, 0.76), damp * 0.8);
-	vec3 dim = base * vec3(0.58, 0.65, 0.76);
+	base = mix(base, base * vec3(0.76, 0.90, 0.76), damp * (slot == 1 ? 0.35 : 0.8));
+	// ปูนขาวในเงายังสว่างเหมือนโดนแสงสะท้อนจากน้ำและทุ่ง
+	vec3 dim = base * (slot == 1 ? vec3(0.80, 0.83, 0.90) : vec3(0.58, 0.65, 0.76));
 	vec3 bright = min(base * vec3(1.08, 1.05, 0.98), vec3(1.0));
 	vec3 color = mix(dim, bright, clamp(light, 0.0, 1.12));
 	ALBEDO = paint(max(color, vec3(0.0))) * COLOR.rgb;
@@ -91,6 +92,9 @@ void fragment() {
 		cover *= smoothstep(0.05, 0.75, season.w + blot * 0.6);
 		lit = under_roof ? mix(lit, -lit, step(0.5, cover)) : lit;
 		ALBEDO = mix(ALBEDO, paint(SNOW * mix(0.80, 1.0, clamp(light, 0.0, 1.0))), cover * 0.94);
+	}
+	if (slot == 1) {
+		EMISSION = ALBEDO * vec3(0.36, 0.37, 0.40) * (1.0 - clamp(glow, 0.0, 1.0));
 	}
 	if (slot == 5) {
 		// บานกระจกสว่างไม่เท่ากัน บางบานมืด

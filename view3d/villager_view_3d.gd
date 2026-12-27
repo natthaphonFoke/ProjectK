@@ -16,7 +16,8 @@ const MODELS: Dictionary[int, PackedScene] = {
 const SIZE := 1.15
 ## ชาวบ้านตัวเล็กของแนวภาพวาด หนึ่งโมเดลมีผม หมวก และผ้าทุกแบบ เลือกแสดงตามตัวคน
 const LITTLE := preload("res://assets/models/little.glb")
-const LITTLE_SIZE := 1.22
+## ชั้นหนึ่งของบ้านสูงราวหนึ่งคนครึ่ง (HomeBuilder.GROUND)
+const LITTLE_SIZE := 0.82
 const HAIR_STYLES: Array[StringName] = [&"hair_short", &"hair_bun", &"hair_long", &"hair_braids", &"hair_short"]
 const EXTRAS: Array[StringName] = [&"beard", &"hat_straw", &"hat_knit", &"hat_hunter", &"hat_miner", &"apron", &"scarf", &"hood", &"mask", &"bandage",
 	&"cape", &"robe", &"pauldrons", &"breastplate", &"helm", &"circlet", &"hat_wizard", &"cowl", &"shield", &"quiver", &"goblin", &"ogre"]
@@ -32,10 +33,10 @@ const HERO_OLD_TOOLS: Array[StringName] = [&"axe", &"pick", &"axe", &"bow", &"ra
 const HERO_POSES: Array[StringName] = [&"chop", &"chop", &"chop", &"shoot", &"chop", &"chop"]
 const HERO_FELT: Array[Color] = [Color("b5433a"), Color("3f6fa8"), Color("7a4f96"), Color("4f8052"), Color("4b4a94"), Color("efe6d0")]
 const HERO_ACCENT: Array[Color] = [Color("f0b64a"), Color("e85a4a"), Color("6fd0d8"), Color("e8c860"), Color("ff9a4a"), Color("7fe0a0")]
-const HERO_SIZE := 1.12
+const HERO_SIZE := 1.18
 ## จังหวะต่อวินาทีของเพลงเต้นรำ (loop_dance)
 const DANCE_BEATS := 2.5
-const HERO_HEIGHT := 1.95
+const HERO_HEIGHT := 1.5
 const SKINS: Array[Color] = [Color("f6cda6"), Color("eab88c"), Color("d79a6c"), Color("f9d8bb"), Color("b97c54")]
 const CLOTHS: Array[Color] = [Color("9c3f3f"), Color("5f7a45"), Color("e6d5a4"), Color("2f8a8a"), Color("d39a3a"), Color("c5653c"), Color("8a78b8"), Color("4f78a8")]
 const PANTS: Array[Color] = [Color("5d4c40"), Color("4c5a48"), Color("7a6248"), Color("4a4f66")]
@@ -52,8 +53,8 @@ const DAMPING := 11.0
 const STRIKE_AT: Dictionary[StringName, float] = {&"chop": 0.62, &"work": 0.3, &"shoot": 0.62, &"eat": 0.4}
 const TURN_SPEED := 10.0
 ## ก้าวหนึ่งรอบของท่าเดินไปได้กี่หน่วย และเร่งท่าได้มากสุดเท่าใด
-const STRIDE := 1.35
-const MAX_WALK_RATE := 2.4
+const STRIDE := 0.95
+const MAX_WALK_RATE := 3.0
 const TOOLS: Array[StringName] = [&"rake", &"axe", &"pick", &"bow", &"bread", &"bowl", &"ladle", &"lute", &"club", &"sword", &"great_axe", &"staff", &"mug"]
 const SKILL_TOOLS: Dictionary[int, StringName] = {
 	Skills.Kind.AXE: &"axe", Skills.Kind.PICK: &"pick", Skills.Kind.SICKLE: &"rake", Skills.Kind.BOW: &"bow", Skills.Kind.CRAFT: &"ladle",
@@ -281,7 +282,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	var place := villager.previous_position.lerp(villager.position, fraction)
 	_bend = _bend.lerp(_sim.town.road_shape().bend(place) - place if yard == null else Vector2.ZERO, 1.0 - exp(-BEND_SPEED * delta))
 	place += _seat + _bend
-	var spot := Grid3D.to_world(place)
+	var spot := Grid3D.stand(place)
 	if spot != position:
 		position = spot
 	if not on_screen and _model:
@@ -516,7 +517,7 @@ func _show_carried(fraction: float) -> void:
 	visible = true
 	var helper := _sim.battle.villager(villager.partner)
 	var place := helper.previous_position.lerp(helper.position, fraction) if helper else villager.position
-	position = Grid3D.to_world(place)
+	position = Grid3D.stand(place)
 	if helper and helper.is_walking():
 		var step := helper.position - helper.previous_position
 		rotation.y = atan2(step.x, step.y) + PI * 0.5

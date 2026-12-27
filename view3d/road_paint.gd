@@ -11,6 +11,8 @@ var _pad: int
 var _dots := PackedByteArray()
 var _walks: Dictionary[Vector2i, Vector2] = {}
 var _spots: Dictionary[Vector2i, Vector2] = {}
+var _lines: Array[RoadLine] = []
+var _is_wet := Callable()
 
 
 func _init(map_size: Vector2i, pad: int) -> void:
@@ -24,9 +26,18 @@ func _image() -> Image:
 	return Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RG8, _dots)
 
 
-## walks คือความกว้าง (x) และผิวทาง (y) ของแต่ละช่อง วาดใหม่เฉพาะแถวที่เปลี่ยน
-func refresh(walks: Dictionary[Vector2i, Vector2], shape: RoadShape) -> void:
+## walks คือความกว้าง (x) และผิวทาง (y) ของแต่ละช่อง lines คือทางที่ลากเอง วาดใหม่เฉพาะส่วนที่เปลี่ยน
+## is_wet(ช่อง) คือช่องที่ทางเป็นสะพาน ไม่มีผิวบนดิน
+func refresh(walks: Dictionary[Vector2i, Vector2], shape: RoadShape, lines: Array[RoadLine], is_wet: Callable) -> void:
 	var dirty: Array[Vector2i] = []
+	for line in lines:
+		if line not in _lines:
+			dirty.append_array(line.cells())
+	for line in _lines:
+		if line not in lines:
+			dirty.append_array(line.cells())
+	_lines = lines.duplicate()
+	_is_wet = is_wet
 	var spots: Dictionary[Vector2i, Vector2] = {}
 	for cell in walks:
 		spots[cell] = shape.spot(cell)
@@ -82,6 +93,15 @@ func _paint(box: Rect2i) -> void:
 		if _walks.has(others[0]) and _walks.has(others[1]) and _walks.has(others[2]):
 			_fill([here, _spots[others[0]], _spots[others[1]], _spots[others[2]]],
 				(_walks[cell] + _walks[others[0]] + _walks[others[1]] + _walks[others[2]]) / 4.0, dots)
+	for line in _lines:
+		if not line.box.grow(1.0).intersects(Rect2(box)):
+			continue
+		var way := GroundView.WAYS[line.way as Streets.Way] + Vector2((line.width - 1.0) / 2.0, 0.0)
+		for i in range(1, line.points.size()):
+			var a := line.points[i - 1]
+			var b := line.points[i]
+			if not (_is_wet.call(Vector2i(a.round())) and _is_wet.call(Vector2i(b.round()))) and Rect2(box).grow(way.x + 0.5).has_point((a + b) / 2.0):
+				_line(a, b, way, way, dots)
 
 
 ## จุดภาพของพิกัดช่องนี้
@@ -93,15 +113,16 @@ func _line(from: Vector2, to: Vector2, from_way: Vector2, to_way: Vector2, clip:
 	var a := _dot(from)
 	var way := _dot(to) - a
 	var long := way.length_squared()
-	var first := Vector2i((a.min(a + way) - Vector2.ONE * DOTS).ceil())
-	var last := Vector2i((a.max(a + way) + Vector2.ONE * DOTS).floor())
+	var reach := Vector2.ONE * DOTS * maxf(maxf(from_way.x, to_way.x), 1.0)
+	var first := Vector2i((a.min(a + way) - reach).ceil())
+	var last := Vector2i((a.max(a + way) + reach).floor())
 	first = first.max(clip.position)
 	last = last.min(clip.end - Vector2i.ONE)
 	for y in range(first.y, last.y + 1):
 		for x in range(first.x, last.x + 1):
 			var off := Vector2(x, y) - a
 			var part := clampf(off.dot(way) / long, 0.0, 1.0) if long > 0.0 else 0.0
-			var value := int((lerpf(from_way.x, to_way.x, part) - (off - way * part).length() / DOTS) * 255.0)
+			var value := mini(int((lerpf(from_way.x, to_way.x, part) - (off - way * part).length() / DOTS) * 255.0), 255)
 			var index := (y * _size.x + x) * 2
 			if value > _dots[index]:
 				_dots[index] = value

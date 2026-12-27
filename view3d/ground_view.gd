@@ -6,17 +6,19 @@ extends Node3D
 const PAD := 6
 const CHUNK := 8
 const STEPS_PER_CELL := Relief.STEPS
-const WATER_HEIGHT := -0.38
+const WATER_HEIGHT := -0.5
 const WATER_SIZE := 1200.0
 const GRID_STRENGTH := 0.10
 ## ความกว้างที่กลางทางของแต่ละผิว ถนนหินเต็มช่องเป็น 1 ทางดินแคบพอดีตัวคน และเลขผิวที่ shader ใช้แยก
 ## พื้นลานตามจุดเด่น สวนกับใต้ต้นไม้เป็นหญ้า
 const COURT_WAYS: Dictionary[Courts.Feature, Streets.Way] = {
 	Courts.Feature.WELL: Streets.Way.PATH, Courts.Feature.TABLE: Streets.Way.GRAVEL, Courts.Feature.BOARD: Streets.Way.GRAVEL, Courts.Feature.FOUNTAIN: Streets.Way.COBBLE}
-const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.80, 0.42), Streets.Way.COBBLE: Vector2(1.0, 1.0)}
+const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.80, 0.42), Streets.Way.COBBLE: Vector2(1.0, 1.0), Streets.Way.LOGS: Vector2(0.68, 0.0)}
 ## ซอยในย่าน และพื้นที่คนย่ำรอบเรือนแถว
 const TOWN_LANE := Vector2(0.82, 1.0)
 const LANE := Vector2(0.72, 0.42)
+## หมู่บ้านเริ่มต้นมีแค่รอยเท้าแคบๆ ระหว่างบ้าน ที่ว่างเป็นหญ้า
+const VILLAGE_LANE := Vector2(0.46, 0.0)
 const UNDER_ROW := Vector2(0.56, 0.42)
 const PAVED_LOOKS: Array[StringName] = [HomeRules.TOWN, HomeRules.BELFRY]
 ## ขอบลานเข้ามาจากขอบช่องเล็กน้อย เห็นถนนหินล้อมลาน
@@ -31,6 +33,9 @@ const WEARS: Dictionary[StringName, float] = {
 
 ## ผืนดินหลายแบบ มีในแนวภาพวาดเท่านั้น
 var soils: Soils
+## แนวไม้กั้นน้ำและระยะถึงฝั่ง
+var shores: Shores
+var _palisade := PalisadeView.new()
 ## เนินเตี้ยถูกปรับให้ราบหรือกลับมาตรงช่องเหล่านี้ ของที่ตั้งอยู่แถวนั้นต้องวางใหม่
 signal settled(cells: Array[Vector2i])
 
@@ -68,7 +73,7 @@ func setup(sim: Simulation) -> void:
 	_paint_all()
 	_texture = ImageTexture.create_from_image(_cells)
 	_road_paint = RoadPaint.new(sim.world.size, PAD)
-	_road_paint.refresh(_walks, sim.town.road_shape())
+	_paint_roads()
 	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_RG8)
 	_paint_yards()
 	_paved_texture = ImageTexture.create_from_image(_paved)
@@ -86,6 +91,13 @@ func setup(sim: Simulation) -> void:
 		Look.grass().set_shader_parameter(&"paved", _paved_texture)
 		for material: ShaderMaterial in [_ground, Look.grass()]:
 			material.set_shader_parameter(&"feet", _feet.texture)
+		shores = Shores.new(sim.town)
+		_water.set_shader_parameter(&"feet", _feet.texture)
+		_water.set_shader_parameter(&"shores", shores.far_texture)
+		for material: ShaderMaterial in [_ground, _water, Look.grass()]:
+			material.set_shader_parameter(&"walls", shores.texture)
+		add_child(_palisade)
+		_palisade.setup(shores)
 		_ground.set_shader_parameter(&"slabs", preload("res://assets/ground/paving_slabs.png"))
 		_tell_soils()
 	for material in users:
@@ -156,6 +168,11 @@ func reshape(cells: Array[Vector2i]) -> Array[Vector2i]:
 	for cell in cells:
 		_paint(cell)
 	_texture.update(_cells)
+	if shores:
+		shores.measure()
+		_water.set_shader_parameter(&"shores", shores.far_texture)
+		shores.refresh()
+		_palisade.rebuild()
 	return cells
 
 
@@ -186,6 +203,8 @@ func refresh() -> void:
 	if Grid3D.relief:
 		_shape_around(Grid3D.relief.refresh())
 	_refresh_roads()
+	if shores and shores.refresh():
+		_palisade.rebuild()
 	_paint_yards()
 	_paved_texture.update(_paved)
 
@@ -280,19 +299,32 @@ func _find_walks() -> Dictionary[Vector2i, Vector2]:
 		for cell in town.quarter.plan.lanes:
 			if town.is_water(cell):
 				continue
-			walks[cell] = TOWN_LANE if paved.has(cell) and town.era > 0 else LANE
+			walks[cell] = TOWN_LANE if paved.has(cell) and town.era > 0 else (LANE if town.era > 0 else VILLAGE_LANE)
 		for cell in town.quarter.plan.greens:
-			if town.is_water(cell):
+			if town.is_water(cell) or town.era == 0:
 				continue
-			walks[cell] = WAYS[Streets.Way.COBBLE if town.era > 0 else Streets.Way.GRAVEL]
+			walks[cell] = WAYS[Streets.Way.COBBLE]
 	for court in town.courts().courts:
 		for cell in court.cells:
 			if COURT_WAYS.has(court.feature) and not town.is_water(cell):
-				walks[cell] = WAYS[Streets.Way.COBBLE if town.era > 0 and court.cells.size() >= Courts.WIDE else COURT_WAYS[court.feature]]
+				if town.era == 0:
+					walks[cell] = VILLAGE_LANE
+				else:
+					walks[cell] = WAYS[Streets.Way.COBBLE if court.cells.size() >= Courts.WIDE else COURT_WAYS[court.feature]]
 	for cell in town.road_cells():
 		if not town.is_water(cell) and not town.is_stairs(cell):
 			walks[cell] = WAYS[town.way_of(cell)]
 	return walks
+
+
+## ทางที่ลากเองวาดตามเส้น ช่องของมันจึงไม่วาดเป็นช่องอีก
+func _paint_roads() -> void:
+	var town := _sim.town
+	var by_cell := _walks.duplicate()
+	for line in town.lines:
+		for cell in line.cells():
+			by_cell.erase(cell)
+	_road_paint.refresh(by_cell, town.road_shape(), town.lines, town.is_water)
 
 
 func _refresh_roads() -> void:
@@ -301,7 +333,7 @@ func _refresh_roads() -> void:
 	changed.append_array(_walks.keys().filter(func(cell: Vector2i) -> bool: return not walks.has(cell)))
 	_walks = walks
 	if Look.painted:
-		_road_paint.refresh(walks, _sim.town.road_shape())
+		_paint_roads()
 	if changed.is_empty():
 		return
 	for cell: Vector2i in changed:

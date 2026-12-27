@@ -8,6 +8,8 @@ const RAY_STEP := 0.6
 
 ## ความสูงของแผนที่ที่เปิดอยู่ null คือที่ราบทั้งแผนที่ ตั้งโดย GroundView
 static var relief: Relief
+## พื้นสะพานที่ลากเองซึ่งผ่านแต่ละช่อง ตั้งโดย BridgesView
+static var decks: Dictionary[Vector2i, Array] = {}
 
 
 static func to_world(point: Vector2) -> Vector3:
@@ -17,6 +19,14 @@ static func to_world(point: Vector2) -> Vector3:
 ## point หน่วยเป็นช่อง
 static func height_at(point: Vector2) -> float:
 	return relief.height_at(point) if relief else 0.0
+
+
+## จุดที่คนยืน บนสะพานถ้ามี
+static func stand(point: Vector2) -> Vector3:
+	var place := to_world(point)
+	for deck: BridgesView.Deck in decks.get(Vector2i(point.round()), []):
+		place.y = maxf(place.y, deck.height_at(Vector2(place.x, place.z)))
+	return place
 
 
 ## พื้นใต้จุดนี้ในฉาก

@@ -5,7 +5,7 @@ extends Node3D
 const COLORS: Array[Color] = [Color("3f7fa8"), Color("a8588c"), Color("7a7f8c"), Color("c8923e")]
 const FELTS: Array[Color] = [Color("e8c860"), Color("4f8f86"), Color("b5523f"), Color("5f8f4a")]
 const FUR := Color("9c9288")
-const MAN_SIZE := 1.26
+const MAN_SIZE := 0.86
 ## ระยะจากคนถึงลา และจากลาถึงเกวียน
 const LEAD := 1.35
 const SHAFT := 1.75
@@ -27,8 +27,8 @@ func _init() -> void:
 	for part: Node3D in [_man, _donkey, _wagon]:
 		part.top_level = true
 		add_child(part)
-	Look.scatter(_donkey, &"p_donkey", [Transform3D(Basis.from_scale(Vector3.ONE * 1.25), Vector3.ZERO)] as Array[Transform3D], [FUR] as Array[Color], Look.body())
-	Look.scatter_mesh(_wagon, BuildingModels.thing(&"wagon"), [Transform3D(Basis.from_scale(Vector3.ONE * 1.2), Vector3.ZERO)] as Array[Transform3D],
+	Look.scatter(_donkey, &"p_donkey", [Transform3D(Basis.from_scale(Vector3.ONE * 0.92), Vector3.ZERO)] as Array[Transform3D], [FUR] as Array[Color], Look.body())
+	Look.scatter_mesh(_wagon, BuildingModels.thing(&"wagon"), [Transform3D(Basis.from_scale(Vector3.ONE * 0.92), Vector3.ZERO)] as Array[Transform3D],
 		[Color.WHITE] as Array[Color], BuildingModels.thing_material())
 	var model: Node3D = VillagerView3D.LITTLE.instantiate()
 	model.scale = Vector3.ONE * MAN_SIZE

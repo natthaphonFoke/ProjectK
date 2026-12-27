@@ -2,22 +2,36 @@ class_name RoadShape
 extends RefCounted
 ## แนวถนนที่เห็นและที่คนเดินจริง: ช่องถนนที่ลากเฉียงหรือโค้งเป็นขั้นบันได ถูกเกลี่ยให้เป็นเส้นโค้ง
 ## คิดจากช่องถนนอย่างเดียว จึงไม่ต้องบันทึก ถนนตรงและลานอยู่กลางช่องเหมือนเดิม
+## ช่องของทางที่ผู้เล่นลากเอง (RoadLine) คนเดินตามเส้นที่ลากแทน
 
 const ROUNDS := 4
 const EASE := 0.55
 ## เลื่อนจากกลางช่องได้ไม่เกินนี้ คนที่เดินกลางช่องจึงยังอยู่บนถนน
 const MOST := 0.38
 
+## คนเดินห่างกลางเส้นได้กี่ส่วนของครึ่งทาง
+const STRAY := 0.55
+
 var _spots: Dictionary[Vector2i, Vector2] = {}
+## เส้นที่ลากเองซึ่งผ่านแต่ละช่อง
+var _lines_at: Dictionary[Vector2i, RoadLine] = {}
 
 
 ## fixed คือช่องที่ต้องอยู่กลางช่อง เช่น สะพาน ท่าเรือ และขอบน้ำ
-func _init(cells: Array[Vector2i], fixed: Dictionary[Vector2i, bool] = {}) -> void:
+func _init(cells: Array[Vector2i], fixed: Dictionary[Vector2i, bool] = {}, lines: Array[RoadLine] = []) -> void:
 	var beside: Dictionary[Vector2i, Array] = {}
 	for cell in cells:
 		_spots[cell] = Vector2(cell)
+	for line in lines:
+		for cell in line.cells():
+			if not _spots.has(cell):
+				continue
+			var spot := _stand_on(line, cell)
+			if not _lines_at.has(cell) or spot.distance_squared_to(cell) < _spots[cell].distance_squared_to(cell):
+				_spots[cell] = spot
+				_lines_at[cell] = line
 	for cell in cells:
-		if fixed.has(cell):
+		if fixed.has(cell) or _lines_at.has(cell):
 			continue
 		var pulls := _pulls(cell)
 		if not pulls.is_empty():
@@ -30,6 +44,18 @@ func _init(cells: Array[Vector2i], fixed: Dictionary[Vector2i, bool] = {}) -> vo
 				sum += _spots[other]
 			next[cell] = Vector2(cell) + (_spots[cell].lerp(sum / beside[cell].size(), EASE) - Vector2(cell)).limit_length(MOST)
 		_spots.merge(next, true)
+
+
+## จุดที่คนกลางช่องนี้เดินจริงบนเส้น ทางกว้างเดินได้หลายแนว
+static func _stand_on(line: RoadLine, cell: Vector2i) -> Vector2:
+	var near := line.nearest(cell)
+	var free := maxf(line.width / 2.0 - 0.35, 0.0)
+	return near + (Vector2(cell) - near).limit_length(free)
+
+
+## ทางที่ลากเองซึ่งผ่านช่องนี้ null คือไม่มี
+func line_at(cell: Vector2i) -> RoadLine:
+	return _lines_at.get(cell)
 
 
 ## ช่องข้างๆ ที่ดึงช่องนี้ให้โค้งตาม ปลายถนนไม่ขยับ ทางแยกตามแนวที่ตรงผ่าน
@@ -55,7 +81,7 @@ func spot(cell: Vector2i) -> Vector2:
 
 
 func is_same(other: RoadShape) -> bool:
-	return other != null and _spots == other._spots
+	return other != null and _spots == other._spots and _lines_at == other._lines_at
 
 
 func cells() -> Array[Vector2i]:
@@ -72,11 +98,24 @@ func bend(at: Vector2) -> Vector2:
 		if _spots.has(cell):
 			var share := (part.x if step.x else 1.0 - part.x) * (part.y if step.y else 1.0 - part.y)
 			moved += (_spots[cell] - Vector2(cell)) * share
-	return at + moved
+	var spot := at + moved
+	# กลางช่องสองช่องที่ต่อกันไม่ได้อยู่บนเส้นเดียวกันเสมอ ดึงกลับมาบนทาง
+	var line: RoadLine = _lines_at.get(Vector2i(at.round()))
+	if line and _lines_at.has(Vector2i(spot.round())):
+		var near := line.nearest(spot)
+		spot = near + (spot - near).limit_length(line.width / 2.0 * STRAY)
+	return spot
 
 
 ## ทิศที่ถนนวิ่งผ่านช่องนี้ ศูนย์ถ้าบอกไม่ได้ (ลานกว้างหรือช่องเดี่ยว)
 func along(cell: Vector2i) -> Vector2:
+	if _lines_at.has(cell):
+		var points := _lines_at[cell].points
+		var best := 1
+		for i in range(1, points.size()):
+			if (points[i] + points[i - 1]).distance_squared_to(_spots[cell] * 2.0) < (points[best] + points[best - 1]).distance_squared_to(_spots[cell] * 2.0):
+				best = i
+		return (points[best] - points[best - 1]).normalized() if points.size() > 1 else Vector2.ZERO
 	var ends: Array[Vector2] = []
 	for step in Town.NEIGHBORS:
 		if _spots.has(cell + step):

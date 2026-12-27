@@ -59,6 +59,9 @@ func refresh() -> void:
 	for child in get_children():
 		child.queue_free()
 	for cell in _kinds:
+		# สะพานของทางที่ลากเองอยู่ใน BridgesView
+		if _sim.town.is_drawn(cell):
+			continue
 		match _kinds[cell]:
 			Streets.Kind.BRIDGE, Streets.Kind.STONE_BRIDGE, Streets.Kind.PIER:
 				_cross(cell)

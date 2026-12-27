@@ -17,8 +17,19 @@ static func nearest_road(town: Town, point: Vector2, reach: float) -> Dictionary
 	var shape := town.road_shape()
 	var best := {}
 	var gap := reach
+	for line in town.lines:
+		if not line.box.grow(reach).has_point(point):
+			continue
+		for i in range(1, line.points.size()):
+			var at := Geometry2D.get_closest_point_to_segment(point, line.points[i - 1], line.points[i])
+			# ทางกว้างวัดจากแนวที่ห่างขอบเท่าถนนกว้างหนึ่งช่อง
+			var wide := maxf(line.width / 2.0 - HALF_ROAD, 0.0)
+			at += (point - at).limit_length(wide)
+			if at.distance_to(point) <= gap:
+				gap = at.distance_to(point)
+				best = {"at": at, "along": (line.points[i] - line.points[i - 1]).normalized()}
 	for cell in Town.cells_in(Rect2i(Vector2i(point.round()), Vector2i.ONE).grow(ceili(reach) + 1)):
-		if not shape.has(cell):
+		if not shape.has(cell) or town.is_drawn(cell):
 			continue
 		var from := shape.spot(cell)
 		if best.is_empty() and from.distance_to(point) <= gap:

@@ -6,8 +6,8 @@ extends RefCounted
 
 const PAD := GroundView.PAD
 ## หาดกว้างได้กี่ช่อง ริมบ่อเล็กถึงริมทะเล
-const BEACH := Vector2(0.7, 3.4)
-const EARTH_AT := 0.36
+const BEACH := Vector2(0.3, 3.4)
+const EARTH_AT := 0.44
 ## เนินเตี้ย: ระยะระหว่างจุดที่ลอง รัศมี และความสูงต่อรัศมี
 const KNOLL_GAP := 5
 const KNOLL_SIZES := Vector2(2.0, 6.2)
@@ -254,7 +254,9 @@ func _find_soils(area: Rect2i) -> void:
 		var far := _to_water[index]
 		if world.level_at(cell) == 0 and far < BEACH.y + 1.0 and terrain in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST]:
 			# น้ำกว้างหาดกว้าง บางช่วงของฝั่งเป็นหญ้าถึงน้ำ
-			var width := lerpf(BEACH.x, BEACH.y, _openness(cell)) * smoothstep(-0.22, 0.30, _patches.get_noise_2d(cell.x * 0.8 + 200.0, cell.y * 0.8))
+			var open := _openness(cell)
+			# เกาะเล็กเป็นตลิ่งหญ้า หาดกว้างมีแต่ริมแผ่นดินใหญ่
+			var width := lerpf(BEACH.x, BEACH.y, smoothstep(0.10, 0.42, open) * smoothstep(0.62, 0.46, open)) * smoothstep(-0.22, 0.30, _patches.get_noise_2d(cell.x * 0.8 + 200.0, cell.y * 0.8))
 			_sand[index] = smoothstep(width + 0.7, width - 0.5, far) if width > 0.35 else 0.0
 			if terrain == WorldMap.Terrain.FOREST:
 				_sand[index] *= 0.5
@@ -305,7 +307,7 @@ func _openness(cell: Vector2i) -> float:
 	for step: Vector2i in Town.cells_in(Rect2i(-2, -2, 5, 5)):
 		var near := cell + step * 2
 		wet += int(not _town.world.in_bounds(near) or _town.world.is_water(near))
-	return smoothstep(0.10, 0.42, wet / 25.0)
+	return wet / 25.0
 
 
 func _paint() -> void:

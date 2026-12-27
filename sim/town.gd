@@ -11,6 +11,13 @@ enum UpgradeError { OK, NOT_HOME, ALREADY_FINE, NO_TAVERN, CANT_AFFORD, TOO_EARL
 const NOWHERE := Vector2i(-1, -1)
 ## ช่องที่กลางช่องห่างกำแพงของอาคารที่วางอิสระไม่เกินนี้คือช่องติดอาคาร
 const NEXT_TO := 1.1
+## ปลายทางที่ลากดูดเข้าหาทางเดิมในระยะนี้ และทางหลบช่องที่วางไม่ได้เมื่อล้ำไม่เกิน SQUEEZE ให้พ้นขอบ CLEAR
+const JOIN := 0.7
+const SQUEEZE := 0.35
+const CLEAR := 0.12
+## ทางเดิมที่ห่างเส้นใหม่ไม่เกินกี่ส่วนของความกว้างถือว่าถูกแทน
+const REPLACED := 0.22
+const PLAZA_WIDTH := 3.0
 const NEIGHBORS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 
 var world: WorldMap
@@ -35,6 +42,10 @@ var quarter: Quarter
 var _roads: Dictionary[Vector2i, bool] = {}
 ## ผิวทางที่เลือกไว้ (Streets.Way) ถนนจากเซฟเก่าไม่มีชื่ออยู่ในนี้
 var _ways: Dictionary[Vector2i, int] = {}
+## ทางที่ผู้เล่นลากเอง เส้นหลังทับเส้นก่อน ช่องที่เส้นผ่านอยู่ใน _roads ด้วย
+var lines: Array[RoadLine] = []
+## ช่องของทางที่ลากเองซึ่งกว้างพอเป็นลาน และช่องของทางที่แคบกว่านั้น
+var _drawn: Dictionary[Vector2i, bool] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
 ## ช่องรับและจ่ายของแต่ละชนิด จำไว้จนกว่าเมืองจะเปลี่ยน
 var _drop_cells: Dictionary[int, Array] = {}
@@ -93,7 +104,7 @@ func bend_roads(cells: Array[Vector2i]) -> RoadShape:
 	for cell in cells:
 		if is_water(cell) or not world.is_plain(cell) or _street_kinds.get(cell, Streets.Kind.STREET) == Streets.Kind.QUAY:
 			fixed[cell] = true
-	return RoadShape.new(cells, fixed)
+	return RoadShape.new(cells, fixed, lines)
 
 
 func _find_streets() -> void:
@@ -158,6 +169,16 @@ func has_road(cell: Vector2i) -> bool:
 
 func road_cells() -> Array[Vector2i]:
 	return _roads.keys()
+
+
+## ช่องนี้เป็นของทางที่ลากเอง ภาพวาดตามเส้น ไม่ใช่ตามช่อง
+func is_drawn(cell: Vector2i) -> bool:
+	return _drawn.has(cell)
+
+
+## กว้างพอเป็นลานได้: ถนนแบบช่อง หรือทางที่ลากกว้างสามช่องขึ้นไป
+func is_broad(cell: Vector2i) -> bool:
+	return _drawn.get(cell, true)
 
 
 ## คืน null ถ้าไม่มีอาคารในช่องนั้น
@@ -482,7 +503,7 @@ func check_path(path: Array[Vector2i]) -> BuildError:
 		var roads := road_cells()
 		roads.append_array(path)
 		for part in Streets.crossings(self, roads):
-			if Streets.shores(self, part).is_empty():
+			if part.any(func(cell: Vector2i) -> bool: return cell in path) and Streets.shores(self, part).is_empty():
 				return BuildError.NO_SHORE
 	return BuildError.OK if stock.missing(path_cost(path)).is_empty() else BuildError.CANT_AFFORD
 
@@ -531,6 +552,103 @@ func place_road(path: Array[Vector2i], way := -1) -> bool:
 			_ways[cell] = way
 	_after_change()
 	return true
+
+
+## เส้นทางที่จะได้จริงจากเส้นที่ลากด้วยมือ: โค้งนุ่ม ปลายดูดเข้าหาทางเดิม และหลบอาคารที่เฉียดไป
+func plan_line(raw: PackedVector2Array, way: int, width: float) -> RoadLine:
+	var line := raw.duplicate()
+	line[0] = _joined(line[0])
+	if line.size() > 1:
+		line[-1] = _joined(line[-1])
+	line = RoadLine.smooth(line)
+	for turn in 3:
+		for i in line.size():
+			line[i] = _beside_blocked(line[i])
+	return RoadLine.of(line, way, width)
+
+
+## ปลายทางที่ลากมาใกล้ทางเดิมต่อกันพอดี
+func _joined(point: Vector2) -> Vector2:
+	var road := Siting.nearest_road(self, point, JOIN)
+	return road.at if road else point
+
+
+## เลื่อนจุดที่ล้ำเข้าไปในช่องที่วางไม่ได้นิดเดียวออกมาข้างนอก ลึกกว่านั้นปล่อยไว้ให้เห็นว่าวางไม่ได้
+func _beside_blocked(point: Vector2) -> Vector2:
+	var here := point
+	for cell in cells_in(Rect2i(Vector2i(point.round()) - Vector2i.ONE, Vector2i(3, 3))):
+		if is_water(cell) or check_road(cell) == BuildError.OK:
+			continue
+		var off := here - Vector2(cell)
+		var near := off.clamp(Vector2(-0.5, -0.5), Vector2(0.5, 0.5))
+		if near == off:
+			# อยู่ในช่องนั้น ออกทางด้านที่ใกล้ที่สุดถ้าล้ำไม่มาก
+			var depth := Vector2(0.5, 0.5) - off.abs()
+			if minf(depth.x, depth.y) < SQUEEZE:
+				here += Vector2(signf(off.x) * (depth.x + CLEAR), 0) if depth.x < depth.y else Vector2(0, signf(off.y) * (depth.y + CLEAR))
+		elif off.distance_to(near) < CLEAR:
+			here += (off - near).normalized() * (CLEAR - off.distance_to(near))
+	return here
+
+
+## สร้างทางตามเส้นที่ลาก ทั้งเส้นหรือไม่เลย
+func draw_road(raw: PackedVector2Array, way: int, width := 1.0) -> bool:
+	return lay_line(plan_line(raw, way, width))
+
+
+func lay_line(line: RoadLine) -> bool:
+	var path := line.cells()
+	if check_path(path) != BuildError.OK:
+		return false
+	stock.spend(path_cost(path))
+	quarter.lift(path)
+	# ทางเดิมที่ทับกันเกือบสนิทถูกแทนด้วยเส้นใหม่
+	_cut_lines(line.box, func(point: Vector2, _width: float) -> bool: return line.nearest(point).distance_to(point) < line.width * REPLACED)
+	lines.append(line)
+	for cell in path:
+		_roads[cell] = true
+		if not is_water(cell):
+			_ways[cell] = line.way
+	_after_change()
+	return true
+
+
+func _cut_lines(area: Rect2, is_gone: Callable) -> void:
+	var left: Array[RoadLine] = []
+	for line in lines:
+		if line.box.intersects(area):
+			left.append_array(line.cut(is_gone))
+		else:
+			left.append(line)
+	lines = left
+
+
+## ช่องที่ทางที่ลากเองผ่าน
+func _cover_of(all: Array[RoadLine]) -> Dictionary[Vector2i, bool]:
+	var found: Dictionary[Vector2i, bool] = {}
+	for line in all:
+		for cell in line.cells():
+			found[cell] = found.get(cell, false) or line.width >= PLAZA_WIDTH
+	return found
+
+
+## ลบทางที่ลากเองตรงช่องนี้ คืนช่องที่ไม่มีทางแล้ว
+func _erase_line(cell: Vector2i) -> Array[Vector2i]:
+	var before := _drawn
+	var after := before
+	# ช่องหัวมุมที่เส้นแค่เฉียดไม่มีจุดของเส้นอยู่ข้างใน จึงตัดกว้างขึ้นจนช่องว่างจริง
+	for reach: float in [0.0, 0.25, 0.5, 0.75]:
+		_cut_lines(Rect2(Vector2(cell), Vector2.ZERO).grow(3.0), func(point: Vector2, width: float) -> bool:
+			var off := (point - Vector2(cell)).abs()
+			return maxf(off.x, off.y) <= 0.5 + reach or (width > 1.0 and off.length() <= width / 2.0 + reach))
+		after = _cover_of(lines)
+		if not after.has(cell):
+			break
+	var lost: Array[Vector2i] = []
+	for near in before:
+		if not after.has(near) and _roads.has(near):
+			lost.append(near)
+	return lost
 
 
 ## ระบายย่านบ้าน คืนช่องที่เพิ่งได้ บ้านขึ้นเองเมื่อเรียก grow_homes()
@@ -604,16 +722,22 @@ func demolish(cell: Vector2i) -> bool:
 		for kind in refund:
 			refund[kind] /= 2
 		_decor.erase(cell)
-	elif _roads.erase(cell):
-		_ways.erase(cell)
-		var price := _road_price(cell)
-		for kind in price:
-			refund[kind] = price[kind] / 2
+	elif _roads.has(cell):
+		var emptied: Array[Vector2i] = [cell]
+		if _drawn.has(cell):
+			emptied = _erase_line(cell)
+		for lost: Vector2i in emptied:
+			_roads.erase(lost)
+			_ways.erase(lost)
+			var price := _road_price(lost)
+			for kind in price:
+				refund[kind] = refund.get(kind, 0) + price[kind] / 2
 		# ส่วนที่ไม่ติดฝั่งแล้วลอยอยู่กลางน้ำไม่ได้
 		for part in Streets.crossings(self, road_cells()):
 			if Streets.shores(self, part).is_empty():
 				for loose: Vector2i in part:
 					_roads.erase(loose)
+				_cut_lines(Rect2(part[0], Vector2.ZERO).grow(world.size.x), func(point: Vector2, _width: float) -> bool: return Vector2i(point.round()) in part)
 	else:
 		var building := building_at(cell)
 		if building.in_quarter:
@@ -777,7 +901,7 @@ func to_data() -> Dictionary:
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
-	return {"era": era, "quarter": quarter.cells(), "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
+	return {"era": era, "quarter": quarter.cells(), "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
 		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data())}
 
 
@@ -814,6 +938,10 @@ func load_data(data: Dictionary) -> void:
 		_claim(building)
 	for cell: Vector2i in data.roads:
 		_roads[cell] = true
+	lines.clear()
+	# ไฟล์ที่บันทึกก่อนมีทางที่ลากเองไม่มีค่านี้
+	for saved: Array in data.get("lines", []):
+		lines.append(RoadLine.from_data(saved))
 	_decor.assign(data.get("decor", {}).duplicate(true))
 	_next_id = data.next_id
 	quarter.load_cells(data.get("quarter", []))
@@ -832,6 +960,7 @@ func land_reshaped() -> void:
 ## ตอนโหลดใช้ลานตามที่บันทึก เพราะที่ว่างอาจเปลี่ยนไปหลังลานถูกเลือก
 func _after_change(find_yards := true) -> void:
 	version += 1
+	_drawn = _cover_of(lines)
 	_drop_cells.clear()
 	_looks_due = true
 	_streets_due = true

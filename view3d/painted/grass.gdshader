@@ -5,6 +5,7 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 #include "painted.gdshaderinc"
 
 uniform sampler2D cells : filter_linear, repeat_disable;
+uniform sampler2D walls : filter_linear, repeat_disable;
 uniform sampler2D roads : filter_linear, repeat_disable;
 uniform sampler2D paved : filter_linear, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
@@ -57,9 +58,13 @@ void vertex() {
 	vec4 soil = textureLod(soils, cell_uv(at.xz), 0.0);
 	// ไกลน้ำไม่ต้องคิดแนวฝั่ง
 	here.r = soil.a < 0.99 ? wetness(cells, noise, at.xz, cell_size, pad) : 0.0;
+	vec2 wall = textureLod(walls, cell_uv(at.xz), 0.0).rg;
+	here.r = behind_wall(here.r, wall);
+	// หลังแนวไม้เป็นหญ้าถึงขอบ ไม่ใช่หาด
+	soil.rg *= 1.0 - smoothstep(0.1, 0.7, wall.r);
 	vec2 floor_kind = textureLod(paved, cell_uv(at.xz), 0.0).rg;
 	float rough = (middle - 0.5) * 0.5;
-	float room = 1.0 - smoothstep(0.18, 0.34, here.r + rough * 0.4);
+	float room = 1.0 - smoothstep(0.34, 0.47, here.r + rough * 0.3);
 	// หญ้าเตี้ยลงแล้วล้ำขอบทางเข้าไปนิดหนึ่ง
 	float tuft = textureLod(noise, at.xz * 0.62 + 0.21, 0.0).r - 0.5;
 	float drift = (textureLod(noise, at.xz * 0.043 + 0.11, 0.0).r - 0.5) * 1.1 + (textureLod(noise, at.xz * 0.13 + 0.53, 0.0).r - 0.5) * 0.7;
@@ -76,7 +81,7 @@ void vertex() {
 	room *= 1.0 - smoothstep(0.38, 0.60, textureLod(brooks, cell_uv(at.xz), 0.0).r + tuft * 0.3);
 	room *= 1.0 - 0.45 * smoothstep(0.45, 1.20, cliff);
 	// สนามเตี้ยติดดิน ทุ่งสูงถึงเข่า เปลี่ยนเป็นหย่อมๆ
-	float tall = room * mix(0.42, 1.75, smoothstep(0.12, 0.92, soil.b + (middle - 0.5) * 0.35)) * (0.75 + 0.5 * middle);
+	float tall = room * mix(0.34, 1.15, smoothstep(0.12, 0.92, soil.b + (middle - 0.5) * 0.35)) * (0.75 + 0.5 * middle);
 	tall *= 1.0 - 0.52 * season.w;
 	float up = UV.y;
 	float power = gust(at.xz);
@@ -91,14 +96,14 @@ void vertex() {
 	mat3 turn = mat3(MODEL_MATRIX);
 	VERTEX = transpose(turn) * (at - MODEL_MATRIX[3].xyz) / dot(turn[0], turn[0]);
 	NORMAL = vec3(0.0, 1.0, 0.0);
-	vec3 base = rolled(meadow(broad, middle, soil.b), normalize(vec3(roll.x, 1.0, roll.y)), 0.0);
+	vec3 base = rolled(meadow(broad, middle, soil.b, dapple(noise, at.xz)), normalize(vec3(roll.x, 1.0, roll.y)), 0.0);
 	base = mix(base, paint(vec3(0.33, 0.52, 0.40)), smoothstep(0.35, 0.75, here.g) * 0.75);
 	float snow = season.w * (0.62 + 0.38 * smoothstep(0.35, 0.60, middle));
 	low = mix(base * vec3(0.72, 0.82, 0.78), paint(SNOW * mix(vec3(0.82, 0.88, 0.96), vec3(0.95, 0.96, 0.98), smoothstep(0.35, 0.62, broad))), snow);
 	// ลมพัดผ่านแล้วปลายหญ้าพลิกเป็นสีอ่อน เห็นเป็นระลอกวิ่งไปทั้งทุ่ง
 	// ส่วนใหญ่ใกล้สีพื้น บางใบเหลืองสด บางใบเขียวเข้ม เหมือนขีดพู่กันบางๆ
 	high = base * mix(vec3(1.10, 1.10, 1.0), vec3(1.55, 1.48, 1.25), smoothstep(0.45, 1.0, power) * 0.6) * (0.80 + 0.38 * UV2.x);
-	high = mix(high, high * vec3(1.35, 1.18, 0.80), step(0.86, UV2.x));
+	high = mix(high, high * vec3(1.22, 1.10, 0.86), step(0.86, UV2.x));
 	high *= mix(vec3(1.0), vec3(0.66, 0.82, 0.84), step(UV2.x, 0.12));
 	high = mix(high, paint(mix(SNOW * mix(vec3(0.90, 0.94, 1.0), vec3(1.07, 1.05, 1.02), smoothstep(0.35, 0.62, broad)), vec3(0.72, 0.68, 0.56), step(0.66, UV2.x))), snow);
 }

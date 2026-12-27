@@ -17,7 +17,7 @@ const WAGON_HOURS: Array[float] = [8.6, 15.2]
 const GAP := 0.75
 const PACE := 1.55
 const TALK := Vector2(5.0, 11.0)
-const SIZE: Array[float] = [1.34, 1.08, 1.26]
+const SIZE: Array[float] = [0.92, 0.74, 0.86]
 ## คนวาดแผนที่ผู้สูงโปร่ง หมอยาตัวเล็ก และพ่อครัวพเนจร
 const PARTS: Array[Array] = [
 	[&"body", &"hair_long", &"hat_straw", &"cape", &"staff"],
@@ -164,7 +164,7 @@ func _set_out(stop: Stop) -> void:
 		# เดินเรียงกันมา ไม่ซ้อนกัน
 		if guest.is_walking() and before in [Stop.AWAY, Stop.INN]:
 			guest.steps = -i * GAP / PACE
-		guest.node.position = Grid3D.to_world(guest.position)
+		guest.node.position = Grid3D.stand(guest.position)
 
 
 ## แต่ละที่คือ [ช่องที่เดินไป, ขยับจากกลางช่อง, จุดที่หันไปมอง]
@@ -275,7 +275,7 @@ func _move(index: int, delta: float) -> void:
 		guest.player.play(pose, 0.2)
 		guest.player.seek(index * 0.31, true)
 	guest.player.advance(delta * (1.0 if pose != &"walk" else 1.15))
-	var spot := Grid3D.to_world(at)
+	var spot := Grid3D.stand(at)
 	guest.node.position = guest.node.position.lerp(spot, 1.0 - exp(-9.0 * delta)) if guest.node.position.distance_to(spot) < 3.0 else spot
 	var way := guest.position - before if is_walking else guest.face - at
 	if way.length_squared() > 0.00001:
@@ -292,7 +292,7 @@ func _talk(index: int, delta: float) -> void:
 	guest.until_talk = _rng.randf_range(TALK.x, TALK.y)
 	guest.turn += 1
 	var topics := Bubble.FIRESIDE if _stop == Stop.FIRE else Bubble.SIGHTS
-	guest.node.add_child(Bubble.new(Bubble.pick(topics, index, guest.turn), Bubble.HEAD * SIZE[index] / 1.22))
+	guest.node.add_child(Bubble.new(Bubble.pick(topics, index, guest.turn), Bubble.HEAD * SIZE[index] / 0.82))
 
 
 ## เกวียนที่แค่ผ่านเมืองจากขอบหนึ่งไปอีกขอบหนึ่ง

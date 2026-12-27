@@ -6,6 +6,7 @@ render_mode diffuse_lambert_wrap, specular_disabled;
 
 uniform sampler2D cells : filter_linear, repeat_disable;
 // r ทางเดิน ค่ามากคือกลางทาง ลดหนึ่งต่อหนึ่งช่อง ละเอียดกว่า cells  g ผิวทาง 0 ดินย่ำ 0.42 กรวด 1 ปูหิน
+uniform sampler2D walls : filter_linear, repeat_disable;
 uniform sampler2D roads : filter_linear, repeat_disable;
 uniform sampler2D paved : filter_linear, repeat_disable;
 uniform sampler2D paving_paint : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -65,7 +66,7 @@ void vertex() {
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	place = world.xz;
 	where = world;
-	float wet = wetness(cells, noise, place, cell_size, pad);
+	float wet = behind_wall(wetness(cells, noise, place, cell_size, pad), textureLod(walls, cell_uv(place), 0.0).rg);
 	VERTEX.y -= smoothstep(0.42, 0.95, wet) * 1.5;
 }
 
@@ -79,7 +80,9 @@ void fragment() {
 	vec4 near = texture(cells, cell_uv(place + wobble));
 
 	vec4 soil = texture(soils, cell_uv(place + wobble * 0.8));
-	vec3 grass = meadow(broad, middle, soil.b) * (0.90 + 0.14 * stroke);
+	vec2 wall = texture(walls, cell_uv(place)).rg;
+	soil.rg *= 1.0 - smoothstep(0.1, 0.7, wall.r);
+	vec3 grass = meadow(broad, middle, soil.b, dapple(noise, place)) * (0.90 + 0.14 * stroke);
 	vec3 forest = paint(mix(vec3(0.33, 0.50, 0.38), vec3(0.44, 0.52, 0.34), smoothstep(0.4, 0.65, middle))) * (0.72 + 0.5 * stroke);
 	// ลานหินเป็นกรวดซีดสลับหย่อมหญ้า
 	vec3 rock = paint(mix(vec3(0.60, 0.59, 0.585), vec3(0.735, 0.71, 0.665), smoothstep(0.35, 0.65, stroke)));
@@ -90,7 +93,7 @@ void fragment() {
 	float grain = texture(noise, place * 1.35).r - 0.5;
 	float scratch = smoothstep(0.012, 0.0, abs(texture(noise, vec2(dot(place, vec2(0.8, 0.6)) * 0.09, dot(place, vec2(-0.6, 0.8)) * 0.21) + 0.63).r - 0.5)) * smoothstep(0.50, 0.62, fine);
 	float mottle = 1.0 + grain * 0.10 - scratch * 0.13;
-	vec3 dirt = paint(mix(vec3(0.720, 0.615, 0.525), vec3(0.800, 0.705, 0.615), smoothstep(0.32, 0.66, cloud))) * mottle;
+	vec3 dirt = paint(mix(vec3(0.640, 0.530, 0.455), vec3(0.740, 0.635, 0.550), smoothstep(0.32, 0.66, cloud))) * mottle;
 	vec3 stone = texture(paving_paint, place / 6.0).rgb;
 	stone = mix(vec3(dot(stone, vec3(0.3, 0.6, 0.1))), stone, 0.35) * vec3(1.02, 1.0, 1.02);
 	vec3 sand = paint(mix(vec3(0.785, 0.685, 0.590), vec3(0.860, 0.775, 0.685), smoothstep(0.32, 0.66, cloud))) * mottle;
@@ -138,9 +141,14 @@ void fragment() {
 		peak_snow = smoothstep(-0.15, 0.15, above * 0.16 + (facet.y - 0.66) * 3.0);
 		peak_snow *= step(-1.6, above);
 	}
-	float shore = wetness(cells, noise, place, cell_size, pad);
-	color = mix(color, sand, smoothstep(0.30, 0.40, shore + (middle - 0.5) * 0.25) * (1.0 - steep * 0.8));
-	color = mix(color, sand * vec3(0.35, 0.60, 0.58), smoothstep(0.55, 0.85, shore) * (1.0 - steep));
+	// ตลิ่งดินโค้งมน รอยพู่กันลากลงน้ำ โคนตลิ่งเปียกเข้ม ตรงที่เป็นหาดเป็นทราย
+	float shore = behind_wall(wetness(cells, noise, place, cell_size, pad), wall);
+	float drip = texture(noise, vec2(dot(place, vec2(0.7, 0.7)) * 0.55, where.y * 0.35 + dot(place, vec2(-0.7, 0.7)) * 0.12)).r;
+	vec3 bank_soil = mix(paint(vec3(0.735, 0.635, 0.535)), paint(vec3(0.520, 0.435, 0.365)), smoothstep(-0.10, -0.52, where.y + (drip - 0.5) * 0.45));
+	bank_soil = mix(bank_soil * (0.80 + 0.40 * drip), sand, smoothstep(0.25, 0.6, sandy));
+	color = mix(color, mix(grass, bank_soil, 0.45), smoothstep(0.32, 0.41, shore + ragged * 0.25) * (1.0 - steep * 0.8));
+	color = mix(color, bank_soil, smoothstep(0.40, 0.48, shore + ragged * 0.25) * (1.0 - steep * 0.8));
+	color = mix(color, sand * vec3(0.42, 0.62, 0.58), smoothstep(0.62, 0.90, shore) * (1.0 - steep));
 	// ขอบดินแหว่งเป็นนิ้วๆ หญ้าบางลงก่อนถึงดิน ไม่มีเส้นขอบ
 	float tuft = texture(noise, place * 0.62 + 0.21).r;
 	float fray = (tuft - 0.5) * 0.42 + (fine - 0.5) * 0.16;

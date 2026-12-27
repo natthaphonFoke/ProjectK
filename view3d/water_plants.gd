@@ -33,6 +33,8 @@ func reshape() -> void:
 
 func _find() -> void:
 	var sim := _sim
+	# บัวขึ้นในน้ำนิ่งเท่านั้น ทะเลและแม่น้ำใหญ่ไม่มี
+	var ponds := Shores.ponds_of(sim.world)
 	_plants.clear()
 	var patches := FastNoiseLite.new()
 	patches.seed = 11
@@ -58,7 +60,7 @@ func _find() -> void:
 			found.append([part, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), Grid3D.to_world(at) + Vector3.UP * (GroundView.WATER_HEIGHT + 0.015))])
 		if shore and is_rocky and rng.randf() < STONES:
 			add.call(&"l_stones", Vector2(cell) + Vector2(shore) * 0.12, rng.randf_range(0.8, 1.3))
-		elif patches.get_noise_2dv(cell) > (RARE if sim.world.level_at(cell) == 0 else RARE_HIGH) and is_near:
+		elif is_near and ponds.has(cell) and patches.get_noise_2dv(cell) > (RARE if sim.world.level_at(cell) == 0 else RARE_HIGH):
 			add.call(PADS[rng.randi() % PADS.size()], Vector2(cell) + (Vector2(shore) * 0.08 if shore else Vector2.ZERO), rng.randf_range(0.85, 1.1))
 		if shore and not is_rocky and rng.randf() < REEDS and patches.get_noise_2d(cell.x + 60.0, cell.y) > -0.05:
 			add.call(&"l_reeds", Vector2(cell) + Vector2(shore) * 0.36 + Vector2(shore.y, shore.x) * rng.randf_range(-0.3, 0.3), rng.randf_range(0.8, 1.15))

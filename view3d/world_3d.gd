@@ -44,6 +44,7 @@ var _flag := FlagView.new()
 var _posts := Node3D.new()
 var _props := PropsView.new()
 var _streets := StreetsView.new()
+var _bridges := BridgesView.new()
 var _courts: CourtsView
 var _water_plants := WaterPlants.new()
 var _cliffs := CliffsView.new()
@@ -99,6 +100,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_props.setup(sim)
 	add_child(_streets)
 	_streets.setup(sim)
+	add_child(_bridges)
+	_bridges.setup(sim)
 	if Look.painted:
 		add_child(_water_plants)
 		_water_plants.setup(sim)
@@ -174,7 +177,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.town.changed.connect(_ground.settle)
 	_ground.settled.connect(_reset_around.bind(nature))
 	sim.town.changed.connect(_sync_buildings.bind(true))
-	var chores: Array[Callable] = [_props.refresh, _streets.refresh, _ground.refresh, _ground.show_feet, nature.refresh]
+	var chores: Array[Callable] = [_props.refresh, _streets.refresh, _bridges.refresh, _ground.refresh, _ground.show_feet, nature.refresh]
 	if Look.painted:
 		chores.append(_water_plants.refresh)
 		chores.append(_cliffs.refresh)

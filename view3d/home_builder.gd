@@ -25,7 +25,7 @@ const WATER_BED := -1.25
 ## สีหลังคากับบานหน้าต่างของแต่ละแนว บ้านในละแวกเดียวกันใช้สีเดียวกันแต่เข้มอ่อนไม่เท่ากัน
 const COLORS: Dictionary[StringName, Array] = {
 	HomeRules.STREET: [[Color("7c414c"), Color("4f8578")], [Color("6b3c50"), Color("5b8f6b")], [Color("86504c"), Color("4f7f8a")]],
-	HomeRules.LAKE: [[Color("47756c"), Color("b5563f")], [Color("3b6365"), Color("a86a3c")], [Color("587f6c"), Color("8a4a5e")]],
+	HomeRules.LAKE: [[Color("1c5c70"), Color("4f8a78")], [Color("1f4b60"), Color("3f7d78")], [Color("27665f"), Color("5a7f6a")], [Color("3a4f58"), Color("4a7a70")]],
 	HomeRules.CRAG: [[Color("56567a"), Color("4f8578")], [Color("4b5272"), Color("8a5a72")], [Color("675f82"), Color("5a7f9a")]],
 	HomeRules.WOODS: [[Color("5c6843"), Color("8f5a4e")], [Color("6a5d42"), Color("4f7f6a")], [Color("4f5e42"), Color("a8804a")]],
 	HomeRules.FIELD: [[Color("a5705e"), Color("4f8578")], [Color("9a6a50"), Color("5a7f9a")], [Color("ab8a62"), Color("8f5a4e")]],
@@ -33,13 +33,19 @@ const COLORS: Dictionary[StringName, Array] = {
 }
 ## ผนังชั้นล่าง ชั้นบน และเพิง ของแต่ละแนว: t กรอบไม้ s หิน w ปูนบนตีนหิน p ไม้กระดาน
 const WALLS: Dictionary[StringName, Array] = {
-	HomeRules.STREET: ["sstw", "ttt", "ps"], HomeRules.LAKE: ["sspw", "ttp", "p"], HomeRules.CRAG: ["s", "sss", "s"],
+	HomeRules.STREET: ["sstw", "ttt", "ps"], HomeRules.LAKE: ["tttws", "tttt", "p"], HomeRules.CRAG: ["s", "sss", "s"],
 	HomeRules.WOODS: ["spp", "ppt", "p"], HomeRules.FIELD: ["twws", "ttw", "pt"]}
 ## โอกาสที่เรือนหนึ่งหลังมุงฟาง
 const THATCH: Dictionary[StringName, float] = {
 	HomeRules.STREET: 0.0, HomeRules.LAKE: 0.0, HomeRules.CRAG: 0.0, HomeRules.WOODS: 0.55, HomeRules.FIELD: 1.0}
-const FLOORS: Dictionary[StringName, int] = {
-	HomeRules.HUT: 1, HomeRules.HOME: 2, HomeRules.TOWN: 3, HomeRules.SHORE: 2, HomeRules.WHEEL: 2, HomeRules.BELFRY: 2, HomeRules.MILL: 1, HomeRules.TREE: 1, HomeRules.MAGE: 1, HomeRules.INN: 2}
+## จำนวนชั้นของบ้านแต่ละขั้น: x ชั้นที่พบทั่วไป y โอกาสสูงกว่านั้นหนึ่งชั้น หมู่บ้านเริ่มต้นจึงเตี้ย มีสองชั้นแซมบ้าง
+const STOREYS: Dictionary[StringName, Array] = {
+	HomeRules.HUT: [Vector2(1, 0.0), Vector2(1, 0.2), Vector2(1, 0.5)],
+	HomeRules.HOME: [Vector2(1, 0.25), Vector2(1, 0.6), Vector2(2, 0.12)],
+	HomeRules.TOWN: [Vector2(1, 0.7), Vector2(2, 0.1), Vector2(2, 0.4)],
+	HomeRules.SHORE: [Vector2(1, 0.25), Vector2(1, 0.6), Vector2(2, 0.12)],
+	HomeRules.WHEEL: [Vector2(1, 0.25), Vector2(1, 0.6), Vector2(2, 0.12)]}
+const TALLEST := 3
 ## ตัวเรือนกินที่กี่ส่วนของหน้ากว้าง ที่เหลือเป็นสวน
 const FULLNESS: Dictionary[StringName, float] = {HomeRules.HUT: 0.60, HomeRules.HOME: 0.70, HomeRules.TOWN: 0.88, HomeRules.SHORE: 0.76, HomeRules.WHEEL: 0.74}
 
@@ -291,7 +297,7 @@ func _plan_row() -> void:
 	var deep := float(_site.front.y)
 	var total := right - left
 	var is_hut := _site.look == HomeRules.HUT
-	var tall: int = mini(FLOORS[_site.look] + int(_tier >= 2 and _site.look != HomeRules.TOWN), 3)
+	var storeys: Vector2 = STOREYS[_site.look][mini(_tier, 2)]
 	var full: float = FULLNESS[_site.look] if _site.front.x > 1 else (0.86 if is_hut else (0.66 if _chance(0.35) else 1.0))
 	var forms := _pick_forms(total * full)
 	var count := forms.size()
@@ -321,21 +327,23 @@ func _plan_row() -> void:
 		body.z0 = body.z1 - minf(_between(depth.x, depth.y), most)
 		if deep <= 1.0 and form != Form.TOWER:
 			body.z0 = body.z1 - most
+		var tall := int(storeys.x) + int(_chance(storeys.y))
 		match form:
 			Form.TOWER:
-				body.floors = clampi(tall + 1, 2, 4)
-				body.steep = _between(1.7, 2.2)
+				# ผอมสูงเพราะหลังคาแหลม ไม่ใช่เพราะหลายชั้น
+				body.floors = clampi(tall + int(_chance(0.35)), 1, TALLEST)
+				body.steep = _between(1.45, 1.85)
 				body.along_x = false
 			Form.STOUT:
 				body.floors = 1
 				body.steep = _between(0.92, 1.08)
 				body.along_x = wide > body.z1 - body.z0 - 0.3
 			Form.HALL:
-				body.floors = maxi(tall, 2)
+				body.floors = clampi(tall + int(_tier > 0 and tall < 2), 1, TALLEST)
 				body.steep = _between(1.0, 1.2)
 				body.along_x = true
 			_:
-				body.floors = clampi(tall - _rng.randi() % 2, 1, 3)
+				body.floors = mini(tall, TALLEST)
 				body.steep = _between(1.0, 1.3)
 				body.along_x = wide > 2.35 or (wide > 1.45 and _chance(0.5))
 		_finish(body, i)
@@ -477,7 +485,7 @@ func _plan_belfry() -> void:
 	var tower := Body.at(hall.x1 - 0.1, hall.x1 + 1.14, deep - 1.9, deep - 0.66)
 	tower.ground = "s"
 	tower.upper = "s"
-	tower.floors = 3
+	tower.floors = 2 + int(_tier > 0)
 	tower.hips = -1
 	_bodies.append(tower)
 	_put(&"bell", Vector3(tower.middle().x, tower.top(), tower.middle().y))
@@ -512,7 +520,7 @@ func _plan_mage() -> void:
 	var back := -deep + 0.35
 	var tower := Body.at(left, left + size, back, back + size)
 	tower.form = Form.TOWER
-	tower.floors = 2 if _site.front.x * _site.front.y < 4 else 3
+	tower.floors = 2
 	tower.ground = "s"
 	tower.upper = "w"
 	tower.along_x = false
@@ -549,7 +557,7 @@ func _plan_inn() -> void:
 	var hall := Body.at(left, minf(left + 3.7, wide - 0.25), 0.0, deep - 1.45)
 	hall.z0 = maxf(hall.z1 - 2.3, -_edge(HomeSite.Face.BACK))
 	hall.form = Form.HALL
-	hall.floors = 2 if hall.x1 - hall.x0 < 3.4 else 3
+	hall.floors = 2
 	hall.steep = 1.15
 	_finish(hall, 3)
 	hall.ground = "s"
@@ -782,7 +790,8 @@ func _chimney(part: StringName, from: Vector3, top: float, high: float) -> void:
 
 ## เถาไม้ ป้าย ธง ตะเกียง ระเบียง และชานหน้าบ้าน
 func _cling(body: Body) -> void:
-	var is_green := _site.style in [HomeRules.WOODS, HomeRules.LAKE, HomeRules.CRAG]
+	# บ้านริมน้ำผนังขาวสะอาดโดนลมทะเล มอสกับเถาไม้หนาๆ เป็นของบ้านในป่า
+	var is_green := _site.style in [HomeRules.WOODS, HomeRules.CRAG]
 	for side in 4:
 		var out := _out(side)
 		var along := _along(side)
@@ -792,7 +801,7 @@ func _cling(body: Body) -> void:
 		if _is_against(body, side) or _is_hidden(body, middle + out * 0.5 + Vector3.UP * 0.6):
 			continue
 		var frame := Basis(along, Vector3.UP, out)
-		if body.base == 0.0 and _chance(0.5 if is_green else 0.3):
+		if body.base == 0.0 and _chance(0.5 if is_green else (0.16 if _site.style == HomeRules.LAKE else 0.3)):
 			var at := from + along * (0.0 if _chance(0.5) else length - 1.0) * (1.0 if length > 1.0 else 0.0)
 			_add(StringName("ivy_%d" % mini(_rng.randi() % 3, body.floors)), Transform3D(frame, at))
 		if side == HomeSite.Face.FRONT and body.floors > 1:
@@ -929,10 +938,14 @@ func _room_at(at: Vector3, r: float) -> bool:
 func _fence_yard() -> void:
 	if _site.is_afloat():
 		return
-	var is_stone := _site.style != HomeRules.WOODS and not (_site.look == HomeRules.HUT and _chance(0.4))
+	var is_lake := _site.style == HomeRules.LAKE
+	var is_stone := _site.style != HomeRules.WOODS and not is_lake and not (_site.look == HomeRules.HUT and _chance(0.4))
 	for side: int in HomeSite.Face.values():
 		# ด้านที่ติดบ้านอื่นกั้นแค่ฝั่งเดียว
 		if _site.is_wet(side) or (side == HomeSite.Face.FRONT and _site.look == HomeRules.INN) or (_site.is_joined(side) and side in [HomeSite.Face.LEFT, HomeSite.Face.BACK]):
+			continue
+		# บ้านริมน้ำเปิดโล่ง มีรั้วไม้แค่บางด้าน
+		if is_lake and _chance(0.72):
 			continue
 		var wide := _site.wide_of(side) * 1.0
 		var reach := _site.wide_of((side + 1) % 4) * 1.0 - 0.14

@@ -10,10 +10,10 @@ const MASKS: Array[Color] = [Color("a8463c"), Color("c08a3a"), Color("3f6f74"), 
 const GOBLINS: Array[Color] = [Color("86ad5c"), Color("9db860"), Color("6f9f68"), Color("a8a85a")]
 const RAGS: Array[Color] = [Color("7a5a48"), Color("8a4a3e"), Color("5f5a6e"), Color("8a7448")]
 const OGRES: Array[Color] = [Color("a9a19c"), Color("b59a84"), Color("93a0a4")]
-const WOLF_SIZE := 1.25
-const MAN_SIZE := 1.26
-const GOBLIN_SIZE := 1.02
-const OGRE_SIZE := Vector3(2.7, 2.35, 2.7)
+const WOLF_SIZE := 0.90
+const MAN_SIZE := 0.86
+const GOBLIN_SIZE := 0.70
+const OGRE_SIZE := Vector3(1.85, 1.62, 1.85)
 ## วิ่งหนึ่งช่องกระโดดกี่ครั้งและสูงเท่าใด
 const LEAPS := 1.6
 const LEAP_HEIGHT := 0.20
@@ -60,7 +60,7 @@ func _init(target: Foe) -> void:
 	_loot.position = Vector3(0, 0.68, 0.92) if foe.kind == Foe.Kind.WOLF else Vector3(0, 0.92, -0.32)
 	_loot.visible = false
 	_body.add_child(_loot)
-	position = Grid3D.to_world(foe.position)
+	position = Grid3D.stand(foe.position)
 
 
 func _dress() -> void:
@@ -101,7 +101,7 @@ func show_at(fraction: float, delta: float) -> void:
 		_fall(delta)
 		return
 	var place := foe.previous_position.lerp(foe.position, fraction)
-	position = Grid3D.to_world(place + Vector2.from_angle(foe.id * 2.4) * CROWD)
+	position = Grid3D.stand(place + Vector2.from_angle(foe.id * 2.4) * CROWD)
 	var step := foe.position - foe.previous_position
 	var moved := step.length() / Simulation.STEP * delta
 	var is_moving := moved > 0.0001

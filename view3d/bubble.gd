@@ -16,7 +16,7 @@ const TAVERN: Array[Texture2D] = [TRAVEL, SOUP, STAR, HOME]
 const SIGHTS: Array[Texture2D] = [STATUE, FLOWER, BOOK]
 const ROAD: Array[Texture2D] = [TRAVEL, FLOWER, TEA]
 const SECONDS := 3.4
-const HEAD := 1.72
+const HEAD := 1.32
 ## ไกลกว่านี้เล็กจนดูไม่ออก
 const SEEN := 60.0
 

@@ -51,12 +51,28 @@ float rounded(sampler2D map, vec2 spot) {
 	return mix(soft, textureLod(map, spot / size, 0.0).r, 0.35);
 }
 
-// ความเป็นน้ำของจุดหนึ่ง ฝั่งคดเคี้ยวเอง ริมน้ำอยู่ที่ 0.59 เสมอ
+// ผิวน้ำตัดกับตลิ่งที่ค่านี้ของ wetness()
+const float SHORE = 0.62;
+
+// ความเป็นน้ำของจุดหนึ่ง ฝั่งคดเคี้ยวเอง
 float wetness(sampler2D cells_map, sampler2D noise_map, vec2 at, float cell_width, float border) {
 	vec2 bend = vec2(textureLod(noise_map, at * 0.015, 0.0).r, textureLod(noise_map, at.yx * 0.015 + 0.41, 0.0).r) - 0.5;
 	bend += (vec2(textureLod(noise_map, at * 0.05 + 0.2, 0.0).r, textureLod(noise_map, at.yx * 0.05 + 0.7, 0.0).r) - 0.5) * 0.45;
 	float wet = rounded(cells_map, (at + bend * 1.7) / cell_width + 0.5 + border);
 	return wet < 0.5 ? wet * 1.18 : min(1.0, mix(0.59, 1.0, (wet - 0.5) / 0.34));
+}
+
+// แนวไม้กั้นน้ำ (Shores): พื้นราบถึงแนวแล้วตกลงน้ำทันที
+// wall r ใกล้แนวแค่ไหน g ระยะจากแนว 0.5 คือบนแนว ±1 ช่อง
+float behind_wall(float wet, vec2 wall) {
+	float beyond = (wall.g - 0.5) * 4.0;
+	float sharp = beyond <= 0.0 ? 0.0 : mix(0.42, 1.0, min(beyond / 0.5, 1.0));
+	return mix(wet, sharp, smoothstep(0.25, 0.75, wall.r));
+}
+
+// หย่อมหญ้าสีเข้มเป็นวงกว้างในทุ่งสีสด
+float dapple(sampler2D noise_map, vec2 at) {
+	return smoothstep(0.50, 0.63, textureLod(noise_map, at * 0.024 + 0.77, 0.0).r * 0.8 + textureLod(noise_map, at * 0.085 + 0.2, 0.0).r * 0.2);
 }
 
 // ลอนนุ่มๆ ของพื้นที่มีแต่แสงเงา ไม่มีความสูงจริง
@@ -73,11 +89,12 @@ vec3 rolled(vec3 color, vec3 lie, float bare) {
 }
 
 // สีทุ่งเปลี่ยนช้าๆ เป็นผืนกว้าง ไม่เป็นด่าง หญ้าและพื้นใช้สีเดียวกันจึงกลืนกัน
-// tall 0 หญ้าสั้นสีเขียวตองสด 1 หญ้าสูงอมเหลือง
-vec3 meadow(float broad, float middle, float tall) {
-	vec3 color = mix(vec3(0.560, 0.690, 0.395), vec3(0.690, 0.785, 0.420), smoothstep(0.32, 0.66, broad));
-	color = mix(color, vec3(0.710, 0.810, 0.425), (1.0 - smoothstep(0.10, 0.60, tall)) * 0.50);
-	color = mix(color, vec3(0.750, 0.775, 0.440), smoothstep(0.50, 0.95, tall) * 0.45);
+// tall 0 หญ้าสั้นสีเขียวตองสด 1 หญ้าสูงอมเหลือง dark คือ dapple()
+vec3 meadow(float broad, float middle, float tall, float dark) {
+	vec3 color = mix(vec3(0.590, 0.690, 0.400), vec3(0.690, 0.765, 0.445), smoothstep(0.32, 0.66, broad));
+	color = mix(color, vec3(0.690, 0.790, 0.460), (1.0 - smoothstep(0.10, 0.60, tall)) * 0.45);
+	color = mix(color, vec3(0.745, 0.775, 0.455), smoothstep(0.50, 0.95, tall) * 0.40);
+	color = mix(color, vec3(0.420, 0.575, 0.335), dark * 0.62);
 	color *= 0.95 + 0.10 * smoothstep(0.30, 0.70, middle);
 	color = mix(color, color * vec3(1.05, 1.02, 0.88), season.y);
 	vec3 dry = mix(vec3(0.68, 0.59, 0.37), vec3(0.80, 0.67, 0.40), smoothstep(0.36, 0.66, middle));

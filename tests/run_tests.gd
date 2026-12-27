@@ -383,6 +383,56 @@ func test_roads_curve() -> void:
 	check(town.road_shape().spot(Vector2i(38, 36)) == Vector2(38, 36), "bridges stay put")
 
 
+## ทางที่ลากเองเป็นเส้นโค้งอิสระ ช่องที่เส้นผ่านใช้คิดการเชื่อมต่อ
+func test_drawn_roads() -> void:
+	var world := WorldMap.new(Vector2i(32, 32), 1, true)
+	for cell in Town.cells_in(Rect2i(0, 0, 32, 32)):
+		world.set_terrain(cell, WorldMap.Terrain.GRASS)
+		world.set_level(cell, 0)
+	for y in 32:
+		for x: int in [15, 16, 17, 18]:
+			world.set_terrain(Vector2i(x, y), WorldMap.Terrain.WATER)
+	var town := Town.new(world)
+	town.stock.capacity = 9000
+	for kind: Goods.Kind in [Goods.Kind.WOOD, Goods.Kind.STONE]:
+		town.stock.add(kind, 4000)
+	var raw := PackedVector2Array([Vector2(4.2, 5.1), Vector2(7.7, 6.4), Vector2(9.3, 10.2), Vector2(12.6, 12.3)])
+	var line := town.plan_line(raw, Streets.Way.LOGS, 1.0)
+	check(line.points[0].is_equal_approx(raw[0]) and line.points[-1].is_equal_approx(raw[-1]), "the ends stay where they were drawn")
+	var path := line.cells()
+	for i in range(1, line.points.size()):
+		check(line.points[i].distance_to(line.points[i - 1]) < RoadLine.GAP * 1.6, "no gaps in the line")
+	for cell in path:
+		check(path.size() == 1 or Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return cell + step in path), "cells of a line touch at %s" % cell)
+	var before := town.stock.amount(Goods.Kind.WOOD)
+	var price: int = town.path_cost(path).get(Goods.Kind.WOOD, 0)
+	check(town.lay_line(line), "a line on grass can be built")
+	check(town.stock.amount(Goods.Kind.WOOD) == before - price, "a line costs what its cells cost")
+	check(path.all(town.has_road) and town.way_of(path[0]) == Streets.Way.LOGS, "the cells are road")
+	# คนเดินบนเส้น ไม่ใช่กลางช่อง
+	for cell in path:
+		check(line.nearest(town.road_shape().spot(cell)).distance_to(town.road_shape().spot(cell)) < 0.2, "people walk on the line at %s" % cell)
+	# ปลายที่ลากมาใกล้ทางเดิมต่อกันพอดี
+	var branch := town.plan_line(PackedVector2Array([line.nearest(Vector2(8, 8)) + Vector2(0.4, 0.1), Vector2(11, 6)]), Streets.Way.GRAVEL, 1.0)
+	check(line.nearest(branch.points[0]).distance_to(branch.points[0]) < 0.1, "an end near a road joins it")
+	check(town.lay_line(branch), "a branch can be built")
+	# สะพานเอียงข้ามน้ำ
+	check(town.draw_road(PackedVector2Array([Vector2(12.6, 12.3), Vector2(16, 14), Vector2(21, 14.6)]), Streets.Way.GRAVEL), "a slanted bridge crosses the water")
+	check(town.street_kinds()[Vector2i(16, 14)] == Streets.Kind.BRIDGE, "it is a bridge")
+	# บันทึกแล้วโหลด
+	var copy := Town.new(world)
+	copy.load_data(town.to_data())
+	check(copy.lines.size() == town.lines.size() and copy.lines[0].points == town.lines[0].points, "lines are saved")
+	check(copy.road_cells().size() == town.road_cells().size(), "their cells too")
+	# ลบตรงกลาง เส้นขาดเป็นสองท่อน
+	var count := town.lines.size()
+	var gone := Vector2i(line.nearest(Vector2(5.8, 5.6)).round())
+	check(town.demolish(gone), "a drawn road can be removed")
+	check(not town.has_road(gone) and town.lines.size() == count + 1, "it is cut in two")
+	for cell in town.road_cells():
+		check(town.lines.any(func(one: RoadLine) -> bool: return cell in one.cells()), "no loose cell is left at %s" % cell)
+
+
 func test_free_buildings() -> void:
 	var town := _river_town(1)
 	town.stock.add(Goods.Kind.WOOD, 500)

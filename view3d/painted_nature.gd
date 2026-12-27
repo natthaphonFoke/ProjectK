@@ -15,6 +15,8 @@ const FALL_SECONDS := 1.1
 const REST_SECONDS := 1.4
 const MEADOW_FLOWERS: Array[StringName] = [&"p_lavender", &"p_poppies"]
 ## ไกลกว่านี้ใช้แบบที่มีแต้มน้อยลง
+## ดอกไม้สูงแค่เข่าถึงเอวคน
+const SHRUNK: Dictionary[StringName, float] = {&"p_lavender": 0.62, &"p_poppies": 0.66, &"p_blossom_bush": 0.8}
 const NEAR_GRASS := 58.0
 const NEAR_TREES := 72.0
 const SMALL_THINGS := 120.0
@@ -178,6 +180,7 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 		if not places.has(kind):
 			places[kind] = []
 			colors[kind] = []
+		scale *= SHRUNK.get(kind, 1.0)
 		var turned := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(scale, scale * rng.randf_range(0.9, 1.12), scale))
 		places[kind].append(Transform3D(turned, Grid3D.to_world(Vector2(cell) + spot)))
 		var tint := color * rng.randf_range(0.92, 1.08)
