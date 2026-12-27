@@ -1,6 +1,7 @@
 class_name StockBar
-extends PanelContainer
+extends VBoxContainer
 ## แถบบนกลาง: ภาพของแต่ละอย่างกับจำนวน คน เหรียญ และของในคลัง ของที่เต็มแล้วตัวเลขเป็นสีส้ม
+## แถวบนคือของจากธรรมชาติ แถวล่างที่เล็กกว่าคือของจากโรงงาน มีเมื่อเมืองทำได้แล้ว
 
 const BLOCKER_TEXT: Dictionary[int, String] = {
 	Migration.Blocker.NONE: "",
@@ -11,6 +12,7 @@ const BLOCKER_TEXT: Dictionary[int, String] = {
 const BLOCKER_PICTURES: Dictionary[int, StringName] = {
 	Migration.Blocker.NO_HOUSING: &"tile_homes", Migration.Blocker.NO_FOOD: &"bread", Migration.Blocker.CROWDED: &"card_castle"}
 const ICON := 27.0
+const SMALL_ICON := 21.0
 
 var _sim: Simulation
 var _population: Label
@@ -22,17 +24,16 @@ var _cells: Dictionary[int, HBoxContainer] = {}
 var _labels: Dictionary[int, Label] = {}
 ## ของที่ต้องมีโรงงานก่อน แสดงเมื่อมีโรงงานหรือมีของแล้ว
 var _used: Dictionary[int, bool] = {}
+var _made: PanelContainer
 
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
 	sim.town.changed.connect(_find_used)
 	_find_used()
-	custom_minimum_size.y = 42.0
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 8)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	add_child(row)
+	add_theme_constant_override(&"separation", 5)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := _add_row(42.0, 8)
 	_population = _add_cell(row, Kit.picture(&"people"), "")
 	_people_cell = _population.get_parent()
 	_people_cell.add_child(_blocker)
@@ -44,21 +45,37 @@ func setup(sim: Simulation) -> void:
 	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(line)
+	var made := _add_row(32.0, 7)
+	_made = made.get_parent()
 	for kind: int in Goods.Kind.values():
-		_labels[kind] = _add_cell(row, Kit.picture(Kit.GOODS[kind]), Goods.NAMES[kind])
+		var is_raw := kind <= Goods.Kind.MEAT
+		_labels[kind] = _add_cell(row if is_raw else made, Kit.picture(Kit.GOODS[kind]), Goods.NAMES[kind], ICON if is_raw else SMALL_ICON)
 		_cells[kind] = _labels[kind].get_parent()
 
 
-static func _add_cell(row: Control, picture: Texture2D, tip: String) -> Label:
+func _add_row(high: float, gap: int) -> HBoxContainer:
+	var pill := PanelContainer.new()
+	pill.theme_type_variation = &"BarPanel"
+	pill.custom_minimum_size.y = high
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add_child(pill)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", gap)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	pill.add_child(row)
+	return row
+
+
+static func _add_cell(row: Control, picture: Texture2D, tip: String, size := ICON) -> Label:
 	var cell := HBoxContainer.new()
 	cell.add_theme_constant_override(&"separation", 2)
 	cell.tooltip_text = tip
 	cell.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(cell)
-	var icon := Kit.image(picture, ICON)
+	var icon := Kit.image(picture, size)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cell.add_child(icon)
-	var number := Kit.label("", 14)
+	var number := Kit.label("", 14 if size == ICON else 13)
 	cell.add_child(number)
 	return number
 
@@ -85,12 +102,15 @@ func _process(_delta: float) -> void:
 	_people_cell.tooltip_text = "คนในเมือง %d คน มีที่อยู่ %d คน%s" % [population, housing, "\n" + hint if hint else ""]
 	_put(_coins, str(_sim.trade.coins))
 	var stock := _sim.town.stock
+	var has_made := false
 	for kind in _labels:
 		_cells[kind].visible = _used[kind] or stock.amount(kind) > 0
+		has_made = has_made or (kind > Goods.Kind.MEAT and _cells[kind].visible)
 		_put(_labels[kind], str(stock.amount(kind)))
 		var is_full := stock.free_space(kind) == 0
 		Kit.tint(_labels[kind], Kit.WARN if is_full else Kit.INK)
 		_cells[kind].tooltip_text = "%s %d เก็บได้ %d%s" % [Goods.NAMES[kind], stock.amount(kind), stock.capacity, "\nเต็มแล้ว สร้างโกดังเพิ่มเพื่อเก็บได้มากขึ้น" if is_full else ""]
+	_made.visible = has_made
 	reset_size()
 
 

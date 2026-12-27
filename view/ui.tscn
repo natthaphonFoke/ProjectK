@@ -82,7 +82,7 @@ grow_horizontal = 2
 grow_vertical = 0
 script = ExtResource("7")
 
-[node name="StockBar" type="PanelContainer" parent="."]
+[node name="StockBar" type="VBoxContainer" parent="."]
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
@@ -91,7 +91,6 @@ offset_top = 8.0
 offset_right = 42.0
 offset_bottom = 8.0
 grow_horizontal = 2
-theme_type_variation = &"BarPanel"
 script = ExtResource("8")
 
 [node name="Clock" type="Control" parent="."]
