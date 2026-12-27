@@ -12,6 +12,7 @@ const SEEN := 170.0
 static var _meshes: Dictionary[StringName, Mesh] = {}
 
 var _sim: Simulation
+var _decks: Array[Vector2i] = []
 var _kinds: Dictionary[Vector2i, Streets.Kind] = {}
 var _things: Dictionary[Vector2i, Array] = {}
 var _places: Dictionary[StringName, Array] = {}
@@ -37,8 +38,10 @@ static func mesh_of(piece: StringName) -> Mesh:
 func refresh() -> void:
 	var kinds := _sim.town.street_kinds()
 	var things := _sim.town.street_things()
-	if not _is_first and kinds == _kinds and things == _things:
+	var decks := _sim.town.quarter.decks()
+	if not _is_first and kinds == _kinds and things == _things and decks == _decks:
 		return
+	_decks = decks
 	_kinds = kinds.duplicate()
 	_things = things.duplicate(true)
 	_places.clear()
@@ -53,6 +56,8 @@ func refresh() -> void:
 	for part in Streets.crossings(_sim.town, _sim.town.road_cells()):
 		if _kinds[part[0]] == Streets.Kind.PIER:
 			_moor_boat(part)
+	for cell in _decks:
+		_walk(cell)
 	for cell in _things:
 		_stand(cell, _things[cell][0], _things[cell][1])
 	var standing: Dictionary[String, bool] = {}
@@ -132,6 +137,19 @@ func _cross(cell: Vector2i) -> void:
 				_add(&"s_post", Vector2(cell) + Vector2(side) * 0.505 + Vector2(end) * 0.585, 0.0)
 
 
+## ซอยไม้ของย่านริมน้ำ มีราวเป็นช่วงๆ ด้านที่ติดน้ำ
+func _walk(cell: Vector2i) -> void:
+	var town := _sim.town
+	var pick := absi(hash(cell))
+	_add(StringName("s_deck_%d" % (pick % 2)), Vector2(cell), PI / 2.0 if town.is_crossed(cell + Vector2i.RIGHT) or town.is_crossed(cell + Vector2i.LEFT) else 0.0)
+	for step in Town.NEIGHBORS:
+		var next := cell + step
+		if town.is_open_water(next):
+			_add(&"s_rail" if posmod(next.x + next.y, 3) else &"s_moor", Vector2(cell), _to_side(step))
+		elif not town.is_water(next) and town.building_at(next) == null:
+			_add(&"s_sill", Vector2(cell), _to_front(step))
+
+
 ## ถนนริมน้ำปูขอบหิน มีหลักผูกเรือและถังบ้าง
 func _edge_water(cell: Vector2i) -> void:
 	for step in Town.NEIGHBORS:
@@ -155,7 +173,7 @@ func _moor_boat(part: Array) -> void:
 		for step in Town.NEIGHBORS:
 			var spot := tip + step
 			var along := Vector2i(step.y, step.x)
-			if [spot, spot + along, spot - along].all(func(cell: Vector2i) -> bool: return _sim.town.is_water(cell) and not _sim.town.has_road(cell)):
+			if [spot, spot + along, spot - along].all(_sim.town.is_open_water):
 				_add(&"q_sailboat", Vector2(spot) - Vector2(step) * 0.08, _to_front(step) + 0.12, GroundView.WATER_HEIGHT + 0.02)
 				return
 

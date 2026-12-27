@@ -458,7 +458,7 @@ func test_every_home_can_be_built() -> void:
 				var box := home.mesh.get_aabb()
 				check(box.end.y > 1.8 and box.end.y < 9.0, "%s %s has a roof" % [rule.look, size])
 				# พุ่มของต้นไม้ใหญ่แผ่เลยที่ดินได้
-				var reach := 1.4 if rule.look == HomeRules.TREE else 0.75
+				var reach := 1.4 if rule.look == HomeRules.TREE else 0.85
 				check(maxf(-box.position.x, box.end.x) < size.x + reach and -box.position.z < size.y + reach, "%s %s %s stays on its lot %s" % [rule.look, size, style, box])
 
 
@@ -3101,3 +3101,55 @@ func _write_bytes(path: String, bytes: PackedByteArray) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_buffer(bytes)
 	file.close()
+
+
+func test_ways() -> void:
+	var town := _river_town(1)
+	var path := _line(Vector2i(10, 10), Vector2i(18, 10))
+	check(town.place_road(path), "an old kind of road")
+	check(town.way_of(path[0]) == Streets.Way.GRAVEL, "gravel in a village")
+	town.set_era(1)
+	check(town.way_of(path[0]) == Streets.Way.COBBLE, "paved once it is a town")
+	check(town.place_road(path, Streets.Way.PATH) and town.way_of(path[0]) == Streets.Way.PATH, "a new surface over the old road")
+	var square := Town.cells_in(Rect2i(30, 10, 3, 3))
+	town.place_road(square, Streets.Way.PATH)
+	check(town.street_kinds()[Vector2i(31, 11)] == Streets.Kind.STREET, "trodden ground is no plaza")
+	town.place_road(square, Streets.Way.COBBLE)
+	check(town.street_kinds()[Vector2i(31, 11)] == Streets.Kind.PLAZA, "a paved square is")
+	town.demolish(path[0])
+	town.place_road([path[0]] as Array[Vector2i])
+	check(town.way_of(path[0]) == Streets.Way.COBBLE, "removed roads are forgotten")
+	var copy := Town.new(town.world)
+	copy.load_data(bytes_to_var(var_to_bytes(town.to_data())))
+	check(copy.way_of(path[1]) == Streets.Way.PATH and copy.to_data() == town.to_data(), "surfaces are saved")
+
+
+func test_homes_stand_in_the_water() -> void:
+	var town := _river_town(8)
+	town.stock.capacity = 5000
+	town.stock.add(Goods.Kind.WOOD, 3000)
+	town.stock.add(Goods.Kind.STONE, 3000)
+	var road: Array[Vector2i] = []
+	for y in range(20, 45):
+		road.append(Vector2i(36, y))
+	check(town.place_road(road), "the road along the river")
+	check(town.quarter.can_paint(Vector2i(40, 30)) and not town.quarter.can_paint(Vector2i(41, 30)), "only near the shore")
+	town.paint_homes(Town.cells_in(Rect2i(37, 24, 4, 16)))
+	var paths := Pathfinder.new(town)
+	_raise_homes(town)
+	var afloat := 0
+	for home: Building in town.buildings.values():
+		if home.type != BuildingTypes.COTTAGE:
+			continue
+		var site := town.site_of(home)
+		afloat += int(site.is_afloat())
+		check(town.is_water(home.cells()[0]) == (site.stands != 0) or home.cells().size() > 1, "stilts where there is water")
+	check(afloat >= 3, "homes on stilts: %d" % afloat)
+	check(not town.quarter.decks().is_empty(), "the lanes over water are decks")
+	for deck in town.quarter.decks():
+		check(paths.is_walkable(deck), "people walk on the deck at %s" % deck)
+	check(Quarter.cost_of(4, 0, 4)[Goods.Kind.WOOD] == Quarter.cost_of(4)[Goods.Kind.WOOD] + 4 * Quarter.STILT_WOOD, "stilts take wood")
+	var decks := town.quarter.decks()
+	town.erase_homes(decks)
+	paths.rebuild(town)
+	check(decks.all(func(cell: Vector2i) -> bool: return not paths.is_walkable(cell)), "no deck, no way")

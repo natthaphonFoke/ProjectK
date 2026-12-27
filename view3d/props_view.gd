@@ -339,7 +339,7 @@ func _line_shore(places: Dictionary[StringName, Array]) -> void:
 
 
 func _is_water(cell: Vector2i) -> bool:
-	return _sim.world.in_bounds(cell) and _sim.world.terrain_at(cell) == WorldMap.Terrain.WATER
+	return _sim.town.is_open_water(cell)
 
 
 ## ลานกลางย่าน: บ่อน้ำ ม้านั่ง และกระถางดอกไม้

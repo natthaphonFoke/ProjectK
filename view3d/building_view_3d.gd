@@ -277,4 +277,7 @@ static func _overlay() -> StandardMaterial3D:
 		_unused_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_unused_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_unused_overlay.albedo_color = Color(0.25, 0.25, 0.28, 0.5)
+		# ลอยเหนือผิวนิดเดียว ถ้าทับพอดีจะเห็นเป็นลายเส้น
+		_unused_overlay.grow = true
+		_unused_overlay.grow_amount = 0.015
 	return _unused_overlay

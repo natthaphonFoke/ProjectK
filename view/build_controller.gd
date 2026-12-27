@@ -73,8 +73,12 @@ var building_type: StringName
 var turned := -1
 ## ขนาดพู่กันระบายบ้าน กี่ช่องต่อด้าน
 var brush := 2
-## ความกว้างของถนนที่จะวาง
-var road_width := 1
+## ทางที่เลือกวางได้: ชื่อ ผิวทาง และความกว้างเป็นช่อง ทางเล็กมาก่อนเพราะพอดีกับตัวคน
+const ROADS: Array[Array] = [["ทางดินเล็ก", Streets.Way.PATH, 1], ["ทางกรวด", Streets.Way.GRAVEL, 1], ["ถนนหิน", Streets.Way.COBBLE, 1], ["ถนนหินกว้าง 2 ช่อง", Streets.Way.COBBLE, 2], ["ลานหินกว้าง 3 ช่อง", Streets.Way.COBBLE, 3]]
+var road_choice := 0
+var road_width: int:
+	get:
+		return ROADS[road_choice][2]
 var _hover := NO_CELL
 var _point := Vector2(NO_CELL)
 var _plan: Building
@@ -183,12 +187,12 @@ func _road_hint() -> String:
 	var cost := town.path_cost(_road_cells())
 	if not cost.is_empty():
 		lines.append("ข้ามน้ำใช้ %s ถึงอีกฝั่งเป็นสะพาน ไม่ถึงเป็นท่าเรือ" % Goods.describe(cost))
-	elif road_width == MAX_BRUSH:
+	elif road_width == 3:
 		lines.append("ลานกว้างที่มีอาคารล้อมจะมีน้ำพุ แผงขายของ และม้านั่ง")
 	elif not _stroke.is_empty():
 		lines.append("ลากย้อนกลับเพื่อลบปลาย")
 	lines.append("ลากโค้งตามมือได้ กด Shift ค้างให้ตรง")
-	lines.append("ถนนกว้าง %d ช่อง กด R เปลี่ยนความกว้าง" % road_width)
+	lines.append("%s กด R เปลี่ยนเป็น%s" % [ROADS[road_choice][0], ROADS[(road_choice + 1) % ROADS.size()][0]])
 	return "\n".join(lines)
 
 
@@ -284,7 +288,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		brush = brush % MAX_BRUSH + 1
 		preview_changed.emit()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.ROAD:
-		road_width = road_width % MAX_BRUSH + 1
+		road_choice = posmod(road_choice + (-1 if event.shift_pressed else 1), ROADS.size())
 		preview_changed.emit()
 	elif event is InputEventKey and event.keycode == KEY_SHIFT and tool in [Tool.HOMES, Tool.ROAD]:
 		if not _stroke.is_empty():
@@ -340,7 +344,7 @@ func _press() -> void:
 
 func _release() -> void:
 	if not _stroke.is_empty():
-		town.place_road(_road_cells())
+		town.place_road(_road_cells(), ROADS[road_choice][1])
 		_stroke.clear()
 	if _drag_start != NO_CELL:
 		match tool:

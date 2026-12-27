@@ -5,6 +5,9 @@ extends RefCounted
 
 enum Kind { STREET, PLAZA, QUAY, BRIDGE, STONE_BRIDGE, PIER }
 enum Thing { FOUNTAIN, STALL, BENCH, TREE }
+## ผิวทางที่ผู้เล่นเลือก: ทางดินแคบพอดีตัวคน ทางกรวด และถนนปูหิน เพิ่มแบบใหม่ต่อท้ายเท่านั้น
+enum Way { PATH, GRAVEL, COBBLE }
+const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดินเล็ก", Way.GRAVEL: "ทางกรวด", Way.COBBLE: "ถนนหิน"}
 
 ## สะพานหินต้องข้ามน้ำไม่เกินกี่ช่อง และมีบ้านหรืออาคารใกล้ๆ กี่หลัง
 const STONE_SPAN := 3
@@ -27,13 +30,16 @@ static func kinds(town: Town) -> Dictionary[Vector2i, Kind]:
 		if town.is_water(cell):
 			continue
 		found[cell] = Kind.STREET
+		# ทางดินเลียบน้ำเป็นตลิ่งธรรมชาติ ไม่ก่อขอบท่า
+		if town.way_of(cell) == Way.PATH:
+			continue
 		for step in Town.NEIGHBORS:
 			if town.is_water(cell + step) and not town.has_road(cell + step):
 				found[cell] = Kind.QUAY
 	# ลานคือช่องที่อยู่ในสี่เหลี่ยม 3x3 ที่เป็นถนนทั้งหมด กว้างแค่สองช่องยังเป็นถนนใหญ่
 	for cell in found.keys():
 		var block := Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1))
-		if block.all(func(near: Vector2i) -> bool: return found.has(near)):
+		if block.all(func(near: Vector2i) -> bool: return found.has(near) and town.way_of(near) != Way.PATH):
 			for near in block:
 				found[near] = Kind.PLAZA
 	for part in crossings(town, town.road_cells()):

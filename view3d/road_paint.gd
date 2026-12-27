@@ -1,7 +1,7 @@
 class_name RoadPaint
 extends RefCounted
 ## ภาพทางเดินละเอียดกว่าหนึ่งพิกเซลต่อช่อง ถนนที่ลากโค้งจึงเห็นโค้งจริง
-## ค่าคือ 1 กลางทาง แล้วลดลงจนเป็น 0 เมื่อห่างหนึ่งช่อง shader ตัดขอบเองพร้อมรอยพู่กัน
+## r คือความกว้างที่กลางทาง ลดลงหนึ่งเมื่อห่างหนึ่งช่อง shader ตัดขอบเองพร้อมรอยพู่กัน g คือผิวทาง
 
 const DOTS := 6
 
@@ -9,28 +9,28 @@ var texture: ImageTexture
 var _size: Vector2i
 var _pad: int
 var _dots := PackedByteArray()
-var _walks: Dictionary[Vector2i, float] = {}
+var _walks: Dictionary[Vector2i, Vector2] = {}
 var _spots: Dictionary[Vector2i, Vector2] = {}
 
 
 func _init(map_size: Vector2i, pad: int) -> void:
 	_pad = pad
 	_size = (map_size + Vector2i(pad, pad) * 2) * DOTS
-	_dots.resize(_size.x * _size.y)
+	_dots.resize(_size.x * _size.y * 2)
 	texture = ImageTexture.create_from_image(_image())
 
 
 func _image() -> Image:
-	return Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_R8, _dots)
+	return Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RG8, _dots)
 
 
-## walks คือความกว้างของทางแต่ละช่องเทียบกับถนนที่เป็น 1 วาดใหม่เฉพาะแถวที่เปลี่ยน
-func refresh(walks: Dictionary[Vector2i, float], shape: RoadShape) -> void:
+## walks คือความกว้าง (x) และผิวทาง (y) ของแต่ละช่อง วาดใหม่เฉพาะแถวที่เปลี่ยน
+func refresh(walks: Dictionary[Vector2i, Vector2], shape: RoadShape) -> void:
 	var dirty: Array[Vector2i] = []
 	var spots: Dictionary[Vector2i, Vector2] = {}
 	for cell in walks:
 		spots[cell] = shape.spot(cell)
-		if _walks.get(cell, 0.0) != walks[cell] or _spots[cell] != spots[cell]:
+		if _walks.get(cell, Vector2.ZERO) != walks[cell] or _spots[cell] != spots[cell]:
 			dirty.append(cell)
 	for cell in _walks:
 		if not walks.has(cell):
@@ -65,7 +65,8 @@ func _paint(box: Rect2i) -> void:
 	var dots := Rect2i((box.position + Vector2i(_pad, _pad)) * DOTS, box.size * DOTS).intersection(Rect2i(Vector2i.ZERO, _size))
 	for y in range(dots.position.y, dots.end.y):
 		for x in range(dots.position.x, dots.end.x):
-			_dots[y * _size.x + x] = 0
+			_dots[(y * _size.x + x) * 2] = 0
+			_dots[(y * _size.x + x) * 2 + 1] = 0
 	for cell in Town.cells_in(box.grow(2)):
 		if not _walks.has(cell):
 			continue
@@ -88,7 +89,7 @@ func _dot(at: Vector2) -> Vector2:
 	return (at + Vector2.ONE * (0.5 + _pad)) * DOTS - Vector2.ONE * 0.5
 
 
-func _line(from: Vector2, to: Vector2, from_wide: float, to_wide: float, clip: Rect2i) -> void:
+func _line(from: Vector2, to: Vector2, from_way: Vector2, to_way: Vector2, clip: Rect2i) -> void:
 	var a := _dot(from)
 	var way := _dot(to) - a
 	var long := way.length_squared()
@@ -100,22 +101,24 @@ func _line(from: Vector2, to: Vector2, from_wide: float, to_wide: float, clip: R
 		for x in range(first.x, last.x + 1):
 			var off := Vector2(x, y) - a
 			var part := clampf(off.dot(way) / long, 0.0, 1.0) if long > 0.0 else 0.0
-			var value := int((1.0 - (off - way * part).length() / DOTS) * lerpf(from_wide, to_wide, part) * 255.0)
-			var index := y * _size.x + x
+			var value := int((lerpf(from_way.x, to_way.x, part) - (off - way * part).length() / DOTS) * 255.0)
+			var index := (y * _size.x + x) * 2
 			if value > _dots[index]:
 				_dots[index] = value
+				_dots[index + 1] = int((from_way.y if part < 0.5 else to_way.y) * 255.0)
 
 
 ## ลานที่ทุกมุมเป็นทางเดิน
-func _fill(corners: Array[Vector2], wide: float, clip: Rect2i) -> void:
+func _fill(corners: Array[Vector2], way: Vector2, clip: Rect2i) -> void:
 	var shape := PackedVector2Array()
 	for corner in corners:
 		shape.append(_dot(corner))
 	var first := Vector2i(shape[0].min(shape[3]).min(shape[1]).ceil()).max(clip.position)
 	var last := Vector2i(shape[2].max(shape[3]).max(shape[1]).floor()).min(clip.end - Vector2i.ONE)
-	var value := int(wide * 255.0)
+	var value := int(way.x * 255.0)
 	for y in range(first.y, last.y + 1):
 		for x in range(first.x, last.x + 1):
-			var index := y * _size.x + x
+			var index := (y * _size.x + x) * 2
 			if value > _dots[index] and Geometry2D.is_point_in_polygon(Vector2(x, y), shape):
 				_dots[index] = value
+				_dots[index + 1] = int(way.y * 255.0)

@@ -130,14 +130,14 @@ func _suits(kind: StringName, cell: Vector2i) -> bool:
 	if WAYS[kind] == Way.WALK:
 		return _sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS and not _sim.town.has_road(cell) and _sim.town.building_at(cell) == null
 	for around in Neighborhoods.around(cell):
-		if not _sim.world.in_bounds(around) or _sim.world.terrain_at(around) != WorldMap.Terrain.WATER:
+		if not _sim.town.is_water(around) or _sim.town.building_at(around):
 			return false
 	# เป็ดลอดใต้สะพานได้ เรือไม่ได้
 	return _sim.world.terrain_at(cell) == WorldMap.Terrain.WATER and (WAYS[kind] != Way.SAIL or not _near_road(cell))
 
 
 func _near_road(cell: Vector2i) -> bool:
-	return Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(BOAT_ROOM)).any(_sim.town.has_road)
+	return Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(BOAT_ROOM)).any(func(near: Vector2i) -> bool: return _sim.town.is_water(near) and not _sim.town.is_open_water(near))
 
 
 ## มีสะพานหรือท่าเรือมาสร้างตรงที่เรือจอด เรือย้ายไปจอดที่อื่น

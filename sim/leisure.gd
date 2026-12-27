@@ -54,7 +54,7 @@ func map_loaded() -> void:
 ## ทิศที่มีน้ำติดกับช่องนี้ ZERO ถ้าไม่มี
 static func water_beside(town: Town, cell: Vector2i) -> Vector2i:
 	for step in Town.NEIGHBORS:
-		if town.is_water(cell + step) and not town.has_road(cell + step):
+		if town.is_open_water(cell + step):
 			return step
 	return Vector2i.ZERO
 

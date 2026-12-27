@@ -32,8 +32,10 @@ void vertex() {
 	vec2 floor_kind = textureLod(paved, cell_uv(at.xz), 0.0).rg;
 	float rough = (middle - 0.5) * 0.5;
 	float room = 1.0 - smoothstep(0.18, 0.34, here.r + rough * 0.4);
-	room *= 1.0 - smoothstep(0.16, 0.40, textureLod(roads, cell_uv(at.xz), 0.0).r + rough * 0.5);
-	room *= 1.0 - smoothstep(0.10, 0.34, floor_kind.g + floor_kind.r + rough * 0.4);
+	// หญ้าเตี้ยลงแล้วล้ำขอบทางเข้าไปนิดหนึ่ง
+	float tuft = textureLod(noise, at.xz * 0.62 + 0.21, 0.0).r - 0.5;
+	room *= 1.0 - smoothstep(0.24, 0.50, textureLod(roads, cell_uv(at.xz), 0.0).r + rough * 0.25 + tuft * 0.36);
+	room *= 1.0 - smoothstep(0.14, 0.40, floor_kind.g + floor_kind.r + rough * 0.25 + tuft * 0.4);
 	room *= 1.0 - 0.75 * smoothstep(0.35, 0.65, here.b);
 	float tall = room * mix(0.65, 1.25, smoothstep(0.35, 0.65, broad)) * (0.85 + 0.5 * middle);
 	tall *= 1.0 - 0.52 * season.w;

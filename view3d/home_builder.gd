@@ -16,6 +16,8 @@ const JETTY := 0.08
 const FLUSH := 0.05
 const APART := 0.24
 const DECK := 0.16
+## พื้นไม้ใต้บ้านที่อยู่เหนือน้ำ
+const FLOOR := 0.05
 const WATER_BED := -1.25
 
 ## สีหลังคากับบานหน้าต่างของแต่ละแนว บ้านในละแวกเดียวกันใช้สีเดียวกันแต่เข้มอ่อนไม่เท่ากัน
@@ -198,6 +200,8 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 		_raise(body)
 	for body in _bodies:
 		_dress(body)
+	if site.stands:
+		_stand_in_water()
 	if site.look != HomeRules.TREE:
 		_reach_water()
 		_fence_yard()
@@ -749,8 +753,36 @@ func _deck(x0: float, x1: float, z0: float, z1: float, y: float, on_posts := tru
 		return
 	for i in across + 1:
 		for j in deep + 1:
+			# เสากลางผืนมองไม่เห็น
+			if i > 0 and i < across and j > 0 and j < deep:
+				continue
 			var at := Vector3(clampf(x0 + step.x * i, x0 + 0.1, x1 - 0.1), WATER_BED, clampf(z0 + step.y * j, z0 + 0.1, z1 - 0.1))
 			_put(&"post", at, 0.0, Vector3(1, y - WATER_BED + (0.35 if (i == 0 or i == across) and (j == 0 or j == deep) else 0.0), 1))
+
+
+## ที่ดินส่วนที่อยู่เหนือน้ำเป็นพื้นไม้บนเสา บ้านตั้งอยู่บนนั้น
+func _stand_in_water() -> void:
+	var wide := _site.front.x
+	var deep := _site.front.y
+	if _site.stands == _whole(wide, deep):
+		_deck(-wide, wide, -deep, deep, FLOOR)
+		return
+	for j in deep:
+		var from := 0
+		while from < wide:
+			var to := from
+			while to < wide and _site.stands & (1 << (j * HomeSite.MOST + to)):
+				to += 1
+			if to > from:
+				_deck(from * 2.0 - wide, to * 2.0 - wide, j * 2.0 - deep, j * 2.0 - deep + 2.0, FLOOR)
+			from = to + 1
+
+
+static func _whole(wide: int, deep: int) -> int:
+	var bits := 0
+	for j in deep:
+		bits |= ((1 << wide) - 1) << (j * HomeSite.MOST)
+	return bits
 
 
 ## ด้านที่ติดน้ำ: ชานไม้ยื่นออกไป และเรือนไม้ยกเสาคร่อมน้ำ
@@ -793,6 +825,8 @@ func _room_at(at: Vector3, r: float) -> bool:
 
 ## กำแพงหินเตี้ยหรือรั้วไม้ปิดช่องว่างระหว่างเรือนตามขอบที่ดิน
 func _fence_yard() -> void:
+	if _site.is_afloat():
+		return
 	var is_stone := _site.style != HomeRules.WOODS and not (_site.look == HomeRules.HUT and _chance(0.4))
 	for side: int in HomeSite.Face.values():
 		# ด้านที่ติดบ้านอื่นกั้นแค่ฝั่งเดียว
@@ -832,7 +866,8 @@ func _fence_yard() -> void:
 func _fill_yard() -> void:
 	var wide := _site.front.x * 1.0
 	var deep := _site.front.y * 1.0
-	if wide >= 3.0 and deep >= 3.0:
+	var is_afloat := _site.is_afloat()
+	if wide >= 3.0 and deep >= 3.0 and not is_afloat:
 		var focus: StringName = [&"gtree", &"gtree_bloom", &"gtree"][_rng.randi() % 3]
 		for tries in 12:
 			var at := Vector3(_between(-0.8, 0.8), 0, _between(-1.2, 0.8))
@@ -846,6 +881,8 @@ func _fill_yard() -> void:
 		HomeRules.WOODS: [&"gwood", &"gstump", &"gshrub_green", &"gherbs", &"gbarrel", &"gshrub_green"],
 		HomeRules.FIELD: [&"gbeds", &"ghay", &"gsacks", &"gwash", &"gflowers", &"gtree", &"gwood"],
 	}.get(_site.style, [&"gflowers", &"gshrub", &"gwash", &"gbeds", &"gsacks", &"gtree_bloom", &"gbarrel"])
+	if is_afloat:
+		things = [&"gbarrel", &"gnet", &"gsacks", &"gwash", &"gbarrel", &"gnet"]
 	var sizes: Dictionary[StringName, float] = {&"gwash": 0.8, &"gbeds": 0.62, &"gflowers": 0.6, &"gtree": 0.6, &"gtree_bloom": 0.55, &"ghay": 0.6, &"gnet": 0.55, &"gherbs": 0.45, &"gwood": 0.5}
 	var wanted := roundi(wide * deep * 1.5) + 1
 	var number := _rng.randi() % things.size()
@@ -854,7 +891,7 @@ func _fill_yard() -> void:
 			break
 		var kind: StringName = things[number % things.size()]
 		var r: float = sizes.get(kind, 0.35)
-		var at := Vector3(_between(-wide, wide), 0, _between(-deep, deep))
+		var at := Vector3(_between(-wide, wide), FLOOR if is_afloat else 0.0, _between(-deep, deep))
 		if not _room_at(at, r):
 			if tries % 4 == 3:
 				number += 1

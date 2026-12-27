@@ -32,6 +32,8 @@ var _streets_due := true
 var _road_shape: RoadShape
 var quarter: Quarter
 var _roads: Dictionary[Vector2i, bool] = {}
+## ผิวทางที่เลือกไว้ (Streets.Way) ถนนจากเซฟเก่าไม่มีชื่ออยู่ในนี้
+var _ways: Dictionary[Vector2i, int] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
 ## ช่องรับและจ่ายของแต่ละชนิด จำไว้จนกว่าเมืองจะเปลี่ยน
 var _drop_cells: Dictionary[int, Array] = {}
@@ -116,6 +118,16 @@ func bench_yaw(cell: Vector2i) -> float:
 	return decor_yaw(cell) if _decor.has(cell) else street_things()[cell][1] * PI / 2.0
 
 
+## น้ำที่ยังไม่มีอะไรอยู่ข้างบน
+func is_open_water(cell: Vector2i) -> bool:
+	return is_water(cell) and not _roads.has(cell) and not _building_at.has(cell) and not quarter.is_deck(cell)
+
+
+## เดินข้ามน้ำช่องนี้ได้ เพราะมีสะพาน ท่าเรือ หรือซอยไม้ของย่านริมน้ำ
+func is_crossed(cell: Vector2i) -> bool:
+	return _roads.has(cell) or quarter.is_deck(cell)
+
+
 func is_water(cell: Vector2i) -> bool:
 	return world.in_bounds(cell) and world.terrain_at(cell) == WorldMap.Terrain.WATER
 
@@ -158,6 +170,7 @@ func used_cells() -> Array[Vector2i]:
 	var cells: Array[Vector2i] = _roads.keys()
 	cells.append_array(_building_at.keys())
 	cells.append_array(_decor.keys())
+	cells.append_array(quarter.decks())
 	for yard in yards:
 		cells.append(yard.cell)
 	return cells
@@ -423,6 +436,11 @@ func check_path(path: Array[Vector2i]) -> BuildError:
 	return BuildError.OK
 
 
+## ถนนที่ไม่ได้เลือกผิวเป็นทางกรวดในหมู่บ้าน และปูหินเองเมื่อเป็นเมือง
+func way_of(cell: Vector2i) -> Streets.Way:
+	return _ways.get(cell, Streets.Way.COBBLE if era > 0 else Streets.Way.GRAVEL) as Streets.Way
+
+
 func path_cost(path: Array[Vector2i]) -> Dictionary[int, int]:
 	var count := path.filter(func(cell: Vector2i) -> bool: return is_water(cell) and not _roads.has(cell)).size()
 	var cost: Dictionary[int, int] = {}
@@ -432,14 +450,16 @@ func path_cost(path: Array[Vector2i]) -> Dictionary[int, int]:
 	return cost
 
 
-## วางทั้งแนวหรือไม่วางเลย ถ้ามีช่องใดวางไม่ได้จะคืน false
-func place_road(path: Array[Vector2i]) -> bool:
+## วางทั้งแนวหรือไม่วางเลย ถ้ามีช่องใดวางไม่ได้จะคืน false วางทับทางเดิมคือเปลี่ยนผิว way ติดลบคือไม่เลือก
+func place_road(path: Array[Vector2i], way := -1) -> bool:
 	if path.is_empty() or check_path(path) != BuildError.OK:
 		return false
 	stock.spend(path_cost(path))
 	quarter.lift(path)
 	for cell in path:
 		_roads[cell] = true
+		if way >= 0 and not is_water(cell):
+			_ways[cell] = way
 	_after_change()
 	return true
 
@@ -516,6 +536,7 @@ func demolish(cell: Vector2i) -> bool:
 			refund[kind] /= 2
 		_decor.erase(cell)
 	elif _roads.erase(cell):
+		_ways.erase(cell)
 		if is_water(cell):
 			refund.assign(BuildingTypes.BRIDGE_COST)
 			for kind in refund:
@@ -687,7 +708,7 @@ func to_data() -> Dictionary:
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
-	return {"era": era, "quarter": quarter.cells(), "buildings": saved, "roads": road_cells(), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
+	return {"era": era, "quarter": quarter.cells(), "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
 		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data())}
 
 
@@ -697,6 +718,8 @@ func load_data(data: Dictionary) -> void:
 	buildings.clear()
 	_building_at.clear()
 	_roads.clear()
+	_ways.clear()
+	_ways.assign(data.get("ways", {}))
 	for saved: Dictionary in data.buildings:
 		var building := Building.new()
 		building.id = saved.id

@@ -420,6 +420,11 @@ func build_free(type: StringName, at: Vector2, heading: float) -> Building:
 ## ระบายย่านบ้าน ป่าในย่านถูกสั่งโค่นให้ด้วย บ้านขึ้นเองเมื่อของพอ
 func paint_homes(cells: Array[Vector2i]) -> Array[Vector2i]:
 	var added := town.paint_homes(cells)
+	if added.any(town.is_water):
+		# ซอยเหนือน้ำเดินได้ทันทีที่ระบาย
+		pathfinder.rebuild(town)
+		for villager in villagers:
+			villager.map_changed(pathfinder)
 	var trees := added.filter(func(cell: Vector2i) -> bool: return world.terrain_at(cell) == WorldMap.Terrain.FOREST)
 	if not trees.is_empty():
 		zones.mark_cells(trees)

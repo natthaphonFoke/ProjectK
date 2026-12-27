@@ -55,7 +55,7 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 				_looked += get_process_delta_time()
 			_view_before = view
 			return _looked > LOOK_SECONDS},
-		{"text": "กด \"ถนน\" แล้วลากบนพื้นจากหน้าศาลากลาง อาคารทุกหลังต้องติดถนนที่ต่อถึงศาลากลาง", "point": [BuildController.Tool.ROAD, &""],
+		{"text": "กด \"ทางเดิน\" แล้วลากบนพื้นจากหน้าศาลากลาง กด R เลือกทางดิน ทางกรวด หรือถนนหิน อาคารทุกหลังต้องติดทางที่ต่อถึงศาลากลาง", "point": [BuildController.Tool.ROAD, &""],
 			"done": func() -> bool: return town.road_cells().size() >= 6 and town.hall_cells().any(town.has_road)},
 		{"text": "เปิดหมวด \"ไม้และหิน\" กด \"เขตตัดไม้\" แล้วลากคลุมป่าใกล้ๆ ชาวบ้านจะไปตัดเอง", "point": [BuildController.Tool.ZONE_WOOD, &""],
 			"done": zoned.bind(Goods.Kind.WOOD)},

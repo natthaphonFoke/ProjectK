@@ -9,9 +9,12 @@ const STEPS_PER_CELL := 3
 const WATER_HEIGHT := -0.38
 const WATER_SIZE := 1200.0
 const GRID_STRENGTH := 0.10
-## ความกว้างของซอยและพื้นใต้เรือนแถวเทียบกับถนนที่เป็น 1
-const LANE := 0.74
-const UNDER_ROW := 0.55
+## ความกว้างที่กลางทางของแต่ละผิว ถนนหินเต็มช่องเป็น 1 ทางดินแคบพอดีตัวคน และเลขผิวที่ shader ใช้แยก
+const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.80, 0.42), Streets.Way.COBBLE: Vector2(1.0, 1.0)}
+## ซอยในย่าน และพื้นที่คนย่ำรอบเรือนแถว
+const TOWN_LANE := Vector2(0.82, 1.0)
+const LANE := Vector2(0.72, 0.42)
+const UNDER_ROW := Vector2(0.56, 0.42)
 const PAVED_LOOKS: Array[StringName] = [HomeRules.TOWN, HomeRules.BELFRY]
 ## ขอบลานเข้ามาจากขอบช่องเล็กน้อย เห็นถนนหินล้อมลาน
 const PLAZA_PAVING := 0.86
@@ -20,7 +23,7 @@ const PAVED_TYPES: Array[StringName] = [BuildingTypes.TOWN_HALL, BuildingTypes.S
 var _sim: Simulation
 var _cells: Image
 ## ทางเดินที่วาดไว้แล้ว: ถนน ซอย ลาน และพื้นใต้เรือนแถว ใช้หาช่องที่เปลี่ยน
-var _walks: Dictionary[Vector2i, float] = {}
+var _walks: Dictionary[Vector2i, Vector2] = {}
 var _texture: ImageTexture
 var _road_paint: RoadPaint
 ## r ลานปูหินใต้ศาลากลาง คลัง และบ้านใหญ่ g ลานดินรอบกองไฟ
@@ -47,7 +50,6 @@ func setup(sim: Simulation) -> void:
 	_road_paint.refresh(_walks, sim.town.road_shape())
 	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_RG8)
 	_paint_yards()
-	_show_age()
 	_paved_texture = ImageTexture.create_from_image(_paved)
 	_ground.set_shader_parameter(&"paved", _paved_texture)
 	_ground.set_shader_parameter(&"grass_paint", preload("res://assets/ground/grass.jpg"))
@@ -96,7 +98,6 @@ func setup(sim: Simulation) -> void:
 func refresh() -> void:
 	_refresh_roads()
 	_paint_yards()
-	_show_age()
 	_paved_texture.update(_paved)
 
 
@@ -104,33 +105,37 @@ func show_grid(on: bool) -> void:
 	_ground.set_shader_parameter(&"grid", GRID_STRENGTH if on else 0.0)
 
 
-## หมู่บ้านเดินบนทางดิน พอเป็นเมืองแล้วถนนปูหิน
-func _show_age() -> void:
-	_ground.set_shader_parameter(&"cobbled", 1.0 if _sim.town.era > 0 else 0.0)
-
-
 ## ซอยแคบกว่าถนน และพื้นรอบเรือนแถวต่อเนื่องกับถนนหน้าบ้าน
-func _find_walks() -> Dictionary[Vector2i, float]:
-	var walks: Dictionary[Vector2i, float] = {}
+func _find_walks() -> Dictionary[Vector2i, Vector2]:
+	var walks: Dictionary[Vector2i, Vector2] = {}
 	var town := _sim.town
 	if town.quarter.plan:
+		var paved: Dictionary[Vector2i, bool] = {}
 		for building: Building in town.buildings.values():
 			if town.look_of(building) in PAVED_LOOKS:
 				for cell in building.cells():
+					if town.is_water(cell):
+						continue
 					walks[cell] = UNDER_ROW
+					for step in Town.NEIGHBORS:
+						paved[cell + step] = true
 		for cell in town.quarter.plan.lanes:
-			walks[cell] = LANE
+			if town.is_water(cell):
+				continue
+			walks[cell] = TOWN_LANE if paved.has(cell) and town.era > 0 else LANE
 		for cell in town.quarter.plan.greens:
-			walks[cell] = 1.0
+			if town.is_water(cell):
+				continue
+			walks[cell] = WAYS[Streets.Way.COBBLE if town.era > 0 else Streets.Way.GRAVEL]
 	for cell in town.road_cells():
 		if not town.is_water(cell):
-			walks[cell] = 1.0
+			walks[cell] = WAYS[town.way_of(cell)]
 	return walks
 
 
 func _refresh_roads() -> void:
 	var walks := _find_walks()
-	var changed := walks.keys().filter(func(cell: Vector2i) -> bool: return _walks.get(cell, 0.0) != walks[cell])
+	var changed := walks.keys().filter(func(cell: Vector2i) -> bool: return _walks.get(cell, Vector2.ZERO) != walks[cell])
 	changed.append_array(_walks.keys().filter(func(cell: Vector2i) -> bool: return not walks.has(cell)))
 	_walks = walks
 	if Look.painted:
@@ -176,7 +181,7 @@ func _paint(cell: Vector2i) -> void:
 	var terrain := _sim.world.terrain_at(cell)
 	_cells.set_pixelv(cell + Vector2i(PAD, PAD), Color(
 		float(terrain == WorldMap.Terrain.WATER), float(terrain == WorldMap.Terrain.FOREST),
-		float(terrain == WorldMap.Terrain.ROCK), _walks.get(cell, 0.0)))
+		float(terrain == WorldMap.Terrain.ROCK), _walks.get(cell, Vector2.ZERO).x))
 
 
 static func create_noise() -> ImageTexture:

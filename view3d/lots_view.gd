@@ -24,6 +24,8 @@ func setup(sim: Simulation, build: BuildController) -> void:
 	_paper.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_paper.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_paper.albedo_color = PAPER
+	_paper.grow = true
+	_paper.grow_amount = 0.015
 	add_child(_ropes)
 	_chalk.shader = preload("res://view3d/painted/chalk.gdshader")
 	_chalk.set_shader_parameter(&"noise", GroundView.create_noise())

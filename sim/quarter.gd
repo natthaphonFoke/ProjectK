@@ -10,6 +10,9 @@ signal joined(from: int, to: int)
 
 ## บ้านในย่านที่สร้างพร้อมกันได้ เพื่อให้เสร็จเป็นหลังๆ ไม่ค้างทั้งย่าน
 const MAX_SITES := 4
+## ระบายลงน้ำได้ห่างฝั่งไม่เกินกี่ช่อง และเสาตอม่อใช้ไม้เพิ่มช่องละเท่าใด
+const WADE := 3
+const STILT_WOOD := 2
 ## เว้นที่รอบอาคารที่วางเอียงเท่านี้ช่อง
 const LEAN := 0.35
 
@@ -48,13 +51,27 @@ func waiting() -> Array[HomePlan.Lot]:
 	return _waiting
 
 
-## ระบายช่องนี้ได้ไหม ป่าก็ได้ พอโค่นหมดแล้วบ้านจึงขึ้น
+## ระบายช่องนี้ได้ไหม ป่าก็ได้ พอโค่นหมดแล้วบ้านจึงขึ้น น้ำใกล้ฝั่งก็ได้ บ้านยกเสา
 func can_paint(cell: Vector2i) -> bool:
-	if not _town.world.in_bounds(cell) or _town.has_road(cell) \
-			or _town.world.terrain_at(cell) not in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST]:
+	if not _town.world.in_bounds(cell) or _town.has_road(cell) or _town.world.terrain_at(cell) == WorldMap.Terrain.ROCK:
+		return false
+	if _town.is_water(cell) and not Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(WADE)).any(func(near: Vector2i) -> bool:
+			return _town.world.in_bounds(near) and not _town.is_water(near)):
 		return false
 	var building := _town.building_at(cell)
 	return building == null or building.type == BuildingTypes.COTTAGE
+
+
+## ซอยและลานที่อยู่เหนือน้ำเป็นทางเดินไม้
+func is_deck(cell: Vector2i) -> bool:
+	return plan != null and (plan.lanes.has(cell) or plan.greens.has(cell)) and _town.is_water(cell)
+
+
+func decks() -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	if plan:
+		found.assign((plan.lanes.keys() + plan.greens.keys()).filter(_town.is_water))
+	return found
 
 
 ## บ้านที่วางเองไว้ก่อนเข้ามาอยู่ในย่านทั้งหลัง คืนช่องที่เพิ่งระบาย
@@ -107,7 +124,7 @@ func replan() -> void:
 		if leant.has(cell):
 			continue
 		var building := _town.building_at(cell)
-		if _town.world.terrain_at(cell) == WorldMap.Terrain.GRASS and not _town.has_road(cell) and not _town.decor_at(cell) \
+		if _town.world.terrain_at(cell) in [WorldMap.Terrain.GRASS, WorldMap.Terrain.WATER] and not _town.has_road(cell) and not _town.decor_at(cell) \
 				and (building == null or building.in_quarter):
 			open[cell] = true
 	var ways: Dictionary[Vector2i, int] = {}
@@ -221,13 +238,19 @@ func places() -> int:
 
 
 ## ของทั้งหมดที่ลงไปกับบ้านหลังนี้รวมค่ายกระดับ
-static func worth(home: Building) -> Dictionary[int, int]:
-	return cost_of(home.area(), home.tier)
+func worth(home: Building) -> Dictionary[int, int]:
+	return cost_of(home.area(), home.tier, _wet_in(home.cells()))
 
 
-static func cost_of(area: int, tier := 0) -> Dictionary[int, int]:
+func _wet_in(cells: Array[Vector2i]) -> int:
+	return cells.filter(_town.is_water).size()
+
+
+static func cost_of(area: int, tier := 0, wet := 0) -> Dictionary[int, int]:
 	var cost: Dictionary[int, int] = {}
 	cost.assign(BuildingTypes.HOME_COSTS[area])
+	if wet > 0:
+		cost[Goods.Kind.WOOD] = cost.get(Goods.Kind.WOOD, 0) + wet * STILT_WOOD
 	for step in tier:
 		var more := BuildingTypes.home_upgrade_cost(area, step + 1)
 		for kind in more:
@@ -298,7 +321,7 @@ func _tier_of(lot: HomePlan.Lot, homes: Array[Building]) -> int:
 func _price(group: Dictionary) -> Dictionary[int, int]:
 	var price: Dictionary[int, int] = {}
 	for lot: HomePlan.Lot in group.lots:
-		var cost := cost_of(lot.area(), _tier_of(lot, group.homes))
+		var cost := cost_of(lot.area(), _tier_of(lot, group.homes), _wet_in(lot.cells()))
 		for kind in cost:
 			price[kind] = price.get(kind, 0) + cost[kind]
 	for home: Building in group.homes:

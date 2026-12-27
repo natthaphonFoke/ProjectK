@@ -15,6 +15,8 @@ var joined := 0
 var water := 0
 var ways := 0
 var trees := 0
+## บิตละช่องของที่ดินที่อยู่เหนือน้ำ ช่องที่ i จากซ้าย j จากหลังบ้านคือบิต j * MOST + i
+var stands := 0
 
 
 static func of(town: Town, lot: HomePlan.Lot) -> HomeSite:
@@ -39,7 +41,20 @@ static func of(town: Town, lot: HomePlan.Lot) -> HomeSite:
 				site.water |= bit
 			elif town.world.terrain_at(cell) == WorldMap.Terrain.FOREST:
 				site.trees |= bit
+	for j in site.front.y:
+		for i in site.front.x:
+			var cell := Vector2i((middle + Plot.side_of(heading) * (i - (site.front.x - 1) / 2.0) + Plot.front_of(heading) * (j - (site.front.y - 1) / 2.0)).round())
+			if town.is_water(cell):
+				site.stands |= 1 << (j * MOST + i)
 	return site
+
+
+## ที่ดินเกินครึ่งอยู่เหนือน้ำ ไม่มีดินให้ทำสวน
+func is_afloat() -> bool:
+	var wet := 0
+	for bit in MOST * MOST:
+		wet += (stands >> bit) & 1
+	return wet * 2 > front.x * front.y
 
 
 static func is_home(town: Town, cell: Vector2i) -> bool:
@@ -72,4 +87,4 @@ func is_wet(side: int) -> bool:
 
 ## สองที่ตั้งที่ชื่อเหมือนกันต่อบ้านแบบเดียวกันได้
 func key() -> String:
-	return "%s %s %dx%d %x %x %x" % [look, style, front.x, front.y, joined, water, ways]
+	return "%s %s %dx%d %x %x %x %x" % [look, style, front.x, front.y, joined, water, ways, stands]
