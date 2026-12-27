@@ -1,15 +1,24 @@
 class_name Relief
 extends RefCounted
 ## ความสูงของพื้นทั้งแผนที่ ละเอียด STEPS จุดต่อช่อง คิดจากระดับของแต่ละช่อง
-## ที่ราบราบทั้งช่อง หน้าผาชันชิดด้านบน ทางลาดและบันไดเป็นทางตรง ภูเขาเป็นสันตะปุ่มตะป่ำ
+## ที่ราบราบทั้งช่อง ขอบผาเป็นเส้นโค้งในช่องหน้าผา ทางลาดและบันไดเป็นทางตรง ภูเขาเป็นสันตะปุ่มตะป่ำ
+## เนินเตี้ย (Soils.knolls) กับร่องลำธารเล็กซ้อนอยู่บนที่ราบ
 ## ของทุกอย่างในฉากได้ความสูงจาก Grid3D.to_world() ซึ่งอ่านจากที่นี่
 
-const STEPS := 3
+## ต้องตรงกับ floor_at() ใน painted/grass.gdshader
+const STEPS := 4
 ## หนึ่งชั้นสูงเท่านี้ ต้องตรงกับ tools/blender/cliffs.py
 const RISE := 2.3
-const FAR := 2.0 * STEPS
 ## ขอบเกาะตัดลงทะเลภายในกี่จุด
-const FALL_OFF := 2.0
+const FALL_OFF := 2.6
+## ขอบผาคือเส้นที่ค่าถ่วงของช่องสูงรอบจุดนั้น (B-spline) เท่ากับค่านี้ แกว่งไปมาระหว่างสองค่า
+## ที่ 0.25 เส้นผ่านมุมของช่องสูงพอดี จึงโค้งได้โดยไม่กินที่ราบ
+const BRINK := Vector2(0.15, 0.25)
+## ลงถึงตีนผาเมื่อค่าลดลงอีกเท่านี้ ช่วงที่เป็นหน้าหิน และช่วงที่เป็นตลิ่งหญ้าลาดกว่า
+const DROP := Vector2(0.075, 0.150)
+## ตลิ่งหญ้ามนตั้งแต่ก่อนถึงขอบเท่านี้
+const ROUND := 0.13
+const PAD := 2
 
 var top := 0.0
 var texture: ImageTexture
@@ -21,10 +30,26 @@ var _heights := PackedFloat32Array()
 var _kinds := PackedByteArray()
 var _stairs: Dictionary[Vector2i, bool] = {}
 var _ridges := FastNoiseLite.new()
+var _wobble := FastNoiseLite.new()
+static var _banks: FastNoiseLite
+## ความสูงก่อนมีเนินเตี้ยและลำธาร
+var _bare := PackedFloat32Array()
+var _soils: Soils
+## ระดับของทุกช่อง มีขอบ PAD รอบแผนที่
+var _levels := PackedInt32Array()
+var _wide: int
+## น้ำหนัก B-spline ของแต่ละเศษในหนึ่งช่อง
+var _weights: Array[PackedFloat32Array] = []
 
 
-func _init(town: Town) -> void:
+func _init(town: Town, soils: Soils = null) -> void:
 	_town = town
+	_soils = soils
+	_wobble.seed = 5
+	_wobble.frequency = 0.17
+	for i in STEPS:
+		var t := float(i) / STEPS
+		_weights.append(PackedFloat32Array([pow(1.0 - t, 3.0) / 6.0, (3.0 * t * t * t - 6.0 * t * t + 4.0) / 6.0, (-3.0 * t * t * t + 3.0 * t * t + 3.0 * t + 1.0) / 6.0, t * t * t / 6.0]))
 	_size = town.world.size
 	_across = _size.x * STEPS + 1
 	_ridges.seed = 33
@@ -95,6 +120,11 @@ func _shape() -> void:
 	_heights.resize(_across * down)
 	_kinds = PackedByteArray()
 	_kinds.resize(_across * down)
+	_wide = _size.x + PAD * 2
+	_levels.resize(_wide * (_size.y + PAD * 2))
+	for y in range(-PAD, _size.y + PAD):
+		for x in range(-PAD, _size.x + PAD):
+			_levels[(y + PAD) * _wide + x + PAD] = world.level_at(Vector2i(x, y))
 	var cliffs: Array[Vector2i] = []
 	var ramps: Array[Vector2i] = []
 	var peaks: Array[Vector2i] = []
@@ -116,16 +146,71 @@ func _shape() -> void:
 		_raise_peak(cell)
 	for cell in cliffs:
 		_lay_cliff(cell)
-	top = 0.0
 	for i in _heights.size():
 		_heights[i] *= RISE
-		top = maxf(top, _heights[i])
-	var image := Image.create_from_data(_across, down, false, Image.FORMAT_RF, _heights.to_byte_array())
+	_bare = _heights
+	settle()
+
+
+## วางเนินเตี้ยและร่องลำธารบนที่ราบ cells คือช่องที่เปลี่ยน ว่างคือทั้งแผนที่
+func settle(cells: Array[Vector2i] = []) -> void:
+	var whole := Rect2i(Vector2i.ZERO, _size * STEPS + Vector2i.ONE)
+	var box := whole
+	if not cells.is_empty():
+		box = Rect2i(cells[0], Vector2i.ZERO)
+		for cell in cells:
+			box = box.expand(cell)
+		box = Rect2i((box.position - Vector2i.ONE) * STEPS, (box.size + Vector2i.ONE * 3) * STEPS).intersection(whole)
+	if box == whole:
+		_heights = _bare.duplicate()
+	else:
+		for y in range(box.position.y, box.end.y):
+			for x in range(box.position.x, box.end.x):
+				_heights[y * _across + x] = _bare[y * _across + x]
+	if _soils:
+		for knoll in _soils.knolls:
+			if not knoll.is_levelled:
+				_raise_knoll(knoll, box)
+		for brook in _soils.brooks:
+			_dig(brook, box)
+	top = 0.0
+	for height in _heights:
+		top = maxf(top, height)
+	var image := Image.create_from_data(_across, _size.y * STEPS + 1, false, Image.FORMAT_RF, _heights.to_byte_array())
 	image.convert(Image.FORMAT_RH)
 	if texture:
 		texture.update(image)
 	else:
 		texture = ImageTexture.create_from_image(image)
+
+
+## จุดของตารางใน within ที่อยู่ในระยะ reach ช่องจาก middle
+func _near(middle: Vector2, reach: float, within: Rect2i) -> Rect2i:
+	var from := Vector2i(((middle - Vector2.ONE * (reach - 0.5)) * STEPS).ceil())
+	var to := Vector2i(((middle + Vector2.ONE * (reach + 0.5)) * STEPS).floor())
+	return Rect2i(from, to - from + Vector2i.ONE).intersection(within)
+
+
+func _raise_knoll(knoll: Soils.Knoll, within: Rect2i) -> void:
+	var box := _near(knoll.middle, knoll.reach * 1.02, within)
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			_heights[y * _across + x] += knoll.rise_at(Vector2(x, y) / STEPS - Vector2(0.5, 0.5))
+
+
+func _dig(brook: Soils.Brook, within: Rect2i) -> void:
+	for i in brook.points.size():
+		if brook.covered[i]:
+			continue
+		var point := brook.points[i]
+		var deep := Soils.DEEP * brook.strength(i)
+		var box := _near(point, Soils.BANK, within)
+		for y in range(box.position.y, box.end.y):
+			for x in range(box.position.x, box.end.x):
+				var index := y * _across + x
+				if _kinds[index] == 1:
+					var far := point.distance_to(Vector2(x, y) / STEPS - Vector2(0.5, 0.5))
+					_heights[index] = minf(_heights[index], _bare[index] - deep * smoothstep(Soils.BANK, Soils.BANK * 0.35, far))
 
 
 ## ช่องที่ระดับต่างกันมาชนกันตรงๆ มีแต่ที่น้ำตก ขอบนั้นเป็นของช่องบน
@@ -176,27 +261,108 @@ func _raise_peak(cell: Vector2i) -> void:
 			_kinds[index] = 3
 
 
-## ชันชิดขอบบน แล้วแผ่ลงเป็นพื้นเกือบราบที่ตีนผา
+## ค่าถ่วงของช่องที่สูงถึง level รอบจุดของตาราง ตรงขอบตรงๆ คือ 0.5 ลดลงเมื่อห่างออกไป
+func _pull(level: int, x: int, y: int) -> float:
+	var at_x := x - STEPS / 2
+	var at_y := y - STEPS / 2
+	var cell_x := floori(float(at_x) / STEPS)
+	var cell_y := floori(float(at_y) / STEPS)
+	var across := _weights[at_x - cell_x * STEPS]
+	var down := _weights[at_y - cell_y * STEPS]
+	var sum := 0.0
+	for j in 4:
+		var row := clampi(cell_y - 1 + j, -PAD, _size.y + PAD - 1) + PAD
+		for i in 4:
+			if _levels[row * _wide + clampi(cell_x - 1 + i, -PAD, _size.x + PAD - 1) + PAD] >= level:
+				sum += across[i] * down[j]
+	return sum
+
+
+## บวกคือบนขอบผา ลบคือพ้นขอบออกมา
+func _over_brink(level: int, x: int, y: int) -> float:
+	return _pull(level, x, y) - lerpf(BRINK.x, BRINK.y, clampf(0.5 + _wobble.get_noise_2d(x / float(STEPS) + level * 40.0, y / float(STEPS)) * 1.1, 0.0, 1.0))
+
+
+## 1 ช่วงของขอบผาที่เป็นหน้าหิน 0 เป็นตลิ่งหญ้า point หน่วยเป็นช่อง
+static func rockiness(point: Vector2) -> float:
+	if _banks == null:
+		_banks = FastNoiseLite.new()
+		_banks.seed = 8
+		_banks.frequency = 0.075
+	return smoothstep(-0.13, -0.08, _banks.get_noise_2dv(point))
+
+
+## ชันที่ขอบบน แล้วแผ่ลงเป็นพื้นเกือบราบที่ตีนผา
 func _lay_cliff(cell: Vector2i) -> void:
 	var low := _town.world.level_at(cell)
-	for y in STEPS + 1:
-		for x in STEPS + 1:
-			var index := (cell.y * STEPS + y) * _across + cell.x * STEPS + x
-			if _kinds[index] != 0:
-				continue
-			var to_low := FAR
-			var to_high := FAR
-			for dy in range(-STEPS, STEPS + 1):
-				for dx in range(-STEPS, STEPS + 1):
-					var near := Vector2i(cell.x * STEPS + x + dx, cell.y * STEPS + y + dy)
-					if near.x < 0 or near.y < 0 or near.x >= _across or near.y * _across >= _heights.size():
-						continue
-					var other := near.y * _across + near.x
-					if _kinds[other] == 1:
-						var gap := Vector2(dx, dy).length()
-						if _heights[other] > low:
-							to_high = minf(to_high, gap)
-						else:
-							to_low = minf(to_low, gap)
-			_heights[index] = low + smoothstep(0.60, 1.0, to_low / (to_low + to_high))
-			_kinds[index] = 0
+	for y in range(cell.y * STEPS, (cell.y + 1) * STEPS + 1):
+		for x in range(cell.x * STEPS, (cell.x + 1) * STEPS + 1):
+			var index := y * _across + x
+			if _kinds[index] == 0:
+				var rocky := rockiness(Vector2(x, y) / STEPS)
+				_heights[index] = maxf(_heights[index], low + smoothstep(-lerpf(DROP.y, DROP.x, rocky), lerpf(ROUND, 0.01, rocky), _over_brink(low + 1, x, y)))
+
+
+## เส้นขอบผาทุกเส้น จุดเป็นหน่วยช่อง ด้านต่ำอยู่ทางซ้ายมือของทิศเดิน (y, -x) ของทิศเดิน
+## สองจุดติดกันห่างกันไม่เกินครึ่งช่อง
+func brinks() -> Array[PackedVector2Array]:
+	var world := _town.world
+	var next: Dictionary[Vector2i, Vector2i] = {}
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+		if world.terrain_at(cell) == WorldMap.Terrain.CLIFF and not _stairs.has(cell):
+			_trace(cell, world.level_at(cell) + 1, next)
+	var lines: Array[PackedVector2Array] = []
+	var ends: Dictionary[Vector2i, bool] = {}
+	for from in next:
+		ends[next[from]] = true
+	# เส้นเปิดเริ่มจากปลาย เส้นที่เหลือเป็นวง
+	var starts := next.keys().filter(func(from: Vector2i) -> bool: return not ends.has(from))
+	starts.append_array(next.keys())
+	for start: Vector2i in starts:
+		var at := start
+		var line := PackedVector2Array()
+		while next.has(at):
+			line.append(Vector2(at) / 256.0)
+			var to := next[at]
+			next.erase(at)
+			at = to
+		if not line.is_empty():
+			line.append(Vector2(at) / 256.0)
+			lines.append(line)
+	return lines
+
+
+## marching squares ในช่องเดียว
+func _trace(cell: Vector2i, level: int, next: Dictionary[Vector2i, Vector2i]) -> void:
+	const AROUND: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]
+	var row := STEPS + 1
+	var values := PackedFloat32Array()
+	for y in row:
+		for x in row:
+			values.append(_over_brink(level, cell.x * STEPS + x, cell.y * STEPS + y))
+	for y in STEPS:
+		for x in STEPS:
+			var leaving := Vector2i.MAX
+			var first_in := Vector2i.MAX
+			for i in 4:
+				var a := Vector2i(x, y) + AROUND[i]
+				var b := Vector2i(x, y) + AROUND[(i + 1) % 4]
+				var here := values[a.y * row + a.x]
+				var there := values[b.y * row + b.x]
+				if (here >= 0.0) == (there >= 0.0):
+					continue
+				# คิดจากมุมที่เล็กกว่าเสมอ สองช่องที่ใช้ขอบร่วมกันจึงได้จุดเดียวกัน
+				var is_swapped := b < a
+				var part := there / (there - here) if is_swapped else here / (here - there)
+				var from := b if is_swapped else a
+				var to := a if is_swapped else b
+				var spot := Vector2i((((Vector2(from).lerp(to, part)) / STEPS + Vector2(cell) - Vector2(0.5, 0.5)) * 256.0).round())
+				if here >= 0.0:
+					leaving = spot
+				elif leaving != Vector2i.MAX:
+					next[leaving] = spot
+					leaving = Vector2i.MAX
+				else:
+					first_in = spot
+			if leaving != Vector2i.MAX and first_in != Vector2i.MAX:
+				next[leaving] = first_in

@@ -93,6 +93,17 @@ static func fall() -> ShaderMaterial:
 	return _material(&"fall", preload("res://view3d/painted/fall.gdshader"))
 
 
+static func rock() -> ShaderMaterial:
+	var material := _material(&"rock", preload("res://view3d/painted/rock.gdshader"))
+	if material.get_shader_parameter(&"noise") == null:
+		material.set_shader_parameter(&"noise", GroundView.create_noise())
+	return material
+
+
+static func brook() -> ShaderMaterial:
+	return _material(&"brook", preload("res://view3d/painted/brook.gdshader"))
+
+
 static func water() -> ShaderMaterial:
 	return _material(&"water", preload("res://view3d/painted/water.gdshader"))
 

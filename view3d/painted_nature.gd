@@ -8,6 +8,7 @@ const TEALS: Array[Color] = [Color("5a9f96"), Color("4c8e93"), Color("66ad98")]
 const BLOSSOMS: Array[Color] = [Color("f08fa0"), Color("e9a7c4"), Color("f0b27c"), Color("bf93c4")]
 const WARMS: Array[Color] = [Color("d8b86a"), Color("dc9c66")]
 const SPIKES: Array[Color] = [Color("a98be6"), Color("c79af0"), Color("8f8fe8"), Color("e59ad0")]
+const EDGE_SPIKES: Array[Color] = [Color("f4cf52"), Color("f8e27c"), Color("f19a8c"), Color("f3b7a0"), Color("f4cf52")]
 const CUPS: Array[Color] = [Color("f4716e"), Color("f7d25a"), Color("fbf3e4"), Color("f59ab2")]
 const ZONE_TINT := Color(1.25, 1.1, 0.72)
 const FALL_SECONDS := 1.1
@@ -20,6 +21,8 @@ const SMALL_THINGS := 120.0
 const TREE_LINE := 9.0
 
 var _flowers := FastNoiseLite.new()
+## ตั้งก่อน setup()
+var soils: Soils
 ## ช่องว่างรอบอาคาร สวนรอบบ้านมีดอกไม้ ลานโรงงานโล่ง
 var _sides: Dictionary[Vector2i, Surroundings.Ground] = {}
 ## ช่องที่มีของตั้งข้างบ้าน ไม่ปลูกดอกไม้แทงทะลุ (PropsView.furnished)
@@ -40,6 +43,13 @@ func setup(sim: Simulation) -> void:
 	sim.world.terrain_changed.connect(_fell)
 	_sides = Surroundings.sides(sim.town)
 	super(sim)
+	# โขดหินอยู่กับช่องซ้ายบนของมุม ช่องหินข้างๆ หมดไปแล้วผืนของช่องนั้นต้องวาดใหม่ด้วย
+	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void:
+		var chunk := (cell - Vector2i.ONE).max(Vector2i.ZERO) / chunk_size
+		if chunk != cell / chunk_size:
+			for corner: Vector2i in [chunk, Vector2i(chunk.x, cell.y / chunk_size), Vector2i(cell.x / chunk_size, chunk.y)]:
+				if corner != cell / chunk_size:
+					_refresh_chunk(corner))
 
 
 ## วาดใหม่เฉพาะผืนที่มีช่องเปลี่ยนฝั่งหรือมีของมาตั้ง
@@ -109,6 +119,9 @@ func _burst(place: Vector3, amount: int, color: Color) -> void:
 
 
 func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints: Array[Color]) -> void:
+	if String(kind).begins_with("r_"):
+		Rocks.scatter(node, kind, spots, tints)
+		return
 	if not String(kind).begins_with("p_"):
 		super(node, kind, spots, tints)
 		return
@@ -152,6 +165,8 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 	rng.seed = hash(cell)
 	var marked := _marked.has(cell)
 	var add := func(kind: StringName, spot: Vector2, scale: float, color: Color) -> void:
+		if soils.is_by_brook(Vector2(cell) + spot, 0.62 if kind in BIG else 0.42):
+			return
 		if not places.has(kind):
 			places[kind] = []
 			colors[kind] = []
@@ -159,7 +174,7 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 		places[kind].append(Transform3D(turned, Grid3D.to_world(Vector2(cell) + spot)))
 		var tint := color * rng.randf_range(0.92, 1.08)
 		if marked:
-			tint *= MARKED_ROCK if kind in STILL else ZONE_TINT
+			tint *= MARKED_ROCK if String(kind).begins_with("r_") else ZONE_TINT
 		tint.a = 1.0
 		colors[kind].append(tint)
 	var tuft := func(kind: StringName) -> void:
@@ -183,14 +198,29 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			if rng.randf() < 0.35:
 				add.call(&"p_bush", _spot(rng), rng.randf_range(0.8, 1.2), GREENS[rng.randi() % GREENS.size()])
 		WorldMap.Terrain.ROCK:
-			var angle := rng.randf() * TAU
-			add.call(&"rock_big", Vector2.from_angle(angle) * 0.27, rng.randf_range(0.65, 1.25), Color(1.35, 1.33, 1.36))
-			for i in rng.randi_range(1, 3):
-				add.call(&"rock_small", Vector2.from_angle(angle + 1.4 + i * 1.2) * 0.38, rng.randf_range(0.6, 1.2), Color(1.35, 1.33, 1.36))
-		WorldMap.Terrain.CLIFF:
 			tuft.call(&"p_grass")
-			if rng.randf() < 0.22:
+			# โขดหินใหญ่ตั้งตรงมุมที่สี่ช่องหินชนกัน กลางช่องว่างไว้ให้คนยืนขุด
+			if _is_rocky(cell, Vector2i.ONE) and rng.randf() < 0.86:
+				add.call(StringName("r_crag_%d" % (rng.randi() % Rocks.CRAGS)), Vector2(0.5, 0.5), rng.randf_range(0.82, 1.12), Color.WHITE)
+			var corners: Array[Vector2i] = []
+			for corner: Vector2i in [Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
+				if not _is_rocky(cell, corner):
+					corners.append(corner)
+			for corner in corners:
+				if rng.randf() < 0.62:
+					add.call(StringName("r_boulder_%d" % (rng.randi() % Rocks.BOULDERS)), Vector2(corner) * rng.randf_range(0.27, 0.38), rng.randf_range(0.55, 1.0), Color.WHITE)
+			if rng.randf() < 0.5:
+				add.call(StringName("r_pebbles_%d" % (rng.randi() % Rocks.PEBBLES)), _spot(rng) * 0.6, rng.randf_range(0.8, 1.3), Color.WHITE)
+		WorldMap.Terrain.CLIFF:
+			# ตลิ่งชันมีผิวมากกว่าที่ราบ จึงปลูกสองกอ
+			var is_bank := Grid3D.relief.rockiness(cell) < 0.8
+			tuft.call(&"p_grass_tall" if is_bank else &"p_grass")
+			if is_bank:
+				tuft.call(&"p_grass_tall")
+			if rng.randf() < (0.34 if is_bank else 0.22):
 				add.call(&"p_bush", _spot(rng) * 0.8, rng.randf_range(0.6, 1.0), GREENS[rng.randi() % GREENS.size()])
+			if is_bank and rng.randf() < 0.40:
+				add.call(&"p_lavender", _spot(rng) * 0.8, rng.randf_range(0.8, 1.2), _pick(EDGE_SPIKES, cell, 4))
 		WorldMap.Terrain.SLOPE:
 			tuft.call(&"p_grass")
 			if rng.randf() < 0.4:
@@ -224,8 +254,22 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			if rng.randf() < 0.10:
 				add.call(&"p_blossom_bush", _spot(rng) * 0.7, rng.randf_range(0.65, 0.95), GREENS[rng.randi() % GREENS.size()])
 		WorldMap.Terrain.GRASS:
-			tuft.call(&"p_grass_tall" if _flowers.get_noise_2d(cell.x * 0.6 + 90.0, cell.y * 0.6) > 0.12 else &"p_grass")
+			tuft.call(&"p_grass_tall" if soils.tall_at(cell) > 0.62 else &"p_grass")
 			var bloom := _flowers.get_noise_2dv(cell)
+			if soils.earth_at(cell) + soils.sand_at(cell) > 0.45:
+				# บนทรายและดินมีแต่กอหญ้าแห้งห่างๆ กับกรวด
+				if rng.randf() < 0.16:
+					add.call(&"p_lavender", _spot(rng), rng.randf_range(0.6, 0.95), Color("d9cf86"))
+				elif rng.randf() < 0.10:
+					add.call(StringName("r_pebbles_%d" % (rng.randi() % Rocks.PEBBLES)), _spot(rng), rng.randf_range(0.6, 1.1), Color.WHITE)
+				elif rng.randf() < 0.03:
+					add.call(StringName("r_boulder_%d" % (rng.randi() % Rocks.BOULDERS)), _spot(rng) * 0.6, rng.randf_range(0.4, 0.8), Color.WHITE)
+				return
+			# ช่อดอกสีทองกับชมพูขึ้นเป็นแนวริมน้ำ ริมดิน และในหญ้าสูง
+			if _is_edge(cell) and rng.randf() < 0.62:
+				for i in rng.randi_range(1, 2):
+					add.call(&"p_lavender", _spot(rng) * 0.8, rng.randf_range(0.85, 1.3), EDGE_SPIKES[absi(hash(cell / 3)) % EDGE_SPIKES.size()] if rng.randf() < 0.8 else EDGE_SPIKES[rng.randi() % EDGE_SPIKES.size()])
+				return
 			if bloom > 0.20 and rng.randf() < 0.75:
 				for i in 2:
 					add.call(&"p_lavender", _spot(rng) * 0.6, rng.randf_range(0.85, 1.15), _pick(SPIKES, cell, 7))
@@ -235,6 +279,17 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 				add.call(&"p_blossom_bush", _spot(rng) * 0.6, rng.randf_range(0.8, 1.25), GREENS[rng.randi() % GREENS.size()])
 			elif rng.randf() < 0.014:
 				_add_leafy(cell, _spot(rng) * 0.5, rng, add)
+
+
+func _is_edge(cell: Vector2i) -> bool:
+	return soils.tall_at(cell) > 0.42 and (soils.water_near(cell) < 1.6 or Town.NEIGHBORS.any(func(step: Vector2i) -> bool:
+		return _sim.world.in_bounds(cell + step) and soils.earth_at(cell + step) + soils.sand_at(cell + step) > 0.45) or soils.tall_at(cell) > 0.86)
+
+
+## ช่องนี้กับอีกสามช่องทางมุมนั้นเป็นหินทั้งหมดหรือไม่
+func _is_rocky(cell: Vector2i, corner: Vector2i) -> bool:
+	return [Vector2i.ZERO, Vector2i(corner.x, 0), Vector2i(0, corner.y), corner].all(func(step: Vector2i) -> bool:
+		return _sim.world.in_bounds(cell + step) and _sim.world.terrain_at(cell + step) == WorldMap.Terrain.ROCK and not _occupied.has(cell + step))
 
 
 func _add_leafy(cell: Vector2i, spot: Vector2, rng: RandomNumberGenerator, add: Callable) -> void:

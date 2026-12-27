@@ -1,0 +1,152 @@
+class_name BrooksView
+extends Node3D
+## ลำธารเล็กของ Soils: น้ำไหลตามร่อง น้ำตกบางๆ ตรงขอบผา หินกับกกริมตลิ่ง
+## ลอดหายไปใต้ถนนและอาคาร
+
+const WIDTHS := Vector2(0.36, 0.66)
+## ผิวน้ำต่ำกว่าที่ราบเท่านี้
+const SURFACE := 0.17
+const FALL_WIDTH := 0.95
+## น้ำตกออกมาหน้าหินเท่านี้
+const FALL_OUT := 0.42
+const STONE_CHANCE := 0.36
+const REED_CHANCE := 0.16
+const SEEN := 170.0
+
+var _sim: Simulation
+var _soils: Soils
+
+
+func setup(sim: Simulation, soils: Soils) -> void:
+	_sim = sim
+	_soils = soils
+	reshape()
+
+
+## จุดที่ลำธารตกผาจริง -1 คือไม่มี หรือมีของทับอยู่
+static func fall_of(brook: Soils.Brook) -> int:
+	if brook.fall < 0:
+		return -1
+	var best := -1
+	var most := 0.0
+	for i in range(maxi(0, brook.fall - 6), mini(brook.points.size() - 1, brook.fall + 7)):
+		var drop := Grid3D.height_at(brook.points[i]) - Grid3D.height_at(brook.points[i + 1])
+		if drop > most:
+			most = drop
+			best = i
+	return best if best >= 0 and not brook.covered[best] and not brook.covered[best + 1] else -1
+
+
+## วาดใหม่ทั้งหมด ใช้ตอนเริ่ม เมื่อผู้เล่นปรับที่ดิน และเมื่อมีของมาทับลำธาร
+func reshape() -> void:
+	for child in get_children():
+		child.queue_free()
+	var water := SurfaceTool.new()
+	water.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var falls := SurfaceTool.new()
+	falls.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_falls := false
+	var stones: Dictionary[StringName, Array] = {}
+	var reeds: Array[Transform3D] = []
+	for brook in _soils.brooks:
+		var count := brook.points.size()
+		var fall := fall_of(brook)
+		if fall >= 0:
+			var level := _level(brook.points[mini(fall + 4, count - 1)])
+			var out := Vector3(brook.out.x, 0, brook.out.y)
+			var edge := Vector3(brook.points[fall].x, 0, brook.points[fall].y) * Grid3D.CELL
+			HighWater.add_fall(falls, edge + out * FALL_OUT, out, (level + 1) * Relief.RISE - SURFACE + 0.02, level * Relief.RISE - SURFACE, FALL_WIDTH, FALL_OUT + 0.7, hash(edge))
+			has_falls = true
+		var from := 0
+		while from < count:
+			var to := from
+			while to < count and brook.covered[to] == brook.covered[from] and not (to == fall + 1 and from <= fall and fall >= 0):
+				to += 1
+			if not brook.covered[from] and to - from > 1:
+				_lay(water, brook, from, to, fall)
+			from = to
+		_dress(brook, fall, stones, reeds)
+	if not _soils.brooks.is_empty():
+		_show(water.commit(), Look.brook())
+	if has_falls:
+		_show(falls.commit(), Look.fall())
+	Rocks.spread(self, stones)
+	if reeds:
+		var colors: Array[Color] = []
+		colors.resize(reeds.size())
+		colors.fill(Color.WHITE)
+		var many := Look.scatter_mesh(self, HomeBuilder.mesh_of(&"l_reeds"), reeds, colors, BuildingModels.thing_material())
+		many.visibility_range_end = Rocks.SMALL_SEEN
+		many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _level(point: Vector2) -> int:
+	return _sim.world.level_at(Vector2i(point.round()))
+
+
+func _show(mesh: Mesh, material: Material) -> void:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = SEEN * 2.0
+	add_child(node)
+
+
+## แถบน้ำตามเส้นโค้ง กว้างขึ้นเมื่อไหลไกลออกไป UV.x ข้ามลำธาร UV.y ระยะตามน้ำ UV2.x ความกว้าง
+func _lay(tool: SurfaceTool, brook: Soils.Brook, from: int, to: int, fall: int) -> void:
+	var count := brook.points.size()
+	var rows: Array[Array] = []
+	for i in range(from, to):
+		var along := (brook.points[mini(i + 2, count - 1)] - brook.points[maxi(i - 2, 0)]).normalized()
+		var half := lerpf(WIDTHS.x, WIDTHS.y, minf(1.0, i / 40.0)) * (0.86 + 0.14 * sin(i * 0.9))
+		half *= brook.strength(i)
+		var level := _level(brook.points[i])
+		if fall >= 0 and i > fall and i < fall + 5:
+			level = _level(brook.points[mini(fall + 5, count - 1)])
+		# ลงไปหาผิวของแหล่งน้ำใหญ่ที่ปลายทาง
+		var y := level * Relief.RISE - lerpf(SURFACE, -GroundView.WATER_HEIGHT + 0.03, smoothstep(count - 7.0, count - 2.0, i))
+		rows.append([Vector3(brook.points[i].x * Grid3D.CELL, y, brook.points[i].y * Grid3D.CELL), Vector3(-along.y, 0, along.x) * half, i * Soils.BEAT * Grid3D.CELL, half])
+	tool.set_normal(Vector3.UP)
+	for i in rows.size() - 1:
+		var a := rows[i]
+		var b := rows[i + 1]
+		for corner: Array in [[a, -1.0], [a, 1.0], [b, 1.0], [a, -1.0], [b, 1.0], [b, -1.0]]:
+			tool.set_uv(Vector2(corner[1], corner[0][2]))
+			tool.set_uv2(Vector2(corner[0][3], 0.0))
+			tool.add_vertex(corner[0][0] + corner[0][1] * corner[1])
+
+
+## หินก้อนมนกับกกริมตลิ่ง หินขนาบสองข้างน้ำตกและปากท่อใต้ถนน
+func _dress(brook: Soils.Brook, fall: int, stones: Dictionary[StringName, Array], reeds: Array[Transform3D]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(brook.points[0]) + 9
+	var count := brook.points.size()
+	# ต้นน้ำผุดจากใต้โขดหิน
+	if not brook.covered[0]:
+		for angle: float in [0.4, 1.9, 3.3, 5.0]:
+			_put_stone(stones, brook.points[0] + Vector2.from_angle(angle) * rng.randf_range(0.16, 0.30), rng.randf_range(0.45, 0.8), rng)
+	for i in count - 2:
+		var is_mouth := brook.covered[i] != brook.covered[i + 1]
+		var is_foot := fall >= 0 and i == fall + 3
+		var pick := rng.randf()
+		var side := 1.0 if rng.randf() < 0.5 else -1.0
+		var size := rng.randf_range(0.28, 0.58)
+		var far := rng.randf_range(0.40, 0.56)
+		if brook.covered[i] and not is_mouth:
+			continue
+		var along := (brook.points[mini(i + 2, count - 1)] - brook.points[maxi(i - 2, 0)]).normalized()
+		var across := Vector2(-along.y, along.x)
+		if is_mouth or is_foot:
+			for way: float in [-1.0, 1.0]:
+				_put_stone(stones, brook.points[i] + across * way * 0.42, rng.randf_range(0.42, 0.66), rng)
+		elif i % 2 == 0 and pick < STONE_CHANCE and (fall < 0 or absi(i - fall) > 3):
+			_put_stone(stones, brook.points[i] + across * side * far, size, rng)
+		elif i % 2 == 0 and pick > 1.0 - REED_CHANCE:
+			var at := brook.points[i] + across * side * 0.38
+			reeds.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 0.9)), Grid3D.to_world(at)))
+
+
+func _put_stone(stones: Dictionary[StringName, Array], at: Vector2, size: float, rng: RandomNumberGenerator) -> void:
+	var part := StringName("r_boulder_%d" % (rng.randi() % Rocks.BOULDERS) if rng.randf() < 0.7 else "r_pebbles_%d" % (rng.randi() % Rocks.PEBBLES))
+	stones.get_or_add(part, []).append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size * (1.0 if part.begins_with("r_b") else 1.7)), Grid3D.to_world(at) - Vector3.UP * 0.06))

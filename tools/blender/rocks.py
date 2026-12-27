@@ -1,0 +1,108 @@
+"""Smooth rocks: crags for stony ground, rock faces for high ground, boulders and pebbles (view3d/rocks.gd, view3d/cliffs_view.gd).
+usage (repo root): python tools/blender/rocks.py [preview folder]
+Writes assets/models/rocks.glb. Every rock is a soft-edged solid cut by planes (signed distance field), meshed, thinned, and lit by its own hollows.
+UV x slot 3 is rock and slot 9 leaves, UV y is painted light, UV2 x is the tone of the stone. One cell is 2 units.
+Wall pieces stand on the low ground at z 0, back at y=0 under the high ground, face towards -Y (Godot +Z)."""
+import bpy, math, os, sys
+import numpy as np
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import dabs, house_kit; R=dabs.start(83); house_kit.R=R; from house_kit import *; R=house_kit.R
+G=np.random.default_rng(83); RISE=2.3   # same as Relief.RISE
+LAT=G.random((32,32,32))
+def noise3(p,s,o=0.0):
+    q=p*s+o+50; i=np.floor(q).astype(int); f=q-i; f=f*f*(3-2*f); i&=31; j=(i+1)&31; g=lambda a,b,c:LAT[a,b,c]; x,y,z=f.T
+    a=g(i[:,0],i[:,1],i[:,2])*(1-x)+g(j[:,0],i[:,1],i[:,2])*x; b=g(i[:,0],j[:,1],i[:,2])*(1-x)+g(j[:,0],j[:,1],i[:,2])*x; c=g(i[:,0],i[:,1],j[:,2])*(1-x)+g(j[:,0],i[:,1],j[:,2])*x; d=g(i[:,0],j[:,1],j[:,2])*(1-x)+g(j[:,0],j[:,1],j[:,2])*x
+    return ((a*(1-y)+b*y)*(1-z)+(c*(1-y)+d*y)*z)-.5
+class Stone:
+    """a block with softly rounded edges: sides lean a little, the top is cut by two or three slanting planes"""
+    def __init__(s,c,size,soft=.10,lean=.22,sides=7,yaw=None,top=.45):
+        s.c=np.array(c,float); s.size=np.array(size,float); s.k=soft*min(size); s.tone=G.random(); s.off=G.random()*20; n=[]; a0=G.random()*TAU if yaw is None else yaw
+        for i in range(sides): a=a0+TAU*(i+G.uniform(-.28,.28))/sides; t=G.uniform(-.05,lean); n.append((math.cos(a)*math.cos(t),math.sin(a)*math.cos(t),math.sin(t),G.uniform(.84,1.0)))
+        for i in range(3): a=a0+TAU*(i+G.uniform(-.3,.3))/3; t=G.uniform(top,top+.75); n.append((math.cos(a)*math.cos(t),math.sin(a)*math.cos(t),math.sin(t),G.uniform(.80,.96)))
+        for i in range(2): a=G.random()*TAU; t=G.uniform(.2,.6); n.append((math.cos(a)*math.cos(t),math.sin(a)*math.cos(t),math.sin(t),G.uniform(.86,.98)))
+        n+=[(0,0,1,1.0),(0,0,-1,1.0)]; s.n=np.array([q[:3] for q in n]); s.n/=np.linalg.norm(s.n,axis=1)[:,None]; s.d=np.array([q[3] for q in n])*np.linalg.norm(s.n*s.size,axis=1)
+    def __call__(s,p):
+        q=p-s.c; q=q+np.stack([noise3(p,1.7,s.off),noise3(p,1.7,s.off+5),noise3(p,1.7,s.off+9)],-1)*.22*s.size.min()
+        v=(q@s.n.T-s.d)/s.k; m=v.max(1); return (m+np.log(np.exp(v-m[:,None]).sum(1)))*s.k
+def field(stones,p,seam=.035,rough=.05):
+    """all stones together: a tight seam between them, fine unevenness on every face"""
+    d=np.stack([s(p) for s in stones],1); m=d.min(1); e=np.exp(-(d-m[:,None])/seam).sum(1); return m-np.log(e)*seam*.35+(noise3(p,2.6)*.6+noise3(p,6.0,3)*.4)*rough
+def mesh(f,lo,hi,step):
+    """surface nets"""
+    lo,hi=np.array(lo,float),np.array(hi,float); n=np.ceil((hi-lo)/step).astype(int)+1; g=np.stack(np.meshgrid(*[lo[i]+np.arange(n[i])*step for i in range(3)],indexing='ij'),-1); v=f(g.reshape(-1,3)).reshape(n)
+    total=np.zeros(tuple(n-1)+(3,)); count=np.zeros(tuple(n-1)); cut=lambda s:tuple(slice(o,o+m) for o,m in zip(s,n-1))
+    for ax in range(3):
+        for a in(0,1):
+            for b in(0,1):
+                s=[0,0,0]; s[(ax+1)%3]=a; s[(ax+2)%3]=b; e=list(s); e[ax]=1; p,q=v[cut(s)],v[cut(e)]; on=(p<0)!=(q<0); t=np.where(on,p/np.where(on,p-q,1),0); at=np.zeros(total.shape); at[...,:]=s; at[...,ax]=t; total+=at*on[...,None]; count+=on
+    live=count>0; index=-np.ones(live.shape,int); index[live]=np.arange(live.sum()); points=lo+(np.argwhere(live)+total[live]/count[live][:,None])*step; faces=[]
+    for ax in range(3):
+        b,c=(ax+1)%3,(ax+2)%3; p=np.take(v,range(n[ax]-1),ax); q=np.take(v,range(1,n[ax]),ax); at=np.argwhere((p<0)!=(q<0)); at=at[(at[:,b]>0)&(at[:,c]>0)&(at[:,b]<n[b]-1)&(at[:,c]<n[c]-1)]; quad=[]
+        for x,y in((-1,-1),(0,-1),(0,0),(-1,0)): i=at.copy(); i[:,b]+=x; i[:,c]+=y; quad.append(index[tuple(i.T)])
+        quad=np.stack(quad,1); flip=p[tuple(at.T)]>0; quad[flip]=quad[flip][:,::-1]; faces.append(quad)
+    return points,np.concatenate(faces)
+def slope(f,p,e=.02): g=np.stack([f(p+np.eye(3)[i]*e)-f(p-np.eye(3)[i]*e) for i in range(3)],-1); return g/np.maximum(np.linalg.norm(g,axis=1),1e-9)[:,None]
+def rocks(h,stones,triangles,step=.07,floor=-.12,back=None,rough=.05,seam=.035):
+    """adds the stones to h as one skin with about this many triangles. back: nothing behind this y"""
+    f=lambda p:field(stones,p,seam,rough); lo=np.min([s.c-s.size*1.25 for s in stones],0); hi=np.max([s.c+s.size*1.25 for s in stones],0); lo[2]=max(lo[2],floor-.1)
+    P,F=mesh(f,lo-.1,hi+.1,step); g=slope(f,P); P=P-g*f(P)[:,None]*.8
+    keep=(P[F][:,:,2].max(1)>floor)&((P[F][:,:,1].min(1)<back) if back is not None else True); F=F[keep]; me=bpy.data.meshes.new('raw'); me.from_pydata(P.tolist(),[],F.tolist()); me.update(); o=bpy.data.objects.new('raw',me); bpy.context.scene.collection.objects.link(o)
+    mod=o.modifiers.new('thin','DECIMATE'); mod.ratio=min(1,triangles/(len(F)*2)); mod.use_collapse_triangulate=True; got=o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); P=np.array([v.co[:] for v in got.vertices]); T=[tuple(q.vertices) for q in got.polygons]; bpy.data.objects.remove(o)
+    n=slope(f,P,.045); d=np.stack([s(P) for s in stones],1); w=np.exp(-d/.05); tone=(w*np.array([s.tone for s in stones])).sum(1)/w.sum(1); shade=np.ones(len(P))
+    for r in(.10,.22,.45): shade*=np.clip(.35+.65*(f(P+n*r)/r),.35,1)**.55   # hollows are dark
+    z=np.clip(P[:,2]/max(.6,hi[2]),0,1); light=np.clip(.30+.52*shade+.16*n[:,2]+.10*z,.08,1.08)
+    for t in T: h.face([P[i] for i in t],'stone',[float(light[i]) for i in t],[n[i] for i in t],[float(tone[i]) for i in t])
+def fringe(h,x0,x1,z,y,n,drop=.16):
+    """grass that hangs over the edge"""
+    for i in range(n): x=R.uniform(x0,x1); h.dab((x,y+R.uniform(-.10,.22),z+R.uniform(-drop,.05)),(R.gauss(0,.3),-.7,.9),R.uniform(.09,.15),R.uniform(.05,.08),'leaf',R.uniform(.72,1.05),(0,-.3,1),None,6,.25)
+def tufts(h,spots,n=9):
+    """little cushions of moss and grass in the cracks"""
+    for x,y,z in spots:
+        for i in range(n): h.dab((x+R.gauss(0,.10),y+R.gauss(0,.08),z+R.uniform(0,.09)),(R.gauss(0,.4),R.gauss(0,.4),1),R.uniform(.05,.10),R.uniform(.035,.06),'leaf',R.uniform(.70,1.05),(0,0,1),None,6,.25)
+def pebbles(h,n,x0,x1,y0,y1,lo=.07,hi=.17):
+    s=[]
+    for i in range(n): r=R.uniform(lo,hi); s.append(Stone((R.uniform(x0,x1),R.uniform(y0,y1),r*.25),(r*R.uniform(1,1.4),r,r*.72),.35,.4))
+    rocks(h,s,44*n,.045,-.05,None,.02)
+def twice(name,make,far=.30):
+    """near and far copies of the same rock; the far one also throws the shadow"""
+    global G
+    state,mood=G.bit_generator.state,R.getstate()
+    for pre,k in(('',1),('far_',far)):
+        G.bit_generator.state=state; R.setstate(mood); h=House(pre+name); make(h,k); h.done()
+# --- crags stand where four stony cells meet, reach 1.15 to every side, one or two high blocks and lower ones leaning on them
+def crag(kind):
+    def make(h,k):
+        tall=(1.75,1.35,2.15,1.05)[kind]; s=[Stone((.05,.05,tall*.36),(.80,.70,tall*.66),.26,.34,8,None,.62)]; count=(5,6,5,6)[kind]
+        for i in range(count): a=TAU*(i+G.uniform(-.25,.25))/count+kind; d=G.uniform(.55,.80); t=tall*G.uniform(.34,.76); s.append(Stone((d*math.cos(a),d*math.sin(a),t*.34),(G.uniform(.40,.60),G.uniform(.38,.54),t*.64),.30,.36,8,None,.6))
+        for i in range(3): a=G.random()*TAU; r=G.uniform(.14,.24); s.append(Stone((1.12*math.cos(a),1.12*math.sin(a),r*.3),(r*1.3,r,r*.8),.3,.4))
+        rocks(h,s,int(820*k),.075)
+        if k==1: tufts(h,[(.9*math.cos(a),.9*math.sin(a),.02) for a in(1.0,2.9,4.7)],10)
+    return make
+for i in range(4): twice('r_crag_%d'%i,crag(i))
+# --- boulders for the rim of stony ground and for meadows
+def boulder(kind):
+    def make(h,k):
+        b=(.52,.44,.60,.36)[kind]; s=[Stone((0,0,b*.42),(b*1.10,b*.92,b*(.86,1.0,.66,.8)[kind]),.34,.40,8,None,.6)]
+        for i in range((2,1,3,2)[kind]): a=G.random()*TAU; r=b*G.uniform(.36,.62); s.append(Stone((b*1.12*math.cos(a),b*1.12*math.sin(a),r*.3),(r*1.2,r,r*.8),.26,.4))
+        rocks(h,s,int(330*k),.055,-.08)
+        if k==1: tufts(h,[(b*.9,-b*.5,0),(-b*.8,b*.6,0)],7)
+    return make
+for i in range(4): twice('r_boulder_%d'%i,boulder(i),.36)
+for i in range(3): h=House('r_pebbles_%d'%i); pebbles(h,(6,8,5)[i],-.5,.5,-.45,.45,.05,(.13,.10,.18)[i]); h.done()
+# --- rock faces: buttresses side by side, a lower rank before them, fallen stones at the foot
+def face(kind):   # one piece of a cliff, 1.5 wide, laid every 1.0 along the brink so that they grow into each other
+    def make(h,k):
+        s=[Stone((0,.02,RISE*.47),(.86,.36,RISE*.50),.12,.16,6,None,.95)]   # what shows in the gaps
+        for x in((-.44,.36),(-.30,.50),(-.48,.34),(-.36,.44),(-.50,.40),(-.38,.52))[kind]: b=G.uniform(.38,.66); t=RISE*G.uniform(.86,1.05); hz=RISE*G.uniform(.26,.48); s.append(Stone((x,-.22+G.uniform(-.10,.05),t-hz),(b,.44,hz),.24,.24,6,None,.80))
+        for x in((-.10,.62),(-.62,.16),(.02,),(-.58,.30),(.0,.66),(-.20,))[kind]: b=G.uniform(.42,.78); t=RISE*G.uniform(.32,.70); s.append(Stone((x,-.46+G.uniform(-.08,.05),t*.40),(b,.44,t*.60),.28,.34,7,None,.65))
+        for i in range((2,1,2,3,1,2)[kind]): r=G.uniform(.12,.25); s.append(Stone((G.uniform(-.6,.6),G.uniform(-1.02,-.82),r*.3),(r*1.3,r,r*.8),.32,.4))
+        rocks(h,s,int(560*k),.075,-.1,.10)
+        fringe(h,-.78,.78,RISE+.03,-.34,int(30*k),.22)
+        if k==1: tufts(h,[(G.uniform(-.6,.6),-.70,RISE*G.uniform(.34,.52)),(G.uniform(-.6,.6),-.60,RISE*.62)],7)
+        if kind in(1,4): h.ivy(Side((-.7,-.74),(1,0),1.4,0),R.uniform(.4,1.0),R.uniform(1.3,1.8),.30,3)
+    return make
+for i in range(6): twice('r_face_%d'%i,face(i))
+for i in range(3):   # shards that break the line of a mountain
+    h=House('r_peak_%d'%i); s=[]
+    for j in range((3,4,3)[i]): a=TAU*j/3+i; d=.44*(j>0); t=G.uniform(1.5,2.3)*(1.25 if j==0 else .72); s.append(Stone((d*math.cos(a),d*math.sin(a),t*.40),(G.uniform(.36,.52),G.uniform(.34,.48),t*.62),.11,.34,6,None,.7))
+    rocks(h,s,520,.075,-.3); h.done()
+bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/rocks.glb'),export_materials='NONE')

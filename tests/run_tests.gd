@@ -863,6 +863,42 @@ func test_relief_follows_the_levels() -> void:
 	Grid3D.relief = null
 
 
+func test_soils_make_the_land_varied() -> void:
+	var town := Town.new(_hilly())
+	var soils := Soils.new(town)
+	var again := Soils.new(town)
+	check(soils.knolls.size() > 5, "low hills: %d" % soils.knolls.size())
+	check(soils.knolls.size() == again.knolls.size() and soils.brooks.size() == again.brooks.size(), "the same land every time")
+	var center := Vector2(town.world.size - Vector2i.ONE) / 2.0
+	var wrong := 0
+	for knoll in soils.knolls:
+		wrong += int(knoll.middle.distance_to(center) - knoll.reach < Soils.CLEARING - 0.1)
+		for cell in Town.cells_in(Rect2i(Vector2i(knoll.middle.round()), Vector2i.ONE).grow(ceili(knoll.reach))):
+			wrong += int(knoll.rise_at(cell) > 0.05 and not town.world.is_plain(cell))
+	check(wrong == 0, "low hills stand on dry flat land away from the middle: %d wrong" % wrong)
+	for brook in soils.brooks:
+		check(town.is_water(Vector2i(brook.points[-1].round())), "a brook ends in water")
+		for i in brook.points.size() - 1:
+			wrong += int(brook.points[i].distance_to(brook.points[i + 1]) > Soils.BEAT * 1.6)
+	check(wrong == 0, "brooks do not jump")
+	# ปลูกบ้านบนเนินแล้วเนินราบลง รื้อแล้วกลับมา
+	var relief := Relief.new(town, soils)
+	var knoll: Soils.Knoll = soils.knolls.filter(func(one: Soils.Knoll) -> bool: return one.radius > 3.0)[0]
+	var cell := Vector2i(knoll.middle.round())
+	var flat := town.world.level_at(cell) * Relief.RISE
+	check(relief.height_at(cell) > flat + 0.5, "a low hill is higher than the plain")
+	town.stock.add(Goods.Kind.WOOD, 100)
+	town.stock.add(Goods.Kind.STONE, 100)
+	town.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	town.place_decor(Decor.FLOWERS, cell)
+	check(town.decor_at(cell) == Decor.FLOWERS, "something stands on the hill")
+	var changed := soils.settle()
+	check(cell in changed, "the hill is levelled")
+	relief.settle(changed)
+	check(absf(relief.height_at(cell) - flat) < 0.01 or soils.knolls.any(func(one: Soils.Knoll) -> bool: return not one.is_levelled and one.rise_at(cell) > 0.0), "the ground is flat under it")
+	check(soils.settle().is_empty(), "nothing changes twice")
+
+
 func test_out_of_bounds() -> void:
 	var map := WorldMap.new(Vector2i(8, 6), 1)
 	check(map.in_bounds(Vector2i(7, 5)), "last cell is inside")

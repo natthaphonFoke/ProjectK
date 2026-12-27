@@ -77,16 +77,17 @@ func _add_pool(tool: SurfaceTool, cell: Vector2i) -> void:
 		tool.add_vertex(Vector3(corner.x, y, corner.y))
 
 
-## ม่านน้ำโค้งออกจากปากผาแล้วตกตรงถึงผิวน้ำล่าง
 func _add_fall(tool: SurfaceTool, cell: Vector2i, step: Vector2i) -> void:
 	var world := _sim.world
-	var high := surface_at(world, cell)
-	var low := surface_at(world, cell + step)
-	var drop := high - low
-	var out := Vector3(step.x, 0, step.y)
-	var across := Vector3(-step.y, 0, step.x)
 	var edge := Vector3(cell.x + step.x * 0.5, 0, cell.y + step.y * 0.5) * Grid3D.CELL
-	var rows: Array[Vector3] = [edge - out * 0.45 + Vector3.UP * (high + 0.01)]
+	add_fall(tool, edge, Vector3(step.x, 0, step.y), surface_at(world, cell), surface_at(world, cell + step), WIDTH, 0.45, hash(cell))
+
+
+## ม่านน้ำโค้งออกจากปากผาแล้วตกตรงถึงผิวน้ำล่าง edge คือกลางปากผา back คือน้ำบนผาเริ่มก่อนถึงปากเท่าไร
+static func add_fall(tool: SurfaceTool, edge: Vector3, out: Vector3, high: float, low: float, width: float, back: float, seed_of: int) -> void:
+	var drop := high - low
+	var across := Vector3(-out.z, 0, out.x)
+	var rows: Array[Vector3] = [edge - out * back + Vector3.UP * (high + 0.01)]
 	for i in FOLDS + 1:
 		var part := float(i) / FOLDS
 		rows.append(edge + out * (LIP * 0.2 + (LIP + drop * 0.07) * sqrt(part)) + Vector3.UP * (high + 0.02 - (drop + 0.25) * pow(part, 1.25)))
@@ -95,7 +96,7 @@ func _add_fall(tool: SurfaceTool, cell: Vector2i, step: Vector2i) -> void:
 		var next := run + rows[i].distance_to(rows[i + 1])
 		var normal := (rows[i + 1] - rows[i]).cross(across).normalized()
 		normal *= signf(normal.dot(out + Vector3.UP))
-		var half := across * WIDTH / 2.0 * (1.0 + 0.06 * i / rows.size())
+		var half := across * width / 2.0 * (1.0 + 0.06 * i / rows.size())
 		for corner: Array in [[rows[i] - half, 0.0, run], [rows[i] + half, 1.0, run], [rows[i + 1] + half, 1.0, next], [rows[i] - half, 0.0, run], [rows[i + 1] + half, 1.0, next], [rows[i + 1] - half, 0.0, next]]:
 			tool.set_normal(normal)
 			tool.set_uv(Vector2(corner[1], corner[2]))
@@ -103,17 +104,17 @@ func _add_fall(tool: SurfaceTool, cell: Vector2i, step: Vector2i) -> void:
 			tool.add_vertex(corner[0])
 		run = next
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(cell)
-	var count := FOAM + int(drop * 1.5)
+	rng.seed = seed_of
+	var count := int((FOAM + drop * 1.5) * width / WIDTH) + 1
 	for i in count:
-		var side := lerpf(-1.0, 1.0, (i + 0.5) / count) * WIDTH * 0.55 + rng.randf_range(-0.12, 0.12)
+		var side := lerpf(-1.0, 1.0, (i + 0.5) / count) * width * 0.55 + rng.randf_range(-0.12, 0.12)
 		var middle := edge + across * side + out * (LIP + drop * 0.07 + rng.randf_range(-0.12, 0.42)) + Vector3.UP * (low + rng.randf_range(-0.05, 0.06))
 		_add_puff(tool, middle, rng.randf_range(0.14, 0.27) * (1.0 + drop * 0.05), rng.randf())
 
 
 ## ฟองหนึ่งก้อน ครึ่งบนของทรงกลมเหลี่ยมๆ
-func _add_puff(tool: SurfaceTool, middle: Vector3, size: float, seed_of: float) -> void:
-	const SIDES := 7
+static func _add_puff(tool: SurfaceTool, middle: Vector3, size: float, seed_of: float) -> void:
+	const SIDES := 10
 	for i in SIDES:
 		var a := TAU * (i + seed_of) / SIDES
 		var b := TAU * (i + 1 + seed_of) / SIDES

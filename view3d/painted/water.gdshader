@@ -16,7 +16,7 @@ void vertex() {
 }
 
 void fragment() {
-	float depth = texture(cells, (place / cell_size + 0.5 + pad) / (map_size + 2.0 * pad)).r;
+	float depth = wetness(cells, noise, place, cell_size, pad);
 	float a = texture(noise, place * 0.045 + WIND * now * 0.012).r;
 	float b = texture(noise, place * 0.071 - vec2(now * 0.009, now * 0.013)).r;
 	float ripple = a + b - 1.0;

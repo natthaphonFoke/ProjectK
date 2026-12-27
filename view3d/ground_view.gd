@@ -5,7 +5,7 @@ extends Node3D
 
 const PAD := 6
 const CHUNK := 8
-const STEPS_PER_CELL := 3
+const STEPS_PER_CELL := Relief.STEPS
 const WATER_HEIGHT := -0.38
 const WATER_SIZE := 1200.0
 const GRID_STRENGTH := 0.10
@@ -22,6 +22,11 @@ const PAVED_LOOKS: Array[StringName] = [HomeRules.TOWN, HomeRules.BELFRY]
 ## ขอบลานเข้ามาจากขอบช่องเล็กน้อย เห็นถนนหินล้อมลาน
 const PLAZA_PAVING := 0.86
 const PAVED_TYPES: Array[StringName] = [BuildingTypes.TOWN_HALL, BuildingTypes.STOREHOUSE]
+
+## ผืนดินหลายแบบ มีในแนวภาพวาดเท่านั้น
+var soils: Soils
+## เนินเตี้ยถูกปรับให้ราบหรือกลับมาตรงช่องเหล่านี้ ของที่ตั้งอยู่แถวนั้นต้องวางใหม่
+signal settled(cells: Array[Vector2i])
 
 var _sim: Simulation
 var _cells: Image
@@ -40,7 +45,8 @@ var _flat: PlaneMesh
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
-	Grid3D.relief = Relief.new(sim.town) if sim.world.is_hilly() else null
+	soils = Soils.new(sim.town) if Look.painted else null
+	Grid3D.relief = Relief.new(sim.town, soils) if soils or sim.world.is_hilly() else null
 	var size := sim.world.size + Vector2i(PAD, PAD) * 2
 	_cells = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
 	if Look.painted:
@@ -66,7 +72,9 @@ func setup(sim: Simulation) -> void:
 	if Look.painted:
 		users.append(Look.grass())
 		users.append(Look.fall())
+		users.append(Look.brook())
 		Look.grass().set_shader_parameter(&"paved", _paved_texture)
+		_tell_soils()
 	for material in users:
 		material.set_shader_parameter(&"cells", _texture)
 		material.set_shader_parameter(&"roads", _road_paint.texture)
@@ -103,6 +111,12 @@ func setup(sim: Simulation) -> void:
 		_texture.update(_cells))
 
 
+func _tell_soils() -> void:
+	for material: ShaderMaterial in [_ground, Look.grass()]:
+		material.set_shader_parameter(&"soils", soils.texture)
+		material.set_shader_parameter(&"brooks", soils.brook_texture)
+
+
 func _tell_heights() -> void:
 	var users: Array[ShaderMaterial] = [_ground, _water]
 	if Look.painted:
@@ -114,7 +128,13 @@ func _tell_heights() -> void:
 
 ## ผู้เล่นปรับที่ดิน เปลี่ยนรูปพื้นทันที ของอื่นในฉากอ่านความสูงจากที่นี่
 func reshape(cells: Array[Vector2i]) -> void:
-	if Grid3D.relief:
+	if soils:
+		# เนินและลำธารรอบๆ ย้ายที่ได้ จึงวาดผืนรอบๆ ใหม่ด้วย
+		soils.reshape()
+		_tell_soils()
+		Grid3D.relief.reshape()
+		cells = Town.cells_in(Rect2i(Vector2i.ZERO, _sim.world.size))
+	elif Grid3D.relief:
 		Grid3D.relief.reshape()
 	elif _sim.world.is_hilly():
 		Grid3D.relief = Relief.new(_sim.town)
@@ -132,6 +152,19 @@ func _shape_around(cells: Array[Vector2i]) -> void:
 			dirty[Vector2i((Vector2(near) / CHUNK).floor()) * CHUNK] = true
 	for corner in dirty:
 		_shape_chunk(corner)
+
+
+## เรียกทันทีที่เมืองเปลี่ยน ก่อนวาดของชิ้นใหม่: เนินเตี้ยตรงนั้นราบลง ลำธารหลบ
+func settle() -> void:
+	if soils == null:
+		return
+	var cells := soils.settle()
+	if cells.is_empty():
+		return
+	_tell_soils()
+	Grid3D.relief.settle(cells)
+	_shape_around(cells)
+	settled.emit(cells)
 
 
 ## เรียกเมื่อเมืองเปลี่ยน

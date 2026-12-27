@@ -50,10 +50,10 @@ t.done()
 # grass that fills one cell (2 x 2 units) and flowers
 def blade(t,x,y,h,w,lean,turn,color='tint'):
     d=Vector((math.cos(turn),math.sin(turn),0)); o=Vector((x,y,0)); f=Vector((-d.y,d.x,0))*lean; up=[(0,0,-.04,1),(.5,.25,.52,.86),(1,1,1,.16)]; q=[(o+f*b+Vector((0,0,h*z)),w*k) for _,b,z,k in up]; r=R.random()
-    for (p,a),(p2,a2),l0,l1 in((q[0],q[1],0,.5),(q[1],q[2],.5,1)): t.face([p-d*a,p+d*a,p2+d*a2,p2-d*a2],color,[l0,l0,l1,l1],(0,0,1),r)
-for name,count,lo,hi in(('p_grass',120,.26,.50),('p_grass_tall',130,.42,.80),('far_p_grass',34,.28,.48),('far_p_grass_tall',38,.46,.76)):
+    (p,a),(m,b),(e,_)=q; t.face([p-d*a,p+d*a,m+d*b,m-d*b],color,[0,0,.5,.5],(0,0,1),r); t.face([m-d*b,m+d*b,e],color,[.5,.5,1],(0,0,1),r)
+for name,count,lo,hi in(('p_grass',182,.24,.52),('p_grass_tall',182,.40,.84),('far_p_grass',62,.26,.50),('far_p_grass_tall',62,.44,.80)):
     t=Shape(name); side=math.ceil(math.sqrt(count))
-    for i in range(count): blade(t,(i%side+R.random())/side*2-1,(i//side+R.random())/side*2-1,R.uniform(lo,hi),R.uniform(.030,.052)*(2.1 if name[0]=='f' else 1),R.uniform(-.16,.16),R.gauss(0,.9))
+    for i in range(count): blade(t,(i%side+R.random())/side*2-1,(i//side+R.random())/side*2-1,R.uniform(lo,hi),R.uniform(.020,.036)*(1.9 if name[0]=='f' else 1),R.uniform(-.16,.16),R.gauss(0,.9))
     t.done()
 def flowers(name,count,spread,make):
     t=Shape(name)

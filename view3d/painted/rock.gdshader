@@ -1,0 +1,77 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
+// หินจาก rocks.glb ผิวมน สีเป็นปื้นแปรงสามชั้น ด้านบนซีดเพราะโดนแดด ร่องเข้ม มีรอยแตก ไลเคน และมอส
+// UV.x ช่อง 3 หิน 9 ใบหญ้าและมอส UV.y แสงที่วาดไว้ UV2.x โทนของก้อน
+
+#include "painted.gdshaderinc"
+
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+varying vec3 at;
+varying float above;
+varying vec3 facing;
+varying flat int slot;
+
+// ลายจุดเดียวกันจากสามทิศ
+float around(vec3 part, vec2 wall, float top, float shift) {
+	return part.x * texture(noise, at.zy * wall + shift).r + part.z * texture(noise, at.xy * wall + shift).r + part.y * texture(noise, at.xz * top + shift).r;
+}
+
+void vertex() {
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	above = at.y - MODEL_MATRIX[3].y;
+	slot = int(UV.x * 16.0);
+	if (slot != 3) {
+		float phase = UV2.x * 40.0;
+		VERTEX += vec3(sin(now * 4.9 + phase), cos(now * 4.1 + phase * 1.7), sin(now * 5.7 + phase * 2.3)) * 0.018 * (0.3 + gust(at.xz));
+	}
+	facing = normalize(mat3(MODEL_MATRIX) * NORMAL);
+}
+
+void fragment() {
+	vec3 up = normalize(facing);
+	float mark = UV2.x;
+	vec3 color;
+	float cover;
+	if (slot != 3) {
+		vec3 base = mix(vec3(0.47, 0.62, 0.34), vec3(0.62, 0.70, 0.36), step(0.72, mark));
+		base = mix(base, vec3(0.33, 0.52, 0.37), step(mark, 0.35));
+		color = mix(base * vec3(0.58, 0.68, 0.74), base * vec3(1.08, 1.05, 0.98), clamp(UV.y, 0.0, 1.1));
+		cover = smoothstep(0.55, 0.80, mark + season.w * 0.5) * season.w;
+	} else {
+		// ลายฉายจากสามด้านแล้วผสมตามทิศของผิว ด้านข้างลากลงตามแนวน้ำไหล ด้านบนกระจาย
+		vec3 part = pow(abs(up), vec3(4.0));
+		part /= part.x + part.y + part.z;
+		float flat_part = smoothstep(0.55, 0.80, up.y);
+		float blot = around(part, vec2(0.115, 0.085), 0.10, 0.3 + mark * 0.4);
+		float stroke = around(part, vec2(0.42, 0.13), 0.36, 0.7);
+		float fine = around(part, vec2(0.95, 0.60), 0.90, 0.1);
+		vec3 cool = vec3(0.690, 0.695, 0.720);
+		vec3 warm = vec3(0.780, 0.750, 0.710);
+		vec3 base = mix(cool, warm, smoothstep(0.15, 0.85, mark * 0.7 + (blot - 0.5) * 1.6 + 0.12));
+		// สามเฉดขอบคมแบบรอยพู่กัน
+		float light = UV.y * 0.80 + 0.20 * up.y + (stroke - 0.5) * 0.42 + (fine - 0.5) * 0.10;
+		vec3 dim = base * vec3(0.68, 0.71, 0.80);
+		vec3 bright = min(base * vec3(1.16, 1.14, 1.09) + 0.03, vec3(1.0));
+		color = mix(dim, base * vec3(0.87, 0.89, 0.93), smoothstep(0.26, 0.44, light));
+		color = mix(color, base, smoothstep(0.48, 0.62, light));
+		color = mix(color, bright, smoothstep(0.74, 0.88, light));
+		// รอยแตกเส้นบาง
+		float vein = abs(around(part, vec2(0.23, 0.10), 0.2, mark * 0.37) - 0.5);
+		float crack = smoothstep(0.016, 0.005, vein) * (1.0 - flat_part) * smoothstep(0.40, 0.55, blot);
+		color = mix(color, base * vec3(0.58, 0.60, 0.70), crack * 0.6);
+		// ไลเคนเป็นดวงซีด
+		float spot = texture(noise, (at.xz + at.y * 0.7) * 0.55 + 0.11).r;
+		color = mix(color, vec3(0.83, 0.82, 0.72), smoothstep(0.660, 0.690, spot) * smoothstep(0.1, 0.5, up.y) * 0.65);
+		// มอสบนที่ราบและตีนหิน
+		float moss = smoothstep(0.55, 0.62, blot * 0.65 + fine * 0.35 + (up.y - 0.75) * 0.30) * smoothstep(0.45, 0.75, up.y);
+		moss = max(moss, smoothstep(0.22, 0.02, above + (stroke - 0.5) * 0.40) * 0.65);
+		vec3 green = mix(vec3(0.40, 0.53, 0.33), vec3(0.60, 0.68, 0.38), smoothstep(0.45, 0.60, fine));
+		green = mix(green, vec3(0.62, 0.55, 0.36), season.z * 0.5);
+		color = mix(color, green * mix(0.72, 1.06, clamp(light, 0.0, 1.0)), moss);
+		cover = smoothstep(0.42, 0.56, up.y + (stroke - 0.5) * 0.5) * smoothstep(0.05, 0.75, season.w + (blot - 0.5) * 0.6);
+	}
+	color = mix(color, SNOW * mix(0.80, 1.04, clamp(UV.y, 0.0, 1.0)), cover * 0.95);
+	ALBEDO = paint(max(color, vec3(0.0))) * COLOR.rgb;
+	NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
+	ROUGHNESS = 1.0;
+}

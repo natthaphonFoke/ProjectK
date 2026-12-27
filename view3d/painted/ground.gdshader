@@ -14,6 +14,10 @@ uniform vec2 map_size;
 uniform float cell_size;
 uniform float pad;
 uniform float grid = 0.0;
+// r ทราย g ดินเปลือย b ความสูงของหญ้า (Soils)
+uniform sampler2D soils : filter_linear, repeat_disable;
+// 1 กลางลำธาร 0 ห่างหนึ่งช่อง
+uniform sampler2D brooks : filter_linear, repeat_disable;
 const float STONE = 0.40;
 const float GRIT = 0.15;
 uniform bool is_hilly = false;
@@ -54,7 +58,7 @@ void vertex() {
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	place = world.xz;
 	where = world;
-	float wet = textureLod(cells, cell_uv(place), 0.0).r;
+	float wet = wetness(cells, noise, place, cell_size, pad);
 	VERTEX.y -= smoothstep(0.42, 0.95, wet) * 1.5;
 }
 
@@ -67,28 +71,48 @@ void fragment() {
 	vec2 wobble = (vec2(middle, texture(noise, place.yx * 0.06 + 0.37).r) - 0.5) * 1.5;
 	vec4 near = texture(cells, cell_uv(place + wobble));
 
-	vec3 grass = meadow(broad, middle) * (0.78 + 0.34 * stroke);
+	vec4 soil = texture(soils, cell_uv(place + wobble * 0.8));
+	vec3 grass = meadow(broad, middle, soil.b) * (0.90 + 0.14 * stroke);
 	vec3 forest = paint(mix(vec3(0.33, 0.50, 0.38), vec3(0.44, 0.52, 0.34), smoothstep(0.4, 0.65, middle))) * (0.72 + 0.5 * stroke);
-	vec3 rock = paint(mix(vec3(0.50, 0.49, 0.50), vec3(0.64, 0.61, 0.57), smoothstep(0.35, 0.65, stroke)));
-	// ดินเป็นแผ่นสีขอบคมซ้อนกันสามชั้น ไม่ใช่ปื้นเบลอ
+	// ลานหินเป็นกรวดซีดสลับหย่อมหญ้า
+	vec3 rock = paint(mix(vec3(0.60, 0.59, 0.585), vec3(0.735, 0.71, 0.665), smoothstep(0.35, 0.65, stroke)));
+	rock = mix(rock, grass * 0.95, smoothstep(0.50, 0.57, middle * 0.6 + fine * 0.4));
+	// ดินและทรายสีน้ำตาลอมส้มเรียบนุ่มเหมือนพ่นสี มีเม็ดละเอียดกับรอยขูดจางๆ
 	float patches = stroke * 0.55 + fine * 0.45;
-	vec3 dirt = mix(vec3(0.73, 0.635, 0.53), vec3(0.785, 0.695, 0.585), smoothstep(0.440, 0.465, patches));
-	dirt = mix(dirt, vec3(0.835, 0.755, 0.645), smoothstep(0.550, 0.575, patches));
-	dirt = paint(dirt);
+	float cloud = middle * 0.6 + stroke * 0.4;
+	float grain = texture(noise, place * 1.35).r - 0.5;
+	float scratch = smoothstep(0.012, 0.0, abs(texture(noise, vec2(dot(place, vec2(0.8, 0.6)) * 0.09, dot(place, vec2(-0.6, 0.8)) * 0.21) + 0.63).r - 0.5)) * smoothstep(0.50, 0.62, fine);
+	float mottle = 1.0 + grain * 0.10 - scratch * 0.13;
+	vec3 dirt = paint(mix(vec3(0.720, 0.615, 0.525), vec3(0.800, 0.705, 0.615), smoothstep(0.32, 0.66, cloud))) * mottle;
 	vec3 stone = texture(paving_paint, place / 6.0).rgb;
 	stone = mix(vec3(dot(stone, vec3(0.3, 0.6, 0.1))), stone, 0.35) * vec3(1.02, 1.0, 1.02);
-	vec3 sand = paint(vec3(0.80, 0.69, 0.52)) * (0.85 + 0.3 * stroke);
+	vec3 sand = paint(mix(vec3(0.785, 0.685, 0.590), vec3(0.860, 0.775, 0.685), smoothstep(0.32, 0.66, cloud))) * mottle;
+	vec3 loam = paint(mix(vec3(0.700, 0.590, 0.490), vec3(0.785, 0.680, 0.575), smoothstep(0.32, 0.66, cloud))) * mottle;
 
 	vec3 color = mix(grass, forest, smoothstep(0.3, 0.65, near.g));
 	color = mix(color, rock, smoothstep(0.35, 0.6, near.b));
+	// ขอบหญ้ากับดินค่อยๆ จางเข้าหากัน ใบหญ้าเป็นตัวแทรกให้
+	float ragged = (fine - 0.5) * 0.30 + (stroke - 0.5) * 0.35;
+	float earthy = soil.g + ragged * 0.8;
+	color = mix(color, loam, smoothstep(0.18, 0.60, earthy));
+	float sandy = soil.r + ragged * 0.6;
+	color = mix(color, sand, smoothstep(0.16, 0.56, sandy));
+	// ตลิ่งลำธารเล็กเป็นดินชื้นปนกรวด ท้องน้ำเข้ม
+	float brook = texture(brooks, cell_uv(place)).r;
+	color = mix(color, mix(dirt * vec3(0.70, 0.68, 0.64), rock, step(0.52, fine)), smoothstep(0.46, 0.56, brook + ragged * 0.30));
+	color = mix(color, paint(vec3(0.42, 0.52, 0.52)), smoothstep(0.72, 0.80, brook));
 	float steep = 0.0;
 	vec3 facet = vec3(0.0, 1.0, 0.0);
+	vec3 lie = normalize(vec3(lumps(noise, place), 1.0).xzy);
 	float peak_snow = 0.0;
 	if (is_hilly) {
-		// หน้าผาเป็นเหลี่ยมหินตัดคม แถบชั้นหินตามแนวนอน
-		facet = normalize(cross(dFdy(where), dFdx(where)));
-		facet *= sign(facet.y);
-		steep = smoothstep(0.80, 0.70, facet.y + (stroke - 0.5) * 0.10);
+		// หน้าผาเป็นหินผิวมน แถบชั้นหินตามแนวนอน
+		facet = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		steep = smoothstep(0.80, 0.68, facet.y + (stroke - 0.5) * 0.14);
+		lie = normalize(vec3(clamp(facet.xz / max(facet.y, 0.4), vec2(-0.32), vec2(0.32)) * SWELL + lumps(noise, place), 1.0).xzy);
+	}
+	color = rolled(color, lie);
+	if (is_hilly) {
 		float layer = where.y * 0.40 + broad * 5.0 + middle * 1.4 + facet.x * 0.6;
 		float band = texture(noise, vec2(layer * 0.13, broad * 0.7 + facet.z * 0.05)).r;
 		vec3 crag = mix(vec3(0.555, 0.545, 0.575), vec3(0.665, 0.635, 0.61), smoothstep(0.34, 0.64, band));
@@ -96,7 +120,10 @@ void fragment() {
 		crag *= 0.90 + 0.16 * dot(facet, vec3(0.45, 0.55, 0.70));
 		crag = mix(crag, vec3(0.60, 0.55, 0.50), smoothstep(0.55, 0.70, fine) * 0.5);
 		crag *= 0.86 + 0.30 * stroke;
-		color = mix(color, paint(crag), steep);
+		// ตลิ่งชันของที่ราบเป็นหญ้าแซมดิน หินที่โผล่เป็นโมเดล (CliffsView) ส่วนบนภูเขาเป็นหินล้วน
+		vec3 bank = rolled(grass, lie);
+		bank = mix(bank, loam * 0.82, smoothstep(0.52, 0.72, middle * 0.6 + fine * 0.4) * 0.55);
+		color = mix(color, mix(bank, paint(crag), smoothstep(5.0, 6.5, where.y)), steep);
 		float above = where.y - SNOW_LINE + (middle - 0.5) * 5.0 + (stroke - 0.5) * 2.0;
 		float high = smoothstep(-6.6, -4.6, above);
 		// เหนือแนวต้นไม้หญ้าบางลงเป็นหิน แล้วเป็นหิมะบนที่ไม่ชันนัก
@@ -104,7 +131,7 @@ void fragment() {
 		peak_snow = smoothstep(-0.15, 0.15, above * 0.16 + (facet.y - 0.66) * 3.0);
 		peak_snow *= step(-1.6, above);
 	}
-	float shore = texture(cells, cell_uv(place)).r;
+	float shore = wetness(cells, noise, place, cell_size, pad);
 	color = mix(color, sand, smoothstep(0.30, 0.40, shore + (middle - 0.5) * 0.25) * (1.0 - steep * 0.8));
 	color = mix(color, sand * vec3(0.35, 0.60, 0.58), smoothstep(0.55, 0.85, shore) * (1.0 - steep));
 	// ขอบดินแหว่งเป็นนิ้วๆ หญ้าบางลงก่อนถึงดิน ไม่มีเส้นขอบ
@@ -121,12 +148,13 @@ void fragment() {
 	float gravel = step(0.20, kind) * (1.0 - paving);
 	float path = 1.0 - max(paving, gravel);
 	// กลางทางที่คนย่ำอัดแน่นจนเข้ม ริมทางยังมีหญ้าเป็นกระจุก
-	vec3 earth = mix(dirt * vec3(0.90, 0.86, 0.80), dirt * vec3(0.72, 0.68, 0.64), smoothstep(0.50, 0.64, way.r + (stroke - 0.5) * 0.3) * path);
+	vec3 earth = mix(dirt * vec3(0.95, 0.93, 0.90), dirt * vec3(0.74, 0.70, 0.66), smoothstep(0.44, 0.78, way.r + (stroke - 0.5) * 0.3) * path);
 	earth = mix(earth, dirt * vec3(0.90, 0.91, 0.94), gravel);
-	color = mix(color, thin, smoothstep(0.24, 0.38, road) * 0.9);
-	color = mix(color, earth, smoothstep(0.38, 0.47, road));
+	color = mix(color, thin, smoothstep(0.20, 0.40, road) * 0.9);
+	color = mix(color, earth, smoothstep(0.32, 0.50, road));
 	color = mix(color, grass * 0.92, smoothstep(0.60, 0.68, tuft) * smoothstep(0.38, 0.42, road) * (1.0 - smoothstep(0.50, 0.66, way.r)));
-	if (max(road, worn) > 0.20) {
+	float open = max(sandy, earthy) - 0.12;
+	if (max(max(road, worn), open) > 0.20) {
 		vec2 spot = place / STONE;
 		vec4 rock_at = nearest_stone(spot);
 		vec2 away = spot - rock_at.xy;
@@ -155,7 +183,7 @@ void fragment() {
 		// ก้อนหินกระจายบนทางดิน
 		float round_at = length(away);
 		float size = 0.08 + 0.13 * fract(rock_at.w * 13.0);
-		float pebble = step(0.78, rock_at.w) * smoothstep(0.34, 0.42, max(road, worn)) * crisp * (1.0 - paving * smoothstep(0.34, 0.42, road));
+		float pebble = max(step(0.78, rock_at.w) * smoothstep(0.34, 0.42, max(road, worn)), step(0.93, rock_at.w) * smoothstep(0.34, 0.42, open)) * crisp * (1.0 - paving * smoothstep(0.34, 0.42, road));
 		color = mix(color, dirt * 0.62, pebble * smoothstep(size + 0.05, size + 0.02, length(away - vec2(0.03, 0.05))));
 		color = mix(color, paint(vec3(0.72, 0.70, 0.67) + slope * 4.0), pebble * smoothstep(size, size - 0.03, round_at));
 	}
@@ -175,7 +203,8 @@ void fragment() {
 	float line = 1.0 - smoothstep(0.0, 0.05, (cell_size * 0.5 - max(edge.x, edge.y)));
 	ALBEDO = mix(color, vec3(1.0), line * grid);
 	if (is_hilly) {
-		vec3 bend = normalize(mix((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, facet, max(steep, step(6.2, where.y))));
+		// เงาตามลอนเนินวาดไว้ในสีแล้ว แสงจริงใช้ความชันจริงครึ่งหนึ่ง
+		vec3 bend = mix(vec3(0.0, 1.0, 0.0), facet, max(0.5, max(steep, step(6.2, where.y))));
 		NORMAL = normalize((VIEW_MATRIX * vec4(bend, 0.0)).xyz);
 	}
 	ROUGHNESS = 1.0;

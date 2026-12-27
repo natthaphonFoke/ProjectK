@@ -34,6 +34,12 @@ static func mesh_of(piece: StringName) -> Mesh:
 	return _meshes[piece]
 
 
+## พื้นใต้ถนนสูงไม่เท่าเดิม
+func reshape() -> void:
+	_kinds.clear()
+	refresh()
+
+
 ## เรียกเมื่อเมืองเปลี่ยน วาดใหม่เฉพาะเมื่อถนนเปลี่ยนแบบ
 func refresh() -> void:
 	var kinds := _sim.town.street_kinds()

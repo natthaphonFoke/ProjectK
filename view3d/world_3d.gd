@@ -47,6 +47,7 @@ var _streets := StreetsView.new()
 var _courts: CourtsView
 var _water_plants := WaterPlants.new()
 var _cliffs := CliffsView.new()
+var _brooks := BrooksView.new()
 var _streams := HighWater.new()
 var _sounds := TownSounds.new()
 ## ของที่มีเฉพาะแนวภาพวาด
@@ -100,12 +101,15 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 		add_child(_streams)
 		_streams.setup(sim)
 		add_child(_cliffs)
-		_cliffs.setup(sim)
+		_cliffs.setup(sim, _ground.soils)
+		add_child(_brooks)
+		_brooks.setup(sim, _ground.soils)
 	var nature := PaintedNature.new() if Look.painted else NatureView.new()
 	add_child(nature)
 	if Look.painted:
 		_nature = nature
 		_nature.furnished = _props.furnished
+		_nature.soils = _ground.soils
 	nature.setup(sim)
 	if Look.painted:
 		_paint_scene()
@@ -158,6 +162,9 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.festival.began.connect(func() -> void: _sounds.event(&"glory"))
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
+	# เนินเตี้ยราบลงก่อนที่อาคารจะวางตัว แล้วค่อยวาดของรอบๆ ใหม่
+	sim.town.changed.connect(_ground.settle)
+	_ground.settled.connect(_reset_around.bind(nature))
 	sim.town.changed.connect(_sync_buildings.bind(true))
 	var chores: Array[Callable] = [_props.refresh, _streets.refresh, _ground.refresh, nature.refresh]
 	if Look.painted:
@@ -182,11 +189,19 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	build.preview_changed.connect(_show_preview)
 
 
+## เนินเตี้ยหรือลำธารตรงนี้เปลี่ยน ต้นไม้ หญ้า และน้ำวาดใหม่
+func _reset_around(cells: Array[Vector2i], nature: NatureView) -> void:
+	_chores.push_front(nature.reshape.bind(cells))
+	for chore: Callable in [_brooks.reshape, _streets.reshape, _critters.reshape]:
+		if chore not in _chores:
+			_chores.append(chore)
+
+
 ## พื้นเปลี่ยนรูปทันที ของที่เหลือวาดใหม่เฟรมละอย่าง ฝุ่นช่วยบังระหว่างนั้น
 func _reshape_land(cells: Array[Vector2i], nature: NatureView) -> void:
 	_ground.reshape(cells)
 	if Look.painted:
-		for chore: Callable in [_cliffs.reshape, _streams.reshape, _critters.reshape, _water_plants.reshape]:
+		for chore: Callable in [_cliffs.reshape, _brooks.reshape, _streams.reshape, _critters.reshape, _water_plants.reshape]:
 			_chores.append(chore)
 	_chores.push_front(nature.reshape.bind(cells))
 	_sounds.event(&"build")

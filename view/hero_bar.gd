@@ -38,8 +38,7 @@ func _process(delta: float) -> void:
 
 func _fill(button: Button, hero: Villager, is_here: bool) -> void:
 	var face: TextureRect = button.get_child(0)
-	if button.get_meta(&"hero", null) != hero:
-		button.set_meta(&"hero", hero)
+	button.set_meta(&"hero", hero)
 	face.texture = Portraits.of(hero)
 	(face.material as ShaderMaterial).set_shader_parameter(&"health", hero.health)
 	(face.material as ShaderMaterial).set_shader_parameter(&"grey", 0.0 if is_here else 0.85)
