@@ -103,8 +103,12 @@ var building_type: StringName
 var turned := -1
 ## ขนาดพู่กันระบายบ้าน กี่ช่องต่อด้าน
 var brush := 2
-## ทางที่เลือกวางได้: ชื่อ ผิวทาง และความกว้างเป็นช่อง ทางเล็กมาก่อนเพราะพอดีกับตัวคน
-const ROADS: Array[Array] = [["ทางดินเล็ก", Streets.Way.PATH, 1], ["ทางกรวด", Streets.Way.GRAVEL, 1], ["ถนนหิน", Streets.Way.COBBLE, 1], ["ถนนหินกว้าง 2 ช่อง", Streets.Way.COBBLE, 2], ["ลานหินกว้าง 3 ช่อง", Streets.Way.COBBLE, 3]]
+## ทางที่เลือกวางได้: ชื่อ ผิวทาง ความกว้างเป็นช่อง และความกว้างตอนลากเป็นเส้นอิสระ (0 คือวางตามช่องเสมอ)
+## ทางเล็กมาก่อนเพราะพอดีกับตัวคน
+const ROADS: Array[Array] = [["ทางดินเล็ก", Streets.Way.PATH, 1, 1.0], ["ทางดินขอบไม้", Streets.Way.LOGS, 1, 0.8], ["ทางกรวด", Streets.Way.GRAVEL, 1, 1.0], ["ถนนหิน", Streets.Way.COBBLE, 1, 1.0], ["ถนนหินกว้าง 2 ช่อง", Streets.Way.COBBLE, 2, 2.0], ["ลานหินกว้าง 3 ช่อง", Streets.Way.COBBLE, 3, 0.0]]
+## จุดของเส้นที่ลากห่างกันอย่างน้อยเท่านี้ช่อง และเมาส์ที่ย้อนมาใกล้เส้นเดิมเท่านี้คือลบปลาย
+const TRAIL_STEP := 0.15
+const TRAIL_BACK := 0.4
 var road_choice := 0
 var road_width: int:
 	get:
@@ -125,6 +129,10 @@ var _brushed := NO_CELL
 var _drag_start := NO_CELL
 ## แนวถนนที่ลากมาแล้ว ลากย้อนกลับคือลบปลาย
 var _stroke: Array[Vector2i] = []
+## เส้นที่ลากอิสระ หน่วยเป็นช่อง และทางที่จะได้จากเส้นนั้น
+var _trail := PackedVector2Array()
+var _line: RoadLine
+var _line_for := []
 var _erasing_roads := false
 ## กดค้างแล้วลากเพื่อวางของตกแต่งต่อเนื่อง
 var _painting := false
@@ -152,6 +160,7 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	_land_problem = Earthworks.Problem.OK
 	_drag_start = NO_CELL
 	_stroke.clear()
+	_trail.clear()
 	_erasing_roads = false
 	_painting = false
 	turned = -1
@@ -270,7 +279,10 @@ func _road_hint() -> String:
 		lines.append("ลานกว้างที่มีอาคารล้อมจะมีน้ำพุ แผงขายของ และม้านั่ง")
 	elif not _stroke.is_empty():
 		lines.append("ลากย้อนกลับเพื่อลบปลาย")
-	lines.append("ลากโค้งตามมือได้ กด Shift ค้างให้ตรง")
+	if draws_lines():
+		lines.append("ลากเป็นเส้นเหมือนวาดรูป กด Shift ค้างให้ตรง, G วางตามช่อง")
+	else:
+		lines.append("ลากโค้งตามมือได้ กด Shift ค้างให้ตรง" + (", G ลากเป็นเส้นอิสระ" if on_grid and pick_point.is_valid() else ""))
 	lines.append("%s กด R เปลี่ยนเป็น%s" % [ROADS[road_choice][0], ROADS[(road_choice + 1) % ROADS.size()][0]])
 	return "\n".join(lines)
 
@@ -331,8 +343,10 @@ func _process(_delta: float) -> void:
 	var cell: Vector2i = pick.call()
 	if _painting and is_free():
 		_paint_along()
+	if is_moved and not _trail.is_empty():
+		_trail_to(_point)
 	if cell == _hover:
-		if is_moved and tool in [Tool.BUILDING, Tool.DECOR]:
+		if is_moved and tool in [Tool.BUILDING, Tool.DECOR, Tool.ROAD]:
 			preview_changed.emit()
 		return
 	_hover = cell
@@ -353,7 +367,7 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		select_tool(Tool.NONE)
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G and tool in [Tool.BUILDING, Tool.DECOR] and pick_point.is_valid():
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G and tool in [Tool.BUILDING, Tool.DECOR, Tool.ROAD] and pick_point.is_valid():
 		on_grid = not on_grid
 		aim = NAN
 		turned = -1
@@ -380,6 +394,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.keycode == KEY_SHIFT and tool in [Tool.HOMES, Tool.ROAD]:
 		if not _stroke.is_empty():
 			_draw_to(_hover)
+		if not _trail.is_empty():
+			_trail_to(_point)
 		preview_changed.emit()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_hover = pick.call()
@@ -395,6 +411,7 @@ func _press() -> void:
 	match tool:
 		Tool.ROAD:
 			_stroke = [_hover]
+			_trail = PackedVector2Array([_point]) if pick_point.is_valid() else PackedVector2Array()
 		Tool.ZONE_WOOD, Tool.ZONE_STONE, Tool.ZONE_CLEAR:
 			_drag_start = _hover
 		Tool.BUILDING:
@@ -435,8 +452,13 @@ func _press() -> void:
 
 func _release() -> void:
 	if not _stroke.is_empty():
-		town.place_road(_road_cells(), ROADS[road_choice][1])
+		var line := planned_line()
+		if line and line.points.size() > 1:
+			town.lay_line(line)
+		elif line == null or not town.is_drawn(_hover):
+			town.place_road(_road_cells(), ROADS[road_choice][1])
 		_stroke.clear()
+		_trail.clear()
 	if not _land_cells.is_empty():
 		# ทำตอนปล่อยเมาส์ครั้งเดียว ผู้เล่นเห็นรูปและราคาก่อน
 		_land_problem = sim.work_land(land_cells(), LAND_WORKS[tool], _land_base)
@@ -502,6 +524,41 @@ func _draw_to(cell: Vector2i) -> void:
 		Town.freehand(_stroke, cell)
 
 
+## ทางที่กำลังลากเป็นเส้นอิสระตามมือ ไม่ได้ตามช่อง
+func draws_lines() -> bool:
+	return tool == Tool.ROAD and is_free() and ROADS[road_choice][3] > 0.0
+
+
+## ต่อเส้นอิสระไปถึงจุดนี้ ลากย้อนตามเส้นเดิมคือลบปลาย กด Shift ค้างเป็นเส้นตรงจากจุดเริ่ม
+func _trail_to(point: Vector2) -> void:
+	if Input.is_key_pressed(KEY_SHIFT):
+		_trail = PackedVector2Array([_trail[0], point])
+		return
+	var gone := 0.0
+	var keep := -1
+	for i in range(_trail.size() - 2, -1, -1):
+		gone += _trail[i].distance_to(_trail[i + 1])
+		if gone > TAKE_BACK:
+			break
+		if point.distance_to(_trail[i]) < minf(gone * 0.5, TRAIL_BACK):
+			keep = i
+	if keep >= 0:
+		_trail.resize(keep + 1)
+	elif point.distance_to(_trail[-1]) >= TRAIL_STEP:
+		_trail.append(point)
+
+
+## ทางที่จะได้จากเส้นที่ลากอยู่ คืน null ถ้าวางตามช่อง ยังไม่ได้ลากคือจุดเดียวใต้เมาส์
+func planned_line() -> RoadLine:
+	if not draws_lines():
+		return null
+	var wanted := [_trail.duplicate(), _point if _trail.is_empty() else _trail[-1], road_choice, town.version]
+	if wanted != _line_for:
+		_line_for = wanted
+		_line = town.fit_line(_trail if not _trail.is_empty() else PackedVector2Array([_point]), ROADS[road_choice][1], ROADS[road_choice][3])
+	return _line
+
+
 ## ระบายทุกช่องตั้งแต่จุดก่อนหน้า เมาส์ที่ลากเร็วจึงไม่ขาดตอน
 func _brush_to(cell: Vector2i) -> void:
 	var cells: Dictionary[Vector2i, bool] = {}
@@ -553,6 +610,9 @@ func _building_rect() -> Rect2i:
 
 ## ถนนกว้างข้ามช่องริมที่วางไม่ได้ แต่แนวกลางต้องวางได้ทุกช่อง
 func _road_cells() -> Array[Vector2i]:
+	var line := planned_line()
+	if line:
+		return line.cells()
 	var path := _stroke
 	if path.is_empty():
 		path = [_hover]
@@ -595,6 +655,9 @@ func marks() -> Array[Dictionary]:
 		Tool.ROAD:
 			var is_ok := town.check_path(_road_cells()) == Town.BuildError.OK
 			var path := _road_cells()
+			if planned_line():
+				result.append_array(_line_marks(planned_line(), is_ok))
+				return result
 			# แถบโค้งตามแนวที่จะได้จริง ต่อกับถนนเดิม
 			var all := town.road_cells()
 			all.append_array(path.filter(func(cell: Vector2i) -> bool: return not town.has_road(cell)))
@@ -647,6 +710,23 @@ func marks() -> Array[Dictionary]:
 		Tool.ZONE_CLEAR:
 			result.append(_outline(_drag_rect(), BAD_COLOR))
 	return result
+
+
+## แถบตามเส้นที่ลาก ช่วงที่วางไม่ได้เป็นสีแดง
+func _line_marks(line: RoadLine, is_ok: bool) -> Array[Dictionary]:
+	var parts: Array[Dictionary] = []
+	var was_good := true
+	for i in line.points.size():
+		var cell := Vector2i(line.points[i].round())
+		var is_good := is_ok or town.is_water(cell) or town.check_road(cell) == Town.BuildError.OK
+		if parts.is_empty() or is_good != was_good:
+			var part := _fill(Rect2i(cell, Vector2i.ONE), is_good)
+			part["line"] = {"points": PackedVector2Array() if i == 0 else PackedVector2Array([line.points[i - 1]]), "width": line.width, "starts": i == 0, "ends": false}
+			parts.append(part)
+		was_good = is_good
+		parts[-1].line.points.append(line.points[i])
+	parts[-1].line.ends = true
+	return parts
 
 
 ## บ้านที่จะโดนรบกวน หรือถ้ากำลังวางบ้านคือโรงงานที่รบกวน

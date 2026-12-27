@@ -10,6 +10,8 @@ uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D walls : filter_linear, repeat_disable;
 uniform sampler2D roads : filter_linear, repeat_disable;
 uniform sampler2D paved : filter_linear, repeat_disable;
+// รอยเท้าดินที่คนเดินซ้ำจนเกิดเอง 0 หญ้าเต็ม 1 ดินล้วน (TrailsPaint)
+uniform sampler2D trails : filter_linear, repeat_disable;
 uniform sampler2D paving_paint : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 // ลายดินที่วาดด้วยรอยพู่กัน: r ดินบนพื้นราบ g หน้าตลิ่ง b หินที่ฝังในตลิ่ง a ขีดพู่กันเล็กๆ (tools/ground/soil.py)
@@ -242,6 +244,11 @@ void fragment() {
 	worn += fray * 0.7 + drift * 0.75 * smoothstep(0.02, 0.10, worn) * (1.0 - smoothstep(0.7, 0.9, worn));
 	color = mix(color, thin, smoothstep(0.12, 0.26, worn) * 0.85);
 	color = mix(color, dirt, smoothstep(0.28, 0.38, worn) * 0.95);
+	// รอยเท้าที่เกิดเอง แคบ ขอบแหว่ง หญ้าบางลงก่อนแล้วค่อยเห็นดิน
+	float trail = texture(trails, (place / cell_size + 0.5) / map_size + wobble * 0.10 / (map_size * cell_size)).r;
+	float trod = trail + (fray * 0.75 + drift * 0.16) * smoothstep(0.05, 0.25, trail);
+	color = mix(color, thin, smoothstep(0.18, 0.42, trod) * 0.80);
+	color = mix(color, dirt * vec3(0.96, 0.94, 0.92), smoothstep(0.42, 0.66, trod) * 0.90);
 	// ริมผนังและฐานของทุกอย่างหญ้าบางลงเป็นดินย่ำ กว้างแคบไม่เท่ากัน
 	float foot = texture(feet, cell_uv(place)).r;
 	float rim = foot + drift * 0.30 + fray * 0.55;
@@ -318,7 +325,7 @@ void fragment() {
 	color *= 1.0 - 0.26 * smoothstep(0.86, 0.99, foot);
 
 	// หิมะบางตรงที่คนเดินและในป่า เห็นพื้นลอดเป็นปื้น
-	float bare = max(max(smoothstep(0.30, 0.50, road), smoothstep(0.26, 0.40, worn)) * 0.75, yard * 0.65);
+	float bare = max(max(smoothstep(0.30, 0.50, road), max(smoothstep(0.26, 0.40, worn), smoothstep(0.36, 0.60, trod))) * 0.75, yard * 0.65);
 	bare = max(bare, smoothstep(0.35, 0.6, near.b) * 0.35);
 	bare = max(bare, smoothstep(0.42, 0.60, shore));
 	float snow = smoothstep(0.0, 0.35, season.w * 1.25 - bare - (stroke * 0.7 + fine * 0.3) * 0.55 * (0.4 + bare));

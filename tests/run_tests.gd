@@ -383,6 +383,76 @@ func test_roads_curve() -> void:
 	check(town.road_shape().spot(Vector2i(38, 36)) == Vector2(38, 36), "bridges stay put")
 
 
+## ผู้เล่นลากทางด้วยเมาส์เป็นเส้นอิสระ ย้อนกลับคือลบปลาย และกลับไปวางตามช่องได้
+func test_player_draws_a_road() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 3)
+	for cell in Town.cells_in(Rect2i(2, 2, 34, 12)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var build := BuildController.new()
+	var mouse := [Vector2(4.2, 5.1)]
+	build.sim = sim
+	build.pick = func() -> Vector2i: return Vector2i(mouse[0].round())
+	build.pick_point = func() -> Vector2: return mouse[0]
+	build.select_tool(BuildController.Tool.ROAD)
+	build._process(0.1)
+	check(build.draws_lines() and build.planned_line().points.size() == 1, "before drawing only one spot shows")
+	check(build.marks().size() == 1 and build.marks()[0].has("line"), "it is shown as a round mark")
+	build._press()
+	for i in range(1, 31):
+		mouse[0] = Vector2(4.2 + i * 0.3, 5.1 + sin(i * 0.2) * 2.0)
+		build._process(0.1)
+	var far := build.planned_line().points[-1]
+	check(far.distance_to(mouse[0]) < 0.2, "the line follows the hand")
+	for i in range(30, 19, -1):
+		mouse[0] = Vector2(4.2 + i * 0.3, 5.1 + sin(i * 0.2) * 2.0)
+		build._process(0.1)
+	check(build.planned_line().points[-1].distance_to(mouse[0]) < 0.45, "drawing back shortens it")
+	check(build.problem_text() == "", "it can be built")
+	build._release()
+	check(sim.town.lines.size() == 1 and sim.town.road_cells().size() >= 6, "the road is laid as one line")
+	check(RoadLine.length_of(sim.town.lines[0].points) < 8.5, "without the part taken back")
+	# ทางขอบไม้เลือกได้ ลานกว้างและโหมดตามช่องยังวางเป็นช่อง
+	check(BuildController.ROADS.any(func(road: Array) -> bool: return road[1] == Streets.Way.LOGS), "log-edged paths can be chosen")
+	build.on_grid = true
+	check(build.planned_line() == null, "on the grid there is no free line")
+	mouse[0] = Vector2(6, 10)
+	build._process(0.1)
+	build._press()
+	mouse[0] = Vector2(12, 10)
+	build._process(0.1)
+	build._release()
+	check(sim.town.lines.size() == 1 and sim.town.has_road(Vector2i(9, 10)), "a road on the grid is cells only")
+	build.free()
+
+
+## คนเดินซ้ำจนหญ้าเป็นดิน เดินง่ายขึ้น บันทึกได้ และหายเองเมื่อเลิกเดิน
+func test_footpaths_appear_and_heal() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 3)
+	for cell in Town.cells_in(Rect2i(2, 2, 34, 12)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	sim.town.place_road([Vector2i(9, 6)] as Array[Vector2i])
+	var trails := sim.town.trails
+	var walk := func(who: int) -> void:
+		for i in 60:
+			sim.pathfinder.refresh_trails(sim.town, trails.step(who, Vector2(4.0 + i * 0.2, 6.0), sim.town.is_soft))
+	walk.call(1)
+	check(not trails.worn.is_empty() and not trails.is_trodden(Vector2i(6, 6)), "one walk only bends the grass")
+	for i in 30:
+		walk.call(2 + i)
+	check(trails.is_trodden(Vector2i(6, 6)) and is_equal_approx(sim.pathfinder.cost_at(Vector2i(6, 6)), Pathfinder.TRAIL_COST), "many walks make a path that is easier")
+	check(not trails.is_trodden(Vector2i(9, 6)) and sim.pathfinder.cost_at(Vector2i(9, 6)) == Pathfinder.ROAD_COST, "a road stays a road")
+	check(not trails.is_trodden(Vector2i(6, 8)), "grass beside it is untouched")
+	var paint := TrailsPaint.new(trails, sim.world.size)
+	check(paint.texture.get_width() == 40 * Trails.PER_CELL, "the picture covers the map")
+	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(again.town.trails.worn == trails.worn and again.town.trails.is_trodden(Vector2i(6, 6)), "footpaths are saved")
+	check(is_equal_approx(again.pathfinder.cost_at(Vector2i(6, 6)), Pathfinder.TRAIL_COST), "and still easier after loading")
+	for i in Trails.MOST / Trails.FADE + 1:
+		sim.pathfinder.refresh_trails(sim.town, trails.fade())
+	check(trails.worn.is_empty() and not trails.is_trodden(Vector2i(6, 6)), "unused footpaths grow over")
+	check(is_equal_approx(sim.pathfinder.cost_at(Vector2i(6, 6)), Pathfinder.TERRAIN_COSTS[WorldMap.Terrain.GRASS]), "and cost what grass costs")
+
+
 ## ทางที่ลากเองเป็นเส้นโค้งอิสระ ช่องที่เส้นผ่านใช้คิดการเชื่อมต่อ
 func test_drawn_roads() -> void:
 	var world := WorldMap.new(Vector2i(32, 32), 1, true)

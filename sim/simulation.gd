@@ -24,6 +24,8 @@ const START_SKILL_MAX := 3
 const WANDER_RADIUS := 9
 ## ย่านบ้านดูว่าของพอสร้างหลังถัดไปหรือยังทุกกี่ tick
 const GROW_TICKS := 10
+## หญ้าบนรอยเท้าขึ้นคืนทีละนิดทุกชั่วโมงในเกม
+const TRAIL_TICKS := roundi(DAY_SECONDS / 24.0 / STEP)
 const REST_MIN := 1.0
 const REST_MAX := 4.0
 
@@ -192,6 +194,8 @@ func tick() -> void:
 	eras.tick(ticks)
 	festival.tick(day(), now_hour, raids.is_calm())
 	battle.update(ticks, STEP, now_hour)
+	if ticks % TRAIL_TICKS == 0:
+		pathfinder.refresh_trails(town, town.trails.fade())
 	for villager in villagers:
 		_needs.grow_hungry(villager, STEP)
 		neighbors.grow_lonely(villager, STEP)
@@ -204,6 +208,7 @@ func tick() -> void:
 		villager.previous_position = villager.position
 		if villager.is_walking():
 			villager.walk(STEP, pathfinder)
+			pathfinder.refresh_trails(town, town.trails.step(villager.id, villager.position, town.is_soft))
 			if not villager.is_walking() and villager.task == Villager.Task.NONE:
 				villager.rest_time = _rng.randf_range(REST_MIN, REST_MAX)
 		elif villager.task in [Villager.Task.GO_TO_EAT, Villager.Task.EAT]:

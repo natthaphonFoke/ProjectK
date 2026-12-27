@@ -45,6 +45,7 @@ var _cells: Image
 var _walks: Dictionary[Vector2i, Vector2] = {}
 var _texture: ImageTexture
 var _road_paint: RoadPaint
+var _trails: TrailsPaint
 ## ของที่ตั้งบนพื้นนอกจากอาคาร แต่ละวิวคืนรอยฐานของตัวเอง
 var things: Array[Callable] = []
 var footings: Footings
@@ -93,6 +94,9 @@ func setup(sim: Simulation) -> void:
 		users.append(Look.brook())
 		users.append(Look.mist())
 		Look.grass().set_shader_parameter(&"paved", _paved_texture)
+		_trails = TrailsPaint.new(sim.town.trails, sim.world.size)
+		for material: ShaderMaterial in [_ground, Look.grass()]:
+			material.set_shader_parameter(&"trails", _trails.texture)
 		for material: ShaderMaterial in [_ground, Look.grass()]:
 			material.set_shader_parameter(&"feet", footings.texture)
 		_water.set_shader_parameter(&"feet", footings.texture)
@@ -293,6 +297,11 @@ static func is_beach(cell: Vector2i, size: Vector2i) -> bool:
 		return false
 	var at := Vector2(cell)
 	return out < 2.3 + 1.5 * sin(at.x * 0.31 + at.y * 0.23) + 1.2 * sin(at.x * 0.17 - at.y * 0.39 + 2.0)
+
+
+func _process(delta: float) -> void:
+	if _trails:
+		_trails.update(delta)
 
 
 func show_grid(on: bool) -> void:

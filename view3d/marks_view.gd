@@ -35,6 +35,7 @@ func _init(height: float) -> void:
 ## แต่ละชิ้นคือ {rect: Rect2i, color: Color, filled: bool} ใส่ inset ถ้าให้ร่นเข้าจากขอบ
 ## ใส่ plot: {corners} สี่มุมหน่วยเป็นช่อง ถ้าเอียง ใช้แทน rect
 ## ใส่ strip: {spot, ends} ถ้าเป็นแถบถนนจากกลางช่องไปหาช่องข้างๆ
+## ใส่ line: {points, width, starts, ends} ถ้าเป็นแถบตามเส้นอิสระ starts กับ ends คือปลายไหนมน
 func show_marks(marks: Array[Dictionary]) -> void:
 	if marks.is_empty():
 		mesh = null
@@ -46,6 +47,9 @@ func show_marks(marks: Array[Dictionary]) -> void:
 	for mark in marks:
 		if mark.has("strip"):
 			_strip(tool, mark.strip.spot, mark.strip.ends, mark.color)
+			continue
+		if mark.has("line"):
+			_ribbon(tool, mark.line, mark.color)
 			continue
 		if mark.has("plot"):
 			_plot(tool, mark.plot.corners, mark.color, mark.filled, mark.get("inset", 0.0))
@@ -174,6 +178,35 @@ func _strip(tool: SurfaceTool, spot: Vector2, ends: Array, color: Color) -> void
 			var turn := ways[other].orthogonal() * half
 			_triangle(tool, middle, middle + side, middle - turn)
 			_triangle(tool, middle, middle - side, middle + turn)
+
+
+## แถบตามเส้นที่ลากอิสระ ซอยขวางทางให้แนบไปกับเนิน
+func _ribbon(tool: SurfaceTool, line: Dictionary, color: Color) -> void:
+	tool.set_color(color)
+	var points: PackedVector2Array = line.points
+	var half: float = (line.width - 1.0 + STRIP) * Grid3D.CELL / 2.0
+	var across := maxi(1, ceili(half * 2.0 / PIECE)) if Grid3D.relief else 1
+	var last := points.size() - 1
+	var sides := PackedVector2Array()
+	for i in points.size():
+		var way := points[mini(i + 1, last)] - points[maxi(i - 1, 0)]
+		sides.append((way.normalized() if way.length() > 0.0 else Vector2.RIGHT).orthogonal() * half)
+	for i in last:
+		for k in across:
+			var from := float(k) / across * 2.0 - 1.0
+			var to := float(k + 1) / across * 2.0 - 1.0
+			_band(tool, points[i] * Grid3D.CELL + sides[i] * from, points[i] * Grid3D.CELL + sides[i] * to,
+				points[i + 1] * Grid3D.CELL + sides[i + 1] * to, points[i + 1] * Grid3D.CELL + sides[i + 1] * from)
+	for end: Array in [[line.starts, 0, -1.0], [line.ends, last, 1.0]]:
+		if not end[0]:
+			continue
+		var middle := points[end[1]] * Grid3D.CELL
+		var parts := ROUND if last == 0 else ROUND / 2
+		var turn := (TAU if last == 0 else PI) / parts * float(end[2])
+		for i in parts:
+			_split(tool, middle, middle + sides[end[1]].rotated(turn * i), middle + sides[end[1]].rotated(turn * (i + 1)))
+		if last == 0:
+			break
 
 
 ## แปลงที่เอียงได้ กรอบมุมมนไปตามพื้น

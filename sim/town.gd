@@ -44,6 +44,8 @@ var _roads: Dictionary[Vector2i, bool] = {}
 var _ways: Dictionary[Vector2i, int] = {}
 ## ทางที่ผู้เล่นลากเอง เส้นหลังทับเส้นก่อน ช่องที่เส้นผ่านอยู่ใน _roads ด้วย
 var lines: Array[RoadLine] = []
+## รอยเท้าที่คนเดินซ้ำจนเป็นทางเอง
+var trails := Trails.new()
 ## ช่องของทางที่ลากเองซึ่งกว้างพอเป็นลาน และช่องของทางที่แคบกว่านั้น
 var _drawn: Dictionary[Vector2i, bool] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
@@ -567,6 +569,19 @@ func plan_line(raw: PackedVector2Array, way: int, width: float) -> RoadLine:
 	return RoadLine.of(line, way, width)
 
 
+## หญ้าโล่งที่คนเดินซ้ำแล้วเป็นรอยได้
+func is_soft(cell: Vector2i) -> bool:
+	return world.terrain_at(cell) in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST] and not _roads.has(cell) and not _building_at.has(cell) and not _decor.has(cell)
+
+
+## เหมือน plan_line แต่ทางกว้างแคบลงเองเมื่อข้างทางมีของขวาง
+func fit_line(raw: PackedVector2Array, way: int, width: float) -> RoadLine:
+	var line := plan_line(raw, way, width)
+	while line.width > 1.0 and check_path(line.cells()) not in [BuildError.OK, BuildError.CANT_AFFORD, BuildError.NO_SHORE]:
+		line = plan_line(raw, way, maxf(line.width - 0.5, 1.0))
+	return line
+
+
 ## ปลายทางที่ลากมาใกล้ทางเดิมต่อกันพอดี
 func _joined(point: Vector2) -> Vector2:
 	var road := Siting.nearest_road(self, point, JOIN)
@@ -902,7 +917,7 @@ func to_data() -> Dictionary:
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
 	return {"era": era, "quarter": quarter.cells(), "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
-		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data())}
+		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data()), "trails": trails.to_data()}
 
 
 ## สิ่งที่คำนวณได้จากตำแหน่ง เช่น การติดถนนและการรวมบ้าน ไม่ได้บันทึกแต่คิดใหม่
@@ -942,6 +957,7 @@ func load_data(data: Dictionary) -> void:
 	# ไฟล์ที่บันทึกก่อนมีทางที่ลากเองไม่มีค่านี้
 	for saved: Array in data.get("lines", []):
 		lines.append(RoadLine.from_data(saved))
+	trails.load_data(data.get("trails", {}))
 	_decor.assign(data.get("decor", {}).duplicate(true))
 	_next_id = data.next_id
 	quarter.load_cells(data.get("quarter", []))

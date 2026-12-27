@@ -14,6 +14,8 @@ const TERRAIN_COSTS: Dictionary[int, float] = {
 	WorldMap.Terrain.ROCK: 2.5,
 	WorldMap.Terrain.SLOPE: 2.0,
 }
+## รอยเท้าที่คนเดินซ้ำจนเป็นดิน เดินง่ายกว่าหญ้าแต่สู้ถนนไม่ได้
+const TRAIL_COST := 1.35
 ## ว่ายน้ำหรือปีนออกจากที่ที่ปกติเดินไม่ได้
 const BARRIER_COST := 2.5
 
@@ -56,7 +58,7 @@ func rebuild(town: Town) -> void:
 			_grid.set_point_solid(cell, solid)
 			is_moved = true
 		# ช่องที่กั้นก็ต้องมีค่า คนที่เบียดออกจากวงล้อมเดินผ่านช่องพวกนี้
-		_grid.set_point_weight_scale(cell, STAIRS_COST if terrain == WorldMap.Terrain.CLIFF else ROAD_COST if town.is_crossed(cell) else TERRAIN_COSTS.get(terrain, BARRIER_COST))
+		_grid.set_point_weight_scale(cell, STAIRS_COST if terrain == WorldMap.Terrain.CLIFF else ROAD_COST if town.is_crossed(cell) else _ground_cost(town, cell))
 	for cell in town.decor_cells():
 		_grid.set_point_weight_scale(cell, YARD_COST)
 	for cell in town.street_things():
@@ -80,7 +82,19 @@ func rebuild(town: Town) -> void:
 ## ใช้เมื่อพื้นเปลี่ยนชนิดแต่ยังเดินได้เหมือนเดิม
 func refresh_cost(town: Town, cell: Vector2i) -> void:
 	_grid.set_point_weight_scale(cell,
-		ROAD_COST if town.has_road(cell) else TERRAIN_COSTS[town.world.terrain_at(cell)])
+		ROAD_COST if town.has_road(cell) else _ground_cost(town, cell))
+
+
+static func _ground_cost(town: Town, cell: Vector2i) -> float:
+	var cost: float = TERRAIN_COSTS.get(town.world.terrain_at(cell), BARRIER_COST)
+	return minf(cost, TRAIL_COST) if town.trails.is_trodden(cell) else cost
+
+
+## ช่องหญ้าที่เพิ่งเป็นรอยหรือรอยเพิ่งหาย ช่องที่มีของให้เดินอ้อมยังแพงเหมือนเดิม
+func refresh_trails(town: Town, cells: Array[Vector2i]) -> void:
+	for cell in cells:
+		if town.is_soft(cell) and _grid.get_point_weight_scale(cell) < YARD_COST:
+			_grid.set_point_weight_scale(cell, _ground_cost(town, cell))
 
 
 func is_reachable(from: Vector2i, to: Vector2i) -> bool:

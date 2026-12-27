@@ -9,6 +9,7 @@ uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D walls : filter_linear, repeat_disable;
 uniform sampler2D roads : filter_linear, repeat_disable;
 uniform sampler2D paved : filter_linear, repeat_disable;
+uniform sampler2D trails : filter_linear, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D feet : filter_linear, repeat_disable;
 // รอยเท้า 0.5 คือไม่มีใครเหยียบ มากกว่านั้นคือลู่ลง น้อยกว่าคือดีดกลับ
@@ -74,6 +75,7 @@ void vertex() {
 	vec2 way = textureLod(roads, cell_uv(at.xz), 0.0).rg;
 	room *= 1.0 - smoothstep(0.32, 0.52, way.r + tuft * 0.36 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r));
 	room *= 1.0 - smoothstep(0.14, 0.40, floor_kind.g + tuft * 0.4 + drift * 0.75 * smoothstep(0.02, 0.10, floor_kind.g));
+	room *= 1.0 - 0.96 * smoothstep(0.26, 0.60, textureLod(trails, (at.xz / cell_size + 0.5) / map_size, 0.0).r + tuft * 0.45);
 	room *= 1.0 - smoothstep(0.34, 0.56, floor_kind.r + drift * 0.6 + tuft * 0.3);
 	// ขึ้นชิดผนังเป็นหย่อมๆ ไม่ทะลุเข้าไปในตัวบ้าน
 	float foot = textureLod(feet, cell_uv(at.xz), 0.0).r;
