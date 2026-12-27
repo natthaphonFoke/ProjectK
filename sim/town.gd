@@ -30,6 +30,7 @@ var _street_kinds: Dictionary[Vector2i, Streets.Kind] = {}
 var _street_things: Dictionary[Vector2i, Array] = {}
 var _streets_due := true
 var _road_shape: RoadShape
+var _courts: Courts
 var quarter: Quarter
 var _roads: Dictionary[Vector2i, bool] = {}
 ## ผิวทางที่เลือกไว้ (Streets.Way) ถนนจากเซฟเก่าไม่มีชื่ออยู่ในนี้
@@ -103,19 +104,38 @@ func _find_streets() -> void:
 		_road_shape = bend_roads(road_cells())
 
 
+## ลานที่บ้านล้อม ทุ่งเลี้ยงสัตว์ และของที่พาดข้ามซอย
+func courts() -> Courts:
+	if _courts == null:
+		_courts = Courts.find(self)
+	return _courts
+
+
+## ป่าใกล้บ้านเปลี่ยน ลานอาจเปิดหรือปิด
+func forget_courts() -> void:
+	_courts = null
+
+
 ## ช่องที่มีม้านั่ง ทั้งที่ผู้เล่นวางและที่ขึ้นเองบนลาน
 func seats() -> Array[Vector2i]:
 	var found: Array[Vector2i] = []
-	found.assign(_decor.keys().filter(is_bench) + street_things().keys().filter(is_bench))
+	found.assign(_decor.keys().filter(is_bench) + street_things().keys().filter(is_bench) + courts().seat_cells())
 	return found
 
 
 func is_bench(cell: Vector2i) -> bool:
-	return decor_at(cell) == Decor.SEAT or street_things().get(cell, [-1])[0] == Streets.Thing.BENCH
+	return decor_at(cell) == Decor.SEAT or street_things().get(cell, [-1])[0] == Streets.Thing.BENCH or courts().court_of_seat(cell) != null
 
 
 func bench_yaw(cell: Vector2i) -> float:
-	return decor_yaw(cell) if _decor.has(cell) else street_things()[cell][1] * PI / 2.0
+	var court := courts().court_of_seat(cell)
+	return decor_yaw(cell) if _decor.has(cell) else court.seats[cell].z if court else street_things()[cell][1] * PI / 2.0
+
+
+## จุดที่นั่งจริง ที่นั่งในลานอยู่ชิดจุดเด่น ไม่ใช่กลางช่อง
+func bench_spot(cell: Vector2i) -> Vector2:
+	var court := courts().court_of_seat(cell)
+	return Vector2(court.seats[cell].x, court.seats[cell].y) if court else Vector2(cell)
 
 
 ## น้ำที่ยังไม่มีอะไรอยู่ข้างบน
@@ -173,6 +193,7 @@ func used_cells() -> Array[Vector2i]:
 	cells.append_array(quarter.decks())
 	for yard in yards:
 		cells.append(yard.cell)
+	cells.append_array(courts().in_the_way())
 	return cells
 
 
@@ -675,6 +696,7 @@ func upgrade_cost_of(home: Building) -> Dictionary[int, int]:
 
 func set_era(new_era: int) -> void:
 	era = new_era
+	_courts = null
 	changed.emit()
 
 
@@ -804,8 +826,10 @@ func _after_change(find_yards := true) -> void:
 	_refresh_connections()
 	_refresh_blocks()
 	_refresh_capacity()
+	_courts = Courts.open(self)
 	if find_yards:
 		yards = Neighborhoods.find_yards(self, yards)
+	_courts.settle(self)
 	changed.emit()
 
 

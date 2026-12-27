@@ -133,6 +133,12 @@ func replan() -> void:
 		for side in HomePlan.SIDES:
 			if not open.has(cell + side) and not ways.has(cell + side):
 				ways[cell + side] = _way_at(cell + side, open)
+	# ที่ว่างที่ย่านล้อมไว้เป็นลาน บ้านรอบลานหันหน้าเข้าหา
+	var free := func(cell: Vector2i) -> bool: return not open.has(cell) and _town.check_cell(cell) == Town.BuildError.OK
+	for court in Courts.pockets(ways.keys(), free, func(cell: Vector2i) -> bool: return HomeSite.is_cottage(_town, cell) or open.has(cell)):
+		for cell: Vector2i in court:
+			if ways.get(cell, 0) > 0:
+				ways[cell] = HomePlan.COURT
 	if plan == null or open != _open or ways != _ways:
 		_open = open
 		_ways = ways

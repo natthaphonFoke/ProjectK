@@ -93,7 +93,7 @@ static func is_seat(town: Town, cell: Vector2i) -> bool:
 
 
 static func _is_open(town: Town, cell: Vector2i) -> bool:
-	return town.check_cell(cell) == Town.BuildError.OK and not town.quarter.has(cell) \
+	return town.check_cell(cell) == Town.BuildError.OK and not town.quarter.has(cell) and not town.courts().is_set_aside(town, cell) \
 		and around(cell).filter(func(c: Vector2i) -> bool: return is_seat(town, c)).size() >= MIN_SEATS
 
 

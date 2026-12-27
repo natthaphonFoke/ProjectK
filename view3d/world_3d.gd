@@ -44,6 +44,7 @@ var _flag := FlagView.new()
 var _posts := Node3D.new()
 var _props := PropsView.new()
 var _streets := StreetsView.new()
+var _courts: CourtsView
 var _water_plants := WaterPlants.new()
 var _cliffs := CliffsView.new()
 var _streams := HighWater.new()
@@ -85,6 +86,11 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_ground.setup(sim)
 	add_child(_ground)
 	add_child(_props)
+	if Look.painted:
+		_courts = CourtsView.new()
+		add_child(_courts)
+		_courts.setup(sim)
+		_props.reserved = _courts.taken
 	_props.setup(sim)
 	add_child(_streets)
 	_streets.setup(sim)
@@ -157,6 +163,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	if Look.painted:
 		chores.append(_water_plants.refresh)
 		chores.append(_cliffs.refresh)
+	if _courts:
+		chores.push_front(_courts.refresh)
 	if _nature:
 		chores.append(func() -> void: _nature.take_sides(_props.furnished))
 	sim.town.changed.connect(func() -> void:

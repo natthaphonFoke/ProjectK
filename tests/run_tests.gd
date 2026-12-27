@@ -1,6 +1,7 @@
 extends SceneTree
 ## godot --headless --path . --script res://tests/run_tests.gd
 ## รันทุกเมธอด test_* แล้วออกด้วยรหัส 1 ถ้ามีข้อใดไม่ผ่าน
+## รันเฉพาะบางเมธอดได้โดยเติม "-- คำในชื่อ" เช่น -- courts
 ## แบ่งรันพร้อมกันได้โดยเติม "-- ส่วนที่/จำนวนส่วน" เช่น -- 0/4 ถึง -- 3/4
 
 var _failures := 0
@@ -10,14 +11,17 @@ var _checks := 0
 func _init() -> void:
 	var part := 0
 	var parts := 1
+	var only := ""
 	for argument in OS.get_cmdline_user_args():
 		if "/" in argument:
 			part = argument.get_slice("/", 0).to_int()
 			parts = maxi(argument.get_slice("/", 1).to_int(), 1)
+		else:
+			only = argument
 	var index := 0
 	var count := 0
 	for method in get_method_list():
-		if method.name.begins_with("test_"):
+		if method.name.begins_with("test_") and (only == "" or only in method.name):
 			if index % parts == part:
 				count += 1
 				call(method.name)
@@ -164,6 +168,82 @@ func test_painted_homes_grow_and_make_room() -> void:
 	check(town.building_at(Vector2i(23, 36)) != null, "the others stay")
 	town.demolish(Vector2i(23, 36))
 	check(town.building_at(Vector2i(23, 36)) == null and not town.quarter.has(Vector2i(23, 36)), "a home taken down stays down")
+
+
+## ย่านที่ล้อมที่ว่าง hole ไว้
+func _paint_around(town: Town, hole: Rect2i) -> void:
+	var ring := Town.cells_in(hole.grow(2)).filter(func(cell: Vector2i) -> bool: return not hole.has_point(cell))
+	var cells: Array[Vector2i] = []
+	cells.assign(ring)
+	town.paint_homes(cells)
+	_raise_homes(town)
+
+
+func test_homes_around_an_open_place_make_a_court() -> void:
+	for era in 2:
+		var town := _quarter_town()
+		town.set_era(era)
+		var hole := Rect2i(24, 38, 3, 3)
+		_paint_around(town, hole)
+		var court := town.courts().court_at(Vector2i(25, 39))
+		check(court != null and court.cells.size() == 9 and court.heart == Vector2i(25, 39), "nine open cells are one court with its heart in the middle")
+		check(court.feature != Courts.Feature.FIRE or town.is_yard(court.heart), "a fire court is a real campfire")
+		for seat: Vector2i in court.seats:
+			check(seat in court.cells and town.is_bench(seat) and town.bench_spot(seat).distance_to(Vector2(seat)) < 1.0, "the seats are in the court")
+		for lot in town.quarter.plan.lots:
+			var ahead := lot.edges()[0] if lot.is_free else HomePlan.beside(lot.rect, lot.facing)
+			var beside := lot.edges().any(func(edge: Array) -> bool: return edge.all(hole.has_point))
+			check(not beside or ahead.any(hole.has_point), "a home beside the court looks into it")
+		# สร้างทับได้ ลานเล็กลงหรือหายไป
+		check(town.place_building(BuildingTypes.COTTAGE, Vector2i(24, 38)) != null, "a court does not keep the land")
+		check(town.courts().court_at(Vector2i(24, 38)) == null, "the taken cells left the court")
+	var town := _quarter_town()
+	_paint_around(town, Rect2i(24, 38, 1, 1))
+	var small := town.courts().court_at(Vector2i(24, 38))
+	check(small != null and small.feature in Courts.SMALL_CHOICES, "one open cell gets a small thing")
+	_paint_around(town, Rect2i(34, 36, 5, 4))
+	check(town.courts().court_at(Vector2i(36, 38)) == null, "twenty open cells are a meadow, not a court")
+	town.erase_homes(Town.cells_in(Rect2i(22, 38, 2, 3)))
+	check(town.courts().court_at(Vector2i(24, 38)) == null, "a court without walls is gone")
+
+
+func test_courts_bring_people_together() -> void:
+	var sim := _farm_sim()
+	var town := sim.town
+	town.stock.capacity = 5000
+	town.stock.add(Goods.Kind.WOOD, 2000)
+	town.stock.add(Goods.Kind.STONE, 2000)
+	town.set_era(1)
+	var spot := Vector2i(24, 38)
+	for cell in Town.cells_in(Rect2i(20, 34, 12, 12)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	_paint_around(town, Rect2i(spot, Vector2i(3, 3)))
+	var court := town.courts().court_at(spot + Vector2i.ONE)
+	check(court != null and court.feature != Courts.Feature.FIRE, "a court with seats between the homes")
+	check(sim.pathfinder.cost_at(court.heart) == Pathfinder.YARD_COST, "people walk around its heart")
+	var seats := court.seats.keys()
+	for i in 2:
+		var who := sim.villagers[i]
+		who.drop_task()
+		who.position = seats[i]
+		who.task = Villager.Task.SIT
+		who.work_cell = seats[i]
+		who.work_building = 0
+		who.work_left = 100.0
+	var before := sim.bonds.between(sim.villagers[0], sim.villagers[1])
+	sim.bonds.update()
+	check(sim.bonds.between(sim.villagers[0], sim.villagers[1]) != before, "two who sit in one court get to know each other")
+	# ป่าในลานที่ถูกโค่นเปิดลานใหม่ทันที เกมที่โหลดกลับมาจึงเหมือนกัน
+	town.erase_homes(town.quarter.cells())
+	for cell in Town.cells_in(Rect2i(spot, Vector2i(3, 3))):
+		sim.world.set_terrain(cell, WorldMap.Terrain.FOREST)
+	_paint_around(town, Rect2i(spot, Vector2i(3, 3)))
+	check(town.courts().courts.is_empty(), "trees fill the open place")
+	for cell in Town.cells_in(Rect2i(spot, Vector2i(3, 3))):
+		sim.world.take(cell, 999)
+	check(town.courts().court_at(spot) != null and sim.pathfinder.cost_at(town.courts().court_at(spot).heart) == Pathfinder.YARD_COST, "the court opens when the trees are gone")
+	var copy := Simulation.from_data(sim.to_data())
+	check(copy.town.courts().in_the_way() == sim.town.courts().in_the_way(), "a loaded town has the same courts")
 
 
 func test_painted_homes_wait_for_goods_and_spare_a_plan() -> void:

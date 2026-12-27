@@ -261,6 +261,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		seat = Vector2(yard.cell) + YardView3D.seat_offset(yard, villager.work_cell, distance) - villager.position
 	elif villager.indoors:
 		seat = _into_home()
+	elif villager.task == Villager.Task.SIT and _sim.town.is_bench(villager.work_cell):
+		seat = _sim.town.bench_spot(villager.work_cell) - villager.position
 	if villager.task == Villager.Task.DOWN and villager.partner:
 		_show_carried(fraction)
 		return

@@ -8,6 +8,7 @@ const RIVAL := -0.25
 ## ความสนิทที่เพิ่มต่อวินาทีเมื่อนั่งหรือกินด้วยกัน และเมื่อทำงานข้างกัน
 const TOGETHER_SPEED := 0.006
 const WORK_SPEED := 0.0007
+const COURT_SHARE := 0.6
 ## ทำงานห่างกันไม่เกินนี้ถือว่าอยู่ข้างกัน หน่วยเป็นช่อง
 const WORK_DISTANCE := 3.0
 ## นิสัยเหมือนกันเข้ากันง่ายขึ้น นิสัยตรงข้ามขัดกัน
@@ -62,6 +63,17 @@ func update() -> void:
 	var seconds := CHECK_TICKS * Simulation.STEP
 	for yard in _town.yards:
 		_meet(_neighbors.people_at(yard), TOGETHER_SPEED * seconds, INF)
+	# นั่งคุยกันรอบบ่อน้ำ ต้นไม้ หรือโต๊ะในลานเดียวกัน
+	var sitting: Dictionary[Courts.Court, Array] = {}
+	for villager in _villagers:
+		if villager.task == Villager.Task.SIT:
+			var court := _town.courts().court_of_seat(villager.work_cell)
+			if court:
+				sitting.get_or_add(court, []).append(villager)
+	for court in sitting:
+		var people: Array[Villager] = []
+		people.assign(sitting[court])
+		_meet(people, TOGETHER_SPEED * COURT_SHARE * seconds, INF)
 	_meet(_villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.GATHER), WORK_SPEED * seconds, WORK_DISTANCE)
 
 

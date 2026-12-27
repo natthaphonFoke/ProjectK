@@ -121,6 +121,8 @@ const LANE_INSIDE := 2
 const RIM_GAP := 0.06
 const MARCH := 0.25
 const LEAST_BESIDE := 4
+## บ้านหันหน้าเข้าลานก่อนถนน
+const COURT := 5
 ## หนึ่งในกี่แยกของซอยเป็นลานโล่ง
 const GREEN_EVERY := 3
 ## ทิศหน้าบ้านตามลำดับของ Building.facing
@@ -130,7 +132,7 @@ var lots: Array[Lot] = []
 var lanes: Dictionary[Vector2i, bool] = {}
 var greens: Dictionary[Vector2i, bool] = {}
 var _open: Dictionary[Vector2i, bool]
-## ช่องที่คนเดินถึงและไม่มีวันเป็นบ้าน: 1 ที่โล่ง 2 ซอย 4 ถนน
+## ช่องที่คนเดินถึงและไม่มีวันเป็นบ้าน: 1 ที่โล่ง 2 ซอย 4 ถนน 5 ลานที่บ้านล้อม (COURT)
 var _ways: Dictionary[Vector2i, int] = {}
 
 
@@ -192,7 +194,7 @@ func _carve() -> void:
 	for cell in lanes:
 		_ways[cell] = 2
 	for cell in greens:
-		_ways[cell] = 2
+		_ways[cell] = COURT
 
 
 ## แต่ละช่องอยู่ห่างจากปลายทั้งสองของแนวที่ระบายติดกันเท่าใด

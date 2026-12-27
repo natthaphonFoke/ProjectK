@@ -636,8 +636,18 @@ func _on_terrain_changed(cell: Vector2i) -> void:
 	_production.refresh()
 	_work.forget_cells()
 	surroundings.refresh_near(cell)
-	if town.quarter.has(cell):
-		town.quarter.replan()
+	if Courts.matters(town, cell):
+		_refresh_courts(town.quarter.has(cell))
+
+
+## ป่าใกล้บ้านเปลี่ยน ที่ว่างตรงนั้นอาจกลายเป็นลานหรือหายไป
+func _refresh_courts(is_planned: bool) -> void:
+	var before := town.courts().in_the_way()
+	town.quarter.replan()
+	town.forget_courts()
+	if town.courts().in_the_way() != before:
+		town.changed.emit()
+	if is_planned:
 		town.quarter.planned.emit()
 
 

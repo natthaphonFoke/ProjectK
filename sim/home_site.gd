@@ -57,6 +57,11 @@ func is_afloat() -> bool:
 	return wet * 2 > front.x * front.y
 
 
+static func is_cottage(town: Town, cell: Vector2i) -> bool:
+	var other := town.building_at(cell)
+	return other != null and other.type == BuildingTypes.COTTAGE
+
+
 static func is_home(town: Town, cell: Vector2i) -> bool:
 	var other := town.building_at(cell)
 	if other:

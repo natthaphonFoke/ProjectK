@@ -38,6 +38,7 @@ const LAMP_EVERY := 5
 ## ถนนที่ห่างอาคารเกินนี้ไม่มีโคม
 const LAMP_NEAR := 3
 const LAMP_SIDE := 0.43
+const COURT_LAMP := 0.95
 const GLOW_SIZE := 5.0
 
 ## โมเดลของของตกแต่ง ต้นไม้ใช้แบบเดียวกับในป่า
@@ -60,6 +61,8 @@ const WATERSIDE: Array[StringName] = [&"boat"]
 var _sim: Simulation
 ## ช่องข้างบ้านที่มีของตั้งอยู่
 var furnished: Dictionary[Vector2i, bool] = {}
+## ช่องที่ลานและทุ่งใช้อยู่ (CourtsView)
+var reserved: Dictionary[Vector2i, bool] = {}
 ## ของที่ตั้งอยู่แล้ว ชิ้นที่เพิ่งมาจึงเด้งขึ้นจากพื้นได้
 var _standing: Dictionary[String, bool] = {}
 var _glass := StandardMaterial3D.new()
@@ -126,13 +129,12 @@ func refresh() -> void:
 	for child in get_children():
 		child.queue_free()
 	var places: Dictionary[StringName, Array] = {}
-	var taken: Dictionary[Vector2i, bool] = {}
+	var taken := reserved.duplicate()
 	for building: Building in _sim.town.buildings.values():
 		_furnish(building, places, taken)
 		if Look.painted and building.type == BuildingTypes.FARM:
 			_fence(building, places)
 	_line_shore(places)
-	_line_greens(places)
 	furnished = taken
 	var lamps := _lamp_places()
 	if not lamps.is_empty():
@@ -342,22 +344,6 @@ func _is_water(cell: Vector2i) -> bool:
 	return _sim.town.is_open_water(cell)
 
 
-## ลานกลางย่าน: บ่อน้ำ ม้านั่ง และกระถางดอกไม้
-func _line_greens(places: Dictionary[StringName, Array]) -> void:
-	var plan := _sim.town.quarter.plan
-	if plan == null:
-		return
-	for cell in plan.greens:
-		if not Town.cells_in(Rect2i(cell - Vector2i.ONE, Vector2i(3, 3))).all(func(near: Vector2i) -> bool: return plan.greens.has(near) or plan.lanes.has(near)) or not plan.lanes.has(cell):
-			continue
-		var middle := Grid3D.to_world(Vector2(cell))
-		places.get_or_add(&"well", []).append(Transform3D(Basis.from_scale(Vector3.ONE * 1.35), middle))
-		for i in 4:
-			var turn := Basis(Vector3.UP, i * PI / 2.0 + PI / 4.0)
-			places.get_or_add(&"seat", []).append(Transform3D(turn, middle + turn * Vector3(0, 0, 1.9)))
-			places.get_or_add(&"planter", []).append(Transform3D(turn, middle + turn * Vector3(0, 0, 3.2)))
-
-
 ## รั้วตามขอบไร่ เว้นด้านที่ติดถนนหรืออาคาร
 func _fence(building: Building, places: Dictionary[StringName, Array]) -> void:
 	if building.is_free:
@@ -386,6 +372,13 @@ func _lamp_places() -> Array[Transform3D]:
 	for cell in _sim.town.decor_cells():
 		if _sim.town.decor_at(cell) == Decor.LAMP:
 			lamps.append(decor_place(Decor.LAMP, _sim.town.decor_spot(cell), _sim.town.decor_yaw(cell)))
+	for court in _sim.town.courts().courts:
+		# ลานกว้างมีโคมหนึ่งต้นที่มุมหนึ่ง ส่องเข้าหาจุดเด่น
+		for corner: Vector2i in [Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(1, 1)]:
+			if court.feature != Courts.Feature.FIRE and court.heart + corner in court.cells:
+				var out := Vector2(corner)
+				lamps.append(Transform3D(Basis(Vector3.UP, atan2(out.y, -out.x)), Grid3D.to_world(Vector2(court.heart) + out * COURT_LAMP)))
+				break
 	for cell in _sim.town.road_cells():
 		if posmod(cell.x + cell.y, LAMP_EVERY) != 0 or not _near_building(cell) or _sim.town.street_things().has(cell) or _sim.town.is_stairs(cell):
 			continue

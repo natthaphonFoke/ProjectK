@@ -77,14 +77,15 @@ func _scatter(piece: StringName, standing: Dictionary[String, bool]) -> void:
 		standing[key] = true
 		births.append(0.0 if _is_first or _standing.has(key) else Look.now + i % 12 * 0.05)
 		colors.append(PropsView.tree_color(Grid3D.to_cell(spots[i].origin)) if piece == &"p_round" else Color.WHITE)
-	var mesh: Mesh
+	Look.scatter_mesh(self, _mesh_for(piece), spots, colors, Look.leaf() if piece == &"p_round" else BuildingModels.thing_material(), births).visibility_range_end = SEEN
+
+
+func _mesh_for(piece: StringName) -> Mesh:
 	if piece == &"p_round":
-		mesh = Look.mesh(piece)
-	elif piece.begins_with("q_"):
-		mesh = HomeBuilder.mesh_of(piece) if piece == &"q_sailboat" or piece == &"q_boat" else BuildingModels.house(piece)
-	else:
-		mesh = mesh_of(piece)
-	Look.scatter_mesh(self, mesh, spots, colors, Look.leaf() if piece == &"p_round" else BuildingModels.thing_material(), births).visibility_range_end = SEEN
+		return Look.mesh(piece)
+	if piece.begins_with("q_"):
+		return HomeBuilder.mesh_of(piece) if piece == &"q_sailboat" or piece == &"q_boat" else BuildingModels.house(piece)
+	return mesh_of(piece)
 
 
 func _add(piece: StringName, cell: Vector2, yaw := 0.0, height := SINK, size := 1.0) -> void:

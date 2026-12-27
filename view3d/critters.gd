@@ -21,6 +21,8 @@ const HOME_RANGE := 13
 const BOAT_ROOM := 2
 const SHY_DISTANCE := 1.1
 const HURRY := 3.0
+## ทุ่งข้างบ้านหนึ่งทุ่งมีสัตว์ชนิดนี้กี่ตัว
+const GRAZERS: Dictionary[StringName, int] = {&"p_sheep": 2, &"p_cow": 1}
 ## แกะในคอก: คอกละกี่ตัว และแสดงได้มากสุดกี่คอก
 const FLOCK := 4
 const PENS := 6
@@ -42,6 +44,8 @@ class Critter:
 	var place := Vector3.ZERO
 	## คอกที่อยู่ คืน null ถ้าเป็นสัตว์ที่เดินอิสระ
 	var pen: Building
+	## ทุ่งหน้าบ้านที่ตัวนี้อยู่ ไม่มีพื้นที่ถ้าเดินอิสระ
+	var field := Rect2i()
 	## แกะในคอก แม้ยังไม่มีคอก
 	var is_kept := false
 
@@ -56,6 +60,7 @@ func setup(sim: Simulation) -> void:
 	_sim = sim
 	_rng.seed = 12
 	sim.town.changed.connect(_fill_pens)
+	sim.town.changed.connect(_fill_fields)
 	sim.town.changed.connect(_make_way)
 	for kind in COUNTS:
 		var spots: Array[Transform3D] = []
@@ -79,6 +84,7 @@ func setup(sim: Simulation) -> void:
 		_many[kind] = node.multimesh
 		node.custom_aabb = AABB(Vector3(-60, -2, -60), Vector3(_sim.world.size.x * Grid3D.CELL + 120, 60, _sim.world.size.y * Grid3D.CELL + 120))
 	_fill_pens()
+	_fill_fields()
 
 
 ## ผู้เล่นปรับที่ดิน ตัวที่ยืนอยู่ไม่ได้แล้วย้ายไปที่อื่น
@@ -115,6 +121,26 @@ func _fill_pens() -> void:
 				critter.part = 1.0
 
 
+## สัตว์ที่เดินอิสระเข้าไปอยู่ในทุ่งที่มีกำแพง ทุ่งละวัวหนึ่งแกะสอง
+func _fill_fields() -> void:
+	var fields := _sim.town.courts().fields
+	for critter in _critters:
+		if critter.is_kept or not GRAZERS.has(critter.kind):
+			continue
+		var number := critter.index / GRAZERS[critter.kind]
+		critter.field = fields[number] if number < fields.size() else Rect2i()
+		var cell := Grid3D.to_cell(critter.place)
+		if critter.field.has_area() and not critter.field.has_point(cell):
+			critter.place = Grid3D.to_world(Vector2(critter.field.position) + Vector2(critter.field.size - Vector2i.ONE) * Vector2(_rng.randf(), _rng.randf()))
+		elif not _suits(critter.kind, cell, critter.field):
+			critter.place = _first_place(critter.kind, critter.index)
+		else:
+			continue
+		critter.from = critter.place
+		critter.to = critter.place
+		critter.part = 1.0
+
+
 func _pen_spot(pen: Building) -> Vector3:
 	var spot := Vector3(_rng.randf_range(MEADOW.position.x, MEADOW.end.x), 0, _rng.randf_range(MEADOW.position.y, MEADOW.end.y))
 	return Grid3D.to_world(pen.middle()) + Basis(Vector3.UP, pen.yaw()) * spot
@@ -143,8 +169,12 @@ func _first_place(kind: StringName, index: int) -> Vector3:
 	return Grid3D.to_world(Vector2(-7, 9 * index)) if way == Way.SAIL and index < 2 else Vector3.ZERO
 
 
-func _suits(kind: StringName, cell: Vector2i) -> bool:
+func _suits(kind: StringName, cell: Vector2i, field := Rect2i()) -> bool:
 	if WAYS[kind] == Way.WALK:
+		if field.has_area():
+			return field.has_point(cell)
+		if _sim.town.courts().court_at(cell) or _sim.town.courts().is_field(cell):
+			return false
 		return _sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS and not _sim.town.has_road(cell) and _sim.town.building_at(cell) == null and not _sim.town.is_yard(cell)
 	for around in Neighborhoods.around(cell):
 		if not _sim.town.is_water(around) or _sim.town.building_at(around):
@@ -221,7 +251,7 @@ func _choose(critter: Critter) -> void:
 	var cell := Grid3D.to_cell(critter.place)
 	var options: Array[Vector2i] = []
 	for next in Neighborhoods.around(cell):
-		if _suits(critter.kind, next):
+		if _suits(critter.kind, next, critter.field):
 			options.append(next)
 	critter.wait = 1.0
 	if options.is_empty():

@@ -61,6 +61,8 @@ func rebuild(town: Town) -> void:
 		_grid.set_point_weight_scale(cell, YARD_COST)
 	for yard in town.yards:
 		_grid.set_point_weight_scale(yard.cell, YARD_COST)
+	for cell in town.courts().in_the_way():
+		_grid.set_point_weight_scale(cell, YARD_COST)
 	# ถนนบนพื้นดินไม่กั้นทาง พื้นที่ที่เดินถึงกันจึงเหมือนเดิม
 	if is_moved:
 		_label_areas()

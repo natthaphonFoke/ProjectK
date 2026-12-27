@@ -10,6 +10,9 @@ const WATER_HEIGHT := -0.38
 const WATER_SIZE := 1200.0
 const GRID_STRENGTH := 0.10
 ## ความกว้างที่กลางทางของแต่ละผิว ถนนหินเต็มช่องเป็น 1 ทางดินแคบพอดีตัวคน และเลขผิวที่ shader ใช้แยก
+## พื้นลานตามจุดเด่น สวนกับใต้ต้นไม้เป็นหญ้า
+const COURT_WAYS: Dictionary[Courts.Feature, Streets.Way] = {
+	Courts.Feature.WELL: Streets.Way.PATH, Courts.Feature.TABLE: Streets.Way.GRAVEL, Courts.Feature.BOARD: Streets.Way.GRAVEL, Courts.Feature.FOUNTAIN: Streets.Way.COBBLE}
 const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.80, 0.42), Streets.Way.COBBLE: Vector2(1.0, 1.0)}
 ## ซอยในย่าน และพื้นที่คนย่ำรอบเรือนแถว
 const TOWN_LANE := Vector2(0.82, 1.0)
@@ -214,6 +217,10 @@ func _find_walks() -> Dictionary[Vector2i, Vector2]:
 			if town.is_water(cell):
 				continue
 			walks[cell] = WAYS[Streets.Way.COBBLE if town.era > 0 else Streets.Way.GRAVEL]
+	for court in town.courts().courts:
+		for cell in court.cells:
+			if COURT_WAYS.has(court.feature) and not town.is_water(cell):
+				walks[cell] = WAYS[Streets.Way.COBBLE if town.era > 0 and court.cells.size() >= Courts.WIDE else COURT_WAYS[court.feature]]
 	for cell in town.road_cells():
 		if not town.is_water(cell) and not town.is_stairs(cell):
 			walks[cell] = WAYS[town.way_of(cell)]
