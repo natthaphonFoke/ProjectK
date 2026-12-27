@@ -306,7 +306,7 @@ h.limb([(-.62,-.72,.62),(-.62,-.72,.68)],[.085,.085],'hay',8,.8); basket(h,.38,-
 h=House('q_peg'); h.bar((0,0,-.1),(.02,.01,.46),.045,'timber',1.05,6); h.limb([(0,0,.13),(0,0,.19)],[.062,.062],'sand',7,1.05); h.quad([Vector((.02,-.02,.42)),Vector((.24,-.03,.36)),Vector((.22,-.03,.26)),Vector((.02,-.02,.30))],'cloth',1.05,Vector((0,-1,.2)),.5); h.done()
 h=House('q_boat'); boat(h,0,0,-.06,0,1.5); h.bar((-.25,-.30,.26),(.45,.34,.30),.018,'plank',1.1); h.bar((-.05,.30,.26),(.58,-.24,.30),.018,'plank',1.1); h.done()
 h=House('q_sailboat'); boat(h,0,0,-.08,0,2.1); h.bar((.12,0,.05),(.12,0,1.75),.030); h.bar((.12,0,.52),(-.72,0,.56),.020)
-h.quad([Vector((.09,.012,.58)),Vector((-.70,.012,.62)),Vector((-.10,.012,1.25)),Vector((.09,.012,1.66))],'plaster',1.06,Vector((0,-1,.3)),.5); h.quad([Vector((.17,.0,.55)),Vector((.92,0,.36)),Vector((.17,0,1.50)),Vector((.17,0,1.45))],'cloth',1.04,Vector((0,-1,.3)),.5); h.face([Vector((.12,0,1.75)),Vector((-.16,0,1.82)),Vector((.12,0,1.90))],'gold',1.05,Vector((0,-1,.2)),[.1,.9,.1],1); h.done()
+h.quad([Vector((.09,.012,.58)),Vector((-.70,.012,.62)),Vector((-.10,.012,1.25)),Vector((.09,.012,1.66))],'plaster',1.06,Vector((0,-1,.3)),.5); h.quad([Vector((.17,.0,.55)),Vector((.92,0,.36)),Vector((.17,0,1.50)),Vector((.17,0,1.45))],'plaster',1.04,Vector((0,-1,.3)),.5); h.face([Vector((.12,0,1.75)),Vector((-.16,0,1.82)),Vector((.12,0,1.90))],'gold',1.05,Vector((0,-1,.2)),[.1,.9,.1],1); h.done()
 # ===== plants in still water, origin on the surface
 def pad(h,x,y,r,l=1.0):
     """a round leaf with a notch, its rim turned up a little"""

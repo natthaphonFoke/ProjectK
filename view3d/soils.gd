@@ -273,6 +273,9 @@ func _find_soils(area: Rect2i) -> void:
 				_earth[index] = 0.0
 			else:
 				_earth[index] = maxf(_earth[index], smoothstep(1.9, 0.8, _to_cliff[index]) * smoothstep(-0.10, 0.20, bare) * 0.7)
+			# เกาะเล็กเป็นหญ้าเต็มเกาะ เห็นทรายแค่ริมน้ำ
+			if _earth[index] > 0.0 and _to_water[index] < 6.0:
+				_earth[index] *= 1.0 - _smallness(cell) / 0.7
 			_earth[index] *= 1.0 - _sand[index]
 		var grow := 0.46 + _patches.get_noise_2d(cell.x * 1.1 + 300.0, cell.y * 1.1) * 1.25
 		# ริมน้ำที่ไม่ใช่หาดหญ้าขึ้นรก ใกล้ศาลากลางสั้น

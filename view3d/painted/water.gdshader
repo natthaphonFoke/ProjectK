@@ -19,9 +19,9 @@ uniform float pad;
 varying vec2 place;
 
 // ไล่สีจากริมฝั่งออกไปกลางน้ำ และสองสีของบ่อ
-const vec3 NEAR = vec3(0.520, 0.745, 0.780);
-const vec3 MIDDLE = vec3(0.330, 0.650, 0.735);
-const vec3 DEEP = vec3(0.060, 0.540, 0.670);
+const vec3 NEAR = vec3(0.560, 0.745, 0.765);
+const vec3 MIDDLE = vec3(0.395, 0.655, 0.715);
+const vec3 DEEP = vec3(0.165, 0.545, 0.660);
 const vec3 JADE = vec3(0.200, 0.520, 0.430);
 const vec3 JADE_LIGHT = vec3(0.330, 0.640, 0.480);
 
@@ -74,19 +74,20 @@ void fragment() {
 	color = mix(color, mix(JADE, JADE_LIGHT, smoothstep(0.35, 0.65, texture(noise, place * 0.03).r)), calm);
 	color = mix(color, color * vec3(0.98, 0.98, 1.06) + vec3(0.06, 0.02, 0.02), season.w);
 	// เนื้อสีบนกระดาษบางๆ เห็นตอนมองใกล้
-	color += (texture(noise, place * 0.55).r + texture(noise, place.yx * 0.9 + 0.2).r - 1.0) * 0.035 * near_eye;
+	color += (texture(noise, place * 0.55).r + texture(noise, place.yx * 0.9 + 0.2).r - 1.0) * 0.014 * near_eye;
 
 	// เงาสะท้อน: มองย้อนเข้าไปหาฝั่งที่อยู่หลังจุดนี้ ลากลงมาตรงๆ
-	float drag = smoothstep(0.38, 0.62, drips(upright, vec2(0.75, 0.030)));
+	float drag = smoothstep(0.38, 0.62, drips(upright, vec2(0.46, 0.030)));
 	float shiver = (drag - 0.5) * 0.9;
 	float bank = 1.0 - texture(cells, cell_uv(place + ahead * (1.1 + shiver))).r;
 	float bank_far = 1.0 - texture(cells, cell_uv(place + ahead * (2.2 + shiver))).r;
 	float wood = texture(cells, cell_uv(place + ahead * (3.6 + shiver * 2.0))).g + texture(cells, cell_uv(place + ahead * (6.4 + shiver * 2.5))).g * 0.6;
 	float house = smoothstep(0.80, 0.98, texture(feet, cell_uv(place + ahead * (2.7 + shiver))).r) + smoothstep(0.80, 0.98, texture(feet, cell_uv(place + ahead * (4.3 + shiver * 1.5))).r) * 0.7;
-	color = mix(color, color * vec3(0.80, 0.87, 0.84), clamp(bank * 0.6 + bank_far * 0.35, 0.0, 1.0) * mix(0.35, 0.8, drag));
-	color = mix(color, color * vec3(0.55, 0.78, 0.78), clamp(wood, 0.0, 1.0) * mix(0.30, 0.60, drag));
+	color = mix(color, color * vec3(0.80, 0.87, 0.84), clamp(bank * 0.6 + bank_far * 0.35, 0.0, 1.0) * mix(0.42, 0.66, drag));
+	wood *= smoothstep(13.0, 1.0, far);
+	color = mix(color, color * vec3(0.55, 0.78, 0.78), clamp(wood, 0.0, 1.0) * mix(0.27, 0.37, drag));
 	float bars = smoothstep(0.47, 0.60, texture(noise, along * vec2(0.30, 1.0) + vec2(0.0, now * 0.012)).r);
-	color = mix(color, vec3(0.86, 0.93, 0.94), clamp(house, 0.0, 1.0) * (bars * 0.40 + 0.10) * drag);
+	color = mix(color, vec3(0.86, 0.93, 0.94), clamp(house, 0.0, 1.0) * (bars * 0.20 + 0.10) * drag);
 
 	// โคนตลิ่งและโคนไม้ละลายหายไปในน้ำ ไม่ตัดเป็นเส้น
 	float foot = smoothstep(0.75, 0.0, far + shiver * 0.3);
@@ -103,16 +104,16 @@ void fragment() {
 
 	// ฟองขาวเป็นขีดสั้นๆ เล็กๆ เกาะรอบฝั่ง แน่นที่โคนแล้วจางเร็ว ขยับเข้าออกช้าๆ
 	float swell = sin(now * 0.6 + a * 9.0 + place.x * 0.12) * 0.07;
-	float crumbs = texture(noise, along * vec2(0.30, 0.82) + vec2(now * 0.004, sin(now * 0.3) * 0.015)).r * 0.55
-			+ texture(noise, along * vec2(0.72, 1.75) - vec2(now * 0.005, 0.0) + 0.37).r * 0.45;
+	float crumbs = texture(noise, along * vec2(0.26, 0.60) + vec2(now * 0.004, sin(now * 0.3) * 0.015)).r * 0.55
+			+ texture(noise, along * vec2(0.80, 1.55) - vec2(now * 0.005, 0.0) + 0.37).r * 0.45;
 	// บางช่วงฟองหนา บางช่วงแทบไม่มี
 	float patchy = smoothstep(0.34, 0.62, b);
-	float band = smoothstep(mix(0.9, 2.5, patchy), 0.05, far + swell);
-	float foam = smoothstep(0.0, 0.03, crumbs - mix(0.68, 0.475, band)) * smoothstep(0.0, 0.10, band);
+	float band = smoothstep(mix(0.7, 1.7, patchy), 0.10, far + swell);
+	float foam = smoothstep(0.0, 0.03, crumbs - mix(0.70, 0.435, band)) * smoothstep(0.0, 0.10, band);
 	// ไกลจนเห็นเศษไม่ชัด เหลือเป็นขอบขาวนวล
 	foam = mix(band * band * 0.42, foam, 1.0 - smoothstep(0.07, 0.18, zoom));
 	foam *= 1.0 - 0.80 * calm;
-	color = mix(color, mix(vec3(0.965, 0.985, 0.975), vec3(0.965, 0.950, 0.870), smoothstep(0.9, 0.1, far) * (1.0 - smoothstep(0.25, 0.75, wall.r))), foam * 0.93);
+	color = mix(color, mix(vec3(0.965, 0.985, 0.975), vec3(0.960, 0.945, 0.900), smoothstep(0.6, 0.1, far) * (1.0 - smoothstep(0.25, 0.75, wall.r))), foam * 0.93);
 	// น้ำแข็งบางริมฝั่ง
 	color = mix(color, vec3(0.84, 0.91, 0.95), smoothstep(1.4, 0.7, far + (b - 0.5) * 1.6) * season.w * 0.8);
 
@@ -120,5 +121,5 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ROUGHNESS = 1.0;
 	// ริมตื้นใสจนเห็นตลิ่งข้างใต้ บ่อน้ำทึบกว่า
-	ALPHA = mix(mix(0.42, 1.0, smoothstep(0.0, 0.75, over)), 1.0, foam);
+	ALPHA = mix(mix(0.22, 1.0, smoothstep(0.0, 0.62, over)), 1.0, foam * smoothstep(-0.02, 0.05, over));
 }

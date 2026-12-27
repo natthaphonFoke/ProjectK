@@ -74,14 +74,19 @@ float behind_wall(float wet, vec2 wall) {
 // ผิวน้ำ ต้องตรงกับ GroundView.WATER_HEIGHT
 const float WATER_AT = -0.5;
 
+// หญ้าริมน้ำเหลืองลงเท่านี้
+const vec3 WANING = vec3(1.16, 0.96, 1.04);
+
 // พื้นยุบต่อจากหาด (Relief.BEACH_DIP) ลงไปเป็นท้องน้ำเท่าไร หลังแนวไม้ตกลงทันที
 float bank_drop(float wet, float walled) {
 	return mix(pow(smoothstep(0.30, 0.95, wet), 3.0), pow(smoothstep(0.30, 0.95, wet), 1.4), smoothstep(0.25, 0.75, walled)) * 1.5;
 }
 
 // 0 หญ้า 1 ทราย ตามความสูงเหนือผิวน้ำของหาด near คือใกล้น้ำทะเลแค่ไหน
-float beach_at(float height, float near, float walled) {
-	return smoothstep(0.86, 0.26, height - WATER_AT) * near * (1.0 - smoothstep(0.1, 0.6, walled));
+// ฝั่งเป็นหาดทรายกว้างเป็นช่วงๆ ช่วงอื่นหญ้าลงไปถึงริมน้ำ เหลือทรายแค่ขอบบางๆ
+float beach_at(sampler2D noise_map, vec2 at, float height, float near, float walled) {
+	float wide = smoothstep(0.48, 0.60, textureLod(noise_map, at * 0.021 + 0.93, 0.0).r);
+	return smoothstep(mix(0.20, 0.66, wide), mix(-0.10, 0.20, wide), height - WATER_AT) * near * (1.0 - smoothstep(0.1, 0.6, walled));
 }
 
 // หย่อมหญ้าสีเข้มเป็นวงกว้างในทุ่งสีสด
@@ -105,7 +110,7 @@ vec3 rolled(vec3 color, vec3 lie, float bare) {
 // สีทุ่งเปลี่ยนช้าๆ เป็นผืนกว้าง ไม่เป็นด่าง หญ้าและพื้นใช้สีเดียวกันจึงกลืนกัน
 // tall 0 หญ้าสั้นสีเขียวตองสด 1 หญ้าสูงอมเหลือง dark คือ dapple()
 vec3 meadow(float broad, float middle, float tall, float dark) {
-	vec3 color = mix(vec3(0.590, 0.690, 0.400), vec3(0.690, 0.765, 0.445), smoothstep(0.32, 0.66, broad));
+	vec3 color = mix(vec3(0.615, 0.715, 0.425), vec3(0.710, 0.785, 0.470), smoothstep(0.32, 0.66, broad));
 	color = mix(color, vec3(0.690, 0.790, 0.460), (1.0 - smoothstep(0.10, 0.60, tall)) * 0.45);
 	color = mix(color, vec3(0.745, 0.775, 0.455), smoothstep(0.50, 0.95, tall) * 0.40);
 	color = mix(color, vec3(0.420, 0.575, 0.335), dark * 0.62);

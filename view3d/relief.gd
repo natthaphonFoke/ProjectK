@@ -34,8 +34,11 @@ const LOWEST := 0.30
 const FROM_WATER := Vector2(-0.1, 2.3)
 const FROM_CLIFF := Vector2(0.8, 3.2)
 ## ฝั่งธรรมชาติลาดลงเป็นหาดถึงผิวน้ำ ต่ำลงเท่านี้ที่ริมน้ำ เริ่มลาดห่างน้ำกี่ช่อง ริมแนวไม้กั้นคลื่นไม่ลาด
-const BEACH_DIP := 0.46
-const BEACH_FROM := Vector2(3.4, 1.0)
+const BEACH_DIP := 0.475
+const BEACH_CALM := 0.94
+## ช่องที่ห่างแนวไม้ไม่เกินนี้พื้นราบถึงแนว
+const BEHIND_WALL := 0.95
+const BEACH_FROM := Vector2(3.9, 0.9)
 
 var top := 0.0
 var texture: ImageTexture
@@ -136,13 +139,12 @@ func _find_dips() -> Array[Vector2i]:
 	var walled: Dictionary[Vector2i, bool] = {}
 	if _shores:
 		for wall in _shores.walls:
-			for i in wall.size():
-				for near in Town.cells_in(Rect2i(Vector2i(wall[i].round()), Vector2i.ONE).grow(1)):
-					walled[near] = true
-				if i > 0:
-					var steps := ceili(wall[i].distance_to(wall[i - 1]))
-					for k in range(1, steps):
-						for near in Town.cells_in(Rect2i(Vector2i(wall[i - 1].lerp(wall[i], float(k) / steps).round()), Vector2i.ONE).grow(1)):
+			for i in range(1, wall.size()):
+				var steps := maxi(ceili(wall[i].distance_to(wall[i - 1]) * 2.0), 1)
+				for k in steps + 1:
+					var spot := wall[i - 1].lerp(wall[i], float(k) / steps)
+					for near in Town.cells_in(Rect2i(Vector2i(spot.round()), Vector2i.ONE).grow(1)):
+						if spot.distance_to(near) < BEHIND_WALL:
 							walled[near] = true
 	var world := _town.world
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
@@ -285,10 +287,12 @@ func _raise_swell(box: Rect2i) -> void:
 		for x in box.size.x:
 			var i := y * box.size.x + x
 			var index := (box.position.y + y) * _across + box.position.x + x
-			var high := _roll_at(index, lift[i]) - dip[i] * BEACH_DIP
+			# ริมหาดลอนแบนลงด้วย พื้นจึงค่อยๆ ลาดจากทุ่งถึงน้ำเป็นผืนเดียว ไม่มีสัน
+			var high := _roll_at(index, lift[i]) * (1.0 - dip[i] * BEACH_CALM) - dip[i] * BEACH_DIP
 			if has_lots and share[i] > 0.0:
 				# ลานราบเต็มผืนอาคาร แล้วลาดกลับไปหาลอนภายในช่องเดียว
-				high = lerpf(high, level[i] / share[i], smoothstep(0.02, 0.24, share[i]))
+				# ริมหาดลานแคบแค่พอดีตัวอาคาร หาดจึงลาดต่อได้
+				high = lerpf(high, level[i] / share[i], smoothstep(lerpf(0.02, 0.12, dip[i]), lerpf(0.24, 0.46, dip[i]), share[i]))
 			_swell[index] = high
 			_heights[index] += high
 

@@ -4,13 +4,13 @@ extends NatureView
 
 const BIG: Array[StringName] = [&"p_round", &"p_oval", &"p_fruit", &"p_birch", &"p_column", &"p_spire"]
 const GREENS: Array[Color] = [Color("76b06c"), Color("93bd62"), Color("62a67c"), Color("b0bf72")]
-const TEALS: Array[Color] = [Color("5a9f96"), Color("4c8e93"), Color("66ad98")]
+const TEALS: Array[Color] = [Color("659c93"), Color("588c8f"), Color("70a996")]
 const BLOSSOMS: Array[Color] = [Color("f08fa0"), Color("e9a7c4"), Color("f0b27c"), Color("bf93c4")]
 ## พุ่มสูงริมน้ำ ชมพูหม่น แทน และเขียวตอง
 const SHORE_BUSHES: Array[Color] = [Color("d98f92"), Color("cda98a"), Color("c9b27a"), Color("dba0a6"), Color("a9b85c")]
 const WARMS: Array[Color] = [Color("d8b86a"), Color("dc9c66")]
 const SPIKES: Array[Color] = [Color("a98be6"), Color("c79af0"), Color("8f8fe8"), Color("e59ad0")]
-const EDGE_SPIKES: Array[Color] = [Color("f4cf52"), Color("f8e27c"), Color("f19a8c"), Color("f3b7a0"), Color("f4cf52")]
+const EDGE_SPIKES: Array[Color] = [Color("f4cf52"), Color("f8e27c"), Color("f19a8c"), Color("f3b7a0"), Color("ea6f5e"), Color("ef8a6a")]
 const CUPS: Array[Color] = [Color("f4716e"), Color("f7d25a"), Color("fbf3e4"), Color("f59ab2")]
 const ZONE_TINT := Color(1.25, 1.1, 0.72)
 const FALL_SECONDS := 1.1
@@ -56,9 +56,9 @@ func setup(sim: Simulation) -> void:
 					_refresh_chunk(corner))
 
 
-## หญ้ารอบตัวบ้านขึ้นชิดผนัง shader ตัดส่วนที่อยู่ใต้ฐานและบนลานหินออกเอง (Footings)
+## หญ้ารอบตัวบ้านขึ้นชิดผนังและชิดริมทาง shader ตัดส่วนที่อยู่ใต้ฐาน บนทาง และบนลานหินออกเอง (Footings)
 func _plant_yard(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dictionary[StringName, Array]) -> void:
-	if not _sim.world.is_plain(cell) or _sim.town.has_road(cell):
+	if not _sim.world.is_plain(cell):
 		return
 	places.get_or_add(&"p_grass", []).append(Transform3D(Basis(Vector3.UP, absi(hash(cell)) % 4 * PI / 2.0), Grid3D.to_world(Vector2(cell))))
 	colors.get_or_add(&"p_grass", []).append(Color.WHITE)
@@ -197,6 +197,9 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 		places[kind].append(Transform3D(Basis(Vector3.UP, rng.randi() % 4 * PI / 2.0), Grid3D.to_world(Vector2(cell))))
 		colors[kind].append(Color.WHITE)
 	match _sim.world.terrain_at(cell):
+		WorldMap.Terrain.WATER when Neighborhoods.around(cell).any(_sim.world.is_plain):
+			# ฝั่งคดเคี้ยวล้ำเข้ามาในช่องน้ำ หญ้าตามไปถึงขอบ ใบที่ตกน้ำ shader ซ่อนเอง
+			tuft.call(&"p_grass")
 		WorldMap.Terrain.FOREST:
 			tuft.call(&"p_grass")
 			var angle := rng.randf() * TAU
@@ -261,6 +264,12 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			tuft.call(&"p_grass")
 			if furnished.has(cell):
 				return
+			# ริมน้ำดอกแดง เหลือง ม่วงขึ้นเป็นแถบ
+			if soils.water_near(cell) < 2.6:
+				var many := _pick([Color("ea6f5e"), Color("f4cf52"), Color("a98be6"), Color("ef8a6a")] as Array[Color], cell, 2)
+				for i in 3:
+					if rng.randf() < 0.62:
+						add.call(&"p_lavender", _spot(rng) * 0.95, rng.randf_range(0.8, 1.15), many)
 			# สวนหน้าบ้าน แต่ละบ้านปลูกดอกคนละสีเพราะสีเลือกเป็นหย่อม
 			for i in 2:
 				if rng.randf() < 0.55:

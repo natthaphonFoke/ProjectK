@@ -178,19 +178,24 @@ void fragment() {
 	vec3 real = vec3(where.x, where.y - sunk, where.z);
 	vec3 way_down = normalize(bank_way + vec3(facet.x, 0.0, facet.z) * step(0.0, facet.y) * 0.7);
 	vec3 clay = bank_paint(real, way_down);
-	// หาดทราย: หญ้าเหลืองลงแล้วจางเป็นทรายสีครีม ใกล้น้ำทรายชื้นเข้มขึ้นนิดเดียว มีรอยพู่กันจางๆ
+	// หาดทรายสีน้ำตาลอมชมพู แสงเงาเป็นปื้นกว้าง มีรอยขูดบางๆ กับเม็ดทราย ใกล้น้ำเปียกเข้มขึ้นนิดเดียว
 	float hang = texture(noise, vec2(dot(place, vec2(0.7, 0.7)), dot(place, vec2(-0.7, 0.7))) * 0.62 + 0.4).r;
-	float lip = max(beach_at(real.y + (hang - 0.5) * 0.14 + (middle - 0.5) * 0.45, smoothstep(0.95, 0.70, soil.a), wall.r), smoothstep(0.40, 0.60, shore));
-	vec3 beach = mix(vec3(0.795, 0.705, 0.575), vec3(0.880, 0.815, 0.665), smoothstep(0.25, 0.75, cloud * 0.6 + clay.r * 0.4));
-	beach *= 0.90 + 0.20 * clay.g;
-	float damp = smoothstep(-0.16, -0.50, real.y + (clay.r - 0.5) * 0.30);
-	beach = paint(mix(beach, beach * vec3(0.86, 0.87, 0.88), damp));
-	beach = mix(beach, paint(mix(vec3(0.52, 0.53, 0.52), vec3(0.82, 0.81, 0.77), smoothstep(0.15, 0.85, clay.g))), clay.b * step(0.56, middle) * 0.85);
+	float above_water = real.y - WATER_AT;
+	float near_sea = smoothstep(0.95, 0.70, soil.a);
+	float lip = beach_at(noise, place, real.y + (hang - 0.5) * 0.16 + (middle - 0.5) * 0.35, near_sea, wall.r);
+	float shade = smoothstep(0.36, 0.64, texture(noise, place * 0.052 + 0.19).r * 0.75 + hang * 0.25);
+	vec3 beach = mix(vec3(0.725, 0.615, 0.520), vec3(0.865, 0.755, 0.630), shade);
+	float scratch = texture(soil_paint, place * vec2(0.23, 0.17) + 0.21).r;
+	beach *= 0.92 + 0.16 * clay.r + 0.26 * (scratch - 0.5);
+	float speck = texture(noise, place * 2.9 + 0.5).r;
+	beach *= 1.0 - 0.05 * smoothstep(0.62, 0.72, speck);
+	beach = paint(mix(beach, beach * vec3(0.88, 0.89, 0.91), smoothstep(0.30, 0.02, above_water)));
 	float dry = 1.0 - steep * 0.8;
-	color = mix(color, mix(grass * vec3(1.22, 1.10, 0.92), beach, 0.30), smoothstep(0.02, 0.45, lip) * dry);
-	color = mix(color, beach, smoothstep(0.25, 0.85, lip) * dry);
+	color = mix(color, color * WANING, smoothstep(0.60, 0.10, above_water) * near_sea * (1.0 - smoothstep(0.1, 0.6, wall.r)) * dry);
+	color = mix(color, mix(color * vec3(1.12, 1.0, 0.96), beach, 0.40), smoothstep(0.02, 0.45, lip) * dry);
+	color = mix(color, beach, smoothstep(0.25, 0.95, lip) * dry);
 	float is_bank = smoothstep(0.30, 0.80, lip) * dry;
-	color = mix(color, beach * vec3(0.55, 0.74, 0.68), smoothstep(0.62, 0.90, shore) * (1.0 - steep));
+	color = mix(color, beach * vec3(0.62, 0.78, 0.74), smoothstep(-0.05, -0.55, above_water) * (1.0 - steep));
 	// ขอบดินแหว่งเป็นนิ้วๆ หญ้าบางลงก่อนถึงดิน ไม่มีเส้นขอบ
 	float tuft = texture(noise, place * 0.62 + 0.21).r;
 	float fray = (tuft - 0.5) * 0.42 + (fine - 0.5) * 0.16;
@@ -212,7 +217,7 @@ void fragment() {
 	float gravel = step(0.20, kind) * (1.0 - paving);
 	float path = 1.0 - max(paving, gravel);
 	// กลางทางที่คนย่ำอัดแน่นจนเข้ม ริมทางยังมีหญ้าเป็นกระจุก
-	vec3 earth = mix(dirt * vec3(0.95, 0.93, 0.90), dirt * vec3(0.74, 0.70, 0.66), smoothstep(0.44, 0.78, way.r + (stroke - 0.5) * 0.3) * path);
+	vec3 earth = mix(dirt * vec3(1.02, 0.99, 0.96), dirt * vec3(0.86, 0.81, 0.78), smoothstep(0.44, 0.78, way.r + (stroke - 0.5) * 0.3) * path);
 	earth = mix(earth, dirt * vec3(0.90, 0.91, 0.94), gravel);
 	color = mix(color, thin, smoothstep(0.20, 0.40, road) * 0.9);
 	color = mix(color, earth, smoothstep(0.32, 0.50, road));

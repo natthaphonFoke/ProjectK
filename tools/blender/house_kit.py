@@ -14,7 +14,16 @@ class House(Shape):
         n=norm or (p[1]-p[0]).cross(p[2]-p[0]); s.face(p,color,light,n,R.random() if rnd is None else rnd,moves)
     def slab(s,w,u0,u1,v0,v1,o0,o1,color,light=1):
         """a box standing out of a wall"""
-        a=w.at; l=light*R.uniform(.93,1.03); r=R.random()
+        a=w.at; l=light*R.uniform(.93,1.03); r=R.random(); e=min(o1-o0,v1-v0,u1-u0)*.42
+        if e>.02:
+            # thick enough to see its edges: they are worn round
+            f=lambda p,li,n:s.face([a(*q) for q in p],color,li,n,r); n,d=w.n,w.d; U=(u0+e,u1-e); V=(v0+e,v1-e); O=o1-e
+            f([(U[0],V[0],o1),(U[1],V[0],o1),(U[1],V[1],o1),(U[0],V[1],o1)],l,n); f([(U[0],v1,o0),(U[1],v1,o0),(U[1],v1,O),(U[0],v1,O)],l*1.03,Z); f([(U[0],v0,o0),(U[1],v0,o0),(U[1],v0,O),(U[0],v0,O)],l*.55,-Z)
+            f([(U[0],v1,O),(U[1],v1,O),(U[1],V[1],o1),(U[0],V[1],o1)],l*1.08,[Z,Z,n,n]); f([(U[0],v0,O),(U[1],v0,O),(U[1],V[0],o1),(U[0],V[0],o1)],[l*.6,l*.6,l,l],[-Z,-Z,n,n])
+            for x,X,m in((u0,U[0],-1),(u1,U[1],1)):
+                f([(x,V[0],o0),(x,V[0],O),(x,V[1],O),(x,V[1],o0)],l*.9,d*m); f([(x,V[0],O),(X,V[0],o1),(X,V[1],o1),(x,V[1],O)],l*.98,[d*m,n,n,d*m]); f([(x,V[1],o0),(x,V[1],O),(X,v1,O),(X,v1,o0)],l*.98,[d*m,d*m,Z,Z])
+                f([(x,V[1],O),(X,V[1],o1),(X,v1,O)],l*1.04,[d*m,n,Z]); f([(x,V[0],O),(X,V[0],o1),(X,v0,O)],l*.8,[d*m,n,-Z]); f([(x,V[0],o0),(x,V[0],O),(X,v0,O),(X,v0,o0)],l*.7,[d*m,d*m,-Z,-Z])
+            return
         s.quad([a(u0,v0,o1),a(u1,v0,o1),a(u1,v1,o1),a(u0,v1,o1)],color,l,w.n,r); s.quad([a(u0,v1,o0),a(u1,v1,o0),a(u1,v1,o1),a(u0,v1,o1)],color,l,Z,r); s.quad([a(u0,v0,o0),a(u1,v0,o0),a(u1,v0,o1),a(u0,v0,o1)],color,l*.55,-Z,r)
         s.quad([a(u0,v0,o0),a(u0,v0,o1),a(u0,v1,o1),a(u0,v1,o0)],color,l*.9,-w.d,r); s.quad([a(u1,v0,o0),a(u1,v0,o1),a(u1,v1,o1),a(u1,v1,o0)],color,l*.9,w.d,r)
     def beam(s,w,a,b,t=.10,o=.045,color='timber',light=1):
