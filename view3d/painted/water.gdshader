@@ -77,15 +77,15 @@ void fragment() {
 	color += (texture(noise, place * 0.55).r + texture(noise, place.yx * 0.9 + 0.2).r - 1.0) * 0.014 * near_eye;
 
 	// เงาสะท้อน: มองย้อนเข้าไปหาฝั่งที่อยู่หลังจุดนี้ ลากลงมาตรงๆ
-	float drag = smoothstep(0.38, 0.62, drips(upright, vec2(0.46, 0.030)));
+	float drag = smoothstep(0.32, 0.68, drips(upright, vec2(0.46, 0.030)));
 	float shiver = (drag - 0.5) * 0.9;
 	float bank = 1.0 - texture(cells, cell_uv(place + ahead * (1.1 + shiver))).r;
 	float bank_far = 1.0 - texture(cells, cell_uv(place + ahead * (2.2 + shiver))).r;
 	float wood = texture(cells, cell_uv(place + ahead * (3.6 + shiver * 2.0))).g + texture(cells, cell_uv(place + ahead * (6.4 + shiver * 2.5))).g * 0.6;
 	float house = smoothstep(0.80, 0.98, texture(feet, cell_uv(place + ahead * (2.7 + shiver))).r) + smoothstep(0.80, 0.98, texture(feet, cell_uv(place + ahead * (4.3 + shiver * 1.5))).r) * 0.7;
-	color = mix(color, color * vec3(0.80, 0.87, 0.84), clamp(bank * 0.6 + bank_far * 0.35, 0.0, 1.0) * mix(0.42, 0.66, drag));
+	color = mix(color, color * vec3(0.80, 0.87, 0.84), clamp(bank * 0.6 + bank_far * 0.35, 0.0, 1.0) * mix(0.44, 0.60, drag));
 	wood *= smoothstep(13.0, 1.0, far);
-	color = mix(color, color * vec3(0.55, 0.78, 0.78), clamp(wood, 0.0, 1.0) * mix(0.27, 0.37, drag));
+	color = mix(color, color * vec3(0.55, 0.78, 0.78), clamp(wood, 0.0, 1.0) * mix(0.24, 0.31, drag));
 	float bars = smoothstep(0.47, 0.60, texture(noise, along * vec2(0.30, 1.0) + vec2(0.0, now * 0.012)).r);
 	color = mix(color, vec3(0.86, 0.93, 0.94), clamp(house, 0.0, 1.0) * (bars * 0.20 + 0.10) * drag);
 
@@ -108,7 +108,7 @@ void fragment() {
 			+ texture(noise, along * vec2(0.80, 1.55) - vec2(now * 0.005, 0.0) + 0.37).r * 0.45;
 	// บางช่วงฟองหนา บางช่วงแทบไม่มี
 	float patchy = smoothstep(0.34, 0.62, b);
-	float band = smoothstep(mix(0.7, 1.7, patchy), 0.10, far + swell);
+	float band = smoothstep(mix(0.8, 2.3, patchy), 0.10, far + swell);
 	float foam = smoothstep(0.0, 0.03, crumbs - mix(0.70, 0.435, band)) * smoothstep(0.0, 0.10, band);
 	// ไกลจนเห็นเศษไม่ชัด เหลือเป็นขอบขาวนวล
 	foam = mix(band * band * 0.42, foam, 1.0 - smoothstep(0.07, 0.18, zoom));

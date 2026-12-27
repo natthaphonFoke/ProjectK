@@ -11,6 +11,8 @@ const SHORE_BUSHES: Array[Color] = [Color("d98f92"), Color("cda98a"), Color("c9b
 const WARMS: Array[Color] = [Color("d8b86a"), Color("dc9c66")]
 const SPIKES: Array[Color] = [Color("a98be6"), Color("c79af0"), Color("8f8fe8"), Color("e59ad0")]
 const EDGE_SPIKES: Array[Color] = [Color("f4cf52"), Color("f8e27c"), Color("f19a8c"), Color("f3b7a0"), Color("ea6f5e"), Color("ef8a6a")]
+## กอดอกแน่นริมน้ำและรอบบ้าน แดงส้ม เหลือง ม่วง ชมพู
+const DRIFTS: Array[Color] = [Color("e8705f"), Color("f0cf5a"), Color("ab90e4"), Color("ee8f86"), Color("e7a3c0"), Color("f3b95a")]
 const CUPS: Array[Color] = [Color("f4716e"), Color("f7d25a"), Color("fbf3e4"), Color("f59ab2")]
 const ZONE_TINT := Color(1.25, 1.1, 0.72)
 const FALL_SECONDS := 1.1
@@ -264,6 +266,7 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			tuft.call(&"p_grass")
 			if furnished.has(cell):
 				return
+			_add_drift(cell, rng, add, 0.02)
 			# ริมน้ำดอกแดง เหลือง ม่วงขึ้นเป็นแถบ
 			if soils.water_near(cell) < 2.6:
 				var many := _pick([Color("ea6f5e"), Color("f4cf52"), Color("a98be6"), Color("ef8a6a")] as Array[Color], cell, 2)
@@ -294,6 +297,8 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			if soils.water_near(cell) < 4.5 and rng.randf() < 0.16:
 				for i in rng.randi_range(1, 2):
 					add.call(&"p_oval" if rng.randf() < 0.7 else &"p_round", _spot(rng) * 0.8, rng.randf_range(0.26, 0.40), _pick(SHORE_BUSHES, cell, 3))
+			if soils.water_near(cell) < 3.2:
+				_add_drift(cell, rng, add, 0.12)
 			if _is_edge(cell) and rng.randf() < 0.62:
 				for i in rng.randi_range(1, 2):
 					add.call(&"p_lavender", _spot(rng) * 0.8, rng.randf_range(0.85, 1.3), EDGE_SPIKES[absi(hash(cell / 3)) % EDGE_SPIKES.size()] if rng.randf() < 0.8 else EDGE_SPIKES[rng.randi() % EDGE_SPIKES.size()])
@@ -307,6 +312,17 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 				add.call(&"p_blossom_bush", _spot(rng) * 0.6, rng.randf_range(0.8, 1.25), GREENS[rng.randi() % GREENS.size()])
 			elif rng.randf() < 0.014:
 				_add_leafy(cell, _spot(rng) * 0.5, rng, add)
+
+
+## ดอกสีเดียวขึ้นแน่นเป็นกอยาวตามบ้านและริมน้ำ often ยิ่งมากยิ่งหายาก
+func _add_drift(cell: Vector2i, rng: RandomNumberGenerator, add: Callable, often: float) -> void:
+	var thick := _flowers.get_noise_2d(cell.x * 2.3 + 90.0, cell.y * 2.3) - often
+	if thick < 0.0:
+		return
+	var color := _pick(DRIFTS, cell, 2)
+	var heart := _spot(rng) * 0.4
+	for i in 5 + mini(int(thick * 16.0), 5):
+		add.call(&"p_lavender", heart + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * 0.42, rng.randf_range(0.70, 1.15), color)
 
 
 func _is_edge(cell: Vector2i) -> bool:

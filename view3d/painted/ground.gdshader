@@ -125,7 +125,7 @@ void fragment() {
 	vec3 dirt = paint(mix(vec3(0.640, 0.530, 0.455), vec3(0.740, 0.635, 0.550), smoothstep(0.32, 0.66, cloud))) * mottle;
 	vec3 stone = texture(paving_paint, place / 6.0).rgb;
 	stone = mix(vec3(dot(stone, vec3(0.3, 0.6, 0.1))), stone, 0.35) * vec3(1.02, 1.0, 1.02);
-	vec3 sand = paint(mix(vec3(0.785, 0.685, 0.590), vec3(0.860, 0.775, 0.685), smoothstep(0.32, 0.66, cloud))) * mottle;
+	vec3 sand = paint(mix(vec3(0.755, 0.650, 0.545), vec3(0.860, 0.760, 0.640), smoothstep(0.32, 0.66, cloud))) * mottle;
 	vec3 loam = paint(mix(vec3(0.700, 0.590, 0.490), vec3(0.785, 0.680, 0.575), smoothstep(0.32, 0.66, cloud))) * mottle;
 
 	vec3 color = mix(grass, forest, smoothstep(0.3, 0.65, near.g));
@@ -196,6 +196,8 @@ void fragment() {
 	color = mix(color, beach, smoothstep(0.25, 0.95, lip) * dry);
 	float is_bank = smoothstep(0.30, 0.80, lip) * dry;
 	color = mix(color, beach * vec3(0.62, 0.78, 0.74), smoothstep(-0.05, -0.55, above_water) * (1.0 - steep));
+	// ดินที่โผล่หน้าโคนแนวไม้เป็นโคลนเปียกสีเดียวกับไม้
+	color = mix(color, paint(vec3(0.30, 0.33, 0.27)), smoothstep(0.42, 0.20, above_water) * smoothstep(0.3, 0.8, wall.r) * smoothstep(0.49, 0.53, wall.g) * near_sea);
 	// ขอบดินแหว่งเป็นนิ้วๆ หญ้าบางลงก่อนถึงดิน ไม่มีเส้นขอบ
 	float tuft = texture(noise, place * 0.62 + 0.21).r;
 	float fray = (tuft - 0.5) * 0.42 + (fine - 0.5) * 0.16;

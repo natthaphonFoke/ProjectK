@@ -113,7 +113,7 @@ vec3 meadow(float broad, float middle, float tall, float dark) {
 	vec3 color = mix(vec3(0.615, 0.715, 0.425), vec3(0.710, 0.785, 0.470), smoothstep(0.32, 0.66, broad));
 	color = mix(color, vec3(0.690, 0.790, 0.460), (1.0 - smoothstep(0.10, 0.60, tall)) * 0.45);
 	color = mix(color, vec3(0.745, 0.775, 0.455), smoothstep(0.50, 0.95, tall) * 0.40);
-	color = mix(color, vec3(0.420, 0.575, 0.335), dark * 0.62);
+	color = mix(color, vec3(0.420, 0.575, 0.335), dark * 0.46);
 	color *= 0.95 + 0.10 * smoothstep(0.30, 0.70, middle);
 	color = mix(color, color * vec3(1.05, 1.02, 0.88), season.y);
 	vec3 dry = mix(vec3(0.68, 0.59, 0.37), vec3(0.80, 0.67, 0.40), smoothstep(0.36, 0.66, middle));
