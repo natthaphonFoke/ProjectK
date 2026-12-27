@@ -47,7 +47,7 @@ const FLAG_COLORS: Dictionary[int, Color] = {
 }
 const POST_COLOR := Color(0.95, 0.72, 0.25, 0.55)
 ## ระยะรบกวนของโรงงาน และบ้านหรือโรงงานที่เกี่ยวข้อง
-const WATER_COLOR := Color(0.35, 0.75, 1.0, 0.5)
+const WATER_COLOR := Color(0.35, 0.75, 1.0, 0.34)
 const NOISE_COLOR := Color(1.0, 0.62, 0.2, 0.55)
 ## ย่านบ้านที่ระบายแล้ว และแปลงที่ยังรอของ
 const QUARTER_COLOR := Color(1.0, 0.93, 0.76, 0.17)

@@ -82,6 +82,8 @@ const INSIDE := 0.1
 const YOKE_HIGH := 0.60
 const YOKE_REACH := 0.50
 const ROPE := 0.24
+## ตอนตักน้ำขยับจากกลางช่องเข้าหาน้ำเท่านี้ส่วนของระยะ
+const TO_BANK := 0.34
 ## โคมของยาม ข้างตัวด้านขวา
 const LANTERN_PLACE := Vector3(-0.22, 0.45, 0.14)
 const LOAD_COLORS: Dictionary[int, Color] = {
@@ -280,6 +282,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		seat = _into_home()
 	elif villager.task in SEATED and _sim.town.is_bench(villager.work_cell):
 		seat = _sim.town.bench_spot(villager.work_cell) - villager.position
+	elif villager.task == Villager.Task.DRAW_WATER:
+		seat = (_sim.water.looks_at(villager.work_cell) - villager.position) * TO_BANK
 	if villager.task == Villager.Task.DOWN and villager.partner:
 		_show_carried(fraction)
 		return
@@ -480,6 +484,7 @@ func _swing_yoke() -> void:
 		hung.rotation = Vector3(sin(beat + side) * 0.20, 0.0, 0.0) if _pose == &"walk" else Vector3.ZERO
 		hung.get_child(0).visible = not is_drawing
 		hung.get_child(2).visible = villager.task == Villager.Task.BRING_WATER or (is_drawing and villager.work_left < Water.DRAW_SECONDS * (0.66 - side * 0.4))
+		hung.get_child(3).visible = not hung.get_child(2).visible
 
 
 ## ไม่ตั้งค่าซ้ำเมื่อหันตรงแล้ว
@@ -637,7 +642,7 @@ static func _create_call() -> Label3D:
 
 
 ## คันเบ็ดเอียงออกไปข้างหน้า สายห้อยลงน้ำ และทุ่นลอย
-## ลูกแรกคือไม้คาน อีกสองลูกคือถัง: เชือก ตัวถัง และผิวน้ำ จุดหมุนอยู่ที่ปลายคาน
+## ลูกแรกคือไม้คาน อีกสองลูกคือถัง: เชือก ตัวถัง ผิวน้ำ ก้นถังเปล่า และห่วงรัด จุดหมุนอยู่ที่ปลายคาน
 static func _create_yoke() -> Node3D:
 	var yoke := Node3D.new()
 	var paint := func(color: Color) -> StandardMaterial3D:
@@ -677,9 +682,18 @@ static func _create_yoke() -> Node3D:
 	top.radial_segments = 14
 	top.rings = 0
 	top.material = paint.call(Color("6fc4e2"))
+	var hollow := top.duplicate() as CylinderMesh
+	hollow.material = paint.call(Color("3a2820"))
+	var hoop := CylinderMesh.new()
+	hoop.top_radius = 0.124
+	hoop.bottom_radius = 0.119
+	hoop.height = 0.028
+	hoop.radial_segments = 14
+	hoop.rings = 0
+	hoop.material = paint.call(Color("5f666e"))
 	for side in 2:
 		var hung := Node3D.new()
-		for part: Array in [[rope, -ROPE / 2.0], [pail, -ROPE - 0.08], [top, -ROPE + 0.002]]:
+		for part: Array in [[rope, -ROPE / 2.0], [pail, -ROPE - 0.08], [top, -ROPE + 0.002], [hollow, -ROPE + 0.002], [hoop, -ROPE - 0.055]]:
 			var piece := MeshInstance3D.new()
 			piece.mesh = part[0]
 			piece.position.y = part[1]
