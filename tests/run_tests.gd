@@ -4480,7 +4480,7 @@ func test_homes_fetch_their_water() -> void:
 	far[0].water = 0.1
 	check(not sim.water.seek(sim.villagers[0], 9.0), "nowhere to go")
 	var well := Vector2i(52, 36)
-	check(sim.water.homes_helped(well) == 3, "one well would help all three")
+	check(sim.water.homes_helped(well).size() == 3, "one well would help all three")
 	check(sim.place_decor(Decor.WELL, well) and not far.any(func(home: Building) -> bool: return sim.water.is_short(home.id)), "a well for them all")
 	check(not sim.water.seek(sim.villagers[0], 23.0), "not at night")
 	check(sim.water.seek(sim.villagers[0], 9.0) and not sim.water.seek(sim.villagers[1], 9.0), "one from each home")

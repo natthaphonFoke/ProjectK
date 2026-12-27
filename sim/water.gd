@@ -4,7 +4,7 @@ extends RefCounted
 ## บ้านที่ไม่มีแหล่งน้ำใกล้พอไม่มีน้ำใช้ คนในบ้านไม่พอใจ และขึ้นไอคอนเหนือหลังคา (Lacks)
 
 const TASKS: Array[Villager.Task] = [Villager.Task.GO_TO_WATER, Villager.Task.DRAW_WATER, Villager.Task.BRING_WATER]
-## บ้านห่างแม่น้ำ ลำธาร หรือบึงได้กี่ช่อง และห่างบ่อ น้ำพุ หรือศาลากลางได้กี่ช่อง
+## บ้านห่างแม่น้ำ ลำธาร หรือบึงได้กี่ช่อง และห่างบ่อหรือน้ำพุได้กี่ช่อง
 const BANK_REACH := 6.0
 const WELL_REACH := 8.0
 ## หนึ่งคนใช้น้ำวันละกี่ส่วนของโอ่ง และหาบหนึ่งเที่ยวเติมได้กี่ส่วน
@@ -24,6 +24,8 @@ const TRIES := 6
 ## บ่อเดียวใช้ได้หลายหลัง ละแวกเดียวกันจึงเตือนหลังเดียว
 const TELL_APART := 7.0
 
+## บ่อข้างศาลากลาง มีมาแต่แรก ย้ายไปช่องว่างอื่นเองถ้าถูกสร้างทับ Town.NOWHERE ถ้ารอบศาลากลางเต็มหมด
+var hall_well := Town.NOWHERE
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
@@ -78,7 +80,11 @@ func refresh() -> void:
 		if court.feature in [Courts.Feature.WELL, Courts.Feature.FOUNTAIN]:
 			_add_around(court.heart, Vector2(court.heart))
 	for building: Building in _town.buildings.values():
-		if building.type in [BuildingTypes.TOWN_HALL, BuildingTypes.FOUNTAIN] and building.is_done():
+		if building.type == BuildingTypes.TOWN_HALL:
+			hall_well = _well_beside(building)
+			if hall_well != Town.NOWHERE:
+				_add_around(hall_well, Vector2(hall_well))
+		elif building.type == BuildingTypes.FOUNTAIN and building.is_done():
 			for cell in Town.adjacent_cells(building):
 				_add(cell, building.middle(), WELL_REACH)
 
@@ -168,10 +174,21 @@ func looks_at(cell: Vector2i) -> Vector2:
 	return Vector2(spot.x, spot.y)
 
 
-## บ้านกี่หลังที่จะเริ่มมีน้ำใช้ถ้าขุดบ่อตรงนี้
-func homes_helped(cell: Vector2i) -> int:
-	return _town.buildings.values().filter(func(house: Building) -> bool:
-		return is_short(house.id) and gap(house, cell) <= WELL_REACH).size()
+## บ้านที่จะปลูกตรงนี้ยังไม่มีที่ตักน้ำใกล้พอ
+func is_dry(area: Rect2i) -> bool:
+	for cell in Town.cells_in(area.grow(ceili(WELL_REACH))):
+		if _spots.has(cell) and Vector2(cell).distance_to(Vector2(cell.clamp(area.position, area.end - Vector2i.ONE))) <= _spots[cell].z:
+			return false
+	return true
+
+
+## บ้านที่จะเริ่มมีน้ำใช้ถ้าขุดบ่อตรงนี้
+func homes_helped(cell: Vector2i) -> Array[Building]:
+	var helped: Array[Building] = []
+	for house: Building in _town.buildings.values():
+		if is_short(house.id) and gap(house, cell) <= WELL_REACH:
+			helped.append(house)
+	return helped
 
 
 ## ห่างจากผนังบ้านกี่ช่อง
@@ -195,6 +212,17 @@ func _spots_of(home: Building) -> Array:
 	found.sort()
 	_near[home.id] = found.map(func(spot: Vector3) -> Vector2i: return Vector2i(int(spot.y), int(spot.z)))
 	return _near[home.id]
+
+
+func _well_beside(hall: Building) -> Vector2i:
+	var best := Town.NOWHERE
+	for cell in Town.adjacent_cells(hall):
+		if _town.check_cell(cell) == Town.BuildError.OK and not _town.quarter.has(cell) \
+				and not _town.yards.any(func(yard: Yard) -> bool: return yard.cell == cell or cell in yard.seats()) \
+				and not _town.courts().courts.any(func(court: Courts.Court) -> bool: return cell in court.cells) \
+				and (best == Town.NOWHERE or hash(cell) < hash(best)):
+			best = cell
+	return best
 
 
 func _is_taken(spot: Vector2i) -> bool:

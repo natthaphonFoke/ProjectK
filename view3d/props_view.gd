@@ -290,6 +290,11 @@ func _furnish(building: Building, places: Dictionary[StringName, Array], taken: 
 		if cells.is_empty():
 			return
 		var cell: Vector2i = cells[rng.randi() % cells.size()]
+		if thing == &"well":
+			# คนมาตักน้ำที่บ่อนี้จริง ที่ตั้งจึงมาจากตัวเกม
+			cell = _sim.water.hall_well
+			if not sides.has(cell):
+				continue
 		taken[cell] = true
 		var to_wall := Vector2(sides[cell])
 		# บ่อน้ำใหญ่กว่าของอื่นจึงอยู่กลางช่อง

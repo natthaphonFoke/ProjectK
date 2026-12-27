@@ -78,6 +78,10 @@ const TALK_EVERY := Vector2(9.0, 24.0)
 const SEAT_SPEED := 5.0
 ## ขยับเข้าบ้านได้ใกล้ขนาดนี้แล้วซ่อนตัว หน่วยเป็นช่อง
 const INSIDE := 0.1
+## คานพาดบ่าสูงเท่าใด ยาวข้างละเท่าใด และเชือกยาวเท่าใด
+const YOKE_HIGH := 0.60
+const YOKE_REACH := 0.50
+const ROPE := 0.24
 ## โคมของยาม ข้างตัวด้านขวา
 const LANTERN_PLACE := Vector3(-0.22, 0.45, 0.14)
 const LOAD_COLORS: Dictionary[int, Color] = {
@@ -109,6 +113,8 @@ var _load := MeshInstance3D.new()
 var _lantern: Node3D
 ## คันเบ็ดของคนที่นั่งริมน้ำ สร้างเมื่อไปตกปลาครั้งแรก
 var _rod: Node3D
+## คานหาบกับถังน้ำสองใบ สร้างเมื่อไปตักน้ำครั้งแรก
+var _yoke: Node3D
 ## เวลาในเกมที่อยู่นอกจอ กลับมาแล้วหันตัวให้ทันทันที
 var _missed := 0.0
 var _emote: Emote
@@ -364,6 +370,10 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task in [Villager.Task.FISH, Villager.Task.SIT, Villager.Task.LOAF]:
 		pose = &"sit"
 		tool = &""
+	elif villager.task == Villager.Task.DRAW_WATER:
+		pose = &"work"
+		tool = &""
+		rate *= 0.8
 	elif villager.task == Villager.Task.FIGHT:
 		pose = fight_pose
 		rate *= 1.25
@@ -381,7 +391,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task in [Villager.Task.SLEEP, Villager.Task.RECOVER, Villager.Task.HIDE]:
 		pose = &"walk" if villager.indoors else &"sit"
 		tool = &""
-	if villager.task in [Villager.Task.CARRY, Villager.Task.FLEE]:
+	if villager.task in [Villager.Task.CARRY, Villager.Task.FLEE, Villager.Task.GO_TO_WATER, Villager.Task.BRING_WATER]:
 		tool = &""
 	_show_health()
 	_show_title()
@@ -403,7 +413,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 			var after := _player.current_animation_position
 			if (before < hit and after >= hit) or (after < before and (before < hit or after >= hit)):
 				if pose != &"eat" or tool == &"mug":
-					struck.emit(&"loom" if villager.task == Villager.Task.CRAFT and villager.work_kind != Goods.Kind.TOOLS else tool, position)
+					var sound := &"water" if villager.task == Villager.Task.DRAW_WATER else &"loom" if villager.task == Villager.Task.CRAFT and villager.work_kind != Goods.Kind.TOOLS else tool
+					struck.emit(sound, position)
 	if Look.painted:
 		_bounce(delta)
 	if villager.task == Villager.Task.CELEBRATE:
@@ -419,6 +430,9 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.FISH:
 		var water := Leisure.water_beside(_sim.town, villager.cell())
 		_face(atan2(water.x, water.y), turn)
+	elif villager.task == Villager.Task.DRAW_WATER:
+		var toward := _sim.water.looks_at(villager.work_cell) - place
+		_face(atan2(toward.x, toward.y), turn)
 	elif villager.task in SEATED and _sim.town.is_bench(villager.cell()):
 		_face(_sim.town.bench_yaw(villager.cell()), turn)
 	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.CRAFT, Villager.Task.DRINK, Villager.Task.SIT] and _sim.town.buildings.has(villager.work_building):
@@ -440,10 +454,32 @@ func _carry_gear() -> void:
 	if villager.task == Villager.Task.FISH and _rod == null:
 		_rod = _create_rod()
 		add_child(_rod)
+	if villager.task in Water.TASKS and _yoke == null:
+		_yoke = _create_yoke()
+		add_child(_yoke)
+	if _yoke:
+		_yoke.visible = villager.task in Water.TASKS
+		if _yoke.visible:
+			_swing_yoke()
 	if _lantern:
 		_lantern.visible = villager.task == Villager.Task.WATCH
 	if _rod:
 		_rod.visible = villager.task == Villager.Task.FISH
+
+
+## ถังแกว่งตามก้าว ตอนตักน้ำถังวางอยู่ที่พื้นข้างหน้า และมีน้ำเมื่อหาบกลับ
+func _swing_yoke() -> void:
+	var is_drawing := villager.task == Villager.Task.DRAW_WATER
+	_yoke.get_child(0).visible = not is_drawing
+	var beat := _player.current_animation_position / _player.current_animation_length * TAU if _pose == &"walk" else 0.0
+	_yoke.position.y = absf(sin(beat)) * 0.045
+	for side in 2:
+		var hung: Node3D = _yoke.get_child(1 + side)
+		var way := side * 2.0 - 1.0
+		hung.position = Vector3(way * 0.24, ROPE + 0.16, 0.34) if is_drawing else Vector3(way * YOKE_REACH, YOKE_HIGH, 0.0)
+		hung.rotation = Vector3(sin(beat + side) * 0.20, 0.0, 0.0) if _pose == &"walk" else Vector3.ZERO
+		hung.get_child(0).visible = not is_drawing
+		hung.get_child(2).visible = villager.task == Villager.Task.BRING_WATER or (is_drawing and villager.work_left < Water.DRAW_SECONDS * (0.66 - side * 0.4))
 
 
 ## ไม่ตั้งค่าซ้ำเมื่อหันตรงแล้ว
@@ -601,6 +637,57 @@ static func _create_call() -> Label3D:
 
 
 ## คันเบ็ดเอียงออกไปข้างหน้า สายห้อยลงน้ำ และทุ่นลอย
+## ลูกแรกคือไม้คาน อีกสองลูกคือถัง: เชือก ตัวถัง และผิวน้ำ จุดหมุนอยู่ที่ปลายคาน
+static func _create_yoke() -> Node3D:
+	var yoke := Node3D.new()
+	var paint := func(color: Color) -> StandardMaterial3D:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
+		return material
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.026
+	pole.bottom_radius = 0.026
+	pole.height = YOKE_REACH * 2.0 + 0.08
+	pole.radial_segments = 6
+	pole.rings = 0
+	pole.material = paint.call(Color("8a6238"))
+	var bar := MeshInstance3D.new()
+	bar.mesh = pole
+	bar.position.y = YOKE_HIGH
+	bar.rotation.z = PI / 2.0
+	yoke.add_child(bar)
+	var rope := CylinderMesh.new()
+	rope.top_radius = 0.008
+	rope.bottom_radius = 0.008
+	rope.height = ROPE
+	rope.radial_segments = 4
+	rope.rings = 0
+	rope.material = paint.call(Color("d8c49a"))
+	var pail := CylinderMesh.new()
+	pail.top_radius = 0.125
+	pail.bottom_radius = 0.095
+	pail.height = 0.16
+	pail.radial_segments = 14
+	pail.rings = 0
+	pail.material = paint.call(Color("9a6a40"))
+	var top := CylinderMesh.new()
+	top.top_radius = 0.108
+	top.bottom_radius = 0.108
+	top.height = 0.012
+	top.radial_segments = 14
+	top.rings = 0
+	top.material = paint.call(Color("6fc4e2"))
+	for side in 2:
+		var hung := Node3D.new()
+		for part: Array in [[rope, -ROPE / 2.0], [pail, -ROPE - 0.08], [top, -ROPE + 0.002]]:
+			var piece := MeshInstance3D.new()
+			piece.mesh = part[0]
+			piece.position.y = part[1]
+			hung.add_child(piece)
+		yoke.add_child(hung)
+	return yoke
+
+
 static func _create_rod() -> Node3D:
 	var rod := Node3D.new()
 	var wood := StandardMaterial3D.new()

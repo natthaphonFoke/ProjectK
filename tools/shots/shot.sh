@@ -7,6 +7,6 @@
 # LIVE=<ไฟล์> เปิดฉากค้างไว้แล้วสั่งถ่ายใหม่ได้เรื่อยๆ (ดู ask.sh)
 cd "$(dirname "$0")/../.." || exit 1
 export OUT="$2"; mkdir -p "$OUT"; rm -f "$OUT"/[0-9].png
-WILD=1 PLAZA=1 timeout $([ -n "$LIVE" ] && echo 7200 || echo 110) xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --audio-driver Dummy --rendering-driver opengl3 --fixed-fps 60 \
+WILD=1 PLAZA=${PLAZA-1} timeout $([ -n "$LIVE" ] && echo 7200 || echo 110) xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --audio-driver Dummy --rendering-driver opengl3 --fixed-fps 60 \
 	--script "res://tools/shots/$1.gd" 2>&1 | grep --line-buffered -E "SCRIPT|SHADER|ERROR|gdshader" | sed -u 8q
 ls "$OUT"/[0-9].png

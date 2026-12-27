@@ -31,6 +31,7 @@ const NOT_HERE_TEXT: Dictionary[int, String] = {
 	Tool.RAISE: "ยกได้บนพื้นดินที่สูงเท่าจุดที่เริ่มลาก", Tool.LOWER: "ลดได้เฉพาะบนเนิน",
 	Tool.DIG: "ขุดได้บนพื้นราบ", Tool.FILL: "ถมได้เฉพาะในน้ำ",
 }
+const DRY_HINT := "แถวนี้ไม่มีน้ำใช้ ต้องขุดบ่อน้ำใกล้ๆ ด้วย"
 const LAND_HINTS: Dictionary[int, String] = {
 	Tool.RAISE: "ลากเพื่อยกพื้นขึ้นหนึ่งชั้น ขอบเป็นหน้าผา ลากทางเดินทับหน้าผาจะได้บันได",
 	Tool.LOWER: "ลากเพื่อลดเนินลงหนึ่งชั้น",
@@ -46,6 +47,7 @@ const FLAG_COLORS: Dictionary[int, Color] = {
 }
 const POST_COLOR := Color(0.95, 0.72, 0.25, 0.55)
 ## ระยะรบกวนของโรงงาน และบ้านหรือโรงงานที่เกี่ยวข้อง
+const WATER_COLOR := Color(0.35, 0.75, 1.0, 0.5)
 const NOISE_COLOR := Color(1.0, 0.62, 0.2, 0.55)
 ## ย่านบ้านที่ระบายแล้ว และแปลงที่ยังรอของ
 const QUARTER_COLOR := Color(1.0, 0.93, 0.76, 0.17)
@@ -289,6 +291,8 @@ func _homes_hint() -> String:
 		var needs := quarter.still_needs()
 		if not needs.is_empty():
 			lines.append("ยังต้องใช้ %s" % Goods.describe(needs))
+	if not is_erasing() and sim.water.is_dry(Rect2i(_hover, Vector2i.ONE)):
+		lines.append(DRY_HINT)
 	lines.append("พู่กัน %dx%d กด R เปลี่ยนขนาด, Shift ค้างเพื่อลบ" % [brush, brush])
 	return "\n".join(lines)
 
@@ -355,6 +359,8 @@ func hint_text() -> String:
 		return "คลิกย่านที่ให้ฮีโร่ลาดตระเวน (%d/%d) คลิกธงเดิมเพื่อถอน" % [sim.heroes.posts.size(), Heroes.MAX_POSTS]
 	if tool == Tool.FLAG_DEFEND:
 		return "คลิกที่จะให้ป้องกัน คนจะยืนรอบธงและสู้ในกรอบ"
+	if tool == Tool.DECOR and building_type == Decor.WELL:
+		return "บ้านที่จะเริ่มมีน้ำใช้ %d หลัง\n%s" % [sim.water.homes_helped(_hover).size(), _turn_hint()]
 	if tool == Tool.DECOR:
 		return "บ้านที่จะได้ชื่นชม %d หลัง\nกดค้างแล้วลากเพื่อวางต่อ\n%s" % [Surroundings.homes_near_decor(town, _hover), _turn_hint()]
 	if tool != Tool.BUILDING:
@@ -374,6 +380,8 @@ func hint_text() -> String:
 		lines.append("ใกล้%s คนในบ้านจะไม่ค่อยพอใจ" % BuildingTypes.NAMES[near[0].type])
 	elif not near.is_empty():
 		lines.append("รบกวนบ้านใกล้ๆ %d หลัง วางห่างกว่านี้หรือให้มีป่าคั่นจะดีกว่า" % near.size())
+	if building_type == BuildingTypes.COTTAGE and sim.water.is_dry(_building_rect()):
+		lines.append(DRY_HINT)
 	if not town.is_by_road(planned_building()):
 		lines.append("ยังไม่ติดถนน ต้องมีถนนมาถึงจึงใช้งานได้")
 	lines.append(_turn_hint())
@@ -739,7 +747,11 @@ func marks() -> Array[Dictionary]:
 				result.append({"rect": other.footprint().grow(1), "color": NOISE_COLOR, "filled": true})
 			result.append(_fill_building(planned_building(), can_place()))
 		Tool.DECOR:
-			result.append(_outline(Rect2i(_hover, Vector2i.ONE).grow(Decor.RANGE), OK_COLOR))
+			var is_well := building_type == Decor.WELL
+			result.append(_outline(Rect2i(_hover, Vector2i.ONE).grow(roundi(Water.WELL_REACH) if is_well else Decor.RANGE), OK_COLOR))
+			if is_well:
+				for home in sim.water.homes_helped(_hover):
+					result.append({"rect": home.footprint().grow(1), "color": WATER_COLOR, "filled": true})
 			result.append(_fill(Rect2i(_hover, Vector2i.ONE), can_place()))
 		Tool.UPGRADE:
 			var home := town.building_at(_hover)

@@ -100,3 +100,8 @@ for turn in(0,1):
     for b,(p,q) in enumerate([('D','A'),('G','B'),('D','A'),('E','A'),('D','A'),('G','B'),('D','F'),('E','A'),('D','A'),('A','E'),('G','B'),('D','A'),('G','B'),('D','A'),('A','E'),('D','A')]):
         at=(turn*len(dance)+b*4)*half; wrap(pluck(M[p]/2,1.1,.45),at,.6); wrap(pluck(M[q]/2,.9,.45),at+2*half,.4)
 write('loop_dance',x,.6)
+# a bucket dipped into water: a soft splash, then bubbles whose pitch rises as they reach the surface
+def bubble(f,s): t=t_(s); return np.sin(2*np.pi*np.cumsum(f*(1+1.1*t/s))/SR)*np.exp(-t/(s*.32))*np.minimum(1,t/.004)
+x=np.zeros(int(1.1*SR)); c=band(noise(.5),350,3600)*np.exp(-((t_(.5)-.07)/.06)**2); add(x,c/np.abs(c).max()*.55,0)
+for i in range(11): k=R.uniform(0,1); add(x,bubble(R.uniform(330,900),R.uniform(.07,.16))*R.uniform(.25,.8)*(1-.6*k),.08+.55*k)
+write('water',x,.4)

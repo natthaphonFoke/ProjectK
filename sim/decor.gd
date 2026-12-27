@@ -36,7 +36,7 @@ const GIFTS: Dictionary[StringName, Region.Place] = {
 	LIGHTHOUSE: Region.Place.SALT_BAY, SILK_ARCH: Region.Place.SILK_HILL, CRYSTAL: Region.Place.GREY_MINE, WINDMILL: Region.Place.GRAIN_PLAIN}
 const HINTS: Dictionary[StringName, String] = {
 	FLOWERS: "บ้านใกล้ๆ ชอบ ลากเพื่อปลูกหลายแปลง", SEAT: "คนว่างมานั่งเล่นได้หนึ่งคน", LAMP: "สว่างตอนกลางคืน", TREE: "ออกดอกในฤดูใบไม้ผลิ",
-	TOPIARY: "พุ่มไม้ในกระถางหิน", BANNER: "ผ้าสีของเมืองโบกตามลม", WELL: "บ่อน้ำมีหลังคา", STATUE: "ผู้เฝ้าเมืองถือตะเกียง บ้านใกล้ๆ ชอบมาก",
+	TOPIARY: "พุ่มไม้ในกระถางหิน", BANNER: "ผ้าสีของเมืองโบกตามลม", WELL: "บ้านในแปดช่องมาตักน้ำไปใช้ได้", STATUE: "ผู้เฝ้าเมืองถือตะเกียง บ้านใกล้ๆ ชอบมาก",
 	LIGHTHOUSE: "ส่องไฟตอนกลางคืน ของขวัญจากท่าเกลือ", SILK_ARCH: "ผ้าไหมหลากสีปลิวตามลม ของขวัญจากเนินไหม",
 	CRYSTAL: "เรืองแสงตอนกลางคืน ของขวัญจากเหมืองเทา", WINDMILL: "ใบพัดหมุนตามลม ของขวัญจากทุ่งรวง",
 	RUIN: "ไม่มีใครรู้ว่าใครสร้างไว้ คนที่เดินผ่านอาจเจอหีบเก่า",
