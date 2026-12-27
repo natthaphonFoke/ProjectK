@@ -19,7 +19,7 @@ const vec3 PALETTE[19] = {
 	vec3(0.50, 0.53, 0.60), vec3(0.23, 0.26, 0.32), vec3(0.31, 0.52, 0.47), vec3(0.50, 0.38, 0.29),
 	vec3(0.69, 0.57, 0.44), vec3(0.47, 0.62, 0.34), vec3(0.92, 0.60, 0.66), vec3(0.93, 0.74, 0.38),
 	vec3(0.87, 0.80, 0.66), vec3(0.30, 0.30, 0.34), vec3(0.78, 0.33, 0.29), vec3(0.88, 0.75, 0.44),
-	vec3(0.56, 0.80, 0.98), vec3(0.680, 0.570, 0.520), vec3(0.500, 0.440, 0.410)};
+	vec3(0.56, 0.80, 0.98), vec3(0.725, 0.630, 0.625), vec3(0.560, 0.505, 0.490)};
 global uniform sampler2D land_heights : filter_linear, repeat_disable;
 varying vec3 at;
 varying float above;
@@ -87,7 +87,7 @@ void fragment() {
 	float light = UV.y + blot * (slot == 1 ? 0.50 : 0.34) + stroke * 0.22;
 	// ชื้นและเขียวใกล้พื้น
 	float damp = smoothstep(1.15, 0.0, above + blot * 1.6) * (1.0 - smoothstep(0.3, 0.7, abs(facing.y)));
-	base = mix(base, base * vec3(0.76, 0.90, 0.76), damp * (slot == 1 ? 0.35 : 0.8));
+	base = mix(base, base * vec3(0.76, 0.90, 0.76), damp * (slot == 1 ? 0.35 : slot >= 17 ? 0.15 : 0.8));
 	// ปูนขาวในเงายังสว่างเหมือนโดนแสงสะท้อนจากน้ำและทุ่ง
 	vec3 dim = base * (slot == 1 ? vec3(0.88, 0.90, 0.93) : vec3(0.76, 0.80, 0.87));
 	vec3 bright = min(base * vec3(1.08, 1.05, 0.98), vec3(1.0));

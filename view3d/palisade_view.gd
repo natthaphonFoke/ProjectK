@@ -8,15 +8,15 @@ const WET_TO := -0.72
 const TOP := 0.10
 ## แผ่นไม้กรุหลังเสา เสายื่นออกมาทุกระยะเท่านี้
 const BOARD := 0.26
-const POST_GAP := 0.78
-const POST := Vector2(0.20, 0.17)
+const POST_GAP := 0.62
+const POST := Vector2(0.23, 0.19)
 const BEAM := Vector2(0.30, 0.13)
 const BEAM_LONG := 1.5
 const SEEN := 260.0
-## หัวไม้แห้งสีน้ำตาลหม่น โคนไม้เปียกเข้มอมเขียวกลืนไปกับน้ำ
-const DRY := Color(0.86, 0.80, 0.80)
-const FACE := Color(0.74, 0.72, 0.70)
-const WET := Color(0.40, 0.72, 0.70)
+## หัวไม้แห้งสีน้ำตาลอมชมพู โคนไม้ซีดอมเขียวกลืนไปกับน้ำ
+const DRY := Color(0.96, 0.90, 0.90)
+const FACE := Color(0.88, 0.84, 0.83)
+const WET := Color(0.52, 0.86, 0.88)
 
 var _shores: Shores
 
@@ -51,11 +51,11 @@ func _raise(work: Carpentry, wall: PackedVector2Array) -> void:
 	var boards := maxi(2, roundi(long / BOARD))
 	for k in boards:
 		var at := _along(wall, gone, long * (k + 0.5) / boards)
-		_board(work, at.origin, _facing(at), _out(at) * rng.randf_range(-0.02, 0.02), Vector2(long / boards * 1.10, 0.11), 0.02, rng.randf_range(0.70, 0.86))
+		_board(work, at.origin, _facing(at), _out(at) * rng.randf_range(-0.02, 0.02), Vector2(long / boards * 1.10, 0.11), 0.02, rng.randf_range(0.74, 0.88))
 	var posts := maxi(1, roundi(long / POST_GAP))
 	for k in posts:
 		var at := _along(wall, gone, long * (k + 0.5 + rng.randf_range(-0.06, 0.06)) / posts)
-		_board(work, at.origin, _facing(at).rotated(Vector3.UP, rng.randf_range(-0.06, 0.06)), _out(at) * 0.11, POST, rng.randf_range(0.03, 0.08), rng.randf_range(0.90, 1.02))
+		_board(work, at.origin, _facing(at).rotated(Vector3.UP, rng.randf_range(-0.06, 0.06)), _out(at) * 0.11, POST, rng.randf_range(0.11, 0.17), rng.randf_range(0.92, 1.04))
 	# คานทับหัวเสา เป็นท่อนๆ โค้งตามแนว ปลายชนกันไม่สนิท
 	var beams := maxi(1, roundi(long / BEAM_LONG))
 	for k in beams:

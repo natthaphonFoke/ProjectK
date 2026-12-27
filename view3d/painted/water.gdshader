@@ -143,6 +143,12 @@ void fragment() {
 		color = mix(color, color * vec3(0.76, 0.88, 0.82), dark * grown_here * 0.55);
 		color = mix(color, color * 0.55 + vec3(0.30, 0.42, 0.32), pale * grown_here * 0.55);
 	}
+	// น้ำทะเลใกล้ฝั่งมีขีดพู่กันแนวตั้งจางๆ เหมือนแสงสะท้อนพลิ้ว
+	float shimmer = smoothstep(5.5, 0.8, far) * (1.0 - calm) * (1.0 - smoothstep(0.09, 0.20, zoom));
+	if (shimmer > 0.01) {
+		color = mix(color, color * 0.86 + vec3(0.135, 0.150, 0.145), blades(upright + 0.13, vec2(0.17, 0.62), 5.0) * shimmer * 0.36);
+		color = mix(color, color * vec3(0.90, 0.95, 0.96), blades(upright + 0.57, vec2(0.21, 0.74), 13.0) * shimmer * 0.30);
+	}
 	// กลางบึงเป็นระลอกเส้นนอนเล็กๆ สว่างกว่าผิวน้ำนิดเดียว
 	float ripple = smoothstep(0.53, 0.66, texture(noise, along * vec2(0.42, 1.90) + vec2(now * 0.006, 0.0)).r);
 	color += vec3(0.075, 0.080, 0.070) * ripple * calm * smoothstep(1.5, 4.5, far) * (1.0 - smoothstep(0.10, 0.22, zoom));

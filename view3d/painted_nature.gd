@@ -266,12 +266,12 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			tuft.call(&"p_grass")
 			if furnished.has(cell):
 				return
-			_add_drift(cell, rng, add, 0.02)
+			_add_drift(cell, rng, add, 0.02 if soils.water_near(cell) > 2.6 else -0.10)
 			# ริมน้ำดอกแดง เหลือง ม่วงขึ้นเป็นแถบ
 			if soils.water_near(cell) < 2.6:
 				var many := _pick([Color("ea6f5e"), Color("f4cf52"), Color("a98be6"), Color("ef8a6a")] as Array[Color], cell, 2)
-				for i in 3:
-					if rng.randf() < 0.62:
+				for i in 4:
+					if rng.randf() < 0.70:
 						add.call(&"p_lavender", _spot(rng) * 0.95, rng.randf_range(0.8, 1.15), many)
 			# สวนหน้าบ้าน แต่ละบ้านปลูกดอกคนละสีเพราะสีเลือกเป็นหย่อม
 			for i in 2:
@@ -298,7 +298,7 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 				for i in rng.randi_range(1, 2):
 					add.call(&"p_oval" if rng.randf() < 0.7 else &"p_round", _spot(rng) * 0.8, rng.randf_range(0.26, 0.40), _pick(SHORE_BUSHES, cell, 3))
 			if soils.water_near(cell) < 3.2:
-				_add_drift(cell, rng, add, 0.12)
+				_add_drift(cell, rng, add, 0.02)
 			if _is_edge(cell) and rng.randf() < 0.62:
 				for i in rng.randi_range(1, 2):
 					add.call(&"p_lavender", _spot(rng) * 0.8, rng.randf_range(0.85, 1.3), EDGE_SPIKES[absi(hash(cell / 3)) % EDGE_SPIKES.size()] if rng.randf() < 0.8 else EDGE_SPIKES[rng.randi() % EDGE_SPIKES.size()])
