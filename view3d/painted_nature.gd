@@ -88,7 +88,7 @@ func take_sides(now_furnished: Dictionary[Vector2i, bool]) -> void:
 				_bloomed.erase(cell)
 	var wheat := WheatLand.cells(_sim.town)
 	for cell in _wheat.merged(wheat):
-		if _wheat.has(cell) != wheat.has(cell) or (wheat.has(cell) and WheatLand.is_rim(cell, _wheat) != WheatLand.is_rim(cell, wheat)):
+		if _wheat.has(cell) != wheat.has(cell) or (wheat.has(cell) and WheatLand.is_rim(_sim.town, cell, _wheat) != WheatLand.is_rim(_sim.town, cell, wheat)):
 			dirty[cell / chunk_size] = true
 			if wheat.has(cell):
 				_bloomed[cell] = Look.now + 0.3
@@ -267,9 +267,9 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 		WorldMap.Terrain.GRASS when _wheat.has(cell):
 			tuft.call(&"p_wheat_land")
 			# ริมทุ่งมีดอกแดงแซมเหมือนดอกป๊อปปี้ขึ้นเอง
-			if WheatLand.is_rim(cell, _wheat):
+			if WheatLand.is_rim(_sim.town, cell, _wheat):
 				tuft.call(&"p_grass")
-				if rng.randf() < 0.55:
+				if rng.randf() < 0.22:
 					add.call(&"p_poppies", _spot(rng) * 0.9, rng.randf_range(0.9, 1.2), RIM_REDS[rng.randi() % RIM_REDS.size()])
 		WorldMap.Terrain.GRASS when _sides.get(cell, -1) == Surroundings.Ground.DECOR:
 			# หญ้าไม่แทงทะลุแปลงดอกไม้และฐานหิน

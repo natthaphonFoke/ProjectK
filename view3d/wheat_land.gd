@@ -42,9 +42,23 @@ static func cells(town: Town) -> Dictionary[Vector2i, bool]:
 	return found
 
 
+## พื้นที่เป็นฟางทอง: ทุ่งรอบๆ และตัวแปลงของไร่ที่สร้างเสร็จ
+static func straw(town: Town) -> Dictionary[Vector2i, bool]:
+	var found := cells(town)
+	for building: Building in town.buildings.values():
+		if building.type == BuildingTypes.FARM and building.is_done():
+			for cell in building.cells():
+				found[cell] = true
+	return found
+
+
 ## ช่องริมทุ่ง ข้าวบางลงและมีดอกแดงแซม
-static func is_rim(cell: Vector2i, land: Dictionary[Vector2i, bool]) -> bool:
-	return Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return not land.has(cell + step))
+static func is_rim(town: Town, cell: Vector2i, land: Dictionary[Vector2i, bool]) -> bool:
+	return Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return not land.has(cell + step) and not is_farm(town.building_at(cell + step)))
+
+
+static func is_farm(building: Building) -> bool:
+	return building != null and building.type == BuildingTypes.FARM
 
 
 static func _distance(cell: Vector2i, from: Rect2i) -> float:

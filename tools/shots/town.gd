@@ -1,6 +1,6 @@
 extends SceneTree
 # แผนที่มีเนิน: VW = "x,y,dist,pitch,yaw,hour;" x,y เป็นช่อง หรือชื่อจุด: fall top river ramp stairs peak pond beach rocks
-var m; var n:=0; var WAIT:=int(OS.get_environment("WAIT")); var D:=int(OS.get_environment("DAY")) if OS.get_environment("DAY") else 3
+var m; var n:=0; var kept:Building; var WAIT:=int(OS.get_environment("WAIT")); var D:=int(OS.get_environment("DAY")) if OS.get_environment("DAY") else 3
 func _init()->void: go()
 func fr(k:int)->void:
 	for i in k: await process_frame
@@ -8,6 +8,9 @@ func shot(c:Vector2,d:float,p:float,y:float,h:=10.0,day:=D)->void:
 	var cam=m._world.camera; cam.focus=Vector3(c.x*2,0,c.y*2); cam.distance=d; cam.pitch=p; cam.yaw=y; cam.snap(); root.warp_mouse(Vector2(1,1)); if WAIT:
 		m.sim.ticks=Raids.tick_of(D,h)-60; m._world._wayfarers._is_first=true; m._world._wayfarers._stop=0; m._world._wayfarers._guests.map(func(g): g.node.hide()); m._speed_bar._select(1); await fr(WAIT)
 	if not WAIT: m.sim.ticks=Raids.tick_of(day,h); await fr(25)
+	if kept:
+		if OS.get_environment("FARM")=="site": kept.labor_left=kept.labor_total()*.45
+		kept.on_road=true; kept.connected=true; m._world._buildings[kept.id].refresh(); await fr(5)
 	RenderingServer.render_loop_enabled=true; await fr(1 if OS.get_environment("LIVE") else 3); root.get_texture().get_image().save_png(OS.get_environment("OUT")+"/%d.png"%n); n+=1; RenderingServer.render_loop_enabled=false
 func go()->void:
 	RenderingServer.render_loop_enabled=false
@@ -58,7 +61,23 @@ func go()->void:
 		# ไร่ที่สร้างเสร็จในที่โล่งใกล้เมืองที่สุด ดูทุ่งข้าวรอบไร่
 		var lands:=Town.cells_in(Rect2i(Vector2i(6,6),w.size-Vector2i(12,12))); lands.sort_custom(func(a,b): return (a-c).length()<(b-c).length())
 		var open:=lands.filter(func(q): return (q-c).length()>9 and t.check_building(&"farm",q)==0 and Town.cells_in(Rect2i(q-Vector2i(4,4),Vector2i(9,9))).filter(func(o): return t.check_cell(o)==0).size()>62)
-		var farm:=t.place_building(&"farm",open[0]); t.finish(farm); farm.ready=Production.MAX_READY*.8; at["farm"]=farm.middle(); t._after_change(); await fr(30); print("done farm ",at["farm"])
+		var farm:=t.place_building(&"farm",open[0]); if OS.get_environment("FARM")!="site": t.finish(farm); farm.ready=Production.MAX_READY*.8
+		else: farm.labor_left=farm.labor_total()*.4
+		at["farm"]=farm.middle()
+		# ต่อถนนจากไร่ไปถนนที่ใกล้ที่สุด อาคารที่ไม่ติดถนนเป็นสีหม่น
+		var came:={}; var edge:Array[Vector2i]=[]
+		for q in Town.cells_in(farm.footprint().grow(1)):
+			if t.check_cell(q)==0: came[q]=q; edge.append(q)
+		while not edge.is_empty():
+			var q:Vector2i=edge.pop_front(); var near:=Town.NEIGHBORS.filter(func(st): return t.has_road(q+st))
+			if near.size():
+				var way:Array[Vector2i]=[q]
+				while came[way[-1]]!=way[-1]: way.append(came[way[-1]])
+				print("done road ",t.place_road(way)," ",way.size()); break
+			for st in Town.NEIGHBORS:
+				if not came.has(q+st) and t.check_cell(q+st)==0: came[q+st]=q; edge.append(q+st)
+		t._after_change(); await fr(30); kept=farm
+		print("done farm ",at["farm"])
 	if OS.get_environment("ACT"):
 		var kc:=Vector2i(at["knoll"].round())
 		print("done place ",t.place_building(&"storehouse",kc)!=null," ",kc)

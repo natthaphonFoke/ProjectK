@@ -58,7 +58,7 @@ const TREE_SIZE := 0.72
 ## ของริมน้ำ อยู่ในไฟล์เดียวกับบ้านในย่าน
 const WATERSIDE: Array[StringName] = [&"boat"]
 ## ของที่แตะพื้นแค่ปลายเสา
-const HANGING: Array[StringName] = [&"laundry", &"lamp", &"fence"]
+const HANGING: Array[StringName] = [&"laundry", &"lamp"]
 
 var _sim: Simulation
 ## ช่องข้างบ้านที่มีของตั้งอยู่
@@ -141,8 +141,6 @@ func refresh() -> void:
 	var taken := reserved.duplicate()
 	for building: Building in _sim.town.buildings.values():
 		_furnish(building, places, taken)
-		if Look.painted and building.type == BuildingTypes.FARM:
-			_fence(building, places)
 	_line_shore(places)
 	furnished = taken
 	var lamps := _lamp_places()
@@ -364,28 +362,6 @@ func _line_shore(places: Dictionary[StringName, Array]) -> void:
 
 func _is_water(cell: Vector2i) -> bool:
 	return _sim.town.is_open_water(cell)
-
-
-## รั้วตามขอบไร่ เว้นด้านที่ติดถนนหรืออาคาร
-func _fence(building: Building, places: Dictionary[StringName, Array]) -> void:
-	if building.is_free:
-		for i in 4 * building.size:
-			var out := Plot.front_of(building.heading + i / building.size * PI / 2.0)
-			var along := out.orthogonal() * (i % building.size - (building.size - 1) / 2.0)
-			var beside := Vector2i((building.spot + along + out * (building.size / 2.0 + 0.5)).round())
-			if not _sim.town.has_road(beside) and _sim.town.building_at(beside) in [null, building]:
-				places.get_or_add(&"fence", []).append(Transform3D(Basis(Vector3.UP, Plot.heading_to(out)), Grid3D.to_world(building.spot + along + out * (building.size / 2.0 - 0.03))))
-		return
-	var rect := building.footprint()
-	for cell in Town.cells_in(rect):
-		for step: Vector2i in Town.NEIGHBORS:
-			var next := cell + step
-			if rect.has_point(next) or _sim.town.has_road(next) or _sim.town.building_at(next):
-				continue
-			if not places.has(&"fence"):
-				places[&"fence"] = []
-			var turn := 0.0 if step.x == 0 else PI / 2.0
-			places[&"fence"].append(Transform3D(Basis(Vector3.UP, turn), Grid3D.to_world(Vector2(cell) + Vector2(step) * 0.47)))
 
 
 ## โคมเรียงห่างเท่าๆ กันตามถนนในเมือง ยืนริมด้านที่ไม่มีถนน

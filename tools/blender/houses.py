@@ -706,5 +706,53 @@ for k in range(4):
     p=lambda u,v,o:d*u+e*v+f*o
     h.quad([p(.24,.02,.015),p(.94,.02,.015),p(.94,.27,.05),p(.24,.23,.05)],'plaster' if k%2 else 'cloth',1.04,f); [h.limb([p(u,.0,.02),p(u,.26,.055)],[.011,.011],'timber',4,1.0) for u in(.24,.47,.70,.94)]; h.limb([p(.24,.235,.055),p(.94,.27,.055)],[.011,.011],'timber',4,1.0)
 h.done()
+# ===== the farm: a round plastered mill with a straw hat and a low granary beside it. Wheat grows up to its walls (WheatLand)
+R.seed(77)
+def straw(h,ring,rows,n,top,out=.055):
+    """layers of straw on a round roof: ring(v)->(radius,z), v 0 at the eave and 1 at the top; every layer hangs over the one below"""
+    for k in range(rows):
+        v0,v1=k/rows,(k+1.25)/rows; m=max(9,round(n*(ring(v0)[0]/ring(0)[0])**.8)); turn=R.random()
+        for j in range(m):
+            a0,a1=TAU*(j+turn-.06)/m,TAU*(j+1+turn+.06)/m; low=v0-R.uniform(.02,.75)/rows; r0,z0=ring(max(low,-.10)); r1,z1=ring(min(v1,1)); lift=out*R.uniform(.7,1.25); mid=(a0+a1)/2; l=R.uniform(.74,1.04)*(.88+.12*v0); r=R.random()
+            p=lambda a,q,z:Vector((q*math.cos(a),q*math.sin(a),z)); nn=Vector((math.cos(mid),math.sin(mid),.75)); c=R.choice(['hay','hay','hay','hay','hay','gold'])
+            h.face([p(a0,r0+lift,z0),p(a1,r0+lift,z0+R.uniform(-.03,.03)),p(a1,r1+.012,z1),p(a0,r1+.012,z1)],c,[l*.92,l*.92,l,l],nn,r); h.face([p(a0,r0+lift,z0),p(a1,r0+lift,z0),p(a1,r0-.02,z0-.02),p(a0,r0-.02,z0-.02)],c,l*.5,Vector((math.cos(mid),math.sin(mid),-.8)),r)
+def round_wall(h,levels,n,color,light):
+    """a round wall through (z,radius) levels with soft shading"""
+    p=lambda i,q,z:Vector((q*math.cos(TAU*i/n),q*math.sin(TAU*i/n),z)); d=lambda i:Vector((math.cos(TAU*i/n),math.sin(TAU*i/n),.12))
+    for (za,ra),(zb,rb) in zip(levels,levels[1:]):
+        for i in range(n): la,lb=light(za),light(zb); h.face([p(i,ra,za),p(i+1,ra,za),p(i+1,rb,zb),p(i,rb,zb)],color,[la,la,lb,lb],[d(i),d(i+1),d(i+1),d(i)],.5)
+h=House('h_farm_mill'); T=3.45; wide=lambda z:1.22-.36*(max(z,0)/T)**.85
+round_wall(h,[(-.6,1.32),(.0,1.28),(.42,1.25),(.44,1.18)],20,'stone',lambda z:.66+.22*max(0,z)/.4)
+round_wall(h,[(z,wide(z)) for z in(.42,.8,1.3,1.9,2.5,3.05,T)],20,'plaster',lambda z:.80+.18*min(1,z/1.6))
+for i in range(46):   # foot of field stones
+    a,z=R.random()*TAU,R.uniform(-.10,.36); q=1.275; w=Side((q*math.cos(a)-.2*math.sin(a)*-1,q*math.sin(a)-.2*math.cos(a)),(-math.sin(a),math.cos(a)),.4,0); s2=R.uniform(.07,.13); h.solid((q*math.cos(a),q*math.sin(a),z),(s2,s2,s2*.62),'stone',lambda d:.72+.26*d.z,ICO1)
+for i in range(34):   # where the plaster has come off, warm stones and patches show
+    a=R.random()*TAU; z=R.choice([R.uniform(.55,1.2),R.uniform(.55,3.2)]); q=wide(z)+.012; o=Vector((math.cos(a),math.sin(a),.1)); h.dab((q*o.x,q*o.y,z),o,R.uniform(.07,.17),R.uniform(.04,.09),R.choice(['sand','sand','stone','plank']),R.uniform(.86,1.0),o,0)
+def on_wall(a,z,w=.6,out=.02): q=wide(z)+out; o=Vector((math.cos(a),math.sin(a),0)); d=Vector((-o.y,o.x,0)); c=o*q; return Side((c.x-d.x*w/2,c.y-d.y*w/2),(d.x,d.y),w,0)
+F=-math.pi/2
+h.block((0,-1.16,0),(.86,.24,1.30),'timber',0,.9); h.door(Side((-.43,-1.285),(1,0),.86,0),.43,.62,1.14); h.slab(Side((-.52,-1.30),(1,0),1.04,0),0,1.04,1.24,1.36,0,.10,'timber',1.05)
+for a,z in((F-.42,2.42),(F+.42,2.42),(F+math.pi/2,1.7),(F-math.pi/2,2.1),(F+math.pi,1.6)): h.window(on_wall(a,z),.3,z-.22,.26,.44,False)
+for z,r2 in((2.05,.045),(T-.05,.06)): [h.bar(Vector((wide(z)*math.cos(TAU*i/20),wide(z)*math.sin(TAU*i/20),z)),Vector((wide(z)*math.cos(TAU*(i+1)/20),wide(z)*math.sin(TAU*(i+1)/20),z)),r2) for i in range(20)] if z>3 else None
+hat=lambda v:((1.14*(1-max(v,0))**.72*(1+.06*math.sin(max(v,0)*3.1))+.05)+(.10*max(0,-v)*3),T-.16+1.62*v-.0*v)
+round_wall(h,[(T-.24,wide(T)-.02),(T-.20,1.10)],20,'timber',lambda z:.42); round_wall(h,[(hat(v)[1],hat(v)[0]-.02) for v in(0,.2,.4,.6,.8,1)],16,'hay',lambda z:.62); straw(h,hat,8,46,1,.05)
+h.limb([(0,0,T+1.38),(0,0,T+1.52),(0,0,T+1.60)],[.11,.12,.05],'hay',9,.92); h.limb([(0,0,T+1.41),(0,0,T+1.46)],[.125,.125],'timber',9,.9); h.bar((0,0,T+1.55),(0,0,T+1.95),.018,'iron'); h.quad([Vector((.02,0,T+1.74)),Vector((.26,0,T+1.80)),Vector((.02,0,T+1.90))],'cloth',1,Vector((0,-1,0)))
+h.block((0,-.86,T+.10),(.40,.70,.34),'timber',0,.86); h.bar((0,-.5,T+.28),(0,-1.52,T+.28),.075,'timber',1,8)   # the axle comes out of the hat
+for a,c in((F+1.05,5),(F-1.2,4)):   # ivy
+    w=on_wall(a,1.0,.8,.03); h.ivy(w,.4,2.3 if c==5 else 1.5,.34,c)
+# the granary: low stone walls under a deep straw roof
+B=h.stone_box(1.05,2.75,-.62,.92,0,.95,'stone',7); h.gable(1.05,2.75,-.62,.92,.95,2.05,'x',.30,.20,.07,'hay','timber'); h.door(B[0],1.18,.56,.88,'timber',False); h.window(B[1],.78,.36,.30,.34,False)
+for x,y in((.98,-1.02),(1.28,-.98)): h.limb([(x,y,0),(x,y,.24)],[.13,.16],'sand',9,.95); h.limb([(x,y,.24),(x,y,.33)],[.10,.05],'sand',8,1.0)
+h.barrel(2.95,-.45,.17,.40); h.shrub(-1.35,-.85,.22,22,'gold'); h.shrub(2.55,-1.0,.20,18); h.done()
+h=House('farm_sails')   # four worn wooden sails around the axle, they face -Y
+h.soft=True; h.solid((0,-.02,0),(.13,.11,.13),'timber',lambda d:.95+.2*d.z)
+for k in range(4):
+    m=Matrix.Rotation(TAU*k/4+.35,3,'Y'); L=2.25; q=lambda x,y,z:m@Vector((x,y,z)); h.limb([q(0,0,0),q(0,0,L*.5),q(0,-.02,L)],[.055,.045,.030],'plank',6,.98)
+    for i in range(7):   # boards of the sail, some shorter, one missing here and there
+        z=.58+i*.235; a,b=-.075,.26*R.uniform(.86,1.06)
+        if (k,i) in((1,5),(3,2)): b*=.35
+        l=R.choice([.82,.92,1.02]); t=R.random()
+        for s2 in(-1,1): h.face([q(a,-.035+.012*s2,z),q(b,.02+.012*s2,z),q(b,.02+.012*s2,z+.205),q(a,-.035+.012*s2,z+.205)],'plank',l*(1 if s2<0 else .8),m@Vector((0,s2,0)),t)
+    h.limb([q(.22,-.01,.56),q(.22,-.01,L-.03)],[.018,.016],'timber',5,.95)
+h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/houses.glb'),export_materials='NONE')
 for k,v in TOPS.items(): k[0]=='h' and print('	"%s": [%s],'%(k,', '.join('Vector3(%s, %s, %s)'%t for t in v)))

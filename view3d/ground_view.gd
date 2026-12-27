@@ -29,7 +29,7 @@ const WORK_WEAR := 0.66
 const WEARS: Dictionary[StringName, float] = {
 	BuildingTypes.STOREHOUSE: WORK_WEAR, BuildingTypes.WOODCUTTER: WORK_WEAR, BuildingTypes.QUARRY: WORK_WEAR, BuildingTypes.HUNTER: WORK_WEAR,
 	BuildingTypes.WEAVER: WORK_WEAR, BuildingTypes.MINE: WORK_WEAR, BuildingTypes.SMITHY: WORK_WEAR, BuildingTypes.WATCHTOWER: WORK_WEAR,
-	BuildingTypes.FARM: 0.55, BuildingTypes.PASTURE: 0.40, BuildingTypes.SCHOOL: 0.40, BuildingTypes.TRAINING_YARD: 0.62, BuildingTypes.CASTLE: 0.5}
+	BuildingTypes.PASTURE: 0.40, BuildingTypes.SCHOOL: 0.40, BuildingTypes.TRAINING_YARD: 0.62, BuildingTypes.CASTLE: 0.5}
 
 ## ผืนดินหลายแบบ มีในแนวภาพวาดเท่านั้น
 var soils: Soils
@@ -93,7 +93,9 @@ func setup(sim: Simulation) -> void:
 		users.append(Look.fall())
 		users.append(Look.brook())
 		users.append(Look.mist())
-		Look.grass().set_shader_parameter(&"paved", _paved_texture)
+		users.append(Look.wheat())
+		for material: ShaderMaterial in [Look.grass(), Look.wheat()]:
+			material.set_shader_parameter(&"paved", _paved_texture)
 		_trails = TrailsPaint.new(sim.town.trails, sim.world.size)
 		for material: ShaderMaterial in [_ground, Look.grass()]:
 			material.set_shader_parameter(&"trails", _trails.texture)
@@ -402,7 +404,7 @@ func _paint_yards() -> void:
 		# รอบกองไฟของหมู่บ้านเป็นวงดินเล็กๆ นอกนั้นเป็นหญ้า
 		_paved.set_pixelv(spot, Color(0, 1.0 if _sim.town.era > 0 else 0.30, 0))
 	if Look.painted:
-		for cell in WheatLand.cells(_sim.town):
+		for cell in WheatLand.straw(_sim.town):
 			var dot := cell + Vector2i(PAD, PAD)
 			var was := _paved.get_pixelv(dot)
 			_paved.set_pixelv(dot, Color(was.r, was.g, 1.0))

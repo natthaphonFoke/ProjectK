@@ -197,12 +197,12 @@ R.seed(41); Shape.soft=False
 for SUF,FAR in(('',False),('far_',True)):
     tree(SUF+'p_orange',[((0,0,2.30),.70),((.52,.16,1.86),.56),((-.50,-.16,1.84),.58),((-.05,.50,1.72),.50)],([(0,0,-.1),(0,0,.1),(-.05,0,.7),(0,0,1.6)],[.22,.14,.11,.08]),fruit='beak')
 FAR=False
-for name,count in(('p_wheat_land',150),('far_p_wheat_land',52)):
+for name,count in(('p_wheat_land',190),('far_p_wheat_land',64)):
     t=Shape(name); far=name[0]=='f'; side=math.ceil(math.sqrt(count)); wide=2.0 if far else 1.0
     for i in range(count):
-        x,y=(i%side+R.random())/side*2-1,(i//side+R.random())/side*2-1; h=R.uniform(.62,.86); a=R.gauss(0,.9); lean=R.uniform(.02,.16); blade(t,x,y,h,.017*wide,lean,a)
-        f=Vector((-math.sin(a),math.cos(a),0)); top=Vector((x,y,h*.94))+f*lean; r=R.random(); l=R.uniform(.80,1.0); w=.034*wide; d=Vector((math.cos(a),math.sin(a),0)); tip=top+f*.10+Vector((0,0,.20)); m=top+f*.04+Vector((0,0,.09))
-        t.face([top,m+d*w,tip,m-d*w],'tint',[l*.72,l,l,l*.86],(0,0,1),r)
-        if not far: t.face([top,m+f*w,tip,m-f*w],'tint',[l*.66,l*.9,l,l*.8],(0,0,1),r)
+        x,y=(i%side+R.random())/side*2-1,(i//side+R.random())/side*2-1; h=R.uniform(.50,.66); a=R.gauss(0,.9); lean=R.uniform(.02,.12); blade(t,x,y,h,.026*wide,lean,a)
+        f=Vector((-math.sin(a),math.cos(a),0)); top=Vector((x,y,h*.94))+f*lean; r=R.random(); l=R.uniform(.86,1.0); w=.043*wide; d=Vector((math.cos(a),math.sin(a),0)); tip=top+f*.07+Vector((0,0,.17)); m=top+f*.03+Vector((0,0,.08))
+        t.face([top,m+d*w,tip,m-d*w],'tint',[l*.84,l,l,l*.92],(0,0,1),r)
+        if not far: t.face([top,m+f*w,tip,m-f*w],'tint',[l*.80,l*.94,l,l*.88],(0,0,1),r)
     t.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/painted.glb'),export_materials='NONE')

@@ -9,7 +9,9 @@ const SOIL_SHIFT := 0.0637
 const COTTAGE_NAMES: Array[String] = ["บ้านหิน", "บ้านป่า", "บ้านริมท่า", "บ้านกรอบไม้", "บ้านใต้ถุน", "บ้านปูนเก่า"]
 const BLOCK_NAME := "บ้านใหญ่"
 const GREEN := Color(0.42, 0.62, 0.34)
-const GOLD := Color(1.0, 0.82, 0.42)
+const GOLD := Color(1.0, 0.86, 0.52)
+## สีที่คูณข้าวของแนวภาพวาดตอนเพิ่งเกี่ยว
+const YOUNG := Color(0.88, 1.0, 0.82)
 const SAIL_SPEED := 0.55
 const LAMP_COLOR := Color("ffb35c")
 ## สีธงหน้าอาคาร
@@ -39,7 +41,7 @@ var _scaffold: MultiMeshInstance3D
 var _site_paint: Array[ShaderMaterial] = []
 var _site_height := 0.0
 var _label := Label3D.new()
-var _crops: MultiMeshInstance3D
+var _crops: Array[MultiMeshInstance3D] = []
 var _drawn_ready := -1
 
 
@@ -99,7 +101,10 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 		add_child(_model)
 		_set_up_site(rect)
 		if building.type == BuildingTypes.FARM:
-			_plant_field()
+			if Look.painted:
+				_sow()
+			else:
+				_plant_field()
 		if building.type == BuildingTypes.FOUNTAIN and building.is_done():
 			_spray()
 	_model.rotation.y = building.yaw()
@@ -194,11 +199,11 @@ func _process(delta: float) -> void:
 			part.rotate_object_local(Vector3.BACK, delta * SAIL_SPEED)
 	if _scaffold:
 		_show_progress()
-		if _crops:
-			_crops.visible = false
+		for crop in _crops:
+			crop.visible = false
 	if Look.painted:
 		_place_note()
-	if _crops and int(building.ready) != _drawn_ready:
+	if not _crops.is_empty() and int(building.ready) != _drawn_ready:
 		_drawn_ready = int(building.ready)
 		_grow()
 
@@ -214,28 +219,37 @@ func _place_note() -> void:
 		_note.position = camera.unproject_position(top) - _note.size / 2.0
 
 
-## ดินแปลงไร่และข้าวเป็นแถว เว้นมุมที่เป็นโรงนา
+## แนวภาพวาด: ข้าวในแปลงเป็นผืนเดียวกับทุ่งรอบๆ (WheatLand) ขึ้นชิดหอกังหัน ไม่มีร่องดินหรือรั้วคั่น
+func _sow() -> void:
+	var spots: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	for i in building.size * building.size:
+		var at := (Vector2(i % building.size, i / building.size) - Vector2.ONE * (building.size - 1) / 2.0) * Grid3D.CELL
+		spots.append(Transform3D(Basis(Vector3.UP, (i * 7 + building.id) % 4 * PI / 2.0), Vector3(at.x, 0, at.y)))
+		colors.append(Color.WHITE)
+	var near := Look.scatter(_model, &"p_wheat_land", spots, colors, Look.wheat())
+	var far := Look.scatter(_model, &"far_p_wheat_land", spots, colors, Look.wheat())
+	near.visibility_range_end = PaintedNature.NEAR_GRASS
+	far.visibility_range_begin = PaintedNature.NEAR_GRASS
+	_crops = [near, far]
+	for many in _crops:
+		many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_drawn_ready = -1
+
+
+## แนวภาพเดิม: ดินแปลงไร่และข้าวเป็นแถว เว้นมุมที่เป็นโรงนา
 func _plant_field() -> void:
 	var side := building.size * Grid3D.CELL
 	var soil := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(side, side) * 0.98
-	if Look.painted:
-		# ขอบแปลงไม่ตัดตรง ดินร่วนล้ำเข้าไปในหญ้า
-		var ragged := ShaderMaterial.new()
-		ragged.shader = preload("res://view3d/painted/soil.gdshader")
-		ragged.set_shader_parameter(&"soil", SOIL)
-		ragged.set_shader_parameter(&"noise", GroundView.create_noise())
-		ragged.set_shader_parameter(&"side", side)
-		plane.material = ragged
-	else:
-		var earth := StandardMaterial3D.new()
-		earth.albedo_texture = SOIL
-		# ร่องดินในภาพมี 12 แถว ปรับให้ตรงกับแถวข้าว
-		earth.uv1_scale = Vector3.ONE * SOIL_SCALE
-		earth.uv1_offset = Vector3(SOIL_SHIFT, 0, 0)
-		earth.roughness = 1.0
-		plane.material = earth
+	var earth := StandardMaterial3D.new()
+	earth.albedo_texture = SOIL
+	# ร่องดินในภาพมี 12 แถว ปรับให้ตรงกับแถวข้าว
+	earth.uv1_scale = Vector3.ONE * SOIL_SCALE
+	earth.uv1_offset = Vector3(SOIL_SHIFT, 0, 0)
+	earth.roughness = 1.0
+	plane.material = earth
 	soil.mesh = plane
 	soil.position.y = 0.025
 	soil.rotation.y = PI / 2.0
@@ -254,21 +268,26 @@ func _plant_field() -> void:
 			at += Vector3(rng.randf_range(-0.05, 0.05), 0, rng.randf_range(-0.05, 0.05))
 			spots.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), at))
 			colors.append(Color.WHITE)
-	_crops = NatureView.scatter(_model, &"wheat", spots, colors)
+	_crops = [NatureView.scatter(_model, &"wheat", spots, colors)]
 	_drawn_ready = -1
 
 
 ## ข้าวสูงขึ้นและเหลืองขึ้นตามที่พร้อมเก็บ
 func _grow() -> void:
 	var growth := clampf(building.ready / Production.MAX_READY, 0.0, 1.0)
-	var many := _crops.multimesh
-	for i in many.instance_count:
-		var place := many.get_instance_transform(i)
-		var size := lerpf(0.4, 1.15, growth) * (0.88 + 0.24 * fposmod(i * 0.618, 1.0))
-		var wide := 1.25 if Look.painted else 0.8
-		place.basis = Basis(Vector3.UP, i * 2.4).scaled(Vector3(wide, size, wide))
-		many.set_instance_transform(i, place)
-		many.set_instance_color(i, GREEN.lerp(GOLD, growth))
+	for crop in _crops:
+		var many := crop.multimesh
+		for i in many.instance_count:
+			var place := many.get_instance_transform(i)
+			if Look.painted:
+				# เพิ่งเกี่ยวเตี้ยและอมเขียว พร้อมเก็บสูงเท่าทุ่งรอบๆ
+				place.basis.y = Vector3.UP * lerpf(0.55, 1.0, growth)
+				many.set_instance_color(i, YOUNG.lerp(Color.WHITE, growth))
+			else:
+				var size := lerpf(0.4, 1.15, growth) * (0.88 + 0.24 * fposmod(i * 0.618, 1.0))
+				place.basis = Basis(Vector3.UP, i * 2.4).scaled(Vector3(0.8, size, 0.8))
+				many.set_instance_color(i, GREEN.lerp(GOLD, growth))
+			many.set_instance_transform(i, place)
 
 
 ## ละอองน้ำจากยอดน้ำพุ

@@ -246,7 +246,7 @@ void fragment() {
 	color = mix(color, dirt, smoothstep(0.28, 0.38, worn) * 0.95);
 	// พื้นใต้ทุ่งข้าว: ฟางทองปนดิน ขอบแหว่ง
 	float straw = smoothstep(0.34, 0.62, texture(paved, cell_uv(place + wobble * 0.4)).b + fray * 0.5);
-	color = mix(color, paint(mix(vec3(0.62, 0.50, 0.30), mix(vec3(0.86, 0.69, 0.34), vec3(0.74, 0.70, 0.36), season.x), 0.55 + 0.45 * tuft)), straw * 0.86);
+	color = mix(color, paint(mix(vec3(0.72, 0.58, 0.32), mix(vec3(0.88, 0.72, 0.37), vec3(0.82, 0.73, 0.38), season.x), 0.45 + 0.55 * tuft)), straw * 0.86);
 	// รอยเท้าที่เกิดเอง แคบ ขอบแหว่ง หญ้าบางลงก่อนแล้วค่อยเห็นดิน
 	float trail = texture(trails, (place / cell_size + 0.5) / map_size + wobble * 0.10 / (map_size * cell_size)).r;
 	float trod = trail + (fray * 0.75 + drift * 0.16) * smoothstep(0.05, 0.25, trail);

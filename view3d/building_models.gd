@@ -18,6 +18,9 @@ const BLOCK := "house_merged"
 const FILL := 0.95
 ## โรงนาของไร่อยู่มุมหลังซ้าย ที่เหลือเป็นแปลงข้าว
 const FARM_BARN_SIZE := 3.3
+## แนวภาพวาด: หอกังหันของไร่ค่อนไปทางหลังแปลง ข้าวขึ้นชิดผนังรอบตัว และดุมใบพัดเทียบกับหอ
+const FARM_MILL_AT := Vector3(-0.95, 0, -0.75)
+const FARM_HUB := Vector3(0, 3.73, 1.56)
 
 ## ปากปล่องไฟในพิกัดของโมเดล หลังที่ไม่มีชื่อคือไม่มีปล่อง
 const CHIMNEYS: Dictionary[String, Array] = {
@@ -33,7 +36,7 @@ const PAINTED_MODELS: Dictionary[StringName, StringName] = {
 	BuildingTypes.STOREHOUSE: &"h_storehouse",
 	BuildingTypes.WOODCUTTER: &"h_woodcutter",
 	BuildingTypes.QUARRY: &"h_quarry",
-	BuildingTypes.FARM: &"h_farm_barn",
+	BuildingTypes.FARM: &"h_farm_mill",
 	BuildingTypes.HUNTER: &"h_hunter",
 	BuildingTypes.TRAINING_YARD: &"h_training_yard",
 	BuildingTypes.BAKERY: &"h_bakery",
@@ -175,6 +178,8 @@ static func _create_painted(building: Building, tier: int, site: HomeSite) -> No
 		var smoke := Puffs.create(14, 4.5, Color(0.90, 0.90, 0.90, 0.5), 0.85, null)
 		smoke.position = top
 		holder.add_child(smoke)
+	if building.type == BuildingTypes.FARM:
+		_add_turning(holder, "Sails", house(&"farm_sails"), Transform3D(Basis.IDENTITY, FARM_MILL_AT + FARM_HUB), mesh.material_override)
 	return holder
 
 
@@ -184,12 +189,8 @@ static func _painted_kind(building: Building) -> StringName:
 	return PAINTED_MODELS.get(building.type, PAINTED_BLOCK)
 
 
-## โรงนาอยู่มุมหนึ่งของแปลงข้าว
 static func _painted_offset(building: Building) -> Vector3:
-	if building.type != BuildingTypes.FARM:
-		return Vector3.ZERO
-	var corner := (building.size * Grid3D.CELL - FARM_BARN_SIZE) / 2.0 - 0.15
-	return Vector3(-corner, 0, -corner)
+	return FARM_MILL_AT if building.type == BuildingTypes.FARM else Vector3.ZERO
 
 
 ## รอยฐานบนพื้นของอาคารนี้ บ้านในย่านมีรอยละเรือน (Footings)

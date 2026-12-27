@@ -14,6 +14,12 @@ uniform float flower = 0.0;
 uniform float turns = 1.0;
 // 1 คือทุ่งข้าว สูงและเหลืองตามฤดู
 uniform float field = 0.0;
+// b คือทุ่งข้าว (GroundView) ขอบทุ่งจึงโค้งมน ไม่เป็นขั้นตามช่อง
+uniform sampler2D paved : filter_linear, repeat_disable;
+uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+uniform vec2 map_size = vec2(1.0);
+uniform float cell_size = 2.0;
+uniform float pad = 0.0;
 const vec3 PALETTE[16] = {
 	vec3(1.0), vec3(0.42, 0.30, 0.24), vec3(0.86, 0.83, 0.76), vec3(0.95, 0.55, 0.60),
 	vec3(0.96, 0.76, 0.32), vec3(0.97, 0.95, 0.90), vec3(0.24, 0.20, 0.22), vec3(0.62, 0.43, 0.29),
@@ -37,7 +43,13 @@ vec3 turned(vec3 base, vec3 root, float mark) {
 
 void vertex() {
 	VERTEX *= grown(INSTANCE_CUSTOM.y) * (1.0 - flower * min(1.0, season.w * 1.6 + season.z * 0.25));
-	VERTEX.y *= 1.0 - field * (0.62 * season.w + 0.10 * season.x);
+	if (field > 0.5) {
+		VERTEX.y *= 1.0 - 0.62 * season.w - 0.10 * season.x;
+		vec2 stands = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+		float sown = textureLod(paved, (stands / cell_size + 0.5 + pad) / (map_size + 2.0 * pad), 0.0).b;
+		sown += (textureLod(noise, stands * 0.09, 0.0).r - 0.5) * 0.42;
+		VERTEX.y = VERTEX.y * smoothstep(0.50, 0.86, sown) - 0.3 * step(sown, 0.52);
+	}
 	// ผลไม้ร่วงหมดก่อนหิมะลง
 	float fruit = step(0.06, UV2.y) * step(UV2.y, 0.20);
 	float ripe = 1.0 - fruit * smoothstep(0.3, 0.7, season.w);
@@ -88,14 +100,14 @@ void vertex() {
 		base = mix(turned(base, root, UV2.x), base * vec3(0.92, 0.80, 0.62), flower * season.z);
 	}
 	if (field > 0.5) {
-		// ทั้งทุ่งสีไม่เท่ากัน เป็นปื้นกว้างๆ โคนต้นยังอมเขียว
+		// ทั้งทุ่งเป็นผืนทองเดียว สว่างไม่เท่ากันเป็นปื้นกว้างๆ ฤดูใบไม้ผลิโคนต้นยังอมเขียว
 		float patch_of = 0.5 + 0.5 * sin(root.x * 0.31 + sin(root.z * 0.23) * 1.7) * cos(root.z * 0.27);
-		vec3 young = mix(vec3(0.66, 0.74, 0.36), vec3(0.93, 0.80, 0.40), smoothstep(0.35, 0.95, UV.y + patch_of * 0.25));
-		vec3 gold = mix(vec3(0.86, 0.66, 0.28), vec3(1.0, 0.84, 0.42), clamp(UV.y * 0.7 + patch_of * 0.4, 0.0, 1.0));
-		base = mix(mix(gold, young, season.x), vec3(0.74, 0.64, 0.44), season.w) * COLOR.rgb;
+		vec3 gold = mix(vec3(0.84, 0.68, 0.34), vec3(0.97, 0.83, 0.47), clamp(UV.y * 0.75 + patch_of * 0.35, 0.0, 1.0));
+		vec3 young = mix(gold, vec3(0.80, 0.80, 0.40), 0.55 - 0.35 * UV.y);
+		base = mix(mix(gold, young, season.x * 0.8), vec3(0.74, 0.64, 0.44), season.w) * COLOR.rgb;
 	}
-	// ด้านมืดเอนไปทางเขียวน้ำเงิน ด้านสว่างอุ่นขึ้น
-	vec3 dim = base * vec3(0.78, 0.86, 0.92);
+	// ด้านมืดเอนไปทางเขียวน้ำเงิน ด้านสว่างอุ่นขึ้น ในทุ่งข้าวเงาระหว่างต้นยังเป็นสีทอง
+	vec3 dim = base * mix(vec3(0.78, 0.86, 0.92), vec3(0.88, 0.84, 0.74), field);
 	tone = paint(mix(dim, min(base * vec3(1.12, 1.09, 0.98), vec3(1.0)), UV.y));
 	// หิมะเกาะแต้มที่หงายขึ้นและรับแสง
 	float top = normalize(mat3(MODEL_MATRIX) * NORMAL).y;
