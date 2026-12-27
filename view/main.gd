@@ -423,6 +423,8 @@ static func _trip_name(trip: Trip) -> String:
 func _watch_raids() -> void:
 	_order_bar.setup(_build)
 	_alert.setup(sim)
+	# อยู่ใต้แถบของเสมอ แถบมีหนึ่งหรือสองแถว
+	_stock_bar.resized.connect(func() -> void: _alert.position.y = _stock_bar.position.y + _stock_bar.size.y + 8.0)
 	_alert.look_requested.connect(_world.look_at_cell)
 	_hero_bar.setup(sim)
 	_hero_bar.hero_chosen.connect(_person_panel.open.bind(true))

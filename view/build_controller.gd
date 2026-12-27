@@ -52,7 +52,7 @@ const QUARTER_COLOR := Color(1.0, 0.93, 0.76, 0.17)
 const LOT_COLOR := Color(1.0, 0.97, 0.88, 0.75)
 const BRUSH_COLOR := Color(1.0, 0.98, 0.90, 0.42)
 ## ย่านงานที่ระบายแล้ว
-const WORKS_COLOR := Color(0.36, 0.66, 1.0, 0.24)
+const WORKS_COLOR := Color(0.30, 0.62, 1.0, 0.40)
 const WORKS_BRUSH_COLOR := Color(0.62, 0.84, 1.0, 0.45)
 const MAX_BRUSH := 3
 const LAND_COLORS: Dictionary[int, Color] = {
