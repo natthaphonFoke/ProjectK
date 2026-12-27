@@ -839,6 +839,32 @@ def _(c, name):
     c.moves.pop()
 
 
+@icon('water', thing=True, turn=16)
+def _(c, name):
+    """ถังเปล่ากับหยดน้ำ: น้ำใช้ในบ้าน"""
+    c.moves.append(Matrix.Rotation(math.radians(-7), 4, 'Y'))
+    c.cone((0, 0, 0), 0.46, 0.60, 0.86, WOOD, 20, top=(58, 38, 30))
+    for i in range(18):
+        a = math.tau * i / 18
+        c.rod((0.44 * math.cos(a), 0.44 * math.sin(a), 0.02), (0.575 * math.cos(a), 0.575 * math.sin(a), 0.90), 0.108, R.choice([WOOD, (184, 122, 76), (148, 94, 56)]), sides=8)
+    for z, r in ((0.14, 0.592), (0.60, 0.664)):
+        c.cone((0, 0, z), r, r + 0.012, 0.11, STEEL, 24)
+    c.cone((0, 0, 0.885), 0.50, 0.50, 0.02, (58, 38, 30), 20)
+    # หูถังพับลงข้างหน้า
+    last = None
+    for i in range(13):
+        t = math.pi * i / 12
+        p = (0.70 * math.cos(t), -0.62 * math.sin(t), 0.84 - 0.30 * math.sin(t))
+        if last:
+            c.rod(last, p, 0.040, (92, 98, 112), sides=6)
+        last = p
+    c.moves.pop()
+    # หยดน้ำ: ก้อนกลมต่อปลายแหลม
+    c.ball((0.10, 0, 1.52), (0.33, 0.33, 0.33), WATER_LIGHT, detail=4)
+    c.cone((0.10, 0, 1.655), 0.302, 0.02, 0.56, WATER_LIGHT, 24)
+    c.ball((0.20, -0.27, 1.60), (0.09, 0.05, 0.14), (226, 248, 252), detail=3, turn=0.45)
+
+
 @icon('coin', thing=True)
 def _(c, name):
     for i in range(4):

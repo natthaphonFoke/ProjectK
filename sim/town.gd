@@ -46,6 +46,8 @@ var _ways: Dictionary[Vector2i, int] = {}
 var lines: Array[RoadLine] = []
 ## รอยเท้าที่คนเดินซ้ำจนเป็นทางเอง
 var trails := Trails.new()
+## ลำธารเล็กบนแผนที่
+var brooks := Brooks.new()
 ## ช่องของทางที่ลากเองซึ่งกว้างพอเป็นลาน และช่องของทางที่แคบกว่านั้น
 var _drawn: Dictionary[Vector2i, bool] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
@@ -63,6 +65,7 @@ var _sites: Array[Building] = []
 func _init(world_map: WorldMap) -> void:
 	world = world_map
 	quarter = Quarter.new(self)
+	brooks.find(world)
 
 
 ## หน้าตาของบ้านทุกแปลงในย่านตามสิ่งรอบบ้าน (HomeRules) คิดใหม่เมื่อเมืองหรือผังเปลี่ยน
@@ -918,12 +921,12 @@ func to_data() -> Dictionary:
 			"id": building.id, "type": building.type, "origin": building.origin,
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
 			"labor_left": building.labor_left, "tier": building.tier,
-			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "style": building.style, "keeper": building.keeper,
+			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "style": building.style, "keeper": building.keeper, "water": building.water,
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
 	return {"era": era, "quarter": quarter.cells(), "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
-		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data()), "trails": trails.to_data()}
+		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data()), "trails": trails.to_data(), "brooks": brooks.to_data()}
 
 
 ## สิ่งที่คำนวณได้จากตำแหน่ง เช่น การติดถนนและการรวมบ้าน ไม่ได้บันทึกแต่คิดใหม่
@@ -951,6 +954,7 @@ func load_data(data: Dictionary) -> void:
 		building.kept = saved.get("kept", 0)
 		building.style = saved.get("style", &"")
 		building.keeper = saved.get("keeper", 0)
+		building.water = saved.get("water", 1.0)
 		if building.extent:
 			building.size = maxi(building.extent.x, building.extent.y)
 		buildings[building.id] = building
@@ -965,6 +969,7 @@ func load_data(data: Dictionary) -> void:
 	for saved: Array in data.get("lines", []):
 		lines.append(RoadLine.from_data(saved))
 	trails.load_data(data.get("trails", {}))
+	brooks.load_data(data, world)
 	_decor.assign(data.get("decor", {}).duplicate(true))
 	_next_id = data.next_id
 	quarter.load_cells(data.get("quarter", []))
@@ -998,6 +1003,7 @@ func _after_change(find_yards := true) -> void:
 	if find_yards:
 		yards = Neighborhoods.find_yards(self, yards)
 	_courts.settle(self)
+	brooks.cover(self)
 	changed.emit()
 
 

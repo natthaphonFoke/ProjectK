@@ -8,12 +8,13 @@ const ALERT := Color("e4483a")
 
 ## ภาพของแต่ละเรื่อง เรื่องที่ขาดของใช้ภาพของนั้นแทน
 const PICTURES: Dictionary[int, StringName] = {
-	Lacks.Kind.NO_ROAD: &"tile_road", Lacks.Kind.HUNGRY: &"bread", Lacks.Kind.FEW_TREES: &"tile_wood", Lacks.Kind.FEW_ROCKS: &"tile_stone"}
+	Lacks.Kind.NO_ROAD: &"tile_road", Lacks.Kind.HUNGRY: &"bread", Lacks.Kind.FEW_TREES: &"tile_wood", Lacks.Kind.FEW_ROCKS: &"tile_stone", Lacks.Kind.NO_WATER: &"water"}
 const TEXT: Dictionary[int, String] = {
 	Lacks.Kind.UNFINISHED: "กำลังสร้าง %d%%", Lacks.Kind.NO_ROAD: "ยังไม่ติดถนน ลากทางมาถึงหน้าบ้านก่อนจึงใช้ได้",
 	Lacks.Kind.HUNGRY: "คนในบ้านนี้หิวจัด ต้องหาอาหารเข้าคลัง", Lacks.Kind.COLD: "ไม้ในคลังไม่พอก่อไฟ คืนนี้บ้านนี้จะหนาว",
 	Lacks.Kind.NO_TREAT: "ในคลังขาด%s บ้านนี้จึงยังไม่จ่ายภาษี", Lacks.Kind.FEW_TREES: "ป่ารอบๆ เหลือน้อย ได้ของน้อยลง",
-	Lacks.Kind.FEW_ROCKS: "หินรอบๆ เหลือน้อย ได้ของน้อยลง", Lacks.Kind.NOISY: "เสียงดังรบกวน ย้ายโรงงานออกไปหรือปลูกต้นไม้กั้น"}
+	Lacks.Kind.FEW_ROCKS: "หินรอบๆ เหลือน้อย ได้ของน้อยลง", Lacks.Kind.NOISY: "เสียงดังรบกวน ย้ายโรงงานออกไปหรือปลูกต้นไม้กั้น",
+	Lacks.Kind.NO_WATER: "แถวนี้ไม่มีน้ำใช้ ขุดบ่อน้ำใกล้ๆ บ้านให้คนไปตัก"}
 
 var text := ""
 var _kind := -1

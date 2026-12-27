@@ -85,7 +85,7 @@ func _add(places: Dictionary[StringName, Array], part: String, at: Vector2, heig
 
 ## ก้อนหินมนจมครึ่งก้อนประปรายตามหน้าผาและตีนผา ตัวผาเองเป็นพื้น (Relief)
 func _line_brink(line: PackedVector2Array, places: Dictionary[StringName, Array]) -> void:
-	var smooth := Soils.even(line, FACE_GAP / 2.0)
+	var smooth := Brooks.even(line, FACE_GAP / 2.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(line[0])
 	var last := smooth.size() - 1

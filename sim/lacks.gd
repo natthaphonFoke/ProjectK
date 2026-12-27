@@ -1,9 +1,9 @@
 class_name Lacks
 extends RefCounted
 ## สิ่งที่บ้านและอาคารแต่ละหลังขาดอยู่ตอนนี้ หลังละเรื่องเดียวคือเรื่องที่ด่วนที่สุด
-## ฝั่งแสดงผลขึ้นเป็นไอคอนเหนือหลังคา เพิ่มเรื่องใหม่ (เช่นน้ำใช้) ได้ที่นี่ที่เดียว
+## ฝั่งแสดงผลขึ้นเป็นไอคอนเหนือหลังคา เพิ่มเรื่องใหม่ได้ที่นี่ที่เดียว
 
-enum Kind { UNFINISHED, NO_ROAD, HUNGRY, COLD, NO_TREAT, FEW_TREES, FEW_ROCKS, NOISY }
+enum Kind { UNFINISHED, NO_ROAD, HUNGRY, COLD, NO_TREAT, FEW_TREES, FEW_ROCKS, NOISY, NO_WATER }
 
 ## เริ่มเตือนว่าไม้จะไม่พอก่อไฟตั้งแต่ชั่วโมงนี้ ก่อนหน้านั้นยังหาทัน
 const WARN_HOUR := 13.0
@@ -26,6 +26,7 @@ static func survey(sim: Simulation) -> Dictionary[int, Dictionary]:
 	var cold := _cold_homes(sim)
 	# ย่านที่เพิ่งระบายไว้มีหลายหลังที่ยังไม่ติดถนน บอกหลังเดียวพอ
 	var has_told := false
+	var dry: Array[Building] = []
 	for id in town.buildings:
 		var building := town.buildings[id]
 		if not building.is_done():
@@ -39,6 +40,11 @@ static func survey(sim: Simulation) -> Dictionary[int, Dictionary]:
 				found[id] = _lack(Kind.HUNGRY)
 			elif cold.has(id):
 				found[id] = _lack(Kind.COLD, Goods.Kind.WOOD)
+			elif sim.water.is_short(id):
+				# บ่อเดียวแก้ได้ทั้งละแวก
+				if dry.all(func(other: Building) -> bool: return other.middle().distance_to(building.middle()) > Water.TELL_APART):
+					dry.append(building)
+					found[id] = _lack(Kind.NO_WATER)
 			elif building.tier > 0 and lived_in.has(id) and not town.stock.missing(Taxes.uses_of(building)).is_empty():
 				found[id] = _lack(Kind.NO_TREAT, town.stock.missing(Taxes.uses_of(building)).keys()[0])
 			elif lived_in.has(id) and sim.surroundings.level_of(id) >= LOUD:

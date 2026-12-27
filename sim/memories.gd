@@ -90,6 +90,8 @@ const LEVEL_NAMES: Array[String] = ["ทุกข์ใจ", "เศร้า", 
 var now := 0
 ## ค่าจ้างและภาษี ตั้งโดย Simulation
 var wages: Wages
+## น้ำใช้ในบ้าน ตั้งโดย Simulation
+var water: Water
 var _town: Town
 var _surroundings: Surroundings
 
@@ -209,6 +211,8 @@ func _conditions(villager: Villager) -> Array[Dictionary]:
 	var noise := _surroundings.level_of(villager.home)
 	if noise > 0.0:
 		found.append({"text": _surroundings.reason_of(villager.home), "effect": Surroundings.MOOD_EFFECT * noise})
+	if water and water.is_short(villager.home):
+		found.append({"text": "แถวบ้านไม่มีน้ำใช้", "effect": Water.LACK_EFFECT})
 	if villager.loneliness >= 1.0 and Traits.Kind.LONER not in villager.traits:
 		found.append({"text": "คิดถึงเพื่อน", "effect": LONELY_EFFECT})
 	if wages:

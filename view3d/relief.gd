@@ -508,7 +508,7 @@ func _raise_knoll(knoll: Soils.Knoll, within: Rect2i) -> void:
 			_heights[y * _across + x] += knoll.rise_at(Vector2(x, y) / STEPS - Vector2(0.5, 0.5))
 
 
-func _dig(brook: Soils.Brook, within: Rect2i) -> void:
+func _dig(brook: Brooks.Brook, within: Rect2i) -> void:
 	# ปากน้ำตกอยู่ในช่องหน้าผา ขอบดินตรงนั้นต้องเว้าลงด้วย ไม่งั้นขวางทางน้ำ
 	var lip := 0.0
 	var foot := 0.0

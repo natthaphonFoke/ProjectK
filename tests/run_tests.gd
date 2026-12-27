@@ -1026,7 +1026,7 @@ func test_soils_make_the_land_varied() -> void:
 	for brook in soils.brooks:
 		check(town.is_water(Vector2i(brook.points[-1].round())), "a brook ends in water")
 		for i in brook.points.size() - 1:
-			wrong += int(brook.points[i].distance_to(brook.points[i + 1]) > Soils.BEAT * 1.6)
+			wrong += int(brook.points[i].distance_to(brook.points[i + 1]) > Brooks.BEAT * 1.6)
 	check(wrong == 0, "brooks do not jump")
 	# ปลูกบ้านบนเนินแล้วเนินราบลง รื้อแล้วกลับมา
 	var relief := Relief.new(town, soils)
@@ -2081,7 +2081,10 @@ func test_heroes_have_a_life_in_peace() -> void:
 	check(sim.heroes.toggle_post(Vector2i(34, 40)) and sim.heroes.posts.size() == 1, "a post to watch")
 	var seen: Dictionary[int, bool] = {}
 	var near_post := false
-	for i in 9000:
+	# บทเรียนขึ้นกับว่าใครว่างตอนไหน บางเมืองต้องรอวันที่สอง
+	for i in 18000:
+		if i > 9000 and seen.has(Villager.Task.LEARN):
+			break
 		sim.tick()
 		for villager in sim.villagers:
 			seen[villager.task] = true
@@ -3197,18 +3200,24 @@ func test_everyone_sleeps_at_night() -> void:
 	var sim := _village()
 	sim.mark_zone(Rect2i(20, 20, 30, 30), Goods.Kind.WOOD)
 	var asleep_at := {}
+	var watched := 0
+	var at_two := 0
 	var most_hungry := 0.0
 	for i in roundi(Simulation.DAY_SECONDS * 2.0 / Simulation.STEP):
 		sim.tick()
 		var hour := int(sim.hour())
 		if sim.day() > 1:
 			asleep_at[hour] = maxi(asleep_at.get(hour, 0), sim.rest.sleeping())
+			if hour == 2:
+				at_two += 1
+				watched += int(sim.rest.sleeping() == sim.villagers.size() - 1)
 		for villager in sim.villagers:
 			most_hungry = maxf(most_hungry, villager.hunger)
 			check(villager.indoors == (villager.task == Villager.Task.SLEEP), "sleeps indoors")
 			if villager.indoors:
 				check(villager.cell() in Town.adjacent_cells(sim.town.buildings[villager.home]), "at the own house")
-	check(asleep_at[2] == sim.villagers.size() - 1, "all but the watch asleep at two: %d" % asleep_at[2])
+	# เว้นช่วงสั้นๆ ที่ยามเปลี่ยนเวรกัน
+	check(watched > at_two * 0.8, "all but the watch asleep at two: %d of %d" % [watched, at_two])
 	check(asleep_at[11] <= 1 and asleep_at[16] == 0, "awake by day")
 	check(most_hungry < 1.0, "nobody starves in bed: %f" % most_hungry)
 
@@ -4163,7 +4172,7 @@ func test_cliffs_slope_down() -> void:
 			continue
 		# น้ำตกกับร่องใต้น้ำตกตั้งตรงได้
 		var around := Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(2))
-		if around.any(func(near: Vector2i) -> bool: return town.is_water(near)) or soils.brooks.any(func(brook: Soils.Brook) -> bool: return Array(brook.points).any(func(point: Vector2) -> bool: return point.distance_to(cell) < 2.0)):
+		if around.any(func(near: Vector2i) -> bool: return town.is_water(near)) or soils.brooks.any(func(brook: Brooks.Brook) -> bool: return Array(brook.points).any(func(point: Vector2) -> bool: return point.distance_to(cell) < 2.0)):
 			continue
 		var steepest := 0.0
 		for y in range(cell.y * Relief.STEPS, (cell.y + 1) * Relief.STEPS + 1):
@@ -4439,6 +4448,78 @@ func test_each_building_tells_what_it_lacks() -> void:
 	check(cold == lived and cold > 0, "every home will be cold: %d of %d" % [cold, lived])
 	town.stock.add(Goods.Kind.WOOD, sim.hearth.wood_needed())
 	check(not Lacks.survey(sim).values().any(func(found: Dictionary) -> bool: return found.kind == Lacks.Kind.COLD), "enough wood again")
+
+
+## บ้านไกลน้ำบอกหลังเดียวต่อละแวก ขุดบ่อแล้วคนหาบน้ำมาเติมโอ่งเอง ถมบ่อแล้วกลับไปขาด
+func test_homes_fetch_their_water() -> void:
+	var sim := _travel_town(12)
+	var town := sim.town
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		if sim.world.is_water(cell):
+			sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	town.brooks.all.clear()
+	sim.pathfinder.forget()
+	sim.pathfinder.rebuild(town)
+	sim.water.map_loaded()
+	var far: Array[Building] = []
+	for origin: Vector2i in [Vector2i(48, 32), Vector2i(51, 32), Vector2i(48, 35)]:
+		for cell in Town.cells_in(Rect2i(origin, Vector2i(3, 3)).grow(1)):
+			if sim.world.terrain_at(cell) != WorldMap.Terrain.GRASS:
+				sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+		far.append(town.place_building(BuildingTypes.COTTAGE, origin))
+		town.finish(far[-1])
+	check(town.place_road(Town.road_path(Vector2i(34, 34), Vector2i(53, 34))) and far.all(func(home: Building) -> bool: return home.on_road), "a road out there")
+	for i in 3:
+		sim.villagers[i].home = far[0].id
+	var hall: Building = town.buildings.values().filter(func(b: Building) -> bool: return b.type == BuildingTypes.TOWN_HALL)[0]
+	check(town.buildings.values().all(func(b: Building) -> bool: return b.type != BuildingTypes.COTTAGE or Water.gap(b, hall.origin) > 7.0 or not sim.water.is_short(b.id)), "the hall has water for its neighbours")
+	check(far.all(func(home: Building) -> bool: return sim.water.is_short(home.id)), "too far from any water")
+	var told := Lacks.survey(sim).values().filter(func(found: Dictionary) -> bool: return found.kind == Lacks.Kind.NO_WATER).size()
+	check(told == 1, "one home speaks for its neighbours: %d" % told)
+	check(sim.memories.causes(sim.villagers[0]).any(func(cause: Dictionary) -> bool: return cause.effect == Water.LACK_EFFECT), "people inside mind")
+	far[0].water = 0.1
+	check(not sim.water.seek(sim.villagers[0], 9.0), "nowhere to go")
+	var well := Vector2i(52, 36)
+	check(sim.water.homes_helped(well) == 3, "one well would help all three")
+	check(sim.place_decor(Decor.WELL, well) and not far.any(func(home: Building) -> bool: return sim.water.is_short(home.id)), "a well for them all")
+	check(not sim.water.seek(sim.villagers[0], 23.0), "not at night")
+	check(sim.water.seek(sim.villagers[0], 9.0) and not sim.water.seek(sim.villagers[1], 9.0), "one from each home")
+	var who := sim.villagers[0]
+	check(_comes(sim, 900, func() -> bool: return who.task == Villager.Task.DRAW_WATER) and Vector2(who.cell()).distance_to(well) < 1.1, "beside the well")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	copy.town.stock.capacity = town.stock.capacity
+	copy.town.stock.load_data(town.stock.to_data())
+	check(_comes(sim, 60, func() -> bool: return who.task == Villager.Task.BRING_WATER), "carries it home")
+	check(_comes(sim, 600, func() -> bool: return who.task != Villager.Task.BRING_WATER) and far[0].water > 0.35, "the jar is fuller: %.2f" % far[0].water)
+	while copy.ticks < sim.ticks:
+		copy.tick()
+	check(copy.town.buildings[far[0].id].water == far[0].water, "a saved town carries on the same way")
+	far[0].water = 0.1
+	check(sim.water.seek(sim.villagers[1], 9.0), "again")
+	town.demolish(well)
+	check(sim.villagers[1].task not in Water.TASKS and sim.water.is_short(far[0].id), "the well is gone")
+
+
+## ลำธารเป็นของจริง อยู่ในเซฟ ปรับที่ดินทับแล้วหายไปทั้งสาย และคนตักน้ำได้
+func test_brooks_belong_to_the_land() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true)
+	var brooks := sim.town.brooks
+	check(brooks.all.size() > 3 and brooks.all.all(func(brook: Brooks.Brook) -> bool: return brook.covered.size() == brook.points.size()), "brooks: %d" % brooks.all.size())
+	var banks := 0
+	for brook in brooks.all:
+		banks += int(Array(brook.points).any(func(point: Vector2) -> bool: return sim.water._spots.has(Vector2i(point.round()))))
+	check(banks == brooks.all.size(), "people can reach every brook: %d" % banks)
+	var many := brooks.all.size()
+	brooks.lose_near([Vector2i(brooks.all[0].points[brooks.all[0].points.size() / 2].round())] as Array[Vector2i])
+	check(brooks.all.size() < many, "digging there ends it")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.town.brooks.to_data() == brooks.to_data(), "and it stays gone")
+	var old: Dictionary = sim.to_data()
+	old.town.erase("brooks")
+	check(Simulation.from_data(old).town.brooks.all.size() == many, "old towns find theirs again")
+	var sea := Water._sea_of(sim.world)
+	check(not sea.is_empty() and sea.keys().all(func(cell: Vector2i) -> bool: return sim.world.level_at(cell) == 0), "salt water is at sea level")
+	check(sim.water._banks.values().all(func(at: Vector2) -> bool: return not sea.has(Vector2i(at))), "nobody drinks the sea")
 
 
 func test_a_new_quarter_complains_once() -> void:

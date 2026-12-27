@@ -1,0 +1,279 @@
+class_name Brooks
+extends RefCounted
+## ลำธารเล็กที่ก้าวข้ามได้ ไหลจากน้ำตกหรือตาน้ำไปลงแม่น้ำหรือบ่อ คนตักน้ำไปใช้ได้ (Water)
+## หาครั้งเดียวตอนได้แผนที่ใหม่ จากน้ำ ผา และหิน ผู้เล่นปรับที่ดินทับแล้วสายนั้นหายไป มีของมาสร้างทับแล้วลอดหายไปใต้ของนั้น
+
+## กลางแผนที่เว้นไว้ตั้งเมือง
+const CLEARING := 6.0
+const FALLS := 4
+const SPRINGS := 4
+const APART := 9.0
+const SHORTEST := 4
+const LONGEST := 34
+## จุดของลำธารห่างกันกี่ช่อง
+const BEAT := 0.25
+const SHORTEST_RUN := 6
+## ปรับที่ดินใกล้กว่านี้แล้วสายนั้นหายไป
+const LOST_WITHIN := 1.8
+
+
+class Brook:
+	## จากต้นน้ำถึงปลาย หน่วยเป็นช่อง
+	var points := PackedVector2Array()
+	var covered: Array[bool] = []
+	## จุดที่ตกผา -1 คือไม่มีน้ำตก
+	var fall := -1
+	## ทิศที่น้ำตกออกไป
+	var out := Vector2.ZERO
+
+	## ต้นน้ำเพิ่งผุดจากดิน ร่องยังตื้นและแคบ
+	func strength(i: int) -> float:
+		return smoothstep(0.0, 7.0, i + 1)
+
+
+var all: Array[Brook] = []
+var world: WorldMap
+
+
+## ผู้เล่นปรับที่ดินตรง changed สายที่โดนหายไปทั้งสาย
+func lose_near(changed: Array[Vector2i]) -> void:
+	for brook: Brook in all.duplicate():
+		if Array(brook.points).any(func(point: Vector2) -> bool:
+				return changed.any(func(cell: Vector2i) -> bool: return point.distance_to(cell) < LOST_WITHIN)):
+			all.erase(brook)
+
+
+## เรียกเมื่อเมืองเปลี่ยน ท่อนไหนถูกทับอยู่บ้าง
+func cover(town: Town) -> void:
+	var built := built_cells(town)
+	for brook in all:
+		_cover(town, brook, built)
+
+
+func to_data() -> Array[Dictionary]:
+	var saved: Array[Dictionary] = []
+	for brook in all:
+		saved.append({"points": brook.points, "fall": brook.fall, "out": brook.out})
+	return saved
+
+
+## เมืองที่บันทึกก่อนลำธารเป็นของจริงไม่มีค่านี้ หาใหม่จากแผนที่
+func load_data(data: Dictionary, on: WorldMap) -> void:
+	if not data.has("brooks"):
+		find(on)
+		return
+	world = on
+	all.clear()
+	for saved: Dictionary in data.brooks:
+		var brook := Brook.new()
+		brook.points = saved.points
+		brook.covered.resize(brook.points.size())
+		brook.fall = saved.fall
+		brook.out = saved.out
+		all.append(brook)
+
+
+func find(on: WorldMap) -> void:
+	all.clear()
+	world = on
+	var size := world.size
+	var patches := FastNoiseLite.new()
+	patches.seed = 41
+	patches.frequency = 0.085
+	patches.fractal_octaves = 2
+	var to_water := PackedFloat32Array()
+	to_water.resize(size.x * size.y)
+	measure(to_water, size, Rect2i(Vector2i.ZERO, size), func(cell: Vector2i) -> bool: return world.is_water(cell) and world.level_at(cell) == 0, true)
+	var center := Vector2(size - Vector2i.ONE) / 2.0
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(Vector2i.ZERO, size)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.update()
+	for cell in Town.cells_in(grid.region):
+		var is_wet := world.is_water(cell)
+		if not is_wet and (world.terrain_at(cell) not in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST] or Vector2(cell).distance_to(center) < CLEARING):
+			grid.set_point_solid(cell)
+		# อ้อมไปตามที่ต่ำ จึงคดเคี้ยว
+		grid.set_point_weight_scale(cell, 1.0 + absf(patches.get_noise_2d(cell.x * 2.6 + 500.0, cell.y * 2.6)) * 14.0)
+	var starts: Array[Array] = []
+	for cell in Town.cells_in(grid.region):
+		if world.terrain_at(cell) == WorldMap.Terrain.CLIFF:
+			var up := world.uphill(cell)
+			if up != Vector2i.ZERO and world.is_plain(cell + up * 2) and world.level_at(cell + up * 2) == world.level_at(cell) + 1 and not grid.is_point_solid(cell - up) \
+					and [Vector2i(up.y, up.x), -Vector2i(up.y, up.x)].all(func(side: Vector2i) -> bool: return world.terrain_at(cell + side) == WorldMap.Terrain.CLIFF):
+				starts.append([cell - up, up, hash(cell) % 1000])
+		elif not grid.is_point_solid(cell) and not world.is_water(cell) and to_water[cell.y * size.x + cell.x] > SHORTEST + 1 \
+				and Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return world.terrain_at(cell + step) == WorldMap.Terrain.ROCK and world.in_bounds(cell + step)):
+			starts.append([cell, Vector2i.ZERO, hash(cell) % 1000])
+	# น้ำตกก่อน แล้วค่อยตาน้ำข้างโขดหิน
+	starts.sort_custom(func(a: Array, b: Array) -> bool: return a[2] < b[2] if (a[1] == Vector2i.ZERO) == (b[1] == Vector2i.ZERO) else b[1] == Vector2i.ZERO)
+	var made: Array[Vector2i] = []
+	var falls := 0
+	var springs := 0
+	var tries := 0
+	for start in starts:
+		var is_fall: bool = start[1] != Vector2i.ZERO
+		if (falls >= FALLS if is_fall else springs >= SPRINGS) or tries > 60:
+			continue
+		var from: Vector2i = start[0]
+		if made.any(func(other: Vector2i) -> bool: return Vector2(other - from).length() < APART):
+			continue
+		tries += 1
+		var way := _way_to_water(grid, from)
+		if way.size() < SHORTEST or way.size() > LONGEST:
+			continue
+		made.append(from)
+		_add_brook(way, start[1])
+		if is_fall:
+			falls += 1
+		else:
+			springs += 1
+		# ลำธารอื่นไม่ไหลทับ
+		for cell in way:
+			if not world.is_water(cell):
+				grid.set_point_solid(cell)
+
+
+## ถึงน้ำที่ใกล้ที่สุดในระดับเดียวกัน ช่องสุดท้ายเป็นน้ำ
+func _way_to_water(grid: AStarGrid2D, from: Vector2i) -> Array[Vector2i]:
+	var goals: Array[Vector2i] = []
+	for cell in Town.cells_in(Rect2i(from, Vector2i.ONE).grow(20)):
+		if world.is_water(cell) and world.level_at(cell) == world.level_at(from) and not world.is_fall(cell):
+			goals.append(cell)
+	goals.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - from).length_squared() < (b - from).length_squared() if (a - from).length_squared() != (b - from).length_squared() else a < b)
+	for goal in goals.slice(0, 3):
+		var way := grid.get_id_path(from, goal)
+		if way.is_empty() or way.any(func(cell: Vector2i) -> bool: return world.level_at(cell) != world.level_at(from)):
+			continue
+		var wet := 0
+		while not world.is_water(way[wet]):
+			wet += 1
+		return way.slice(0, wet + 1)
+	return []
+
+
+func _add_brook(way: Array[Vector2i], up: Vector2i) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(way[0])
+	var line := PackedVector2Array()
+	var foot := Vector2.ZERO
+	if up != Vector2i.ZERO:
+		# บนเนินมีลำธารสั้นๆ จากตาน้ำมาถึงปากผา
+		var side := Vector2(up.y, up.x)
+		var back := Vector2(way[0] + up)
+		var length := 1
+		while length < 5 and _is_dry(way[0] + up * (length + 2), world.level_at(way[0]) + 1):
+			length += 1
+		var bend := rng.randf_range(-0.7, 0.7)
+		for i in range(length, 0, -1):
+			line.append(back + Vector2(up) * i + side * bend * (sin(i * 1.4) if i > 1 else 0.0) * 0.7)
+		# ตกที่ปากผาด้านบน แล้วไหลในร่องที่เว้าเข้าไปในไหล่ผา
+		foot = back + Vector2(up) * 0.26
+	for i in way.size():
+		var wander := Vector2(rng.randf_range(-0.28, 0.28), rng.randf_range(-0.28, 0.28)) if i > 0 and i < way.size() - 1 else Vector2.ZERO
+		line.append(Vector2(way[i]) + wander)
+	for i in 3:
+		line = _soften(line)
+	var brook := Brook.new()
+	brook.points = even(line)
+	brook.covered.resize(brook.points.size())
+	if up != Vector2i.ZERO:
+		brook.out = -Vector2(up)
+		var best := INF
+		for i in brook.points.size():
+			if brook.points[i].distance_to(foot) < best:
+				best = brook.points[i].distance_to(foot)
+				brook.fall = i
+	all.append(brook)
+
+
+func _is_dry(cell: Vector2i, level: int) -> bool:
+	return world.is_plain(cell) and world.level_at(cell) == level and world.terrain_at(cell) != WorldMap.Terrain.ROCK
+
+
+## ตัดมุมให้โค้ง ปลายสองข้างอยู่ที่เดิม
+static func _soften(line: PackedVector2Array) -> PackedVector2Array:
+	var smooth := PackedVector2Array([line[0]])
+	for i in line.size() - 1:
+		smooth.append(line[i].lerp(line[i + 1], 0.25))
+		smooth.append(line[i].lerp(line[i + 1], 0.75))
+	smooth.append(line[-1])
+	return smooth
+
+
+## จุดที่ห่างกันเท่าๆ กันไปตามเส้น
+static func even(line: PackedVector2Array, beat := BEAT) -> PackedVector2Array:
+	var points := PackedVector2Array([line[0]])
+	var left := beat
+	for i in line.size() - 1:
+		var from := line[i]
+		var gap := from.distance_to(line[i + 1])
+		while gap >= left:
+			from = from.move_toward(line[i + 1], left)
+			gap -= left
+			points.append(from)
+			left = beat
+		left -= gap
+	return points
+
+
+## ช่องที่มีอาคาร ซอย หรือลาน
+static func built_cells(town: Town) -> Dictionary[Vector2i, bool]:
+	var built: Dictionary[Vector2i, bool] = {}
+	for building: Building in town.buildings.values():
+		for cell in building.cells():
+			built[cell] = true
+	if town.quarter.plan:
+		built.merge(town.quarter.plan.lanes)
+		built.merge(town.quarter.plan.greens)
+	for court in town.courts().courts:
+		for cell in court.cells:
+			built[cell] = true
+	for yard in town.yards:
+		built[yard.cell] = true
+	for cell in town.decor_cells():
+		built[cell] = true
+	return built
+
+
+## ใต้ถนนน้ำลอดท่อ ท่อนสั้นๆ ที่เหลืออยู่ดูเหมือนแอ่งน้ำขังจึงซ่อนด้วย
+static func _cover(town: Town, brook: Brook, built: Dictionary[Vector2i, bool]) -> void:
+	var count := brook.points.size()
+	brook.covered.resize(count)
+	for i in count:
+		var cell := Vector2i(brook.points[i].round())
+		brook.covered[i] = built.has(cell) or town.has_road(cell)
+	var from := 0
+	while from < count:
+		var to := from
+		while to < count and brook.covered[to] == brook.covered[from]:
+			to += 1
+		if not brook.covered[from] and to - from < SHORTEST_RUN:
+			for i in range(from, to):
+				brook.covered[i] = true
+		from = to
+
+
+## ใส่ระยะถึงช่องที่ is_source ใกล้ที่สุดลงใน far เฉพาะใน area from_edge ให้ขอบแผนที่เป็นชายทะเล
+static func measure(far: PackedFloat32Array, size: Vector2i, area: Rect2i, is_source: Callable, from_edge: bool) -> void:
+	const DIAGONAL := 1.414
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			var edge := mini(mini(x, y), mini(size.x - 1 - x, size.y - 1 - y)) + 2.6
+			far[y * size.x + x] = 0.0 if is_source.call(Vector2i(x, y)) else edge if from_edge else 99.0
+	for way: int in [1, -1]:
+		for j in area.size.y:
+			var y := area.position.y + j if way == 1 else area.end.y - 1 - j
+			for i in area.size.x:
+				var x := area.position.x + i if way == 1 else area.end.x - 1 - i
+				var index := y * size.x + x
+				var best := far[index]
+				if x - way >= 0 and x - way < size.x:
+					best = minf(best, far[index - way] + 1.0)
+				if y - way >= 0 and y - way < size.y:
+					best = minf(best, far[index - way * size.x] + 1.0)
+					if x - 1 >= 0:
+						best = minf(best, far[index - way * size.x - 1] + DIAGONAL)
+					if x + 1 < size.x:
+						best = minf(best, far[index - way * size.x + 1] + DIAGONAL)
+				far[index] = best

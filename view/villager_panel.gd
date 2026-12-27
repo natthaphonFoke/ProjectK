@@ -258,6 +258,12 @@ static func activity(villager: Villager) -> String:
 			return "กำลังนั่งเล่นริมน้ำพุ" if villager.work_building else "กำลังนั่งเล่นบนม้านั่ง"
 		Villager.Task.LOAF:
 			return "กำลังไปหาที่นั่งเล่น" if villager.is_walking() else "นั่งเล่น ไม่ช่วยงาน"
+		Villager.Task.GO_TO_WATER:
+			return "กำลังหาบถังไปตักน้ำ"
+		Villager.Task.DRAW_WATER:
+			return "กำลังตักน้ำ"
+		Villager.Task.BRING_WATER:
+			return "กำลังหาบน้ำกลับบ้าน"
 		Villager.Task.GO_TO_BUILD:
 			return "กำลังไปช่วยก่อสร้าง"
 		Villager.Task.BUILD:
@@ -329,6 +335,8 @@ static func reason_text(villager: Villager) -> String:
 		return "ทุกข์ใจมานานเกินไป"
 	if villager.task == Villager.Task.LOAF:
 		return "ยังไม่อยากทำงาน"
+	if villager.task in Water.TASKS:
+		return "น้ำในโอ่งที่บ้านเหลือน้อย"
 	if villager.task == Villager.Task.WATCH:
 		return "กล้าหาญ" if Traits.Kind.BRAVE in villager.traits else "ถึงเวรเฝ้ายาม"
 	if villager.task in Neighbors.TASKS:

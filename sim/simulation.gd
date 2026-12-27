@@ -73,6 +73,7 @@ var siege: Siege
 var requests: Requests
 var ruins: Ruins
 var skies: Skies
+var water: Water
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -105,6 +106,9 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	construction = Construction.new(town, pathfinder, villagers, memories)
 	leisure = Leisure.new(town, pathfinder, villagers, memories, _rng)
 	leisure.map_loaded()
+	water = Water.new(town, pathfinder, villagers, rest)
+	water.map_loaded()
+	memories.water = water
 	hearth = Hearth.new(town, villagers, memories)
 	regrowth = Regrowth.new(world, town)
 	battle = Battle.new(town, pathfinder, villagers, _rng, memories, bonds, rest)
@@ -215,6 +219,7 @@ func tick() -> void:
 	requests.tick(ticks, STEP)
 	ruins.tick(ticks)
 	skies.tick(ticks)
+	water.tick(ticks)
 	eras.tick(ticks)
 	festival.tick(day(), now_hour, raids.is_calm())
 	battle.update(ticks, STEP, now_hour)
@@ -248,6 +253,8 @@ func tick() -> void:
 			construction.advance(villager, STEP)
 		elif villager.task in Leisure.TASKS:
 			leisure.advance(villager, STEP)
+		elif villager.task in Water.TASKS:
+			water.advance(villager, STEP)
 		elif villager.task == Villager.Task.LOAF:
 			minds.advance(villager, STEP)
 		elif villager.task in Crafts.TASKS:
@@ -320,7 +327,7 @@ func _bury(villager: Villager, how: Chronicle.Kind) -> void:
 ## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
 func _decide(villager: Villager) -> bool:
 	var now_hour := hour()
-	return departures.seek_exit(villager, now_hour) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, now_hour) \
+	return departures.seek_exit(villager, now_hour) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, now_hour) or water.seek(villager, now_hour) \
 		or (minds.works_late(villager, now_hour) and _work.assign(villager)) \
 		or minds.seek_practice(villager, now_hour) \
 		or neighbors.seek_company(villager, now_hour < EVENING) \
@@ -404,6 +411,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.world.load_data(data.world)
 	sim.pathfinder.forget()
 	sim.leisure.map_loaded()
+	sim.water.map_loaded()
 	sim.town.load_data(data.town)
 	sim.zones.load_cells(data.zones)
 	for saved: Dictionary in data.villagers:
@@ -541,11 +549,13 @@ func work_land(cells: Array[Vector2i], work: Earthworks.Work, base: int) -> Eart
 		pathfinder.rebuild(town)
 		return Earthworks.Problem.WOULD_SHUT_IN
 	town.stock.spend(cost)
+	town.brooks.lose_near(changed)
 	# ภาพต้องได้ความสูงใหม่ก่อนทุกอย่างที่วาดตาม
 	world.land_changed.emit(changed)
 	zones.drop_spent(changed)
 	_production.refresh()
 	leisure.map_loaded()
+	water.map_loaded()
 	town.land_reshaped()
 	return Earthworks.Problem.OK
 
@@ -713,6 +723,7 @@ func _refresh_courts(is_planned: bool) -> void:
 	town.quarter.replan()
 	town.forget_courts()
 	if town.courts().in_the_way() != before:
+		town.brooks.cover(town)
 		town.changed.emit()
 	if is_planned:
 		town.quarter.planned.emit()
@@ -737,6 +748,8 @@ func _on_town_changed() -> void:
 	construction.drop_cancelled()
 	leisure.refresh()
 	leisure.drop_cancelled()
+	water.refresh()
+	water.drop_cancelled()
 	heroes.drop_cancelled()
 	crafts.drop_cancelled()
 	tavern.drop_cancelled()

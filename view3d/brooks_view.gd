@@ -24,7 +24,7 @@ func setup(sim: Simulation, soils: Soils) -> void:
 
 
 ## จุดที่ลำธารตกผาจริง -1 คือไม่มี หรือมีของทับอยู่
-static func fall_of(brook: Soils.Brook) -> int:
+static func fall_of(brook: Brooks.Brook) -> int:
 	if brook.fall < 0:
 		return -1
 	var best := -1
@@ -97,7 +97,7 @@ func _show(mesh: Mesh, material: Material) -> void:
 
 
 ## แถบน้ำตามเส้นโค้ง กว้างขึ้นเมื่อไหลไกลออกไป UV.x ข้ามลำธาร UV.y ระยะตามน้ำ UV2.x ความกว้าง
-func _lay(tool: SurfaceTool, brook: Soils.Brook, from: int, to: int, fall: int) -> void:
+func _lay(tool: SurfaceTool, brook: Brooks.Brook, from: int, to: int, fall: int) -> void:
 	var count := brook.points.size()
 	var rows: Array[Array] = []
 	for i in range(from, to):
@@ -109,7 +109,7 @@ func _lay(tool: SurfaceTool, brook: Soils.Brook, from: int, to: int, fall: int) 
 			level = _level(brook.points[mini(fall + 5, count - 1)])
 		# ลงไปหาผิวของแหล่งน้ำใหญ่ที่ปลายทาง
 		var y := level * Relief.RISE - lerpf(SURFACE, -GroundView.WATER_HEIGHT + 0.03, smoothstep(count - 7.0, count - 2.0, i))
-		rows.append([Vector3(brook.points[i].x * Grid3D.CELL, y, brook.points[i].y * Grid3D.CELL), Vector3(-along.y, 0, along.x) * half, i * Soils.BEAT * Grid3D.CELL, half])
+		rows.append([Vector3(brook.points[i].x * Grid3D.CELL, y, brook.points[i].y * Grid3D.CELL), Vector3(-along.y, 0, along.x) * half, i * Brooks.BEAT * Grid3D.CELL, half])
 	tool.set_normal(Vector3.UP)
 	for i in rows.size() - 1:
 		var a := rows[i]
@@ -121,7 +121,7 @@ func _lay(tool: SurfaceTool, brook: Soils.Brook, from: int, to: int, fall: int) 
 
 
 ## หินก้อนมนกับกกริมตลิ่ง หินขนาบสองข้างน้ำตกและปากท่อใต้ถนน
-func _dress(brook: Soils.Brook, fall: int, stones: Dictionary[StringName, Array], reeds: Array[Transform3D]) -> void:
+func _dress(brook: Brooks.Brook, fall: int, stones: Dictionary[StringName, Array], reeds: Array[Transform3D]) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(brook.points[0]) + 9
 	var count := brook.points.size()
