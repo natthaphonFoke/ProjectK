@@ -325,6 +325,9 @@ func _watch_stories() -> void:
 	sim.festival.planned.connect(func() -> void:
 		_messages.post("%sนี้มีงานเทศกาลที่ลานกลางเมือง" % ("เย็น" if sim.festival.on_day == sim.day() else "เย็นวันพรุ่ง"), Kit.TITLE))
 	sim.festival.began.connect(func() -> void: _messages.post("งานเทศกาลเริ่มแล้ว!", Kit.TITLE))
+	sim.ruins.found.connect(func(villager: Villager, coins: int) -> void:
+		_messages.post("★ %s เจอหีบเก่าในซากโบราณ ได้ %d เหรียญ" % [villager.name, coins], Kit.TITLE))
+	sim.skies.began.connect(func(_watching: int) -> void: _messages.post("★ คืนนี้มีฝนดาวตก คนที่ยังไม่นอนออกมาดูกัน", Kit.TITLE))
 	sim.festival.ended.connect(func(guests: int) -> void:
 		if guests > 0:
 			_messages.post("งานเลิกแล้ว ทุกคนกลับบ้านอย่างมีความสุข", Kit.TITLE))

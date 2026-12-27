@@ -8,6 +8,10 @@ const SINK := -0.028
 const STALLS := 3
 const BOLLARD_EVERY := 4
 const SEEN := 170.0
+const STATUE_SIZE := 1.22
+## ดอกแสงจันทร์รอบรูปปั้น: กี่กอ และห่างจากกลางกี่หน่วย
+const MOON_PATCHES := 9
+const MOON_FAR := 0.98
 
 static var _meshes: Dictionary[StringName, Mesh] = {}
 
@@ -89,6 +93,8 @@ func _scatter(piece: StringName, standing: Dictionary[String, bool]) -> void:
 func _mesh_for(piece: StringName) -> Mesh:
 	if piece == &"p_round":
 		return Look.mesh(piece)
+	if piece.begins_with("g"):
+		return HomeBuilder.mesh_of(piece)
 	if piece.begins_with("q_"):
 		return HomeBuilder.mesh_of(piece) if piece == &"q_sailboat" or piece == &"q_boat" else BuildingModels.house(piece)
 	return mesh_of(piece)
@@ -185,12 +191,26 @@ func _moor_boat(part: Array) -> void:
 				return
 
 
+## ที่ปลูกดอกแสงจันทร์เป็นวงรอบรูปปั้น
+static func moon_ring(spot: Vector2) -> Array[Transform3D]:
+	var ring: Array[Transform3D] = []
+	for i in MOON_PATCHES:
+		var turn := TAU * i / MOON_PATCHES
+		var at := spot + Vector2.from_angle(turn) * MOON_FAR / Grid3D.CELL
+		ring.append(Transform3D(Basis(Vector3.UP, -turn + PI / 2.0).scaled(Vector3.ONE * 0.62), Grid3D.to_world(at)))
+	return ring
+
+
 func _stand(cell: Vector2i, thing: Streets.Thing, facing: int) -> void:
 	var yaw := facing * PI / 2.0
 	var spot := _sim.town.road_shape().spot(cell)
 	match thing:
 		Streets.Thing.FOUNTAIN:
 			_add(&"s_fountain", spot, 0.0, 0.0)
+		Streets.Thing.STATUE:
+			_add(&"q_statue", spot, 0.0, 0.0, STATUE_SIZE)
+			for place in moon_ring(spot):
+				_places.get_or_add(&"gmoon", []).append(place)
 		Streets.Thing.STALL:
 			_add(StringName("s_stall_%d" % (absi(hash(cell * 5)) % STALLS)), spot, yaw, 0.0)
 		Streets.Thing.BENCH:

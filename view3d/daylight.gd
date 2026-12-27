@@ -26,11 +26,15 @@ const LAMP_POWER: Array[float] = [1.5, 1.5, 1.1, 0.4, 0.0, 0.0, 0.35, 0.9, 1.2, 
 const WINTER_SKY := Color("cfdbe6")
 const WINTER_LIGHT := Color("e3ebf7")
 const AUTUMN_LIGHT := Color("ffdcae")
+const STAR_LIGHT := Color("6f8fe0")
+const STAR_SKY := Color("2a3a72")
 ## สีของเงาในแนวภาพวาด
 const PAINTED_AMBIENT := Color("8fbcc4")
 
 var hour := 12.0
 var lamp_power := 0.0
+## 0 คืนปกติ 1 คืนฝนดาวตก ฟ้าสว่างและน้ำเงินกว่า
+var stars := 0.0
 var _sun := DirectionalLight3D.new()
 var _environment := Environment.new()
 
@@ -79,6 +83,12 @@ func set_hour(value: float) -> void:
 		_sun.light_color = _sun.light_color.lerp(AUTUMN_LIGHT, Look.season.z * 0.35).lerp(WINTER_LIGHT, Look.season.w * 0.2)
 		_sun.light_energy *= 1.0 - 0.24 * Look.season.w
 		_environment.background_color = _environment.background_color.lerp(WINTER_SKY, Look.season.w * 0.65 * bright)
+		_environment.fog_light_color = _environment.background_color
+	if stars > 0.0:
+		_sun.light_energy *= 1.0 + 0.55 * stars
+		_environment.ambient_light_color = _environment.ambient_light_color.lerp(STAR_LIGHT, 0.35 * stars)
+		_environment.ambient_light_energy *= 1.0 + 0.18 * stars
+		_environment.background_color = _environment.background_color.lerp(STAR_SKY, 0.5 * stars)
 		_environment.fog_light_color = _environment.background_color
 	lamp_power = lerpf(LAMP_POWER[next - 1], LAMP_POWER[next], part)
 	BuildingModels.set_glow(lerpf(WINDOW_GLOW[next - 1], WINDOW_GLOW[next], part))

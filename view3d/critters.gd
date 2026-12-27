@@ -175,7 +175,8 @@ func _suits(kind: StringName, cell: Vector2i, field := Rect2i()) -> bool:
 			return field.has_point(cell)
 		if _sim.town.courts().court_at(cell) or _sim.town.courts().is_field(cell):
 			return false
-		return _sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS and not _sim.town.has_road(cell) and _sim.town.building_at(cell) == null and not _sim.town.is_yard(cell)
+		return _sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS and not _sim.town.has_road(cell) and _sim.town.building_at(cell) == null and not _sim.town.is_yard(cell) \
+			and not Neighborhoods.around(cell).any(_sim.town.is_yard)
 	for around in Neighborhoods.around(cell):
 		if not _sim.town.is_water(around) or _sim.town.building_at(around):
 			return false

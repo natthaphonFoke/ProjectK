@@ -22,6 +22,8 @@ var _remaining: PackedInt32Array
 var _levels: PackedByteArray
 ## สะพานเก่าข้ามแม่น้ำของแผนที่ใหม่ ใช้ครั้งเดียวตอนตั้งเมือง
 var old_bridges: Array[Array] = []
+## ที่ซ่อนซากโบราณในป่าของแผนที่ใหม่ ใช้ครั้งเดียวตอนตั้งเมือง
+var old_ruins: Array[Vector2i] = []
 
 
 func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:

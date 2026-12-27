@@ -30,6 +30,10 @@ static func next_start(kind: Kind, day: int) -> int:
 	return day + posmod(kind * DAYS + 1 - day, year)
 
 
+static func day_of_year(day: int) -> int:
+	return (day - 1) % (DAYS * Kind.size()) + 1
+
+
 static func is_first_day(day: int) -> bool:
 	return (day - 1) % DAYS == 0
 

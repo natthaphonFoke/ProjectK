@@ -70,6 +70,8 @@ const MOOD_POSES: Dictionary[int, StringName] = {
 }
 ## ความเร็วที่ขยับจากกลางช่องไปนั่งที่ม้านั่ง
 const BEND_SPEED := 4.0
+## วินาทีในเกมระหว่างลูกโป่งคำพูดของคนหนึ่ง
+const TALK_EVERY := Vector2(9.0, 24.0)
 const SEAT_SPEED := 5.0
 ## ขยับเข้าบ้านได้ใกล้ขนาดนี้แล้วซ่อนตัว หน่วยเป็นช่อง
 const INSIDE := 0.1
@@ -121,6 +123,8 @@ var _title: Label3D
 var _title_text := ""
 ## ตัวยืดหรือยุบอยู่เท่าใด และกำลังเปลี่ยนเร็วแค่ไหน
 var _stretch := 0.0
+var _until_talk := randf_range(1.0, TALK_EVERY.y)
+var _topic := 0
 var _stretch_speed := 0.0
 var _pose: StringName
 var _tool: StringName
@@ -318,6 +322,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		pose = &"eat" if fmod(villager.work_left, 9.0) > 4.5 else &"sing"
 		tool = &"mug"
 		rate *= 0.6
+		if pose == &"sing" and Look.painted:
+			_talk(Bubble.TAVERN, delta)
 	elif villager.task == Villager.Task.CELEBRATE:
 		if _sim.festival.is_musician(villager):
 			pose = &"play"
@@ -343,6 +349,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.GATHERED:
 		pose = MOOD_POSES[_current_mood()]
 		tool = &"lute" if pose == &"play" else &""
+		if _mood == Neighbors.Mood.TALKING and Look.painted:
+			_talk(Bubble.FIRESIDE, delta)
 	elif villager.task == Villager.Task.BUILD:
 		pose = &"chop"
 		tool = &"axe"
@@ -632,6 +640,16 @@ func feel(kind: Memories.Kind) -> void:
 		_emote.queue_free()
 	_emote = Emote.new(kind)
 	add_child(_emote)
+
+
+## คุยกันอยู่ก็มีลูกโป่งรูปขึ้นเป็นระยะ delta คือเวลาในเกม
+func _talk(topics: Array[Texture2D], delta: float) -> void:
+	_until_talk -= delta
+	if _until_talk > 0.0 or is_instance_valid(_emote):
+		return
+	_until_talk = randf_range(TALK_EVERY.x, TALK_EVERY.y)
+	_topic += 1
+	add_child(Bubble.new(Bubble.pick(topics, villager.id, _topic)))
 
 
 func _hold(tool: StringName) -> void:

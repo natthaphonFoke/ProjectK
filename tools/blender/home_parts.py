@@ -361,4 +361,15 @@ for y in(-.40,.40):
     q=[Vector((.34*math.cos(TAU*k/20),y,.34+.34*math.sin(TAU*k/20))) for k in range(20)]; [h.bar(q[k],q[(k+1)%20],.030) for k in range(20)]; [h.bar((0,y,.34),q[k],.020) for k in range(0,20,4)]
 h.bar((0,-.46,.34),(0,.46,.34),.035); h.block((-.05,0,.46),(1.05,.62,.05),'plank',.0,1.0); [h.block((-.05,y,.58),(1.05,.04,.22),'plank',0,.92) for y in(-.32,.32)]; h.block((-.57,0,.58),(.04,.62,.22),'plank',0,.9); [h.bar((.40,y,.44),(1.25,y*.8,.05),.030) for y in(-.27,.27)]
 h.solid((-.22,.04,.66),(.30,.25,.17),'hay',lambda d:.75+.3*d.z,ICO2,.1); sack(h,.20,-.02,.15); h.done()
+h=House('gchest')   # an old chest, its lid a little open, gold inside
+h.soft=True; h.block((0,0,.17),(.52,.34,.30),'plank',0,.86); h.block((0,0,.335),(.44,.26,.03),'gold',0,1.15)
+for i in range(9): h.solid((R.gauss(0,.10),R.gauss(0,.05),.355),(.030,.030,.014),'gold',lambda d:1.0+.3*d.z,ICO1)
+for i in range(7):
+    a,b=math.pi*i/7,math.pi*(i+1)/7; tilt=.55; turn=lambda y,z:Vector((0,.17+(y-.17)*math.cos(tilt)+z*math.sin(tilt)*0-0*z,0))
+    p=lambda x,t:Vector((x,.17-math.cos(tilt)*(.17+.17*math.cos(t))+math.sin(-tilt)*-.15*math.sin(t),.34+math.sin(tilt)*(.17+.17*math.cos(t))+math.cos(tilt)*.15*math.sin(t)))
+    h.quad([p(-.27,a),p(.27,a),p(.27,b),p(-.27,b)],'plank',.8+.25*math.sin((a+b)/2),p(0,(a+b)/2)-Vector((0,.05,.36)))
+    for x in(-.20,.20): h.quad([p(x-.03,a)*1.0+Vector((0,0,.012)),p(x+.03,a)+Vector((0,0,.012)),p(x+.03,b)+Vector((0,0,.012)),p(x-.03,b)+Vector((0,0,.012))],'iron',.9,p(0,(a+b)/2)-Vector((0,.05,.36)))
+for s in(-1,1): h.face([Vector((s*.27,p(0,math.pi*k/7).y,p(0,math.pi*k/7).z)) for k in range(8)],'plank',.75,(s,0,0))
+for x in(-.20,.20): h.block((x,-.175,.17),(.06,.02,.31),'iron',0,.95)
+h.block((0,-.18,.27),(.09,.03,.11),'gold',0,.9); h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/home_parts.glb'),export_materials='NONE')

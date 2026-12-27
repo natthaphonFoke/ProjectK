@@ -219,7 +219,23 @@ func decor_yaw(cell: Vector2i) -> float:
 	return _decor[cell][3] if _decor[cell].size() > 2 else decor_facing(cell) * PI / 2.0
 
 
+## ซากโบราณที่มีอยู่ก่อนตั้งเมือง ช่องต้องเป็นทุ่งหญ้า
+func raise_ruin(cell: Vector2i) -> void:
+	_decor[cell] = [Decor.RUIN, absi(hash(cell)) % 4]
+	_after_change()
+
+
+func ruins() -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	for cell in _decor:
+		if _decor[cell][0] == Decor.RUIN:
+			found.append(cell)
+	return found
+
+
 func check_decor(type: StringName, cell: Vector2i) -> BuildError:
+	if type == Decor.RUIN:
+		return BuildError.BAD_TERRAIN
 	if Decor.ERAS.get(type, 0) > era:
 		return BuildError.TOO_EARLY
 	var error := check_spot(cell)

@@ -4,7 +4,7 @@ extends RefCounted
 ## ถนนกว้างเป็นลาน ข้ามน้ำเป็นสะพาน ยื่นลงน้ำแล้วไม่ถึงอีกฝั่งเป็นท่าเรือ
 
 enum Kind { STREET, PLAZA, QUAY, BRIDGE, STONE_BRIDGE, PIER }
-enum Thing { FOUNTAIN, STALL, BENCH, TREE }
+enum Thing { FOUNTAIN, STALL, BENCH, TREE, STATUE }
 ## ผิวทางที่ผู้เล่นเลือก: ทางดินแคบพอดีตัวคน ทางกรวด และถนนปูหิน เพิ่มแบบใหม่ต่อท้ายเท่านั้น
 enum Way { PATH, GRAVEL, COBBLE }
 const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดินเล็ก", Way.GRAVEL: "ทางกรวด", Way.COBBLE: "ถนนหิน"}
@@ -17,6 +17,11 @@ const NEAR := 2
 const FOUNTAIN_HOMES := 2
 const FOUNTAIN_NEAR := 3
 const FOUNTAIN_APART := 7
+## ลานใหญ่กลางเมืองได้รูปปั้นวีรชนแทนน้ำพุ: โล่งรอบตัวกี่ช่อง มีอาคารรอบๆ กี่หลัง และห่างรูปปั้นอื่นกี่ช่อง
+const STATUE_OPEN := 2
+const STATUE_HOMES := 5
+const STATUE_NEAR := 5
+const STATUES_APART := 12
 ## โอกาสเป็นร้อยละของของริมลาน แผงขายของอยู่หน้าอาคารเท่านั้น
 const STALL_CHANCE := 40
 const STALL_APART := 2
@@ -134,8 +139,10 @@ static func things(town: Town, all: Dictionary[Vector2i, Kind]) -> Dictionary[Ve
 	for cell in inner:
 		if _buildings_near(town, Rect2i(cell, Vector2i.ONE), FOUNTAIN_NEAR) >= FOUNTAIN_HOMES \
 				and not fountains.any(func(other: Vector2i) -> bool: return (other - cell).length() < FOUNTAIN_APART):
+			var is_grand := town.era >= Eras.Era.TOWN and depth[cell] >= STATUE_OPEN and _buildings_near(town, Rect2i(cell, Vector2i.ONE), STATUE_NEAR) >= STATUE_HOMES \
+				and not fountains.any(func(other: Vector2i) -> bool: return found[other][0] == Thing.STATUE and (other - cell).length() < STATUES_APART)
 			fountains.append(cell)
-			found[cell] = [Thing.FOUNTAIN, 0]
+			found[cell] = [Thing.STATUE if is_grand else Thing.FOUNTAIN, 0]
 	var is_inner: Dictionary[Vector2i, bool] = {}
 	for cell in inner:
 		is_inner[cell] = true

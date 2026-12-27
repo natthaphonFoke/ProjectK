@@ -57,6 +57,8 @@ func _run() -> void:
 		building.size = BuildingTypes.SIZES[type]
 		await _shoot(type, BuildingModels.create(building))
 	for type: StringName in Decor.NAMES:
+		if type == Decor.RUIN:
+			continue
 		if only and type not in only:
 			continue
 		var thing := MeshInstance3D.new()

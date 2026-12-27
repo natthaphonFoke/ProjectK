@@ -64,6 +64,8 @@ var eras: Eras
 var taxes: Taxes
 var siege: Siege
 var requests: Requests
+var ruins: Ruins
+var skies: Skies
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -75,6 +77,8 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	town = Town.new(world)
 	for bridge: Array[Vector2i] in world.old_bridges:
 		town.lay_old_road(bridge)
+	for cell in world.old_ruins:
+		town.raise_ruin(cell)
 	town.place_building(BuildingTypes.TOWN_HALL, map_size / 2 - Vector2i.ONE)
 	pathfinder = Pathfinder.new(town)
 	zones = WorkZones.new(world)
@@ -112,6 +116,8 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	eras = Eras.new(self)
 	siege = Siege.new(self)
 	requests = Requests.new(self, _rng)
+	ruins = Ruins.new(self, _rng)
+	skies = Skies.new(self)
 	taxes = Taxes.new(town, trade)
 	expeditions.left_map.connect(func(who: Villager) -> void: villager_set_out.emit(who))
 	expeditions.came_back.connect(func(who: Villager) -> void: villager_returned.emit(who))
@@ -181,6 +187,8 @@ func tick() -> void:
 	stories.tick(ticks, STEP)
 	siege.tick(ticks)
 	requests.tick(ticks, STEP)
+	ruins.tick(ticks)
+	skies.tick(ticks)
 	eras.tick(ticks)
 	festival.tick(day(), now_hour, raids.is_calm())
 	battle.update(ticks, STEP, now_hour)
@@ -338,7 +346,7 @@ func to_data() -> Dictionary:
 		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
-		"requests": requests.to_data(),
+		"requests": requests.to_data(), "ruins": ruins.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -377,6 +385,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.eras.load_data(data.get("eras", {}))
 	sim.siege.load_data(data.get("siege", {}))
 	sim.requests.load_data(data.get("requests", {}))
+	sim.ruins.load_data(data.get("ruins", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):

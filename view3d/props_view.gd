@@ -167,7 +167,7 @@ func _decorate(standing: Dictionary[String, bool]) -> void:
 	var places: Dictionary[StringName, Array] = {}
 	for cell in _sim.town.decor_cells():
 		var type := _sim.town.decor_at(cell)
-		if type != Decor.LAMP:
+		if type != Decor.LAMP and type != Decor.RUIN:
 			places.get_or_add(type, []).append(decor_place(type, _sim.town.decor_spot(cell), _sim.town.decor_yaw(cell)))
 	for type in places:
 		var spots: Array[Transform3D] = []
@@ -182,6 +182,14 @@ func _decorate(standing: Dictionary[String, bool]) -> void:
 			disc.size = Vector2.ONE * SHINING[type]
 			disc.center_offset.y = 0.08
 			_add_light(disc, spots, _cool_pool if type == Decor.CRYSTAL else _pool)
+		if type == Decor.STATUE:
+			var ring: Array[Transform3D] = []
+			var petals: Array[Color] = []
+			for spot in spots:
+				ring.append_array(StreetsView.moon_ring(Vector2(spot.origin.x, spot.origin.z) / Grid3D.CELL))
+			petals.resize(ring.size())
+			petals.fill(Color.WHITE)
+			Look.scatter_mesh(self, HomeBuilder.mesh_of(&"gmoon"), ring, petals, BuildingModels.thing_material(), _births(&"gmoon", ring, standing)).visibility_range_end = 90.0
 		if type == Decor.CRYSTAL:
 			_add_light(BuildingModels.thing(&"crystalglow"), spots, _cool)
 		if type == Decor.LIGHTHOUSE:

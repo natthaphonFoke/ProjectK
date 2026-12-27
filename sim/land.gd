@@ -28,6 +28,11 @@ const BRIDGES_APART := 15.0
 const BRIDGES := 3
 const SMOOTHING := 2
 const SMALLEST_POND := 7
+## ซากโบราณ: กี่แห่ง ห่างกลางเมืองและห่างกันกี่ช่อง รอบๆ เป็นป่าอย่างน้อยกี่ช่องใน 5x5
+const RUINS := 3
+const RUIN_FAR := Vector2(13.0, 27.0)
+const RUINS_APART := 13.0
+const RUIN_TREES := 15
 
 var _world: WorldMap
 var _size: Vector2i
@@ -56,6 +61,7 @@ func _shape(world: WorldMap, map_seed: int) -> void:
 	_make_cliffs()
 	_make_ramps()
 	_make_stream()
+	_hide_ruins()
 
 
 ## แอ่งน้ำเล็กจิ๋วดูเป็นหลุม ไม่ใช่สระ
@@ -380,6 +386,37 @@ func _price(cell: Vector2i) -> float:
 		return 0.8 + near_town
 	# แม่น้ำเลี่ยงแนวที่แพง จึงคดเคี้ยว
 	return 1.0 + absf(_wander.get_noise_2d(cell.x * 2.2, cell.y * 2.2)) * 16.0 + near_town + (4.0 if is_brink else 0.0)
+
+
+## ซากอยู่กลางลานเล็กในป่าทึบ ไม่ติดน้ำหรือหน้าผา
+func _hide_ruins() -> void:
+	var spots: Array[Vector2i] = []
+	var trees: Dictionary[Vector2i, int] = {}
+	for cell in _all():
+		var far := Vector2(cell).distance_to(_center)
+		if far < RUIN_FAR.x or far > RUIN_FAR.y or not _is_plain(cell) or _world.terrain_at(cell) == WorldMap.Terrain.ROCK:
+			continue
+		var near := _around(cell, 2)
+		if near.any(func(at: Vector2i) -> bool: return not _world.is_plain(at) or _levels[at] != _levels[cell]):
+			continue
+		trees[cell] = near.filter(func(at: Vector2i) -> bool: return _world.terrain_at(at) == WorldMap.Terrain.FOREST).size()
+		if trees[cell] >= RUIN_TREES:
+			spots.append(cell)
+	# ป่าทึบที่สุดก่อน เท่ากันให้ใกล้เมืองกว่า
+	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		if trees[a] != trees[b]:
+			return trees[a] > trees[b]
+		var first := Vector2(a).distance_squared_to(_center)
+		var second := Vector2(b).distance_squared_to(_center)
+		return first < second if first != second else a < b)
+	for cell in spots:
+		if _world.old_ruins.size() >= RUINS:
+			break
+		if _world.old_ruins.any(func(other: Vector2i) -> bool: return Vector2(other - cell).length() < RUINS_APART):
+			continue
+		_world.old_ruins.append(cell)
+		for near in _around(cell, 1):
+			_put(near, WorldMap.Terrain.GRASS)
 
 
 func _put(cell: Vector2i, terrain: WorldMap.Terrain) -> void:

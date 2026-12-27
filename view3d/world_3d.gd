@@ -53,6 +53,10 @@ var _sounds := TownSounds.new()
 ## ของที่มีเฉพาะแนวภาพวาด
 var _nature: PaintedNature
 var _critters: Critters
+var _wildlife: Wildlife
+var _wayfarers: Wayfarers
+var _skies: SkiesView
+var _ruins := RuinsView.new()
 var _merchant: MerchantView
 ## เกวียนที่ขนของไปให้เมืองเพื่อนบ้าน
 var _carts: Array[MerchantView] = []
@@ -192,7 +196,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 ## เนินเตี้ยหรือลำธารตรงนี้เปลี่ยน ต้นไม้ หญ้า และน้ำวาดใหม่
 func _reset_around(cells: Array[Vector2i], nature: NatureView) -> void:
 	_chores.push_front(nature.reshape.bind(cells))
-	for chore: Callable in [_brooks.reshape, _streets.reshape, _critters.reshape]:
+	for chore: Callable in [_brooks.reshape, _streets.reshape, _critters.reshape, _ruins.reshape]:
 		if chore not in _chores:
 			_chores.append(chore)
 
@@ -201,7 +205,7 @@ func _reset_around(cells: Array[Vector2i], nature: NatureView) -> void:
 func _reshape_land(cells: Array[Vector2i], nature: NatureView) -> void:
 	cells = _ground.reshape(cells)
 	if Look.painted:
-		for chore: Callable in [_cliffs.reshape, _brooks.reshape, _streams.reshape, _critters.reshape, _water_plants.reshape]:
+		for chore: Callable in [_cliffs.reshape, _brooks.reshape, _streams.reshape, _critters.reshape, _wildlife.reshape, _ruins.reshape, _water_plants.reshape]:
 			_chores.append(chore)
 	_chores.push_front(nature.reshape.bind(cells))
 	_sounds.event(&"build")
@@ -342,6 +346,17 @@ func _paint_scene() -> void:
 	_critters = Critters.new()
 	add_child(_critters)
 	_critters.setup(_sim)
+	_wildlife = Wildlife.new()
+	add_child(_wildlife)
+	_wildlife.setup(_sim)
+	_sim.town.changed.connect(_wildlife.reshape)
+	_wayfarers = Wayfarers.new()
+	add_child(_wayfarers)
+	_wayfarers.setup(_sim)
+	_skies = SkiesView.new(_sim)
+	add_child(_skies)
+	add_child(_ruins)
+	_ruins.setup(_sim)
 	Look.set_season(Seasons.time_of_year(_sim.seconds_played()))
 	_drift = Drift.new()
 	add_child(_drift)
@@ -365,6 +380,10 @@ func _move_scene(delta: float) -> void:
 				_footprints.step_on(view.position)
 		_footprints.refresh()
 	_critters.update(delta, _footprints)
+	var night := clampf(daylight.lamp_power / 1.5, 0.0, 1.0)
+	_wildlife.update(delta, night, camera.focus, _footprints)
+	_ruins.show_at(night)
+	daylight.stars = move_toward(daylight.stars, _skies.show_at(camera, camera.focus, camera.distance, delta), delta * 0.4)
 	_drift.follow(camera.focus, camera.distance)
 	_finish.set_shader_parameter(&"day", 1.0 - 0.45 * daylight.lamp_power / 1.5)
 
@@ -433,6 +452,7 @@ func show_villagers(fraction: float, delta: float) -> void:
 	var real_delta := get_process_delta_time()
 	_pass_time(real_delta)
 	if Look.painted:
+		_wayfarers.show_at(delta)
 		_move_scene(real_delta)
 	_sounds.update(daylight.hour, camera.distance, real_delta)
 	daylight.follow(camera.distance)

@@ -120,4 +120,41 @@ for e in(-1,1):
     for i in range(6): y=-1.05+.42*i; z=RISE*(i+.3)/6; r=G.uniform(.24,.32); s.append(Stone((e*(.92+G.uniform(-.03,.05)),y,z*.55),(r,r*1.05,z*.55+r*G.uniform(.75,1.15)),.30,.22,7,None,.7))
     rocks(h,s,620,.075,-.15,None,.04); tufts(h,[(e*1.12,-1.1,0),(e*.84,-.45,RISE*.30),(e*.88,.35,RISE*.66)],9)
 h.done()
+# --- ruins in the woods: carved blocks gone round with age
+def carved(c,size,turn=(0,0,0),soft=.05,round_=0):
+    """a dressed stone; round_: a drum with that many sides"""
+    k=Stone(c,size,.3,.1,4); m=np.array(Matrix.Rotation(turn[2],3,'Z')@Matrix.Rotation(turn[1],3,'Y')@Matrix.Rotation(turn[0],3,'X')); a,b,t=size
+    if round_: f=[(math.cos(TAU*i/round_),math.sin(TAU*i/round_),0) for i in range(round_)]+[(0,0,1),(0,0,-1)]; d=[a]*round_+[t,t]
+    else: f=[(1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1)]; d=[a,a,b,b,t,t]
+    k.n=np.array(f,float)@m.T; k.d=np.array(d,float)*G.uniform(.97,1.02); k.k=soft; k.size=np.array([max(size)]*3,float)*.8; return k
+def column(x,y,high,r=.24,tilt=0):
+    s=[carved((x,y,.10),(r*1.55,r*1.55,.14),(0,0,G.uniform(-.1,.1)))]; z=.24
+    while z<high: t=G.uniform(.20,.28); s.append(carved((x+tilt*z+G.uniform(-.02,.02),y+G.uniform(-.02,.02),z+t),(r*G.uniform(.95,1.03),r,t),(0,tilt,G.random()),.045,10)); z+=t*2
+    return s,z
+def vines(h,x,y,high,n=5):
+    for w in(Side((x-.30,y-.225),(1,0),.6,0),Side((x+.225,y-.30),(0,1),.6,0)): h.ivy(w,.30,high,.20,n,.075)
+def ruin(kind):
+    def make(h,k):
+        s=[]
+        if kind==0:   # an arch, half of it still up
+            a,top=column(-.95,0,1.55); b,low=column(.95,0,1.30); s+=a+b
+            for i in range(7):
+                t=math.pi-(i+.5)*math.pi/9; s.append(carved((.95*math.cos(t),0,top+.02+.95*math.sin(t)),(.148,.25,.215),(0,math.pi/2-t+math.pi/2,0),.022))
+            s+=[carved((.55,-.75,.12),(.24,.20,.17),(.2,.5,.7)),carved((1.35,-.62,.10),(.20,.17,.24),(.1,1.4,.3)),carved((.15,.70,.08),(.24,.18,.15),(.1,-.2,1.1))]
+        elif kind==1:   # a colonnade: two carry their beam, one is broken, one lies in the grass
+            ends=[]
+            for x in(-1.25,-.30): a,z=column(x,0,1.70); s+=a; ends.append(z)
+            s.append(carved((-.78,0,sum(ends)/2+.13),(.86,.27,.16),(0,math.atan2(ends[0]-ends[1],.95),.02))); a,_=column(.68,.05,.70); s+=a
+            for i in range(3): s.append(carved((.55+.46*i,-.72-.10*i,.20),(.22,.22,.22),(math.pi/2,0,1.35+.06*i),.045,10))
+        else:   # standing stones around a flat altar
+            for i in range(6):
+                t=TAU*i/6+.25; tall=(.95,1.25,.55,1.10,.80,1.30)[i]; s.append(Stone((1.20*math.cos(t),1.20*math.sin(t),tall*.40),(.26,.22,tall*.62),.26,.12,7,None,.95))
+            s+=[carved((0,0,.10),(.62,.62,.12),(0,0,.4),.05,8),carved((0,0,.30),(.42,.42,.14),(0,0,.2),.05,8)]
+        rocks(h,s,int((2300,2300,1900)[kind]*k),.072,-.1,None,.045,.03)
+        if k==1:
+            tufts(h,[(-.95,-.42,0),(.95,.38,0),(.4,-.8,0),(-.3,.5,0)],12)
+            for x,y,t in((((-.95,0,1.9),(.95,0,1.2)),((-1.25,0,1.6),(.68,.05,.8)),())[kind]): vines(h,x,y,t)
+            for i in range(9): t=R.random()*TAU; d=R.uniform(.7,1.5); h.dab((d*math.cos(t),d*math.sin(t),R.uniform(.05,.12)),(0,-.2,1),.12,.09,'leaf',R.uniform(.7,1),None,None,8,.25)
+    return make
+for i in range(3): twice('r_ruin_%d'%i,ruin(i),.32)
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/rocks.glb'),export_materials='NONE')

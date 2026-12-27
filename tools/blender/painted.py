@@ -81,7 +81,8 @@ for i in range(9):
     x,y=R.uniform(-.24,.24),R.uniform(-.24,.24); q=R.uniform(.46,.62); a=R.random()*TAU; blade(t,x,y,q,.016,R.uniform(-.06,.06),a)
     for k in range(4): b=a+k*2.0; t.dab((x+.02*math.cos(b),y+.02*math.sin(b),q*(.74+.09*k)),(math.cos(b),math.sin(b),.3),.028,.050,'tint',R.uniform(.82,1),(0,0,1),0,5)
 t.done()
-# animals look towards -Y
+# animals look towards -Y, and they are round
+Shape.soft=True
 def legs(t,xs,ys,h,r,color): [t.limb([(x,y,h),(x,y,0)],[r*1.15,r],color,6,.7) for x in xs for y in ys]
 belly=lambda d:.62+.38*max(0,min(1,d.z*.8+.6))
 t=Shape('p_sheep'); legs(t,(-.12,.12),(-.17,.17),.24,.036,'dark'); t.solid((0,.02,.40),(.23,.31,.21),'snow',belly,ICO2,.12)
@@ -89,7 +90,7 @@ for k in range(46): z=1-1.7*(k+.5)/46; a=k*2.4; q=math.sqrt(1-z*z); d=Vector((q*
 t.solid((0,-.36,.50),(.085,.13,.10),'face',belly,ICO2); t.solid((0,-.30,.59),(.10,.10,.07),'snow',belly,ICO1)
 for x in(-1,1): t.solid((x*.12,-.31,.52),(.06,.03,.026),'face',belly); t.solid((x*.062,-.44,.53),(.014,.014,.018),'white')
 t.done()
-t=Shape('p_cow'); legs(t,(-.15,.15),(-.28,.28),.34,.05,'dark'); t.solid((0,.02,.55),(.25,.46,.24),'brown',belly,ICO2,.08)
+t=Shape('p_cow'); [(t.limb([(x,y,.40),(x*1.02,y,.18),(x,y,.05)],[.075,.050,.043],'brown',8,.72),t.limb([(x,y,.06),(x,y,0)],[.046,.052],'dark',8,.9)) for x in(-.15,.15) for y in(-.28,.28)]; t.solid((0,.02,.55),(.25,.46,.24),'brown',belly,ICO2,.08)
 for c,r in(((.20,.10,.62),(.09,.17,.13)),((-.19,-.12,.60),(.10,.14,.14)),((0,.32,.66),(.16,.12,.14))): t.solid(c,r,'white',belly,ICO1,.2)
 t.solid((0,-.56,.72),(.13,.19,.15),'brown',belly,ICO2); t.solid((0,-.71,.67),(.105,.09,.085),'white',belly,ICO2); t.solid((0,-.60,.80),(.045,.12,.09),'white',belly)
 for x in(-1,1): t.solid((x*.18,-.50,.80),(.085,.03,.045),'brown',belly); t.limb([(x*.08,-.52,.85),(x*.13,-.53,.93),(x*.11,-.55,.98)],[.022,.016,.004],'beak',5); t.solid((x*.105,-.68,.77),(.016,.016,.022),'dark')
@@ -147,5 +148,37 @@ for k in range(9): f=k/8; t.dab((0,-.44+.24*f,1.02-.30*f),(0,.5,1),.030,.085,'da
 t.limb([(0,.38,.62),(0,.46,.44),(0,.46,.32)],[.020,.014,.034],'dark',5)
 for i in range(8): a,b=-1.25+2.5*i/8,-1.25+2.5*(i+1)/8; q=lambda t2,y:(.20*math.sin(t2),y,.545+.205*math.cos(t2)); t.face([q(a,-.12),q(b,-.12),q(b,.20),q(a,.20)],'comb' if i in(0,7) else 'gold',.75+.25*math.cos((a+b)/2),(math.sin((a+b)/2),0,math.cos((a+b)/2)))
 for x in(-1,1): t.solid((x*.255,.05,.50),(.085,.15,.13),'brown' if x>0 else 'wood',belly,ICO2,.10)
+t.done()
+# wild ones that keep to the woods: a stag, a doe and a fox; a fish that leaps, a butterfly (wings flap like a bird's)
+def deer(name,antlers):
+    t=Shape(name); t.soft=True
+    for x in(-.085,.085):
+        for y,b in((-.22,-.02),(.24,.05)): t.limb([(x,y,.50),(x*1.05,y+b,.27),(x*1.02,y,.05)],[.058,.028,.021],'tint',8,.78); t.limb([(x*1.02,y,.05),(x*1.02,y-.012,0)],[.024,.030],'dark',7,.9)
+    t.solid((0,.03,.60),(.145,.34,.155),'tint',belly,ICO2,.05); t.solid((0,-.20,.63),(.135,.16,.160),'tint',belly,ICO2,.05); t.solid((0,.04,.50),(.105,.26,.08),'snow',lambda d:.8,ICO2)
+    t.limb([(0,-.26,.66),(0,-.35,.82),(0,-.41,.97)],[.105,.074,.060],'tint',10,.92); t.limb([(0,-.315,.70),(0,-.40,.84),(0,-.452,.95)],[.062,.045,.030],'snow',8,.95)
+    t.solid((0,-.455,1.02),(.074,.105,.078),'tint',belly,ICO2); t.solid((0,-.555,.985),(.044,.078,.044),'tint',belly,ICO2); t.solid((0,-.545,.962),(.036,.066,.030),'snow',belly,ICO1); t.solid((0,-.630,.992),(.020,.016,.017),'dark')
+    for x in(-1,1):
+        t.dab((x*.100,-.418,1.078),(x*.25,-1,.25),.036,.085,'tint',.95,(0,-1,.4),x*-.95,8); t.dab((x*.099,-.427,1.074),(x*.25,-1,.25),.020,.058,'face',.9,(0,-1,.4),x*-.95,8); t.solid((x*.062,-.500,1.035),(.014,.018,.020),'dark')
+        if antlers:
+            path=[(x*.035,-.42,1.08),(x*.10,-.38,1.22),(x*.19,-.38,1.36),(x*.18,-.43,1.52)]; t.limb(path,[.022,.018,.014,.004],'beak',7,.95); t.limb([path[1],(x*.12,-.48,1.31)],[.015,.004],'beak',6,1); t.limb([path[2],(x*.27,-.34,1.46)],[.012,.004],'beak',6,1)
+    for i in range(9): a=i*2.4; t.dab((.105*math.cos(a)*R.uniform(.8,1.2),.10+.055*(i%5),.60+.115+.02*math.sin(a)),(math.cos(a)*.4,0,1),.020,.017,'snow',1.0,(0,0,1),0,8)
+    t.solid((0,.385,.665),(.045,.055,.070),'snow',belly,ICO2); t.solid((0,.375,.695),(.040,.045,.060),'tint',belly,ICO1); t.done()
+deer('p_deer',True); deer('p_doe',False)
+t=Shape('p_fox'); t.soft=True
+for x in(-.055,.055):
+    for y in(-.15,.15): t.limb([(x,y,.20),(x*1.05,y+.012,.10),(x*1.05,y,0)],[.038,.022,.020],'dark',8,.8)
+t.solid((0,.01,.255),(.090,.225,.090),'tint',belly,ICO2,.05); t.solid((0,-.15,.265),(.088,.10,.095),'tint',belly,ICO2); t.solid((0,-.19,.235),(.060,.075,.070),'snow',belly,ICO2)
+t.solid((0,-.275,.360),(.082,.085,.074),'tint',belly,ICO2); t.solid((0,-.365,.335),(.032,.070,.028),'tint',belly,ICO2); t.solid((0,-.350,.318),(.034,.066,.022),'snow',belly,ICO1); t.solid((0,-.434,.340),(.015,.013,.013),'dark')
+for x in(-1,1):
+    t.face([(x*.078,-.262,.400),(x*.018,-.268,.422),(x*.060,-.250,.505)],'tint',.95,(0,-1,.2)); t.face([(x*.078,-.262,.400),(x*.060,-.250,.505),(x*.060,-.215,.405)],'tint',.7,(x,0,.2)); t.face([(x*.018,-.268,.422),(x*.060,-.250,.505),(x*.060,-.215,.405)],'tint',.6,(-x,1,.2)); t.face([(x*.066,-.267,.412),(x*.032,-.271,.424),(x*.058,-.256,.478)],'dark',.9,(0,-1,.2))
+    t.solid((x*.050,-.305,.330),(.030,.045,.030),'snow',belly,ICO1); t.solid((x*.036,-.348,.374),(.010,.009,.013),'dark')
+for k in range(10): p=Vector((0,.22+.042*k,.265+.012*math.sin(k*.5)-.010*k)); r=.030+.056*math.sin(math.pi*min(1,(k+1.4)/11)); t.solid(p,(r,r*1.15,r),'snow' if k>7 else 'tint',belly,ICO2,.12)
+t.done()
+t=Shape('p_fish'); t.soft=True; t.solid((0,0,0),(.045,.15,.065),'tint',lambda d:.75+.35*max(-.5,d.z),ICO2); t.solid((0,-.01,-.022),(.036,.125,.045),'white',lambda d:1,ICO2)
+t.face([(0,.12,0),(0,.23,.075),(0,.20,0),(0,.23,-.075)],'tint',.9,(1,0,.2)); t.face([(0,-.03,.055),(0,.07,.050),(0,.05,.100)],'tint',.85,(1,0,.2)); [t.solid((x*.036,-.105,.018),.011,'dark') for x in(-1,1)]; t.done()
+t=Shape('p_butterfly'); t.limb([(0,-.05,0),(0,.05,0)],[.008,.005],'dark',5)
+for x in(-1,1):
+    front=[(x*.008,-.030,.004),(x*.050,-.095,.004),(x*.110,-.105,.004),(x*.135,-.060,.004),(x*.090,-.005,.004),(x*.008,.004,.004)]; back=[(x*.008,.000,.004),(x*.075,.006,.004),(x*.100,.050,.004),(x*.065,.085,.004),(x*.020,.050,.004)]
+    t.face(front,'tint',1.0,(0,0,1),0,.5); t.face(back,'tint',.82,(0,0,1),0,.5); t.face([(x*.075,-.080,.007),(x*.105,-.088,.007),(x*.115,-.062,.007),(x*.088,-.052,.007)],'white',1,(0,0,1),0,.5); t.face([(x*.055,.035,.007),(x*.078,.040,.007),(x*.062,.064,.007)],'white',1,(0,0,1),0,.5)
 t.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/painted.glb'),export_materials='NONE')
