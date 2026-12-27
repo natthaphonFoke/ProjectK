@@ -63,7 +63,10 @@ func reshape() -> void:
 			while to < count and brook.covered[to] == brook.covered[from] and not (to == fall + 1 and from <= fall and fall >= 0):
 				to += 1
 			if not brook.covered[from] and to - from > 1:
-				_lay(water, brook, from, to, fall)
+				# ปลายแถบมุดใต้ดินต่อไปอีกหน่อย ปากท่อจึงไม่เห็นรอยตัด
+				var under := 0 if fall >= 0 and from == fall + 1 else 2
+				var beyond := 0 if fall >= 0 and to == fall + 1 else 2
+				_lay(water, brook, maxi(0, from - under), mini(count, to + beyond), fall)
 			from = to
 		_dress(brook, fall, stones, reeds)
 	if not _soils.brooks.is_empty():
@@ -140,6 +143,11 @@ func _dress(brook: Soils.Brook, fall: int, stones: Dictionary[StringName, Array]
 		if is_mouth or is_foot:
 			for way: float in [-1.0, 1.0]:
 				_put_stone(stones, brook.points[i] + across * way * 0.42, rng.randf_range(0.42, 0.66), rng)
+			if is_mouth:
+				# หินทับหลังปากท่อ
+				var dry := brook.points[i] if brook.covered[i] else brook.points[i + 1]
+				for way: float in [-0.17, 0.17]:
+					_put_stone(stones, dry + across * way, rng.randf_range(0.28, 0.36), rng)
 		elif i % 2 == 0 and pick < STONE_CHANCE and (fall < 0 or absi(i - fall) > 3):
 			_put_stone(stones, brook.points[i] + across * side * far, size, rng)
 		elif i % 2 == 0 and pick > 1.0 - REED_CHANCE:

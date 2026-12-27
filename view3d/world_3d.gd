@@ -199,7 +199,7 @@ func _reset_around(cells: Array[Vector2i], nature: NatureView) -> void:
 
 ## พื้นเปลี่ยนรูปทันที ของที่เหลือวาดใหม่เฟรมละอย่าง ฝุ่นช่วยบังระหว่างนั้น
 func _reshape_land(cells: Array[Vector2i], nature: NatureView) -> void:
-	_ground.reshape(cells)
+	cells = _ground.reshape(cells)
 	if Look.painted:
 		for chore: Callable in [_cliffs.reshape, _brooks.reshape, _streams.reshape, _critters.reshape, _water_plants.reshape]:
 			_chores.append(chore)

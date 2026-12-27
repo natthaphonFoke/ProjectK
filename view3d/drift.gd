@@ -42,9 +42,9 @@ func follow(focus: Vector3, distance: float) -> void:
 ## ก้อนกลมเล็กจึงเห็นเหมือนกันทุกด้าน
 static func _flake(material: Material) -> SphereMesh:
 	var ball := SphereMesh.new()
-	ball.radius = 0.055
-	ball.height = 0.11
-	ball.radial_segments = 6
-	ball.rings = 2
+	ball.radius = 0.045
+	ball.height = 0.09
+	ball.radial_segments = 10
+	ball.rings = 5
 	ball.material = material
 	return ball

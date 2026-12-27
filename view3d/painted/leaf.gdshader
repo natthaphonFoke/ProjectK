@@ -84,7 +84,7 @@ void vertex() {
 void fragment() {
 	// ขอบแต้มเป็นลอนมนเหมือนปลายพู่กันกลม
 	float angle = atan(dab.y, dab.x);
-	if (length(dab.xy) > 0.88 + 0.12 * sin(angle * 3.0 + dab.z * 30.0) * cos(angle * 2.0 + dab.z * 17.0)) {
+	if (length(dab.xy) > 0.84 + 0.09 * sin(angle * 5.0 + dab.z * 30.0) + 0.06 * sin(angle * 3.0 + dab.z * 17.0)) {
 		discard;
 	}
 	ALBEDO = tone;

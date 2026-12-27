@@ -31,6 +31,8 @@ const LONGEST := 34
 const BEAT := 0.25
 const SHORTEST_RUN := 6
 const DOTS := 5
+## ปรับที่ดินแล้วคิดดินใหม่ห่างออกไปกี่ช่อง ต้องกว้างกว่าหาด
+const REACH := 8
 
 
 class Knoll:
@@ -41,6 +43,7 @@ class Knoll:
 	var squash: float
 	var phase: float
 	var is_levelled := false
+	var is_bald := false
 	var reach: float
 
 	## point หน่วยเป็นช่อง
@@ -78,6 +81,7 @@ var _earth := PackedFloat32Array()
 var _tall := PackedFloat32Array()
 ## ระยะถึงน้ำที่ใกล้ที่สุด หน่วยเป็นช่อง
 var _to_water := PackedFloat32Array()
+var _to_cliff := PackedFloat32Array()
 ## จุดของลำธารที่ยังเห็นอยู่รอบแต่ละช่อง
 var _wet_cells: Dictionary[Vector2i, PackedVector2Array] = {}
 var _patches := FastNoiseLite.new()
@@ -89,16 +93,61 @@ func _init(town: Town) -> void:
 	_patches.seed = 41
 	_patches.frequency = 0.085
 	_patches.fractal_octaves = 2
-	reshape()
+	_lay_all()
 
 
-## คิดใหม่ทั้งหมด ใช้ตอนเริ่มและเมื่อผู้เล่นปรับที่ดิน
-func reshape() -> void:
-	_find_soils()
+func _lay_all() -> void:
+	var whole := Rect2i(Vector2i.ZERO, _size)
+	for field: PackedFloat32Array in [_sand, _earth, _tall, _to_water, _to_cliff]:
+		field.resize(_size.x * _size.y)
+	_find_soils(whole)
 	_find_brooks()
 	_find_knolls()
 	settle()
 	_paint()
+
+
+## ผู้เล่นปรับที่ดินตรง changed: คิดดินใหม่เฉพาะรอบๆ เนินและลำธารที่โดนหายไป ที่อื่นอยู่ที่เดิม คืนช่องที่ต้องวาดใหม่
+func reshape(changed: Array[Vector2i]) -> Array[Vector2i]:
+	var dirty: Dictionary[Vector2i, bool] = {}
+	var area := Rect2i(changed[0], Vector2i.ONE)
+	for cell in changed:
+		area = area.merge(Rect2i(cell, Vector2i.ONE))
+		for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(2)):
+			dirty[near] = true
+	area = area.grow(REACH).intersection(Rect2i(Vector2i.ZERO, _size))
+	var is_near := func(point: Vector2, reach: float) -> bool: return changed.any(func(cell: Vector2i) -> bool: return point.distance_to(cell) < reach)
+	for knoll: Knoll in knolls.duplicate():
+		if is_near.call(knoll.middle, knoll.reach + 1.6):
+			knolls.erase(knoll)
+			for cell in Town.cells_in(Rect2i(Vector2i(knoll.middle.round()), Vector2i.ONE).grow(ceili(knoll.reach))):
+				dirty[cell] = true
+				if knoll.is_bald:
+					area = area.expand(cell).intersection(Rect2i(Vector2i.ZERO, _size))
+	var lost := false
+	for brook: Brook in brooks.duplicate():
+		if Array(brook.points).any(func(point: Vector2) -> bool: return is_near.call(point, 1.8)):
+			brooks.erase(brook)
+			lost = true
+			for point in brook.points:
+				dirty[Vector2i(point.round())] = true
+	var before: Array[PackedFloat32Array] = [_sand.duplicate(), _earth.duplicate(), _tall.duplicate()]
+	_find_soils(area)
+	for knoll in knolls:
+		if knoll.is_bald:
+			_bare_top(knoll, area)
+	for cell in Town.cells_in(area):
+		var index := cell.y * _size.x + cell.x
+		if absf(before[0][index] - _sand[index]) + absf(before[1][index] - _earth[index]) + absf(before[2][index] - _tall[index]) > 0.1:
+			dirty[cell] = true
+	for cell in settle():
+		dirty[cell] = true
+	if lost:
+		_paint_brooks()
+	_paint()
+	var cells: Array[Vector2i] = []
+	cells.assign(dirty.keys().filter(_town.world.in_bounds))
+	return cells
 
 
 func sand_at(cell: Vector2i) -> float:
@@ -192,19 +241,15 @@ func _cover(brook: Brook, built: Dictionary[Vector2i, bool]) -> void:
 
 # ===== ชนิดของดิน
 
-func _find_soils() -> void:
+func _find_soils(area: Rect2i) -> void:
 	var world := _town.world
-	var count := _size.x * _size.y
-	for field: PackedFloat32Array in [_sand, _earth, _tall, _to_water]:
-		field.clear()
-	_sand.resize(count)
-	_earth.resize(count)
-	_tall.resize(count)
-	_to_water = _spread(func(cell: Vector2i) -> bool: return world.is_water(cell) and world.level_at(cell) == 0, true)
-	var to_cliff := _spread(func(cell: Vector2i) -> bool: return world.terrain_at(cell) in [WorldMap.Terrain.CLIFF, WorldMap.Terrain.PEAK], false)
+	_spread(_to_water, area, func(cell: Vector2i) -> bool: return world.is_water(cell) and world.level_at(cell) == 0, true)
+	_spread(_to_cliff, area, func(cell: Vector2i) -> bool: return world.terrain_at(cell) in [WorldMap.Terrain.CLIFF, WorldMap.Terrain.PEAK], false)
 	var center := Vector2(_size - Vector2i.ONE) / 2.0
-	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+	for cell in Town.cells_in(area):
 		var index := cell.y * _size.x + cell.x
+		_sand[index] = 0.0
+		_earth[index] = 0.0
 		var terrain := world.terrain_at(cell)
 		var far := _to_water[index]
 		if world.level_at(cell) == 0 and far < BEACH.y + 1.0 and terrain in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST]:
@@ -220,7 +265,7 @@ func _find_soils() -> void:
 			if terrain == WorldMap.Terrain.CLIFF and Relief.rockiness(cell) < 0.8:
 				_earth[index] = 0.0
 			else:
-				_earth[index] = maxf(_earth[index], smoothstep(1.9, 0.8, to_cliff[index]) * smoothstep(-0.10, 0.20, bare) * 0.7)
+				_earth[index] = maxf(_earth[index], smoothstep(1.9, 0.8, _to_cliff[index]) * smoothstep(-0.10, 0.20, bare) * 0.7)
 			_earth[index] *= 1.0 - _sand[index]
 		var grow := 0.46 + _patches.get_noise_2d(cell.x * 1.1 + 300.0, cell.y * 1.1) * 1.25
 		# ริมน้ำที่ไม่ใช่หาดหญ้าขึ้นรก ใกล้ศาลากลางสั้น
@@ -229,20 +274,18 @@ func _find_soils() -> void:
 		_tall[index] = clampf(grow, 0.0, 1.0) * (1.0 - _sand[index] * 0.7)
 
 
-## ระยะถึงช่องที่ is_source ใกล้ที่สุด from_edge ให้ขอบแผนที่เป็นชายทะเล
-func _spread(is_source: Callable, from_edge: bool) -> PackedFloat32Array:
+## ใส่ระยะถึงช่องที่ is_source ใกล้ที่สุดลงใน far เฉพาะใน area from_edge ให้ขอบแผนที่เป็นชายทะเล
+func _spread(far: PackedFloat32Array, area: Rect2i, is_source: Callable, from_edge: bool) -> void:
 	const DIAGONAL := 1.414
-	var far := PackedFloat32Array()
-	far.resize(_size.x * _size.y)
-	for y in _size.y:
-		for x in _size.x:
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
 			var edge := mini(mini(x, y), mini(_size.x - 1 - x, _size.y - 1 - y)) + 2.6
 			far[y * _size.x + x] = 0.0 if is_source.call(Vector2i(x, y)) else edge if from_edge else 99.0
 	for way: int in [1, -1]:
-		for j in _size.y:
-			var y := j if way == 1 else _size.y - 1 - j
-			for i in _size.x:
-				var x := i if way == 1 else _size.x - 1 - i
+		for j in area.size.y:
+			var y := area.position.y + j if way == 1 else area.end.y - 1 - j
+			for i in area.size.x:
+				var x := area.position.x + i if way == 1 else area.end.x - 1 - i
 				var index := y * _size.x + x
 				var best := far[index]
 				if x - way >= 0 and x - way < _size.x:
@@ -254,7 +297,6 @@ func _spread(is_source: Callable, from_edge: bool) -> PackedFloat32Array:
 					if x + 1 < _size.x:
 						best = minf(best, far[index - way * _size.x + 1] + DIAGONAL)
 				far[index] = best
-	return far
 
 
 ## 0 ลำธารแคบ 1 ทะเลหรือทะเลสาบใหญ่ รอบช่องนี้
@@ -293,7 +335,9 @@ func _find_knolls() -> void:
 	var center := Vector2(_size - Vector2i.ONE) / 2.0
 	var rng := RandomNumberGenerator.new()
 	# ที่ว่างรอบช่อง จนถึงน้ำ ผา ขอบแผนที่ หรือที่ต่างระดับ
-	var room := _spread(func(cell: Vector2i) -> bool: return not world.is_plain(cell) or cell.x == 0 or cell.y == 0 or cell.x == _size.x - 1 or cell.y == _size.y - 1, false)
+	var room := PackedFloat32Array()
+	room.resize(_size.x * _size.y)
+	_spread(room, Rect2i(Vector2i.ZERO, _size), func(cell: Vector2i) -> bool: return not world.is_plain(cell) or cell.x == 0 or cell.y == 0 or cell.x == _size.x - 1 or cell.y == _size.y - 1, false)
 	for y in range(KNOLL_GAP / 2, _size.y, KNOLL_GAP):
 		for x in range(KNOLL_GAP / 2, _size.x, KNOLL_GAP):
 			rng.seed = hash(Vector2i(x, y)) + 17
@@ -314,7 +358,8 @@ func _find_knolls() -> void:
 			if knoll.radius >= KNOLL_SIZES.x:
 				knolls.append(knoll)
 				if rng.randf() < BALD_CHANCE:
-					_bare_top(knoll)
+					knoll.is_bald = true
+					_bare_top(knoll, Rect2i(Vector2i.ZERO, _size))
 	for y in range(1, _size.y, DUNE_GAP):
 		for x in range(1, _size.x, DUNE_GAP):
 			rng.seed = hash(Vector2i(x, y)) + 29
@@ -344,9 +389,9 @@ func _to_brook(point: Vector2) -> float:
 
 
 ## ยอดเนินเป็นดินเปลือย
-func _bare_top(knoll: Knoll) -> void:
+func _bare_top(knoll: Knoll, area: Rect2i) -> void:
 	for cell in Town.cells_in(Rect2i(Vector2i(knoll.middle.round()), Vector2i.ONE).grow(ceili(knoll.reach))):
-		if _town.world.in_bounds(cell):
+		if area.has_point(cell):
 			var index := cell.y * _size.x + cell.x
 			_earth[index] = maxf(_earth[index], smoothstep(0.25, 0.55, knoll.rise_at(cell) / knoll.height))
 			_tall[index] *= 1.0 - _earth[index] * 0.6

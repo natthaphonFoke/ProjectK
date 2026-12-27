@@ -196,7 +196,7 @@ void fragment() {
 	bare = max(bare, smoothstep(0.35, 0.6, near.b) * 0.35);
 	bare = max(bare, smoothstep(0.42, 0.60, shore));
 	float snow = smoothstep(0.0, 0.35, season.w * 1.25 - bare - (stroke * 0.7 + fine * 0.3) * 0.55 * (0.4 + bare));
-	color = mix(color, paint(SNOW * mix(vec3(0.89, 0.93, 0.985), vec3(1.05, 1.03, 1.0), smoothstep(0.30, 0.66, broad * 0.6 + stroke * 0.4))), snow * smoothstep(0.0, 0.3, season.w) * (1.0 - steep * 0.55));
+	color = mix(color, paint(SNOW * mix(vec3(0.89, 0.93, 0.985), vec3(1.05, 1.03, 1.0), smoothstep(0.30, 0.66, broad * 0.6 + stroke * 0.4))), snow * smoothstep(0.0, 0.3, season.w) * mix(1.0, smoothstep(0.40, 0.60, stroke * 0.7 + fine * 0.3) * 0.9 + 0.08, steep));
 	color = mix(color, paint(SNOW * mix(vec3(0.90, 0.94, 0.99), vec3(1.10, 1.08, 1.05), smoothstep(0.34, 0.62, stroke))), peak_snow);
 
 	vec2 edge = abs(fract(place / cell_size + 0.5) - 0.5) * cell_size;

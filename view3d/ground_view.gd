@@ -127,15 +127,15 @@ func _tell_heights() -> void:
 
 
 ## ผู้เล่นปรับที่ดิน เปลี่ยนรูปพื้นทันที ของอื่นในฉากอ่านความสูงจากที่นี่
-func reshape(cells: Array[Vector2i]) -> void:
+## คืนช่องที่ของบนพื้นต้องวาดใหม่ กว้างกว่า cells เมื่อเนินเตี้ยหรือลำธารหายไปด้วย
+func reshape(cells: Array[Vector2i]) -> Array[Vector2i]:
 	if soils:
-		# เนินและลำธารรอบๆ ย้ายที่ได้ จึงวาดผืนรอบๆ ใหม่ด้วย
-		soils.reshape()
+		var around := soils.reshape(cells)
 		_tell_soils()
-		Grid3D.relief.reshape()
-		cells = Town.cells_in(Rect2i(Vector2i.ZERO, _sim.world.size))
+		Grid3D.relief.reshape(cells, around)
+		cells = around
 	elif Grid3D.relief:
-		Grid3D.relief.reshape()
+		Grid3D.relief.reshape(cells, cells)
 	elif _sim.world.is_hilly():
 		Grid3D.relief = Relief.new(_sim.town)
 		_tell_heights()
@@ -143,6 +143,7 @@ func reshape(cells: Array[Vector2i]) -> void:
 	for cell in cells:
 		_paint(cell)
 	_texture.update(_cells)
+	return cells
 
 
 func _shape_around(cells: Array[Vector2i]) -> void:
@@ -191,11 +192,20 @@ func _shape_chunk(corner: Vector2i) -> void:
 	var gap := Grid3D.CELL / Relief.STEPS
 	var half := CHUNK * Grid3D.CELL / 2.0
 	var from := corner * Relief.STEPS
+	# ความสูงของผืนนี้กับขอบรอบนอกหนึ่งจุด
+	var row := count + 2
+	var tall := PackedFloat32Array()
+	tall.resize(row * row)
+	for y in row:
+		for x in row:
+			tall[y * row + x] = relief.vertex(from.x + x - 1, from.y + y - 1)
+	points.resize(count * count)
+	normals.resize(count * count)
 	for y in count:
 		for x in count:
-			var at := from + Vector2i(x, y)
-			points.append(Vector3(x * gap - half, relief.vertex(at.x, at.y), y * gap - half))
-			normals.append(Vector3(relief.vertex(at.x - 1, at.y) - relief.vertex(at.x + 1, at.y), gap * 2.0, relief.vertex(at.x, at.y - 1) - relief.vertex(at.x, at.y + 1)).normalized())
+			var here := (y + 1) * row + x + 1
+			points[y * count + x] = Vector3(x * gap - half, tall[here], y * gap - half)
+			normals[y * count + x] = Vector3(tall[here - 1] - tall[here + 1], gap * 2.0, tall[here - row] - tall[here + row]).normalized()
 	for y in count - 1:
 		for x in count - 1:
 			var a := y * count + x

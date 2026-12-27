@@ -35,6 +35,7 @@ void fragment() {
 	if (slot != 3) {
 		vec3 base = mix(vec3(0.47, 0.62, 0.34), vec3(0.62, 0.70, 0.36), step(0.72, mark));
 		base = mix(base, vec3(0.33, 0.52, 0.37), step(mark, 0.35));
+		base = mix(base, mix(vec3(0.74, 0.62, 0.32), vec3(0.60, 0.60, 0.33), step(0.5, mark)), season.z * 0.75);
 		color = mix(base * vec3(0.58, 0.68, 0.74), base * vec3(1.08, 1.05, 0.98), clamp(UV.y, 0.0, 1.1));
 		cover = smoothstep(0.55, 0.80, mark + season.w * 0.5) * season.w;
 	} else {

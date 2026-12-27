@@ -863,6 +863,33 @@ func test_relief_follows_the_levels() -> void:
 	Grid3D.relief = null
 
 
+func test_land_brush_redoes_only_around() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true)
+	sim.town.stock.capacity = 9000
+	sim.town.stock.add(Goods.Kind.WOOD, 8000)
+	sim.town.stock.add(Goods.Kind.STONE, 8000)
+	var soils := Soils.new(sim.town)
+	var relief := Relief.new(sim.town, soils)
+	var tried := 0
+	for work: Earthworks.Work in [Earthworks.Work.RAISE, Earthworks.Work.DIG]:
+		var spots := Town.cells_in(Rect2i(10, 10, 44, 44)).filter(func(cell: Vector2i) -> bool: return (cell.x + cell.y * 3) % 7 == 0)
+		for spot: Vector2i in spots:
+			var cells: Array[Vector2i] = []
+			cells.assign(Town.cells_in(Rect2i(spot, Vector2i(3, 3))))
+			if sim.work_land(cells, work, sim.world.level_at(spot)) == Earthworks.Problem.OK:
+				relief.reshape(cells, soils.reshape(cells))
+				tried += 1
+				break
+	check(tried == 2, "raised and dug: %d" % tried)
+	var fresh := Soils.new(sim.town)
+	var whole := Relief.new(sim.town, soils)
+	var wrong := 0
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		wrong += int(absf(fresh.sand_at(cell) - soils.sand_at(cell)) > 0.01)
+		wrong += int(absf(whole.height_at(cell) - relief.height_at(cell)) > 0.01)
+	check(wrong == 0, "redoing the land around the brush gives the same land as redoing all of it: %d wrong" % wrong)
+
+
 func test_soils_make_the_land_varied() -> void:
 	var town := Town.new(_hilly())
 	var soils := Soils.new(town)

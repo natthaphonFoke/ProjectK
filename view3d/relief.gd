@@ -7,6 +7,8 @@ extends RefCounted
 
 ## ต้องตรงกับ floor_at() ใน painted/grass.gdshader
 const STEPS := 4
+## ปรับที่ดินช่องหนึ่งแล้วพื้นรอบๆ เปลี่ยนไปไม่ไกลกว่านี้ (B-spline ถึงสองช่อง)
+const REACH := 4
 ## หนึ่งชั้นสูงเท่านี้ ต้องตรงกับ tools/blender/rocks.py
 const RISE := 2.3
 ## ขอบเกาะตัดลงทะเลภายในกี่จุด
@@ -56,14 +58,27 @@ func _init(town: Town, soils: Soils = null) -> void:
 	_ridges.frequency = 0.16
 	_ridges.fractal_type = FastNoiseLite.FRACTAL_RIDGED
 	_ridges.fractal_octaves = 3
+	_wide = _size.x + PAD * 2
+	_levels.resize(_wide * (_size.y + PAD * 2))
+	_bare.resize(_across * (_size.y * STEPS + 1))
+	_kinds.resize(_bare.size())
 	_find_stairs()
-	_shape()
+	_shape(Rect2i(Vector2i.ZERO, _size))
+	settle()
 
 
-## ผู้เล่นปรับที่ดิน
-func reshape() -> void:
+## ผู้เล่นปรับที่ดิน changed คือช่องที่เปลี่ยน redo คือช่องที่เนินเตี้ยหรือลำธารเปลี่ยนตามไปด้วย
+func reshape(changed: Array[Vector2i], redo: Array[Vector2i]) -> void:
 	_find_stairs()
-	_shape()
+	var area := Rect2i(changed[0], Vector2i.ONE)
+	for cell in changed:
+		area = area.merge(Rect2i(cell, Vector2i.ONE))
+	_shape(area.grow(REACH).intersection(Rect2i(Vector2i.ZERO, _size)))
+	var cells := redo.duplicate()
+	for cell in Town.cells_in(area.grow(REACH)):
+		if _town.world.in_bounds(cell):
+			cells.append(cell)
+	settle(cells)
 
 
 ## คืนช่องบันไดที่เพิ่งเพิ่มหรือหายไป พื้นตรงนั้นเปลี่ยนแล้ว
@@ -75,7 +90,8 @@ func refresh() -> Array[Vector2i]:
 		if before.has(cell) != _stairs.has(cell):
 			changed.append(cell)
 	if not changed.is_empty():
-		_shape()
+		_shape(Rect2i(Vector2i.ZERO, _size))
+		settle()
 	return changed
 
 
@@ -113,22 +129,30 @@ func _find_stairs() -> void:
 			_stairs[cell] = true
 
 
-func _shape() -> void:
+## คิดความสูงของช่องใน area ใหม่ จุดบนขอบของ area เป็นของช่องข้างนอกด้วยจึงคงไว้
+func _shape(area: Rect2i) -> void:
 	var world := _town.world
-	var down := _size.y * STEPS + 1
-	_heights = PackedFloat32Array()
-	_heights.resize(_across * down)
-	_kinds = PackedByteArray()
-	_kinds.resize(_across * down)
-	_wide = _size.x + PAD * 2
-	_levels.resize(_wide * (_size.y + PAD * 2))
 	for y in range(-PAD, _size.y + PAD):
 		for x in range(-PAD, _size.x + PAD):
 			_levels[(y + PAD) * _wide + x + PAD] = world.level_at(Vector2i(x, y))
+	var whole := Rect2i(Vector2i.ZERO, _size * STEPS + Vector2i.ONE)
+	var spots := Rect2i(area.position * STEPS, area.size * STEPS + Vector2i.ONE)
+	var inner := spots if spots == whole else spots.grow(-1)
+	# ตัววางพื้นทุกตัวเขียนลง _heights จึงสลับให้เขียนลงพื้นเปล่าก่อน
+	var kept := _heights
+	_heights = _bare
+	for y in range(spots.position.y, spots.end.y):
+		for x in range(spots.position.x, spots.end.x):
+			var index := y * _across + x
+			if inner.has_point(Vector2i(x, y)):
+				_heights[index] = 0.0
+				_kinds[index] = 0
+			else:
+				_heights[index] /= RISE
 	var cliffs: Array[Vector2i] = []
 	var ramps: Array[Vector2i] = []
 	var peaks: Array[Vector2i] = []
-	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+	for cell in Town.cells_in(area):
 		match world.terrain_at(cell):
 			WorldMap.Terrain.CLIFF when _stairs.has(cell):
 				ramps.append(cell)
@@ -146,10 +170,10 @@ func _shape() -> void:
 		_raise_peak(cell)
 	for cell in cliffs:
 		_lay_cliff(cell)
-	for i in _heights.size():
-		_heights[i] *= RISE
-	_bare = _heights
-	settle()
+	for y in range(spots.position.y, spots.end.y):
+		for x in range(spots.position.x, spots.end.x):
+			_heights[y * _across + x] *= RISE
+	_heights = kept
 
 
 ## วางเนินเตี้ยและร่องลำธารบนที่ราบ cells คือช่องที่เปลี่ยน ว่างคือทั้งแผนที่
@@ -199,6 +223,11 @@ func _raise_knoll(knoll: Soils.Knoll, within: Rect2i) -> void:
 
 
 func _dig(brook: Soils.Brook, within: Rect2i) -> void:
+	# ปากน้ำตกอยู่ในช่องหน้าผา ขอบดินตรงนั้นต้องเว้าลงด้วย ไม่งั้นขวางทางน้ำ
+	var lip := 0.0
+	if brook.fall >= 0:
+		var before := (brook.points[0] + Vector2(0.5, 0.5)) * STEPS
+		lip = _bare[roundi(before.y) * _across + roundi(before.x)]
 	for i in brook.points.size():
 		if brook.covered[i]:
 			continue
@@ -208,9 +237,10 @@ func _dig(brook: Soils.Brook, within: Rect2i) -> void:
 		for y in range(box.position.y, box.end.y):
 			for x in range(box.position.x, box.end.x):
 				var index := y * _across + x
-				if _kinds[index] == 1:
+				var is_lip := _kinds[index] == 0 and i <= brook.fall + 2
+				if _kinds[index] == 1 or is_lip:
 					var far := point.distance_to(Vector2(x, y) / STEPS - Vector2(0.5, 0.5))
-					_heights[index] = minf(_heights[index], _bare[index] - deep * smoothstep(Soils.BANK, Soils.BANK * 0.35, far))
+					_heights[index] = minf(_heights[index], (lip if is_lip else _bare[index]) - deep * smoothstep(Soils.BANK, Soils.BANK * 0.35, far))
 
 
 ## ช่องที่ระดับต่างกันมาชนกันตรงๆ มีแต่ที่น้ำตก ขอบนั้นเป็นของช่องบน
