@@ -5,6 +5,9 @@ extends Node
 const SIZE := 160
 ## ความสูงของภาพ เห็นหัวถึงอก
 const VIEW := 0.62
+## ภาพหน้าของผู้บุกรุกแต่ละชนิด: จุดกลางภาพและความสูงของภาพ
+const FOE_FRAMES: Array[Array] = [
+	[Vector3(0.10, 0.56, 0.42), 0.90], [Vector3(0, 0.80, 0), 0.66], [Vector3(0, 0.80, 0), 0.66], [Vector3(0, 0.66, 0), 0.58], [Vector3(0, 1.46, 0), 1.20]]
 
 static var _shared: Portraits
 
@@ -13,7 +16,8 @@ var _camera := Camera3D.new()
 var _pictures: Dictionary[int, ImageTexture] = {}
 ## หน้าตาที่ถ่ายไว้ล่าสุดของแต่ละคน เปลี่ยนเมื่อเป็นฮีโร่หรือเปลี่ยนอาชีพ
 var _looks: Dictionary[int, int] = {}
-var _waiting: Array[Villager] = []
+## Villager หรือ Foe ที่รอถ่าย
+var _waiting: Array[RefCounted] = []
 var _model: Node3D
 ## จำนวนเฟรมที่วาดไปแล้วตอนตั้งท่า ภาพใช้ได้หลังวาดจริงแล้วเท่านั้น เช่นหน้าต่างที่ย่ออยู่ไม่วาดอะไร
 var _posed_at := 0
@@ -22,6 +26,11 @@ var _posed_at := 0
 ## ภาพของคนนี้ ครั้งแรกเป็นภาพว่างแล้วเติมเองภายในไม่กี่เฟรม
 static func of(villager: Villager) -> Texture2D:
 	return _shared._picture(villager) if is_instance_valid(_shared) else null
+
+
+## ภาพของผู้บุกรุกชนิดนี้
+static func of_foe(kind: Foe.Kind) -> Texture2D:
+	return _shared._foe_picture(kind) if is_instance_valid(_shared) else null
 
 
 ## โมเดลยืนเฉยๆ แต่งตัวตามคนนั้น
@@ -73,14 +82,29 @@ func _ready() -> void:
 func _picture(villager: Villager) -> ImageTexture:
 	var look := villager.hero * 100 + villager.best_skill()
 	if not _pictures.has(villager.id):
-		var blank := Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
-		_pictures[villager.id] = ImageTexture.create_from_image(blank)
+		_pictures[villager.id] = _blank()
 		_looks[villager.id] = -999
 	if _looks[villager.id] != look:
 		_looks[villager.id] = look
 		if villager not in _waiting:
 			_waiting.append(villager)
 	return _pictures[villager.id]
+
+
+## เก็บด้วยเลขติดลบ จึงไม่ชนกับหมายเลขคน
+func _foe_picture(kind: Foe.Kind) -> ImageTexture:
+	var key := -1 - kind
+	if not _pictures.has(key):
+		_pictures[key] = _blank()
+		var enemy := Foe.new()
+		enemy.id = key
+		enemy.kind = kind
+		_waiting.append(enemy)
+	return _pictures[key]
+
+
+static func _blank() -> ImageTexture:
+	return ImageTexture.create_from_image(Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8))
 
 
 func _process(_delta: float) -> void:
@@ -91,13 +115,24 @@ func _process(_delta: float) -> void:
 		_pose(_waiting[0])
 
 
-func _pose(villager: Villager) -> void:
-	_model = stand(villager)
-	_model.rotation.y = 0.34
-	_view.add_child(_model)
-	var head := _head_height()
-	var middle := Vector3(0, head - 0.20, 0)
-	_camera.size = VIEW
+func _pose(subject: RefCounted) -> void:
+	var middle := Vector3.ZERO
+	if subject is Foe:
+		var view := FoeView3D.new(subject)
+		_model = view
+		_view.add_child(_model)
+		view.show_at(1.0, 0.3)
+		view.put_away_tool()
+		view.position = Vector3.ZERO
+		view.rotation.y = 0.55
+		middle = FOE_FRAMES[(subject as Foe).kind][0]
+		_camera.size = FOE_FRAMES[(subject as Foe).kind][1]
+	else:
+		_model = stand(subject)
+		_model.rotation.y = 0.34
+		_view.add_child(_model)
+		middle = Vector3(0, _head_height() - 0.20, 0)
+		_camera.size = VIEW
 	_camera.look_at_from_position(middle + Vector3(0, 0.35, 4.0), middle)
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_posed_at = Engine.get_frames_drawn()
@@ -109,11 +144,11 @@ func _head_height() -> float:
 
 
 func _take() -> void:
-	var villager: Villager = _waiting.pop_front()
+	var subject: RefCounted = _waiting.pop_front()
 	var image := _view.get_texture().get_image()
 	if image and not image.is_empty():
 		image.convert(Image.FORMAT_RGBA8)
 		image.fix_alpha_edges()
-		_pictures[villager.id].update(image)
+		_pictures[subject.id].update(image)
 	_model.free()
 	_model = null

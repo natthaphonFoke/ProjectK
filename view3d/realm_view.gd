@@ -3,6 +3,7 @@ extends SubViewportContainer
 ## โต๊ะแผนที่จำลองในหน้าต่างแผนที่โลก วาดเฉพาะตอนเปิดดู
 
 signal site_chosen(site: int)
+signal fight_chosen(trip: Trip)
 
 const MODELS := preload("res://assets/models/realm.glb")
 ## พื้นหลังสีเดียวกับหน้าต่าง โต๊ะแผนที่จึงเหมือนวางอยู่บนแผ่นขาว
@@ -14,6 +15,7 @@ const CAMERA_AT := Vector3(0.0, 0.0, 0.6)
 ## มุมตามแนวนอน โต๊ะจึงพอดีความกว้างหน้าต่างเสมอ
 const FOV := 50.0
 const MARK_SIZE := 1.0
+const CLOUD := 62.0
 const FLAG_HEIGHT := 0.62
 const TOWN_COLORS: Array[Color] = [Color("4f8fb8"), Color("a8588c"), Color("7a7f8c"), Color("d79a3c")]
 const TRIP_COLORS: Array[Color] = [Color("f4d06a"), Color("d8483c"), Color("f3ead2")]
@@ -25,6 +27,8 @@ var _sails: MeshInstance3D
 var _land := ShaderMaterial.new()
 var _marks: Dictionary[int, Node3D] = {}
 var _signs: Array[Button] = []
+## เมฆต่อสู้ของกลุ่มที่กำลังสู้ กดเพื่อดู
+var _clouds: Dictionary[int, FightCloud] = {}
 var _now := 0.0
 
 
@@ -141,7 +145,7 @@ func _place_sign(sign: Button) -> void:
 func _show_trips() -> void:
 	var seen: Dictionary[int, bool] = {}
 	for trip in _sim.expeditions.trips:
-		if trip.state == Trip.State.GATHERING:
+		if trip.state == Trip.State.GATHERING or trip.kind == Trip.Kind.HUNT:
 			continue
 		seen[trip.id] = true
 		if not _marks.has(trip.id):
@@ -152,12 +156,35 @@ func _show_trips() -> void:
 		var hop := absf(sin(_now * 6.0)) * 0.07 if trip.state in [Trip.State.GOING, Trip.State.RETURNING] else 0.0
 		mark.position = Vector3(at.x, 0.34 + hop, at.y)
 		mark.rotation.y = atan2(ahead.x - at.x, ahead.y - at.y)
+		mark.visible = trip.state != Trip.State.FIGHTING
 		if trip.state == Trip.State.FIGHTING:
-			mark.position.x += sin(_now * 16.0) * 0.05
+			if not _clouds.has(trip.id):
+				_clouds[trip.id] = _create_cloud(trip)
+			_clouds[trip.id].position = _camera.unproject_position(mark.position + Vector3.UP * 0.3) * size / Vector2(_screen.size) - Vector2.ONE * CLOUD / 2.0
+		elif _clouds.has(trip.id):
+			_clouds[trip.id].queue_free()
+			_clouds.erase(trip.id)
 	for id: int in _marks.keys():
 		if not seen.has(id):
 			_marks[id].queue_free()
 			_marks.erase(id)
+			if _clouds.has(id):
+				_clouds[id].queue_free()
+				_clouds.erase(id)
+
+
+func _create_cloud(trip: Trip) -> FightCloud:
+	var cloud := FightCloud.new(CLOUD)
+	cloud.size = Vector2(CLOUD, CLOUD)
+	cloud.mouse_filter = Control.MOUSE_FILTER_STOP
+	cloud.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	cloud.tooltip_text = "กำลังสู้กันอยู่ กดเพื่อดูฉากสู้"
+	cloud.gui_input.connect(func(event: InputEvent) -> void:
+		var click := event as InputEventMouseButton
+		if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
+			fight_chosen.emit(trip))
+	add_child(cloud)
+	return cloud
 
 
 func _create_mark(trip: Trip) -> Node3D:

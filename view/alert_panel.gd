@@ -3,6 +3,7 @@ extends PanelContainer
 ## แถบเตือนภัยใต้แถบคลัง บอกว่าเหลือผู้บุกรุกกี่ตัวและใครรอความช่วยเหลือ กดเพื่อย้ายกล้องไปดู
 
 signal look_requested(cell: Vector2i)
+signal team_requested
 
 const REFRESH_SECONDS := 0.25
 
@@ -25,7 +26,11 @@ func setup(sim: Simulation) -> void:
 	row.add_child(Kit.stub(Kit.glyph(&"swords"), Kit.LINE_RED))
 	_foe_cell = Kit.cell(true, false)
 	row.add_child(_foe_cell)
-	_foe_cell.add_child(_foe_text)
+	var foes := HBoxContainer.new()
+	foes.add_theme_constant_override(&"separation", 8)
+	_foe_cell.add_child(foes)
+	foes.add_child(_foe_text)
+	foes.add_child(Kit.round_button(&"swords", "เลือกคนไปสู้", team_requested.emit, 30.0))
 	_fallen_cell = Kit.cell(true, false)
 	row.add_child(_fallen_cell)
 	var fallen := HBoxContainer.new()

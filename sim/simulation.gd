@@ -349,12 +349,12 @@ func hour() -> float:
 ## ทุกคนนอกจากยามหลับแล้ว และไม่มีใครรอคำตอบอยู่ จึงเร่งเวลาผ่านไปได้
 func is_quiet() -> bool:
 	var asleep := rest.sleeping()
-	return asleep > 0 and raids.is_calm() and migration.applicant == null and stories.pending.is_empty() and asleep + watch.guards() == villagers.size()
+	return asleep > 0 and raids.is_calm() and not expeditions.is_anyone_fighting() and migration.applicant == null and stories.pending.is_empty() and asleep + watch.guards() == villagers.size()
 
 
 ## ดึกแล้วและคนส่วนใหญ่หลับ เหลือแค่คนนอนดึกหรือคนตื่นก่อน
 func is_winding_down() -> bool:
-	return Rest.is_late(hour()) and raids.is_calm() and migration.applicant == null and stories.pending.is_empty() and rest.sleeping() * 2 >= villagers.size()
+	return Rest.is_late(hour()) and raids.is_calm() and not expeditions.is_anyone_fighting() and migration.applicant == null and stories.pending.is_empty() and rest.sleeping() * 2 >= villagers.size()
 
 
 ## วันที่เท่าใดนับจากวันแรก

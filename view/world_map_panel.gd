@@ -1,6 +1,10 @@
 class_name WorldMapPanel
 extends PanelContainer
 ## หน้าต่างแผนที่โลก ซ้ายคือโต๊ะแผนที่ ขวาคือรายละเอียดของที่ที่เลือกและแบบฟอร์มส่งคน
+## ถิ่นของศัตรูกดแล้วไปจัดทีมต่อที่ TeamPanel
+
+signal team_requested(place: Region.Place)
+signal watch_requested(trip: Trip)
 
 const REFRESH_SECONDS := 0.4
 const SIDE_WIDTH := 280.0
@@ -11,11 +15,10 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Expeditions.SendError.NO_FOOD: "อาหารไม่พอเอาไปกินระหว่างทาง", Expeditions.SendError.NO_GOODS: "เลือกของที่จะเอาไปขายก่อน",
 	Expeditions.SendError.TOO_HEAVY: "ของหนักเกินไป หนึ่งคนขนได้ 20", Expeditions.SendError.QUIET: "ที่นี่สงบอยู่ ยังไม่มีอะไรให้ปราบ",
 	Expeditions.SendError.ALREADY_THERE: "มีกลุ่มของเราไปที่นี่แล้ว", Expeditions.SendError.NOT_ENOUGH_HANDS: "คนไม่พอหามคนเจ็บกลับ",
-	Expeditions.SendError.NO_WAY_OUT: "ไม่มีทางออกจากเมือง",
+	Expeditions.SendError.NO_WAY_OUT: "ไม่มีทางเดินไปถึง", Expeditions.SendError.GONE: "ฝูงนี้ไปแล้ว",
 }
-const ODDS_COLORS: Array[Color] = [Kit.BAD, Kit.WARN, Kit.GOOD, Kit.GOOD]
 const STATE_TEXT: Array[String] = ["กำลังเดินไปขอบเมือง", "กำลังไป", "กำลังสู้", "รอคนไปช่วย", "กำลังกลับ"]
-const KIND_TEXT: Array[String] = ["คาราวานไป%s", "กลุ่มปราบ%s", "กลุ่มช่วยที่%s"]
+const KIND_TEXT: Array[String] = ["คาราวานไป%s", "กลุ่มบุก%s", "กลุ่มช่วยที่%s", "กลุ่มไล่%s"]
 
 var _sim: Simulation
 var _view := RealmView.new()
@@ -47,6 +50,7 @@ func setup(sim: Simulation) -> void:
 	row.add_child(_view)
 	_view.setup(sim)
 	_view.site_chosen.connect(choose)
+	_view.fight_chosen.connect(watch_requested.emit)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size.x = SIDE_WIDTH
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -88,23 +92,23 @@ func _kind() -> Trip.Kind:
 	return Trip.Kind.FIGHT if Region.is_lair(_site as Region.Place) else Trip.Kind.TRADE
 
 
-## เลือกคนให้ก่อนตามความเหมาะสม ผู้เล่นเปลี่ยนเองได้
+static func trip_name(trip: Trip) -> String:
+	return KIND_TEXT[trip.kind] % (Foe.NAMES[trip.foe_kind] if trip.kind == Trip.Kind.HUNT else Region.NAMES[trip.place])
+
+
+## เลือกคนให้ก่อนตามความเหมาะสม ผู้เล่นเปลี่ยนเองได้ ทีมสู้เลือกที่ TeamPanel
 func _pick_best() -> void:
 	_chosen.clear()
 	if _site == -1:
+		return
+	if _kind() == Trip.Kind.FIGHT:
 		return
 	var trips := _sim.expeditions
 	var found := trips.candidates(_kind())
 	var most := clampi(_sim.villagers.size() - Expeditions.KEEP_HOME, 0, Expeditions.MAX_PARTY)
 	var count := 2
-	match _kind():
-		Trip.Kind.FIGHT:
-			count = 1
-			while count < most and count < found.size() \
-					and Expeditions.odds_level(trips.odds(_site as Region.Place, found.slice(0, count))) < Expeditions.ODDS.size():
-				count += 1
-		Trip.Kind.RESCUE:
-			count = trips.stranded_at(_site as Region.Place).hands_needed()
+	if _kind() == Trip.Kind.RESCUE:
+		count = trips.stranded_at(_site as Region.Place).hands_needed()
 	for who in found.slice(0, mini(count, most)):
 		_chosen[who.id] = true
 
@@ -138,7 +142,7 @@ func _show_index() -> void:
 	table.add_theme_constant_override(&"separation", 0)
 	_side.add_child(table)
 	for lairs: bool in [false, true]:
-		var head := Kit.label("ปราบให้สงบ" if lairs else "ค้าขาย", 12, Kit.LINE_RED if lairs else Kit.LINE_BLUE)
+		var head := Kit.label("ถิ่นของศัตรู" if lairs else "ค้าขาย", 12, Kit.LINE_RED if lairs else Kit.LINE_BLUE)
 		head.custom_minimum_size.y = 24.0
 		head.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		table.add_child(head)
@@ -159,7 +163,7 @@ func _index_row(place: Region.Place) -> Button:
 	row.offset_right = -8.0
 	row.add_theme_constant_override(&"separation", 8)
 	button.add_child(row)
-	row.add_child(Kit.image(Kit.picture(Kit.PLACES[place]) if Kit.PLACES.has(place) else Kit.glyph(&"swords"), 32.0))
+	row.add_child(_picture(place, 34.0))
 	var name := Kit.title(Region.NAMES[place], 15)
 	name.add_theme_color_override(&"font_color", Kit.INK)
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -183,13 +187,21 @@ func _index_row(place: Region.Place) -> Button:
 	return button
 
 
+## ภาพเมือง ถิ่นของศัตรูเป็นหน้าของเจ้าถิ่น
+static func _picture(place: Region.Place, size: float) -> TextureRect:
+	if Kit.PLACES.has(place):
+		return Kit.image(Kit.picture(Kit.PLACES[place]), size)
+	var face := Kit.portrait(null, size)
+	face.texture = Portraits.of_foe(Region.LAIR_FOES[place])
+	return face
+
+
 func _show_site(place: Region.Place) -> void:
 	var region := _sim.region
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override(&"separation", 8)
 	_side.add_child(head)
-	if Kit.PLACES.has(place):
-		head.add_child(Kit.image(Kit.picture(Kit.PLACES[place]), 58.0))
+	head.add_child(_picture(place, 58.0))
 	var words := VBoxContainer.new()
 	words.add_theme_constant_override(&"separation", 0)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -229,7 +241,7 @@ func _show_site(place: Region.Place) -> void:
 		return
 	else:
 		var foe := Region.LAIR_FOES[place]
-		_label(_side, "มี%s %d ตัว" % [Foe.NAMES[foe], region.foes_at(place)], 15)
+		_side.add_child(Kit.title("%s %d" % [Foe.NAMES[foe], region.foes_at(place)], 20))
 		var loot := region.loot_at(place)
 		var prize := Kit.price(loot, 15, region.coins_at(place))
 		prize.tooltip_text = "ได้เมื่อชนะ"
@@ -237,6 +249,16 @@ func _show_site(place: Region.Place) -> void:
 		prize.add_child(Kit.image(Kit.glyph(&"star"), 18.0))
 		prize.move_child(prize.get_child(-1), 0)
 		_side.add_child(prize)
+		_side.add_child(Kit.label("เดินทางเที่ยวละ %d วินาที" % roundi(Region.TRAVEL[place]), 13, Kit.SOFT))
+		_foot.show()
+		var go := Kit.button("จัดทีมไปสู้", Kit.glyph(&"swords"), team_requested.emit.bind(place))
+		go.custom_minimum_size = Vector2(SIDE_WIDTH, 40.0)
+		_foot.add_child(go)
+		_refreshers.append(func() -> void:
+			var is_there := _sim.expeditions.trips.any(func(trip: Trip) -> bool: return trip.kind == Trip.Kind.FIGHT and trip.place == place and trip.state != Trip.State.RETURNING)
+			go.disabled = is_there
+			go.text = ERROR_TEXT[Expeditions.SendError.ALREADY_THERE] if is_there else "จัดทีมไปสู้")
+		return
 	_show_people(kind)
 	_show_send(kind, place)
 
@@ -325,7 +347,7 @@ func _show_send(kind: Trip.Kind, place: Region.Place) -> void:
 	_foot.show()
 	var info := _label(_foot, "", 14)
 	var odds := _label(_foot, "", 16)
-	odds.visible = kind != Trip.Kind.RESCUE
+	odds.visible = kind == Trip.Kind.TRADE
 	var send := _button(_foot, "", _send.bind(kind, place))
 	send.custom_minimum_size.y = 36
 	_refreshers.append(func() -> void:
@@ -337,13 +359,9 @@ func _show_send(kind: Trip.Kind, place: Region.Place) -> void:
 			Kit.tint(odds, Kit.TITLE)
 			if _sim.region.sends(Foe.Kind.BANDIT, _sim.ticks):
 				info.text += "\nทางอาจมีโจรดัก ปราบค่ายโจรก่อนจะปลอดภัยกว่า"
-		elif kind == Trip.Kind.FIGHT and not people.is_empty():
-			var level := Expeditions.odds_level(trips.odds(place, people))
-			odds.text = "โอกาสชนะ: %s" % Expeditions.ODDS_NAMES[level]
-			Kit.tint(odds, ODDS_COLORS[level])
 		var error := trips.check_send(kind, place, people, _cargo, _sim.ticks)
 		send.disabled = error != Expeditions.SendError.OK
-		send.text = ERROR_TEXT[error] if send.disabled else ["ส่งคาราวาน", "ส่งไปปราบ", "ส่งไปช่วย"][kind])
+		send.text = ERROR_TEXT[error] if send.disabled else ["ส่งคาราวาน", "ส่งไปสู้", "ส่งไปช่วย"][kind])
 
 
 func _send(kind: Trip.Kind, place: Region.Place) -> void:
@@ -352,11 +370,12 @@ func _send(kind: Trip.Kind, place: Region.Place) -> void:
 
 
 func _show_trips() -> void:
-	if _sim.expeditions.trips.is_empty():
+	var outside := _sim.expeditions.trips.filter(func(trip: Trip) -> bool: return trip.kind != Trip.Kind.HUNT)
+	if outside.is_empty():
 		return
 	_side.add_child(Kit.divider(170.0, true))
 	_label(_side, "คนที่อยู่ข้างนอก", 16)
-	for trip in _sim.expeditions.trips:
+	for trip: Trip in outside:
 		var row := HBoxContainer.new()
 		_side.add_child(row)
 		var line := _label(row, "", 14)
@@ -365,10 +384,12 @@ func _show_trips() -> void:
 		row.add_child(back)
 		back.visible = trip.state in [Trip.State.GATHERING, Trip.State.GOING, Trip.State.FIGHTING]
 		_refreshers.append(func() -> void:
-			line.text = "%s %d คน\n%s" % [KIND_TEXT[trip.kind] % Region.NAMES[trip.place], trip.members.size() + trip.waiting.size(), _progress(trip)])
+			line.text = "%s %d คน\n%s" % [trip_name(trip), trip.members.size() + trip.waiting.size(), progress_text(trip)])
 
 
-static func _progress(trip: Trip) -> String:
+static func progress_text(trip: Trip) -> String:
+	if trip.kind == Trip.Kind.HUNT and trip.state == Trip.State.GATHERING:
+		return "กำลังเดินไปรวมตัว เหลือ %d คน" % trip.waiting.size()
 	match trip.state:
 		Trip.State.GOING:
 			return "กำลังไป อีก %d วินาที" % ceili((trip.goal - trip.far) * Region.TRAVEL[trip.place])

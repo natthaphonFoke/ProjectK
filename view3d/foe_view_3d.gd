@@ -63,6 +63,17 @@ func _init(target: Foe) -> void:
 	position = Grid3D.stand(foe.position)
 
 
+## ความสูงของแถบพลังชีวิต ฉากสู้มองจากด้านข้างจึงวางต่ำกว่าในเมือง
+func set_bar_height(height: float) -> void:
+	_bar.position.y = height
+
+
+## ไม่ถืออาวุธ ใช้ตอนถ่ายภาพหน้า
+func put_away_tool() -> void:
+	if _tool:
+		_tool.hide()
+
+
 func _dress() -> void:
 	var model: Node3D = VillagerView3D.LITTLE.instantiate()
 	_body.add_child(model)

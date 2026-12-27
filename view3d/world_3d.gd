@@ -44,6 +44,8 @@ var _yards: Dictionary[Vector2i, YardView3D] = {}
 var _foes: Dictionary[int, FoeView3D] = {}
 ## กำลังล้มลง ไม่อยู่ในเกมแล้ว
 var _fallen_foes: Array[FoeView3D] = []
+## ฝูงที่พักอยู่นอกหมู่บ้านและเมฆต่อสู้
+var _packs := PacksView.new()
 var _flag := FlagView.new()
 ## ธงเฝ้าย่านของฮีโร่
 var _posts := Node3D.new()
@@ -178,6 +180,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
 	add_child(NeedMarks.new(sim, _buildings))
+	add_child(_packs)
+	_packs.setup(sim)
 	_ground.things = [_props.feet, _streets.feet]
 	if _courts:
 		_ground.things.append(_courts.feet)
@@ -478,6 +482,32 @@ func hovered_villager() -> Villager:
 	return nearest
 
 
+## ผู้บุกรุกที่มีคนเห็นแล้วใต้เมาส์
+func hovered_foe() -> Foe:
+	var mouse := get_viewport().get_mouse_position()
+	var nearest: Foe = null
+	var best := PICK_PIXELS * 1.3
+	for view: FoeView3D in _foes.values():
+		var middle := view.position + Vector3(0, 0.6, 0)
+		if not view.foe.spotted or camera.is_position_behind(middle):
+			continue
+		var gap := camera.unproject_position(middle).distance_to(mouse)
+		if gap < best:
+			best = gap
+			nearest = view.foe
+	return nearest
+
+
+## ฝูงที่พักอยู่นอกหมู่บ้านใต้เมาส์
+func hovered_pack() -> Pack:
+	return _packs.pack_at(get_viewport().get_mouse_position())
+
+
+## กลุ่มที่กำลังสู้อยู่ในเมฆใต้เมาส์
+func hovered_fight() -> Trip:
+	return _packs.fight_at(get_viewport().get_mouse_position())
+
+
 func _show_carts(fraction: float, delta: float) -> void:
 	var trade := _sim.trade
 	var is_here := trade.state != Trade.State.AWAY
@@ -498,6 +528,7 @@ func show_villagers(fraction: float, delta: float) -> void:
 		# ดูทั้งเท้าและหัว คนที่ขอบจอล่างอาจเห็นแค่หัว
 		view.show_at(fraction, delta, camera.is_position_in_frustum(view.position) or camera.is_position_in_frustum(view.position + HEAD))
 	_show_foes(fraction, delta)
+	_packs.show_at(delta)
 	_show_carts(fraction, delta)
 	_show_watched()
 	var real_delta := get_process_delta_time()

@@ -238,6 +238,10 @@ func hunters_of(pack: Pack) -> Trip:
 	return null
 
 
+func is_anyone_fighting() -> bool:
+	return trips.any(func(trip: Trip) -> bool: return trip.state == Trip.State.FIGHTING)
+
+
 func is_fighting(pack: Pack) -> bool:
 	var trip := hunters_of(pack)
 	return trip != null and trip.state == Trip.State.FIGHTING

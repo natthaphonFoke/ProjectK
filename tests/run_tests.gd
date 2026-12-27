@@ -3020,6 +3020,91 @@ func test_pack_seen_and_hunted() -> void:
 	check(raided[0] == 0, "no raid")
 
 
+## หน้าต่างจัดทีม: เลือกให้เอง เอาคนเข้าออกได้ ไปไม่ได้ก็บอกเหตุผล และส่งได้ทั้งถิ่นศัตรู ฝูงใกล้เมือง และภัยในเมือง
+func test_team_panel_sends_teams() -> void:
+	var sim := _travel_town(20)
+	var panel := TeamPanel.new()
+	panel.setup(sim)
+	var sent: Array[Trip] = []
+	panel.sent.connect(func(trip: Trip) -> void: sent.append(trip))
+	var goblins := sim.region.foes_at(Region.Place.GOBLIN_DEN)
+	panel.open_lair(Region.Place.GOBLIN_DEN)
+	check(panel.visible and panel.people() == sim.villagers.filter(func(who: Villager) -> bool: return who in sim.expeditions.best_team(Foe.Kind.GOBLIN, goblins)), "a team is picked for us")
+	var first := panel.people()[0]
+	panel._toggle(first.id)
+	check(first not in panel.people(), "taken out")
+	panel._toggle(first.id)
+	check(first in panel.people() and not panel._go.disabled and panel._note.text == "", "and back in")
+	for who in sim.villagers:
+		if not panel._team.has(who.id):
+			panel._toggle(who.id)
+	check(panel.people().size() == Expeditions.MAX_PARTY, "no more than fit in a party")
+	panel._team.clear()
+	panel._refresh()
+	check(panel._go.disabled and panel._note.text != "", "nobody chosen, and it says so")
+	panel.pick_best()
+	panel._send()
+	check(sent.size() == 1 and sent[0].kind == Trip.Kind.FIGHT and sent[0].place == Region.Place.GOBLIN_DEN, "off to the den")
+	var pack := Pack.new()
+	pack.id = 9
+	pack.kind = Foe.Kind.WOLF
+	pack.count = 3
+	pack.seen = true
+	pack.spot = sim.pathfinder.nearest_walkable(sim.villagers[0].cell(), 60)[-1]
+	sim.packs.packs.append(pack)
+	panel.open_pack(pack)
+	check(panel.people().all(func(who: Villager) -> bool: return who.id not in sent[0].waiting), "those on their way out are not asked again")
+	panel._send()
+	check(sent.size() == 2 and sent[1].kind == Trip.Kind.HUNT and sim.expeditions.hunters_of(pack) == sent[1], "after the pack")
+	var closed := [0]
+	panel.closed.connect(func() -> void: closed[0] += 1)
+	panel.show()
+	sim.packs.packs.clear()
+	sim.packs.changed.emit()
+	check(closed[0] == 1, "closes when the pack is gone")
+	var enemy := Foe.new()
+	enemy.id = 70
+	enemy.kind = Foe.Kind.BANDIT
+	enemy.health = Foe.HEALTH[Foe.Kind.BANDIT]
+	enemy.spotted = true
+	enemy.position = sim.villagers[0].position
+	sim.raids.foes.append(enemy)
+	panel.open_raid()
+	var called := panel.people()
+	panel._send()
+	check(sent.size() == 3 and sent[2] == null and not called.is_empty() and called.all(func(who: Villager) -> bool: return who.id in sim.battle.called), "called to the raid")
+	panel.free()
+
+
+## ตั๋วของกลุ่มที่ออกไปเปลี่ยนตามสิ่งที่เกิด แล้วกลายเป็นใบรายงานเมื่อสู้จบ
+func test_trip_cards_follow_the_fight() -> void:
+	var sim := _travel_town(20)
+	var cards := TripCards.new()
+	cards.setup(sim)
+	var pack := Pack.new()
+	pack.id = 9
+	pack.kind = Foe.Kind.WOLF
+	pack.count = 2
+	pack.seen = true
+	pack.spot = sim.pathfinder.nearest_walkable(sim.villagers[0].cell(), 60)[-1]
+	sim.packs.packs.append(pack)
+	cards.refresh()
+	check(not cards.visible, "nothing to show")
+	var trip := sim.expeditions.hunt(pack, sim.expeditions.best_team(pack.kind, pack.count))
+	cards.refresh()
+	check(cards.visible and cards._states[trip.id] == Trip.State.GATHERING, "walking there")
+	check(_wait_trip(sim, trip, Trip.State.FIGHTING), "fighting")
+	cards.refresh()
+	check(cards._states[trip.id] == Trip.State.FIGHTING and not cards.find_children("*", "FightCloud", true, false).is_empty(), "a fight cloud")
+	check(_comes(sim, 1500, func() -> bool: return sim.expeditions.trips.is_empty()), "over")
+	cards.refresh()
+	check(cards._cards.is_empty() and cards._reports.size() == 1 and cards.visible, "a report instead")
+	cards._drop_report(cards._reports[0])
+	cards.refresh()
+	check(not cards.visible, "closed")
+	cards.free()
+
+
 ## ไม่ไปสู้ ฝูงก็บุกตามเวลา และแพ้แล้วฝูงยังอยู่แต่น้อยลง คนล้มมีคนออกไปหาม
 func test_pack_marches_or_beats_us() -> void:
 	var sim := _travel_town(20)
@@ -4000,7 +4085,7 @@ func test_send_button_is_always_in_sight() -> void:
 	for site: Region.Place in Region.Place.values():
 		panel.choose(site)
 		panel._process(1.0)
-		var texts := WorldMapPanel.ERROR_TEXT.values() + ["ส่งคาราวาน", "ส่งไปปราบ", "ส่งไปช่วย"]
+		var texts := WorldMapPanel.ERROR_TEXT.values() + ["ส่งคาราวาน", "จัดทีมไปสู้", "ส่งไปช่วย"]
 		var found := panel.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.text != "" and button.text in texts)
 		check(found.size() == 1, "one send button for %s" % Region.NAMES[site])
 		for button: Node in found:

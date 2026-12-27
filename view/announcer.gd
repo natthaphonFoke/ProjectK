@@ -57,11 +57,17 @@ func announce(kind: Kind, small: String, big: String, who: Villager = null) -> v
 		# เรื่องที่กำลังแสดงอยู่ถูกพับเก็บทันที
 		_waiting.push_front(news)
 		if not _shown.is_empty() and _shown.kind != Kind.DANGER:
-			_age = maxf(_age, OPEN_SECONDS + SECONDS[_shown.kind])
+			fold()
 	else:
 		_waiting.append(news)
 	while _waiting.size() > MOST_WAITING:
 		_waiting.pop_back()
+
+
+## พับผืนที่กำลังแสดงอยู่ทันที หน้าต่างกลางจอที่เพิ่งเปิดจะได้ไม่ถูกบัง
+func fold() -> void:
+	if not _shown.is_empty():
+		_age = maxf(_age, OPEN_SECONDS + SECONDS[_shown.kind])
 
 
 func is_showing() -> bool:

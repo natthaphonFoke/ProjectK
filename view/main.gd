@@ -63,9 +63,12 @@ var _town_view: Dictionary = {}
 @onready var _person_panel: PersonPanel = $UI/Side/PersonPanel
 @onready var _home_panel: HomePanel = $UI/Side/HomePanel
 @onready var _order_bar: OrderBar = $UI/OrderBar
-@onready var _hero_bar: HeroBar = $UI/HeroBar
+@onready var _hero_bar: HeroBar = $UI/Left/HeroBar
 @onready var _alert: AlertPanel = $UI/AlertPanel
-@onready var _trade_panel: TradePanel = $UI/TradePanel
+@onready var _trade_panel: TradePanel = $UI/Left/TradePanel
+@onready var _trip_cards: TripCards = $UI/Left/TripCards
+@onready var _team_panel: TeamPanel = $UI/TeamPanel
+@onready var _fight_panel: FightPanel = $UI/FightPanel
 @onready var _map_panel: WorldMapPanel = $UI/WorldMapPanel
 @onready var _story_panel: StoryPanel = $UI/StoryPanel
 @onready var _festival_button: Button = $UI/Side/Toggles/Festival
@@ -142,6 +145,7 @@ func _ready() -> void:
 	_watch_trade()
 	_watch_requests()
 	_watch_trips()
+	_watch_fights()
 	_watch_stories()
 	_watch_eras()
 	_watch_work()
@@ -215,6 +219,8 @@ func _dress_buttons() -> void:
 					if other != window:
 						other.hide()
 				$UI/NewTownPanel.hide()
+				_team_panel.hide()
+				_fight_panel.hide()
 				if window != _map_panel:
 					_person_panel.close()
 					_home_panel.close())
@@ -344,7 +350,8 @@ func _watch_trips() -> void:
 		_messages.post("%sถูกโจรดักกลางทาง!" % _trip_name(trip), Kit.BAD))
 	trips.fought.connect(func(trip: Trip) -> void:
 		if trip.has_won:
-			_news.announce(Announcer.Kind.SUCCESS, _trip_name(trip), "ชนะ%sแล้ว" % Foe.NAMES[trip.foe_kind])
+			if _fight_panel.trip() != trip:
+				_news.announce(Announcer.Kind.SUCCESS, _trip_name(trip), "ชนะ%sแล้ว" % Foe.NAMES[trip.foe_kind])
 			_messages.post("%sชนะ%s!" % [_trip_name(trip), Foe.NAMES[trip.foe_kind]], Kit.GOOD)
 		elif trip.state != Trip.State.STRANDED:
 			_messages.post("%sสู้ไม่ไหว กำลังถอยกลับ" % _trip_name(trip), Kit.BAD))
@@ -354,8 +361,10 @@ func _watch_trips() -> void:
 	trips.lost.connect(func(villager: Villager) -> void:
 		_messages.post("ไม่มีใครไปช่วย %s ทัน" % villager.name, Kit.BAD))
 	trips.returned.connect(func(trip: Trip) -> void:
-		var brought := " ".join(trip.cargo.keys().map(func(goods: int) -> String: return "%s %d" % [Goods.NAMES[goods], trip.cargo[goods]]))
-		_messages.post("%sกลับถึงเมืองแล้ว ได้ เหรียญ %d %s" % [_trip_name(trip), trip.coins, brought], Kit.GOOD))
+		var brought := PackedStringArray(["%d เหรียญ" % trip.coins] if trip.coins > 0 else [])
+		for goods in trip.cargo:
+			brought.append("%s %d" % [Goods.NAMES[goods], trip.cargo[goods]])
+		_messages.post("%s%s%s" % [_trip_name(trip), "กำลังเดินกลับบ้าน" if trip.kind == Trip.Kind.HUNT else "กลับถึงเมืองแล้ว", " ได้ " + " ".join(brought) if brought else ""], Kit.GOOD))
 
 
 func _watch_stories() -> void:
@@ -416,8 +425,45 @@ func _refresh_festival() -> void:
 	_festival_button.tooltip_text = "จัดเทศกาล\nงานเลี้ยงเย็นนี้ที่ลานกลางเมือง ทุกคนสนุกและสนิทกันมากขึ้น\n" + price
 
 
+## จัดทีม ดูฉากสู้ ตั๋วของกลุ่มที่ออกไป และฝูงที่มีคนเห็น
+func _watch_fights() -> void:
+	_team_panel.setup(sim)
+	_fight_panel.setup(sim)
+	_trip_cards.setup(sim)
+	for window: Control in [_team_panel, _fight_panel]:
+		window.connect(&"closed", window.hide)
+		window.visibility_changed.connect(func() -> void:
+			if window.visible:
+				_news.fold()
+				_close_windows(window))
+	_map_panel.team_requested.connect(_team_panel.open_lair)
+	_map_panel.watch_requested.connect(_fight_panel.watch)
+	_trip_cards.watch_requested.connect(_fight_panel.watch)
+	_trip_cards.person_chosen.connect(func(villager: Villager) -> void:
+		if villager in sim.villagers:
+			_person_panel.open(villager, true))
+	_alert.team_requested.connect(_team_panel.open_raid)
+	sim.expeditions.fight_began.connect(func(trip: Trip) -> void:
+		_speed_bar.slow_down()
+		if _team_panel.watches:
+			_fight_panel.watch(trip)
+		else:
+			_messages.post("%sเริ่มสู้แล้ว กดเมฆต่อสู้เพื่อดู" % _trip_name(trip), Kit.TITLE))
+	sim.packs.spotted.connect(func(pack: Pack, who: Villager) -> void:
+		_speed_bar.slow_down()
+		var many := "%s %d ตัว" % [Foe.NAMES[pack.kind], pack.count]
+		_news.announce(Announcer.Kind.DANGER, "%sเห็นฝูงนอกหมู่บ้าน" % who.name if who else "พบรอยเท้านอกหมู่บ้าน", many, who)
+		_messages.post("%sพักอยู่นอกหมู่บ้าน %sจะบุก กดที่ป้ายหน้าของมันเพื่อจัดทีมไปไล่" % [many, TeamPanel.time_left(sim)], Kit.BAD))
+
+
+func _close_windows(but: Control) -> void:
+	for window: Control in [_map_panel, _villager_panel, _target_panel, _work_panel, _save_menu, _team_panel, _fight_panel, $UI/SettingsPanel, $UI/HelpPanel, $UI/NewTownPanel]:
+		if window != but:
+			window.hide()
+
+
 static func _trip_name(trip: Trip) -> String:
-	return WorldMapPanel.KIND_TEXT[trip.kind] % Region.NAMES[trip.place]
+	return WorldMapPanel.trip_name(trip)
 
 
 func _watch_raids() -> void:
@@ -483,6 +529,7 @@ func _process(delta: float) -> void:
 		_autosave()
 	if _title and _world is World3DView:
 		_world.camera.yaw += delta * TITLE_SPIN
+	_fight_panel.pace = _game_speed()
 	_world.show_villagers(_pending_time / Simulation.STEP, game_delta)
 	_update_info()
 
@@ -534,8 +581,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif (event as InputEventKey).physical_keycode == KEY_J:
 		_work_panel.visible = not _work_panel.visible
 	elif (event as InputEventKey).keycode == KEY_ESCAPE:
-		for window: Control in [_map_panel, _villager_panel, _target_panel, _work_panel, _save_menu, $UI/SettingsPanel, $UI/HelpPanel, $UI/NewTownPanel]:
-			window.hide()
+		_close_windows(null)
 
 
 ## คลิกคนเพื่อดูประวัติ คลิกที่ว่างเพื่อปิด
@@ -543,9 +589,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
 	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT or _build.tool != BuildController.Tool.NONE:
 		return
+	if _world is World3DView:
+		var fight: Trip = _world.hovered_fight()
+		var pack: Pack = _world.hovered_pack()
+		if fight:
+			_fight_panel.watch(fight)
+			return
+		if pack:
+			_team_panel.open_pack(pack)
+			return
 	var villager: Villager = _world.hovered_villager()
 	var building := sim.town.building_at(_world.hovered_cell())
-	if villager:
+	if villager == null and _world is World3DView and _world.hovered_foe():
+		_team_panel.open_raid()
+	elif villager:
 		_home_panel.close()
 		_person_panel.open(villager, false)
 	elif building and building.type == BuildingTypes.COTTAGE:
@@ -621,6 +678,16 @@ func _update_info() -> void:
 	var info: String = TERRAIN_NAMES[terrain] if sim.world.in_bounds(cell) and terrain != WorldMap.Terrain.GRASS else ""
 	if sim.world.remaining_at(cell) > 0:
 		info += " (%s เหลือ %d)" % [Goods.NAMES[sim.world.goods_at(cell)], sim.world.remaining_at(cell)]
+	if _world is World3DView:
+		var pack: Pack = _world.hovered_pack()
+		var enemy: Foe = _world.hovered_foe()
+		if _world.hovered_fight():
+			info += "\nกำลังสู้กันอยู่ คลิกเพื่อดูฉากสู้"
+		elif pack:
+			info += "\n%s %d ตัว พักอยู่นอกหมู่บ้าน\n%sจะบุก\n%s" % [Foe.NAMES[pack.kind], pack.count, TeamPanel.time_left(sim),
+				"คนของเรากำลังไปไล่" if sim.expeditions.hunters_of(pack) else "คลิกเพื่อจัดทีมไปไล่"]
+		elif enemy:
+			info += "\n%s\nคลิกเพื่อเลือกคนไปสู้" % Foe.NAMES[enemy.kind]
 	var villager: Villager = _world.hovered_villager()
 	if villager:
 		info += "\n%s: %s" % [villager.name, VillagerPanel.activity(villager)]
