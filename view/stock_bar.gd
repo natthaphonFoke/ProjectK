@@ -1,21 +1,24 @@
 class_name StockBar
 extends PanelContainer
-## แถบแสดงประชากรและทรัพยากร สีเหลืองคือเต็ม
+## แถบบนกลาง: ภาพของแต่ละอย่างกับจำนวน คน เหรียญ และของในคลัง ของที่เต็มแล้วตัวเลขเป็นสีส้ม
 
-const FULL_COLOR := Color("ffd24a")
-const COIN_COLOR := Color("ffe9a8")
 const BLOCKER_TEXT: Dictionary[int, String] = {
 	Migration.Blocker.NONE: "",
 	Migration.Blocker.NO_HOUSING: "สร้างบ้านเพิ่มเพื่อให้มีคนย้ายเข้ามา",
 	Migration.Blocker.NO_FOOD: "อาหารน้อย จึงยังไม่มีใครย้ายเข้ามา",
 	Migration.Blocker.CROWDED: "คนเต็มยุคนี้แล้ว ทำเป้าหมายมุมขวาให้ครบเพื่อเติบโตต่อ",
 }
+const BLOCKER_PICTURES: Dictionary[int, StringName] = {
+	Migration.Blocker.NO_HOUSING: &"house", Migration.Blocker.NO_FOOD: &"bread", Migration.Blocker.CROWDED: &"castle"}
+const ICON := 27.0
 
 var _sim: Simulation
 var _population: Label
 var _coins: Label
-var _capacity: Label
-var _hint: Label
+## สิ่งที่ทำให้ยังไม่มีคนย้ายเข้ามา ภาพเล็กข้างจำนวนคน
+var _blocker := Kit.image(null, 18.0)
+var _people_cell: Control
+var _cells: Dictionary[int, HBoxContainer] = {}
 var _labels: Dictionary[int, Label] = {}
 ## ของที่ต้องมีโรงงานก่อน แสดงเมื่อมีโรงงานหรือมีของแล้ว
 var _used: Dictionary[int, bool] = {}
@@ -25,31 +28,39 @@ func setup(sim: Simulation) -> void:
 	_sim = sim
 	sim.town.changed.connect(_find_used)
 	_find_used()
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(column)
-	var row := _add_row(column)
-	_population = _add_label(row)
-	_coins = _add_label(row)
-	_coins.modulate = COIN_COLOR
-	var second := _add_row(column)
-	for kind: int in Goods.Kind.values():
-		_labels[kind] = _add_label(row if kind in [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.ORE, Goods.Kind.TOOLS] else second)
-	_capacity = _add_label(row)
-	_capacity.modulate = Color(1, 1, 1, 0.65)
-	_hint = _add_label(column)
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_font_size_override(&"font_size", 13)
-
-
-func _add_row(parent: Control) -> HBoxContainer:
+	custom_minimum_size.y = 42.0
 	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override(&"separation", 8)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override(&"separation", 14)
-	parent.add_child(row)
-	return row
+	add_child(row)
+	_population = _add_cell(row, Kit.picture(&"people"), "")
+	_people_cell = _population.get_parent()
+	_people_cell.add_child(_blocker)
+	_blocker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_coins = _add_cell(row, Kit.picture(&"coin"), "เหรียญ\nได้จากการขายของ ภาษี และคำขอของเพื่อนบ้าน")
+	var line := ColorRect.new()
+	line.color = Color(Kit.SOFT, 0.35)
+	line.custom_minimum_size = Vector2(1.5, 22.0)
+	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(line)
+	for kind: int in Goods.Kind.values():
+		_labels[kind] = _add_cell(row, Kit.picture(Kit.GOODS[kind]), Goods.NAMES[kind])
+		_cells[kind] = _labels[kind].get_parent()
+
+
+static func _add_cell(row: Control, picture: Texture2D, tip: String) -> Label:
+	var cell := HBoxContainer.new()
+	cell.add_theme_constant_override(&"separation", 2)
+	cell.tooltip_text = tip
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(cell)
+	var icon := Kit.image(picture, ICON)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_child(icon)
+	var number := Kit.label("", 14)
+	cell.add_child(number)
+	return number
 
 
 func _find_used() -> void:
@@ -57,27 +68,32 @@ func _find_used() -> void:
 		_used[kind] = _sim.town.can_get(kind)
 
 
-func _add_label(parent: Control) -> Label:
-	var label := Label.new()
-	label.add_theme_font_size_override(&"font_size", 15)
-	parent.add_child(label)
-	return label
-
-
 func _process(_delta: float) -> void:
 	var population := _sim.residents().size()
 	var housing := _sim.migration.housing()
-	_population.text = "คน %d/%d" % [population, housing]
-	_population.modulate = FULL_COLOR if population >= housing else Color.WHITE
+	_put(_population, "%d/%d" % [population, housing])
+	Kit.tint(_population, Kit.WARN if population >= housing else Kit.INK)
 	var blocker := _sim.migration.blocker(population)
-	_hint.text = BLOCKER_TEXT[blocker]
+	var hint := BLOCKER_TEXT[blocker]
 	if blocker == Migration.Blocker.CROWDED and _sim.town.era == Eras.LAST:
-		_hint.text = "นครเต็มแล้ว อยู่ด้วยกัน %d คน" % population
-	_hint.visible = not _hint.text.is_empty()
-	_coins.text = "เหรียญ %d" % _sim.trade.coins
+		hint = "นครเต็มแล้ว อยู่ด้วยกัน %d คน" % population
+	_blocker.visible = blocker != Migration.Blocker.NONE
+	if _blocker.visible:
+		_blocker.texture = Kit.picture(BLOCKER_PICTURES[blocker])
+		# เต้นเบาๆ ให้สังเกตว่ามีเรื่องต้องทำ
+		_blocker.modulate.a = 0.65 + 0.35 * sin(Time.get_ticks_msec() / 420.0)
+	_people_cell.tooltip_text = "คนในเมือง %d คน มีที่อยู่ %d คน%s" % [population, housing, "\n" + hint if hint else ""]
+	_put(_coins, str(_sim.trade.coins))
 	var stock := _sim.town.stock
-	_capacity.text = "เก็บได้ชนิดละ %d" % stock.capacity
 	for kind in _labels:
-		_labels[kind].visible = _used[kind] or stock.amount(kind) > 0
-		_labels[kind].text = "%s %d" % [Goods.NAMES[kind], stock.amount(kind)]
-		_labels[kind].modulate = FULL_COLOR if stock.free_space(kind) == 0 else Color.WHITE
+		_cells[kind].visible = _used[kind] or stock.amount(kind) > 0
+		_put(_labels[kind], str(stock.amount(kind)))
+		var is_full := stock.free_space(kind) == 0
+		Kit.tint(_labels[kind], Kit.WARN if is_full else Kit.INK)
+		_cells[kind].tooltip_text = "%s %d เก็บได้ %d%s" % [Goods.NAMES[kind], stock.amount(kind), stock.capacity, "\nเต็มแล้ว สร้างโกดังเพิ่มเพื่อเก็บได้มากขึ้น" if is_full else ""]
+	reset_size()
+
+
+static func _put(label: Label, text: String) -> void:
+	if label.text != text:
+		label.text = text

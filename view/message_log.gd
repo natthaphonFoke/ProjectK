@@ -1,23 +1,40 @@
 class_name MessageLog
 extends VBoxContainer
-## ข้อความแจ้งเหตุการณ์มุมซ้าย หายไปเองเมื่อครบเวลา
+## ข้อความแจ้งเหตุการณ์มุมซ้ายล่าง เป็นแผ่นกระดาษเล็กมีสัญลักษณ์ หายไปเองเมื่อครบเวลา
 
 const SECONDS := 10.0
+const FADE_SECONDS := 0.6
 const MAX_LINES := 6
+## สัญลักษณ์ตามสีของเรื่อง
+const GLYPHS: Dictionary[Color, StringName] = {Kit.GOOD: &"check", Kit.BAD: &"alert", Kit.WARN: &"alert", Kit.TITLE: &"star", Kit.BLUE: &"night"}
 
 
-func post(text: String, color := Color.WHITE) -> void:
-	var label := Label.new()
-	label.text = text
-	label.modulate = color
-	label.add_theme_constant_override(&"outline_size", 5)
-	label.add_theme_color_override(&"font_outline_color", Color(0, 0, 0, 0.8))
-	add_child(label)
+func _ready() -> void:
+	add_theme_constant_override(&"separation", 4)
+
+
+func post(text: String, color := Kit.INK) -> void:
+	var note := PanelContainer.new()
+	note.theme_type_variation = &"NotePanel"
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	note.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 6)
+	note.add_child(row)
+	var icon := Kit.image(Kit.glyph(GLYPHS.get(color, &"look")), 15.0)
+	icon.modulate = color.lightened(0.15) * 1.6
+	icon.modulate.a = 1.0
+	row.add_child(icon)
+	row.add_child(Kit.label(text.trim_prefix("★ "), 14, color))
+	for part: Control in [row, icon]:
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(note)
 	# เอาออกทันที เพราะข้อความอาจมาหลายเรื่องในเฟรมเดียว
 	while get_child_count() > MAX_LINES:
 		var oldest := get_child(0)
 		remove_child(oldest)
 		oldest.queue_free()
-	var tween := label.create_tween()
+	var tween := note.create_tween()
 	tween.tween_interval(SECONDS)
-	tween.tween_callback(label.queue_free)
+	tween.tween_property(note, "modulate:a", 0.0, FADE_SECONDS)
+	tween.tween_callback(note.queue_free)

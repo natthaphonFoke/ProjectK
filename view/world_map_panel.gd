@@ -12,7 +12,7 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Expeditions.SendError.ALREADY_THERE: "มีกลุ่มของเราไปที่นี่แล้ว", Expeditions.SendError.NOT_ENOUGH_HANDS: "คนไม่พอหามคนเจ็บกลับ",
 	Expeditions.SendError.NO_WAY_OUT: "ไม่มีทางออกจากเมือง",
 }
-const ODDS_COLORS: Array[Color] = [Color("ff7a66"), Color("ffd24a"), Color("c8e08a"), Color("9be27a")]
+const ODDS_COLORS: Array[Color] = [Kit.BAD, Kit.WARN, Kit.GOOD, Kit.GOOD]
 const STATE_TEXT: Array[String] = ["กำลังเดินไปขอบเมือง", "กำลังไป", "กำลังสู้", "รอคนไปช่วย", "กำลังกลับ"]
 const KIND_TEXT: Array[String] = ["คาราวานไป%s", "กลุ่มปราบ%s", "กลุ่มช่วยที่%s"]
 
@@ -32,16 +32,9 @@ var _refreshers: Array[Callable] = []
 func setup(sim: Simulation) -> void:
 	_sim = sim
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var back: StyleBoxFlat = get_theme_stylebox(&"panel").duplicate()
-	back.bg_color.a = 1.0
-	add_theme_stylebox_override(&"panel", back)
 	var column := VBoxContainer.new()
 	add_child(column)
-	var top := HBoxContainer.new()
-	column.add_child(top)
-	var title := _label(top, "แผนที่โลก", 20)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(top, "ปิด (M)", hide)
+	column.add_child(Kit.header("แผนที่โลก", hide, "ปิด (M)"))
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override(&"separation", 12)
@@ -120,7 +113,8 @@ func _rebuild() -> void:
 	if not visible:
 		return
 	if _site == -1:
-		_label(_side, "เมืองของเรา", 18)
+		_side.add_child(Kit.image(Kit.picture(&"scene_castle"), 96.0))
+		_title("เมืองของเรา")
 		_label(_side, "กดชื่อเมืองบนแผนที่เพื่อส่งคาราวานไปค้าขาย หรือกดรังของผู้บุกรุกเพื่อส่งคนไปปราบ รังที่ปราบแล้วจะไม่มาบุกเมืองเราหลายวัน", 14, 0.8)
 	else:
 		_show_site(_site as Region.Place)
@@ -130,22 +124,32 @@ func _rebuild() -> void:
 
 func _show_site(place: Region.Place) -> void:
 	var region := _sim.region
-	_label(_side, Region.NAMES[place], 18)
-	_label(_side, Region.HINTS[place], 14, 0.8)
+	if Kit.PLACES.has(place):
+		_side.add_child(Kit.image(Kit.picture(Kit.PLACES[place]), 96.0))
+	_title(Region.NAMES[place])
+	_label(_side, Region.HINTS[place], 14, 0.8).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var kind := _kind()
 	if kind == Trip.Kind.RESCUE:
 		var stuck := _sim.expeditions.stranded_at(place)
 		var note := _label(_side, "", 15)
-		note.modulate = Color("ff9a86")
+		Kit.tint(note, Kit.BAD)
 		_refreshers.append(func() -> void:
 			note.text = "คนของเราล้มอยู่ %d คน ต้องไปถึงภายใน %d วินาที ใช้คนอย่างน้อย %d คน" % [
 				stuck.fallen().size(), ceili(stuck.time_left), stuck.hands_needed()])
 	elif kind == Trip.Kind.TRADE:
-		_label(_side, "ไมตรี: %s" % region.level_name(place), 15)
+		var friendship := HBoxContainer.new()
+		friendship.alignment = BoxContainer.ALIGNMENT_CENTER
+		_side.add_child(friendship)
+		friendship.add_child(Kit.image(Kit.glyph(&"heart"), 20.0))
+		var bar := Kit.bar(&"red", 11.0)
+		bar.custom_minimum_size.x = 110.0
+		bar.value = region.friendship[place]
+		friendship.add_child(bar)
+		friendship.add_child(Kit.label(region.level_name(place), 14))
 		_show_goods(place)
 	elif region.is_quiet(place, _sim.ticks):
 		var note := _label(_side, "", 15)
-		note.modulate = Color("a8d8a0")
+		Kit.tint(note, Kit.GOOD)
 		_refreshers.append(func() -> void:
 			note.text = "สงบอยู่ พวกนี้จะไม่มาบุกเมืองอีก %.1f วัน" % ((region.quiet_until[place] - _sim.ticks) * Simulation.STEP / Simulation.DAY_SECONDS))
 		return
@@ -153,29 +157,34 @@ func _show_site(place: Region.Place) -> void:
 		var foe := Region.LAIR_FOES[place]
 		_label(_side, "มี%s %d ตัว" % [Foe.NAMES[foe], region.foes_at(place)], 15)
 		var loot := region.loot_at(place)
-		_label(_side, "ชนะแล้วได้ เหรียญ %d %s" % [region.coins_at(place), " ".join(loot.keys().map(func(goods: int) -> String: return "%s %d" % [Goods.NAMES[goods], loot[goods]]))], 14, 0.8)
+		var prize := Kit.price(loot, 15, region.coins_at(place))
+		prize.tooltip_text = "ได้เมื่อชนะ"
+		prize.mouse_filter = Control.MOUSE_FILTER_PASS
+		prize.add_child(Kit.image(Kit.glyph(&"star"), 18.0))
+		prize.move_child(prize.get_child(-1), 0)
+		_side.add_child(prize)
 	_show_people(kind)
 	_show_send(kind, place)
 
 
 ## ของที่เมืองนั้นรับซื้อ กดบวกลบเพื่อจัดของขึ้นเกวียน
 func _show_goods(place: Region.Place) -> void:
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override(&"h_separation", 8)
-	_side.add_child(grid)
 	for goods: Goods.Kind in Region.WANTS[place]:
-		var name_label := _label(grid, "", 14)
-		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_button(grid, "−", _load_cart.bind(goods, -Trade.LOT))
-		var amount := _label(grid, "", 15)
-		amount.autowrap_mode = TextServer.AUTOWRAP_OFF
-		amount.custom_minimum_size.x = 26
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override(&"separation", 6)
+		_side.add_child(row)
+		row.add_child(Kit.goods_icon(goods, 32.0))
+		var have := Kit.label("", 14, Kit.SOFT)
+		have.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(have)
+		row.add_child(Kit.round_button(&"minus", "เอาลง", _load_cart.bind(goods, -Trade.LOT), 28.0))
+		var amount := Kit.label("", 16)
+		amount.custom_minimum_size.x = 34.0
 		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_button(grid, "+", _load_cart.bind(goods, Trade.LOT))
+		row.add_child(amount)
+		row.add_child(Kit.round_button(&"plus", "ขนไปขาย", _load_cart.bind(goods, Trade.LOT), 28.0))
 		_refreshers.append(func() -> void:
-			name_label.text = "ขาย%s (มี %d)" % [Goods.NAMES[goods], _sim.town.stock.amount(goods)]
+			have.text = "มี %d" % _sim.town.stock.amount(goods)
 			amount.text = str(_cargo.get(goods, 0)))
 	var choice := OptionButton.new()
 	choice.focus_mode = Control.FOCUS_NONE
@@ -210,16 +219,23 @@ func _show_people(kind: Trip.Kind) -> void:
 	var title := _label(_side, "", 15)
 	_refreshers.append(func() -> void: title.text = "ใครไป (%d คน)" % _people().size())
 	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override(&"h_separation", 4)
+	flow.add_theme_constant_override(&"v_separation", 4)
 	_side.add_child(flow)
 	for who: Villager in _sim.expeditions.candidates(kind).slice(0, 18):
 		var button := Button.new()
 		button.toggle_mode = true
 		button.focus_mode = Control.FOCUS_NONE
-		button.add_theme_font_size_override(&"font_size", 13)
+		button.custom_minimum_size = Vector2(50.0, 50.0)
+		var face := Kit.portrait(who, 44.0)
+		face.position = Vector2(3.0, 3.0)
+		face.size = Vector2(44.0, 44.0)
+		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		(face.material as ShaderMaterial).set_shader_parameter(&"health", who.health if who.health < 0.995 or Heroes.is_hero(who) else -1.0)
+		button.add_child(face)
 		button.button_pressed = _chosen.has(who.id)
 		var best := who.best_skill()
-		button.text = ("★ " if Heroes.is_hero(who) else "") + who.name
-		button.tooltip_text = "%s  เลือด %d%%" % [Heroes.NAMES[who.hero] + " ระดับ %d" % Heroes.level_of(who) if Heroes.is_hero(who)
+		button.tooltip_text = "%s\n%s  พลังชีวิต %d%%" % [who.name, Heroes.NAMES[who.hero] + " ระดับ %d" % Heroes.level_of(who) if Heroes.is_hero(who)
 			else "%s ระดับ %d" % [Skills.NAMES[best], who.skill_level(best as Skills.Kind)] if best != -1 else "ยังไม่ถนัดอะไร", roundi(who.health * 100.0)]
 		button.toggled.connect(func(on: bool) -> void:
 			if on:
@@ -243,13 +259,13 @@ func _show_send(kind: Trip.Kind, place: Region.Place) -> void:
 		info.text = "เดินทางเที่ยวละ %d วินาที  ใช้อาหาร %d" % [roundi(Region.TRAVEL[place]), food]
 		if kind == Trip.Kind.TRADE:
 			odds.text = "ขายได้ %d เหรียญ" % trips.worth(place, _cargo)
-			odds.modulate = StockBar.COIN_COLOR
+			Kit.tint(odds, Kit.TITLE)
 			if _sim.region.sends(Foe.Kind.BANDIT, _sim.ticks):
 				info.text += "\nทางอาจมีโจรดัก ปราบค่ายโจรก่อนจะปลอดภัยกว่า"
 		elif kind == Trip.Kind.FIGHT and not people.is_empty():
 			var level := Expeditions.odds_level(trips.odds(place, people))
 			odds.text = "โอกาสชนะ: %s" % Expeditions.ODDS_NAMES[level]
-			odds.modulate = ODDS_COLORS[level]
+			Kit.tint(odds, ODDS_COLORS[level])
 		var error := trips.check_send(kind, place, people, _cargo, _sim.ticks)
 		send.disabled = error != Expeditions.SendError.OK
 		send.text = ERROR_TEXT[error] if send.disabled else ["ส่งคาราวาน", "ส่งไปปราบ", "ส่งไปช่วย"][kind])
@@ -263,14 +279,15 @@ func _send(kind: Trip.Kind, place: Region.Place) -> void:
 func _show_trips() -> void:
 	if _sim.expeditions.trips.is_empty():
 		return
-	_side.add_child(HSeparator.new())
+	_side.add_child(Kit.divider(170.0, true))
 	_label(_side, "คนที่อยู่ข้างนอก", 16)
 	for trip in _sim.expeditions.trips:
 		var row := HBoxContainer.new()
 		_side.add_child(row)
 		var line := _label(row, "", 14)
 		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var back := _button(row, "เรียกกลับ", _sim.expeditions.call_back.bind(trip))
+		var back := Kit.round_button(&"undo", "เรียกกลับ", _sim.expeditions.call_back.bind(trip), 32.0)
+		row.add_child(back)
 		back.visible = trip.state in [Trip.State.GATHERING, Trip.State.GOING, Trip.State.FIGHTING]
 		_refreshers.append(func() -> void:
 			line.text = "%s %d คน\n%s" % [KIND_TEXT[trip.kind] % Region.NAMES[trip.place], trip.members.size() + trip.waiting.size(), _progress(trip)])
@@ -289,12 +306,17 @@ static func _progress(trip: Trip) -> String:
 	return STATE_TEXT[trip.state]
 
 
+func _title(text: String) -> void:
+	_side.add_child(Kit.title(text, 19))
+
+
 func _label(parent: Control, text: String, font_size: int, alpha := 1.0) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override(&"font_size", font_size)
-	label.modulate.a = alpha
+	if alpha < 1.0:
+		Kit.tint(label, Kit.SOFT)
 	parent.add_child(label)
 	return label
 
@@ -303,7 +325,7 @@ func _button(parent: Control, text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.focus_mode = Control.FOCUS_NONE
-	button.add_theme_font_size_override(&"font_size", 14)
+	button.add_theme_font_size_override(&"font_size", 15)
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button

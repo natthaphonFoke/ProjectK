@@ -1,139 +1,179 @@
 class_name VillagerPanel
 extends PanelContainer
-## รายชื่อชาวบ้าน ทักษะ และสิ่งที่กำลังทำ กดชื่อเพื่อดูประวัติ อีกหน้าเป็นบันทึกของเมือง
+## หน้าต่างรายชื่อชาวบ้าน: หน้า ชื่อ สิ่งที่ทำ อารมณ์ ทักษะเด่น ความหิวและเหนื่อย กดเพื่อดูประวัติ อีกหน้าเป็นบันทึกของเมือง
 
 signal person_chosen(villager: Villager)
+signal closed
 
 const REFRESH_SECONDS := 0.25
-const MOOD_COLORS: Array[Color] = [Color("ff7a66"), Color("8fb8e8"), Color.WHITE, Color("c8e6a0"), Color("9be27a")]
-const MAX_HEIGHT := 380.0
+const HEIGHT := 430.0
+const ROW_WIDTH := 372.0
+const ROW_HEIGHT := 60.0
 
 var _sim: Simulation
 var _scroll := ScrollContainer.new()
 var _grid := GridContainer.new()
-var _rows: Array[Array] = []
+var _rows: Array[Button] = []
+## ชิ้นในแถวที่ต้องอัปเดต: หน้า ชื่อ สิ่งที่ทำ อารมณ์ ทักษะ ระดับ หิว เหนื่อย
+var _parts: Array[Array] = []
 var _until_refresh := 0.0
 var _log := VBoxContainer.new()
-var _title := HBoxContainer.new()
 
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
-	_log.custom_minimum_size.x = 300
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 6)
 	add_child(column)
-	column.add_child(_title)
+	column.add_child(Kit.header("ชาวเมือง", closed.emit))
+	var tabs := HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	tabs.add_theme_constant_override(&"separation", 10)
+	column.add_child(tabs)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.custom_minimum_size = Vector2(ROW_WIDTH * 2.0 + 24.0, HEIGHT)
 	column.add_child(_scroll)
 	var pages := VBoxContainer.new()
+	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(pages)
 	pages.add_child(_grid)
 	pages.add_child(_log)
 	_log.hide()
 	var group := ButtonGroup.new()
-	for page: Array in [["ชาวบ้าน", _grid], ["บันทึกของเมือง", _log]]:
-		var button := Button.new()
-		button.text = page[0]
+	for page: Array in [[&"people", "ชาวบ้าน", _grid], [&"save", "บันทึกของเมือง", _log]]:
+		var button := Kit.button(page[1], Kit.glyph(page[0]), Callable(), 15)
 		button.toggle_mode = true
 		button.button_group = group
-		button.focus_mode = Control.FOCUS_NONE
-		button.button_pressed = page[1] == _grid
+		button.button_pressed = page[2] == _grid
 		button.toggled.connect(func(on: bool) -> void:
-			page[1].visible = on
-			_fit())
-		_title.add_child(button)
+			page[2].visible = on
+			_scroll.scroll_vertical = 0)
+		tabs.add_child(button)
 	sim.chronicle.added.connect(_write)
 	for entry in sim.chronicle.entries:
 		_write(entry)
-	_grid.columns = 8 + Skills.Kind.size()
-	_grid.add_theme_constant_override(&"h_separation", 18)
-	sim.villager_joined.connect(func(_villager: Villager) -> void: _rebuild())
-	sim.villager_died.connect(func(_villager: Villager) -> void: _rebuild())
-	sim.heroes.risen.connect(func(_villager: Villager) -> void: _rebuild())
-	sim.villager_left.connect(func(_villager: Villager) -> void: _rebuild())
-	_rebuild()
+	_grid.columns = 2
+	_grid.add_theme_constant_override(&"h_separation", 6)
+	_grid.add_theme_constant_override(&"v_separation", 5)
 
 
-func _rebuild() -> void:
-	for child in _grid.get_children():
-		_grid.remove_child(child)
-		child.queue_free()
-	_rows.clear()
-	_add_cell("ชื่อ")
-	_add_cell("นิสัย")
-	_add_cell("อารมณ์")
-	_add_cell("เพื่อนสนิท")
-	for skill: int in Skills.Kind.values():
-		_add_cell(Skills.NAMES[skill])
-	_add_cell("หิว")
-	_add_cell("เหนื่อย")
-	_add_cell("กำลังทำ").custom_minimum_size.x = 150
-	_add_cell("เพราะ").custom_minimum_size.x = 170
-	for villager in _sim.villagers:
-		var row: Array[Label] = []
-		var name_button := LinkButton.new()
-		name_button.text = ("★ " if Heroes.is_hero(villager) else "") + villager.name
-		name_button.tooltip_text = "ดูประวัติ"
-		name_button.focus_mode = Control.FOCUS_NONE
-		name_button.add_theme_font_size_override(&"font_size", 14)
-		name_button.pressed.connect(func() -> void: person_chosen.emit(villager))
-		_grid.add_child(name_button)
-		# ช่องชื่อเป็นปุ่ม จึงเก็บป้ายเปล่าไว้ให้ลำดับคอลัมน์ตรง
-		row.append(null)
-		for column in _grid.columns - 1:
-			row.append(_add_cell(""))
-		row[1].text = Traits.text(villager.traits)
-		row[1].tooltip_text = Traits.hint(villager.traits)
-		row[1].mouse_filter = Control.MOUSE_FILTER_PASS
-		row[2].mouse_filter = Control.MOUSE_FILTER_PASS
-		row[3].mouse_filter = Control.MOUSE_FILTER_PASS
-		_rows.append(row)
-	_until_refresh = 0.0
-	_fit()
-
-
-func _fit() -> void:
-	var page: Control = _grid if _grid.visible else _log
-	_scroll.custom_minimum_size.y = minf(page.get_combined_minimum_size().y, MAX_HEIGHT)
-	reset_size()
+## แถวเพิ่มตามจำนวนคน แถวเดิมใช้ซ้ำ
+func _create_row() -> void:
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(ROW_WIDTH, ROW_HEIGHT)
+	button.pressed.connect(func() -> void: person_chosen.emit(button.get_meta(&"who")))
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 7.0
+	row.offset_right = -10.0
+	row.add_theme_constant_override(&"separation", 7)
+	button.add_child(row)
+	var face := Kit.portrait(null, 50.0)
+	row.add_child(face)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override(&"separation", -3)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(words)
+	var name := Kit.label("", 16)
+	var doing := Kit.label("", 12, Kit.SOFT)
+	doing.clip_text = true
+	doing.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	words.add_child(name)
+	words.add_child(doing)
+	var mood := Kit.image(null, 27.0)
+	row.add_child(mood)
+	var skill := Kit.image(null, 30.0)
+	row.add_child(skill)
+	var level := Kit.label("", 14)
+	level.custom_minimum_size.x = 12.0
+	row.add_child(level)
+	var bars := VBoxContainer.new()
+	bars.add_theme_constant_override(&"separation", 1)
+	bars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(bars)
+	var needs: Array[ProgressBar] = []
+	for symbol: StringName in [&"food", &"rest"]:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override(&"separation", 3)
+		bars.add_child(line)
+		line.add_child(Kit.image(Kit.glyph(symbol), 14.0))
+		var bar := Kit.bar(&"green", 8.0)
+		bar.custom_minimum_size.x = 48.0
+		line.add_child(bar)
+		needs.append(bar)
+	for part: Control in button.find_children("*", "Control", true, false):
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE if part not in [mood, skill] else Control.MOUSE_FILTER_PASS
+	_grid.add_child(button)
+	_rows.append(button)
+	_parts.append([face, name, doing, mood, skill, level, needs[0], needs[1]])
 
 
 ## เรื่องใหม่อยู่บนสุด
 func _write(entry: Dictionary) -> void:
-	var line := _add_line("วันที่ %d  %s" % [Simulation.day_at(entry.tick), Chronicle.text(entry)])
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override(&"separation", 10)
+	var day := Kit.label("วันที่ %d" % Simulation.day_at(entry.tick), 14, Kit.TITLE)
+	day.custom_minimum_size.x = 74.0
+	line.add_child(day)
+	line.add_child(Kit.label(Chronicle.text(entry), 14))
 	_log.add_child(line)
 	_log.move_child(line, 0)
 	if _log.get_child_count() > Chronicle.MAX_ENTRIES:
 		_log.get_child(-1).queue_free()
-	if _log.visible:
-		_fit()
 
 
 func _process(delta: float) -> void:
 	_until_refresh -= delta
-	if not visible or _until_refresh > 0.0:
+	if not is_visible_in_tree() or _until_refresh > 0.0:
 		return
 	_until_refresh = REFRESH_SECONDS
+	if not _grid.visible:
+		return
+	# ฮีโร่อยู่บนสุด แล้วตามลำดับที่ย้ายเข้ามา
+	var people: Array[Villager] = _sim.villagers.filter(Heroes.is_hero)
+	people.append_array(_sim.villagers.filter(func(who: Villager) -> bool: return not Heroes.is_hero(who)))
+	while _rows.size() < people.size():
+		_create_row()
+	var top := _scroll.scroll_vertical - ROW_HEIGHT
+	var bottom := _scroll.scroll_vertical + HEIGHT + ROW_HEIGHT
 	for i in _rows.size():
-		var villager := _sim.villagers[i]
-		for skill: int in Skills.Kind.values():
-			var label: Label = _rows[i][4 + skill]
-			label.text = str(villager.skill_level(skill))
-			label.modulate = Color("ffd24a") if villager.best_skill() == skill else Color.WHITE
-		_show_mood(_rows[i][2], villager)
-		var friends := _sim.bonds.friends_of(villager)
-		_rows[i][3].text = friends[0].name if friends else "-"
-		_rows[i][3].tooltip_text = bonds_text(_sim, villager)
-		_show_percent(_rows[i][-4], villager.hunger, Needs.HUNGRY)
-		_show_percent(_rows[i][-3], villager.tiredness, 1.0)
-		_rows[i][-2].text = activity(villager)
-		_rows[i][-1].text = reason_text(villager)
+		_rows[i].visible = i < people.size()
+		var y := i / 2 * (ROW_HEIGHT + 5.0)
+		if _rows[i].visible:
+			_rows[i].set_meta(&"who", people[i])
+			# อัปเดตเฉพาะแถวที่เห็น
+			if y > top and y < bottom:
+				_fill(i, people[i])
 
 
-func _show_mood(label: Label, villager: Villager) -> void:
-	label.text = Memories.level_name(villager.mood)
-	label.modulate = MOOD_COLORS[Memories.LEVEL_NAMES.find(label.text)]
-	label.tooltip_text = mood_text(_sim, villager)
+func _fill(index: int, who: Villager) -> void:
+	var parts := _parts[index]
+	parts[0].texture = Portraits.of(who)
+	(parts[0].material as ShaderMaterial).set_shader_parameter(&"health", who.health if who.health < 0.995 else -1.0)
+	parts[1].text = who.name
+	Kit.tint(parts[1], Kit.TITLE if Heroes.is_hero(who) else Kit.INK)
+	parts[2].text = activity(who)
+	parts[3].texture = Kit.mood_picture(who.mood)
+	parts[3].tooltip_text = "%s\n%s" % [Memories.level_name(who.mood), mood_text(_sim, who)]
+	var best := who.best_skill()
+	parts[4].modulate.a = 1.0 if best != -1 else 0.0
+	parts[5].text = str(who.skill_level(best as Skills.Kind)) if best != -1 else ""
+	if best != -1:
+		parts[4].texture = Kit.picture(Kit.SKILLS[best])
+		parts[4].tooltip_text = "  ".join(Skills.Kind.values().map(func(skill: int) -> String: return "%s %d" % [Skills.NAMES[skill], who.skill_level(skill)]))
+	fill_need(parts[6], who.hunger, Needs.HUNGRY)
+	fill_need(parts[7], who.tiredness, 1.0)
+	var reason := reason_text(who)
+	var bonds := bonds_text(_sim, who, 4)
+	_rows[index].tooltip_text = "%s%s\n%s%s" % [activity(who), " เพราะ" + reason if reason else "", Traits.text(who.traits), "\n" + bonds if bonds else ""]
+
+
+## แถบเต็มคืออิ่มหรือสดชื่น สีแดงเมื่อถึงระดับ warning
+static func fill_need(bar: ProgressBar, value: float, warning: float) -> void:
+	bar.value = clampf(1.0 - value, 0.0, 1.0)
+	Kit.paint_bar(bar, &"red" if value >= warning else &"brass" if value >= warning * 0.7 else &"green")
 
 
 ## อารมณ์และเรื่องที่มีผลอยู่ + ทำให้ดีขึ้น - ทำให้แย่ลง
@@ -157,12 +197,6 @@ static func bonds_text(sim: Simulation, villager: Villager, most := 20) -> Strin
 			var names: Array = groups[title].slice(0, most).map(func(v: Villager) -> String: return v.name)
 			lines.append("%s: %s" % [title, ", ".join(names)])
 	return "\n".join(lines)
-
-
-## ตัวเลขเป็นสีแดงเมื่อถึงระดับ warning
-static func _show_percent(label: Label, value: float, warning: float) -> void:
-	label.text = "%d%%" % roundi(value * 100.0)
-	label.modulate = Color("ff7a66") if value >= warning else Color.WHITE
 
 
 static func activity(villager: Villager) -> String:
@@ -294,16 +328,3 @@ static func reason_text(villager: Villager) -> String:
 		Villager.Reason.STOCK_FULL:
 			return "ของถึงเป้าแล้ว"
 	return ""
-
-
-func _add_cell(text: String) -> Label:
-	var label := _add_line(text)
-	_grid.add_child(label)
-	return label
-
-
-static func _add_line(text: String) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override(&"font_size", 14)
-	return label

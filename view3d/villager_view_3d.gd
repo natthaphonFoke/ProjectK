@@ -176,7 +176,7 @@ func _dress(skill: int) -> void:
 
 
 ## ผม หมวก และสีเสื้อมาจากเลขประจำตัว คนเดิมจึงหน้าตาเหมือนเดิมทุกครั้งที่เปิดเกม
-func _dress_little(skill: int) -> void:
+static func dress(model: Node3D, villager: Villager, skill: int, keep: Node = null) -> ShaderMaterial:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash(villager.id * 7919 + 13)
 	var hair := HAIR_STYLES[dice.randi() % HAIR_STYLES.size()]
@@ -204,8 +204,8 @@ func _dress_little(skill: int) -> void:
 		SKINS[dice.randi() % SKINS.size()], HERO_FELT[villager.hero] if &"robe" in worn else CLOTHS[dice.randi() % CLOTHS.size()], PANTS[dice.randi() % PANTS.size()],
 		HAIRS[dice.randi() % HAIRS.size()],
 		SCARVES[dice.randi() % SCARVES.size()] if villager.hero == -1 else HERO_ACCENT[villager.hero]]))
-	for part: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
-		if part == _load:
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if part == keep:
 			continue
 		part.material_override = material
 		if part.name in EXTRAS or part.name in HAIR_STYLES:
@@ -214,7 +214,11 @@ func _dress_little(skill: int) -> void:
 			else:
 				# ชิ้นที่ไม่ได้ใส่ก็ยังต้องขยับตามตัวทุกเฟรม
 				part.free()
-	_skin = material
+	return material
+
+
+func _dress_little(skill: int) -> void:
+	_skin = dress(_model, villager, skill, _load)
 	_bandage = _model.find_child("bandage")
 	_shown_hurt = 0.0
 	# กระสอบบนหลัง

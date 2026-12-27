@@ -3,6 +3,7 @@ extends PanelContainer
 ## ความดังของเสียงทั้งหมดและเพลง เต็มจอ และแนวภาพ จำค่าไว้ข้ามการเปิดเกม
 
 signal painted_chosen(on: bool)
+signal closed
 
 const DEFAULT_VOLUME := 0.7
 const SHARPNESS: Array[String] = ["ปกติ", "คมชัด", "คมชัดสุด"]
@@ -26,16 +27,22 @@ var _sharpness: Array[Button] = []
 
 func _ready() -> void:
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 8)
+	column.add_theme_constant_override(&"separation", 10)
 	add_child(column)
-	_add_slider(column, _slider, "เสียงทั้งหมด", "volume", DEFAULT_VOLUME, apply_volume)
-	_add_slider(column, _music, "เพลง", "music", Music.DEFAULT_VOLUME, Music.set_volume)
+	column.add_child(Kit.header("ตั้งค่า", closed.emit))
+	_add_slider(column, _slider, &"sound", "เสียงทั้งหมด", "volume", DEFAULT_VOLUME, apply_volume)
+	_add_slider(column, _music, &"music", "เพลง", "music", Music.DEFAULT_VOLUME, Music.set_volume)
 	_add_sharpness(column)
 	_full.text = "เต็มจอ (F11)"
+	_full.icon = Kit.glyph(&"screen")
 	_full.focus_mode = Control.FOCUS_NONE
 	_full.toggled.connect(set_full_screen)
 	column.add_child(_full)
 	_painted.text = "ภาพแนวภาพวาด"
+	_painted.icon = Kit.picture(&"brush")
+	for button: CheckButton in [_full, _painted]:
+		button.add_theme_constant_override(&"icon_max_width", 28)
+		button.add_theme_constant_override(&"h_separation", 10)
 	_painted.focus_mode = Control.FOCUS_NONE
 	_painted.set_pressed_no_signal(Look.painted)
 	_painted.toggled.connect(painted_chosen.emit)
@@ -45,13 +52,19 @@ func _ready() -> void:
 	_show_state()
 
 
-static func _add_slider(column: Control, slider: HSlider, title: String, key: String, start: float, apply: Callable) -> void:
+static func _add_row(column: Control, symbol: StringName, title: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 10)
 	column.add_child(row)
-	var label := Label.new()
-	label.text = title
-	label.custom_minimum_size.x = 96.0
+	row.add_child(Kit.image(Kit.glyph(symbol), 26.0))
+	var label := Kit.label(title)
+	label.custom_minimum_size.x = 118.0
 	row.add_child(label)
+	return row
+
+
+static func _add_slider(column: Control, slider: HSlider, symbol: StringName, title: String, key: String, start: float, apply: Callable) -> void:
+	var row := _add_row(column, symbol, title)
 	slider.max_value = 1.0
 	slider.step = 0.05
 	slider.custom_minimum_size = Vector2(180, 24)
@@ -75,12 +88,7 @@ static func apply_sharpness(screen: Viewport, level: int) -> void:
 
 
 func _add_sharpness(column: Control) -> void:
-	var row := HBoxContainer.new()
-	column.add_child(row)
-	var label := Label.new()
-	label.text = "ภาพ"
-	label.custom_minimum_size.x = 96.0
-	row.add_child(label)
+	var row := _add_row(column, &"look", "ความคมของภาพ")
 	for level in SHARPNESS.size():
 		var button := Button.new()
 		button.text = SHARPNESS[level]

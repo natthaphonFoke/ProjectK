@@ -5,6 +5,7 @@ extends VBoxContainer
 signal chosen(level: Raids.Level)
 
 const NAMES: Array[String] = ["สงบ", "ปกติ", "ท้าทาย"]
+const GLYPHS: Array[StringName] = [&"heart", &"shield", &"swords"]
 const HINTS: Array[String] = [
 	"ไม่มีสัตว์ร้ายและโจร สร้างเมืองสบายๆ", "มีภัยเป็นพัก รับมือได้ถ้าช่วยกัน", "ภัยมาถี่และมากันเยอะ อาจเสียคนที่รัก",
 ]
@@ -14,7 +15,7 @@ var level := Raids.Level.NORMAL:
 		level = value
 		_show()
 var buttons: Array[Button] = []
-var _hint := Label.new()
+var _hint := Kit.label("", 13, Kit.SOFT)
 
 
 func _init() -> void:
@@ -22,19 +23,15 @@ func _init() -> void:
 	var row := HBoxContainer.new()
 	add_child(row)
 	for i in NAMES.size():
-		var button := Button.new()
-		button.text = NAMES[i]
-		button.toggle_mode = true
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size.y = 32.0
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.pressed.connect(func() -> void:
+		var button := Kit.button(NAMES[i], Kit.glyph(GLYPHS[i]), func() -> void:
 			level = i as Raids.Level
-			chosen.emit(level))
+			chosen.emit(level), 15)
+		button.toggle_mode = true
+		button.custom_minimum_size.y = 36.0
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(button)
 		buttons.append(button)
-	_hint.add_theme_font_size_override(&"font_size", 13)
-	_hint.modulate = Color(1, 1, 1, 0.75)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_hint)
 	_show()
 

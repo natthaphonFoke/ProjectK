@@ -8,6 +8,7 @@ signal new_town_requested
 signal level_chosen(level: Raids.Level)
 signal title_requested
 signal quit_requested
+signal closed
 
 const FOLDER := "user://saves"
 const EXTENSION := ".save"
@@ -55,14 +56,18 @@ func setup(in_town := true) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 10)
 	add_child(column)
+	column.add_child(Kit.header("เมืองของฉัน", func() -> void:
+		hide()
+		closed.emit()))
 	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override(&"separation", 8)
+	row.visible = in_town
 	column.add_child(row)
-	if in_town:
-		_add_button(row, "บันทึก (F5)", save_requested.emit)
-		_add_button(row, "เมืองใหม่", new_town_requested.emit)
-		_add_button(row, "หน้าแรก", title_requested.emit)
-		_add_button(row, "ออกจากเกม", quit_requested.emit)
-	_add_button(row, "ปิด", hide)
+	row.add_child(Kit.button("บันทึก (F5)", Kit.glyph(&"save"), save_requested.emit))
+	row.add_child(Kit.button("เมืองใหม่", Kit.glyph(&"flag"), new_town_requested.emit))
+	row.add_child(Kit.button("หน้าแรก", Kit.glyph(&"home"), title_requested.emit))
+	row.add_child(Kit.button("ออกจากเกม", Kit.glyph(&"leave"), quit_requested.emit))
 	level_picker.visible = in_town
 	level_picker.chosen.connect(level_chosen.emit)
 	column.add_child(level_picker)
@@ -82,32 +87,42 @@ func refresh() -> void:
 		_list.remove_child(child)
 		child.queue_free()
 	for path in saved_paths():
-		var button := _add_button(_list, _describe(path), load_requested.emit.bind(path))
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_list.add_child(_create_row(path))
 	if _list.get_child_count() == 0:
-		var label := Label.new()
-		label.text = "ยังไม่มีเมืองที่บันทึกไว้"
+		var label := Kit.label("ยังไม่มีเมืองที่บันทึกไว้", 15, Kit.SOFT)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_list.add_child(label)
 
 
-func _describe(path: String) -> String:
+func _create_row(path: String) -> Button:
+	var button := Kit.button("", null, load_requested.emit.bind(path))
+	button.custom_minimum_size.y = 50.0
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 12.0
+	row.offset_right = -14.0
+	row.add_theme_constant_override(&"separation", 8)
+	button.add_child(row)
 	var result := SaveFile.read(path)
-	match result.status:
-		SaveFile.Status.DAMAGED, SaveFile.Status.MISSING:
-			return "ไฟล์เสีย เปิดไม่ได้ (%s)" % path.get_file()
-		SaveFile.Status.OTHER_VERSION:
-			return "บันทึกจากเกมคนละรุ่น เปิดไม่ได้ (%s)" % path.get_file()
-	var info: Dictionary = result.data.info
-	return "%s   %d คน   เล่นมา %d นาที   %s%s" % [
-		info.saved_at, info.population, info.minutes,
-		"อัตโนมัติ" if AUTO_MARK in path else "บันทึกเอง",
-		"   (ฉบับสำรอง)" if result.status == SaveFile.Status.FROM_BACKUP else ""]
-
-
-func _add_button(parent: Control, text: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(action)
-	parent.add_child(button)
+	if result.data.is_empty():
+		row.add_child(Kit.image(Kit.glyph(&"alert"), 26.0))
+		row.add_child(Kit.label("%s (%s)" % ["บันทึกจากเกมคนละรุ่น เปิดไม่ได้" if result.status == SaveFile.Status.OTHER_VERSION else "ไฟล์เสีย เปิดไม่ได้", path.get_file()], 14, Kit.BAD))
+	else:
+		var info: Dictionary = result.data.info
+		var is_auto := AUTO_MARK in path
+		row.add_child(Kit.image(Kit.picture(GoalPanel.ERA_PICTURES[clampi(result.data.sim.get("town", {}).get("era", 0), 0, Eras.LAST)]), 38.0))
+		var when := Kit.label(info.saved_at, 15)
+		when.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(when)
+		row.add_child(Kit.image(Kit.picture(&"people"), 28.0))
+		row.add_child(Kit.label(str(info.population), 15))
+		row.add_child(Kit.image(Kit.glyph(&"time"), 18.0))
+		row.add_child(Kit.label("%d:%02d ชม." % [int(info.minutes) / 60, int(info.minutes) % 60], 14, Kit.SOFT))
+		var kind := Kit.label("อัตโนมัติ" if is_auto else "บันทึกเอง", 13, Kit.SOFT if is_auto else Kit.GOOD)
+		kind.custom_minimum_size.x = 74.0
+		kind.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(kind)
+		button.tooltip_text = "โหลดเมืองนี้%s" % (" (จากฉบับสำรอง)" if result.status == SaveFile.Status.FROM_BACKUP else "")
+	for part: Control in [row] + row.get_children():
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return button

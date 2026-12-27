@@ -8,7 +8,6 @@
 [ext_resource type="Script" path="res://view/message_log.gd" id="14"]
 [ext_resource type="Script" path="res://view/speed_bar.gd" id="15"]
 [ext_resource type="Script" path="res://view/save_menu.gd" id="16"]
-
 [ext_resource type="Script" path="res://view/settings_panel.gd" id="17"]
 [ext_resource type="Script" path="res://view/person_panel.gd" id="18"]
 [ext_resource type="Script" path="res://view/order_bar.gd" id="19"]
@@ -24,31 +23,59 @@
 [ext_resource type="Script" path="res://view/new_town_panel.gd" id="29"]
 [ext_resource type="Script" path="res://view/hover_panel.gd" id="30"]
 [ext_resource type="Script" path="res://view/request_panel.gd" id="31"]
+[ext_resource type="Script" path="res://view/clock_panel.gd" id="32"]
+[ext_resource type="Script" path="res://view/compass.gd" id="33"]
 
 [node name="UI" type="CanvasLayer"]
 
 [node name="Info" type="PanelContainer" parent="."]
 anchors_preset = 3
 anchor_left = 1.0
-anchor_top = 1.0
 anchor_right = 1.0
+anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = -16.0
-offset_top = -144.0
-offset_right = -16.0
-offset_bottom = -144.0
+offset_left = -14.0
+offset_top = -116.0
+offset_right = -14.0
+offset_bottom = -116.0
 grow_horizontal = 0
 grow_vertical = 0
 script = ExtResource("30")
 
+[node name="Messages" type="VBoxContainer" parent="."]
+mouse_filter = 2
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = -96.0
+offset_right = 14.0
+offset_bottom = -96.0
+grow_vertical = 0
+script = ExtResource("14")
+
+[node name="Compass" type="Control" parent="."]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -82.0
+offset_right = 82.0
+offset_bottom = -12.0
+grow_vertical = 0
+script = ExtResource("33")
+
 [node name="BuildBar" type="VBoxContainer" parent="."]
+mouse_filter = 2
 anchors_preset = 7
 anchor_left = 0.5
-anchor_top = 1.0
 anchor_right = 0.5
+anchor_top = 1.0
 anchor_bottom = 1.0
-offset_top = -98.0
-offset_bottom = -12.0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 0.0
+offset_bottom = 0.0
 grow_horizontal = 2
 grow_vertical = 0
 script = ExtResource("7")
@@ -57,101 +84,87 @@ script = ExtResource("7")
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -170.0
-offset_right = -170.0
+offset_left = 42.0
 offset_top = 8.0
+offset_right = 42.0
+offset_bottom = 8.0
 grow_horizontal = 2
+theme_type_variation = &"BarPanel"
 script = ExtResource("8")
 
+[node name="Clock" type="Control" parent="."]
+anchors_preset = 0
+offset_left = 10.0
+offset_top = 6.0
+offset_right = 280.0
+offset_bottom = 92.0
+script = ExtResource("32")
+
 [node name="SpeedBar" type="HBoxContainer" parent="."]
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -136.0
-offset_bottom = -104.0
-grow_vertical = 0
+theme_override_constants/separation = 3
+anchors_preset = 0
+offset_left = 100.0
+offset_top = 47.0
+offset_right = 100.0
+offset_bottom = 47.0
 script = ExtResource("15")
 
-[node name="Clock" type="Label" parent="."]
-theme_override_colors/font_outline_color = Color(0.1, 0.07, 0.06, 0.85)
-theme_override_constants/outline_size = 5
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 316.0
-offset_top = -134.0
-offset_bottom = -106.0
-grow_vertical = 0
+[node name="HeroBar" type="GridContainer" parent="."]
+anchors_preset = 0
+offset_left = 14.0
+offset_top = 102.0
+offset_right = 14.0
+offset_bottom = 102.0
+script = ExtResource("21")
 
 [node name="Side" type="VBoxContainer" parent="."]
+mouse_filter = 2
+theme_override_constants/separation = 10
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -16.0
-offset_top = 12.0
-offset_right = -16.0
+offset_left = -12.0
+offset_top = 8.0
+offset_right = -12.0
+offset_bottom = 8.0
 grow_horizontal = 0
-mouse_filter = 2
-theme_override_constants/separation = 22
 
 [node name="Toggles" type="GridContainer" parent="Side"]
 layout_mode = 2
+size_flags_horizontal = 8
 mouse_filter = 2
-alignment = 2
 columns = 4
 
 [node name="WorldMap" type="Button" parent="Side/Toggles"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-focus_mode = 0
-text = "แผนที่โลก"
+toggle_mode = true
 
 [node name="Festival" type="Button" parent="Side/Toggles"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-focus_mode = 0
-text = "จัดเทศกาล"
 
 [node name="Villagers" type="Button" parent="Side/Toggles"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-focus_mode = 0
 toggle_mode = true
-text = "ชาวบ้าน"
 
 [node name="Targets" type="Button" parent="Side/Toggles"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-focus_mode = 0
 toggle_mode = true
-text = "เป้าคลัง"
 
 [node name="AutoAccept" type="Button" parent="Side/Toggles"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-focus_mode = 0
 toggle_mode = true
-text = "รับคนอัตโนมัติ"
 
 [node name="Settings" type="Button" parent="Side/Toggles"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-focus_mode = 0
 toggle_mode = true
-text = "ตั้งค่า"
 
 [node name="Help" type="Button" parent="Side/Toggles"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-focus_mode = 0
-text = "วิธีเล่น"
+toggle_mode = true
 
 [node name="Menu" type="Button" parent="Side/Toggles"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-focus_mode = 0
-text = "บันทึก/โหลด"
+toggle_mode = true
 
 [node name="GuidePanel" type="PanelContainer" parent="Side"]
 visible = false
@@ -170,152 +183,192 @@ layout_mode = 2
 size_flags_horizontal = 8
 script = ExtResource("31")
 
-[node name="SettingsPanel" type="PanelContainer" parent="Side"]
-visible = false
-layout_mode = 2
-size_flags_horizontal = 8
-script = ExtResource("17")
-
-[node name="TargetPanel" type="PanelContainer" parent="Side"]
-visible = false
-layout_mode = 2
-size_flags_horizontal = 8
-script = ExtResource("11")
-
-[node name="VillagerPanel" type="PanelContainer" parent="Side"]
-visible = false
-layout_mode = 2
-size_flags_horizontal = 8
-script = ExtResource("12")
-
 [node name="PersonPanel" type="PanelContainer" parent="Side"]
 visible = false
 layout_mode = 2
 size_flags_horizontal = 8
 script = ExtResource("18")
 
+[node name="OrderBar" type="GridContainer" parent="."]
+columns = 3
+anchors_preset = 3
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -12.0
+offset_top = -12.0
+offset_right = -12.0
+offset_bottom = -12.0
+grow_horizontal = 0
+grow_vertical = 0
+script = ExtResource("19")
+
 [node name="ApplicantPanel" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 7
 anchor_left = 0.5
-anchor_top = 1.0
 anchor_right = 0.5
+anchor_top = 1.0
 anchor_bottom = 1.0
-offset_top = -186.0
-offset_bottom = -142.0
+offset_left = 0.0
+offset_top = -176.0
+offset_right = 0.0
+offset_bottom = -176.0
 grow_horizontal = 2
 grow_vertical = 0
 script = ExtResource("13")
+
+[node name="AlertPanel" type="PanelContainer" parent="."]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = 42.0
+offset_top = 62.0
+offset_right = 42.0
+offset_bottom = 62.0
+grow_horizontal = 2
+script = ExtResource("20")
+
+[node name="TradePanel" type="PanelContainer" parent="."]
+visible = false
+offset_left = 14.0
+offset_top = 278.0
+script = ExtResource("22")
 
 [node name="StoryPanel" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_top = 112.0
+offset_left = 0.0
+offset_top = 104.0
+offset_right = 0.0
+offset_bottom = 104.0
 grow_horizontal = 2
+theme_type_variation = &"WindowPanel"
 script = ExtResource("24")
+
+[node name="SettingsPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 0.0
+offset_bottom = 0.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"WindowPanel"
+script = ExtResource("17")
+
+[node name="TargetPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 0.0
+offset_bottom = 0.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"WindowPanel"
+script = ExtResource("11")
+
+[node name="VillagerPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 0.0
+offset_bottom = 0.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"WindowPanel"
+script = ExtResource("12")
 
 [node name="VictoryPanel" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 8
 anchor_left = 0.5
-anchor_top = 0.5
 anchor_right = 0.5
+anchor_top = 0.5
 anchor_bottom = 0.5
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 0.0
+offset_bottom = 0.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_type_variation = &"WindowPanel"
 script = ExtResource("26")
 
 [node name="HelpPanel" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 8
 anchor_left = 0.5
-anchor_top = 0.5
 anchor_right = 0.5
+anchor_top = 0.5
 anchor_bottom = 0.5
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 0.0
+offset_bottom = 0.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_type_variation = &"WindowPanel"
 script = ExtResource("27")
 
 [node name="NewTownPanel" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 8
 anchor_left = 0.5
-anchor_top = 0.5
 anchor_right = 0.5
+anchor_top = 0.5
 anchor_bottom = 0.5
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 0.0
+offset_bottom = 0.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_type_variation = &"WindowPanel"
 script = ExtResource("29")
 
 [node name="SaveMenu" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 8
 anchor_left = 0.5
+anchor_right = 0.5
 anchor_top = 0.5
-anchor_right = 0.5
 anchor_bottom = 0.5
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 0.0
+offset_bottom = 0.0
 grow_horizontal = 2
 grow_vertical = 2
+theme_type_variation = &"WindowPanel"
 script = ExtResource("16")
-
-[node name="Messages" type="VBoxContainer" parent="."]
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -180.0
-offset_bottom = -180.0
-grow_vertical = 0
-mouse_filter = 2
-script = ExtResource("14")
-
-[node name="OrderBar" type="HBoxContainer" parent="."]
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -16.0
-offset_top = -136.0
-offset_right = -16.0
-offset_bottom = -104.0
-grow_horizontal = 0
-grow_vertical = 0
-script = ExtResource("19")
-
-[node name="AlertPanel" type="PanelContainer" parent="."]
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -170.0
-offset_right = -170.0
-offset_top = 82.0
-grow_horizontal = 2
-script = ExtResource("20")
-
-[node name="HeroBar" type="VBoxContainer" parent="."]
-offset_left = 16.0
-offset_top = 104.0
-script = ExtResource("21")
-
-[node name="TradePanel" type="PanelContainer" parent="."]
-visible = false
-anchors_preset = 4
-anchor_top = 0.45
-anchor_bottom = 0.45
-offset_left = 16.0
-grow_vertical = 2
-script = ExtResource("22")
 
 [node name="WorldMapPanel" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 24.0
-offset_top = 24.0
-offset_right = -24.0
-offset_bottom = -24.0
+offset_left = 16.0
+offset_top = 12.0
+offset_right = -16.0
+offset_bottom = -12.0
+theme_type_variation = &"WindowPanel"
 script = ExtResource("23")

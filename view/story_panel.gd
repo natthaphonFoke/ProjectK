@@ -1,15 +1,16 @@
 class_name StoryPanel
 extends PanelContainer
-## เหตุการณ์ที่รอผู้เล่นเลือก มีสองทาง บอกผลของแต่ละทางไว้ก่อน
+## เหตุการณ์ที่รอผู้เล่นเลือก มีสองทาง บอกราคาและผลของแต่ละทางไว้ก่อน
 
 const REFRESH_SECONDS := 0.25
 
 var _sim: Simulation
-var _title := Label.new()
-var _text := Label.new()
+var _title := Kit.title("", 21)
+var _text := Kit.label("", 16)
 var _buttons: Array[Button] = []
 var _hints: Array[Label] = []
-var _time := ProgressBar.new()
+var _prices: Array[HBoxContainer] = []
+var _time := Kit.bar(&"brass", 9.0)
 var _until_refresh := 0.0
 
 
@@ -18,35 +19,34 @@ func setup(sim: Simulation) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 8)
 	add_child(column)
-	_title.add_theme_font_size_override(&"font_size", 20)
-	_title.modulate = Color("ffe08a")
 	column.add_child(_title)
+	column.add_child(Kit.divider(180.0))
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text.custom_minimum_size.x = 440.0
+	_text.custom_minimum_size.x = 470.0
+	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_text)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 12)
+	row.add_theme_constant_override(&"separation", 14)
 	column.add_child(row)
 	for choice in 2:
 		var side := VBoxContainer.new()
 		side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(side)
-		var button := Button.new()
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(214.0, 40.0)
-		button.pressed.connect(func() -> void: sim.stories.choose(choice))
+		var button := Kit.button("", null, func() -> void: sim.stories.choose(choice))
+		button.custom_minimum_size = Vector2(228.0, 42.0)
 		side.add_child(button)
 		_buttons.append(button)
-		var hint := Label.new()
+		var price := HBoxContainer.new()
+		price.alignment = BoxContainer.ALIGNMENT_CENTER
+		side.add_child(price)
+		_prices.append(price)
+		var hint := Kit.label("", 13, Kit.SOFT)
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hint.add_theme_font_size_override(&"font_size", 13)
-		hint.modulate.a = 0.8
-		hint.custom_minimum_size.x = 214.0
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint.custom_minimum_size.x = 228.0
 		side.add_child(hint)
 		_hints.append(hint)
 	_time.max_value = Stories.PATIENCE
-	_time.show_percentage = false
-	_time.custom_minimum_size.y = 6.0
 	column.add_child(_time)
 	sim.stories.came.connect(_fill)
 	sim.stories.ended.connect(func(_kind: Stories.Kind, _choice: int, _result: String) -> void: hide())
@@ -73,11 +73,8 @@ func _fill() -> void:
 	for choice in 2:
 		_buttons[choice].text = stories.fill(Stories.CHOICES[kind][choice][0])
 		_hints[choice].text = stories.fill(Stories.CHOICES[kind][choice][1])
-	var price := Goods.describe(stories.cost())
-	if stories.coin_cost() > 0:
-		price = "เหรียญ %d" % stories.coin_cost()
-	if not price.is_empty():
-		_hints[0].text = "จ่าย %s\n%s" % [price, _hints[0].text]
+	Kit.fill_price(_prices[0], stories.cost(), 16, stories.coin_cost(), _sim.town.stock)
+	_prices[0].visible = _prices[0].get_child_count() > 0
 	_until_refresh = 0.0
 	# ป้ายที่ตัดบรรทัดรู้ความสูงจริงหลังจัดวางหนึ่งครั้ง
 	reset_size.call_deferred()

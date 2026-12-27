@@ -2,14 +2,16 @@ class_name HoverPanel
 extends PanelContainer
 ## บอกว่าใต้เมาส์คืออะไร มุมขวาล่าง หลบไปทางซ้ายเมื่อหน้าต่างด้านขวายาวลงมาถึง
 
-const WIDTH := 236.0
+const WIDTH := 214.0
 const GAP := 8.0
-const MARGIN := 16.0
+const MARGIN := 14.0
+const LOW := 116.0
+const RAISED := 164.0
 
 ## คอลัมน์หน้าต่างด้านขวา
 var side: Control
-var _what := _create_label(Color("fff3dc"))
-var _problem := _create_label(Color("ff9a86"))
+var _what := _create_label(Kit.INK)
+var _problem := _create_label(Kit.BAD)
 
 
 func _init() -> void:
@@ -37,15 +39,19 @@ func _process(_delta: float) -> void:
 	reset_size()
 	var is_blocked := side != null and side.position.y + side.size.y > position.y - GAP
 	var right := -MARGIN - (side.size.x + GAP if is_blocked else 0.0)
-	if offset_right != right:
+	# หลบขึ้นไปพ้นถาดก่อสร้างด้วย
+	var bottom := -RAISED if is_blocked else -LOW
+	if offset_right != right or offset_bottom != bottom:
 		offset_left = right - size.x
 		offset_right = right
+		offset_top = bottom - size.y
+		offset_bottom = bottom
 
 
 static func _create_label(color: Color) -> Label:
 	var label := Label.new()
 	label.custom_minimum_size.x = WIDTH
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.modulate = color
+	Kit.tint(label, color)
 	label.add_theme_font_size_override(&"font_size", 14)
 	return label

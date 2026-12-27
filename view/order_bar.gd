@@ -1,11 +1,12 @@
 class_name OrderBar
-extends HBoxContainer
-## ธงคำสั่ง: เลือกแล้วคลิกที่จะปัก ชาวบ้านที่แข็งแรงมารวมตัวที่ธง ถอยไม่ต้องเลือกที่
+extends GridContainer
+## ธงคำสั่งมุมขวาล่าง: เลือกแล้วคลิกที่จะปัก ชาวบ้านที่แข็งแรงมารวมตัวที่ธง ถอยไม่ต้องเลือกที่
 
+const SIZE := 46.0
 const FLAGS: Array[Array] = [
-	["ธงบุก (Z)", BuildController.Tool.FLAG_ATTACK, KEY_Z, "คนที่แข็งแรงไปรวมที่ธงแล้วไล่ตามผู้บุกรุก", Color("ff9a86")],
-	["ธงป้องกัน (X)", BuildController.Tool.FLAG_DEFEND, KEY_X, "คนที่แข็งแรงมายืนเฝ้ารอบธง ไม่ไล่ตามไปไกล", Color("a8ccff")],
-	["ธงเฝ้าย่าน (V)", BuildController.Tool.FLAG_POST, KEY_V, "ฮีโร่แบ่งกันลาดตระเวนรอบธงนี้ ปักได้ 4 ที่", Color("ffd98a")],
+	[&"flag_red", BuildController.Tool.FLAG_ATTACK, KEY_Z, "ธงบุก (Z)\nคนที่แข็งแรงไปรวมที่ธงแล้วไล่ตามผู้บุกรุก"],
+	[&"flag_blue", BuildController.Tool.FLAG_DEFEND, KEY_X, "ธงป้องกัน (X)\nคนที่แข็งแรงมายืนเฝ้ารอบธง ไม่ไล่ตามไปไกล"],
+	[&"flag_gold", BuildController.Tool.FLAG_POST, KEY_V, "ธงเฝ้าย่าน (V)\nฮีโร่แบ่งกันลาดตระเวนรอบธงนี้ ปักได้ 4 ที่"],
 ]
 
 var _controller: BuildController
@@ -17,12 +18,12 @@ var _clear := Button.new()
 func setup(controller: BuildController) -> void:
 	_controller = controller
 	for flag: Array in FLAGS:
-		var button := _add(Button.new(), flag[0], flag[3], flag[4])
+		var button := _add(Button.new(), flag[0], flag[3])
 		button.toggle_mode = true
 		button.pressed.connect(_choose.bind(flag[1]))
 		_buttons.append(button)
-	_add(_retreat, "ถอย (C)", "ทุกคนหลบเข้าบ้าน ไม่มีใครสู้", Color.WHITE).pressed.connect(_call_retreat)
-	_add(_clear, "เก็บธง", "ให้แต่ละคนตัดสินใจเอง ธงเก็บเองเมื่อสงบแล้ว", Color.WHITE).pressed.connect(controller.sim.battle.clear_flag)
+	_add(_retreat, &"retreat", "ถอย (C)\nทุกคนหลบเข้าบ้าน ไม่มีใครสู้").pressed.connect(_call_retreat)
+	_add(_clear, &"undo", "เก็บธง\nให้แต่ละคนตัดสินใจเอง ธงเก็บเองเมื่อสงบแล้ว").pressed.connect(controller.sim.battle.clear_flag)
 	controller.tool_changed.connect(_refresh)
 	controller.sim.battle.flag_changed.connect(_refresh)
 	for change: Signal in [controller.sim.heroes.risen, controller.sim.villager_joined, controller.sim.villager_died, controller.sim.villager_left]:
@@ -30,12 +31,8 @@ func setup(controller: BuildController) -> void:
 	_refresh()
 
 
-func _add(button: Button, text: String, tip: String, color: Color) -> Button:
-	button.text = text
-	button.tooltip_text = tip
-	button.focus_mode = Control.FOCUS_NONE
-	button.self_modulate = color
-	button.add_theme_font_size_override(&"font_size", 14)
+func _add(button: Button, symbol: StringName, tip: String) -> Button:
+	Kit.dress_round(button, symbol, tip, SIZE)
 	add_child(button)
 	return button
 

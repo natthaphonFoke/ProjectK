@@ -7,25 +7,33 @@ signal look_requested(cell: Vector2i)
 const REFRESH_SECONDS := 0.25
 
 var _sim: Simulation
-var _text := Label.new()
+var _foes := HBoxContainer.new()
+var _foe_text := Kit.label("", 15, Kit.BAD)
+var _fallen_box := HBoxContainer.new()
+var _face := Kit.portrait(null, 34.0)
+var _time := Kit.bar(&"red", 11.0)
+var _fallen_text := Kit.label("", 15, Kit.BAD)
 var _until_refresh := 0.0
 
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 12)
+	row.add_theme_constant_override(&"separation", 14)
 	add_child(row)
-	_text.modulate = Color("ff9a86")
-	row.add_child(_text)
-	var button := Button.new()
-	button.text = "ไปดู"
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(func() -> void:
+	row.add_child(_foes)
+	_foes.add_child(Kit.image(Kit.glyph(&"swords"), 24.0))
+	_foes.add_child(_foe_text)
+	row.add_child(_fallen_box)
+	_fallen_box.add_child(_face)
+	_fallen_box.add_child(_fallen_text)
+	_time.custom_minimum_size.x = 80.0
+	_time.max_value = Battle.RESCUE_TIME
+	_fallen_box.add_child(_time)
+	row.add_child(Kit.round_button(&"look", "ไปดู", func() -> void:
 		var cell := _where()
 		if cell != Town.NOWHERE:
-			look_requested.emit(cell))
-	row.add_child(button)
+			look_requested.emit(cell), 34.0))
 	hide()
 
 
@@ -36,17 +44,22 @@ func _process(delta: float) -> void:
 	_until_refresh = REFRESH_SECONDS
 	var lines := PackedStringArray()
 	var foes := _known_foes()
-	if not foes.is_empty():
-		for kind: Foe.Kind in Foe.Kind.values():
-			var count := foes.filter(func(enemy: Foe) -> bool: return enemy.kind == kind).size()
-			if count > 0:
-				lines.append("%s %d %s" % [Foe.NAMES[kind], count, "คน" if kind in [Foe.Kind.BANDIT, Foe.Kind.THIEF] else "ตัว"])
+	for kind: Foe.Kind in Foe.Kind.values():
+		var count := foes.filter(func(enemy: Foe) -> bool: return enemy.kind == kind).size()
+		if count > 0:
+			lines.append("%s %d" % [Foe.NAMES[kind], count])
+	_foes.visible = not foes.is_empty()
+	_foe_text.text = "  ".join(lines)
 	var fallen := _fallen()
+	_fallen_box.visible = not fallen.is_empty()
 	if not fallen.is_empty():
-		var least: float = fallen.map(func(v: Villager) -> float: return v.down_time).min()
-		lines.append("บาดเจ็บสาหัส %d คน ช่วยได้อีก %d วินาที" % [fallen.size(), ceili(least)])
-	visible = not lines.is_empty()
-	_text.text = "  ".join(lines)
+		var first := fallen[0]
+		_face.texture = Portraits.of(first)
+		(_face.material as ShaderMaterial).set_shader_parameter(&"health", 0.0)
+		_time.value = first.down_time
+		_fallen_text.text = "%s%s %d วิ" % [first.name, " +%d" % (fallen.size() - 1) if fallen.size() > 1 else "", ceili(first.down_time)]
+		_fallen_box.tooltip_text = "บาดเจ็บสาหัส %d คน %s ช่วยได้อีก %d วินาที" % [fallen.size(), first.name, ceili(first.down_time)]
+	visible = _foes.visible or _fallen_box.visible
 	reset_size()
 
 
@@ -55,8 +68,11 @@ func _known_foes() -> Array[Foe]:
 	return _sim.raids.foes.filter(func(enemy: Foe) -> bool: return enemy.spotted or enemy.kind != Foe.Kind.THIEF)
 
 
+## คนที่เหลือเวลาน้อยที่สุดมาก่อน
 func _fallen() -> Array[Villager]:
-	return _sim.villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.DOWN and v.partner == 0)
+	var found := _sim.villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.DOWN and v.partner == 0)
+	found.sort_custom(func(a: Villager, b: Villager) -> bool: return a.down_time < b.down_time)
+	return found
 
 
 func _where() -> Vector2i:

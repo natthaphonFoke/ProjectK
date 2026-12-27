@@ -3,6 +3,7 @@ extends PanelContainer
 ## วิธีเล่นและปุ่มลัดทั้งหมดในหน้าเดียว เปิดด้วย F1
 
 signal guide_requested
+signal closed
 
 const KEYS: Array[Array] = [
 	["W A S D หรือลูกศร", "เลื่อนกล้อง"], ["Q E หรือลากเมาส์ขวา", "หมุนกล้อง"], ["ลูกกลิ้งเมาส์", "ซูม"], ["Home", "กลับกลางเมือง"],
@@ -10,14 +11,15 @@ const KEYS: Array[Array] = [
 	["Z X", "ธงบุก ธงป้องกัน"], ["C", "ถอยและเก็บธง"], ["V", "ธงเฝ้าย่าน เมื่อมีฮีโร่"], ["M", "แผนที่โลก"],
 	["T", "แสงกลางวันตลอด"], ["F5", "บันทึก"], ["F11", "เต็มจอ"], ["F1", "เปิดหรือปิดหน้านี้"],
 ]
-const TIPS: Array[String] = [
-	"อาคารต้องติดถนนที่ต่อถึงศาลากลาง และต้องมีคนมาสร้างให้เสร็จก่อน",
-	"เลือกอาคารที่ของยังไม่พอไว้ได้ ชาวบ้านจะไปหาของที่ขาดมาให้",
-	"วางบ้าน 4 หลังติดกันเป็นสี่เหลี่ยม จะรวมเป็นบ้านใหญ่หลังเดียว และคนข้างบ้านจะมานั่งล้อมกองไฟด้วยกัน",
-	"โรงงานเสียงดัง ตั้งให้ห่างบ้านคนจะมีความสุขกว่า",
-	"คนที่ล้มบาดเจ็บยังไม่ตาย ส่งคนไปหามกลับให้ทันเวลา",
-	"ใครสู้เก่งหรือช่วยคนบ่อย จะกลายเป็นฮีโร่ของเมืองเอง",
-	"บ้านงามและคฤหาสน์จ่ายภาษีทุกเย็น ถ้ามีเอลและผ้าให้พอ",
+## ภาพและคำแนะนำ
+const TIPS: Array[Array] = [
+	[&"paving", "อาคารต้องติดถนนที่ต่อถึงศาลากลาง และต้องมีคนมาสร้างให้เสร็จก่อน"],
+	[&"wood", "ราคาสีแดงคือของยังไม่พอ แต่วางไว้ก่อนได้ ชาวบ้านจะไปหาของที่ขาดมาให้"],
+	[&"house", "ระบายบ้านให้กว้างขึ้น บ้านจะใหญ่ขึ้นและต่อกันเป็นชุมชน เพื่อนบ้านจะมานั่งล้อมกองไฟด้วยกัน"],
+	[&"tools", "โรงงานเสียงดัง ตั้งให้ห่างบ้านคนจะมีความสุขกว่า"],
+	[&"people", "คนที่ล้มบาดเจ็บยังไม่ตาย ส่งคนไปหามกลับให้ทันเวลา"],
+	[&"castle", "ใครสู้เก่งหรือช่วยคนบ่อย จะกลายเป็นฮีโร่ของเมืองเอง"],
+	[&"coin", "บ้านงามและคฤหาสน์จ่ายภาษีทุกเย็น ถ้ามีเอลและผ้าให้พอ"],
 ]
 
 
@@ -25,38 +27,29 @@ func setup() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 10)
 	add_child(column)
-	var top := HBoxContainer.new()
-	column.add_child(top)
-	var title := _label(top, "วิธีเล่น", 22)
-	title.add_theme_color_override(&"font_color", Color("ffe08a"))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(top, "สอนทีละขั้น", func() -> void:
-		hide()
-		guide_requested.emit())
-	_button(top, "ปิด (F1)", hide)
+	column.add_child(Kit.header("วิธีเล่น", closed.emit, "ปิด (F1)"))
 	var grid := GridContainer.new()
 	grid.columns = 4
-	grid.add_theme_constant_override(&"h_separation", 16)
+	grid.add_theme_constant_override(&"h_separation", 12)
+	grid.add_theme_constant_override(&"v_separation", 4)
 	column.add_child(grid)
 	for pair in KEYS:
-		_label(grid, pair[0], 14).add_theme_color_override(&"font_color", Color("ffd98a"))
-		_label(grid, pair[1], 14)
-	column.add_child(HSeparator.new())
+		var cap := PanelContainer.new()
+		cap.theme_type_variation = &"NotePanel"
+		cap.size_flags_horizontal = Control.SIZE_SHRINK_END
+		var key := Kit.label(pair[0], 13, Kit.TITLE)
+		cap.add_child(key)
+		grid.add_child(cap)
+		grid.add_child(Kit.label(pair[1], 14))
+	column.add_child(Kit.divider(220.0, true))
 	for tip in TIPS:
-		_label(column, "- " + tip, 14)
-
-
-func _label(parent: Control, text: String, font_size: int) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override(&"font_size", font_size)
-	parent.add_child(label)
-	return label
-
-
-func _button(parent: Control, text: String, action: Callable) -> void:
-	var button := Button.new()
-	button.text = text
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(action)
-	parent.add_child(button)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override(&"separation", 8)
+		column.add_child(row)
+		row.add_child(Kit.image(Kit.picture(tip[0]), 26.0))
+		row.add_child(Kit.label(tip[1], 14))
+	var again := Kit.button("สอนทีละขั้นอีกครั้ง", Kit.glyph(&"next"), func() -> void:
+		closed.emit()
+		guide_requested.emit())
+	again.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(again)

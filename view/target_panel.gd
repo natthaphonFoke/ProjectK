@@ -1,81 +1,100 @@
 class_name TargetPanel
 extends PanelContainer
-## ให้ผู้เล่นตั้งว่าจะเริ่มและหยุดหาของแต่ละชนิดเมื่อไร
+## ให้ผู้เล่นตั้งว่าจะเริ่มและหยุดหาของแต่ละชนิดเมื่อไร แถบกลางคือของที่มีตอนนี้
+
+signal closed
 
 const CHANGE := 10
 
 var _town: Town
 var _stock: Stockpile
-var _grid := GridContainer.new()
-var _low: Dictionary[int, Label] = {}
-var _high: Dictionary[int, Label] = {}
-var _status: Dictionary[int, Label] = {}
-## ทุกช่องในแถวของของแต่ละชนิด
-var _rows: Dictionary[int, Array] = {}
+var _rows: Dictionary[int, HBoxContainer] = {}
 
 
 func setup(town: Town) -> void:
 	_town = town
 	_stock = town.stock
-	_grid.columns = 8
-	_grid.add_theme_constant_override(&"h_separation", 8)
-	add_child(_grid)
-	for text: String in ["", "", "เริ่มเมื่อต่ำกว่า", "", "", "หยุดเมื่อถึง", "", ""]:
-		_add_label(text)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 4)
+	add_child(column)
+	column.add_child(Kit.header("เป้าคลัง", closed.emit))
+	var heads := HBoxContainer.new()
+	heads.add_theme_constant_override(&"separation", 6)
+	column.add_child(heads)
+	for part: Array in [[&"", "", 104.0], [&"search", "เริ่มหาเมื่อต่ำกว่า", 104.0], [&"", "", 124.0], [&"check", "หยุดเมื่อถึง", 104.0]]:
+		var head := HBoxContainer.new()
+		head.alignment = BoxContainer.ALIGNMENT_CENTER
+		head.custom_minimum_size.x = part[2]
+		heads.add_child(head)
+		if part[0]:
+			head.add_child(Kit.image(Kit.glyph(part[0]), 16.0))
+			head.add_child(Kit.label(part[1], 13, Kit.SOFT))
 	for kind: int in Skills.FOR_GOODS:
-		var first := _grid.get_child_count()
-		_add_label(Goods.NAMES[kind])
-		_low[kind] = _add_stepper(kind, 1, 0)
-		_high[kind] = _add_stepper(kind, 0, 1)
-		_status[kind] = _add_label("")
-		_status[kind].custom_minimum_size.x = 70
-		_rows[kind] = _grid.get_children().slice(first)
+		_rows[kind] = _create_row(kind)
+		column.add_child(_rows[kind])
 	_stock.changed.connect(_refresh)
-	town.changed.connect(_show_rows)
-	_show_rows()
+	town.changed.connect(_refresh)
+	visibility_changed.connect(_refresh)
 	_refresh()
 
 
-## ของที่ต้องมีโรงงานก่อน แสดงเมื่อมีโรงงานแล้ว
-func _show_rows() -> void:
-	for kind in _rows:
-		for part: Control in _rows[kind]:
-			part.visible = _town.can_get(kind)
+func _create_row(kind: Goods.Kind) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 6)
+	var what := HBoxContainer.new()
+	what.custom_minimum_size.x = 104.0
+	row.add_child(what)
+	what.add_child(Kit.goods_icon(kind, 32.0))
+	what.add_child(Kit.label(Goods.NAMES[kind], 14))
+	row.add_child(_create_stepper(kind, 1, 0))
+	var middle := HBoxContainer.new()
+	middle.custom_minimum_size.x = 124.0
+	middle.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(middle)
+	var bar := Kit.bar(&"green", 12.0)
+	bar.custom_minimum_size.x = 92.0
+	middle.add_child(bar)
+	middle.add_child(Kit.image(null, 18.0))
+	row.add_child(_create_stepper(kind, 0, 1))
+	return row
 
 
-func _add_label(text: String) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override(&"font_size", 14)
-	_grid.add_child(label)
-	return label
-
-
-func _add_stepper(kind: Goods.Kind, low_step: int, high_step: int) -> Label:
-	_add_button("−", kind, -low_step, -high_step)
-	var label := _add_label("")
-	_add_button("+", kind, low_step, high_step)
-	return label
-
-
-func _add_button(text: String, kind: Goods.Kind, low_step: int, high_step: int) -> void:
-	var button := Button.new()
-	button.text = text
-	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(30, 28)
-	button.pressed.connect(func() -> void:
-		var low := _stock.low_target(kind) + low_step * CHANGE
-		var high := _stock.high_target(kind) + high_step * CHANGE
+func _create_stepper(kind: Goods.Kind, low_step: int, high_step: int) -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.custom_minimum_size.x = 104.0
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override(&"separation", 3)
+	var change := func(way: int) -> void:
+		var low := _stock.low_target(kind) + way * low_step * CHANGE
+		var high := _stock.high_target(kind) + way * high_step * CHANGE
 		# ไม่ให้สองเป้าชนกัน
 		if low >= 0 and low < high:
-			_stock.set_targets(kind, low, high))
-	_grid.add_child(button)
+			_stock.set_targets(kind, low, high)
+	box.add_child(Kit.round_button(&"minus", "ลด", change.bind(-1), 28.0))
+	var number := Kit.label("", 16)
+	number.custom_minimum_size.x = 36.0
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(number)
+	box.add_child(Kit.round_button(&"plus", "เพิ่ม", change.bind(1), 28.0))
+	return box
 
 
 func _refresh() -> void:
-	for kind in _low:
-		_low[kind].text = str(_stock.low_target(kind))
-		_high[kind].text = str(_stock.high_target(kind))
-		_status[kind].text = "กำลังหา" if _stock.wants(kind) else "พอแล้ว"
-		_status[kind].modulate = Color("9be27a") if _stock.wants(kind) else Color("ffd24a")
+	if not visible:
+		return
+	for kind in _rows:
+		var row := _rows[kind]
+		# ของที่ต้องมีโรงงานก่อน แสดงเมื่อมีโรงงานแล้ว
+		row.visible = _town.can_get(kind)
+		(row.get_child(1).get_child(1) as Label).text = str(_stock.low_target(kind))
+		(row.get_child(3).get_child(1) as Label).text = str(_stock.high_target(kind))
+		var bar: ProgressBar = row.get_child(2).get_child(0)
+		bar.max_value = _stock.high_target(kind)
+		bar.value = _stock.amount(kind)
+		var is_wanted := _stock.wants(kind)
+		Kit.paint_bar(bar, &"brass" if is_wanted else &"green")
+		bar.tooltip_text = "มี %d" % _stock.amount(kind)
+		var state: TextureRect = row.get_child(2).get_child(1)
+		state.texture = Kit.glyph(&"search" if is_wanted else &"check")
+		state.tooltip_text = "กำลังหา" if is_wanted else "พอแล้ว"
+	reset_size.call_deferred()

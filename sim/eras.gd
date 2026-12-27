@@ -31,25 +31,25 @@ func _init(sim: Simulation) -> void:
 	_sim = sim
 
 
-## สิ่งที่ต้องทำก่อนถึงขั้นถัดไป แต่ละข้อมี text have need
+## สิ่งที่ต้องทำก่อนถึงขั้นถัดไป แต่ละข้อมี id text have need
 func goals() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var town := _sim.town
 	if town.era >= LAST:
 		var keep := castle()
 		if won_day == 0:
-			found.append({"text": "วางปราสาท", "have": 0 if keep == null else 1, "need": 1})
-			found.append({"text": "ช่วยกันสร้างให้เสร็จ", "have": 0 if keep == null else floori(keep.progress() * 100.0), "need": 100})
+			found.append({"id": &"castle", "text": "วางปราสาท", "have": 0 if keep == null else 1, "need": 1})
+			found.append({"id": &"build", "text": "ช่วยกันสร้างให้เสร็จ", "have": 0 if keep == null else floori(keep.progress() * 100.0), "need": 100})
 			if not _sim.raids.peaceful:
 				var due := " (วันที่ %d %d:00)" % [_sim.siege.day(), int(Siege.HOUR)] if _sim.siege.state == Siege.State.COMING else ""
-				found.append({"text": "รับศึกใหญ่" + due, "have": int(_sim.siege.is_over()), "need": 1})
+				found.append({"id": &"siege", "text": "รับศึกใหญ่" + due, "have": int(_sim.siege.is_over()), "need": 1})
 		return found
 	var next := town.era + 1
-	found.append({"text": "ชาวเมือง", "have": _sim.residents().size(), "need": PEOPLE[next]})
-	found.append({"text": "โรงเตี๊ยม", "have": mini(town.count_of(BuildingTypes.TAVERN), 1), "need": 1} if next == Era.TOWN
-		else {"text": "เครื่องมือในคลัง", "have": town.stock.amount(Goods.Kind.TOOLS), "need": TOOLS[next]})
-	found.append({"text": BuildingTypes.TIER_NAMES[HOME_TIER[next]], "have": town.homes_of_tier(HOME_TIER[next]), "need": HOMES[next]})
-	found.append({"text": "เหรียญ", "have": _sim.trade.coins, "need": COINS[next]})
+	found.append({"id": &"people", "text": "ชาวเมือง", "have": _sim.residents().size(), "need": PEOPLE[next]})
+	found.append({"id": &"tavern", "text": "โรงเตี๊ยม", "have": mini(town.count_of(BuildingTypes.TAVERN), 1), "need": 1} if next == Era.TOWN
+		else {"id": &"tools", "text": "เครื่องมือในคลัง", "have": town.stock.amount(Goods.Kind.TOOLS), "need": TOOLS[next]})
+	found.append({"id": &"homes", "text": BuildingTypes.TIER_NAMES[HOME_TIER[next]], "have": town.homes_of_tier(HOME_TIER[next]), "need": HOMES[next]})
+	found.append({"id": &"coins", "text": "เหรียญ", "have": _sim.trade.coins, "need": COINS[next]})
 	return found
 
 

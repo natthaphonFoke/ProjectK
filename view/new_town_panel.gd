@@ -17,7 +17,7 @@ const PICTURE := 288.0
 var map_seed := 0
 var _size: Vector2i
 var _picture := TextureRect.new()
-var _facts := Label.new()
+var _facts := HBoxContainer.new()
 var _level := LevelPicker.new()
 
 
@@ -26,23 +26,28 @@ func setup(map_size: Vector2i) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 10)
 	add_child(column)
-	var title := Label.new()
-	title.text = "เลือกที่ตั้งเมือง"
-	title.add_theme_font_size_override(&"font_size", 20)
-	title.add_theme_color_override(&"font_color", Color("ffe08a"))
-	column.add_child(title)
+	column.add_child(Kit.header("เลือกที่ตั้งเมือง", hide))
+	var frame := PanelContainer.new()
+	frame.theme_type_variation = &"CardPanel"
+	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(frame)
 	_picture.custom_minimum_size = Vector2(PICTURE, PICTURE)
 	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	column.add_child(_picture)
-	_facts.add_theme_font_size_override(&"font_size", 14)
+	_picture.tooltip_text = "จุดแดงคือศาลากลาง สีน้ำตาลคือสะพานเก่า"
+	frame.add_child(_picture)
+	_facts.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_child(_facts)
 	column.add_child(_level)
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 8)
 	column.add_child(row)
-	_button(row, "แผนที่อื่น", another)
-	_button(row, "ปิด", hide)
-	_button(row, "ตั้งเมืองที่นี่", func() -> void: chosen.emit(map_seed, _level.level)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(Kit.button("แผนที่อื่น", Kit.glyph(&"map"), another))
+	var start := Kit.button("ตั้งเมืองที่นี่", Kit.glyph(&"flag_red"), func() -> void: chosen.emit(map_seed, _level.level), 17)
+	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(start)
+	for button: Button in row.get_children():
+		button.custom_minimum_size.y = 40.0
 	visibility_changed.connect(func() -> void:
 		if visible and map_seed == 0:
 			another())
@@ -78,14 +83,12 @@ func show_map(new_seed: int) -> void:
 	picture.fill_rect(Rect2i(_size / 2 - Vector2i.ONE, Vector2i(3, 3)), Color("d8593f"))
 	_picture.texture = ImageTexture.create_from_image(picture)
 	var cells := _size.x * _size.y / 100.0
-	_facts.text = "ป่า %d%%  หิน %d%%  น้ำ %d%%  ที่สูง %d%%\nจุดแดงคือศาลากลาง สีน้ำตาลคือสะพานเก่า" % [counts[WorldMap.Terrain.FOREST] / cells, counts[WorldMap.Terrain.ROCK] / cells, counts[WorldMap.Terrain.WATER] / cells, high / cells]
-
-
-func _button(parent: Control, text: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size.y = 38.0
-	button.pressed.connect(action)
-	parent.add_child(button)
-	return button
+	for child in _facts.get_children():
+		_facts.remove_child(child)
+		child.queue_free()
+	for fact: Array in [[&"forest", counts[WorldMap.Terrain.FOREST], "ป่า"], [&"stone", counts[WorldMap.Terrain.ROCK], "หิน"],
+			[&"ship", counts[WorldMap.Terrain.WATER], "น้ำ"], [&"cliff", high, "ที่สูง"]]:
+		var icon := Kit.image(Kit.picture(fact[0]), 34.0)
+		icon.tooltip_text = fact[2]
+		_facts.add_child(icon)
+		_facts.add_child(Kit.label("%d%%" % (fact[1] / cells), 15))

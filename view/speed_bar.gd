@@ -3,7 +3,9 @@ extends HBoxContainer
 ## ปุ่มหยุดและเร่งเวลา: เว้นวรรคหยุด/เดินต่อ, 1 2 3 เลือกความเร็ว
 
 const SPEEDS: Array[float] = [0.0, 1.0, 2.0, 4.0]
-const LABELS: Array[String] = ["หยุด", "1x", "2x", "4x"]
+const GLYPHS: Array[StringName] = [&"pause", &"play", &"fast", &"faster"]
+const TIPS: Array[String] = ["หยุดหรือเดินเวลาต่อ (เว้นวรรค)", "ความเร็วปกติ (1)", "เร็ว 2 เท่า (2)", "เร็ว 4 เท่า (3)"]
+const BUTTON := 32.0
 const KEYS: Dictionary[int, int] = {KEY_1: 1, KEY_2: 2, KEY_3: 3}
 
 ## ความเร็วตอนกลางคืนที่ทุกคนหลับ และตอนที่เหลือแค่คนนอนดึกหรือคนตื่นก่อน
@@ -24,23 +26,16 @@ var _buttons: Array[Button] = []
 func _ready() -> void:
 	var group := ButtonGroup.new()
 	for i in SPEEDS.size():
-		var button := Button.new()
-		button.text = LABELS[i]
+		var button := Kit.round_button(GLYPHS[i], TIPS[i], Callable(), BUTTON)
 		button.toggle_mode = true
 		button.button_group = group
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size.x = 48
-		button.tooltip_text = "เว้นวรรค" if i == 0 else "ปุ่ม %d" % i
 		button.pressed.connect(_select.bind(i))
 		add_child(button)
 		_buttons.append(button)
 	_select(_selected)
 	skips_nights = Settings.read("game", "skip_nights", true)
-	var skip := Button.new()
-	skip.text = "ข้ามคืน"
-	skip.tooltip_text = "เร่งเวลาเองเมื่อทุกคนหลับ เหลือแต่ยาม"
+	var skip := Kit.round_button(&"night", "ข้ามคืน: เร่งเวลาเองเมื่อทุกคนหลับ เหลือแต่ยาม", Callable(), BUTTON)
 	skip.toggle_mode = true
-	skip.focus_mode = Control.FOCUS_NONE
 	skip.button_pressed = skips_nights
 	skip.toggled.connect(func(on: bool) -> void:
 		skips_nights = on
@@ -73,4 +68,3 @@ func _select(index: int) -> void:
 		_before_pause = index
 	_selected = index
 	_buttons[index].button_pressed = true
-	_buttons[0].modulate = Color("ffd24a") if index == 0 else Color.WHITE

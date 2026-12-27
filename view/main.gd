@@ -56,8 +56,8 @@ var _town_view: Dictionary = {}
 @onready var _speed_bar: SpeedBar = $UI/SpeedBar
 @onready var _applicant_panel: ApplicantPanel = $UI/ApplicantPanel
 @onready var _messages: MessageLog = $UI/Messages
-@onready var _target_panel: TargetPanel = $UI/Side/TargetPanel
-@onready var _villager_panel: VillagerPanel = $UI/Side/VillagerPanel
+@onready var _target_panel: TargetPanel = $UI/TargetPanel
+@onready var _villager_panel: VillagerPanel = $UI/VillagerPanel
 @onready var _person_panel: PersonPanel = $UI/Side/PersonPanel
 @onready var _order_bar: OrderBar = $UI/OrderBar
 @onready var _hero_bar: HeroBar = $UI/HeroBar
@@ -66,12 +66,18 @@ var _town_view: Dictionary = {}
 @onready var _map_panel: WorldMapPanel = $UI/WorldMapPanel
 @onready var _story_panel: StoryPanel = $UI/StoryPanel
 @onready var _festival_button: Button = $UI/Side/Toggles/Festival
-@onready var _clock: Label = $UI/Clock
+@onready var _clock: ClockPanel = $UI/Clock
+@onready var _compass: Compass = $UI/Compass
 @onready var _guide: GuidePanel = $UI/Side/GuidePanel
 @onready var _info: HoverPanel = $UI/Info
 
 
+func _init() -> void:
+	Kit.install()
+
+
 func _ready() -> void:
+	add_child(Portraits.new())
 	var data := _next_data
 	_next_data = {}
 	var on_title := shows_title and not _started
@@ -102,23 +108,21 @@ func _ready() -> void:
 	_villager_panel.setup(sim)
 	_person_panel.setup(sim)
 	_villager_panel.person_chosen.connect(func(villager: Villager) -> void:
-		$UI/Side/Toggles/Villagers.button_pressed = false
+		_villager_panel.hide()
 		_person_panel.open(villager, true))
 	_person_panel.watched.connect(_world.watch)
-	var settings: SettingsPanel = $UI/Side/SettingsPanel
-	$UI/Side/Toggles/Settings.toggled.connect(settings.set_visible)
+	var settings: SettingsPanel = $UI/SettingsPanel
 	# สลับแนวภาพโดยเปิดฉากใหม่จากเมืองเดียวกัน มีเฉพาะตัวเกม 3D
 	settings.can_choose_look = _world is World3DView
 	settings.painted_chosen.connect(func(on: bool) -> void:
 		Look.choose(on)
 		_switch_to({"sim": sim.to_data(), "info": {"town_id": _town_id}.merged(_world.view_state())}))
-	$UI/Side/Toggles/Targets.toggled.connect(_target_panel.set_visible)
 	$UI/Side/Toggles/AutoAccept.button_pressed = sim.migration.auto_accept
 	$UI/Side/Toggles/AutoAccept.toggled.connect(func(on: bool) -> void: sim.migration.auto_accept = on)
 	sim.villager_joined.connect(func(villager: Villager) -> void:
-		_messages.post("%s ย้ายเข้ามาอยู่แล้ว" % villager.name, Color("9be27a")))
+		_messages.post("%s ย้ายเข้ามาอยู่แล้ว" % villager.name, Kit.GOOD))
 	sim.villager_died.connect(func(villager: Villager) -> void:
-		_messages.post("%s %s" % [villager.name, "บาดเจ็บจนเสียชีวิต" if villager.health <= 0.0 else "อดอาหารจนเสียชีวิต"], Color("ff7a66")))
+		_messages.post("%s %s" % [villager.name, "บาดเจ็บจนเสียชีวิต" if villager.health <= 0.0 else "อดอาหารจนเสียชีวิต"], Kit.BAD))
 	_watch_raids()
 	_watch_trade()
 	_watch_requests()
@@ -127,19 +131,15 @@ func _ready() -> void:
 	_watch_eras()
 	sim.departures.warned.connect(func(villager: Villager) -> void:
 		var causes := sim.memories.causes(villager).filter(func(cause: Dictionary) -> bool: return cause.effect < 0.0)
-		_messages.post("%s ทุกข์ใจจนคิดจะย้ายออก%s" % [villager.name, " เพราะ" + causes[0].text if causes else ""], Color("ffd24a")))
+		_messages.post("%s ทุกข์ใจจนคิดจะย้ายออก%s" % [villager.name, " เพราะ" + causes[0].text if causes else ""], Kit.WARN))
 	sim.construction.finished.connect(func(building: Building) -> void:
-		_messages.post("สร้าง%sเสร็จแล้ว" % BuildingTypes.NAMES[building.type], Color("9be27a")))
+		_messages.post("สร้าง%sเสร็จแล้ว" % BuildingTypes.NAMES[building.type], Kit.GOOD))
 	sim.hearth.went_cold.connect(func(people: int) -> void:
-		_messages.post("ไม้ไม่พอก่อไฟ คืนนี้มีคนนอนหนาว %d คน" % people, Color("8fb8e8")))
+		_messages.post("ไม้ไม่พอก่อไฟ คืนนี้มีคนนอนหนาว %d คน" % people, Kit.BLUE))
 	sim.season_began.connect(func(season: Seasons.Kind) -> void:
-		_messages.post(SEASON_NEWS[season] % Seasons.next_start(Seasons.Kind.WINTER, sim.day()) if "%d" in SEASON_NEWS[season] else SEASON_NEWS[season], Color("ffe08a")))
+		_messages.post(SEASON_NEWS[season] % Seasons.next_start(Seasons.Kind.WINTER, sim.day()) if "%d" in SEASON_NEWS[season] else SEASON_NEWS[season], Kit.TITLE))
 	sim.villager_left.connect(func(villager: Villager) -> void:
-		_messages.post("%s ย้ายออกจากหมู่บ้านแล้ว" % villager.name, Color("ff7a66")))
-	$UI/Side/Toggles/Villagers.toggled.connect(func(on: bool) -> void:
-		_villager_panel.visible = on
-		if on:
-			_person_panel.close())
+		_messages.post("%s ย้ายออกจากหมู่บ้านแล้ว" % villager.name, Kit.BAD))
 	_save_menu.setup()
 	_save_menu.save_requested.connect(_save_by_hand)
 	_save_menu.load_requested.connect(_load_town)
@@ -148,7 +148,6 @@ func _ready() -> void:
 			_started = false
 			get_tree().reload_current_scene())
 	_save_menu.quit_requested.connect(_quit)
-	$UI/Side/Toggles/Menu.pressed.connect(func() -> void: _save_menu.visible = not _save_menu.visible)
 	var new_town: NewTownPanel = $UI/NewTownPanel
 	new_town.setup(MAP_SIZE)
 	new_town.chosen.connect(_start_new_town)
@@ -156,17 +155,50 @@ func _ready() -> void:
 		_save_menu.hide()
 		new_town.show())
 	_watch_help()
+	_dress_buttons()
+	_compass.pressed.connect(func() -> void:
+		if _world is World3DView:
+			_world.camera.yaw = GameCamera3D.HOME_YAW)
 	_music.sim = null if on_title else sim
 	add_child(_music)
 	if on_title:
 		_show_title(not is_new)
 	elif not is_new:
 		_speed_bar.pause()
-		_messages.post("โหลดแล้ว กดเว้นวรรคเพื่อเล่นต่อ", Color("9be27a"))
+		_messages.post("โหลดแล้ว กดเว้นวรรคเพื่อเล่นต่อ", Kit.GOOD)
 	elif shows_title and not Settings.read("game", "guide_done", false):
 		_guide.start()
 		$UI/Side/GoalPanel.muted = true
 	_started = true
+
+
+## ปุ่มกลมมุมขวาบน แต่ละปุ่มเปิดหน้าต่างของตัวเอง เปิดได้ทีละหน้าต่าง
+func _dress_buttons() -> void:
+	var windows: Dictionary[StringName, Control] = {
+		&"WorldMap": _map_panel, &"Villagers": _villager_panel, &"Targets": _target_panel, &"Settings": $UI/SettingsPanel, &"Help": $UI/HelpPanel, &"Menu": _save_menu}
+	var looks: Dictionary[StringName, Array] = {
+		&"WorldMap": [&"map", "แผนที่โลก (M)"], &"Festival": [&"festival", "จัดเทศกาล"], &"Villagers": [&"people", "ชาวเมืองและบันทึกของเมือง"],
+		&"Targets": [&"sack", "เป้าคลัง: จะให้หาของแต่ละอย่างไว้เท่าไร"], &"AutoAccept": [&"welcome", "รับคนที่มาขออยู่ทุกคนเอง"],
+		&"Settings": [&"settings", "ตั้งค่า"], &"Help": [&"help", "วิธีเล่น (F1)"], &"Menu": [&"save", "บันทึก โหลด และเมืองใหม่"]}
+	for name in looks:
+		var button: Button = get_node("UI/Side/Toggles/%s" % name)
+		var tip := button.tooltip_text
+		Kit.dress_round(button, looks[name][0], tip if tip else looks[name][1], 40.0)
+		if not windows.has(name):
+			continue
+		var window := windows[name]
+		button.pressed.connect(func() -> void: window.visible = button.button_pressed)
+		window.visibility_changed.connect(func() -> void:
+			button.set_pressed_no_signal(window.visible)
+			if window.visible:
+				for other: Control in windows.values():
+					if other != window:
+						other.hide()
+				$UI/NewTownPanel.hide()
+				if window != _map_panel:
+					_person_panel.close())
+		if window.has_signal(&"closed"):
+			window.connect(&"closed", window.hide)
 
 
 ## เมืองที่เล่นล่าสุดและยังเปิดได้ ว่างเปล่าถ้าไม่มี
@@ -212,7 +244,7 @@ func _leave_title() -> void:
 		tween.tween_property(camera, "distance", view.distance, TITLE_SECONDS)
 		tween.tween_property(camera, "focus", view.focus, TITLE_SECONDS)
 		tween.tween_property(camera, "h_offset", 0.0, TITLE_SECONDS)
-	_messages.post("กดเว้นวรรคเพื่อเดินเวลาต่อ", Color("9be27a"))
+	_messages.post("กดเว้นวรรคเพื่อเดินเวลาต่อ", Kit.GOOD)
 
 
 func _start_new_town(map_seed: int, level: Raids.Level) -> void:
@@ -224,7 +256,6 @@ func _start_new_town(map_seed: int, level: Raids.Level) -> void:
 func _watch_help() -> void:
 	var help: HelpPanel = $UI/HelpPanel
 	help.setup()
-	$UI/Side/Toggles/Help.pressed.connect(func() -> void: help.visible = not help.visible)
 	_guide.setup(sim, _build_bar, _world, _person_panel)
 	help.guide_requested.connect(func() -> void:
 		_guide.start()
@@ -236,86 +267,85 @@ func _watch_trade() -> void:
 	_trade_panel.setup(sim)
 	_trade_panel.look_requested.connect(_world.look_at_cell)
 	sim.trade.arrived.connect(func(place: Region.Place) -> void:
-		_messages.post("พ่อค้าจาก%sมาถึงศาลากลางแล้ว" % Region.NAMES[place], Color("ffd98a")))
+		_messages.post("พ่อค้าจาก%sมาถึงศาลากลางแล้ว" % Region.NAMES[place], Kit.TITLE))
 	sim.trade.left.connect(func(place: Region.Place) -> void:
-		_messages.post("พ่อค้าจาก%sเดินทางกลับแล้ว" % Region.NAMES[place], Color("ffd98a")))
+		_messages.post("พ่อค้าจาก%sเดินทางกลับแล้ว" % Region.NAMES[place], Kit.TITLE))
 
 
 func _watch_requests() -> void:
 	var panel: RequestPanel = $UI/Side/RequestPanel
-	panel.others = [$UI/Side/GuidePanel, $UI/Side/SettingsPanel, $UI/Side/TargetPanel, $UI/Side/VillagerPanel, $UI/Side/PersonPanel]
+	panel.others = [$UI/Side/GuidePanel, $UI/Side/PersonPanel]
 	panel.setup(sim)
 	sim.requests.arrived.connect(func(request: Dictionary) -> void:
-		_messages.post("%sขอ%s %d ให้ %d เหรียญ" % [Region.NAMES[request.place], Goods.NAMES[request.kind], request.amount, request.coins], Color("ffd98a")))
+		_messages.post("%sขอ%s %d ให้ %d เหรียญ" % [Region.NAMES[request.place], Goods.NAMES[request.kind], request.amount, request.coins], Kit.TITLE))
 	sim.requests.filled.connect(func(request: Dictionary) -> void:
-		_messages.post("ส่ง%sให้%sแล้ว ได้ %d เหรียญ" % [Goods.NAMES[request.kind], Region.NAMES[request.place], request.coins], Color("9be27a")))
+		_messages.post("ส่ง%sให้%sแล้ว ได้ %d เหรียญ" % [Goods.NAMES[request.kind], Region.NAMES[request.place], request.coins], Kit.GOOD))
 	sim.region.became_close.connect(func(place: Region.Place) -> void:
-		_messages.post("★ เป็นเมืองพี่เมืองน้องกับ%sแล้ว! สั่ง%sมาวางได้ที่หมวดของขวัญ" % [Region.NAMES[place], Decor.NAMES[Decor.GIFTS.find_key(place)]], Color("ffe08a")))
+		_messages.post("★ เป็นเมืองพี่เมืองน้องกับ%sแล้ว! สั่ง%sมาวางได้ที่หมวดของขวัญ" % [Region.NAMES[place], Decor.NAMES[Decor.GIFTS.find_key(place)]], Kit.TITLE))
 	sim.requests.missed.connect(func(request: Dictionary) -> void:
-		_messages.post("ส่ง%sให้%sไม่ทัน ไมตรีลดลง" % [Goods.NAMES[request.kind], Region.NAMES[request.place]], Color("ff9a86")))
+		_messages.post("ส่ง%sให้%sไม่ทัน ไมตรีลดลง" % [Goods.NAMES[request.kind], Region.NAMES[request.place]], Kit.BAD))
 
 
 func _watch_trips() -> void:
 	_map_panel.setup(sim)
-	$UI/Side/Toggles/WorldMap.pressed.connect(func() -> void: _map_panel.visible = not _map_panel.visible)
 	var trips := sim.expeditions
 	var update := func() -> void:
 		var button: Button = $UI/Side/Toggles/WorldMap
-		button.text = "แผนที่โลก" if trips.trips.is_empty() else "แผนที่โลก (%d)" % trips.trips.size()
-		button.modulate = Color("ff8a76") if trips.trips.any(func(trip: Trip) -> bool: return trip.state == Trip.State.STRANDED) else Color.WHITE
+		button.tooltip_text = "แผนที่โลก (M)" + ("" if trips.trips.is_empty() else "\nมี %d กลุ่มอยู่ข้างนอก" % trips.trips.size())
+		button.self_modulate = Color(1.0, 0.62, 0.55) if trips.trips.any(func(trip: Trip) -> bool: return trip.state == Trip.State.STRANDED) else Color.WHITE
 	trips.changed.connect(update)
 	update.call()
 	trips.set_out.connect(func(trip: Trip) -> void:
-		_messages.post("%sออกเดินทางแล้ว" % _trip_name(trip), Color("ffd98a")))
+		_messages.post("%sออกเดินทางแล้ว" % _trip_name(trip), Kit.TITLE))
 	trips.sold.connect(func(trip: Trip, coins: int) -> void:
-		_messages.post("ขายของที่%sได้ %d เหรียญ กำลังกลับ" % [Region.NAMES[trip.place], coins], Color("9be27a")))
+		_messages.post("ขายของที่%sได้ %d เหรียญ กำลังกลับ" % [Region.NAMES[trip.place], coins], Kit.GOOD))
 	trips.ambushed.connect(func(trip: Trip) -> void:
-		_messages.post("%sถูกโจรดักกลางทาง!" % _trip_name(trip), Color("ff9a86")))
+		_messages.post("%sถูกโจรดักกลางทาง!" % _trip_name(trip), Kit.BAD))
 	trips.fought.connect(func(trip: Trip) -> void:
 		if trip.has_won:
-			_messages.post("%sชนะ%s!" % [_trip_name(trip), Foe.NAMES[trip.foe_kind]], Color("9be27a"))
+			_messages.post("%sชนะ%s!" % [_trip_name(trip), Foe.NAMES[trip.foe_kind]], Kit.GOOD)
 		elif trip.state != Trip.State.STRANDED:
-			_messages.post("%sสู้ไม่ไหว กำลังถอยกลับ" % _trip_name(trip), Color("ff9a86")))
+			_messages.post("%sสู้ไม่ไหว กำลังถอยกลับ" % _trip_name(trip), Kit.BAD))
 	trips.got_stranded.connect(func(trip: Trip) -> void:
 		_speed_bar.slow_down()
-		_messages.post("%sล้มหมดแล้ว! เปิดแผนที่โลกแล้วส่งคนไปช่วยให้ทัน" % _trip_name(trip), Color("ff7a66")))
+		_messages.post("%sล้มหมดแล้ว! เปิดแผนที่โลกแล้วส่งคนไปช่วยให้ทัน" % _trip_name(trip), Kit.BAD))
 	trips.lost.connect(func(villager: Villager) -> void:
-		_messages.post("ไม่มีใครไปช่วย %s ทัน" % villager.name, Color("ff7a66")))
+		_messages.post("ไม่มีใครไปช่วย %s ทัน" % villager.name, Kit.BAD))
 	trips.returned.connect(func(trip: Trip) -> void:
 		var brought := " ".join(trip.cargo.keys().map(func(goods: int) -> String: return "%s %d" % [Goods.NAMES[goods], trip.cargo[goods]]))
-		_messages.post("%sกลับถึงเมืองแล้ว ได้ เหรียญ %d %s" % [_trip_name(trip), trip.coins, brought], Color("9be27a")))
+		_messages.post("%sกลับถึงเมืองแล้ว ได้ เหรียญ %d %s" % [_trip_name(trip), trip.coins, brought], Kit.GOOD))
 
 
 func _watch_stories() -> void:
 	_story_panel.setup(sim)
 	sim.stories.came.connect(_speed_bar.slow_down)
 	sim.stories.ended.connect(func(_kind: Stories.Kind, _choice: int, result: String) -> void:
-		_messages.post(result, Color("ffe08a")))
+		_messages.post(result, Kit.TITLE))
 	_festival_button.pressed.connect(func() -> void: sim.festival.hold(sim.day(), sim.hour(), sim.raids.is_calm()))
 	sim.festival.planned.connect(func() -> void:
-		_messages.post("%sนี้มีงานเทศกาลที่ลานกลางเมือง" % ("เย็น" if sim.festival.on_day == sim.day() else "เย็นวันพรุ่ง"), Color("ffe08a")))
-	sim.festival.began.connect(func() -> void: _messages.post("งานเทศกาลเริ่มแล้ว!", Color("ffe08a")))
+		_messages.post("%sนี้มีงานเทศกาลที่ลานกลางเมือง" % ("เย็น" if sim.festival.on_day == sim.day() else "เย็นวันพรุ่ง"), Kit.TITLE))
+	sim.festival.began.connect(func() -> void: _messages.post("งานเทศกาลเริ่มแล้ว!", Kit.TITLE))
 	sim.festival.ended.connect(func(guests: int) -> void:
 		if guests > 0:
-			_messages.post("งานเลิกแล้ว ทุกคนกลับบ้านอย่างมีความสุข", Color("ffe08a")))
+			_messages.post("งานเลิกแล้ว ทุกคนกลับบ้านอย่างมีความสุข", Kit.TITLE))
 
 
 func _watch_eras() -> void:
 	$UI/Side/GoalPanel.setup(sim)
 	$UI/VictoryPanel.setup(sim)
 	sim.eras.advanced.connect(func(era: int) -> void:
-		_messages.post("★ ตอนนี้ที่นี่คือ%sแล้ว! สร้างอาคารใหม่ได้ในแถบก่อสร้าง" % Eras.NAMES[era], Color("ffe08a")))
+		_messages.post("★ ตอนนี้ที่นี่คือ%sแล้ว! สร้างอาคารใหม่ได้ในแถบก่อสร้าง" % Eras.NAMES[era], Kit.TITLE))
 	sim.eras.won.connect(_speed_bar.slow_down)
 	sim.siege.planned.connect(func() -> void:
 		_speed_bar.slow_down()
-		_messages.post("ข่าวด่วน: กองทัพก็อบลินกับยักษ์เห็นปราสาทของเราแล้ว จะมาถึงวันพรุ่งนี้ %d:00" % int(Siege.HOUR), Color("ff9a86")))
+		_messages.post("ข่าวด่วน: กองทัพก็อบลินกับยักษ์เห็นปราสาทของเราแล้ว จะมาถึงวันพรุ่งนี้ %d:00" % int(Siege.HOUR), Kit.BAD))
 	sim.siege.began.connect(func(count: int) -> void:
-		_messages.post("ศึกใหญ่เริ่มแล้ว! ผู้บุกรุก %d ตัว ปักธงบุกหรือธงป้องกันเพื่อรวมคน" % count, Color("ff7a66")))
+		_messages.post("ศึกใหญ่เริ่มแล้ว! ผู้บุกรุก %d ตัว ปักธงบุกหรือธงป้องกันเพื่อรวมคน" % count, Kit.BAD))
 	sim.siege.ended.connect(func(beaten: int) -> void:
-		_messages.post("★ ผ่านศึกใหญ่แล้ว! ล้มได้ %d ตัว" % beaten, Color("ffe08a")))
+		_messages.post("★ ผ่านศึกใหญ่แล้ว! ล้มได้ %d ตัว" % beaten, Kit.TITLE))
 	sim.taxes.collected.connect(func(coins: int, homes: int, short: int) -> void:
 		var text := "บ้านงาม %d หลังจ่ายภาษี %d เหรียญ" % [homes, coins] if homes > 0 else "วันนี้ไม่มีบ้านจ่ายภาษี"
-		_messages.post(text + (" อีก %d หลังไม่จ่ายเพราะเอลหรือผ้าไม่พอ" % short if short > 0 else ""), Color("ffd98a") if short == 0 else Color("ffd24a")))
+		_messages.post(text + (" อีก %d หลังไม่จ่ายเพราะเอลหรือผ้าไม่พอ" % short if short > 0 else ""), Kit.TITLE if short == 0 else Kit.WARN))
 
 
 func _refresh_festival() -> void:
@@ -332,7 +362,7 @@ func _refresh_festival() -> void:
 			price = "มีภัยอยู่ จัดงานไม่ได้"
 		Festival.HoldError.NO_GOODS:
 			price = "ของไม่พอ %s" % price
-	_festival_button.tooltip_text = "งานเลี้ยงเย็นนี้ที่ลานกลางเมือง ทุกคนสนุกและสนิทกันมากขึ้น\n" + price
+	_festival_button.tooltip_text = "จัดเทศกาล\nงานเลี้ยงเย็นนี้ที่ลานกลางเมือง ทุกคนสนุกและสนิทกันมากขึ้น\n" + price
 
 
 static func _trip_name(trip: Trip) -> String:
@@ -346,32 +376,32 @@ func _watch_raids() -> void:
 	_hero_bar.setup(sim)
 	_hero_bar.hero_chosen.connect(_person_panel.open.bind(true))
 	sim.heroes.risen.connect(func(villager: Villager) -> void:
-		_messages.post("★ %s กลายเป็น%sของหมู่บ้าน!" % [villager.name, Heroes.NAMES[villager.hero]], Color("ffe08a")))
+		_messages.post("★ %s กลายเป็น%sของหมู่บ้าน!" % [villager.name, Heroes.NAMES[villager.hero]], Kit.TITLE))
 	sim.heroes.leveled.connect(func(villager: Villager) -> void:
-		_messages.post("★ %s เก่งขึ้นเป็นระดับ %d" % [villager.name, Heroes.level_of(villager)], Color("ffe08a")))
+		_messages.post("★ %s เก่งขึ้นเป็นระดับ %d" % [villager.name, Heroes.level_of(villager)], Kit.TITLE))
 	_save_menu.level_picker.level = sim.raids.level
 	_save_menu.level_chosen.connect(func(level: Raids.Level) -> void: sim.raids.level = level)
 	sim.raids.started.connect(func(kind: Foe.Kind, count: int, from: Vector2i) -> void:
 		_speed_bar.slow_down()
 		var side := _direction(from)
 		_messages.post("ได้ยินเสียงหมาป่าหอนทาง%s" % side if kind == Foe.Kind.WOLF
-			else "%s %d %sกำลังมาทาง%s!" % [Foe.NAMES[kind], count, "คน" if kind == Foe.Kind.BANDIT else "ตัว", side], Color("ff9a86")))
+			else "%s %d %sกำลังมาทาง%s!" % [Foe.NAMES[kind], count, "คน" if kind == Foe.Kind.BANDIT else "ตัว", side], Kit.BAD))
 	sim.raids.spotted.connect(func(enemy: Foe) -> void:
 		if enemy.kind == Foe.Kind.THIEF:
 			_speed_bar.slow_down()
-			_messages.post("มีคนเห็นหัวขโมย!", Color("ff9a86")))
+			_messages.post("มีคนเห็นหัวขโมย!", Kit.BAD))
 	sim.battle.fell.connect(func(villager: Villager) -> void:
-		_messages.post("%s บาดเจ็บสาหัส ต้องมีคนไปช่วย" % villager.name, Color("ff7a66")))
+		_messages.post("%s บาดเจ็บสาหัส ต้องมีคนไปช่วย" % villager.name, Kit.BAD))
 	sim.battle.saved.connect(func(villager: Villager, helper: Villager) -> void:
-		_messages.post("%s พา %s กลับถึงบ้านทันเวลา" % [helper.name, villager.name], Color("9be27a")))
+		_messages.post("%s พา %s กลับถึงบ้านทันเวลา" % [helper.name, villager.name], Kit.GOOD))
 	sim.raids.ended.connect(func(kind: Foe.Kind, beaten: int, lost: Dictionary) -> void:
 		if not lost.is_empty():
 			var taken := " ".join(lost.keys().map(func(goods: int) -> String: return "%s %d" % [Goods.NAMES[goods], lost[goods]]))
-			_messages.post("%sเอา%s ไปจากคลัง" % [Foe.NAMES[kind], taken], Color("ff7a66"))
+			_messages.post("%sเอา%s ไปจากคลัง" % [Foe.NAMES[kind], taken], Kit.BAD)
 		elif beaten > 0:
-			_messages.post("ล้ม%sได้ %d ที่เหลือหนีไปแล้ว" % [Foe.NAMES[kind], beaten], Color("9be27a"))
+			_messages.post("ล้ม%sได้ %d ที่เหลือหนีไปแล้ว" % [Foe.NAMES[kind], beaten], Kit.GOOD)
 		else:
-			_messages.post("%sไปแล้ว" % Foe.NAMES[kind], Color("9be27a")))
+			_messages.post("%sไปแล้ว" % Foe.NAMES[kind], Kit.GOOD))
 
 
 ## ทิศบนแผนที่ แถวบนสุดคือทิศเหนือ
@@ -420,7 +450,7 @@ func _quit() -> void:
 	else:
 		_quit_failed = true
 		_speed_bar.pause()
-		_messages.post("กดปิดอีกครั้งเพื่อออกโดยไม่บันทึก", Color("ff7a66"))
+		_messages.post("กดปิดอีกครั้งเพื่อออกโดยไม่บันทึก", Kit.BAD)
 
 
 static func _new_id() -> String:
@@ -443,9 +473,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif (event as InputEventKey).physical_keycode == KEY_M:
 		_map_panel.visible = not _map_panel.visible
 	elif (event as InputEventKey).keycode == KEY_ESCAPE:
-		_map_panel.hide()
-		$UI/HelpPanel.hide()
-		$UI/NewTownPanel.hide()
+		for window: Control in [_map_panel, _villager_panel, _target_panel, _save_menu, $UI/SettingsPanel, $UI/HelpPanel, $UI/NewTownPanel]:
+			window.hide()
 
 
 ## คลิกคนเพื่อดูประวัติ คลิกที่ว่างเพื่อปิด
@@ -455,7 +484,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var villager: Villager = _world.hovered_villager()
 	if villager:
-		$UI/Side/Toggles/Villagers.button_pressed = false
 		_person_panel.open(villager, false)
 	else:
 		_person_panel.close()
@@ -463,7 +491,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _save_by_hand() -> void:
 	if _save(false):
-		_messages.post("บันทึกแล้ว", Color("9be27a"))
+		_messages.post("บันทึกแล้ว", Kit.GOOD)
 		_save_menu.refresh()
 
 
@@ -491,7 +519,7 @@ func _save(automatic: bool) -> bool:
 	info.merge(_world.view_state())
 	var error := SaveFile.write(path, {"sim": sim.to_data(), "info": info})
 	if error != OK:
-		_messages.post("บันทึกไม่สำเร็จ: %s" % error_string(error), Color("ff7a66"))
+		_messages.post("บันทึกไม่สำเร็จ: %s" % error_string(error), Kit.BAD)
 		return false
 	_saved_hash = _state_hash()
 	_quit_failed = false
@@ -502,7 +530,7 @@ func _load_town(path: String) -> void:
 	# อ่านให้เสร็จก่อนบันทึกเมืองปัจจุบัน เพราะอาจเป็นไฟล์เดียวกัน
 	var result := SaveFile.read(path)
 	if result.data.is_empty():
-		_messages.post("เปิดไฟล์นี้ไม่ได้", Color("ff7a66"))
+		_messages.post("เปิดไฟล์นี้ไม่ได้", Kit.BAD)
 		return
 	_switch_to(result.data)
 
@@ -516,17 +544,10 @@ func _switch_to(data: Dictionary) -> void:
 
 
 func _update_info() -> void:
-	# นาฬิกาแสดงทีละ 10 นาที จะได้อ่านทันตอนเร่งเวลา
-	var minutes := int(sim.hour() * 6.0) * 10
 	_refresh_festival()
-	var time := "วันที่ %d %s  %02d:%02d  %s" % [sim.day(), Seasons.NAMES[sim.season()], minutes / 60, minutes % 60, _world.time_note()]
-	var asleep := sim.rest.sleeping()
-	if asleep > 0:
-		time += "  หลับอยู่ %d คน" % asleep
-	if _game_speed() > _speed_bar.speed:
-		time += "  กำลังข้ามคืน"
-	# ป้ายจัดตัวอักษรใหม่ทุกครั้งที่ข้อความเปลี่ยน จึงต่อให้เสร็จก่อนค่อยตั้ง
-	_clock.text = time
+	_clock.show_time(sim.day(), sim.hour(), sim.season(), sim.rest.sleeping(), _game_speed() > _speed_bar.speed, _world.time_note())
+	if _world is World3DView:
+		_compass.turn(_world.camera.yaw - GameCamera3D.HOME_YAW)
 	var cell: Vector2i = _world.hovered_cell()
 	# ทุ่งหญ้าเปล่าหรือพื้นใต้อาคารไม่ต้องบอก
 	var terrain := sim.world.terrain_at(cell)
@@ -572,10 +593,6 @@ func _update_info() -> void:
 	if hint:
 		info += "\n" + hint
 	_info.show_text(info.strip_edges(), _build.problem_text())
-	# แถบทรัพยากรสูงขึ้นเมื่อมีของมากชนิด สิ่งที่อยู่ใต้มันจึงเลื่อนตาม
-	var below := _stock_bar.position.y + _stock_bar.size.y
-	_alert.position.y = below + 4.0
-	_hero_bar.position.y = below + 8.0
 
 
 func _name_of(building: Building) -> String:

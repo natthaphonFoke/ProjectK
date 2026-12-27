@@ -523,6 +523,11 @@ func accept_applicant() -> void:
 		_welcome(migration.accept())
 
 
+## หมายเลขที่คนใหม่คนถัดไปจะได้ หน้าตามาจากเลขนี้ ภาพของคนที่ยืนรอจึงตรงกับตัวจริง
+func next_villager_id() -> int:
+	return _next_villager_id
+
+
 ## รับคนที่มาโดยไม่ได้นัด แม้ยังไม่มีบ้านว่าง
 func take_in() -> Villager:
 	return _welcome(migration.stranger(residents()))

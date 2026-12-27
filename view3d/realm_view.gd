@@ -5,7 +5,7 @@ extends SubViewportContainer
 signal site_chosen(site: int)
 
 const MODELS := preload("res://assets/models/realm.glb")
-const BACK := Color("8a5a38")
+const BACK := Color("d9c9a8")
 ## แกนกังหันลมของทุ่งรวง ตามที่ realm.py พิมพ์ไว้
 const WHEEL := Vector3(-3.15, 1.129, 5.79)
 const CAMERA_FROM := Vector3(0.0, 21.0, 19.5)
