@@ -58,6 +58,9 @@ var _held := -1
 var _shown_lamp := -1.0
 var _until_smoke := 0.0
 var _road_count := 0
+var _last_tool := BuildController.Tool.NONE
+## บ้านตัวอย่างของแปลงที่ยังไม่ได้สร้าง ขึ้นและเปลี่ยนตามพู่กันทันที
+var _lots := LotsView.new()
 var _ghost: Node3D
 ## ชนิด แบบ และขนาดของตัวอย่างที่แสดงอยู่
 var _ghost_kind: Array = []
@@ -142,6 +145,11 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 		for chore in chores:
 			if chore not in _chores:
 				_chores.append(chore))
+	add_child(_lots)
+	_lots.setup(sim, build)
+	sim.town.quarter.planned.connect(_show_lots)
+	sim.town.changed.connect(_show_lots)
+	_show_lots()
 	sim.zones.changed.connect(_show_zones)
 	_show_zones()
 	build.preview_changed.connect(_show_preview)
@@ -509,12 +517,17 @@ func _sync_buildings(animate: bool) -> void:
 		if not _sim.town.buildings.has(id):
 			_buildings[id].queue_free()
 			_buildings.erase(id)
+	var looks := _sim.town.home_looks()
+	var told := false
 	for id in _sim.town.buildings:
 		var is_new := not _buildings.has(id)
 		if is_new:
 			_buildings[id] = BuildingView3D.new(_sim.town.buildings[id])
 			add_child(_buildings[id])
-		_buildings[id].refresh(_sim.town.tier_of(_sim.town.buildings[id]))
+		var building: Building = _sim.town.buildings[id]
+		_buildings[id].is_telling = not building.in_quarter or building.on_road or not told
+		told = told or (building.in_quarter and not building.on_road)
+		_buildings[id].refresh(_sim.town.tier_of(building), looks.get(building.footprint(), &"") if building.in_quarter else &"")
 		_light(_buildings[id])
 		if is_new and animate and _sim.town.buildings[id].is_done():
 			_buildings[id].rise()
@@ -557,7 +570,19 @@ func _decor_ghost(type: StringName) -> MeshInstance3D:
 	return ghost
 
 
+## ตอนลากพู่กัน บ้านเดิมที่กำลังจะเปลี่ยนซ่อนไว้ เห็นแต่แบบใหม่
+func _show_lots() -> void:
+	var hidden := _lots.refresh()
+	for view: BuildingView3D in _buildings.values():
+		if view.building.in_quarter:
+			view.visible = not hidden.has(view.building.id)
+
+
 func _show_preview() -> void:
+	_lots.show_brush()
+	if _build.tool != _last_tool:
+		_last_tool = _build.tool
+		_show_lots()
 	_preview.show_marks(_build.marks())
 	_ground.show_grid(_build.tool != BuildController.Tool.NONE)
 	var planned := _build.planned_building()

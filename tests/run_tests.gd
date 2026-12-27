@@ -56,6 +56,205 @@ func test_grid3d_round_trip() -> void:
 	check(Grid3D.to_cell(Grid3D.ground_point(from, Vector3.UP)).x < 0, "looking up is off the map")
 
 
+## สี่เหลี่ยมที่ระบายไว้บนทุ่งโล่ง มีถนนยาวด้านบน
+func _painted(size: Vector2i) -> HomePlan:
+	var open: Dictionary[Vector2i, bool] = {}
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, size)):
+		open[cell] = true
+	return _plan_of(open)
+
+
+func _plan_of(open: Dictionary[Vector2i, bool]) -> HomePlan:
+	var ways: Dictionary[Vector2i, int] = {}
+	for cell in open:
+		for side in HomePlan.SIDES:
+			if not open.has(cell + side):
+				ways[cell + side] = 4 if (cell + side).y < 0 else 1
+	return HomePlan.new(open, ways)
+
+
+func test_home_plan_covers_what_was_painted() -> void:
+	var largest := 0
+	for size: Vector2i in [Vector2i(1, 1), Vector2i(2, 1), Vector2i(2, 2), Vector2i(3, 3), Vector2i(5, 4), Vector2i(9, 7), Vector2i(16, 13)]:
+		var plan := _painted(size)
+		var taken: Dictionary[Vector2i, bool] = {}
+		for lot in plan.lots:
+			check(BuildingTypes.HOME_PLACES.has(lot.rect.get_area()), "a lot has a known size %s" % lot.rect)
+			for cell in Town.cells_in(lot.rect):
+				check(not taken.has(cell) and Rect2i(Vector2i.ZERO, size).has_point(cell), "lots do not overlap %s" % cell)
+				taken[cell] = true
+			var is_reached := false
+			for cell in Town.cells_in(lot.rect.grow(1)):
+				if not lot.rect.has_point(cell) and (plan.lanes.has(cell) or not Rect2i(Vector2i.ZERO, size).has_point(cell)):
+					is_reached = true
+			check(is_reached, "people can walk to the home at %s of %s" % [lot.rect, size])
+		# ช่องที่ล้อมด้วยบ้านจนไม่มีทางเข้าเป็นสวนหลังบ้าน
+		var gardens := Town.cells_in(Rect2i(Vector2i.ZERO, size)).filter(func(cell: Vector2i) -> bool:
+			return not taken.has(cell) and not plan.lanes.has(cell) and not plan.greens.has(cell))
+		check(gardens.size() * 8 <= size.x * size.y, "little is left over: %d of %s" % [gardens.size(), size])
+		var area: int = plan.lots.map(func(lot: HomePlan.Lot) -> int: return lot.rect.get_area()).max()
+		check(area >= largest or area >= 9, "a wider area gives larger homes")
+		largest = maxi(largest, area)
+	check(largest >= 9, "wide areas have large homes")
+	check(_painted(Vector2i(5, 5)).lanes.is_empty(), "a small quarter has no lane")
+	check(not _painted(Vector2i(16, 13)).lanes.is_empty(), "a wide quarter has lanes")
+
+
+func _quarter_town() -> Town:
+	var map := WorldMap.new(Vector2i(64, 64), 1)
+	var data := map.to_data()
+	data.cells.fill(WorldMap.Terrain.GRASS)
+	map.load_data(data)
+	var town := Town.new(map)
+	town.stock.capacity = 5000
+	town.stock.add(Goods.Kind.WOOD, 3000 - town.stock.amount(Goods.Kind.WOOD))
+	town.stock.add(Goods.Kind.STONE, 3000 - town.stock.amount(Goods.Kind.STONE))
+	var road: Array[Vector2i] = []
+	for x in range(20, 45):
+		road.append(Vector2i(x, 34))
+	check(town.place_road(road), "the road of the quarter")
+	return town
+
+
+func _raise_homes(town: Town) -> void:
+	for i in 60:
+		town.grow_homes()
+		for site: Building in town.sites().duplicate():
+			town.finish(site)
+
+
+func _home_cells(town: Town) -> int:
+	return town.buildings.values().reduce(func(sum: int, b: Building) -> int: return sum + (b.footprint().get_area() if b.type == BuildingTypes.COTTAGE else 0), 0)
+
+
+func test_painted_homes_grow_and_make_room() -> void:
+	var town := _quarter_town()
+	check(town.paint_homes([Vector2i(22, 35)] as Array[Vector2i]).size() == 1, "one cell is painted")
+	check(not town.quarter.can_paint(Vector2i(22, 34)), "homes are not painted on the road")
+	_raise_homes(town)
+	var home := town.building_at(Vector2i(22, 35))
+	check(home != null and home.footprint().get_area() == 1 and home.is_done(), "one cell is one small home")
+	check(home.facing == 2, "it faces the road")
+	var first := home.id
+	var spent := 3000 - town.stock.amount(Goods.Kind.WOOD)
+	check(spent == BuildingTypes.HOME_COSTS[1][Goods.Kind.WOOD], "it costs what one cell costs")
+	town.paint_homes(Town.cells_in(Rect2i(22, 35, 2, 2)))
+	_raise_homes(town)
+	home = town.building_at(Vector2i(23, 36))
+	check(home != null and home.footprint().get_area() == 4 and home.id == first, "the same home grew to two by two")
+	check(3000 - town.stock.amount(Goods.Kind.WOOD) == BuildingTypes.HOME_COSTS[4][Goods.Kind.WOOD], "only the difference was paid")
+	town.paint_homes(Town.cells_in(Rect2i(22, 35, 8, 5)))
+	_raise_homes(town)
+	check(town.quarter.waiting().is_empty() and _home_cells(town) == 40 - town.quarter.plan.lanes.size() - town.quarter.plan.greens.size(), "every lot has its home")
+	# วางถนนผ่ากลางย่าน บ้านที่โดนทับเปลี่ยนรูปทันที
+	var way: Array[Vector2i] = []
+	for y in range(35, 40):
+		way.append(Vector2i(26, y))
+	check(town.place_road(way), "a road may cross the quarter")
+	for cell in way:
+		check(town.has_road(cell) and town.building_at(cell) == null, "the road is there")
+	for building: Building in town.buildings.values():
+		check(not building.in_quarter or not way.any(building.footprint().has_point), "homes made room")
+	_raise_homes(town)
+	check(town.quarter.waiting().is_empty(), "the quarter is complete again")
+	check(_home_cells(town) <= 35, "nobody lives on the road")
+	# ลบครึ่งหนึ่ง
+	town.erase_homes(Town.cells_in(Rect2i(27, 35, 3, 5)))
+	check(town.building_at(Vector2i(28, 36)) == null and not town.quarter.has(Vector2i(28, 36)), "erased homes are gone")
+	check(town.building_at(Vector2i(23, 36)) != null, "the others stay")
+	town.demolish(Vector2i(23, 36))
+	check(town.building_at(Vector2i(23, 36)) == null and not town.quarter.has(Vector2i(23, 36)), "a home taken down stays down")
+
+
+func test_painted_homes_wait_for_goods_and_spare_a_plan() -> void:
+	var town := _quarter_town()
+	town.stock.spend({Goods.Kind.WOOD: 2980} as Dictionary[int, int])
+	town.quarter.reserve = {Goods.Kind.WOOD: 20}
+	town.paint_homes(Town.cells_in(Rect2i(22, 35, 2, 2)))
+	town.grow_homes()
+	check(town.sites().is_empty(), "wood kept for another building is not used")
+	town.quarter.reserve = {}
+	town.grow_homes()
+	check(town.sites().size() == 1 and town.quarter.waiting().is_empty(), "it starts once the wood is free")
+	town.paint_homes(Town.cells_in(Rect2i(24, 35, 6, 4)))
+	_raise_homes(town)
+	check(not town.quarter.waiting().is_empty() and not town.quarter.still_needs().is_empty(), "the rest waits for wood")
+	check(town.stock.amount(Goods.Kind.WOOD) >= 0, "never spends what is not there")
+
+
+func test_old_cottages_join_a_painted_quarter() -> void:
+	var town := _quarter_town()
+	var cottage := town.place_building(BuildingTypes.COTTAGE, Vector2i(24, 35))
+	town.paint_homes(Town.cells_in(Rect2i(25, 35, 3, 3)))
+	_raise_homes(town)
+	check(cottage.in_quarter and town.buildings.has(cottage.id), "the cottage became part of the quarter")
+	check(town.quarter.waiting().is_empty(), "the quarter around it is complete")
+
+
+func test_painted_homes_save_and_continue() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 5)
+	sim.town.stock.add(Goods.Kind.WOOD, 90)
+	sim.town.stock.add(Goods.Kind.STONE, 60)
+	var hall := sim.world.size / 2
+	var road: Array[Vector2i] = []
+	for x in range(-3, 4):
+		if sim.town.check_road(hall + Vector2i(x, 2)) == Town.BuildError.OK:
+			road.append(hall + Vector2i(x, 2))
+	sim.town.place_road(road)
+	sim.paint_homes(Town.cells_in(Rect2i(hall + Vector2i(-3, 3), Vector2i(7, 5))))
+	sim.settle_homes()
+	for i in 900:
+		sim.tick()
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.town.home_looks() == sim.town.home_looks(), "homes look the same after loading")
+	for i in 900:
+		sim.tick()
+		copy.tick()
+	check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "a loaded quarter goes on the same way")
+	check(sim.town.buildings.values().any(func(b: Building) -> bool: return b.in_quarter and b.is_done()), "someone built a painted home")
+
+
+func test_home_rules() -> void:
+	var town := _quarter_town()
+	town.paint_homes([Vector2i(22, 35)] as Array[Vector2i])
+	check(town.home_looks()[Rect2i(22, 35, 1, 1)] == HomeRules.HUT, "alone in the grass is a hut")
+	town.paint_homes(Town.cells_in(Rect2i(30, 35, 2, 2)))
+	town.paint_homes(Town.cells_in(Rect2i(33, 35, 2, 2)))
+	town.paint_homes(Town.cells_in(Rect2i(30, 32, 5, 2)))
+	check(town.home_looks()[Rect2i(30, 35, 2, 2)] == HomeRules.HOME, "a home near others is half-timbered")
+	town.paint_homes(Town.cells_in(Rect2i(24, 36, 14, 12)))
+	var kinds := town.home_looks().values()
+	check(kinds.count(HomeRules.TOWN) >= 4, "the middle of a wide quarter is a town")
+	# ถนนล้อมบ้านสี่ด้าน
+	var ring: Array[Vector2i] = []
+	for cell in Town.cells_in(Rect2i(40, 35, 4, 4)):
+		if not Rect2i(41, 36, 2, 2).has_point(cell):
+			ring.append(cell)
+	town.erase_homes(Town.cells_in(Rect2i(38, 35, 8, 6)))
+	town.place_road(ring)
+	town.paint_homes(Town.cells_in(Rect2i(41, 36, 2, 2)))
+	check(town.home_looks()[Rect2i(41, 36, 2, 2)] == HomeRules.BELFRY, "roads all around make a bell house")
+	var farm := town.place_building(BuildingTypes.FARM, Vector2i(21, 25))
+	check(farm != null, "a farm")
+	town.paint_homes(Town.cells_in(Rect2i(24, 26, 2, 2)))
+	check(town.home_looks()[Rect2i(24, 26, 2, 2)] == HomeRules.MILL, "alone beside a field is a mill")
+	town.paint_homes(Town.cells_in(Rect2i(24, 23, 2, 2)))
+	check(town.home_looks().values().count(HomeRules.MILL) == 1, "mills keep apart")
+
+
+## ทุกแบบที่กฎให้ได้ต้องมีโมเดล
+func test_every_home_look_has_a_model() -> void:
+	for rule in HomeRules.RULES:
+		for size in HomePlan.SHAPES:
+			if rule.has("areas") and size.x * size.y not in rule.areas:
+				continue
+			var key := StringName("%s_%dx%d" % [rule.look, size.x, size.y])
+			check(HomeModels.MODELS.has(key), "a model for %s" % key)
+			for model: StringName in HomeModels.MODELS.get(key, []):
+				check(HomeModels.mesh_of(model) != null, "the mesh %s" % model)
+		check(HomeRules.NAMES.has(rule.look), "a name for %s" % rule.look)
+
+
 func test_buildings_face_the_road() -> void:
 	var town := _grass_town()
 	town.stock.capacity = 1000

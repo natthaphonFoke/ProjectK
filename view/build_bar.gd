@@ -5,7 +5,7 @@ extends VBoxContainer
 const ACTIVE_TAB := Color("ffd98a")
 ## ชื่อหมวดและสิ่งที่อยู่ในหมวด ตัวเลขคือเครื่องมือ ชื่อคืออาคาร
 const GROUPS: Array[Array] = [
-	["บ้านเมือง", [BuildingTypes.COTTAGE, BuildController.Tool.UPGRADE, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.TRAINING_YARD]],
+	["บ้านเมือง", [BuildController.Tool.HOMES, BuildController.Tool.UPGRADE, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.TRAINING_YARD]],
 	["ไม้และหิน", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.MINE]],
 	["อาหารและงานช่าง", [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
 	["เมืองใหญ่", [BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.WATCHTOWER, BuildingTypes.CASTLE]],
@@ -13,9 +13,11 @@ const GROUPS: Array[Array] = [
 	["ของขวัญ", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
 ]
 const TOOL_NAMES: Dictionary[int, String] = {
-	BuildController.Tool.ROAD: "ถนน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน",
+	BuildController.Tool.ROAD: "ถนน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ระบายบ้าน",
 	BuildController.Tool.ZONE_WOOD: "เขตตัดไม้", BuildController.Tool.ZONE_STONE: "เขตขุดหิน", BuildController.Tool.ZONE_CLEAR: "ยกเลิกเขต",
 }
+
+const HOMES_HINT := "กดค้างแล้วลากเหมือนระบายสี บ้านจะขึ้นเองตามรูปที่ระบาย\nระบายน้อยได้กระท่อมหลังเล็ก ระบายกว้างได้หลังใหญ่และเป็นชุมชนที่มีซอยและลาน\nวางถนนหรืออาคารทับได้ บ้านจะเปลี่ยนรูปตามที่ที่เหลือ"
 
 var group := 0
 var _controller: BuildController
@@ -98,6 +100,8 @@ static func _name_of(type: StringName) -> String:
 
 
 static func _cost(tool: BuildController.Tool, type: StringName) -> Dictionary[int, int]:
+	if tool == BuildController.Tool.HOMES:
+		return Quarter.cost_of(1)
 	if tool == BuildController.Tool.UPGRADE:
 		return BuildingTypes.upgrade_cost(1)
 	if tool == BuildController.Tool.DECOR:
@@ -112,8 +116,8 @@ func _add_button(row: Control, tool: BuildController.Tool, type: StringName = &"
 	button.text = _name_of(type) if type else TOOL_NAMES[tool]
 	var cost := _cost(tool, type)
 	if not cost.is_empty():
-		button.text += "\n" + Goods.describe(cost)
-	button.tooltip_text = Decor.HINTS[type] if tool == BuildController.Tool.DECOR else BuildingTypes.HINTS.get(type if type else &"upgrade" if tool == BuildController.Tool.UPGRADE else &"", "")
+		button.text += "\n%s%s" % ["เริ่มที่ " if tool == BuildController.Tool.HOMES else "", Goods.describe(cost)]
+	button.tooltip_text = HOMES_HINT if tool == BuildController.Tool.HOMES else Decor.HINTS[type] if tool == BuildController.Tool.DECOR else BuildingTypes.HINTS.get(type if type else &"upgrade" if tool == BuildController.Tool.UPGRADE else &"", "")
 	button.add_theme_font_size_override(&"font_size", 14)
 	button.toggle_mode = true
 	# ไม่รับโฟกัส เพื่อให้ปุ่มลูกศรใช้เลื่อนกล้องได้เสมอ

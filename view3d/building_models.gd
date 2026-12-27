@@ -111,10 +111,11 @@ static var _painted: Dictionary[Color, ShaderMaterial] = {}
 
 
 ## หน้าบ้านหันไปทาง +Z จุดศูนย์กลางอยู่กลางที่ดิน
-static func create(building: Building, tier := 0) -> Node3D:
+## look คือแบบบ้านในย่านจาก HomeRules
+static func create(building: Building, tier := 0, look: StringName = &"") -> Node3D:
 	# อาคารรุ่นหลังมีแต่แบบภาพวาด
 	if Look.painted or not (MODELS.has(building.type) or building.type == BuildingTypes.COTTAGE):
-		return _create_painted(building, tier)
+		return _create_painted(building, tier, look)
 	var lot := building.size * Grid3D.CELL * FILL
 	var file := MODELS.get(building.type, "") as String
 	if building.type == BuildingTypes.COTTAGE:
@@ -154,14 +155,16 @@ static func smokes(model: Node3D) -> Array[Node]:
 
 
 ## โมเดลแนวภาพวาดสร้างตามขนาดจริงของที่ดินแล้ว จึงไม่ต้องปรับขนาด
-static func _create_painted(building: Building, tier: int) -> Node3D:
+static func _create_painted(building: Building, tier: int, look: StringName) -> Node3D:
+	if look:
+		return create_home(look, building.front(), building.origin, tier)
 	var kind: StringName = PAINTED_MODELS.get(building.type, PAINTED_BLOCK)
 	var colors: Array = WORK_COLORS.get(building.type, [HOME_COLORS, FINE_COLORS, GRAND_COLORS][tier][building.id % HOME_COLORS.size()])
 	if building.type == BuildingTypes.COTTAGE and not building.is_merged():
 		kind = PAINTED_COTTAGES[building.variant]
 	var holder := Node3D.new()
 	var mesh := MeshInstance3D.new()
-	mesh.mesh = _house(kind)
+	mesh.mesh = house(kind)
 	mesh.material_override = _paint(colors[0], colors[1])
 	holder.add_child(mesh)
 	if building.type == BuildingTypes.FARM:
@@ -174,7 +177,33 @@ static func _create_painted(building: Building, tier: int) -> Node3D:
 	return holder
 
 
-static func _house(kind: StringName) -> Mesh:
+## บ้านในย่าน front คือกว้างและลึกเมื่อมองจากหน้าบ้าน
+static func create_home(look: StringName, front: Vector2i, origin: Vector2i, tier: int) -> Node3D:
+	var model := HomeModels.model_of(look, front, origin)
+	var colors: Array = [HOME_COLORS, FINE_COLORS, GRAND_COLORS][tier][absi(origin.x * 3 + origin.y * 5) % HOME_COLORS.size()]
+	var holder := Node3D.new()
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = HomeModels.mesh_of(model)
+	mesh.material_override = _paint(colors[0], colors[1])
+	var side := -1.0 if HomeModels.is_flipped(look, origin) else 1.0
+	mesh.scale.x = side
+	holder.add_child(mesh)
+	for top: Vector3 in HomeModels.chimneys(model):
+		var smoke := Puffs.create(14, 4.5, Color(0.90, 0.90, 0.90, 0.5), 0.85, null)
+		smoke.position = top * Vector3(side, 1, 1)
+		holder.add_child(smoke)
+	if HomeModels.HUBS.has(model):
+		var sails := MeshInstance3D.new()
+		sails.name = "Sails"
+		sails.mesh = thing(&"sails")
+		sails.material_override = mesh.material_override
+		sails.position = HomeModels.HUBS[model]
+		sails.scale = Vector3.ONE * HomeModels.SAIL_SIZES[model]
+		holder.add_child(sails)
+	return holder
+
+
+static func house(kind: StringName) -> Mesh:
 	if _houses.is_empty():
 		var scene := PAINTED.instantiate()
 		for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
@@ -185,7 +214,7 @@ static func _house(kind: StringName) -> Mesh:
 
 ## ของตั้งรอบเมืองในไฟล์เดียวกับอาคาร
 static func thing(kind: StringName) -> Mesh:
-	return _house(StringName("q_" + kind))
+	return house(StringName("q_" + kind))
 
 
 static func thing_material() -> ShaderMaterial:

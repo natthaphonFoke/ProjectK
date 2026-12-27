@@ -22,6 +22,8 @@ const START_HOUR := 8.0
 const START_VILLAGERS := 10
 const START_SKILL_MAX := 3
 const WANDER_RADIUS := 9
+## ย่านบ้านดูว่าของพอสร้างหลังถัดไปหรือยังทุกกี่ tick
+const GROW_TICKS := 10
 const REST_MIN := 1.0
 const REST_MAX := 4.0
 
@@ -116,6 +118,10 @@ func _init(map_size: Vector2i, map_seed: int) -> void:
 	battle.saved.connect(func(saved: Villager, helper: Villager) -> void:
 		chronicle.add(Chronicle.Kind.SAVED, "%s ช่วยชีวิต %s ไว้ได้" % [helper.name, saved.name]))
 	town.changed.connect(_on_town_changed)
+	town.quarter.joined.connect(func(from: int, to: int) -> void:
+		for villager in residents():
+			if villager.home == from:
+				villager.home = to)
 	# เหรียญคืนครึ่งหนึ่งเหมือนของอย่างอื่น
 	town.decor_removed.connect(func(type: StringName) -> void: trade.earn(Decor.COINS.get(type, 0) / 2))
 	world.terrain_changed.connect(_on_terrain_changed)
@@ -164,6 +170,8 @@ func tick() -> void:
 		taxes.collect(lived_in)
 	if ticks % Regrowth.CHECK_TICKS == 0:
 		regrowth.update(ticks)
+	if ticks % GROW_TICKS == 0:
+		_grow_homes()
 	raids.tick(ticks, STEP)
 	trade.tick(ticks, STEP, raids.is_calm())
 	expeditions.tick(ticks, STEP)
@@ -397,10 +405,36 @@ func gather_for(cost: Dictionary[int, int]) -> Dictionary[int, int]:
 func build(type: StringName, origin: Vector2i, turned := -1) -> Building:
 	var site := town.place_site(type, origin, turned)
 	if site:
-		for villager in villagers:
-			if villager.task == Villager.Task.NONE or villager.task in Leisure.TASKS:
-				villager.drop_task()
+		_call_builders()
 	return site
+
+
+## ระบายย่านบ้าน ป่าในย่านถูกสั่งโค่นให้ด้วย บ้านขึ้นเองเมื่อของพอ
+func paint_homes(cells: Array[Vector2i]) -> Array[Vector2i]:
+	var added := town.paint_homes(cells)
+	var trees := added.filter(func(cell: Vector2i) -> bool: return world.terrain_at(cell) == WorldMap.Terrain.FOREST)
+	if not trees.is_empty():
+		zones.mark_cells(trees)
+	return added
+
+
+## เรียกเมื่อระบายเสร็จหนึ่งครั้ง บ้านที่ของพอเริ่มทันที
+func settle_homes() -> void:
+	_grow_homes()
+
+
+func _grow_homes() -> void:
+	var before := town.sites().size()
+	town.grow_homes()
+	if town.sites().size() > before:
+		_call_builders()
+
+
+## คนที่ว่างอยู่มาช่วยสร้างทันที
+func _call_builders() -> void:
+	for villager in villagers:
+		if villager.task == Villager.Task.NONE or villager.task in Leisure.TASKS:
+			villager.drop_task()
 
 
 ## วางของตกแต่งได้หรือไม่ ของขวัญจากเพื่อนบ้านต้องสนิทกันก่อนและจ่ายเป็นเหรียญ
@@ -539,6 +573,9 @@ func _on_terrain_changed(cell: Vector2i) -> void:
 	_production.refresh()
 	_work.forget_cells()
 	surroundings.refresh_near(cell)
+	if town.quarter.has(cell):
+		town.quarter.replan()
+		town.quarter.planned.emit()
 
 
 func _on_town_changed() -> void:

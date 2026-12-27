@@ -57,6 +57,18 @@ func mark(rect: Rect2i, kind: Goods.Kind) -> void:
 	changed.emit()
 
 
+## เพิ่มช่องที่มีของให้เก็บ คืนจำนวนที่เพิ่ม
+func mark_cells(wanted: Array[Vector2i]) -> int:
+	var added := 0
+	for cell in wanted:
+		if not _cells.has(cell) and _world.remaining_at(cell) > 0:
+			_cells[cell] = true
+			added += 1
+	if added > 0:
+		changed.emit()
+	return added
+
+
 func clear(rect: Rect2i) -> void:
 	for cell: Vector2i in _cells.keys():
 		if rect.has_point(cell):

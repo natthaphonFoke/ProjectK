@@ -1,0 +1,119 @@
+class_name LotsView
+extends Node3D
+## แปลงบ้านที่ยังไม่ได้สร้าง: ตัวอย่างบ้านสีจางตอนถือพู่กันระบายบ้าน และหลักเขตกับเชือกตอนวางพู่กันแล้ว
+## ตัวอย่างเด้งขึ้นและเปลี่ยนหลังทันทีที่ผังเปลี่ยน
+
+const PAPER := Color(1.0, 0.985, 0.94, 0.30)
+const ROPE := Color(0.93, 0.86, 0.70, 0.8)
+const PEG_INSET := 0.42
+
+var _sim: Simulation
+var _build: BuildController
+## ตัวอย่างที่ตั้งอยู่ คีย์คือที่ดิน แบบ และทิศ
+var _models: Dictionary[Array, Node3D] = {}
+var _ropes := MarksView.new(0.16)
+var _pegs: MultiMeshInstance3D
+var _paper := StandardMaterial3D.new()
+var _brush := MeshInstance3D.new()
+var _chalk := ShaderMaterial.new()
+
+
+func setup(sim: Simulation, build: BuildController) -> void:
+	_sim = sim
+	_build = build
+	_paper.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_paper.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_paper.albedo_color = PAPER
+	add_child(_ropes)
+	_chalk.shader = preload("res://view3d/painted/chalk.gdshader")
+	_chalk.set_shader_parameter(&"noise", GroundView.create_noise())
+	_brush.mesh = PlaneMesh.new()
+	_brush.material_override = _chalk
+	_brush.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_brush.position.y = 0.12
+	_brush.hide()
+	add_child(_brush)
+
+
+## คืนบ้านจริงที่ต้องซ่อนเพราะตัวอย่างหลังใหม่ตั้งทับอยู่
+func refresh() -> Dictionary[int, bool]:
+	var hidden: Dictionary[int, bool] = {}
+	var is_painting := _build.tool == BuildController.Tool.HOMES
+	var wanted: Dictionary[Array, bool] = {}
+	var empty: Array[Rect2i] = []
+	var looks := _sim.town.home_looks()
+	for lot in _sim.town.quarter.waiting():
+		var homes: Dictionary[int, bool] = {}
+		for cell in Town.cells_in(lot.rect):
+			var home := _sim.town.building_at(cell)
+			if home:
+				homes[home.id] = true
+		if homes.is_empty():
+			empty.append(lot.rect)
+		if is_painting and (homes.is_empty() or _build.is_brushing()):
+			wanted[[lot.rect, looks.get(lot.rect, HomeRules.HUT), lot.facing]] = true
+			hidden.merge(homes)
+	for key in _models.keys():
+		if not wanted.has(key):
+			_drop(_models[key])
+			_models.erase(key)
+	for key in wanted:
+		if not _models.has(key):
+			_models[key] = _raise(key[0], key[1], key[2])
+	if is_painting:
+		empty.clear()
+	_stake(empty)
+	return hidden
+
+
+func _raise(rect: Rect2i, look: StringName, facing: int) -> Node3D:
+	var front := rect.size if facing % 2 == 0 else Vector2i(rect.size.y, rect.size.x)
+	var model := BuildingModels.create_home(look, front, rect.position, 0)
+	for mesh: MeshInstance3D in BuildingModels.meshes(model):
+		mesh.material_overlay = _paper
+	model.position = Grid3D.rect_center(rect)
+	model.rotation.y = facing * PI / 2.0
+	add_child(model)
+	model.scale = Vector3(0.75, 0.05, 0.75)
+	var bounce := model.create_tween()
+	bounce.tween_property(model, "scale", Vector3(0.94, 1.12, 0.94), 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	bounce.tween_property(model, "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	return model
+
+
+func _drop(model: Node3D) -> void:
+	var shrink := model.create_tween()
+	shrink.tween_property(model, "scale", Vector3(0.8, 0.02, 0.8), 0.10)
+	shrink.tween_callback(model.queue_free)
+
+
+## หลักสี่มุมและเชือกรอบแปลงที่รอของอยู่
+func _stake(lots: Array[Rect2i]) -> void:
+	var marks: Array[Dictionary] = []
+	if _pegs:
+		_pegs.queue_free()
+		_pegs = null
+	var spots: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	for rect in lots:
+		var middle := Grid3D.rect_center(rect)
+		var half := Vector2(rect.size) * Grid3D.CELL / 2.0 - Vector2.ONE * PEG_INSET
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			spots.append(Transform3D(Basis(Vector3.UP, spots.size() * 1.3), middle + Vector3(corner.x * half.x, 0, corner.y * half.y)))
+			colors.append(Color.WHITE)
+		marks.append({"rect": rect, "color": ROPE, "filled": false, "inset": PEG_INSET})
+	_ropes.show_marks(marks)
+	if not spots.is_empty():
+		_pegs = Look.scatter_mesh(self, HomeModels.mesh_of(&"q_peg"), spots, colors, BuildingModels.thing_material())
+
+
+## รอยพู่กันนุ่มๆ ใต้เมาส์
+func show_brush() -> void:
+	_brush.visible = _build.tool == BuildController.Tool.HOMES and _sim.world.in_bounds(_build.hovered())
+	if not _brush.visible:
+		return
+	var rect := _build.brush_rect()
+	(_brush.mesh as PlaneMesh).size = Vector2.ONE * (rect.size.x * Grid3D.CELL + 1.6)
+	var middle := Grid3D.rect_center(rect)
+	_brush.position = Vector3(middle.x, 0.12, middle.z)
+	_chalk.set_shader_parameter(&"tint", Color("e8604a") if _build.is_erasing() else Color("fff6de"))

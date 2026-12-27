@@ -20,6 +20,24 @@ func _init(town: Town, trade: Trade) -> void:
 	_trade = trade
 
 
+## บ้านในย่านใช้และจ่ายตามขนาด กระท่อมเล็กไม่เบิกอะไร
+static func uses_of(home: Building) -> Dictionary[int, int]:
+	var needs: Dictionary[int, int] = {}
+	for kind: int in USES[home.tier]:
+		var amount := floori(USES[home.tier][kind] * _share(home))
+		if amount > 0:
+			needs[kind] = amount
+	return needs
+
+
+static func coins_of(home: Building) -> int:
+	return floori(COINS[home.tier] * _share(home))
+
+
+static func _share(home: Building) -> float:
+	return home.footprint().get_area() / float(BuildingTypes.HOME_CELLS) if home.in_quarter else 1.0
+
+
 ## lived_in คือบ้านที่มีคนอยู่
 func collect(lived_in: Dictionary[int, bool]) -> void:
 	var total := 0
@@ -28,10 +46,8 @@ func collect(lived_in: Dictionary[int, bool]) -> void:
 	for home: Building in _town.buildings.values():
 		if home.type != BuildingTypes.COTTAGE or home.tier == 0 or not home.connected or not lived_in.has(home.id):
 			continue
-		var needs: Dictionary[int, int] = {}
-		needs.assign(USES[home.tier])
-		if _town.stock.spend(needs):
-			total += COINS[home.tier]
+		if _town.stock.spend(uses_of(home)):
+			total += coins_of(home)
 			paid += 1
 		else:
 			short += 1

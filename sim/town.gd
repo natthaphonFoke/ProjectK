@@ -20,6 +20,10 @@ var era := 0
 var has_school := false
 ## ลานกองไฟของกลุ่มเพื่อนบ้าน
 var yards: Array[Yard] = []
+## ย่านบ้านที่ผู้เล่นระบายไว้
+var _looks: Dictionary[Rect2i, StringName] = {}
+var _looks_due := true
+var quarter: Quarter
 var _roads: Dictionary[Vector2i, bool] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
 ## ช่องรับและจ่ายของแต่ละชนิด จำไว้จนกว่าเมืองจะเปลี่ยน
@@ -32,6 +36,19 @@ var _sites: Array[Building] = []
 
 func _init(world_map: WorldMap) -> void:
 	world = world_map
+	quarter = Quarter.new(self)
+
+
+## หน้าตาของบ้านทุกแปลงในย่านตามสิ่งรอบบ้าน (HomeRules) คิดใหม่เมื่อเมืองหรือผังเปลี่ยน
+func home_looks() -> Dictionary[Rect2i, StringName]:
+	if _looks_due:
+		_looks = HomeRules.looks(self)
+		_looks_due = false
+	return _looks
+
+
+func look_of(home: Building) -> StringName:
+	return home_looks().get(home.footprint(), &"") if home.in_quarter else &""
 
 
 func has_road(cell: Vector2i) -> bool:
@@ -93,7 +110,7 @@ func decor_facing(cell: Vector2i) -> int:
 func check_decor(type: StringName, cell: Vector2i) -> BuildError:
 	if Decor.ERAS.get(type, 0) > era:
 		return BuildError.TOO_EARLY
-	var error := check_cell(cell)
+	var error := check_spot(cell)
 	if error != BuildError.OK:
 		return error
 	# ที่ล้อมกองไฟต้องว่างไว้ให้คนนั่ง
@@ -111,9 +128,10 @@ func place_decor(type: StringName, cell: Vector2i, turned := -1) -> bool:
 	if check_decor(type, cell) != BuildError.OK:
 		return false
 	stock.spend(Decor.cost_of(type))
+	var made_way := quarter.lift([cell])
 	_decor[cell] = [type, planned_facing(cell, turned)]
-	# ช่องว่างน้อยลงหนึ่งช่องและไม่ใช่ที่กองไฟเดิม ลานจึงไม่เปลี่ยน
-	_after_change(false)
+	# ช่องว่างน้อยลงหนึ่งช่องและไม่ใช่ที่กองไฟเดิม ลานจึงไม่เปลี่ยน นอกจากบ้านต้องหลีกทาง
+	_after_change(made_way or quarter.has(cell))
 	return true
 
 
@@ -127,14 +145,21 @@ func check_cell(cell: Vector2i) -> BuildError:
 	return BuildError.OK
 
 
-func check_building(type: StringName, origin: Vector2i) -> BuildError:
+## เหมือน check_cell แต่บ้านในย่านที่ระบายไว้หลีกทางให้ แล้วเปลี่ยนรูปตามที่เหลือ
+func check_spot(cell: Vector2i) -> BuildError:
+	var home := building_at(cell)
+	return BuildError.OK if home and home.in_quarter else check_cell(cell)
+
+
+## over_homes คือวางทับบ้านในย่านได้
+func check_building(type: StringName, origin: Vector2i, over_homes := true) -> BuildError:
 	if BuildingTypes.ERAS.get(type, 0) > era:
 		return BuildError.TOO_EARLY
 	if type in BuildingTypes.SINGLE and has_any(type):
 		return BuildError.ONLY_ONE
 	var size := BuildingTypes.SIZES[type]
 	for cell in cells_in(Rect2i(origin, Vector2i(size, size))):
-		var error := check_cell(cell)
+		var error := check_spot(cell) if over_homes else check_cell(cell)
 		if error != BuildError.OK:
 			return error
 	if not stock.missing(BuildingTypes.cost_of(type)).is_empty():
@@ -166,6 +191,7 @@ func place_building(type: StringName, origin: Vector2i, turned := -1, labor := 0
 		return null
 	stock.spend(BuildingTypes.cost_of(type))
 	var building := plan_building(type, origin, turned)
+	quarter.lift(cells_in(building.footprint()))
 	building.labor_left = labor
 	_next_id += 1
 	buildings[building.id] = building
@@ -191,7 +217,7 @@ func plan_building(type: StringName, origin: Vector2i, turned := -1) -> Building
 
 ## ช่องที่มีถนนอยู่แล้วถือว่าผ่าน
 func check_road(cell: Vector2i) -> BuildError:
-	return BuildError.OK if _roads.has(cell) else check_cell(cell)
+	return BuildError.OK if _roads.has(cell) else check_spot(cell)
 
 
 ## วางทั้งแนวหรือไม่วางเลย ถ้ามีช่องใดวางไม่ได้จะคืน false
@@ -201,10 +227,63 @@ func place_road(path: Array[Vector2i]) -> bool:
 	for cell in path:
 		if check_road(cell) != BuildError.OK:
 			return false
+	quarter.lift(path)
 	for cell in path:
 		_roads[cell] = true
 	_after_change()
 	return true
+
+
+## ระบายย่านบ้าน คืนช่องที่เพิ่งได้ บ้านขึ้นเองเมื่อเรียก grow_homes()
+func paint_homes(cells: Array[Vector2i]) -> Array[Vector2i]:
+	var added := quarter.paint(cells)
+	if not added.is_empty():
+		quarter.replan()
+		_looks_due = true
+		quarter.planned.emit()
+	return added
+
+
+## ลบย่านบ้าน บ้านที่เหลือที่น้อยลงเปลี่ยนเป็นหลังเล็กทันที
+func erase_homes(cells: Array[Vector2i]) -> bool:
+	if not quarter.erase(cells):
+		return false
+	_after_change()
+	quarter.planned.emit()
+	return true
+
+
+## บ้านในย่านเริ่มสร้างหรือต่อเติมเท่าที่ของพอ
+func grow_homes() -> void:
+	if not quarter.is_empty() and quarter.grow():
+		_after_change()
+
+
+## ยกบ้านออกจากแผนที่โดยยังไม่คืนของ ใช้กับ Quarter เท่านั้น
+func lift_home(home: Building) -> void:
+	for cell in cells_in(home.footprint()):
+		_building_at.erase(cell)
+	buildings.erase(home.id)
+
+
+## ตั้งบ้านในย่านให้ตรงกับแปลง ใช้กับ Quarter เท่านั้น
+func put_home(home: Building, lot: HomePlan.Lot, tier: int) -> void:
+	if home.id == 0:
+		home.id = _next_id
+		_next_id += 1
+	home.type = BuildingTypes.COTTAGE
+	home.in_quarter = true
+	home.origin = lot.rect.position
+	home.extent = lot.rect.size
+	home.size = maxi(lot.rect.size.x, lot.rect.size.y)
+	home.facing = lot.facing
+	home.turned = -1
+	home.tier = tier
+	home.block = Rect2i()
+	for cell in cells_in(lot.rect):
+		_building_at[cell] = home.id
+	buildings[home.id] = home
+	home.variant = _pick_variant(home)
 
 
 func can_demolish(cell: Vector2i) -> bool:
@@ -226,6 +305,9 @@ func demolish(cell: Vector2i) -> bool:
 		_decor.erase(cell)
 	elif not _roads.erase(cell):
 		var building := building_at(cell)
+		if building.in_quarter:
+			# ลบย่านตรงนั้นด้วย ไม่อย่างนั้นบ้านขึ้นใหม่
+			return erase_homes(cells_in(building.footprint()))
 		for part in cells_in(building.footprint()):
 			_building_at.erase(part)
 		buildings.erase(building.id)
@@ -294,9 +376,18 @@ func count_of(type: StringName) -> int:
 	return buildings.values().filter(func(b: Building) -> bool: return b.type == type and b.connected).size()
 
 
-## บ้านที่ยกระดับถึงขั้นนี้แล้ว
+## บ้านที่ยกระดับถึงขั้นนี้แล้ว นับตามพื้นที่เทียบกับบ้านขนาดปกติ
 func homes_of_tier(tier: int) -> int:
-	return buildings.values().filter(func(b: Building) -> bool: return b.type == BuildingTypes.COTTAGE and b.tier >= tier).size()
+	var area := 0
+	for building: Building in buildings.values():
+		if building.type == BuildingTypes.COTTAGE and building.tier >= tier:
+			area += building.footprint().get_area()
+	return area / BuildingTypes.HOME_CELLS
+
+
+## ค่ายกระดับบ้านหลังนี้ขึ้นอีกหนึ่งขั้น
+func upgrade_cost_of(home: Building) -> Dictionary[int, int]:
+	return BuildingTypes.home_upgrade_cost(home.footprint().get_area(), home.tier + 1) if home.in_quarter else BuildingTypes.upgrade_cost(home.tier + 1)
 
 
 func set_era(new_era: int) -> void:
@@ -338,7 +429,7 @@ func check_upgrade(cell: Vector2i) -> UpgradeError:
 		return UpgradeError.NO_TAVERN
 	if BuildingTypes.TIER_ERAS[home.tier + 1] > era:
 		return UpgradeError.TOO_EARLY
-	if not stock.missing(BuildingTypes.upgrade_cost(home.tier + 1)).is_empty():
+	if not stock.missing(upgrade_cost_of(home)).is_empty():
 		return UpgradeError.CANT_AFFORD
 	return UpgradeError.OK
 
@@ -348,7 +439,7 @@ func upgrade(cell: Vector2i) -> Building:
 	if check_upgrade(cell) != UpgradeError.OK:
 		return null
 	var home := home_to_upgrade(cell)
-	stock.spend(BuildingTypes.upgrade_cost(home.tier + 1))
+	stock.spend(upgrade_cost_of(home))
 	home.tier += 1
 	_after_change()
 	return home
@@ -361,8 +452,9 @@ func to_data() -> Dictionary:
 			"id": building.id, "type": building.type, "origin": building.origin,
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
 			"labor_left": building.labor_left, "tier": building.tier,
+			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept,
 		})
-	return {"era": era, "buildings": saved, "roads": road_cells(), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
+	return {"era": era, "quarter": quarter.cells(), "buildings": saved, "roads": road_cells(), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
 		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data())}
 
 
@@ -384,6 +476,11 @@ func load_data(data: Dictionary) -> void:
 		building.turned = saved.get("turned", -1)
 		building.labor_left = saved.get("labor_left", 0.0)
 		building.tier = saved.get("tier", 0)
+		building.extent = saved.get("extent", Vector2i.ZERO)
+		building.in_quarter = saved.get("in_quarter", false)
+		building.kept = saved.get("kept", 0)
+		if building.extent:
+			building.size = maxi(building.extent.x, building.extent.y)
 		buildings[building.id] = building
 		for cell in cells_in(building.footprint()):
 			_building_at[cell] = building.id
@@ -391,6 +488,7 @@ func load_data(data: Dictionary) -> void:
 		_roads[cell] = true
 	_decor.assign(data.get("decor", {}).duplicate(true))
 	_next_id = data.next_id
+	quarter.load_cells(data.get("quarter", []))
 	yards.clear()
 	for saved: Dictionary in data.get("yards", []):
 		yards.append(Yard.from_data(saved))
@@ -401,6 +499,10 @@ func load_data(data: Dictionary) -> void:
 ## ตอนโหลดใช้ลานตามที่บันทึก เพราะที่ว่างอาจเปลี่ยนไปหลังลานถูกเลือก
 func _after_change(find_yards := true) -> void:
 	_drop_cells.clear()
+	_looks_due = true
+	if not quarter.is_empty() or quarter.plan:
+		quarter.replan()
+		quarter.settle()
 	_sites.assign(buildings.values().filter(func(building: Building) -> bool: return not building.is_done()))
 	_refresh_connections()
 	_refresh_blocks()
@@ -431,8 +533,10 @@ func _refresh_blocks() -> void:
 	var cottages: Dictionary[Vector2i, Building] = {}
 	for building: Building in buildings.values():
 		building.block = Rect2i()
+		if building.in_quarter:
+			continue
 		building.facing = _facing_of(building.footprint(), building.turned)
-		if building.type == BuildingTypes.COTTAGE and building.is_done():
+		if building.type == BuildingTypes.COTTAGE and building.is_done() and not building.in_quarter:
 			cottages[building.origin] = building
 	var groups: Array[Array] = []
 	for origin in cottages:
@@ -502,20 +606,40 @@ func _refresh_connections() -> void:
 			if _roads.has(next) and not reached.has(next):
 				reached[next] = true
 				frontier.append(next)
+	var joined := _reached_quarter(reached)
 	for building: Building in buildings.values():
-		building.on_road = building.type == BuildingTypes.TOWN_HALL \
+		building.on_road = building.type == BuildingTypes.TOWN_HALL or joined.has(building.origin) \
 			or adjacent_cells(building).any(func(cell: Vector2i) -> bool: return reached.has(cell))
-		building.connected = building.on_road and building.is_done()
+		building.connected = building.on_road and building.is_open()
 	has_school = count_of(BuildingTypes.SCHOOL) > 0
+
+
+## ย่านที่ติดถนนตรงไหนสักแห่งใช้ทางร่วมกันได้ทั้งย่าน
+func _reached_quarter(reached: Dictionary[Vector2i, bool]) -> Dictionary[Vector2i, bool]:
+	var found: Dictionary[Vector2i, bool] = {}
+	var frontier: Array[Vector2i] = []
+	for cell in quarter.cells():
+		if NEIGHBORS.any(func(step: Vector2i) -> bool: return reached.has(cell + step)):
+			found[cell] = true
+			frontier.append(cell)
+	while not frontier.is_empty():
+		var cell: Vector2i = frontier.pop_back()
+		for step in NEIGHBORS:
+			if quarter.has(cell + step) and not found.has(cell + step):
+				found[cell + step] = true
+				frontier.append(cell + step)
+	return found
 
 
 ## ช่องที่ติดด้านของอาคาร ไม่นับมุมทแยง
 static func adjacent_cells(building: Building) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var rect := building.footprint()
-	for i in building.size:
-		cells.append(Vector2i(rect.position.x + i, rect.position.y - 1))
-		cells.append(Vector2i(rect.position.x + i, rect.end.y))
-		cells.append(Vector2i(rect.position.x - 1, rect.position.y + i))
-		cells.append(Vector2i(rect.end.x, rect.position.y + i))
+	for i in maxi(rect.size.x, rect.size.y):
+		if i < rect.size.x:
+			cells.append(Vector2i(rect.position.x + i, rect.position.y - 1))
+			cells.append(Vector2i(rect.position.x + i, rect.end.y))
+		if i < rect.size.y:
+			cells.append(Vector2i(rect.position.x - 1, rect.position.y + i))
+			cells.append(Vector2i(rect.end.x, rect.position.y + i))
 	return cells

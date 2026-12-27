@@ -541,15 +541,14 @@ func _update_info() -> void:
 		info += "\n" + Decor.NAMES[sim.town.decor_at(cell)]
 	var building := sim.town.building_at(cell)
 	if building and not building.is_done():
-		info += "\nกำลังสร้าง%s %d%%" % [BuildingTypes.NAMES[building.type], roundi(building.progress() * 100.0)]
+		info += "\n%s%s %d%%" % ["กำลังต่อเติม" if building.kept > 0 else "กำลังสร้าง", _name_of(building), roundi(building.progress() * 100.0)]
 		building = null
 	if building and not BuildingTypes.PRODUCES.has(building.type):
-		info += "\n" + BuildingTypes.NAMES[building.type]
+		info += "\n" + _name_of(building)
 	if building and building.type == BuildingTypes.COTTAGE:
 		if building.tier > 0:
-			var uses: Dictionary[int, int] = {}
-			uses.assign(Taxes.USES[building.tier])
-			info += " (%s) ทุกเย็นใช้ %s จ่าย %d เหรียญ" % [BuildingTypes.TIER_NAMES[building.tier], Goods.describe(uses), Taxes.COINS[building.tier]]
+			var uses := Taxes.uses_of(building)
+			info += " (%s) ทุกเย็น%sจ่าย %d เหรียญ" % [BuildingTypes.TIER_NAMES[building.tier], "ใช้ %s " % Goods.describe(uses) if uses else "", Taxes.coins_of(building)]
 		info += _neighbors_text(building)
 	if building and BuildingTypes.PRODUCES.has(building.type):
 		info += "\n%s: %sพร้อมเก็บ %d/%d" % [BuildingTypes.NAMES[building.type],
@@ -574,12 +573,17 @@ func _update_info() -> void:
 	_hero_bar.position.y = below + 8.0
 
 
+func _name_of(building: Building) -> String:
+	var look := sim.town.look_of(building)
+	return HomeRules.name_of(look, building.footprint().get_area()) if look else BuildingTypes.NAMES[building.type]
+
+
 func _neighbors_text(house: Building) -> String:
 	var names := PackedStringArray()
 	for villager in sim.villagers:
 		if villager.home == house.id:
 			names.append(villager.name)
-	var text := "\nคนในบ้าน: " + (", ".join(names) if names else "ยังไม่มี")
+	var text := "\nคนในบ้าน %d/%d: %s" % [names.size(), Housing.places_of(house), ", ".join(names) if names else "ยังไม่มี"]
 	var yard := sim.town.yard_of(house.id)
 	if yard:
 		text += "\nใช้ลานกองไฟร่วมกัน %d หลัง" % yard.homes.size()

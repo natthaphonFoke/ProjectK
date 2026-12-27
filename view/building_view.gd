@@ -112,7 +112,7 @@ func _style() -> Array:
 
 func _art() -> Texture2D:
 	if building.type == BuildingTypes.COTTAGE:
-		return null if building.is_merged() else ART.get(StringName("cottage_%d" % (building.variant % COTTAGE_STYLES.size())))
+		return null if building.is_merged() or building.in_quarter else ART.get(StringName("cottage_%d" % (building.variant % COTTAGE_STYLES.size())))
 	return ART.get(building.type)
 
 
@@ -178,8 +178,9 @@ func _draw_house() -> void:
 	var base := _local_corners()
 	for i in base.size():
 		base[i] *= 0.86
-	var wall_height := Vector2(0, -30.0 if building.is_merged() else -16.0)
-	var apex := Vector2(0, -92.0 if building.is_merged() else -48.0)
+	var is_large := building.is_merged() or building.footprint().get_area() > 9
+	var wall_height := Vector2(0, -30.0 if is_large else -16.0)
+	var apex := Vector2(0, -92.0 if is_large else -48.0)
 	var eaves := PackedVector2Array()
 	for corner in base:
 		eaves.append(corner * 1.12 + wall_height)
@@ -195,7 +196,7 @@ func _draw_house() -> void:
 
 func _draw_label() -> void:
 	var center := Vector2(0, -HEIGHTS[building.type])
-	var title: String = _style()[0] if building.type == BuildingTypes.COTTAGE else BuildingTypes.NAMES[building.type]
+	var title: String = "" if building.in_quarter else _style()[0] if building.type == BuildingTypes.COTTAGE else BuildingTypes.NAMES[building.type]
 	# อาคารที่มีภาพดูออกอยู่แล้ว ชี้เมาส์ดูชื่อได้ที่มุมซ้ายบน
 	if _art() == null and building.type != BuildingTypes.FARM:
 		_draw_text(center + Vector2(0, 5), title, Color.WHITE)

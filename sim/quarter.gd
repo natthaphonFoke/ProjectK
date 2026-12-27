@@ -1,0 +1,389 @@
+class_name Quarter
+extends RefCounted
+## ย่านบ้านที่ผู้เล่นระบายไว้ บ้านขึ้นเองตามผัง (HomePlan) เมื่อของพอ และเปลี่ยนรูปเมื่อผังเปลี่ยน
+## บ้านเดิมที่ผังใหม่ทับเปลี่ยนพร้อมกันทั้งกลุ่ม คนจึงมีที่อยู่ตลอด จ่ายเพิ่มเฉพาะส่วนที่โตขึ้น
+
+## ผังเปลี่ยน แต่ยังไม่มีบ้านหลังไหนเปลี่ยน
+signal planned
+## บ้าน from ถูกรวมเข้ากับบ้าน to คนย้ายตามไป
+signal joined(from: int, to: int)
+
+## บ้านในย่านที่สร้างพร้อมกันได้ เพื่อให้เสร็จเป็นหลังๆ ไม่ค้างทั้งย่าน
+const MAX_SITES := 4
+
+var plan: HomePlan
+## เก็บของไว้ให้สิ่งที่ผู้เล่นกำลังเลือกจะสร้างก่อน ไม่บันทึก
+var reserve: Dictionary[int, int] = {}
+var _town: Town
+var _cells: Dictionary[Vector2i, bool] = {}
+## ช่องที่ว่างให้บ้านตอนคิดผังครั้งล่าสุด
+var _open: Dictionary[Vector2i, bool] = {}
+var _ways: Dictionary[Vector2i, int] = {}
+var _lot_at: Dictionary[Vector2i, HomePlan.Lot] = {}
+var _waiting: Array[HomePlan.Lot] = []
+## บ้านที่เพิ่งหลีกทางให้ของใหม่ ของและแรงที่ลงไปแล้วใช้ต่อกับบ้านหลังใหม่ได้
+var _lifted: Dictionary[Vector2i, Building] = {}
+
+
+func _init(town: Town) -> void:
+	_town = town
+
+
+func has(cell: Vector2i) -> bool:
+	return _cells.has(cell)
+
+
+func cells() -> Array[Vector2i]:
+	return _cells.keys()
+
+
+func is_empty() -> bool:
+	return _cells.is_empty()
+
+
+## ที่ดินที่ยังไม่มีบ้านตรงตามผัง ใกล้ศาลากลางก่อน
+func waiting() -> Array[HomePlan.Lot]:
+	return _waiting
+
+
+## ระบายช่องนี้ได้ไหม ป่าก็ได้ พอโค่นหมดแล้วบ้านจึงขึ้น
+func can_paint(cell: Vector2i) -> bool:
+	if not _town.world.in_bounds(cell) or _town.has_road(cell) \
+			or _town.world.terrain_at(cell) not in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST]:
+		return false
+	var building := _town.building_at(cell)
+	return building == null or building.type == BuildingTypes.COTTAGE
+
+
+## บ้านที่วางเองไว้ก่อนเข้ามาอยู่ในย่านทั้งหลัง คืนช่องที่เพิ่งระบาย
+func paint(wanted: Array[Vector2i]) -> Array[Vector2i]:
+	var added: Array[Vector2i] = []
+	for cell in wanted:
+		if _cells.has(cell) or not can_paint(cell):
+			continue
+		_cells[cell] = true
+		added.append(cell)
+		var home := _town.building_at(cell)
+		if home and not home.in_quarter:
+			for part in _town.block_of(home):
+				part.in_quarter = true
+				for spot in Town.cells_in(part.footprint()):
+					_cells[spot] = true
+	return added
+
+
+## คืน true ถ้ามีช่องที่ถูกลบ
+func erase(unwanted: Array[Vector2i]) -> bool:
+	var gone := unwanted.filter(func(cell: Vector2i) -> bool: return _cells.has(cell))
+	lift(gone)
+	for cell: Vector2i in gone:
+		_cells.erase(cell)
+	return not gone.is_empty()
+
+
+## บ้านในย่านที่ทับช่องเหล่านี้หลีกทาง คืน true ถ้ามี ต้องเรียก settle() ต่อหลังวางของใหม่แล้ว
+func lift(wanted: Array) -> bool:
+	for cell: Vector2i in wanted:
+		var home := _town.building_at(cell)
+		if home and home.in_quarter:
+			_town.lift_home(home)
+			for spot in Town.cells_in(home.footprint()):
+				_lifted[spot] = home
+	return not _lifted.is_empty()
+
+
+## คิดผังใหม่ถ้าที่ว่างในย่านเปลี่ยนไป
+func replan() -> void:
+	var open: Dictionary[Vector2i, bool] = {}
+	for cell in _cells:
+		var building := _town.building_at(cell)
+		if _town.world.terrain_at(cell) == WorldMap.Terrain.GRASS and not _town.has_road(cell) and not _town.decor_at(cell) \
+				and (building == null or building.in_quarter):
+			open[cell] = true
+	var ways: Dictionary[Vector2i, int] = {}
+	for cell in open:
+		for side in HomePlan.SIDES:
+			if not open.has(cell + side) and not ways.has(cell + side):
+				ways[cell + side] = _way_at(cell + side, open)
+	if plan == null or open != _open or ways != _ways:
+		_open = open
+		_ways = ways
+		plan = HomePlan.new(open, ways)
+		_lot_at.clear()
+		for lot in plan.lots:
+			for cell in Town.cells_in(lot.rect):
+				_lot_at[cell] = lot
+	_find_waiting()
+
+
+func _way_at(cell: Vector2i, open: Dictionary[Vector2i, bool]) -> int:
+	if _town.has_road(cell):
+		return 4
+	if not _town.world.in_bounds(cell) or _town.world.terrain_at(cell) == WorldMap.Terrain.WATER or _town.building_at(cell):
+		return 0
+	# ช่องเดียวที่ถูกล้อมไว้ไม่ใช่ทางเข้า
+	return int(HomePlan.SIDES.any(func(side: Vector2i) -> bool:
+		var next := cell + side
+		return not open.has(next) and _town.world.in_bounds(next) and _town.world.terrain_at(next) != WorldMap.Terrain.WATER and _town.building_at(next) == null))
+
+
+func _find_waiting() -> void:
+	_waiting.clear()
+	for lot in plan.lots:
+		var home := _town.building_at(lot.rect.position)
+		if home and home.in_quarter and home.footprint() == lot.rect:
+			home.facing = lot.facing
+		else:
+			_waiting.append(lot)
+	var middle := _town.world.size / 2
+	_waiting.sort_custom(func(a: HomePlan.Lot, b: HomePlan.Lot) -> bool:
+		var far_a := (a.rect.get_center() - middle).length_squared()
+		var far_b := (b.rect.get_center() - middle).length_squared()
+		return far_a < far_b if far_a != far_b else a.rect.position < b.rect.position)
+
+
+## บ้านที่หลีกทางเมื่อครู่กลับมาในขนาดที่เหลือทันที ของที่เหลือคืนคลัง คืน true ถ้ามีบ้านเปลี่ยน
+func settle() -> bool:
+	var is_changed := not _lifted.is_empty()
+	while not _lifted.is_empty():
+		var home: Building = _lifted.values()[0]
+		_rebuild(_group([] as Array[HomePlan.Lot], [home] as Array[Building]), true)
+	if is_changed:
+		_find_waiting()
+	return is_changed
+
+
+## เริ่มสร้างหรือขยายบ้านที่ยังไม่ตรงผังเท่าที่ของพอ คืน true ถ้ามีบ้านเปลี่ยน
+func grow() -> bool:
+	var is_changed := false
+	var sites := _town.sites().filter(func(site: Building) -> bool: return site.in_quarter).size()
+	var seen: Dictionary[HomePlan.Lot, bool] = {}
+	for lot in _waiting:
+		if sites >= MAX_SITES:
+			break
+		if seen.has(lot):
+			continue
+		var group := _group([lot] as Array[HomePlan.Lot], [] as Array[Building])
+		for other: HomePlan.Lot in group.lots:
+			seen[other] = true
+		var short := _missing(group)
+		if not short.is_empty():
+			for kind in short:
+				_town.stock.request(kind)
+			# ของพื้นฐานขาดคือรอเก็บให้ครบก่อน ไม่ข้ามไปสร้างหลังเล็กเรื่อยๆ
+			if short.has(Goods.Kind.WOOD) or short.has(Goods.Kind.STONE):
+				break
+			continue
+		sites += _rebuild(group, false)
+		is_changed = true
+	for home: Building in _town.buildings.values():
+		# บ้านที่กลายเป็นซอยหรือลานทั้งหลัง
+		if home.in_quarter and _group([] as Array[HomePlan.Lot], [home] as Array[Building]).lots.is_empty():
+			_town.lift_home(home)
+			_refund(worth(home))
+			is_changed = true
+	if is_changed:
+		_find_waiting()
+	return is_changed
+
+
+## ของที่ต้องใช้อีกกว่าย่านจะครบตามผัง
+func still_needs() -> Dictionary[int, int]:
+	var total: Dictionary[int, int] = {}
+	var seen: Dictionary[HomePlan.Lot, bool] = {}
+	for lot in _waiting:
+		if seen.has(lot):
+			continue
+		var group := _group([lot] as Array[HomePlan.Lot], [] as Array[Building])
+		for other: HomePlan.Lot in group.lots:
+			seen[other] = true
+		var price := _price(group)
+		for kind in price:
+			if price[kind] > 0:
+				total[kind] = total.get(kind, 0) + price[kind]
+	return total
+
+
+## จำนวนคนที่อยู่ได้เมื่อครบตามผัง
+func places() -> int:
+	return plan.lots.reduce(func(sum: int, lot: HomePlan.Lot) -> int: return sum + BuildingTypes.HOME_PLACES[lot.rect.get_area()], 0) if plan else 0
+
+
+## ของทั้งหมดที่ลงไปกับบ้านหลังนี้รวมค่ายกระดับ
+static func worth(home: Building) -> Dictionary[int, int]:
+	return cost_of(home.footprint().get_area(), home.tier)
+
+
+static func cost_of(area: int, tier := 0) -> Dictionary[int, int]:
+	var cost: Dictionary[int, int] = {}
+	cost.assign(BuildingTypes.HOME_COSTS[area])
+	for step in tier:
+		var more := BuildingTypes.home_upgrade_cost(area, step + 1)
+		for kind in more:
+			cost[kind] = cost.get(kind, 0) + more[kind]
+	return cost
+
+
+func _home_at(cell: Vector2i) -> Building:
+	if _lifted.has(cell):
+		return _lifted[cell]
+	var home := _town.building_at(cell)
+	return home if home and home.in_quarter else null
+
+
+## แปลงใหม่และบ้านเดิมที่ทับเกี่ยวกันทั้งหมด ต้องเปลี่ยนพร้อมกัน
+func _group(lots: Array[HomePlan.Lot], homes: Array[Building]) -> Dictionary:
+	var next_lot := 0
+	var next_home := 0
+	while next_lot < lots.size() or next_home < homes.size():
+		if next_lot < lots.size():
+			for cell in Town.cells_in(lots[next_lot].rect):
+				var home := _home_at(cell)
+				if home and home not in homes:
+					homes.append(home)
+			next_lot += 1
+		else:
+			for cell in Town.cells_in(homes[next_home].footprint()):
+				if _lot_at.has(cell) and _lot_at[cell] not in lots:
+					lots.append(_lot_at[cell])
+			next_home += 1
+	return {"lots": lots, "homes": homes}
+
+
+## บ้านแต่ละหลังทับแปลงนี้กี่ช่อง
+func _shared(lot: HomePlan.Lot, homes: Array[Building]) -> Dictionary[Building, int]:
+	var shared: Dictionary[Building, int] = {}
+	for home in homes:
+		var part := home.footprint().intersection(lot.rect).get_area()
+		if part > 0:
+			shared[home] = part
+	return shared
+
+
+## ระดับที่บ้านเดิมอย่างน้อยครึ่งหนึ่งของพื้นที่ถึงแล้ว
+func _tier_of(lot: HomePlan.Lot, homes: Array[Building]) -> int:
+	var shared := _shared(lot, homes)
+	var total := 0
+	for home in shared:
+		total += shared[home]
+	for tier in range(BuildingTypes.MAX_TIER, 0, -1):
+		var fine := 0
+		for home in shared:
+			fine += shared[home] if home.tier >= tier else 0
+		if fine * 2 >= total and fine > 0:
+			return tier
+	return 0
+
+
+## ของที่ต้องจ่ายเพิ่ม ค่าติดลบคือได้คืน
+func _price(group: Dictionary) -> Dictionary[int, int]:
+	var price: Dictionary[int, int] = {}
+	for lot: HomePlan.Lot in group.lots:
+		var cost := cost_of(lot.rect.get_area(), _tier_of(lot, group.homes))
+		for kind in cost:
+			price[kind] = price.get(kind, 0) + cost[kind]
+	for home: Building in group.homes:
+		var value := worth(home)
+		for kind in value:
+			price[kind] = price.get(kind, 0) - value[kind]
+	return price
+
+
+func _missing(group: Dictionary) -> Dictionary[int, int]:
+	var needed: Dictionary[int, int] = {}
+	var price := _price(group)
+	for kind in price:
+		if price[kind] > 0:
+			needed[kind] = price[kind] + reserve.get(kind, 0)
+	return _town.stock.missing(needed)
+
+
+func _refund(value: Dictionary[int, int]) -> void:
+	for kind in value:
+		if value[kind] / 2 > 0:
+			_town.stock.add(kind, value[kind] / 2)
+
+
+## เปลี่ยนบ้านทั้งกลุ่มตามผัง คืนจำนวนหลังที่ยังต้องใช้แรงสร้าง
+## is_forced คือที่เดิมหายไปแล้ว ถ้าของไม่พอครบทุกแปลงให้ขึ้นเฉพาะแปลงที่ทับบ้านเดิมมากก่อน
+func _rebuild(group: Dictionary, is_forced: bool) -> int:
+	var lots: Array[HomePlan.Lot] = group.lots
+	var homes: Array[Building] = group.homes
+	if is_forced:
+		lots.sort_custom(func(a: HomePlan.Lot, b: HomePlan.Lot) -> bool:
+			return _overlap(a, homes) > _overlap(b, homes))
+		while not lots.is_empty() and not _missing(group).is_empty():
+			lots.pop_back()
+	var price := _price(group)
+	var pay: Dictionary[int, int] = {}
+	var back: Dictionary[int, int] = {}
+	for kind in price:
+		if price[kind] > 0:
+			pay[kind] = price[kind]
+		else:
+			back[kind] = -price[kind]
+	_town.stock.spend(pay)
+	_refund(back)
+	var labor := 0.0
+	var done := 0.0
+	var tiers: Dictionary[HomePlan.Lot, int] = {}
+	for lot in lots:
+		labor += BuildingTypes.HOME_LABOR[lot.rect.get_area()]
+		tiers[lot] = _tier_of(lot, homes)
+	for home in homes:
+		done += home.labor_total() - home.labor_left
+		if _town.buildings.has(home.id):
+			_town.lift_home(home)
+		for cell: Vector2i in _lifted.keys():
+			if _lifted[cell] == home:
+				_lifted.erase(cell)
+	# จำรูปเดิมไว้ก่อน เพราะบ้านหลังเดิมจะเปลี่ยนรูปไปเป็นหลังใหม่
+	var shares: Array[Dictionary] = []
+	for lot in lots:
+		shares.append(_shared(lot, homes))
+	var lived: Dictionary[Building, float] = {}
+	for home in homes:
+		lived[home] = Housing.places_of(home) / float(home.footprint().get_area())
+	var taken: Dictionary[Building, bool] = {}
+	var heir: Dictionary[Building, Building] = {}
+	var most: Dictionary[Building, int] = {}
+	for i in lots.size():
+		var lot := lots[i]
+		var shared: Dictionary[Building, int] = shares[i]
+		var best: Building = null
+		for home in shared:
+			if not taken.has(home) and (best == null or shared[home] > shared[best]):
+				best = home
+		var kept := 0.0
+		for home in shared:
+			kept += lived[home] * shared[home]
+		if best:
+			taken[best] = true
+		else:
+			best = Building.new()
+		_town.put_home(best, lot, tiers[lot])
+		best.labor_left = BuildingTypes.HOME_LABOR[lot.rect.get_area()] * maxf(1.0 - done / labor, 0.0)
+		best.kept = mini(roundi(kept), BuildingTypes.HOME_PLACES[lot.rect.get_area()])
+		for home in shared:
+			if shared[home] > most.get(home, 0):
+				most[home] = shared[home]
+				heir[home] = best
+	for home in heir:
+		if not taken.has(home):
+			joined.emit(home.id, heir[home].id)
+	return lots.filter(func(lot: HomePlan.Lot) -> bool: return not _town.building_at(lot.rect.position).is_done()).size()
+
+
+func _overlap(lot: HomePlan.Lot, homes: Array[Building]) -> int:
+	var total := 0
+	for home in homes:
+		total += home.footprint().intersection(lot.rect).get_area()
+	return total
+
+
+func load_cells(saved: Array) -> void:
+	_cells.clear()
+	_lifted.clear()
+	plan = null
+	for cell: Vector2i in saved:
+		_cells[cell] = true

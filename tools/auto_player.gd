@@ -167,7 +167,7 @@ func _blocks_street(plan: Building) -> bool:
 
 
 func _road(cell: Vector2i) -> void:
-	if sim.town.check_cell(cell) == Town.BuildError.OK:
+	if sim.town.check_cell(cell) == Town.BuildError.OK and not sim.town.quarter.has(cell):
 		sim.town.place_road([cell] as Array[Vector2i])
 
 
@@ -183,7 +183,7 @@ func _build(type: StringName, wish: Vector2i) -> bool:
 	var best_score := INF
 	for cell in Town.cells_in(Rect2i(_center, Vector2i.ONE).grow(_reach + 8)):
 		var score := Vector2(cell - _center - wish).length()
-		if score >= best_score or sim.town.check_building(type, cell) != Town.BuildError.OK:
+		if score >= best_score or sim.town.check_building(type, cell, false) != Town.BuildError.OK:
 			continue
 		var plan := sim.town.plan_building(type, cell)
 		if _blocks_street(plan):
@@ -208,7 +208,12 @@ func _build(type: StringName, wish: Vector2i) -> bool:
 		best = _reach_out(type, wish)
 		if best == Town.NOWHERE:
 			return false
-	sim.build(type, best)
+	if type == BuildingTypes.COTTAGE:
+		# ระบายทีละแปลงติดกัน บ้านจึงรวมเป็นหลังใหญ่ขึ้นเองเหมือนที่ผู้เล่นทำ
+		sim.paint_homes(Town.cells_in(Rect2i(best, Vector2i.ONE * BuildingTypes.SIZES[type])))
+		sim.settle_homes()
+	else:
+		sim.build(type, best)
 	built[type] = _count(type) + 1
 	return true
 
@@ -236,7 +241,7 @@ func _reach_out(type: StringName, wish: Vector2i) -> Vector2i:
 	var best_path: Array[Vector2i] = []
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
 		var far := Vector2(cell - _center - wish).length() * 0.5
-		if far >= best_score or sim.town.check_building(type, cell) != Town.BuildError.OK:
+		if far >= best_score or sim.town.check_building(type, cell, false) != Town.BuildError.OK:
 			continue
 		var plan := sim.town.plan_building(type, cell)
 		if _blocks_street(plan) or type == BuildingTypes.HUNTER and Production.hunting_efficiency(sim.world, plan.footprint()) < 0.6:

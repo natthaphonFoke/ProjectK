@@ -115,6 +115,9 @@ func _find_occupied() -> Dictionary[Vector2i, bool]:
 	for building: Building in _sim.town.buildings.values():
 		for cell in Town.cells_in(building.footprint()):
 			found[cell] = true
+	if _sim.town.quarter.plan:
+		found.merge(_sim.town.quarter.plan.lanes)
+		found.merge(_sim.town.quarter.plan.greens)
 	for yard in _sim.town.yards:
 		found[yard.cell] = true
 		for cell in yard.seats():

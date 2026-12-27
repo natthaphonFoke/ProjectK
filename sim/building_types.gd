@@ -153,6 +153,15 @@ const HOUSING: Dictionary[StringName, int] = {
 	COTTAGE: 4,
 }
 
+## บ้านในย่านที่ระบายไว้ ตามจำนวนช่องของที่ดิน หลังใหญ่คุ้มกว่าหลังเล็ก
+const HOME_PLACES: Dictionary[int, int] = {1: 1, 2: 2, 4: 4, 6: 7, 9: 11, 16: 20}
+const HOME_COSTS: Dictionary[int, Dictionary] = {
+	1: {Goods.Kind.WOOD: 4, Goods.Kind.STONE: 1}, 2: {Goods.Kind.WOOD: 8, Goods.Kind.STONE: 2}, 4: {Goods.Kind.WOOD: 15, Goods.Kind.STONE: 5},
+	6: {Goods.Kind.WOOD: 23, Goods.Kind.STONE: 8}, 9: {Goods.Kind.WOOD: 34, Goods.Kind.STONE: 12}, 16: {Goods.Kind.WOOD: 60, Goods.Kind.STONE: 20}}
+const HOME_LABOR: Dictionary[int, float] = {1: 20.0, 2: 38.0, 4: 70.0, 6: 100.0, 9: 150.0, 16: 260.0}
+## บ้านขนาดปกติกว้างกี่ช่อง ค่ายกระดับและภาษีของหลังอื่นคิดเทียบกับหลังนี้
+const HOME_CELLS := 4
+
 const COTTAGE_VARIANTS := 6
 ## คนที่อยู่เพิ่มได้ต่อบ้านหนึ่งหลังเมื่อรวมเป็นบ้านใหญ่ (รวมทั้งหลัง 20 คน)
 const BLOCK_HOUSING_BONUS := 1
@@ -199,6 +208,19 @@ static func upgrade_cost(tier: int) -> Dictionary[int, int]:
 	var cost: Dictionary[int, int] = {}
 	cost.assign(UPGRADE_COSTS[mini(tier, MAX_TIER)])
 	return cost
+
+
+## ค่ายกระดับบ้านในย่านตามขนาดที่ดิน ปัดเศษขึ้น
+static func home_upgrade_cost(area: int, tier: int) -> Dictionary[int, int]:
+	var cost := upgrade_cost(tier)
+	for kind in cost:
+		cost[kind] = ceili(cost[kind] * area / float(HOME_CELLS))
+	return cost
+
+
+## คนที่อยู่เพิ่มได้ต่อหนึ่งขั้นของบ้านในย่าน
+static func home_bonus(area: int) -> int:
+	return maxi(roundi(FINE_HOUSING_BONUS * area / float(HOME_CELLS)), 1)
 
 
 ## รื้อแล้วได้ของคืนครึ่งหนึ่ง ปัดเศษลง

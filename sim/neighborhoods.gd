@@ -86,14 +86,14 @@ static func around(cell: Vector2i) -> Array[Vector2i]:
 	return cells
 
 
-## นั่งบนถนนไม่ได้
+## นั่งบนถนนไม่ได้ และที่ในย่านบ้านเก็บไว้ให้บ้าน
 static func is_seat(town: Town, cell: Vector2i) -> bool:
 	return town.world.in_bounds(cell) and town.world.terrain_at(cell) != WorldMap.Terrain.WATER \
-		and not town.has_road(cell) and town.building_at(cell) == null
+		and not town.has_road(cell) and town.building_at(cell) == null and not town.quarter.has(cell)
 
 
 static func _is_open(town: Town, cell: Vector2i) -> bool:
-	return town.check_cell(cell) == Town.BuildError.OK \
+	return town.check_cell(cell) == Town.BuildError.OK and not town.quarter.has(cell) \
 		and around(cell).filter(func(c: Vector2i) -> bool: return is_seat(town, c)).size() >= MIN_SEATS
 
 
@@ -141,7 +141,7 @@ static func _can_use(town: Town, house: Building, cell: Vector2i) -> bool:
 
 
 static func _middle_distance(house: Building, cell: Vector2i) -> float:
-	return (Vector2(house.origin) + Vector2.ONE * (house.size - 1) / 2.0).distance_to(cell)
+	return (Vector2(house.origin) + Vector2(house.footprint().size - Vector2i.ONE) / 2.0).distance_to(cell)
 
 
 static func _spacing(a: Vector2i, b: Vector2i) -> int:

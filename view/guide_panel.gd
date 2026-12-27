@@ -61,7 +61,7 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 			"done": zoned.bind(Goods.Kind.WOOD)},
 		{"text": "ทำแบบเดียวกันกับหิน กด \"เขตขุดหิน\" แล้วลากคลุมก้อนหิน", "point": [BuildController.Tool.ZONE_STONE, &""],
 			"done": zoned.bind(Goods.Kind.STONE)},
-		{"text": "สร้างบ้านติดถนน บ้านหนึ่งหลังอยู่ได้ 4 คน ชาวบ้านจะมาช่วยกันสร้าง", "point": [BuildController.Tool.BUILDING, BuildingTypes.COTTAGE],
+		{"text": "กด \"ระบายบ้าน\" แล้วลากข้างถนนเหมือนระบายสี บ้านจะขึ้นเองตามรูปที่ระบาย ยิ่งกว้างบ้านยิ่งใหญ่", "point": [BuildController.Tool.HOMES, &""],
 			"done": has.bind([BuildingTypes.COTTAGE])},
 		{"text": "ทุกคนต้องกิน สร้างไร่ หรือกระท่อมพรานใกล้ป่า", "point": [BuildController.Tool.BUILDING, BuildingTypes.FARM],
 			"done": has.bind([BuildingTypes.FARM, BuildingTypes.HUNTER])},

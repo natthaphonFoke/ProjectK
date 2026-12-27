@@ -52,6 +52,8 @@ const BEAM_SPEED := 0.45
 ## ของที่ส่องแสงลงพื้นตอนกลางคืน และขนาดวงแสง
 const SHINING: Dictionary[StringName, float] = {Decor.LIGHTHOUSE: 9.0, Decor.CRYSTAL: 5.5, Decor.SILK_ARCH: 4.0, Decor.STATUE: 3.0}
 const TREE_SIZE := 0.72
+## ของริมน้ำ อยู่ในไฟล์เดียวกับบ้านในย่าน
+const WATERSIDE: Array[StringName] = [&"landing", &"boat"]
 
 var _sim: Simulation
 ## ช่องข้างบ้านที่มีของตั้งอยู่
@@ -127,6 +129,8 @@ func refresh() -> void:
 		_furnish(building, places, taken)
 		if Look.painted and building.type == BuildingTypes.FARM:
 			_fence(building, places)
+	_line_shore(places)
+	_line_greens(places)
 	furnished = taken
 	var lamps := _lamp_places()
 	if not lamps.is_empty():
@@ -141,7 +145,7 @@ func refresh() -> void:
 		colors.fill(Color.WHITE)
 		var many: MultiMeshInstance3D
 		if Look.painted:
-			many = Look.scatter_mesh(self, BuildingModels.thing(kind), spots, colors, BuildingModels.thing_material(), _births(kind, spots, standing))
+			many = Look.scatter_mesh(self, HomeModels.mesh_of(StringName("q_" + kind)) if kind in WATERSIDE else BuildingModels.thing(kind), spots, colors, BuildingModels.thing_material(), _births(kind, spots, standing))
 		else:
 			many = NatureView.scatter(self, kind, spots, colors)
 		many.visibility_range_end = 130.0
@@ -240,7 +244,7 @@ func open_sides(building: Building) -> Dictionary[Vector2i, Vector2i]:
 	for cell in Town.cells_in(rect):
 		for side: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
 			var next := cell + side
-			if not rect.has_point(next) and _sim.town.check_cell(next) == Town.BuildError.OK \
+			if not rect.has_point(next) and _sim.town.check_cell(next) == Town.BuildError.OK and not _sim.town.quarter.has(next) \
 					and _sim.world.terrain_at(next) == WorldMap.Terrain.GRASS \
 					and not _sim.town.yards.any(func(yard: Yard) -> bool: return yard.cell == next or next in yard.seats()):
 				found[next] = -side
@@ -281,6 +285,56 @@ func _births(kind: StringName, spots: Array[Transform3D], standing: Dictionary[S
 		standing[key] = true
 		births.append(0.0 if _standing.is_empty() or _standing.has(key) else Look.now + i * 0.07)
 	return births
+
+
+## ท่าไม้และเรือของบ้านริมน้ำ หลังละหนึ่งท่า
+func _line_shore(places: Dictionary[StringName, Array]) -> void:
+	var looks := _sim.town.home_looks()
+	var used: Dictionary[Vector2i, bool] = {}
+	for building: Building in _sim.town.buildings.values():
+		if not building.is_done() or looks.get(building.footprint(), &"") != HomeRules.SHORE or not building.in_quarter:
+			continue
+		var best := Vector2i.ZERO
+		var side_of := Vector2i.ZERO
+		for cell in Town.cells_in(building.footprint()):
+			for side: Vector2i in HomePlan.SIDES:
+				var next := cell + side
+				if not used.has(next) and _is_water(next) and (side_of == Vector2i.ZERO or hash(next) < hash(best)):
+					best = next
+					side_of = side
+		if side_of == Vector2i.ZERO:
+			continue
+		used[best] = true
+		var turn := atan2(side_of.x, side_of.y)
+		places.get_or_add(&"landing", []).append(Transform3D(Basis(Vector3.UP, turn), Grid3D.to_world(Vector2(best))))
+		# เรือจอดข้างท่าถ้ามีน้ำพอ
+		for step: Vector2i in [side_of, Vector2i(side_of.y, side_of.x), -Vector2i(side_of.y, side_of.x)]:
+			var spot := best + step
+			if _is_water(spot) and not used.has(spot) and (step == side_of or _is_water(spot + side_of)):
+				used[spot] = true
+				var lies := turn + (PI / 2.0 if step == side_of else 0.0) + 0.15
+				places.get_or_add(&"boat", []).append(Transform3D(Basis(Vector3.UP, lies + PI / 2.0), Grid3D.to_world(Vector2(spot) - Vector2(step) * 0.12) + Vector3.UP * GroundView.WATER_HEIGHT))
+				break
+
+
+func _is_water(cell: Vector2i) -> bool:
+	return _sim.world.in_bounds(cell) and _sim.world.terrain_at(cell) == WorldMap.Terrain.WATER
+
+
+## ลานกลางย่าน: บ่อน้ำ ม้านั่ง และกระถางดอกไม้
+func _line_greens(places: Dictionary[StringName, Array]) -> void:
+	var plan := _sim.town.quarter.plan
+	if plan == null:
+		return
+	for cell in plan.greens:
+		if not Town.cells_in(Rect2i(cell - Vector2i.ONE, Vector2i(3, 3))).all(func(near: Vector2i) -> bool: return plan.greens.has(near) or plan.lanes.has(near)) or not plan.lanes.has(cell):
+			continue
+		var middle := Grid3D.to_world(Vector2(cell))
+		places.get_or_add(&"well", []).append(Transform3D(Basis.from_scale(Vector3.ONE * 1.35), middle))
+		for i in 4:
+			var turn := Basis(Vector3.UP, i * PI / 2.0 + PI / 4.0)
+			places.get_or_add(&"seat", []).append(Transform3D(turn, middle + turn * Vector3(0, 0, 1.9)))
+			places.get_or_add(&"planter", []).append(Transform3D(turn, middle + turn * Vector3(0, 0, 3.2)))
 
 
 ## รั้วตามขอบไร่ เว้นด้านที่ติดถนนหรืออาคาร

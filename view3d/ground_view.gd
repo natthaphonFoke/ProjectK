@@ -9,12 +9,16 @@ const STEPS_PER_CELL := 3
 const WATER_HEIGHT := -0.38
 const WATER_SIZE := 1200.0
 const GRID_STRENGTH := 0.10
+## ความกว้างของซอยและพื้นใต้เรือนแถวเทียบกับถนนที่เป็น 1
+const LANE := 0.74
+const UNDER_ROW := 0.55
+const PAVED_LOOKS: Array[StringName] = [HomeRules.TOWN, HomeRules.BELFRY]
 const PAVED_TYPES: Array[StringName] = [BuildingTypes.TOWN_HALL, BuildingTypes.STOREHOUSE]
 
 var _sim: Simulation
 var _cells: Image
-## ถนนที่วาดไว้แล้ว ใช้หาช่องที่เปลี่ยน
-var _roads: Dictionary[Vector2i, bool] = {}
+## ทางเดินที่วาดไว้แล้ว: ถนน ซอย ลาน และพื้นใต้เรือนแถว ใช้หาช่องที่เปลี่ยน
+var _walks: Dictionary[Vector2i, float] = {}
 var _texture: ImageTexture
 ## r ลานปูหินใต้ศาลากลาง คลัง และบ้านใหญ่ g ลานดินรอบกองไฟ
 var _paved: Image
@@ -33,9 +37,8 @@ func setup(sim: Simulation) -> void:
 	else:
 		_ground.shader = preload("res://view3d/ground.gdshader")
 		_water.shader = preload("res://view3d/water.gdshader")
+	_walks = _find_walks()
 	_paint_all()
-	for cell in sim.town.road_cells():
-		_roads[cell] = true
 	_texture = ImageTexture.create_from_image(_cells)
 	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_RG8)
 	_paint_yards()
@@ -100,13 +103,30 @@ func _show_age() -> void:
 	_ground.set_shader_parameter(&"cobbled", 1.0 if _sim.town.era > 0 else 0.0)
 
 
+## ซอยแคบกว่าถนน และพื้นรอบเรือนแถวต่อเนื่องกับถนนหน้าบ้าน
+func _find_walks() -> Dictionary[Vector2i, float]:
+	var walks: Dictionary[Vector2i, float] = {}
+	var town := _sim.town
+	if town.quarter.plan:
+		var looks := town.home_looks()
+		for building: Building in town.buildings.values():
+			if building.in_quarter and looks.get(building.footprint(), &"") in PAVED_LOOKS:
+				for cell in Town.cells_in(building.footprint()):
+					walks[cell] = UNDER_ROW
+		for cell in town.quarter.plan.lanes:
+			walks[cell] = LANE
+		for cell in town.quarter.plan.greens:
+			walks[cell] = 1.0
+	for cell in town.road_cells():
+		walks[cell] = 1.0
+	return walks
+
+
 func _refresh_roads() -> void:
-	var roads: Dictionary[Vector2i, bool] = {}
-	for cell in _sim.town.road_cells():
-		roads[cell] = true
-	var changed := roads.keys().filter(func(cell: Vector2i) -> bool: return not _roads.has(cell))
-	changed.append_array(_roads.keys().filter(func(cell: Vector2i) -> bool: return not roads.has(cell)))
-	_roads = roads
+	var walks := _find_walks()
+	var changed := walks.keys().filter(func(cell: Vector2i) -> bool: return _walks.get(cell, 0.0) != walks[cell])
+	changed.append_array(_walks.keys().filter(func(cell: Vector2i) -> bool: return not walks.has(cell)))
+	_walks = walks
 	if changed.is_empty():
 		return
 	for cell: Vector2i in changed:
@@ -142,7 +162,7 @@ func _paint(cell: Vector2i) -> void:
 	var terrain := _sim.world.terrain_at(cell)
 	_cells.set_pixelv(cell + Vector2i(PAD, PAD), Color(
 		float(terrain == WorldMap.Terrain.WATER), float(terrain == WorldMap.Terrain.FOREST),
-		float(terrain == WorldMap.Terrain.ROCK), float(_sim.town.has_road(cell))))
+		float(terrain == WorldMap.Terrain.ROCK), _walks.get(cell, 0.0)))
 
 
 static func create_noise() -> ImageTexture:

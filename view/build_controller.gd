@@ -6,7 +6,7 @@ extends Node
 signal tool_changed
 signal preview_changed
 
-enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR }
+enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES }
 
 const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
 const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
@@ -23,6 +23,11 @@ const FLAG_COLORS: Dictionary[int, Color] = {
 const POST_COLOR := Color(0.95, 0.72, 0.25, 0.55)
 ## ระยะรบกวนของโรงงาน และบ้านหรือโรงงานที่เกี่ยวข้อง
 const NOISE_COLOR := Color(1.0, 0.62, 0.2, 0.55)
+## ย่านบ้านที่ระบายแล้ว และแปลงที่ยังรอของ
+const QUARTER_COLOR := Color(1.0, 0.93, 0.76, 0.17)
+const LOT_COLOR := Color(1.0, 0.97, 0.88, 0.75)
+const BRUSH_COLOR := Color(1.0, 0.98, 0.90, 0.42)
+const MAX_BRUSH := 3
 const NO_CELL := Vector2i(-9999, -9999)
 const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.OK: "",
@@ -54,7 +59,13 @@ var tool := Tool.NONE
 var building_type: StringName
 ## ทิศที่ผู้เล่นหมุนไว้ -1 คือหันหาถนนเอง
 var turned := -1
+## ขนาดพู่กันระบายบ้าน กี่ช่องต่อด้าน
+var brush := 2
 var _hover := NO_CELL
+## กำลังลากพู่กันอยู่ และช่องสุดท้ายที่พู่กันผ่าน
+var _brushing := false
+var _erasing := false
+var _brushed := NO_CELL
 var _drag_start := NO_CELL
 var _erasing_roads := false
 ## กดค้างแล้วลากเพื่อวางของตกแต่งต่อเนื่อง
@@ -69,6 +80,11 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 		sim.gather_for(BuildingTypes.cost_of(type))
 	elif tool == Tool.DECOR:
 		sim.gather_for(Decor.cost_of(type))
+	# ย่านบ้านที่กำลังโตเก็บของไว้ให้สิ่งที่กำลังจะวางก่อน
+	town.quarter.reserve.clear()
+	if tool == Tool.BUILDING:
+		town.quarter.reserve.assign(BuildingTypes.cost_of(type))
+	_lift_brush()
 	_drag_start = NO_CELL
 	_erasing_roads = false
 	_painting = false
@@ -97,21 +113,51 @@ func problem_text() -> String:
 		Tool.UPGRADE:
 			var error := town.check_upgrade(_hover)
 			if error == Town.UpgradeError.CANT_AFFORD:
-				return "%s ขาด %s" % [UPGRADE_TEXT[error], Goods.describe(town.stock.missing(BuildingTypes.upgrade_cost(town.home_to_upgrade(_hover).tier + 1)))]
+				return "%s ขาด %s" % [UPGRADE_TEXT[error], Goods.describe(town.stock.missing(town.upgrade_cost_of(town.home_to_upgrade(_hover))))]
 			return UPGRADE_TEXT[error]
 		Tool.ROAD:
 			for cell in _road_cells():
 				var error := town.check_road(cell)
 				if error != Town.BuildError.OK:
 					return ERROR_TEXT[error]
+		Tool.HOMES:
+			if not is_erasing() and not _brush_cells().any(func(cell: Vector2i) -> bool: return town.quarter.has(cell) or town.quarter.can_paint(cell)):
+				return "ระบายบ้านได้บนทุ่งหญ้าหรือป่า"
 	return ""
 
 
+## กด Shift ค้างคือลบย่านบ้าน
+func is_erasing() -> bool:
+	return _erasing if _brushing else Input.is_key_pressed(KEY_SHIFT)
+
+
+func is_brushing() -> bool:
+	return _brushing
+
+
+func _homes_hint() -> String:
+	var lines := PackedStringArray()
+	var quarter := town.quarter
+	if is_erasing():
+		lines.append("ลากเพื่อลบย่านบ้าน บ้านที่เหลือจะเปลี่ยนตามที่ว่าง")
+	elif quarter.is_empty():
+		lines.append("กดค้างแล้วลาก บ้านจะขึ้นเองตามรูปที่ระบาย ยิ่งกว้างยิ่งเป็นหลังใหญ่")
+	if not quarter.is_empty() and quarter.plan:
+		lines.append("ย่านบ้านมี %d หลัง อยู่ได้ %d คน" % [quarter.plan.lots.size(), quarter.places()])
+		var needs := quarter.still_needs()
+		if not needs.is_empty():
+			lines.append("ยังต้องใช้ %s" % Goods.describe(needs))
+	lines.append("พู่กัน %dx%d กด R เปลี่ยนขนาด, Shift ค้างเพื่อลบ" % [brush, brush])
+	return "\n".join(lines)
+
+
 func hint_text() -> String:
+	if tool == Tool.HOMES:
+		return _homes_hint()
 	if tool == Tool.UPGRADE and town.check_upgrade(_hover) == Town.UpgradeError.OK:
 		var home := town.building_at(_hover)
 		var next := town.home_to_upgrade(_hover).tier + 1
-		var text := "คลิกเพื่อยกระดับเป็น%s ใช้ %s" % [BuildingTypes.TIER_NAMES[next], Goods.describe(BuildingTypes.upgrade_cost(next))]
+		var text := "คลิกเพื่อยกระดับเป็น%s ใช้ %s" % [BuildingTypes.TIER_NAMES[next], Goods.describe(town.upgrade_cost_of(town.home_to_upgrade(_hover)))]
 		if home.is_merged():
 			text += " (%d/4)" % town.block_of(home).filter(func(part: Building) -> bool: return part.tier >= next).size()
 		return text
@@ -133,6 +179,13 @@ func hint_text() -> String:
 	if Surroundings.CHEER.has(building_type):
 		lines.append("บ้านที่จะได้ชื่นชม %d หลัง" % Surroundings.homes_cheered(town, building_type, _building_rect()))
 	var near := _noise_partners()
+	var moved: Dictionary[int, bool] = {}
+	for cell in Town.cells_in(_building_rect()):
+		var home := town.building_at(cell)
+		if home and home.in_quarter:
+			moved[home.id] = true
+	if not moved.is_empty():
+		lines.append("บ้าน %d หลังจะเปลี่ยนรูปตามที่ที่เหลือ" % moved.size())
 	if building_type == BuildingTypes.COTTAGE and not near.is_empty():
 		lines.append("ใกล้%s คนในบ้านจะไม่ค่อยพอใจ" % BuildingTypes.NAMES[near[0].type])
 	elif not near.is_empty():
@@ -149,6 +202,8 @@ func _process(_delta: float) -> void:
 		town.demolish(cell)
 	if _painting:
 		sim.place_decor(building_type, cell, turned)
+	if _brushing:
+		_brush_to(cell)
 	preview_changed.emit()
 
 
@@ -158,6 +213,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in [Tool.BUILDING, Tool.DECOR]:
 		# เริ่มหมุนต่อจากทิศที่เห็นอยู่
 		turned = ((planned_building().facing if tool == Tool.BUILDING else town.planned_facing(_hover, turned)) + 1) % 4
+		preview_changed.emit()
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.HOMES:
+		brush = brush % MAX_BRUSH + 1
+		preview_changed.emit()
+	elif event is InputEventKey and event.keycode == KEY_SHIFT and tool == Tool.HOMES:
 		preview_changed.emit()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		_hover = pick.call()
@@ -174,6 +234,11 @@ func _press() -> void:
 			_drag_start = _hover
 		Tool.BUILDING:
 			sim.build(building_type, _building_origin(), turned)
+		Tool.HOMES:
+			_erasing = Input.is_key_pressed(KEY_SHIFT)
+			_brushing = true
+			_brushed = _hover
+			_brush_to(_hover)
 		Tool.DECOR:
 			_painting = true
 			sim.place_decor(building_type, _hover, turned)
@@ -200,9 +265,42 @@ func _release() -> void:
 				sim.mark_zone(_drag_rect(), ZONE_GOODS[tool])
 			Tool.ZONE_CLEAR:
 				sim.zones.clear(_drag_rect())
+	_lift_brush()
 	_drag_start = NO_CELL
 	_erasing_roads = false
 	_painting = false
+
+
+## ระบายทุกช่องตั้งแต่จุดก่อนหน้า เมาส์ที่ลากเร็วจึงไม่ขาดตอน
+func _brush_to(cell: Vector2i) -> void:
+	var cells: Dictionary[Vector2i, bool] = {}
+	var steps := maxi(maxi(absi(cell.x - _brushed.x), absi(cell.y - _brushed.y)), 1)
+	for i in range(1, steps + 1):
+		for spot in _brush_cells(Vector2i(Vector2(_brushed).lerp(Vector2(cell), i / float(steps)).round())):
+			cells[spot] = true
+	_brushed = cell
+	if _erasing:
+		town.erase_homes(cells.keys())
+	else:
+		sim.paint_homes(cells.keys())
+
+
+## ยกพู่กันแล้วบ้านจึงเริ่มขึ้น
+func _lift_brush() -> void:
+	if not _brushing:
+		return
+	_brushing = false
+	_brushed = NO_CELL
+	sim.settle_homes()
+	town.quarter.planned.emit()
+
+
+func brush_rect(at := _hover) -> Rect2i:
+	return Rect2i(at - Vector2i(brush, brush) / 2, Vector2i(brush, brush))
+
+
+func _brush_cells(at := _hover) -> Array[Vector2i]:
+	return Town.cells_in(brush_rect(at))
 
 
 func _building_origin() -> Vector2i:
@@ -228,6 +326,15 @@ func _drag_rect() -> Rect2i:
 func marks() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	match tool:
+		Tool.HOMES:
+			var erasing := is_erasing()
+			for cell in town.quarter.cells():
+				result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": QUARTER_COLOR, "filled": true})
+			for lot in town.quarter.waiting():
+				result.append({"rect": lot.rect, "color": LOT_COLOR, "filled": false})
+			for cell in _brush_cells():
+				if erasing or town.quarter.can_paint(cell):
+					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BAD_COLOR if erasing else BRUSH_COLOR, "filled": true})
 		Tool.ROAD:
 			for cell in _road_cells():
 				result.append(_fill(Rect2i(cell, Vector2i.ONE), town.check_road(cell) == Town.BuildError.OK))

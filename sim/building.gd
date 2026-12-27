@@ -6,6 +6,12 @@ var type: StringName
 ## ช่องที่ x และ y น้อยที่สุดของฐาน
 var origin: Vector2i
 var size: int
+## บ้านในย่านที่ระบายไว้มีขนาดตามผัง ไม่จำเป็นต้องเป็นสี่เหลี่ยมจัตุรัส เป็นศูนย์ถ้าใช้ size
+var extent := Vector2i.ZERO
+## อยู่ในย่านที่ระบายไว้ จึงเปลี่ยนรูปตามที่ว่างได้
+var in_quarter := false
+## คนที่ยังอยู่ได้ระหว่างต่อเติม 0 คือเพิ่งเริ่มสร้าง
+var kept := 0
 ## ติดถนนที่เชื่อมไปถึงศาลากลางหรือไม่ ถ้าไม่ อาคารใช้งานไม่ได้
 var connected := false
 ## ติดถนนแล้วแต่อาจยังสร้างไม่เสร็จ
@@ -34,11 +40,26 @@ func is_done() -> bool:
 
 ## 0 เพิ่งวาง, 1 เสร็จแล้ว
 func progress() -> float:
-	return clampf(1.0 - labor_left / BuildingTypes.LABOR.get(type, 1.0), 0.0, 1.0)
+	return clampf(1.0 - labor_left / labor_total(), 0.0, 1.0)
+
+
+func labor_total() -> float:
+	return BuildingTypes.HOME_LABOR[footprint().get_area()] if in_quarter else BuildingTypes.LABOR.get(type, 1.0)
+
+
+## ใช้งานได้แล้ว บ้านที่กำลังต่อเติมคนยังอยู่ได้
+func is_open() -> bool:
+	return is_done() or kept > 0
 
 
 func footprint() -> Rect2i:
-	return Rect2i(origin, Vector2i(size, size))
+	return Rect2i(origin, extent if extent else Vector2i(size, size))
+
+
+## กว้างและลึกเมื่อมองจากหน้าบ้าน
+func front() -> Vector2i:
+	var rect := footprint()
+	return rect.size if facing % 2 == 0 else Vector2i(rect.size.y, rect.size.x)
 
 
 func is_merged() -> bool:

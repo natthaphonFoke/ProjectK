@@ -8,6 +8,7 @@ const COTTAGE_NAMES: Array[String] = ["บ้านหิน", "บ้านป�
 const BLOCK_NAME := "บ้านใหญ่"
 const GREEN := Color(0.42, 0.62, 0.34)
 const GOLD := Color(1.0, 0.86, 0.52)
+const SAIL_SPEED := 0.55
 const LAMP_COLOR := Color("ffb35c")
 ## สีธงหน้าอาคาร
 const FLAGS: Dictionary[StringName, Color] = {BuildingTypes.TOWN_HALL: Color("c8463f"), BuildingTypes.STOREHOUSE: Color("3f7fa8"), BuildingTypes.TAVERN: Color("4a8a5e")}
@@ -19,12 +20,17 @@ static var _unused_overlay: StandardMaterial3D
 
 var building: Building
 var lamp := OmniLight3D.new()
+## บ้านหลายหลังที่ไม่ติดถนนมีหลังเดียวที่บอก
+var is_telling := true
 var _flags: Array[Node3D] = []
 var _note := Label.new()
 var _model: Node3D
 ## สิ่งที่โมเดลปัจจุบันแสดงอยู่ เปลี่ยนเมื่อบ้านรวมหรือแยก
 var _shown := Rect2i()
 var _tier := 0
+var _look: StringName
+var _front := Vector2i.ZERO
+var _sails: MeshInstance3D
 ## นั่งร้านและวัสดุของอาคารที่ยังสร้างไม่เสร็จ
 var _scaffold: MultiMeshInstance3D
 var _site_paint: Array[ShaderMaterial] = []
@@ -67,20 +73,25 @@ func _init(target: Building) -> void:
 	add_child(lamp)
 
 
-## tier คือขั้นของบ้านที่ยกระดับแล้ว
-func refresh(tier := 0) -> void:
+## tier คือขั้นของบ้านที่ยกระดับแล้ว look คือแบบบ้านในย่าน
+func refresh(tier := 0, look: StringName = &"") -> void:
 	# บ้านใหญ่แสดงครั้งเดียวจากหลังที่เป็นตัวแทน
 	visible = not building.is_merged() or building.is_block_anchor()
 	var rect := building.block if building.is_merged() else building.footprint()
 	position = Grid3D.rect_center(rect)
 	var just_done := _scaffold != null and building.is_done()
 	var polished := tier > _tier and _model != null
-	if _model == null or _shown != rect or just_done or tier != _tier:
+	var front := building.front()
+	var reshaped := _model != null and (_shown != rect or look != _look or front != _front)
+	if _model == null or reshaped or just_done or tier != _tier or building.is_done() == (_scaffold != null):
 		if _model:
 			_model.queue_free()
 		_shown = rect
 		_tier = tier
-		_model = BuildingModels.create(building, tier)
+		_look = look
+		_front = front
+		_model = BuildingModels.create(building, tier, look)
+		_sails = _model.get_node_or_null("Sails")
 		add_child(_model)
 		_set_up_site(rect)
 		if building.type == BuildingTypes.FARM:
@@ -89,13 +100,13 @@ func refresh(tier := 0) -> void:
 			_spray()
 	_model.rotation.y = building.facing * PI / 2.0
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
-		mesh.material_overlay = null if building.on_road else _overlay()
+		mesh.material_overlay = null if building.on_road or not building.is_done() else _overlay()
 	_label.visible = not building.on_road and not Look.painted
-	var half := rect.size.x * Grid3D.CELL / 2.0
-	_label.position = Vector3(0, half * 1.5 + 0.8, 0)
+	var half := (Vector2(front) if building.in_quarter else Vector2(rect.size)) * Grid3D.CELL / 2.0
+	_label.position = Vector3(0, maxf(half.x, half.y) * 1.5 + 0.8, 0)
 	_raise_flags(half)
-	lamp.position = Basis(Vector3.UP, _model.rotation.y) * Vector3(0.2, 1.7, half + 0.5)
-	if just_done or polished:
+	lamp.position = Basis(Vector3.UP, _model.rotation.y) * Vector3(0.2, 1.7, half.y + 0.5)
+	if just_done or polished or (reshaped and building.is_done()):
 		rise()
 
 
@@ -107,13 +118,14 @@ func _set_up_site(rect: Rect2i) -> void:
 		_scaffold = null
 	if building.is_done():
 		return
+	_site_height = 0.0
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
 		_site_height = maxf(_site_height, mesh.mesh.get_aabb().end.y)
 		if mesh.material_override is ShaderMaterial and Look.painted:
 			mesh.material_override = mesh.material_override.duplicate()
 			_site_paint.append(mesh.material_override)
-	var wide := rect.size.x / 2.0
-	_scaffold = Look.scatter_mesh(self, BuildingModels.thing(&"scaffold"), [Transform3D(Basis().scaled(Vector3(wide, maxf(_site_height / 3.0, 0.8), wide)), Vector3.ZERO)] as Array[Transform3D],
+	var wide := Vector2(rect.size) / 2.0
+	_scaffold = Look.scatter_mesh(self, BuildingModels.thing(&"scaffold"), [Transform3D(Basis().scaled(Vector3(wide.x, maxf(_site_height / 3.0, 0.8), wide.y)), Vector3.ZERO)] as Array[Transform3D],
 		[Color.WHITE] as Array[Color], BuildingModels.thing_material())
 	_show_progress()
 
@@ -126,7 +138,7 @@ func _show_progress() -> void:
 
 
 ## เสาธงสองข้างประตู ผืนธงชี้ไปตามลมเสมอไม่ว่าอาคารหันทางไหน
-func _raise_flags(half: float) -> void:
+func _raise_flags(half: Vector2) -> void:
 	for flag in _flags:
 		flag.queue_free()
 	_flags.clear()
@@ -135,12 +147,13 @@ func _raise_flags(half: float) -> void:
 	var turned := Basis(Vector3.UP, _model.rotation.y)
 	var along_wind := Basis(Vector3.UP, -atan2(Look.WIND.z, Look.WIND.x))
 	for side: float in ([-1.0, 1.0] if building.type == BuildingTypes.TOWN_HALL else [1.0]):
-		var spot := turned * Vector3(side * half * 0.86, 0, half * 0.98)
+		var spot := turned * Vector3(side * half.x * 0.86, 0, half.y * 0.98)
 		var flag := Look.scatter(self, &"p_flag", [Transform3D(along_wind.scaled(Vector3.ONE * 1.25), spot)] as Array[Transform3D],
 			[FLAGS.get(building.type, [HOME_FLAG, FINE_FLAG, GRAND_FLAG][_tier])] as Array[Color], Look.body())
 		_flags.append(flag)
-	if _tier > 0:
-		_decorate(turned, half)
+	# บ้านในย่านมีของหน้าบ้านในโมเดลแล้ว
+	if _tier > 0 and not building.in_quarter:
+		_decorate(turned, half.x)
 
 
 ## กระถางดอกไม้และเสาตะเกียงหน้าบ้านที่ยกระดับแล้ว
@@ -169,7 +182,9 @@ func rise() -> void:
 	create_tween().tween_property(_model, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _sails and building.connected:
+		_sails.rotate_object_local(Vector3.BACK, delta * SAIL_SPEED)
 	if _scaffold:
 		_show_progress()
 		if _crops:
@@ -185,7 +200,7 @@ func _process(_delta: float) -> void:
 func _place_note() -> void:
 	var camera := get_viewport().get_camera_3d()
 	var top := global_position + _label.position
-	_note.visible = visible and not (building.on_road and building.is_done()) and not camera.is_position_behind(top)
+	_note.visible = visible and not (building.on_road and building.is_done()) and (is_telling or not building.is_done()) and not camera.is_position_behind(top)
 	if _note.visible:
 		_note.text = "สร้าง %d%%" % roundi(building.progress() * 100.0) if not building.is_done() else "ไม่ติดถนน"
 		_note.reset_size()

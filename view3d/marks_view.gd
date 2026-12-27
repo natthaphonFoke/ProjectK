@@ -20,7 +20,7 @@ func _init(height: float) -> void:
 	material_override = material
 
 
-## แต่ละชิ้นคือ {rect: Rect2i, color: Color, filled: bool}
+## แต่ละชิ้นคือ {rect: Rect2i, color: Color, filled: bool} ใส่ inset ถ้าให้ร่นเข้าจากขอบ
 func show_marks(marks: Array[Dictionary]) -> void:
 	if marks.is_empty():
 		mesh = null
@@ -29,8 +29,9 @@ func show_marks(marks: Array[Dictionary]) -> void:
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for mark in marks:
 		var rect: Rect2i = mark.rect
-		var from := (Vector2(rect.position) - Vector2(0.5, 0.5)) * Grid3D.CELL
-		var to := (Vector2(rect.end) - Vector2(0.5, 0.5)) * Grid3D.CELL
+		var inset := Vector2.ONE * (mark.get("inset", 0.0) as float)
+		var from := (Vector2(rect.position) - Vector2(0.5, 0.5)) * Grid3D.CELL + inset
+		var to := (Vector2(rect.end) - Vector2(0.5, 0.5)) * Grid3D.CELL - inset
 		if mark.filled:
 			_quad(tool, from, to, mark.color)
 		else:

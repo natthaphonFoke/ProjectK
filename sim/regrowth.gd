@@ -28,7 +28,7 @@ func update(now: int) -> void:
 	for cell: Vector2i in _cut.keys():
 		if now - _cut[cell] < wait:
 			continue
-		if _town.check_cell(cell) != Town.BuildError.OK or _town.is_yard(cell) or not _is_by_forest(cell):
+		if not _is_wild(cell) or not _is_by_forest(cell):
 			# ลองใหม่อีกครึ่งวัน เผื่อป่าข้างๆ กลับมาก่อน
 			_cut[cell] = now - wait + roundi(0.5 * Simulation.DAY_SECONDS / Simulation.STEP)
 			continue
@@ -45,7 +45,7 @@ func bless(most: int) -> void:
 	for cell: Vector2i in _cut.keys():
 		if most <= 0:
 			return
-		if _town.check_cell(cell) == Town.BuildError.OK and not _town.is_yard(cell):
+		if _is_wild(cell):
 			_cut.erase(cell)
 			_world.grow(cell)
 			most -= 1
@@ -57,6 +57,11 @@ func to_data() -> Dictionary:
 
 func load_data(data: Dictionary) -> void:
 	_cut.assign(data)
+
+
+## ไม่งอกบนที่ที่ใช้อยู่หรือที่ผู้เล่นกันไว้ให้บ้าน
+func _is_wild(cell: Vector2i) -> bool:
+	return _town.check_cell(cell) == Town.BuildError.OK and not _town.is_yard(cell) and not _town.quarter.has(cell)
 
 
 func _is_by_forest(cell: Vector2i) -> bool:
