@@ -83,6 +83,12 @@ func look_of(home: Building) -> StringName:
 	return site.look if site else &""
 
 
+## ชื่อที่ใช้เรียกอาคารหลังนี้ บ้านในย่านเรียกตามแบบของบ้าน
+func name_of(building: Building) -> String:
+	var site := site_of(building)
+	return HomeRules.name_of(site.look, building.area(), site.style) if site else BuildingTypes.NAMES[building.type]
+
+
 func street_kinds() -> Dictionary[Vector2i, Streets.Kind]:
 	_find_streets()
 	return _street_kinds

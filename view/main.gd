@@ -56,6 +56,7 @@ var _town_view: Dictionary = {}
 @onready var _speed_bar: SpeedBar = $UI/SpeedBar
 @onready var _applicant_panel: ApplicantPanel = $UI/ApplicantPanel
 @onready var _messages: MessageLog = $UI/Messages
+@onready var _news: Announcer = $UI/Announcer
 @onready var _target_panel: TargetPanel = $UI/TargetPanel
 @onready var _villager_panel: VillagerPanel = $UI/VillagerPanel
 @onready var _person_panel: PersonPanel = $UI/Side/PersonPanel
@@ -122,6 +123,7 @@ func _ready() -> void:
 	sim.villager_joined.connect(func(villager: Villager) -> void:
 		_messages.post("%s ย้ายเข้ามาอยู่แล้ว" % villager.name, Kit.GOOD))
 	sim.villager_died.connect(func(villager: Villager) -> void:
+		_news.announce(Announcer.Kind.LOSS, "หมู่บ้านสูญเสียคนไป", "ลาก่อน %s" % villager.name, villager)
 		_messages.post("%s %s" % [villager.name, "บาดเจ็บจนเสียชีวิต" if villager.health <= 0.0 else "อดอาหารจนเสียชีวิต"], Kit.BAD))
 	_watch_raids()
 	_watch_trade()
@@ -285,6 +287,7 @@ func _watch_requests() -> void:
 	sim.requests.filled.connect(func(request: Dictionary) -> void:
 		_messages.post("ส่ง%sให้%sแล้ว ได้ %d เหรียญ" % [Goods.NAMES[request.kind], Region.NAMES[request.place], request.coins], Kit.GOOD))
 	sim.region.became_close.connect(func(place: Region.Place) -> void:
+		_news.announce(Announcer.Kind.SUCCESS, "ไมตรีเต็มเปี่ยม", "เป็นเมืองพี่เมืองน้องกับ%s" % Region.NAMES[place])
 		_messages.post("★ เป็นเมืองพี่เมืองน้องกับ%sแล้ว! สั่ง%sมาวางได้ที่หมวดของขวัญ" % [Region.NAMES[place], Decor.NAMES[Decor.GIFTS.find_key(place)]], Kit.TITLE))
 	sim.requests.missed.connect(func(request: Dictionary) -> void:
 		_messages.post("ส่ง%sให้%sไม่ทัน ไมตรีลดลง" % [Goods.NAMES[request.kind], Region.NAMES[request.place]], Kit.BAD))
@@ -307,6 +310,7 @@ func _watch_trips() -> void:
 		_messages.post("%sถูกโจรดักกลางทาง!" % _trip_name(trip), Kit.BAD))
 	trips.fought.connect(func(trip: Trip) -> void:
 		if trip.has_won:
+			_news.announce(Announcer.Kind.SUCCESS, _trip_name(trip), "ชนะ%sแล้ว" % Foe.NAMES[trip.foe_kind])
 			_messages.post("%sชนะ%s!" % [_trip_name(trip), Foe.NAMES[trip.foe_kind]], Kit.GOOD)
 		elif trip.state != Trip.State.STRANDED:
 			_messages.post("%sสู้ไม่ไหว กำลังถอยกลับ" % _trip_name(trip), Kit.BAD))
@@ -328,7 +332,9 @@ func _watch_stories() -> void:
 	_festival_button.pressed.connect(func() -> void: sim.festival.hold(sim.day(), sim.hour(), sim.raids.is_calm()))
 	sim.festival.planned.connect(func() -> void:
 		_messages.post("%sนี้มีงานเทศกาลที่ลานกลางเมือง" % ("เย็น" if sim.festival.on_day == sim.day() else "เย็นวันพรุ่ง"), Kit.TITLE))
-	sim.festival.began.connect(func() -> void: _messages.post("งานเทศกาลเริ่มแล้ว!", Kit.TITLE))
+	sim.festival.began.connect(func() -> void:
+		_news.announce(Announcer.Kind.FESTIVAL, "ลานกลางเมืองคึกคัก", "งานเทศกาลเริ่มแล้ว")
+		_messages.post("งานเทศกาลเริ่มแล้ว!", Kit.TITLE))
 	sim.ruins.found.connect(func(villager: Villager, coins: int) -> void:
 		_messages.post("★ %s เจอหีบเก่าในซากโบราณ ได้ %d เหรียญ" % [villager.name, coins], Kit.TITLE))
 	sim.skies.began.connect(func(_watching: int) -> void: _messages.post("★ คืนนี้มีฝนดาวตก คนที่ยังไม่นอนออกมาดูกัน", Kit.TITLE))
@@ -341,14 +347,18 @@ func _watch_eras() -> void:
 	$UI/Side/GoalPanel.setup(sim)
 	$UI/VictoryPanel.setup(sim)
 	sim.eras.advanced.connect(func(era: int) -> void:
+		_news.announce(Announcer.Kind.ERA, "ยุคใหม่เริ่มขึ้น", "ที่นี่คือ%sแล้ว" % Eras.NAMES[era])
 		_messages.post("★ ตอนนี้ที่นี่คือ%sแล้ว! สร้างอาคารใหม่ได้ในแถบก่อสร้าง" % Eras.NAMES[era], Kit.TITLE))
 	sim.eras.won.connect(_speed_bar.slow_down)
 	sim.siege.planned.connect(func() -> void:
 		_speed_bar.slow_down()
+		_news.announce(Announcer.Kind.DANGER, "ข่าวด่วน", "กองทัพผู้บุกรุกจะมาพรุ่งนี้ %d:00" % int(Siege.HOUR))
 		_messages.post("ข่าวด่วน: กองทัพก็อบลินกับยักษ์เห็นปราสาทของเราแล้ว จะมาถึงวันพรุ่งนี้ %d:00" % int(Siege.HOUR), Kit.BAD))
 	sim.siege.began.connect(func(count: int) -> void:
+		_news.announce(Announcer.Kind.DANGER, "ผู้บุกรุก %d ตัว" % count, "ศึกใหญ่เริ่มแล้ว")
 		_messages.post("ศึกใหญ่เริ่มแล้ว! ผู้บุกรุก %d ตัว ปักธงบุกหรือธงป้องกันเพื่อรวมคน" % count, Kit.BAD))
 	sim.siege.ended.connect(func(beaten: int) -> void:
+		_news.announce(Announcer.Kind.SUCCESS, "ล้มผู้บุกรุกได้ %d ตัว" % beaten, "ผ่านศึกใหญ่แล้ว")
 		_messages.post("★ ผ่านศึกใหญ่แล้ว! ล้มได้ %d ตัว" % beaten, Kit.TITLE))
 	sim.taxes.collected.connect(func(coins: int, homes: int, short: int) -> void:
 		var text := "บ้านงาม %d หลังจ่ายภาษี %d เหรียญ" % [homes, coins] if homes > 0 else "วันนี้ไม่มีบ้านจ่ายภาษี"
@@ -383,6 +393,7 @@ func _watch_raids() -> void:
 	_hero_bar.setup(sim)
 	_hero_bar.hero_chosen.connect(_person_panel.open.bind(true))
 	sim.heroes.risen.connect(func(villager: Villager) -> void:
+		_news.announce(Announcer.Kind.HERO, "ฮีโร่คนใหม่ของหมู่บ้าน", "%s %s" % [Heroes.NAMES[villager.hero], villager.name], villager)
 		_messages.post("★ %s กลายเป็น%sของหมู่บ้าน!" % [villager.name, Heroes.NAMES[villager.hero]], Kit.TITLE))
 	sim.heroes.leveled.connect(func(villager: Villager) -> void:
 		_messages.post("★ %s เก่งขึ้นเป็นระดับ %d" % [villager.name, Heroes.level_of(villager)], Kit.TITLE))
@@ -391,11 +402,14 @@ func _watch_raids() -> void:
 	sim.raids.started.connect(func(kind: Foe.Kind, count: int, from: Vector2i) -> void:
 		_speed_bar.slow_down()
 		var side := _direction(from)
+		_news.announce(Announcer.Kind.DANGER, "ได้ยินเสียงหอนทาง%s" % side if kind == Foe.Kind.WOLF else "%s %d %s จาก%s" % [Foe.NAMES[kind], count, "คน" if kind == Foe.Kind.BANDIT else "ตัว", side],
+			"หมาป่ากำลังมา" if kind == Foe.Kind.WOLF else "หมู่บ้านถูกโจมตี")
 		_messages.post("ได้ยินเสียงหมาป่าหอนทาง%s" % side if kind == Foe.Kind.WOLF
 			else "%s %d %sกำลังมาทาง%s!" % [Foe.NAMES[kind], count, "คน" if kind == Foe.Kind.BANDIT else "ตัว", side], Kit.BAD))
 	sim.raids.spotted.connect(func(enemy: Foe) -> void:
 		if enemy.kind == Foe.Kind.THIEF:
 			_speed_bar.slow_down()
+			_news.announce(Announcer.Kind.DANGER, "มีคนเห็นเข้าแล้ว", "หัวขโมยเข้าหมู่บ้าน")
 			_messages.post("มีคนเห็นหัวขโมย!", Kit.BAD))
 	sim.battle.fell.connect(func(villager: Villager) -> void:
 		_messages.post("%s บาดเจ็บสาหัส ต้องมีคนไปช่วย" % villager.name, Kit.BAD))
@@ -404,8 +418,10 @@ func _watch_raids() -> void:
 	sim.raids.ended.connect(func(kind: Foe.Kind, beaten: int, lost: Dictionary) -> void:
 		if not lost.is_empty():
 			var taken := " ".join(lost.keys().map(func(goods: int) -> String: return "%s %d" % [Goods.NAMES[goods], lost[goods]]))
+			_news.announce(Announcer.Kind.LOSS, "%sหนีไปได้" % Foe.NAMES[kind], "เสีย%s" % taken)
 			_messages.post("%sเอา%s ไปจากคลัง" % [Foe.NAMES[kind], taken], Kit.BAD)
 		elif beaten > 0:
+			_news.announce(Announcer.Kind.SUCCESS, "ล้ม%sได้ %d" % [Foe.NAMES[kind], beaten], "ป้องกันหมู่บ้านสำเร็จ")
 			_messages.post("ล้ม%sได้ %d ที่เหลือหนีไปแล้ว" % [Foe.NAMES[kind], beaten], Kit.GOOD)
 		else:
 			_messages.post("%sไปแล้ว" % Foe.NAMES[kind], Kit.GOOD))
@@ -574,10 +590,10 @@ func _update_info() -> void:
 		info += "\n" + Decor.NAMES[sim.town.decor_at(cell)]
 	var building := sim.town.building_at(cell)
 	if building and not building.is_done():
-		info += "\n%s%s %d%%" % ["กำลังต่อเติม" if building.kept > 0 else "กำลังสร้าง", _name_of(building), roundi(building.progress() * 100.0)]
+		info += "\n%s%s %d%%" % ["กำลังต่อเติม" if building.kept > 0 else "กำลังสร้าง", sim.town.name_of(building), roundi(building.progress() * 100.0)]
 		building = null
 	if building and not BuildingTypes.PRODUCES.has(building.type):
-		info += "\n" + _name_of(building)
+		info += "\n" + sim.town.name_of(building)
 	if building and building.type == BuildingTypes.COTTAGE:
 		if building.tier > 0:
 			var uses := Taxes.uses_of(building)
@@ -601,11 +617,6 @@ func _update_info() -> void:
 	if hint:
 		info += "\n" + hint
 	_info.show_text(info.strip_edges(), _build.problem_text())
-
-
-func _name_of(building: Building) -> String:
-	var site := sim.town.site_of(building)
-	return HomeRules.name_of(site.look, building.area(), site.style) if site else BuildingTypes.NAMES[building.type]
 
 
 func _neighbors_text(house: Building) -> String:

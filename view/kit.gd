@@ -30,6 +30,17 @@ const SKILLS: Dictionary[int, StringName] = {
 const PLACES: Dictionary[int, StringName] = {
 	Region.Place.SALT_BAY: &"scene_lighthouse", Region.Place.SILK_HILL: &"scene_grove", Region.Place.GREY_MINE: &"scene_cliff", Region.Place.GRAIN_PLAIN: &"scene_windmill"}
 
+## สีประจำหน้าต่างแบบสายรถไฟ
+const LINE_RED := Color("c2473c")
+const LINE_BLUE := Color("2c68ad")
+const LINE_GREEN := Color("2c8259")
+const LINE_AMBER := Color("c67c17")
+const LINE_BROWN := Color("85573a")
+const LINE_SLATE := Color("48566a")
+const WINDOW_ACROSS := 14.0
+const WINDOW_DOWN := 9.0
+const WINDOW_ROUND := 12
+
 static var _installed := false
 ## ภาพแผ่นพื้นที่ตัดที่ว่างรอบๆ ออกแล้ว
 static var _tight: Dictionary[StringName, Texture2D] = {}
@@ -109,22 +120,57 @@ static func divider(width := 150.0, thin := false) -> ColorRect:
 	return line
 
 
-## หัวหน้าต่าง: ชื่อกลาง ปุ่มปิดขวา เส้นใต้ชื่อ
-static func header(text: String, on_close: Callable, tip := "ปิด") -> VBoxContainer:
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 8)
+## หัวหน้าต่างแบบป้ายสถานี: แถบสีประจำหน้าต่างเต็มขอบบน ตราโผล่พ้นขอบ ชื่อขาวชิดซ้าย ของเสริม (beside) กับปุ่มปิดชิดขวา
+static func header(text: String, on_close: Callable, tip := "ปิด", symbol: Texture2D = null, line := LINE_SLATE, beside: Array[Control] = []) -> PanelContainer:
+	var made := band(line, WINDOW_ACROSS, WINDOW_DOWN, WINDOW_ROUND)
 	var row := HBoxContainer.new()
-	column.add_child(row)
-	var gap := Control.new()
-	gap.custom_minimum_size.x = 30.0
-	row.add_child(gap)
+	row.add_theme_constant_override(&"separation", 8)
+	made.add_child(row)
+	if symbol:
+		row.add_child(crest(symbol))
 	var name := title(text)
 	name.name = "Title"
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name.add_theme_color_override(&"font_color", Color.WHITE)
 	row.add_child(name)
-	row.add_child(round_button(&"close", tip, on_close, 30.0))
-	column.add_child(divider(170.0))
-	return column
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(gap)
+	for extra in beside:
+		extra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(extra)
+	row.add_child(round_button(&"close", tip, on_close, 26.0))
+	return made
+
+
+## แถบสีทึบที่กินออกไปถึงขอบแผ่นที่มันอยู่ across กับ down คือระยะขอบของแผ่น มีเส้นสีอ่อนคาดใต้แถบ
+static func band(line: Color, across: float, down: float, radius: int) -> PanelContainer:
+	var box := _flat(line, 0, 0, 0)
+	box.corner_radius_top_left = radius
+	box.corner_radius_top_right = radius
+	box.expand_margin_left = across
+	box.expand_margin_right = across
+	box.expand_margin_top = down
+	box.border_width_bottom = 3
+	box.border_color = line.lerp(Color.WHITE, 0.55)
+	box.content_margin_bottom = 9.0
+	var made := PanelContainer.new()
+	made.add_theme_stylebox_override(&"panel", box)
+	return made
+
+
+## ภาพใหญ่กว่าที่ของมัน จึงโผล่พ้นขอบบนของแผ่นเหมือนปุ่มแถบล่าง
+static func crest(symbol: Texture2D, room := 40.0, high := 30.0, grown := 1.35) -> Control:
+	var place := Control.new()
+	place.custom_minimum_size = Vector2(room, high)
+	place.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var picture := image(symbol, room * grown)
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picture.position = Vector2(-room * (grown - 1.0) * 0.65, high + 2.0 - room * grown)
+	picture.size = Vector2.ONE * room * grown
+	place.add_child(picture)
+	return place
 
 
 ## ปุ่มวงกลมขาวมีสัญลักษณ์ข้างใน
@@ -248,12 +294,19 @@ static func _flat(fill: Color, radius: int, across := 0.0, down := 0.0, shadow :
 
 static func _dress_theme(made: Theme) -> void:
 	made.set_color(&"font_color", &"Label", INK)
-	var sheet := _flat(Color(PAPER, 0.96), 16, 16, 12, 8)
+	var sheet := _flat(Color(PAPER, 0.96), 14, 12, 9, 8)
 	made.set_stylebox(&"panel", &"PanelContainer", sheet)
 	made.set_stylebox(&"panel", &"Panel", sheet)
-	_vary(made, &"WindowPanel", &"PanelContainer", _flat(Color(PAPER, 0.985), 24, 26, 20, 22))
+	_vary(made, &"WindowPanel", &"PanelContainer", _flat(Color(PAPER, 0.985), WINDOW_ROUND, WINDOW_ACROSS, WINDOW_DOWN, 22))
 	_vary(made, &"InsetPanel", &"PanelContainer", _flat(Color("f2f4f7"), 14, 12, 8))
 	_vary(made, &"CardPanel", &"PanelContainer", _flat(PAPER, 14, 10, 6, 0, 1))
+	# ตั๋ว: ช่องในตั๋วชิดขอบเอง
+	_vary(made, &"TicketPanel", &"PanelContainer", _flat(Color(PAPER, 0.98), 12, 0, 0, 8))
+	var cell_panel := _flat(Color.TRANSPARENT, 0, 7, 3)
+	cell_panel.border_width_top = 1
+	cell_panel.border_width_right = 1
+	cell_panel.border_color = EDGE
+	_vary(made, &"CellPanel", &"PanelContainer", cell_panel)
 	_vary(made, &"NotePanel", &"PanelContainer", _flat(Color(PAPER, 0.94), 10, 9, 2, 3))
 	_vary(made, &"PillPanel", &"PanelContainer", _flat(Color(PAPER, 0.96), 10, 6, 0, 3))
 	_vary(made, &"BadgePanel", &"PanelContainer", _flat(BADGE, 10, 6, 0))
@@ -272,6 +325,15 @@ static func _dress_theme(made: Theme) -> void:
 			made.set_stylebox(state, kind, fills[state])
 		made.set_stylebox(&"focus", kind, StyleBoxEmpty.new())
 		_ink_button(made, kind)
+	# ช่องในตาราง ชิดกันหมด คั่นด้วยเส้นบาง
+	made.set_type_variation(&"CellButton", &"Button")
+	var cells: Dictionary[StringName, Color] = {&"normal": PAPER, &"hover": Color("fff6da"), &"pressed": PICKED, &"hover_pressed": PICKED, &"disabled": PAPER}
+	for state in cells:
+		var cell := _flat(cells[state], 0, 8, 3)
+		cell.border_width_bottom = 1
+		cell.border_width_right = 1
+		cell.border_color = EDGE
+		made.set_stylebox(state, &"CellButton", cell)
 	made.set_type_variation(&"RoundButton", &"Button")
 	made.set_type_variation(&"PlainButton", &"Button")
 	var rounds: Dictionary[StringName, StyleBoxFlat] = {

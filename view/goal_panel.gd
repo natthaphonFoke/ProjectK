@@ -1,8 +1,9 @@
 class_name GoalPanel
 extends PanelContainer
-## เป้าหมายของยุคนี้เป็นภาพกับแถบ บอกผู้เล่นว่าต้องทำอะไรต่อ และปุ่มประกาศขึ้นยุคใหม่เมื่อพร้อม
+## เป้าหมายของยุคนี้เป็นตั๋วใบเล็ก หัวบอกว่าจะเป็นอะไร ช่องละเป้าหมาย และปุ่มประกาศขึ้นยุคใหม่เมื่อพร้อม
 
 const REFRESH_SECONDS := 0.4
+const CELL := Vector2(96, 42)
 const PICTURES: Dictionary[StringName, StringName] = {
 	&"people": &"people", &"tavern": &"ale", &"tools": &"tools", &"homes": &"tile_homes", &"coins": &"coin", &"castle": &"card_castle", &"build": &"card_castle", &"siege": &"card_watchtower"}
 ## ภาพของแต่ละยุค
@@ -10,10 +11,10 @@ const ERA_PICTURES: Array[StringName] = [&"card_farm", &"tile_homes", &"card_cas
 
 var _sim: Simulation
 var _title := Button.new()
-var _from := Kit.image(null, 30.0)
-var _to := Kit.image(null, 30.0)
-var _arrow := Kit.image(Kit.glyph(&"arrow"), 16.0)
-var _rows := VBoxContainer.new()
+var _to: TextureRect
+var _name := Kit.title("", 17)
+var _small := Kit.label("", 12)
+var _rows := GridContainer.new()
 var _go: Button
 var _open := true
 ## ซ่อนไว้ระหว่างสอนผู้เล่นใหม่
@@ -26,25 +27,41 @@ var _until_refresh := 0.0
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
+	theme_type_variation = &"TicketPanel"
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 3)
+	column.add_theme_constant_override(&"separation", 0)
 	add_child(column)
+	var top := Kit.band(Kit.LINE_BLUE, 0.0, 0.0, 12)
+	top.mouse_filter = Control.MOUSE_FILTER_PASS
+	column.add_child(top)
 	_title.theme_type_variation = &"PlainButton"
 	_title.focus_mode = Control.FOCUS_NONE
-	_title.custom_minimum_size = Vector2(158.0, 32.0)
+	_title.custom_minimum_size = Vector2(CELL.x * 2.0, 33.0)
 	_title.pressed.connect(func() -> void:
 		_open = not _open
 		_refresh())
-	column.add_child(_title)
-	var eras := HBoxContainer.new()
-	eras.set_anchors_preset(Control.PRESET_FULL_RECT)
-	eras.alignment = BoxContainer.ALIGNMENT_CENTER
-	eras.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_title.add_child(eras)
-	for part: Control in [_from, _arrow, _to]:
+	top.add_child(_title)
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 8.0
+	row.offset_top = 4.0
+	row.offset_right = -8.0
+	row.add_theme_constant_override(&"separation", 7)
+	_title.add_child(row)
+	var place := Kit.crest(null, 40.0, 26.0)
+	_to = place.get_child(0)
+	row.add_child(place)
+	_name.add_theme_color_override(&"font_color", Color.WHITE)
+	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_name)
+	_small.add_theme_color_override(&"font_color", Color(1, 1, 1, 0.8))
+	row.add_child(_small)
+	for part: Control in [row, place, _name, _small]:
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		eras.add_child(part)
-	_rows.add_theme_constant_override(&"separation", 3)
+	_rows.columns = 2
+	_rows.add_theme_constant_override(&"h_separation", 0)
+	_rows.add_theme_constant_override(&"v_separation", 0)
 	column.add_child(_rows)
 	_go = Kit.button("", Kit.glyph(&"star"), func() -> void: sim.eras.advance(), 15)
 	column.add_child(_go)
@@ -67,16 +84,15 @@ func _refresh() -> void:
 	if not visible:
 		return
 	var is_last := era >= Eras.LAST
-	_from.texture = Kit.picture(ERA_PICTURES[era])
-	_from.visible = not is_last
-	_arrow.visible = not is_last
 	_to.texture = Kit.picture(ERA_PICTURES[mini(era + 1, Eras.LAST)])
+	_name.text = "นคร" if is_last else "สู่%s" % Eras.NAMES[era + 1]
+	_small.text = "%d/%d" % [goals.filter(func(goal: Dictionary) -> bool: return goal.have >= goal.need).size(), goals.size()]
 	_title.tooltip_text = "%s\nกดเพื่อย่อหรือขยาย" % ("เป้าหมายของนคร" if is_last else "จาก%s สู่%s" % [Eras.NAMES[era], Eras.NAMES[era + 1]])
 	_rows.visible = _open
 	while _rows.get_child_count() < goals.size():
 		_rows.add_child(_create_row())
 	for i in _rows.get_child_count():
-		var row: HBoxContainer = _rows.get_child(i)
+		var row: PanelContainer = _rows.get_child(i)
 		row.visible = i < goals.size()
 		if row.visible:
 			_fill(row, goals[i])
@@ -88,30 +104,42 @@ func _refresh() -> void:
 	reset_size()
 
 
-static func _create_row() -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 6)
-	row.mouse_filter = Control.MOUSE_FILTER_PASS
-	row.add_child(Kit.image(null, 26.0))
-	var bar := Kit.bar(&"brass", 11.0)
-	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(bar)
-	var number := Kit.label("", 13)
-	number.custom_minimum_size.x = 52.0
-	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(number)
-	for part: Control in row.get_children():
+static func _create_row() -> PanelContainer:
+	var cell := PanelContainer.new()
+	cell.theme_type_variation = &"CellPanel"
+	cell.custom_minimum_size = CELL
+	cell.mouse_filter = Control.MOUSE_FILTER_PASS
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 2)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	cell.add_child(column)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override(&"separation", 4)
+	column.add_child(line)
+	line.add_child(Kit.image(null, 24.0))
+	var have := Kit.title("", 17)
+	have.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	have.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	line.add_child(have)
+	var need := Kit.label("", 11, Kit.SOFT)
+	need.size_flags_vertical = Control.SIZE_SHRINK_END
+	line.add_child(need)
+	column.add_child(Kit.bar(&"brass", 5.0))
+	for part: Control in [column, line] + line.get_children() + column.get_children():
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return row
+	return cell
 
 
-static func _fill(row: HBoxContainer, goal: Dictionary) -> void:
+static func _fill(cell: PanelContainer, goal: Dictionary) -> void:
 	var is_done: bool = goal.have >= goal.need
-	(row.get_child(0) as TextureRect).texture = Kit.picture(PICTURES[goal.id])
-	var bar: ProgressBar = row.get_child(1)
+	var column := cell.get_child(0)
+	var line := column.get_child(0)
+	(line.get_child(0) as TextureRect).texture = Kit.picture(PICTURES[goal.id])
+	var bar: ProgressBar = column.get_child(1)
 	bar.value = float(goal.have) / goal.need
 	Kit.paint_bar(bar, &"green" if is_done else &"brass")
-	var number: Label = row.get_child(2)
-	number.text = "%d/%d" % [mini(goal.have, goal.need), goal.need]
-	Kit.tint(number, Kit.GOOD if is_done else Kit.INK)
-	row.tooltip_text = "%s %s" % [goal.text, number.text]
+	var have: Label = line.get_child(1)
+	have.text = str(mini(goal.have, goal.need))
+	have.add_theme_color_override(&"font_color", Kit.GOOD if is_done else Kit.INK)
+	(line.get_child(2) as Label).text = "/%d" % goal.need
+	cell.tooltip_text = "%s %d/%d" % [goal.text, mini(goal.have, goal.need), goal.need]

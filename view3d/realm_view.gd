@@ -5,13 +5,14 @@ extends SubViewportContainer
 signal site_chosen(site: int)
 
 const MODELS := preload("res://assets/models/realm.glb")
-const BACK := Color("d9c9a8")
+## พื้นหลังสีเดียวกับหน้าต่าง โต๊ะแผนที่จึงเหมือนวางอยู่บนแผ่นขาว
+const BACK := Color("fcfcfb")
 ## แกนกังหันลมของทุ่งรวง ตามที่ realm.py พิมพ์ไว้
 const WHEEL := Vector3(-3.15, 1.129, 5.79)
 const CAMERA_FROM := Vector3(0.0, 23.4, 16.6)
 const CAMERA_AT := Vector3(0.0, 0.0, 0.6)
 ## มุมตามแนวนอน โต๊ะจึงพอดีความกว้างหน้าต่างเสมอ
-const FOV := 56.0
+const FOV := 50.0
 const MARK_SIZE := 1.0
 const FLAG_HEIGHT := 0.62
 const TOWN_COLORS: Array[Color] = [Color("4f8fb8"), Color("a8588c"), Color("7a7f8c"), Color("d79a3c")]

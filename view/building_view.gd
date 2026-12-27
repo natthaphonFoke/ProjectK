@@ -203,7 +203,8 @@ func _draw_label() -> void:
 	if not building.is_done():
 		_draw_text(center + Vector2(0, -13), "กำลังสร้าง", Color("ffd24a"))
 	elif not building.on_road:
-		_draw_text(center + Vector2(0, -13), "ไม่ติดถนน", Color("ffd24a"))
+		_label.draw_circle(center + Vector2(0, -20), 15.0, Kit.PAPER, true, -1.0, true)
+		_label.draw_texture_rect(Kit.picture(&"tile_road"), Rect2(center + Vector2(-11, -30), Vector2(22, 20)), false)
 
 
 func _draw_text(center: Vector2, text: String, color: Color) -> void:

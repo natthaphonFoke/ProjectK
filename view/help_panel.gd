@@ -27,7 +27,7 @@ func setup() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 10)
 	add_child(column)
-	column.add_child(Kit.header("วิธีเล่น", closed.emit, "ปิด (F1)"))
+	column.add_child(Kit.header("วิธีเล่น", closed.emit, "ปิด (F1)", Kit.glyph(&"help"), Kit.LINE_AMBER))
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override(&"h_separation", 12)

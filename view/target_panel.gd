@@ -17,7 +17,7 @@ func setup(town: Town) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 4)
 	add_child(column)
-	column.add_child(Kit.header("เป้าคลัง", closed.emit))
+	column.add_child(Kit.header("เป้าคลัง", closed.emit, "ปิด", Kit.picture(&"card_storehouse"), Kit.LINE_BROWN))
 	var heads := HBoxContainer.new()
 	heads.add_theme_constant_override(&"separation", 6)
 	column.add_child(heads)

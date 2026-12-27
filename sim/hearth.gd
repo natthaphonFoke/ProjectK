@@ -43,6 +43,15 @@ func light_all() -> void:
 		went_cold.emit(cold)
 
 
+## ไม้ที่แต่ละหลังต้องใช้คืนนี้ เรียงตามลำดับที่ได้แจก
+func logs_by_home() -> Dictionary[int, int]:
+	var needs: Dictionary[int, int] = {}
+	var homes := _residents()
+	for home in homes:
+		needs[home] = _logs(homes[home].size())
+	return needs
+
+
 func _logs(people: int) -> int:
 	return ceili(float(people) / PEOPLE_PER_LOG) * Seasons.LOGS[season]
 

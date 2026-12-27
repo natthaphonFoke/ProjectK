@@ -3,7 +3,8 @@ extends PanelContainer
 ## หน้าต่างแผนที่โลก ซ้ายคือโต๊ะแผนที่ ขวาคือรายละเอียดของที่ที่เลือกและแบบฟอร์มส่งคน
 
 const REFRESH_SECONDS := 0.4
-const SIDE_WIDTH := 330.0
+const SIDE_WIDTH := 280.0
+const ROW_HEIGHT := 50.0
 const ERROR_TEXT: Dictionary[int, String] = {
 	Expeditions.SendError.OK: "", Expeditions.SendError.NOBODY: "เลือกคนที่จะไปก่อน", Expeditions.SendError.TOO_MANY: "ไปได้ไม่เกิน 10 คน",
 	Expeditions.SendError.NEEDED_AT_HOME: "ต้องเหลือคนอยู่เมืองอย่างน้อย 4 คน", Expeditions.SendError.NOT_FIT: "มีคนที่ยังไปไม่ไหว",
@@ -36,7 +37,7 @@ func setup(sim: Simulation) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var column := VBoxContainer.new()
 	add_child(column)
-	column.add_child(Kit.header("แผนที่โลก", hide, "ปิด (M)"))
+	column.add_child(Kit.header("แผนที่โลก", hide, "ปิด (M)", Kit.glyph(&"map"), Kit.LINE_BLUE))
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override(&"separation", 12)
@@ -124,21 +125,83 @@ func _rebuild() -> void:
 	if not visible:
 		return
 	if _site == -1:
-		_side.add_child(Kit.image(Kit.picture(&"scene_castle"), 96.0))
-		_title("เมืองของเรา")
-		_label(_side, "กดชื่อเมืองบนแผนที่เพื่อส่งคาราวานไปค้าขาย หรือกดรังของผู้บุกรุกเพื่อส่งคนไปปราบ รังที่ปราบแล้วจะไม่มาบุกเมืองเราหลายวัน", 14, 0.8)
+		_show_index()
 	else:
 		_show_site(_site as Region.Place)
 	_show_trips()
 	_until_refresh = 0.0
 
 
+## ดัชนีของทุกที่บนแผนที่ เมืองที่ค้าขายได้ก่อน แล้วรังของผู้บุกรุก
+func _show_index() -> void:
+	var table := VBoxContainer.new()
+	table.add_theme_constant_override(&"separation", 0)
+	_side.add_child(table)
+	for lairs: bool in [false, true]:
+		var head := Kit.label("ปราบให้สงบ" if lairs else "ค้าขาย", 12, Kit.LINE_RED if lairs else Kit.LINE_BLUE)
+		head.custom_minimum_size.y = 24.0
+		head.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		table.add_child(head)
+		for place: Region.Place in Region.Place.values():
+			if Region.is_lair(place) == lairs:
+				table.add_child(_index_row(place))
+
+
+func _index_row(place: Region.Place) -> Button:
+	var button := Button.new()
+	button.theme_type_variation = &"CellButton"
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size.y = ROW_HEIGHT
+	button.pressed.connect(choose.bind(place))
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 6.0
+	row.offset_right = -8.0
+	row.add_theme_constant_override(&"separation", 8)
+	button.add_child(row)
+	row.add_child(Kit.image(Kit.picture(Kit.PLACES[place]) if Kit.PLACES.has(place) else Kit.glyph(&"swords"), 32.0))
+	var name := Kit.title(Region.NAMES[place], 15)
+	name.add_theme_color_override(&"font_color", Kit.INK)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name)
+	if Region.is_lair(place):
+		var is_quiet := _sim.region.is_quiet(place, _sim.ticks)
+		row.add_child(Kit.label("สงบ" if is_quiet else Foe.NAMES[Region.LAIR_FOES[place]], 12, Kit.GOOD if is_quiet else Kit.SOFT))
+		if not is_quiet:
+			row.add_child(Kit.title(str(_sim.region.foes_at(place)), 17))
+	else:
+		row.add_child(Kit.image(Kit.glyph(&"heart"), 16.0))
+		var bar := Kit.bar(&"red", 6.0)
+		bar.custom_minimum_size.x = 56.0
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.value = _sim.region.friendship[place]
+		row.add_child(bar)
+	button.tooltip_text = Region.HINTS[place]
+	for part: Control in button.find_children("*", "Control", true, false):
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return button
+
+
 func _show_site(place: Region.Place) -> void:
 	var region := _sim.region
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override(&"separation", 8)
+	_side.add_child(head)
 	if Kit.PLACES.has(place):
-		_side.add_child(Kit.image(Kit.picture(Kit.PLACES[place]), 96.0))
-	_title(Region.NAMES[place])
-	_label(_side, Region.HINTS[place], 14, 0.8).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		head.add_child(Kit.image(Kit.picture(Kit.PLACES[place]), 58.0))
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override(&"separation", 0)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(words)
+	var name := Kit.title(Region.NAMES[place], 19)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	words.add_child(name)
+	_label(words, Region.HINTS[place], 12, 0.8)
+	var back := Kit.round_button(&"undo", "กลับไปดูทุกที่", choose.bind(-1), 28.0)
+	back.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	head.add_child(back)
+	_side.add_child(Kit.divider(SIDE_WIDTH, true))
 	var kind := _kind()
 	if kind == Trip.Kind.RESCUE:
 		var stuck := _sim.expeditions.stranded_at(place)

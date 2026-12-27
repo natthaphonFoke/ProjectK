@@ -4178,3 +4178,116 @@ func test_pond_rims_are_full_of_leaves() -> void:
 	check(rims > 20 and leafy > rims * 0.7, "leaves along the banks: %d of %d" % [leafy, rims])
 	check(plants._plants.keys().all(func(cell: Vector2i) -> bool: return ponds.has(cell) or plants._plants[cell].all(func(plant: Array) -> bool: return plant[0] not in WaterPlants.FLOATING)), "none on the open sea")
 	plants.free()
+
+
+func _hours(sim: Simulation, hour: float) -> void:
+	sim.ticks = roundi(fposmod(hour - Simulation.START_HOUR, 24.0) / 24.0 * Simulation.DAY_SECONDS / Simulation.STEP)
+
+
+func test_each_building_tells_what_it_lacks() -> void:
+	var sim := _open_town(0)
+	var town := sim.town
+	_hours(sim, 10.0)
+	var kind_of := func(building: Building) -> int: return Lacks.survey(sim).get(building.id, {"kind": -1}).kind
+	var homes: Array = town.buildings.values().filter(func(b: Building) -> bool: return b.type == BuildingTypes.COTTAGE and sim.villagers.any(func(v: Villager) -> bool: return v.home == b.id))
+	var home: Building = homes[0]
+	check(kind_of.call(home) in [-1, Lacks.Kind.NOISY], "a good home says nothing: %d" % kind_of.call(home))
+	var site := _place(sim, BuildingTypes.WOODCUTTER)
+	site.labor_left = site.labor_total()
+	check(kind_of.call(site) == Lacks.Kind.UNFINISHED, "still being built")
+	town.finish(site)
+	check(kind_of.call(site) != Lacks.Kind.UNFINISHED, "done")
+	home.on_road = false
+	check(kind_of.call(home) == Lacks.Kind.NO_ROAD, "no road")
+	home.on_road = true
+	var dweller: Villager = sim.villagers.filter(func(v: Villager) -> bool: return v.home == home.id)[0]
+	dweller.hunger = 1.0
+	check(kind_of.call(home) == Lacks.Kind.HUNGRY, "starving people inside")
+	dweller.hunger = 0.0
+	home.tier = 1
+	town.stock.spend({Goods.Kind.ALE: town.stock.amount(Goods.Kind.ALE)})
+	var lack: Dictionary = Lacks.survey(sim).get(home.id, {})
+	check(lack.get("kind", -1) == Lacks.Kind.NO_TREAT and lack.goods == Goods.Kind.ALE, "the fine home misses its ale: %s" % [lack])
+	home.tier = 0
+	# ไม้พอแค่บ้านแรกๆ ตามลำดับที่แจก
+	var needs := sim.hearth.logs_by_home()
+	town.stock.spend({Goods.Kind.WOOD: town.stock.amount(Goods.Kind.WOOD)})
+	check(kind_of.call(home) != Lacks.Kind.COLD, "the morning is too early to worry")
+	_hours(sim, 15.0)
+	var cold := Lacks.survey(sim).values().filter(func(found: Dictionary) -> bool: return found.kind == Lacks.Kind.COLD).size()
+	var lived := needs.keys().filter(func(id: int) -> bool: return town.buildings.has(id) and town.buildings[id].type == BuildingTypes.COTTAGE).size()
+	check(cold == lived and cold > 0, "every home will be cold: %d of %d" % [cold, lived])
+	town.stock.add(Goods.Kind.WOOD, sim.hearth.wood_needed())
+	check(not Lacks.survey(sim).values().any(func(found: Dictionary) -> bool: return found.kind == Lacks.Kind.COLD), "enough wood again")
+
+
+func test_a_new_quarter_complains_once() -> void:
+	var town := _quarter_town()
+	town.paint_homes(Town.cells_in(Rect2i(22, 35, 16, 3)))
+	_raise_homes(town)
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	sim.town = town
+	for building: Building in town.buildings.values():
+		if building.in_quarter:
+			building.labor_left = 0.0
+			building.on_road = false
+	var told := Lacks.survey(sim).values().filter(func(found: Dictionary) -> bool: return found.kind == Lacks.Kind.NO_ROAD).size()
+	check(told == 1, "one home speaks for the quarter: %d" % told)
+
+
+## ทุกภาพที่หน้าจอเรียกใช้ต้องมีไฟล์จริง ภาพชุดเก่าถูกลบไปแล้ว
+func test_every_picture_on_the_screen_exists() -> void:
+	var pictures: Array = Kit.GOODS.values() + Kit.PLACES.values() + Kit.SKILLS.values() + NeedMark.PICTURES.values() + GoalPanel.PICTURES.values() + GoalPanel.ERA_PICTURES
+	for group: Array in BuildBar.GROUPS:
+		pictures.append("tile_" + group[1])
+		for thing: Variant in group[2]:
+			pictures.append("card_%s" % (BuildBar.TOOL_PICTURES[thing] if thing is int else thing))
+	for i in BuildController.ROADS.size():
+		pictures.append("card_road_%d" % i)
+	for i in 5:
+		pictures.append("mood_%d" % i)
+	for i in 4:
+		pictures.append("season_%d" % i)
+	for name: String in pictures:
+		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % name), "picture %s" % name)
+	for name: String in Announcer.EMBLEMS.values() + MessageLog.GLYPHS.values() + [&"hammer", &"sound", &"close"]:
+		check(ResourceLoader.exists("res://assets/ui/glyphs/%s.png" % name), "glyph %s" % name)
+	# ในโค้ดเรียกชื่อตรงๆ ด้วย
+	var spoken := RegEx.create_from_string("(picture|tile|glyph)\\(&\"([a-z_0-9]+)\"")
+	for folder: String in ["res://view", "res://view3d"]:
+		for file in DirAccess.get_files_at(folder):
+			if file.ends_with(".gd"):
+				for found in spoken.search_all(FileAccess.get_file_as_string(folder + "/" + file)):
+					var name := found.get_string(2)
+					check(ResourceLoader.exists("res://assets/ui/%s/%s.png" % ["glyphs" if found.get_string(1) == "glyph" else "pictures", name]), "%s asks for %s" % [file, name])
+
+
+func test_every_building_can_be_picked_from_the_bar() -> void:
+	var offered: Array = []
+	for group: Array in BuildBar.GROUPS:
+		offered.append_array(group[2])
+	for type in BuildingTypes.NAMES:
+		check(type in offered or type in [BuildingTypes.TOWN_HALL, BuildingTypes.COTTAGE], "%s is on the bar" % type)
+	for kind in Decor.NAMES:
+		check(kind in offered or kind == Decor.RUIN, "%s is on the bar" % kind)
+	check(BuildBar.ROAD_NAMES.size() == BuildController.ROADS.size(), "every road has a name")
+
+
+func test_danger_is_announced_first() -> void:
+	var news := Announcer.new()
+	news.announce(Announcer.Kind.FESTIVAL, "a", "b")
+	news.announce(Announcer.Kind.SUCCESS, "c", "d")
+	news._process(0.1)
+	check(news.is_showing() and news._shown.kind == Announcer.Kind.FESTIVAL, "in order")
+	news.announce(Announcer.Kind.DANGER, "e", "f")
+	for i in 8:
+		news._process(0.1)
+	check(news._shown.kind == Announcer.Kind.DANGER, "danger cuts in")
+	for i in 200:
+		news._process(0.1)
+	check(not news.is_showing() and news._waiting.is_empty(), "and all are gone in the end")
+	for kind: Announcer.Kind in Announcer.Kind.values():
+		check(Announcer.CLOTHS.has(kind) and Announcer.EMBLEMS.has(kind) and Announcer.SECONDS.has(kind) and Announcer.SMALL.has(kind) and Announcer.EDGES.has(kind), "kind %d is complete" % kind)
+	news.free()
+	for kind: Lacks.Kind in Lacks.Kind.values():
+		check(not NeedMark.sentence(kind, Goods.Kind.ALE, 0.5).contains("%d") and not NeedMark.sentence(kind, Goods.Kind.ALE, 0.5).contains("%s"), "sentence %d is whole" % kind)

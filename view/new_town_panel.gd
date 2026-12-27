@@ -26,7 +26,7 @@ func setup(map_size: Vector2i) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 10)
 	add_child(column)
-	column.add_child(Kit.header("เลือกที่ตั้งเมือง", hide))
+	column.add_child(Kit.header("เลือกที่ตั้งเมือง", hide, "ปิด", Kit.picture(&"tile_land"), Kit.LINE_GREEN))
 	var frame := PanelContainer.new()
 	frame.theme_type_variation = &"CardPanel"
 	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

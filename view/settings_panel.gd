@@ -29,7 +29,7 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 10)
 	add_child(column)
-	column.add_child(Kit.header("ตั้งค่า", closed.emit))
+	column.add_child(Kit.header("ตั้งค่า", closed.emit, "ปิด", Kit.glyph(&"settings"), Kit.LINE_SLATE))
 	_add_slider(column, _slider, &"sound", "เสียงทั้งหมด", "volume", DEFAULT_VOLUME, apply_volume)
 	_add_slider(column, _music, &"music", "เพลง", "music", Music.DEFAULT_VOLUME, Music.set_volume)
 	_add_sharpness(column)

@@ -1,6 +1,6 @@
 class_name BuildingView3D
 extends Node3D
-## อาคารหนึ่งหลัง: โมเดล ป้ายเตือน แปลงข้าว และตะเกียงตอนกลางคืน
+## อาคารหนึ่งหลัง: โมเดล แปลงข้าว และตะเกียงตอนกลางคืน ไอคอนบอกสิ่งที่ขาดอยู่ใน NeedMarks
 
 const ROWS := 11
 const SOIL := preload("res://assets/ground/soil.jpg")
@@ -24,10 +24,7 @@ static var _unused_overlay: StandardMaterial3D
 
 var building: Building
 var lamp := OmniLight3D.new()
-## บ้านหลายหลังที่ไม่ติดถนนมีหลังเดียวที่บอก
-var is_telling := true
 var _flags: Array[Node3D] = []
-var _note := Label.new()
 var _model: Node3D
 ## สิ่งที่โมเดลปัจจุบันแสดงอยู่ เปลี่ยนเมื่อบ้านรวมหรือแยก
 var _shown := Rect2i()
@@ -40,7 +37,7 @@ var _turning: Array[Node3D] = []
 var _scaffold: MultiMeshInstance3D
 var _site_paint: Array[ShaderMaterial] = []
 var _site_height := 0.0
-var _label := Label3D.new()
+var _roof := 0.0
 var _crops: Array[MultiMeshInstance3D] = []
 var _drawn_ready := -1
 
@@ -53,24 +50,6 @@ static func title_of(target: Building) -> String:
 
 func _init(target: Building) -> void:
 	building = target
-	_label.text = "ไม่ติดถนน"
-	_label.modulate = Color("ffd24a")
-	_label.outline_size = 14
-	_label.font_size = 40
-	_label.fixed_size = true
-	_label.pixel_size = 0.00042
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.no_depth_test = true
-	add_child(_label)
-	if Look.painted:
-		_note.text = _label.text
-		_note.add_theme_color_override(&"font_color", _label.modulate)
-		_note.add_theme_constant_override(&"outline_size", 6)
-		_note.add_theme_color_override(&"font_outline_color", Color.BLACK)
-		var layer := CanvasLayer.new()
-		layer.layer = 0
-		layer.add_child(_note)
-		add_child(layer)
 	lamp.light_color = LAMP_COLOR
 	lamp.light_energy = 0.0
 	lamp.visible = false
@@ -99,6 +78,9 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 		_model = BuildingModels.create(building, tier, site)
 		_turning.assign(["Sails", "Wheel"].map(_model.get_node_or_null).filter(func(part: Node) -> bool: return part != null))
 		add_child(_model)
+		_roof = 0.0
+		for mesh: MeshInstance3D in BuildingModels.meshes(_model):
+			_roof = maxf(_roof, (mesh.transform * mesh.get_aabb()).end.y)
 		_set_up_site(rect)
 		if building.type == BuildingTypes.FARM:
 			if Look.painted:
@@ -110,13 +92,16 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 	_model.rotation.y = building.yaw()
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
 		mesh.material_overlay = null if building.on_road or not building.is_done() else _overlay()
-	_label.visible = not building.on_road and not Look.painted
 	var half := (Vector2(rect.size) if building.is_merged() else Vector2(front)) * Grid3D.CELL / 2.0
-	_label.position = Vector3(0, maxf(half.x, half.y) * 1.5 + 0.8, 0)
 	_raise_flags(half)
 	lamp.position = Basis(Vector3.UP, _model.rotation.y) * Vector3(0.2, 1.7, half.y + 0.5)
 	if just_done or polished or (reshaped and building.is_done()):
 		rise()
+
+
+## จุดเหนือยอดหลังคา ใช้วางไอคอน
+func crown() -> Vector3:
+	return global_position + Vector3.UP * (_roof + 0.35)
 
 
 ## อาคารที่ยังไม่เสร็จสูงขึ้นทีละนิดในนั่งร้าน
@@ -201,22 +186,9 @@ func _process(delta: float) -> void:
 		_show_progress()
 		for crop in _crops:
 			crop.visible = false
-	if Look.painted:
-		_place_note()
 	if not _crops.is_empty() and int(building.ready) != _drawn_ready:
 		_drawn_ready = int(building.ready)
 		_grow()
-
-
-## ข้อความเตือนอยู่เหนือผิวพู่กันจึงอ่านชัด
-func _place_note() -> void:
-	var camera := get_viewport().get_camera_3d()
-	var top := global_position + _label.position
-	_note.visible = visible and not (building.on_road and building.is_done()) and (is_telling or not building.is_done()) and not camera.is_position_behind(top)
-	if _note.visible:
-		_note.text = "สร้าง %d%%" % roundi(building.progress() * 100.0) if not building.is_done() else "ไม่ติดถนน"
-		_note.reset_size()
-		_note.position = camera.unproject_position(top) - _note.size / 2.0
 
 
 ## แนวภาพวาด: ข้าวในแปลงเป็นผืนเดียวกับทุ่งรอบๆ (WheatLand) ขึ้นชิดหอกังหัน ไม่มีร่องดินหรือรั้วคั่น

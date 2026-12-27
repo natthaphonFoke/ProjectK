@@ -17,6 +17,7 @@ const MAX_AUTOSAVES := 5
 const LIST_HEIGHT := 260.0
 
 var level_picker := LevelPicker.new()
+var _scroll := ScrollContainer.new()
 var _list := VBoxContainer.new()
 
 
@@ -54,11 +55,11 @@ static func saved_paths() -> Array[String]:
 ## in_town เป็น false ที่หน้าแรก ซึ่งมีแต่รายชื่อเมืองให้โหลด
 func setup(in_town := true) -> void:
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 10)
+	column.add_theme_constant_override(&"separation", 8)
 	add_child(column)
 	column.add_child(Kit.header("เมืองของฉัน", func() -> void:
 		hide()
-		closed.emit()))
+		closed.emit(), "ปิด", Kit.glyph(&"save"), Kit.LINE_GREEN))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override(&"separation", 8)
@@ -71,12 +72,12 @@ func setup(in_town := true) -> void:
 	level_picker.visible = in_town
 	level_picker.chosen.connect(level_chosen.emit)
 	column.add_child(level_picker)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(520, LIST_HEIGHT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(scroll)
+	_scroll.custom_minimum_size = Vector2(520, LIST_HEIGHT)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(_scroll)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_list)
+	_list.add_theme_constant_override(&"separation", 0)
+	_scroll.add_child(_list)
 	visibility_changed.connect(refresh)
 
 
@@ -92,11 +93,15 @@ func refresh() -> void:
 		var label := Kit.label("ยังไม่มีเมืองที่บันทึกไว้", 15, Kit.SOFT)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_list.add_child(label)
+	# หน้าต่างสูงเท่าที่มีจริง ยาวเกินค่อยเลื่อน
+	_scroll.custom_minimum_size.y = minf(_list.get_combined_minimum_size().y, LIST_HEIGHT)
+	reset_size()
 
 
 func _create_row(path: String) -> Button:
 	var button := Kit.button("", null, load_requested.emit.bind(path))
-	button.custom_minimum_size.y = 50.0
+	button.theme_type_variation = &"CellButton"
+	button.custom_minimum_size.y = 46.0
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.offset_left = 12.0

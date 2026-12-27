@@ -172,6 +172,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.festival.began.connect(func() -> void: _sounds.event(&"glory"))
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
+	add_child(NeedMarks.new(sim, _buildings))
 	_ground.things = [_props.feet, _streets.feet]
 	if _courts:
 		_ground.things.append(_courts.feet)
@@ -636,15 +637,12 @@ func _sync_buildings(animate: bool) -> void:
 		if not _sim.town.buildings.has(id):
 			_buildings[id].queue_free()
 			_buildings.erase(id)
-	var told := false
 	for id in _sim.town.buildings:
 		var is_new := not _buildings.has(id)
 		if is_new:
 			_buildings[id] = BuildingView3D.new(_sim.town.buildings[id])
 			add_child(_buildings[id])
 		var building: Building = _sim.town.buildings[id]
-		_buildings[id].is_telling = not building.in_quarter or building.on_road or not told
-		told = told or (building.in_quarter and not building.on_road)
 		_buildings[id].refresh(_sim.town.tier_of(building), _sim.town.site_of(building))
 		_light(_buildings[id])
 		if is_new and animate and _sim.town.buildings[id].is_done():

@@ -6,9 +6,11 @@ signal person_chosen(villager: Villager)
 signal closed
 
 const REFRESH_SECONDS := 0.25
-const HEIGHT := 430.0
-const ROW_WIDTH := 372.0
-const ROW_HEIGHT := 60.0
+## สูงสุดก่อนเลื่อน คนน้อยหน้าต่างก็เตี้ยลงพอดีแถว
+const HEIGHT := 440.0
+const ROW_WIDTH := 322.0
+const ROW_HEIGHT := 50.0
+const GAP := 0
 
 var _sim: Simulation
 var _scroll := ScrollContainer.new()
@@ -18,20 +20,21 @@ var _rows: Array[Button] = []
 var _parts: Array[Array] = []
 var _until_refresh := 0.0
 var _log := VBoxContainer.new()
+var _title: Label
 
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override(&"separation", 6)
+	column.add_theme_constant_override(&"separation", 0)
 	add_child(column)
-	column.add_child(Kit.header("ชาวเมือง", closed.emit))
 	var tabs := HBoxContainer.new()
-	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
-	tabs.add_theme_constant_override(&"separation", 10)
-	column.add_child(tabs)
+	tabs.add_theme_constant_override(&"separation", 6)
+	var beside: Array[Control] = [tabs]
+	column.add_child(Kit.header("ชาวเมือง", closed.emit, "ปิด", Kit.picture(&"people"), Kit.LINE_RED, beside))
+	_title = column.find_child("Title", true, false)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.custom_minimum_size = Vector2(ROW_WIDTH * 2.0 + 24.0, HEIGHT)
+	_scroll.custom_minimum_size = Vector2(ROW_WIDTH * 2.0 + GAP, HEIGHT)
 	column.add_child(_scroll)
 	var pages := VBoxContainer.new()
 	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -41,7 +44,7 @@ func setup(sim: Simulation) -> void:
 	_log.hide()
 	var group := ButtonGroup.new()
 	for page: Array in [[&"people", "ชาวบ้าน", _grid], [&"save", "บันทึกของเมือง", _log]]:
-		var button := Kit.button(page[1], Kit.glyph(page[0]), Callable(), 15)
+		var button := Kit.button(page[1], Kit.glyph(page[0]), Callable(), 13)
 		button.toggle_mode = true
 		button.button_group = group
 		button.button_pressed = page[2] == _grid
@@ -53,23 +56,24 @@ func setup(sim: Simulation) -> void:
 	for entry in sim.chronicle.entries:
 		_write(entry)
 	_grid.columns = 2
-	_grid.add_theme_constant_override(&"h_separation", 6)
-	_grid.add_theme_constant_override(&"v_separation", 5)
+	_grid.add_theme_constant_override(&"h_separation", GAP)
+	_grid.add_theme_constant_override(&"v_separation", GAP)
 
 
 ## แถวเพิ่มตามจำนวนคน แถวเดิมใช้ซ้ำ
 func _create_row() -> void:
 	var button := Button.new()
 	button.focus_mode = Control.FOCUS_NONE
+	button.theme_type_variation = &"CellButton"
 	button.custom_minimum_size = Vector2(ROW_WIDTH, ROW_HEIGHT)
 	button.pressed.connect(func() -> void: person_chosen.emit(button.get_meta(&"who")))
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 7.0
-	row.offset_right = -10.0
+	row.offset_left = 5.0
+	row.offset_right = -9.0
 	row.add_theme_constant_override(&"separation", 7)
 	button.add_child(row)
-	var face := Kit.portrait(null, 50.0)
+	var face := Kit.portrait(null, 42.0)
 	row.add_child(face)
 	var words := VBoxContainer.new()
 	words.add_theme_constant_override(&"separation", -3)
@@ -82,9 +86,9 @@ func _create_row() -> void:
 	doing.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	words.add_child(name)
 	words.add_child(doing)
-	var mood := Kit.image(null, 27.0)
+	var mood := Kit.image(null, 24.0)
 	row.add_child(mood)
-	var skill := Kit.image(null, 30.0)
+	var skill := Kit.image(null, 26.0)
 	row.add_child(skill)
 	var level := Kit.label("", 14)
 	level.custom_minimum_size.x = 12.0
@@ -129,6 +133,7 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _until_refresh > 0.0:
 		return
 	_until_refresh = REFRESH_SECONDS
+	_title.text = "ชาวเมือง  %d" % _sim.villagers.size()
 	if not _grid.visible:
 		return
 	# ฮีโร่อยู่บนสุด แล้วตามลำดับที่ย้ายเข้ามา
@@ -136,11 +141,16 @@ func _process(delta: float) -> void:
 	people.append_array(_sim.villagers.filter(func(who: Villager) -> bool: return not Heroes.is_hero(who)))
 	while _rows.size() < people.size():
 		_create_row()
+	var lines := ceili(people.size() / 2.0)
+	var high := minf(maxf(lines, 3) * (ROW_HEIGHT + GAP) - GAP, HEIGHT)
+	# แถบเลื่อนมีที่ของตัวเอง ไม่ทับแถว
+	_scroll.custom_minimum_size = Vector2(ROW_WIDTH * 2.0 + GAP + (12.0 if high >= HEIGHT else 0.0), high)
+	reset_size()
 	var top := _scroll.scroll_vertical - ROW_HEIGHT
 	var bottom := _scroll.scroll_vertical + HEIGHT + ROW_HEIGHT
 	for i in _rows.size():
 		_rows[i].visible = i < people.size()
-		var y := i / 2 * (ROW_HEIGHT + 5.0)
+		var y := i / 2 * (ROW_HEIGHT + GAP)
 		if _rows[i].visible:
 			_rows[i].set_meta(&"who", people[i])
 			# อัปเดตเฉพาะแถวที่เห็น

@@ -190,6 +190,21 @@ def heart_(p):
 
 
 @glyph
+def hammer(p):
+    p.line(WOOD, 13, (22, 88), (60, 40))
+    p.line(WOOD_DARK, 5, (18, 84), (48, 46))
+    p.poly(STEEL, (36, 22), (56, 8), (90, 42), (76, 56), (62, 44), (56, 48))
+    p.poly(PALE, (38, 21), (56, 8), (66, 18), (46, 30))
+    p.poly(STEEL_DARK, (80, 32), (92, 44), (76, 60), (66, 48))
+
+
+@glyph
+def drop(p):
+    p.poly(BLUE, *[(50 + 31 * math.sin(t) * (0.5 - 0.5 * math.cos(t)) ** 0.62, 52 - 44 * math.cos(t)) for t in [math.tau * i / 60 for i in range(60)]])
+    p.arc(PALE, 7, 50, 62, 19, 90, 170)
+
+
+@glyph
 def help_(p):
     p.arc(BLUE, 15, 50, 34, 19, 180, 405)
     p.line(BLUE, 15, (63, 48), (51, 60), (50, 64))
