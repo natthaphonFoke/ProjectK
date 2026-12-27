@@ -5,7 +5,7 @@ extends RefCounted
 signal changed
 signal decor_removed(type: StringName)
 
-enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE, NOT_CLOSE, NO_COINS }
+enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE, NOT_CLOSE, NO_COINS, NO_SHORE }
 enum UpgradeError { OK, NOT_HOME, ALREADY_FINE, NO_TAVERN, CANT_AFFORD, TOO_EARLY }
 
 const NOWHERE := Vector2i(-1, -1)
@@ -23,6 +23,10 @@ var yards: Array[Yard] = []
 ## ย่านบ้านที่ผู้เล่นระบายไว้
 var _looks: Dictionary[Rect2i, StringName] = {}
 var _looks_due := true
+## แบบของถนนแต่ละช่องและของที่ตั้งบนลาน (Streets) คิดใหม่เมื่อเมืองเปลี่ยน
+var _street_kinds: Dictionary[Vector2i, Streets.Kind] = {}
+var _street_things: Dictionary[Vector2i, Array] = {}
+var _streets_due := true
 var quarter: Quarter
 var _roads: Dictionary[Vector2i, bool] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
@@ -49,6 +53,43 @@ func home_looks() -> Dictionary[Rect2i, StringName]:
 
 func look_of(home: Building) -> StringName:
 	return home_looks().get(home.footprint(), &"") if home.in_quarter else &""
+
+
+func street_kinds() -> Dictionary[Vector2i, Streets.Kind]:
+	_find_streets()
+	return _street_kinds
+
+
+## น้ำพุ แผงขายของ ม้านั่ง และต้นไม้บนลาน แต่ละช่องคือ [Streets.Thing, ทิศ]
+func street_things() -> Dictionary[Vector2i, Array]:
+	_find_streets()
+	return _street_things
+
+
+func _find_streets() -> void:
+	if _streets_due:
+		_streets_due = false
+		_street_kinds = Streets.kinds(self)
+		_street_things = Streets.things(self, _street_kinds)
+
+
+## ช่องที่มีม้านั่ง ทั้งที่ผู้เล่นวางและที่ขึ้นเองบนลาน
+func seats() -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	found.assign(_decor.keys().filter(is_bench) + street_things().keys().filter(is_bench))
+	return found
+
+
+func is_bench(cell: Vector2i) -> bool:
+	return decor_at(cell) == Decor.SEAT or street_things().get(cell, [-1])[0] == Streets.Thing.BENCH
+
+
+func bench_facing(cell: Vector2i) -> int:
+	return decor_facing(cell) if _decor.has(cell) else street_things()[cell][1]
+
+
+func is_water(cell: Vector2i) -> bool:
+	return world.in_bounds(cell) and world.terrain_at(cell) == WorldMap.Terrain.WATER
 
 
 func has_road(cell: Vector2i) -> bool:
@@ -215,18 +256,43 @@ func plan_building(type: StringName, origin: Vector2i, turned := -1) -> Building
 	return building
 
 
-## ช่องที่มีถนนอยู่แล้วถือว่าผ่าน
+## ช่องที่มีถนนอยู่แล้วถือว่าผ่าน น้ำไม่ผ่าน แต่ทั้งแนวข้ามน้ำได้ ดู check_path
 func check_road(cell: Vector2i) -> BuildError:
 	return BuildError.OK if _roads.has(cell) else check_spot(cell)
 
 
+## ข้ามน้ำเป็นสะพานหรือท่าเรือได้ ใช้ไม้ตามจำนวนช่อง แต่ต้องเริ่มจากฝั่งหรือสะพานเดิม
+func check_path(path: Array[Vector2i]) -> BuildError:
+	for cell in path:
+		var error := check_road(cell)
+		if error != BuildError.OK and not is_water(cell):
+			return error
+	var over_water := path.filter(is_water)
+	if not over_water.is_empty():
+		var roads := road_cells()
+		roads.append_array(path)
+		for part in Streets.crossings(self, roads):
+			if Streets.shores(self, part).is_empty():
+				return BuildError.NO_SHORE
+		if not stock.missing(path_cost(path)).is_empty():
+			return BuildError.CANT_AFFORD
+	return BuildError.OK
+
+
+func path_cost(path: Array[Vector2i]) -> Dictionary[int, int]:
+	var count := path.filter(func(cell: Vector2i) -> bool: return is_water(cell) and not _roads.has(cell)).size()
+	var cost: Dictionary[int, int] = {}
+	if count > 0:
+		for kind in BuildingTypes.BRIDGE_COST:
+			cost[kind] = BuildingTypes.BRIDGE_COST[kind] * count
+	return cost
+
+
 ## วางทั้งแนวหรือไม่วางเลย ถ้ามีช่องใดวางไม่ได้จะคืน false
 func place_road(path: Array[Vector2i]) -> bool:
-	if path.is_empty():
+	if path.is_empty() or check_path(path) != BuildError.OK:
 		return false
-	for cell in path:
-		if check_road(cell) != BuildError.OK:
-			return false
+	stock.spend(path_cost(path))
 	quarter.lift(path)
 	for cell in path:
 		_roads[cell] = true
@@ -303,7 +369,17 @@ func demolish(cell: Vector2i) -> bool:
 		for kind in refund:
 			refund[kind] /= 2
 		_decor.erase(cell)
-	elif not _roads.erase(cell):
+	elif _roads.erase(cell):
+		if is_water(cell):
+			refund.assign(BuildingTypes.BRIDGE_COST)
+			for kind in refund:
+				refund[kind] /= 2
+		# ส่วนที่ไม่ติดฝั่งแล้วลอยอยู่กลางน้ำไม่ได้
+		for part in Streets.crossings(self, road_cells()):
+			if Streets.shores(self, part).is_empty():
+				for loose: Vector2i in part:
+					_roads.erase(loose)
+	else:
 		var building := building_at(cell)
 		if building.in_quarter:
 			# ลบย่านตรงนั้นด้วย ไม่อย่างนั้นบ้านขึ้นใหม่
@@ -500,6 +576,7 @@ func load_data(data: Dictionary) -> void:
 func _after_change(find_yards := true) -> void:
 	_drop_cells.clear()
 	_looks_due = true
+	_streets_due = true
 	if not quarter.is_empty() or quarter.plan:
 		quarter.replan()
 		quarter.settle()

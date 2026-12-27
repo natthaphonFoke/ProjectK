@@ -39,6 +39,7 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.ONLY_ONE: "มีได้หลังเดียว",
 	Town.BuildError.NOT_CLOSE: "ต้องเป็นเมืองพี่เมืองน้องกันก่อน",
 	Town.BuildError.NO_COINS: "เหรียญไม่พอ",
+	Town.BuildError.NO_SHORE: "สะพานและท่าเรือต้องเริ่มจากฝั่ง",
 }
 const UPGRADE_TEXT: Dictionary[int, String] = {
 	Town.UpgradeError.OK: "",
@@ -61,6 +62,8 @@ var building_type: StringName
 var turned := -1
 ## ขนาดพู่กันระบายบ้าน กี่ช่องต่อด้าน
 var brush := 2
+## ความกว้างของถนนที่จะวาง
+var road_width := 1
 var _hover := NO_CELL
 ## กำลังลากพู่กันอยู่ และช่องสุดท้ายที่พู่กันผ่าน
 var _brushing := false
@@ -116,10 +119,11 @@ func problem_text() -> String:
 				return "%s ขาด %s" % [UPGRADE_TEXT[error], Goods.describe(town.stock.missing(town.upgrade_cost_of(town.home_to_upgrade(_hover))))]
 			return UPGRADE_TEXT[error]
 		Tool.ROAD:
-			for cell in _road_cells():
-				var error := town.check_road(cell)
-				if error != Town.BuildError.OK:
-					return ERROR_TEXT[error]
+			var path := _road_cells()
+			var error := town.check_path(path)
+			if error == Town.BuildError.CANT_AFFORD:
+				return "ข้ามน้ำต้องใช้ %s ขาด %s" % [Goods.describe(town.path_cost(path)), Goods.describe(town.stock.missing(town.path_cost(path)))]
+			return ERROR_TEXT[error]
 		Tool.HOMES:
 			if not is_erasing() and not _brush_cells().any(func(cell: Vector2i) -> bool: return town.quarter.has(cell) or town.quarter.can_paint(cell)):
 				return "ระบายบ้านได้บนทุ่งหญ้าหรือป่า"
@@ -151,9 +155,22 @@ func _homes_hint() -> String:
 	return "\n".join(lines)
 
 
+func _road_hint() -> String:
+	var lines := PackedStringArray()
+	var cost := town.path_cost(_road_cells())
+	if not cost.is_empty():
+		lines.append("ข้ามน้ำใช้ %s ถึงอีกฝั่งเป็นสะพาน ไม่ถึงเป็นท่าเรือ" % Goods.describe(cost))
+	elif road_width == MAX_BRUSH:
+		lines.append("ลานกว้างที่มีอาคารล้อมจะมีน้ำพุ แผงขายของ และม้านั่ง")
+	lines.append("ถนนกว้าง %d ช่อง กด R เปลี่ยนความกว้าง" % road_width)
+	return "\n".join(lines)
+
+
 func hint_text() -> String:
 	if tool == Tool.HOMES:
 		return _homes_hint()
+	if tool == Tool.ROAD:
+		return _road_hint()
 	if tool == Tool.UPGRADE and town.check_upgrade(_hover) == Town.UpgradeError.OK:
 		var home := town.building_at(_hover)
 		var next := town.home_to_upgrade(_hover).tier + 1
@@ -216,6 +233,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		preview_changed.emit()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.HOMES:
 		brush = brush % MAX_BRUSH + 1
+		preview_changed.emit()
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.ROAD:
+		road_width = road_width % MAX_BRUSH + 1
 		preview_changed.emit()
 	elif event is InputEventKey and event.keycode == KEY_SHIFT and tool == Tool.HOMES:
 		preview_changed.emit()
@@ -313,8 +333,19 @@ func _building_rect() -> Rect2i:
 	return Rect2i(_building_origin(), Vector2i(size, size))
 
 
+## ถนนกว้างข้ามช่องริมที่วางไม่ได้ แต่แนวกลางต้องวางได้ทุกช่อง
 func _road_cells() -> Array[Vector2i]:
-	return Town.road_path(_hover if _drag_start == NO_CELL else _drag_start, _hover)
+	var path := Town.road_path(_hover if _drag_start == NO_CELL else _drag_start, _hover)
+	if road_width == 1:
+		return path
+	var cells: Dictionary[Vector2i, bool] = {}
+	for cell in path:
+		cells[cell] = true
+	for cell in path:
+		for near in Town.cells_in(Rect2i(cell - Vector2i(road_width, road_width) / 2, Vector2i(road_width, road_width))):
+			if town.check_road(near) == Town.BuildError.OK or town.is_water(near):
+				cells[near] = true
+	return cells.keys()
 
 
 func _drag_rect() -> Rect2i:
@@ -336,8 +367,9 @@ func marks() -> Array[Dictionary]:
 				if erasing or town.quarter.can_paint(cell):
 					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BAD_COLOR if erasing else BRUSH_COLOR, "filled": true})
 		Tool.ROAD:
+			var is_ok := town.check_path(_road_cells()) == Town.BuildError.OK
 			for cell in _road_cells():
-				result.append(_fill(Rect2i(cell, Vector2i.ONE), town.check_road(cell) == Town.BuildError.OK))
+				result.append(_fill(Rect2i(cell, Vector2i.ONE), is_ok or town.check_road(cell) == Town.BuildError.OK))
 		Tool.BUILDING:
 			if building_type == BuildingTypes.HUNTER:
 				result.append(_outline(_building_rect().grow(Production.HUNT_RANGE), OK_COLOR))

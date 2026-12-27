@@ -17,6 +17,8 @@ const DUCK_COLORS: Array[Color] = [Color("fbf6ea"), Color("b98a5c"), Color("f4dc
 ## สัตว์บกอยู่ในระยะกี่ช่องจากกลางเมือง
 const HOME_RANGE := 13
 ## ไก่วิ่งหนีคนที่เข้าใกล้กว่านี้
+## เรือใบใหญ่จอดห่างสะพานและท่าเรืออย่างน้อยกี่ช่อง
+const BOAT_ROOM := 2
 const SHY_DISTANCE := 1.1
 const HURRY := 3.0
 ## แกะในคอก: คอกละกี่ตัว และแสดงได้มากสุดกี่คอก
@@ -54,6 +56,7 @@ func setup(sim: Simulation) -> void:
 	_sim = sim
 	_rng.seed = 12
 	sim.town.changed.connect(_fill_pens)
+	sim.town.changed.connect(_make_way)
 	for kind in COUNTS:
 		var spots: Array[Transform3D] = []
 		var colors: Array[Color] = []
@@ -119,7 +122,8 @@ func _first_place(kind: StringName, index: int) -> Vector3:
 			var cell := middle + Vector2i(_rng.randi_range(-reach, reach), _rng.randi_range(-reach, reach))
 			if _suits(kind, cell):
 				return Grid3D.to_world(Vector2(cell))
-	return Vector3.ZERO
+	# ไม่มีที่ให้จอด ไปลอยในทะเลนอกเกาะ
+	return Grid3D.to_world(Vector2(-7, 9 * index)) if way == Way.SAIL and index < 2 else Vector3.ZERO
 
 
 func _suits(kind: StringName, cell: Vector2i) -> bool:
@@ -128,7 +132,19 @@ func _suits(kind: StringName, cell: Vector2i) -> bool:
 	for around in Neighborhoods.around(cell):
 		if not _sim.world.in_bounds(around) or _sim.world.terrain_at(around) != WorldMap.Terrain.WATER:
 			return false
-	return _sim.world.in_bounds(cell) and _sim.world.terrain_at(cell) == WorldMap.Terrain.WATER
+	# เป็ดลอดใต้สะพานได้ เรือไม่ได้
+	return _sim.world.terrain_at(cell) == WorldMap.Terrain.WATER and (WAYS[kind] != Way.SAIL or not _near_road(cell))
+
+
+func _near_road(cell: Vector2i) -> bool:
+	return Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(BOAT_ROOM)).any(_sim.town.has_road)
+
+
+## มีสะพานหรือท่าเรือมาสร้างตรงที่เรือจอด เรือย้ายไปจอดที่อื่น
+func _make_way() -> void:
+	for critter in _critters:
+		if WAYS[critter.kind] == Way.SAIL and critter.index < 2 and critter.place != Vector3.ZERO and _near_road(Grid3D.to_cell(critter.place)):
+			critter.place = _first_place(critter.kind, critter.index)
 
 
 func _roam(critter: Critter, delta: float) -> void:

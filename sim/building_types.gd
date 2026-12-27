@@ -162,6 +162,9 @@ const HOME_LABOR: Dictionary[int, float] = {1: 20.0, 2: 38.0, 4: 70.0, 6: 100.0,
 ## บ้านขนาดปกติกว้างกี่ช่อง ค่ายกระดับและภาษีของหลังอื่นคิดเทียบกับหลังนี้
 const HOME_CELLS := 4
 
+## ถนนข้ามน้ำต่อช่อง รื้อแล้วได้คืนครึ่งหนึ่ง
+const BRIDGE_COST: Dictionary[int, int] = {Goods.Kind.WOOD: 3}
+
 const COTTAGE_VARIANTS := 6
 ## คนที่อยู่เพิ่มได้ต่อบ้านหนึ่งหลังเมื่อรวมเป็นบ้านใหญ่ (รวมทั้งหลัง 20 คน)
 const BLOCK_HOUSING_BONUS := 1

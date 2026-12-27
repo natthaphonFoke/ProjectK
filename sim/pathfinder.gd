@@ -46,7 +46,7 @@ func rebuild(town: Town) -> void:
 		cells.append_array(_used)
 	for cell in cells:
 		var terrain := world.terrain_at(cell)
-		var solid := terrain == WorldMap.Terrain.WATER or town.building_at(cell) != null
+		var solid := (terrain == WorldMap.Terrain.WATER and not town.has_road(cell)) or town.building_at(cell) != null
 		if solid != _grid.is_point_solid(cell):
 			_grid.set_point_solid(cell, solid)
 			is_moved = true
@@ -54,9 +54,11 @@ func rebuild(town: Town) -> void:
 			_grid.set_point_weight_scale(cell, ROAD_COST if town.has_road(cell) else TERRAIN_COSTS[terrain])
 	for cell in town.decor_cells():
 		_grid.set_point_weight_scale(cell, YARD_COST)
+	for cell in town.street_things():
+		_grid.set_point_weight_scale(cell, YARD_COST)
 	for yard in town.yards:
 		_grid.set_point_weight_scale(yard.cell, YARD_COST)
-	# ถนนไม่กั้นทาง พื้นที่ที่เดินถึงกันจึงเหมือนเดิม
+	# ถนนบนพื้นดินไม่กั้นทาง พื้นที่ที่เดินถึงกันจึงเหมือนเดิม
 	if is_moved:
 		_label_areas()
 	_main_area = 0
@@ -83,8 +85,13 @@ func is_cut_off(cell: Vector2i) -> bool:
 	return _main_area > 0 and _area_of.get(cell, _main_area) != _main_area
 
 
-## ทางเบียดผ่านระหว่างอาคารออกไปที่ใกล้ที่สุด ว่างเปล่าถ้ามีน้ำกั้น
+## ทางเบียดผ่านระหว่างอาคารออกไปที่ใกล้ที่สุด ถ้ามีน้ำกั้น (สะพานถูกรื้อ) ก็ว่ายน้ำ
 func way_out(from: Vector2i, town: Town) -> Array[Vector2i]:
+	var way := _way_out(from, town, false)
+	return way if way else _way_out(from, town, true)
+
+
+func _way_out(from: Vector2i, town: Town, swims: bool) -> Array[Vector2i]:
 	var came: Dictionary[Vector2i, Vector2i] = {from: from}
 	var queue: Array[Vector2i] = [from]
 	var head := 0
@@ -100,7 +107,7 @@ func way_out(from: Vector2i, town: Town) -> Array[Vector2i]:
 			return way
 		for step in Town.NEIGHBORS:
 			var next := cell + step
-			if not came.has(next) and _grid.is_in_boundsv(next) and town.world.terrain_at(next) != WorldMap.Terrain.WATER:
+			if not came.has(next) and _grid.is_in_boundsv(next) and (swims or not town.is_water(next) or town.has_road(next)):
 				came[next] = cell
 				queue.append(next)
 	return []

@@ -358,7 +358,7 @@ func _lamp_places() -> Array[Transform3D]:
 		if _sim.town.decor_at(cell) == Decor.LAMP:
 			lamps.append(decor_place(Decor.LAMP, cell, _sim.town.decor_facing(cell)))
 	for cell in _sim.town.road_cells():
-		if posmod(cell.x + cell.y, LAMP_EVERY) != 0 or not _near_building(cell):
+		if posmod(cell.x + cell.y, LAMP_EVERY) != 0 or not _near_building(cell) or _sim.town.street_things().has(cell):
 			continue
 		for side: Vector2i in [Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
 			if not _sim.town.has_road(cell + side):

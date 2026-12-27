@@ -13,6 +13,8 @@ const GRID_STRENGTH := 0.10
 const LANE := 0.74
 const UNDER_ROW := 0.55
 const PAVED_LOOKS: Array[StringName] = [HomeRules.TOWN, HomeRules.BELFRY]
+## ขอบลานเข้ามาจากขอบช่องเล็กน้อย เห็นถนนหินล้อมลาน
+const PLAZA_PAVING := 0.86
 const PAVED_TYPES: Array[StringName] = [BuildingTypes.TOWN_HALL, BuildingTypes.STOREHOUSE]
 
 var _sim: Simulation
@@ -118,7 +120,8 @@ func _find_walks() -> Dictionary[Vector2i, float]:
 		for cell in town.quarter.plan.greens:
 			walks[cell] = 1.0
 	for cell in town.road_cells():
-		walks[cell] = 1.0
+		if not town.is_water(cell):
+			walks[cell] = 1.0
 	return walks
 
 
@@ -145,6 +148,12 @@ func _paint_yards() -> void:
 		for cell in sides:
 			if sides[cell] == Surroundings.Ground.WORK:
 				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(0, 0.62, 0))
+	if _sim.town.era > 0:
+		# ลานของเมืองปูแผ่นหินใหญ่ ต่างจากถนนที่ปูหินก้อน
+		var kinds := _sim.town.street_kinds()
+		for cell in kinds:
+			if kinds[cell] == Streets.Kind.PLAZA:
+				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(PLAZA_PAVING, 0, 0))
 	for yard in _sim.town.yards:
 		var spot := yard.cell + Vector2i(PAD, PAD)
 		for around in Neighborhoods.around(spot):

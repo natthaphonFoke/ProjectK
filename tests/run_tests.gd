@@ -242,6 +242,71 @@ func test_home_rules() -> void:
 	check(town.home_looks().values().count(HomeRules.MILL) == 1, "mills keep apart")
 
 
+## ทุ่งโล่งมีแม่น้ำตั้งตรงกว้าง width ช่องที่ x = 38
+func _river_town(width: int) -> Town:
+	var map := WorldMap.new(Vector2i(64, 64), 1)
+	var data := map.to_data()
+	data.cells.fill(WorldMap.Terrain.GRASS)
+	for cell in Town.cells_in(Rect2i(38, 0, width, 64)):
+		data.cells[cell.y * 64 + cell.x] = WorldMap.Terrain.WATER
+	map.load_data(data)
+	var town := Town.new(map)
+	town.stock.capacity = 1000
+	return town
+
+
+func _line(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	return Town.road_path(from, to)
+
+
+func test_roads_cross_water() -> void:
+	var town := _river_town(4)
+	check(town.place_building(BuildingTypes.TOWN_HALL, Vector2i(31, 27)) != null, "a town hall")
+	var ways := Pathfinder.new(town)
+	town.changed.connect(func() -> void: ways.rebuild(town))
+	check(not ways.is_reachable(Vector2i(36, 30), Vector2i(43, 30)), "the river parts the land")
+	check(town.check_path(_line(Vector2i(39, 20), Vector2i(40, 20))) == Town.BuildError.NO_SHORE, "a bridge starts at the shore")
+	var wood := town.stock.amount(Goods.Kind.WOOD)
+	check(town.place_road(_line(Vector2i(35, 30), Vector2i(40, 30))), "a pier")
+	check(town.stock.amount(Goods.Kind.WOOD) == wood - 3 * BuildingTypes.BRIDGE_COST[Goods.Kind.WOOD], "wood for each cell over water")
+	check(town.street_kinds()[Vector2i(40, 30)] == Streets.Kind.PIER, "it does not reach the other side")
+	check(town.street_kinds()[Vector2i(37, 30)] == Streets.Kind.STREET, "the way onto the pier is a street")
+	check(not ways.is_reachable(Vector2i(36, 30), Vector2i(43, 30)), "a pier is no bridge")
+	check(town.place_road(_line(Vector2i(41, 30), Vector2i(44, 30))), "the rest of the bridge")
+	check(town.street_kinds()[Vector2i(40, 30)] == Streets.Kind.BRIDGE, "now it is a bridge")
+	check(ways.is_reachable(Vector2i(36, 30), Vector2i(43, 30)), "people cross the bridge")
+	check(ways.find_path(Vector2i(36, 30), Vector2i(43, 30)).size() == 8, "straight over it")
+	check(town.demolish(Vector2i(40, 30)) and not ways.is_reachable(Vector2i(36, 30), Vector2i(43, 30)), "a gap in the bridge")
+	check(not ways.way_out(Vector2i(39, 31), town).is_empty(), "someone in the water swims out")
+	check(town.demolish(Vector2i(38, 30)) and not town.has_road(Vector2i(39, 30)), "nothing floats in the middle")
+	check(town.has_road(Vector2i(41, 30)), "the part at the other shore stays")
+	town.stock.spend({Goods.Kind.WOOD: town.stock.amount(Goods.Kind.WOOD)} as Dictionary[int, int])
+	check(not town.place_road(_line(Vector2i(37, 40), Vector2i(43, 40))), "no wood, no bridge")
+	check(town.place_road(_line(Vector2i(37, 40), Vector2i(37, 44))), "a road on land is free")
+	check(town.street_kinds()[Vector2i(37, 42)] == Streets.Kind.QUAY, "a road along the water is a quay")
+
+
+func test_stone_bridge_and_plaza() -> void:
+	var town := _river_town(2)
+	town.stock.add(Goods.Kind.WOOD, 800)
+	town.stock.add(Goods.Kind.STONE, 800)
+	town.place_road(_line(Vector2i(30, 30), Vector2i(44, 30)))
+	check(town.street_kinds()[Vector2i(38, 30)] == Streets.Kind.BRIDGE, "far from homes it is made of wood")
+	for origin: Vector2i in [Vector2i(36, 31), Vector2i(36, 28), Vector2i(40, 31)]:
+		check(town.place_building(BuildingTypes.COTTAGE, origin) != null, "a cottage by the river")
+	check(town.street_kinds()[Vector2i(38, 30)] == Streets.Kind.STONE_BRIDGE, "between homes it is made of stone")
+	town.place_road(Town.cells_in(Rect2i(20, 20, 6, 6)))
+	check(town.street_kinds()[Vector2i(22, 22)] == Streets.Kind.PLAZA, "a wide road is a plaza")
+	check(town.street_things().is_empty() or town.street_things().values().all(func(thing: Array) -> bool: return thing[0] != Streets.Thing.FOUNTAIN), "no fountain without neighbours")
+	for origin: Vector2i in [Vector2i(20, 18), Vector2i(22, 18), Vector2i(24, 18), Vector2i(26, 20), Vector2i(26, 22), Vector2i(18, 22)]:
+		check(town.place_building(BuildingTypes.COTTAGE, origin) != null, "a cottage by the plaza")
+	var things := town.street_things()
+	check(things.values().filter(func(thing: Array) -> bool: return thing[0] == Streets.Thing.FOUNTAIN).size() == 1, "one fountain")
+	for cell in things:
+		check(town.street_kinds()[cell] == Streets.Kind.PLAZA, "things stand on the plaza")
+	check(town.seats().all(town.is_bench), "seats are benches")
+
+
 ## ทุกแบบที่กฎให้ได้ต้องมีโมเดล
 func test_every_home_look_has_a_model() -> void:
 	for rule in HomeRules.RULES:

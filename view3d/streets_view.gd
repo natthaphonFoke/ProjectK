@@ -1,0 +1,174 @@
+class_name StreetsView
+extends Node3D
+## สะพาน ท่าเรือ ขอบน้ำ และของบนลาน วาดตามแบบถนนที่ Streets บอก โมเดลจาก tools/blender/streets.py
+
+const FILE := preload("res://assets/models/streets.glb")
+## พื้นไม้และหินสูงจากพื้นถนนเล็กน้อยในโมเดล กดลงให้เท้าคนไม่จม
+const SINK := -0.028
+const STALLS := 3
+const BOLLARD_EVERY := 4
+const SEEN := 170.0
+
+static var _meshes: Dictionary[StringName, Mesh] = {}
+
+var _sim: Simulation
+var _kinds: Dictionary[Vector2i, Streets.Kind] = {}
+var _things: Dictionary[Vector2i, Array] = {}
+var _places: Dictionary[StringName, Array] = {}
+var _standing: Dictionary[String, bool] = {}
+var _is_first := true
+
+
+func setup(sim: Simulation) -> void:
+	_sim = sim
+	refresh()
+
+
+static func mesh_of(piece: StringName) -> Mesh:
+	if _meshes.is_empty():
+		var scene := FILE.instantiate()
+		for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			_meshes[StringName(node.name)] = node.mesh
+		scene.free()
+	return _meshes[piece]
+
+
+## เรียกเมื่อเมืองเปลี่ยน วาดใหม่เฉพาะเมื่อถนนเปลี่ยนแบบ
+func refresh() -> void:
+	var kinds := _sim.town.street_kinds()
+	var things := _sim.town.street_things()
+	if not _is_first and kinds == _kinds and things == _things:
+		return
+	_kinds = kinds.duplicate()
+	_things = things.duplicate(true)
+	_places.clear()
+	for child in get_children():
+		child.queue_free()
+	for cell in _kinds:
+		match _kinds[cell]:
+			Streets.Kind.BRIDGE, Streets.Kind.STONE_BRIDGE, Streets.Kind.PIER:
+				_cross(cell)
+			Streets.Kind.QUAY, Streets.Kind.PLAZA:
+				_edge_water(cell)
+	for part in Streets.crossings(_sim.town, _sim.town.road_cells()):
+		if _kinds[part[0]] == Streets.Kind.PIER:
+			_moor_boat(part)
+	for cell in _things:
+		_stand(cell, _things[cell][0], _things[cell][1])
+	var standing: Dictionary[String, bool] = {}
+	for piece in _places:
+		_scatter(piece, standing)
+	_standing = standing
+	_is_first = false
+
+
+func _scatter(piece: StringName, standing: Dictionary[String, bool]) -> void:
+	var spots: Array[Transform3D] = []
+	spots.assign(_places[piece])
+	var colors: Array[Color] = []
+	var births: Array[float] = []
+	for i in spots.size():
+		var key := "%s %s" % [piece, spots[i].origin.snappedf(0.01)]
+		standing[key] = true
+		births.append(0.0 if _is_first or _standing.has(key) else Look.now + i % 12 * 0.05)
+		colors.append(PropsView.tree_color(Grid3D.to_cell(spots[i].origin)) if piece == &"p_round" else Color.WHITE)
+	var mesh: Mesh
+	if piece == &"p_round":
+		mesh = Look.mesh(piece)
+	elif piece.begins_with("q_"):
+		mesh = HomeModels.mesh_of(piece) if piece == &"q_sailboat" or piece == &"q_boat" else BuildingModels.house(piece)
+	else:
+		mesh = mesh_of(piece)
+	Look.scatter_mesh(self, mesh, spots, colors, Look.leaf() if piece == &"p_round" else BuildingModels.thing_material(), births).visibility_range_end = SEEN
+
+
+func _add(piece: StringName, cell: Vector2, yaw := 0.0, height := SINK, size := 1.0) -> void:
+	_places.get_or_add(piece, []).append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size), Grid3D.to_world(cell) + Vector3.UP * height))
+
+
+## ชิ้นที่ยืนริมด้าน +X ของโมเดล หันให้อยู่ด้าน step
+static func _to_side(step: Vector2i) -> float:
+	return atan2(-step.y, step.x)
+
+
+## ชิ้นที่ยื่นไปทางหัวของโมเดล (-Z) หันให้ชี้ไปทาง step
+static func _to_front(step: Vector2i) -> float:
+	return atan2(-step.x, -step.y)
+
+
+## ช่องเหนือน้ำ: พื้น ราว และรอยต่อกับฝั่ง
+func _cross(cell: Vector2i) -> void:
+	var town := _sim.town
+	var kind := _kinds[cell]
+	var is_stone := kind == Streets.Kind.STONE_BRIDGE
+	var along_x := 0
+	var along_y := 0
+	for step in Town.NEIGHBORS:
+		if town.has_road(cell + step):
+			along_x += absi(step.x)
+			along_y += absi(step.y)
+	var turn := PI / 2.0 if along_x > along_y else 0.0
+	var pick := absi(hash(cell)) % 2
+	_add(StringName("%s_%d" % ["s_stone" if is_stone else "s_deck", pick]), Vector2(cell), turn)
+	var ends: Array[Vector2i] = []
+	var sides: Array[Vector2i] = []
+	for step in Town.NEIGHBORS:
+		var next := cell + step
+		if town.has_road(next):
+			if not town.is_water(next):
+				ends.append(step)
+				_add(&"s_apron" if is_stone else &"s_sill", Vector2(cell), _to_front(step))
+			continue
+		sides.append(step)
+		if kind == Streets.Kind.PIER:
+			# ปลายท่าและช่องเว้นช่องมีเสาผูกเรือ
+			if town.is_water(next) and (posmod(cell.x + cell.y, 2) == 0):
+				_add(&"s_moor", Vector2(cell), _to_side(step))
+		else:
+			_add(&"s_wall" if is_stone else &"s_rail", Vector2(cell), _to_side(step))
+	if is_stone:
+		for side in sides:
+			for end in ends:
+				_add(&"s_post", Vector2(cell) + Vector2(side) * 0.505 + Vector2(end) * 0.585, 0.0)
+
+
+## ถนนริมน้ำปูขอบหิน มีหลักผูกเรือและถังบ้าง
+func _edge_water(cell: Vector2i) -> void:
+	for step in Town.NEIGHBORS:
+		if not _sim.town.is_water(cell + step) or _sim.town.has_road(cell + step):
+			continue
+		_add(&"s_quay", Vector2(cell), _to_front(step))
+		var roll := absi(hash(cell * 3 + step))
+		var edge := Vector2(cell) + Vector2(step) * 0.43
+		var along := Vector2(step).orthogonal()
+		if roll % BOLLARD_EVERY == 0:
+			_add(&"s_bollard", edge + along * 0.2, 0.0, 0.03)
+		elif roll % BOLLARD_EVERY == 1:
+			_add(&"q_barrel" if roll % 3 else &"q_crate", edge - Vector2(step) * 0.1 - along * 0.25, roll % 7 * 0.4, 0.02, 0.85)
+
+
+## ท่าเรือมีเรือใบจอดข้างช่องที่ไกลฝั่งที่สุด ถ้าน้ำกว้างพอ
+func _moor_boat(part: Array) -> void:
+	var tip: Vector2i = part[-1]
+	for i in range(part.size() - 1, -1, -1):
+		tip = part[i]
+		for step in Town.NEIGHBORS:
+			var spot := tip + step
+			var along := Vector2i(step.y, step.x)
+			if [spot, spot + along, spot - along].all(func(cell: Vector2i) -> bool: return _sim.town.is_water(cell) and not _sim.town.has_road(cell)):
+				_add(&"q_sailboat", Vector2(spot) - Vector2(step) * 0.08, _to_front(step) + 0.12, GroundView.WATER_HEIGHT + 0.02)
+				return
+
+
+func _stand(cell: Vector2i, thing: Streets.Thing, facing: int) -> void:
+	var yaw := facing * PI / 2.0
+	match thing:
+		Streets.Thing.FOUNTAIN:
+			_add(&"s_fountain", Vector2(cell), 0.0, 0.0)
+		Streets.Thing.STALL:
+			_add(StringName("s_stall_%d" % (absi(hash(cell * 5)) % STALLS)), Vector2(cell), yaw, 0.0)
+		Streets.Thing.BENCH:
+			_add(&"q_seat", Vector2(cell), yaw, 0.0)
+		Streets.Thing.TREE:
+			_add(&"s_ring", Vector2(cell), 0.0, 0.0)
+			_add(&"p_round", Vector2(cell), absi(hash(cell)) % 6, 0.05, PropsView.TREE_SIZE)

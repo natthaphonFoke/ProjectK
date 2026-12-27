@@ -37,6 +37,11 @@ func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], memor
 func refresh() -> void:
 	_shore.assign(_beside_water.filter(func(cell: Vector2i) -> bool:
 		return _pathfinder.is_walkable(cell) and not _town.has_road(cell)))
+	# ปลายท่าเรือก็ตกปลาได้
+	var kinds := _town.street_kinds()
+	for cell in kinds:
+		if kinds[cell] == Streets.Kind.PIER and water_beside(_town, cell) != Vector2i.ZERO:
+			_shore.append(cell)
 
 
 ## เรียกเมื่อได้แผนที่ใหม่ น้ำไม่เปลี่ยนระหว่างเล่น จึงหาครั้งเดียว
@@ -49,7 +54,7 @@ func map_loaded() -> void:
 ## ทิศที่มีน้ำติดกับช่องนี้ ZERO ถ้าไม่มี
 static func water_beside(town: Town, cell: Vector2i) -> Vector2i:
 	for step in Town.NEIGHBORS:
-		if town.world.in_bounds(cell + step) and town.world.terrain_at(cell + step) == WorldMap.Terrain.WATER:
+		if town.is_water(cell + step) and not town.has_road(cell + step):
 			return step
 	return Vector2i.ZERO
 
@@ -73,7 +78,7 @@ func advance(villager: Villager, delta: float) -> void:
 			villager.drop_task()
 			return
 		if villager.work_building == 0:
-			villager.task = Villager.Task.SIT if _town.decor_at(villager.work_cell) == Decor.SEAT else Villager.Task.FISH
+			villager.task = Villager.Task.SIT if _town.is_bench(villager.work_cell) else Villager.Task.FISH
 		elif _town.buildings.has(villager.work_building) and _town.buildings[villager.work_building].type == BuildingTypes.FOUNTAIN:
 			villager.task = Villager.Task.SIT
 		else:
@@ -93,7 +98,7 @@ func drop_cancelled() -> void:
 		if villager.task not in TASKS:
 			continue
 		var is_garden := villager.work_building != 0
-		if villager.task == Villager.Task.SIT and not is_garden and _town.decor_at(villager.work_cell) != Decor.SEAT:
+		if villager.task == Villager.Task.SIT and not is_garden and not _town.is_bench(villager.work_cell):
 			villager.drop_task()
 		elif (is_garden and not _town.buildings.has(villager.work_building)) or not _pathfinder.is_walkable(villager.work_cell):
 			villager.drop_task()
@@ -112,8 +117,8 @@ func _go(villager: Villager, spot: Vector2i, task: Villager.Task) -> bool:
 
 
 func _go_to_seat(villager: Villager) -> bool:
-	var seats := _town.decor_cells().filter(func(cell: Vector2i) -> bool:
-		return _town.decor_at(cell) == Decor.SEAT and villager.position.distance_to(cell) < SEAT_RANGE \
+	var seats := _town.seats().filter(func(cell: Vector2i) -> bool:
+		return villager.position.distance_to(cell) < SEAT_RANGE \
 			and _is_free(villager, cell) and _pathfinder.is_reachable(villager.cell(), cell))
 	return not seats.is_empty() and _go(villager, seats[_rng.randi_range(0, seats.size() - 1)], Villager.Task.SIT)
 

@@ -41,6 +41,7 @@ var _flag := FlagView.new()
 ## ธงเฝ้าย่านของฮีโร่
 var _posts := Node3D.new()
 var _props := PropsView.new()
+var _streets := StreetsView.new()
 var _sounds := TownSounds.new()
 ## ของที่มีเฉพาะแนวภาพวาด
 var _nature: PaintedNature
@@ -80,6 +81,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	add_child(_ground)
 	add_child(_props)
 	_props.setup(sim)
+	add_child(_streets)
+	_streets.setup(sim)
 	var nature := PaintedNature.new() if Look.painted else NatureView.new()
 	add_child(nature)
 	if Look.painted:
@@ -138,7 +141,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
 	sim.town.changed.connect(_sync_buildings.bind(true))
-	var chores: Array[Callable] = [_props.refresh, _ground.refresh, nature.refresh]
+	var chores: Array[Callable] = [_props.refresh, _streets.refresh, _ground.refresh, nature.refresh]
 	if _nature:
 		chores.append(func() -> void: _nature.take_sides(_props.furnished))
 	sim.town.changed.connect(func() -> void:
@@ -254,11 +257,10 @@ func _show_foes(fraction: float, delta: float) -> void:
 			if _sim.raids.foe(id) == null:
 				_foes[id].queue_free()
 				_foes.erase(id)
-	for view: FoeView3D in _fallen_foes.duplicate():
-		if view.is_queued_for_deletion():
-			_fallen_foes.erase(view)
-		else:
-			view.show_at(fraction, delta)
+	# ตัวที่ล้มจบแล้วลบตัวเองไป เหลือแต่ช่องว่างในรายการ
+	_fallen_foes = _fallen_foes.filter(func(view: Variant) -> bool: return is_instance_valid(view) and not view.is_queued_for_deletion())
+	for view: FoeView3D in _fallen_foes:
+		view.show_at(fraction, delta)
 
 
 ## ย้ายกล้องไปดูช่องนั้น
