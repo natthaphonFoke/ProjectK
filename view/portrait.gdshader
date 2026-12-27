@@ -12,18 +12,6 @@ void vertex() {
 	seen = COLOR.a;
 }
 
-float outline(sampler2D picture, vec2 at, float far) {
-	float most = 0.0;
-	float least = 1.0;
-	for (int i = 0; i < 8; i++) {
-		float turn = float(i) * 0.7854;
-		float solid = texture(picture, at + vec2(cos(turn), sin(turn)) * far).a;
-		most = max(most, solid);
-		least = min(least, solid);
-	}
-	return most - least;
-}
-
 void fragment() {
 	vec2 from = UV - 0.5;
 	float far = length(from);
@@ -31,7 +19,16 @@ void fragment() {
 	vec4 who = texture(TEXTURE, UV);
 	vec3 back = paper.rgb * mix(1.0, 0.86, smoothstep(0.1, 0.5, far + from.y * 0.25));
 	vec3 color = mix(back, who.rgb, who.a);
-	color = mix(color, ink.rgb, outline(TEXTURE, UV, 0.011) * 0.8);
+	// เส้นหมึกตามขอบตัวคน
+	float most = 0.0;
+	float least = 1.0;
+	for (int i = 0; i < 8; i++) {
+		float angle = float(i) * 0.7854;
+		float solid = texture(TEXTURE, UV + vec2(cos(angle), sin(angle)) * 0.011).a;
+		most = max(most, solid);
+		least = min(least, solid);
+	}
+	color = mix(color, ink.rgb, (most - least) * 0.8);
 	color = mix(color, vec3(dot(color, vec3(0.33))), grey);
 	// วงแหวน
 	float ring = smoothstep(0.418, 0.418 + soft, far);

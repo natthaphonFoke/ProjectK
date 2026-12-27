@@ -30,6 +30,8 @@ def height(x,y):
 near_road=lambda x,y:min((Vector((x,y))-p).length for r in ROADS for p in r[::2])
 near_site=lambda x,y:min(math.hypot(x-a,y-b) for a,b in SITES+[HOME])
 class Map(Shape):
+    soft=True
+    def dab(s,*a,**k): s.soft=False; Shape.dab(s,*a,**k); s.soft=True   # strokes are small and many
     def quad(s,p,color,light=1,norm=None,moves=0.0,rnd=0.0): s.face(p,color,light,norm or(Vector(p[1])-Vector(p[0])).cross(Vector(p[2])-Vector(p[0])),rnd,moves)
     def block(s,c,size,color,turn=0,light=1):
         x,y,h=size[0]/2,size[1]/2,size[2]; m=Matrix.Rotation(turn,3,'Z'); c=Vector(c); p=lambda i,j,k:c+m@Vector((i*x,j*y,k*h))
@@ -47,24 +49,36 @@ class Map(Shape):
             for b in(-.12,.12): s.quad([p(e*(w+.01),b-.045,.09),p(e*(w+.01),b+.045,.09),p(e*(w+.01),b+.045,.19),p(e*(w+.01),b-.045,.19)],'dark',.9,m@V(e,0,0))
         s.block(p(.12,.14,h+.05),(.08*size,.08*size,.28*size),'rock',turn)
     def tree(s,x,y,size=1,color='leaf',tall=False,base=None):
-        z=height(x,y) if base is None else base; s.limb([(x,y,z-.03),(x,y,z+.25*size)],[.045*size,.03*size],'timber',5,.6)
+        z=height(x,y) if base is None else base; s.soft=False; s.limb([(x,y,z-.03),(x,y,z+.25*size)],[.045*size,.03*size],'timber',5,.6)
         for i in range(3 if tall else 1):
             r=(.24-.055*i)*size if tall else .27*size; c=V(x,y,z+(.30+.24*i if tall else .42)*size); s.solid(c,(r*.86,r*.86,r*(1.1 if tall else .9)),color,lambda d:.42+.4*d.z,ICO1,.25)
-            for k in range(9): q=1-1.7*(k+.5)/9; a=k*2.4+R.random(); f=math.sqrt(max(0,1-q*q)); d=V(f*math.cos(a),f*math.sin(a),q); s.dab(c+V(d.x,d.y,d.z*(1.2 if tall else 1))*r,d+V(R.gauss(0,.3),R.gauss(0,.3),.2),r*.54,r*.42,color,max(.2,min(1.08,.72+.34*d.z+.12*(d.x*-.5-d.y*.5)+R.gauss(0,.07))),d+V(0,0,.4),None,5,.5)
-    def peak(s,x,y,r,h,snow=.55,turn=0,base=None,k=9):
-        """a mountain of big flat strokes"""
-        z=(height(x,y) if base is None else base)-.1; ring=lambda f,j:V(x+r*(1-f)**.85*math.cos(turn+TAU*j/k)*(1+.24*math.sin(j*5.1+x+f*3)),y+r*(1-f)**.85*math.sin(turn+TAU*j/k)*(1+.24*math.cos(j*3.7+y)),z+h*f*(1+.10*math.sin(j*2.3+f*5)))
-        L=[0,.28,.55,.78,1]
-        for a,b in zip(L,L[1:]):
-            for j in range(k):
-                q=[ring(a,j),ring(a,j+1),ring(b,j+1),ring(b,j)]; n=V(math.cos(turn+TAU*(j+.5)/k),math.sin(turn+TAU*(j+.5)/k),.55); l=.62+.30*max(-.6,min(1,-n.x*.55-n.y*.25+.35))+R.uniform(-.05,.05)
-                s.quad(q,'snow' if a>=snow-(.12 if j%2 else 0) else 'rock',l+(.10 if a>=snow else 0),n)
+            for k in range(9): q=1-1.7*(k+.5)/9; a=k*2.4+R.random(); f=math.sqrt(max(0,1-q*q)); d=V(f*math.cos(a),f*math.sin(a),q); s.dab(c+V(d.x,d.y,d.z*(1.2 if tall else 1))*r,d+V(R.gauss(0,.3),R.gauss(0,.3),.2),r*.54,r*.42,color,max(.2,min(1.08,.72+.34*d.z+.12*(d.x*-.5-d.y*.5)+R.gauss(0,.07))),d+V(0,0,.4),None,6,.5); s.soft=False
+        s.soft=True
+    def peak(s,x,y,r,h,snow=.55,turn=0,base=None,mouth=None):
+        """a mountain with worn ridges and gullies, snow that runs down the gullies. mouth (x, y, half width): the foot is cut back there to make room for a cave"""
+        z=(height(x,y) if base is None else base)-.1; n=max(26,int(56*min(1.1,r))); rows=max(10,int(20*min(1.1,r))); o=turn*3+x
+        ridge=lambda a,b,f,k:1-2.2*abs(noise.noise(V(a*f/r**.6,b*f/r**.6,o+k)))
+        def at(j,i):
+            a=TAU*j/n; t=i/rows; d=V(math.cos(a),math.sin(a)); q=t*r*(1+.24*noise.noise(V(d.x*1.2,d.y*1.2,o))+.05*noise.noise(V(d.x*4,d.y*4,o))*t); px,py=x+d.x*q,y+d.y*q
+            low=min(1,t*3.2)*min(1,(1-t)*2.6); c=.68*ridge(px,py,1.5,1)+.32*ridge(px,py,3.6,7); up=(1-t)**1.12*(1+.10*math.sin(a*2+o)*t)+(.26*(c-.45)+.05*noise.noise(V(px*5,py*5,o)))*low
+            if mouth: py=max(py,mouth[1]-1.6*max(0,abs(px-mouth[0])-mouth[2]))
+            return V(px,py,z+h*max(0,up)),c
+        P=[[at(j,i) for i in range(rows+1)] for j in range(n)]
+        def shade(j,i):
+            p,c=P[j%n][i]; a=P[(j+1)%n][max(i,1)][0]-P[(j-1)%n][max(i,1)][0]; b=P[j%n][min(i+1,rows)][0]-P[j%n][max(i-1,0)][0]; m=b.cross(a)
+            m=(m if m.z>0 else -m).normalized() if m.length>1e-6 and i>0 else V(0,0,1); return p,m,max(.40,min(1.08,.62+.40*(-m.x*.55-m.y*.38+m.z*.42)+.20*(c-.45)+.10*noise.noise(V(p.x*2,p.y*2,p.z*6))))
+        Q=[[shade(j,i) for i in range(rows+1)] for j in range(n)]
+        for j in range(n):
+            for i in range(rows):
+                q=[Q[j][i],Q[j][i+1],Q[(j+1)%n][i+1],Q[(j+1)%n][i]]; q=q[1:] if i==0 else q; mid=sum((e[0] for e in q),V(0,0))/len(q); white=(mid.z-z)/h+.16*noise.noise(V(mid.x*2.2,mid.y*2.2,3))-.16*(P[j][i][1]-.45)>snow-.04
+                s.face([e[0] for e in q],'snow' if white else 'rock',[min(1.1,e[2]+(.10 if white else 0)) for e in q],[e[1] for e in q])
     def rock(s,x,y,r,color='rock',z=None): s.solid((x,y,(height(x,y) if z is None else z)+r*.3),(r,r*.85,r*.75),color,lambda d:.68+.32*d.z-.14*d.x,ICO1,.5)
-m=Map('r_land'); step=.42; NX,NY=int(2*W/step),int(2*H/step); at=lambda i,j:(-W+2*W*i/NX,-H+2*H*j/NY)
+m=Map('r_land'); step=.36; NX,NY=int(2*W/step),int(2*H/step); at=lambda i,j:(-W+2*W*i/NX,-H+2*H*j/NY)
 JIT={}
 def spot(i,j):
     if (i,j) not in JIT: x,y=at(i,j); x+=R.uniform(-.13,.13); y+=R.uniform(-.13,.13); JIT[i,j]=V(x,y,height(x,y))
     return JIT[i,j]
+lie=lambda x,y,e=.12:V(height(x-e,y)-height(x+e,y),height(x,y-e)-height(x,y+e),2*e).normalized()
 # the slab: rounded corners, layers of earth on the side
 inside=lambda x,y:max(abs(x)-(W-1.6),0)**2+max(abs(y)-(H-1.6),0)**2<1.6**2
 def tone_at(x,y):
@@ -77,8 +91,8 @@ for i in range(NX):
     for j in range(NY):
         c=at(i+.5,j+.5)
         if not inside(*c): continue
-        q=[spot(i,j),spot(i+1,j),spot(i+1,j+1),spot(i,j+1)]; wet=land(*c)<.45 or river(*c)<.34; n=(q[1]-q[0]).cross(q[3]-q[0]).normalized()
-        m.quad(q,'sand' if wet else 'grass',.92+.10*noise.noise(V(c[0],c[1],2))-(n.x*.5+n.y*.25)*.5,(n.x*.5,n.y*.5,1))
+        q=[spot(i,j),spot(i+1,j),spot(i+1,j+1),spot(i,j+1)]; wet=land(*c)<.45 or river(*c)<.34; n=[lie(p.x,p.y) for p in q]
+        m.face(q,'sand' if wet else 'grass',[.92+.10*noise.noise(V(p.x,p.y,2))-(e.x*.5+e.y*.25)*.5 for p,e in zip(q,n)],[V(e.x*.5,e.y*.5,1) for e in n])
         # one sheet of water lies under the land, the shore is where they cross
         if min(p.z for p in q)<.02: m.quad([V(p.x,p.y,0) for p in q],'sea' if land(*c)<-1.0 else 'shallow',.92+.06*noise.noise(V(c[0],c[1],5)),Z)
 # strokes over the ground
@@ -134,14 +148,14 @@ for cx,cy,r in WOODS:
         if free(x,y): m.tree(x,y,R.uniform(.72,1.15),R.choice(['leaf','leaf','teal','grass']),R.random()<(.75 if y>3 else .3))
 for k in range(150):
     x,y=R.uniform(-W,W),R.uniform(-H,H)
-    if free(x,y,.4,1.0): m.tree(x,y,R.uniform(.6,.9),R.choice(['leaf','teal','grass','gold','red']),R.random()<.3) if R.random()<.45 else m.rock(x,y,R.uniform(.06,.15))
+    if free(x,y,.4,1.0): m.tree(x,y,R.uniform(.6,.9),R.choice(['leaf','teal','grass','leaf','gold']),R.random()<.3) if R.random()<.45 else m.rock(x,y,R.uniform(.06,.15))
 # ---- our town
 x,y=HOME
-for a,q,t in((.2,.62,.3),(1.2,.70,-.4),(2.3,.64,.9),(3.3,.66,.1),(4.3,.68,-.6),(5.3,.66,.5)): m.house(x+q*math.cos(a),y+q*math.sin(a)*.8,.78,t,R.choice(['roof','roof','red']))
+for a,q,t,c in((.2,.62,.3,'roof'),(1.2,.70,-.4,'gold'),(2.3,.64,.9,'roof'),(3.3,.66,.1,'teal'),(4.3,.68,-.6,'roof'),(5.3,.66,.5,'gold')): m.house(x+q*math.cos(a),y+q*math.sin(a)*.8,.78,t,c)
 m.house(x,y,1.35,0,'red'); m.block((x-.02,y-.02,height(x,y)+.55),(.22,.22,.42),'plaster'); [m.quad([V(x-.02+.16*i,y-.02+.16*j,height(x,y)+.97),V(x-.02+.16*k,y-.02+.16*l,height(x,y)+.97),V(x-.02,y-.02,height(x,y)+1.32)],'red',L,(i+k,j+l,.8)) for i,j,k,l,L in((-1,-1,1,-1,1),(1,-1,1,1,.8),(1,1,-1,1,.7),(-1,1,-1,-1,.9))]
 # ---- 0 the port: houses along the shore, a pier, boats and a lighthouse
 x,y=SITES[0]
-for a,b,t in((.35,.35,.4),(.75,-.15,.1),(.1,.85,.8),(.85,.45,-.3),(.55,.95,.2)): m.house(x+a,y+b,.80,t,R.choice(['roof','gold','red']))
+for a,b,t,c in((.35,.35,.4,'gold'),(.75,-.15,.1,'roof'),(.1,.85,.8,'red'),(.85,.45,-.3,'teal'),(.55,.95,.2,'roof')): m.house(x+a,y+b,.80,t,c)
 for k in range(8): m.block((x-.15-.16*k,y-.32-.05*k,.07),(.14,.26,.035),'timber',.3,1.2)
 for k in(1,4,7): [m.limb([(x-.15-.16*k,y-.32-.05*k+e*.12,-.2),(x-.15-.16*k,y-.32-.05*k+e*.12,.16)],[.022,.022],'timber',5) for e in(-1,1)]
 def boat(x,y,t,c='snow',z=0):
@@ -154,12 +168,12 @@ boat(x-1.35,y-.05,.5,'snow'); boat(x-.9,y-1.1,-.4,'red'); boat(x-2.4,y-1.6,.2,'s
 lx,ly=x-.55,y+1.15; m.rock(lx,ly,.34,z=.02); lz=.22; m.limb([(lx,ly,lz),(lx,ly,lz+1.0)],[.17,.11],'plaster',9); m.limb([(lx,ly,lz+.36),(lx,ly,lz+.60)],[.152,.140],'red',9); m.limb([(lx,ly,lz+1.0),(lx,ly,lz+1.15)],[.09,.09],'gold',8,1.1); m.limb([(lx,ly,lz+1.15),(lx,ly,lz+1.32)],[.14,.01],'red',8)
 # ---- 1 the hill of weavers: houses on a rise and long cloths in the wind
 x,y=SITES[1]
-for a,b,t in((0,.15,.2),(.62,.30,-.3),(-.62,.28,.5),(.35,-.45,.1),(-.35,-.42,-.2)): m.house(x+a,y+b,.84,t,R.choice(['teal','roof']))
+for a,b,t,c in((0,.15,.2,'teal'),(.62,.30,-.3,'roof'),(-.62,.28,.5,'roof'),(.35,-.45,.1,'teal'),(-.35,-.42,-.2,'roof')): m.house(x+a,y+b,.84,t,c)
 for i,(a,b,c) in enumerate(((-1.15,-.45,'red'),(-1.05,.1,'gold'),(1.10,-.2,'teal'),(1.15,.35,'red'),(-.1,-.95,'gold'))):
     p=V(x+a,y+b,height(x+a,y+b)); [m.limb([p+V(e*.26,0,0),p+V(e*.26,0,.5)],[.018,.014],'timber',5) for e in(-1,1)]; m.limb([p+V(-.28,0,.48),p+V(.28,0,.48)],[.012,.012],'timber',4)
     for k in range(4): u0,u1=-.22+.11*k,-.22+.11*(k+1); m.quad([p+V(u0,0,.47),p+V(u1,0,.47),p+V(u1,-.05,.10),p+V(u0,-.05,.10)],c,R.uniform(.88,1.05),(0,-1,.3),1,.6)
 # ---- 2 the grey mine: a dark mouth in the rock, a wheel tower and heaps of ore
-x,y=SITES[2]; m.peak(x+.5,y+1.15,1.25,1.7,.7,.4); z=height(x,y)
+x,y=SITES[2]; m.peak(x+.5,y+1.15,1.25,1.7,.7,.4,mouth=(x+.20,y+.40,.40)); z=height(x,y)
 m.quad([V(x-.02,y+.34,z),V(x+.42,y+.30,z),V(x+.42,y+.34,z+.40),V(x+.20,y+.38,z+.52),V(x-.02,y+.38,z+.40)],'dark',.4,(0,-1,.1)); m.block((x-.06,y+.28,z),(.07,.08,.46),'timber'); m.block((x+.46,y+.26,z),(.07,.08,.46),'timber'); m.block((x+.20,y+.27,z+.44),(.62,.09,.07),'timber')
 for a,b,t in((-.65,.05,.3),(-.45,-.55,-.2),(.45,-.60,.2),(1.0,-.15,-.5)): m.house(x+a,y+b,.80,t,'rock')
 tx,ty=x-.95,y+.65; tz=height(tx,ty); [m.limb([(tx+.16*i,ty+.16*j,tz),(tx+.05*i,ty+.05*j,tz+.75)],[.026,.02],'timber',4) for i in(-1,1) for j in(-1,1)]
@@ -167,7 +181,7 @@ for k in range(10): a,b=TAU*k/10,TAU*(k+1)/10; m.limb([(tx+.15*math.cos(a),ty-.0
 for a,b,r in((-.05,-.22,.12),(.12,-.28,.09),(-.95,-.25,.14),(1.05,.35,.12)): m.rock(x+a,y+b,r,'rock'); m.rock(x+a+.05,y+b-.05,r*.4,'gold',height(x+a,y+b)+r*.6)
 # ---- 3 the plain of grain: golden fields and the foot of a windmill
 x,y=SITES[3]
-for a,b,t in((.55,.25,.3),(-.1,.5,-.2),(.75,-.35,.1),(.1,-.25,.5)): m.house(x+a,y+b,.80,t,R.choice(['roof','gold']))
+for a,b,t,c in((.55,.25,.3,'roof'),(-.1,.5,-.2,'gold'),(.75,-.35,.1,'gold'),(.1,-.25,.5,'roof')): m.house(x+a,y+b,.80,t,c)
 for a,b,t in((-1.35,-.35,.15),(-1.25,.55,-.1),(1.75,.05,.2),(-.55,-1.05,0),(1.45,-.95,-.2)):
     r=Matrix.Rotation(t,3,'Z')
     for k in range(70): p=V(x+a,y+b)+r@V(R.uniform(-.42,.42),round(R.uniform(-3,3))/3*.30,0); h=height(p.x,p.y); m.dab(p+V(0,0,h+.09),(R.gauss(0,.3),-1,.5),.035,.10,'gold',R.uniform(.78,1.08),Z,0,5,.5)
@@ -175,7 +189,7 @@ wx,wy=x-.55,y+1.05; wz=height(wx,wy); m.limb([(wx,wy,wz-.02),(wx,wy,wz+.95)],[.2
 # ---- 4 the gorge of wolves: two dark walls of rock, dead trees and bones
 x,y=SITES[4]
 for e,a in((-1,-.72),(1,.72)):
-    for k in range(4): m.peak(x+a+e*R.uniform(-.05,.30),y-.75+.55*k,.46,R.uniform(.75,1.35),2,R.random()*3,None,7)
+    for k in range(4): m.peak(x+a+e*R.uniform(-.05,.30),y-.75+.55*k,.46,R.uniform(.75,1.35),2,R.random()*3)
 def dead(x,y,s=1):
     z=height(x,y); m.limb([(x,y,z),(x+.03,y,z+.35*s),(x-.05*s,y,z+.62*s)],[.04*s,.028*s,.008],'dark',5,1.2)
     for a,h in((.5,.30),(2.6,.40),(4.4,.34)): m.limb([(x+.02,y,z+h*s),(x+.18*s*math.cos(a),y+.18*s*math.sin(a),z+(h+.16)*s)],[.018*s,.006],'dark',4,1.2)
@@ -204,7 +218,7 @@ def mushroom(x,y,s,c='red'): z=height(x,y); m.limb([(x,y,z),(x,y,z+.16*s)],[.035
 mushroom(x-.75,y-.60,1.5); mushroom(x-.92,y-.42,1.0); mushroom(x+.62,y-.72,1.2,'gold'); mushroom(x+.98,y-.55,1.6); mushroom(x-1.15,y+.2,1.1,'gold')
 m.limb([(x-.18,y-.85,height(x-.18,y-.85)),(x-.12,y-.85,z+.35),(x-.20,y-.85,z+.72)],[.035,.028,.02],'timber',5); m.solid((x-.20,y-.87,z+.72),(.085,.07,.085),'snow',lambda d:.8+.2*d.z,ICO1); [m.dab((x-.20+e*.032,y-.94,z+.725),(0,-1,0),.018,.024,'dark',.4,None,0,6) for e in(-1,1)]
 # ---- 7 the cave of ogres: the biggest mouth in the mountain, giant bones and old gold
-x,y=SITES[7]; m.peak(x+.1,y+1.25,1.75,2.5,.62,1.1); z=height(x,y)
+x,y=SITES[7]; m.peak(x+.1,y+1.25,1.75,2.5,.62,1.1,mouth=(x+.05,y+.17,.50)); z=height(x,y)
 m.dab((x+.05,y+.14,z+.36),(0,-1,.12),.46,.52,'rock',.6,None,0,12); m.dab((x+.05,y+.10,z+.32),(0,-1,.12),.36,.42,'dark',.3,None,0,12)
 for a,h in((-.26,.20),(-.10,.27),(.12,.27),(.30,.18)): m.face([V(x+.05+a-.05,y+.07,z+.72-abs(a)*.4),V(x+.05+a+.05,y+.07,z+.72-abs(a)*.4),V(x+.05+a,y+.05,z+.72-abs(a)*.4-h*.7)],'rock',.95,(0,-1,0))
 for a,b,t,l in((-.65,-.35,.5,.46),(.70,-.45,-.6,.40),(.35,-.75,1.2,.34)):

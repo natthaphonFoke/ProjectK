@@ -19,6 +19,8 @@ const KIND_TEXT: Array[String] = ["คาราวานไป%s", "กลุ่
 var _sim: Simulation
 var _view := RealmView.new()
 var _side := VBoxContainer.new()
+## ปุ่มส่งคนออกเดินทาง อยู่ใต้ส่วนที่เลื่อนได้จึงเห็นเสมอ
+var _foot := VBoxContainer.new()
 var _site := -1
 ## คนที่เลือกไว้ (หมายเลข)
 var _chosen: Dictionary[int, bool] = {}
@@ -47,7 +49,12 @@ func setup(sim: Simulation) -> void:
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size.x = SIDE_WIDTH
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	row.add_child(scroll)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var right := VBoxContainer.new()
+	row.add_child(right)
+	right.add_child(scroll)
+	_foot.add_theme_constant_override(&"separation", 4)
+	right.add_child(_foot)
 	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_side.add_theme_constant_override(&"separation", 6)
 	scroll.add_child(_side)
@@ -107,6 +114,10 @@ func _people() -> Array[Villager]:
 
 func _rebuild() -> void:
 	_refreshers.clear()
+	_foot.hide()
+	for child in _foot.get_children():
+		_foot.remove_child(child)
+		child.queue_free()
 	for child in _side.get_children():
 		_side.remove_child(child)
 		child.queue_free()
@@ -248,10 +259,11 @@ func _show_people(kind: Trip.Kind) -> void:
 
 func _show_send(kind: Trip.Kind, place: Region.Place) -> void:
 	var trips := _sim.expeditions
-	var info := _label(_side, "", 14)
-	var odds := _label(_side, "", 16)
+	_foot.show()
+	var info := _label(_foot, "", 14)
+	var odds := _label(_foot, "", 16)
 	odds.visible = kind != Trip.Kind.RESCUE
-	var send := _button(_side, "", _send.bind(kind, place))
+	var send := _button(_foot, "", _send.bind(kind, place))
 	send.custom_minimum_size.y = 36
 	_refreshers.append(func() -> void:
 		var people := _people()

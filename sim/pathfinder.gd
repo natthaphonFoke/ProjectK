@@ -14,6 +14,8 @@ const TERRAIN_COSTS: Dictionary[int, float] = {
 	WorldMap.Terrain.ROCK: 2.5,
 	WorldMap.Terrain.SLOPE: 2.0,
 }
+## ว่ายน้ำหรือปีนออกจากที่ที่ปกติเดินไม่ได้
+const BARRIER_COST := 2.5
 
 var _grid := AStarGrid2D.new()
 ## หมายเลขพื้นที่ที่เดินถึงกันได้ ใช้ตอบว่าไปถึงไหมโดยไม่ต้องหาเส้นทาง
@@ -53,8 +55,8 @@ func rebuild(town: Town) -> void:
 		if solid != _grid.is_point_solid(cell):
 			_grid.set_point_solid(cell, solid)
 			is_moved = true
-		if not solid:
-			_grid.set_point_weight_scale(cell, STAIRS_COST if terrain == WorldMap.Terrain.CLIFF else ROAD_COST if town.is_crossed(cell) else TERRAIN_COSTS[terrain])
+		# ช่องที่กั้นก็ต้องมีค่า คนที่เบียดออกจากวงล้อมเดินผ่านช่องพวกนี้
+		_grid.set_point_weight_scale(cell, STAIRS_COST if terrain == WorldMap.Terrain.CLIFF else ROAD_COST if town.is_crossed(cell) else TERRAIN_COSTS.get(terrain, BARRIER_COST))
 	for cell in town.decor_cells():
 		_grid.set_point_weight_scale(cell, YARD_COST)
 	for cell in town.street_things():

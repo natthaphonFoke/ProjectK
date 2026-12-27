@@ -8,7 +8,7 @@ const MODELS := preload("res://assets/models/realm.glb")
 const BACK := Color("d9c9a8")
 ## แกนกังหันลมของทุ่งรวง ตามที่ realm.py พิมพ์ไว้
 const WHEEL := Vector3(-3.15, 1.129, 5.79)
-const CAMERA_FROM := Vector3(0.0, 21.0, 19.5)
+const CAMERA_FROM := Vector3(0.0, 23.4, 16.6)
 const CAMERA_AT := Vector3(0.0, 0.0, 0.6)
 ## มุมตามแนวนอน โต๊ะจึงพอดีความกว้างหน้าต่างเสมอ
 const FOV := 56.0

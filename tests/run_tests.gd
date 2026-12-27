@@ -3682,3 +3682,49 @@ func test_every_building_leaves_a_print() -> void:
 		check(feet.size() == 1, "%s leaves one print" % type)
 		var half := feet[0].x.length() * feet[0].y.length()
 		check(half > 0.08 and feet[0].x.length() <= building.size / 2.0 + 0.15 and feet[0].y.length() <= building.size / 2.0 + 0.15, "%s has a sound print %s" % [type, feet[0]])
+
+
+## ปุ่มส่งคนออกเดินทางต้องอยู่นอกส่วนที่เลื่อนได้ จอเล็กจึงยังกดได้
+func test_send_button_is_always_in_sight() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true)
+	var panel := WorldMapPanel.new()
+	panel.setup(sim)
+	panel.show()
+	for site: Region.Place in Region.Place.values():
+		panel.choose(site)
+		panel._process(1.0)
+		var texts := WorldMapPanel.ERROR_TEXT.values() + ["ส่งคาราวาน", "ส่งไปปราบ", "ส่งไปช่วย"]
+		var found := panel.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.text != "" and button.text in texts)
+		check(found.size() == 1, "one send button for %s" % Region.NAMES[site])
+		for button: Node in found:
+			var holder := button.get_parent()
+			while holder and not holder is ScrollContainer:
+				holder = holder.get_parent()
+			check(holder == null, "the send button of %s does not scroll away" % Region.NAMES[site])
+	panel.choose(-1)
+	check(not panel._foot.visible, "nothing to send from our own town")
+	panel.free()
+
+
+## ทุกช่องเดินเร็วเท่าเดิมหลังโหลด รวมช่องใต้อาคารที่คนถูกล้อมต้องเบียดออกมา
+func test_walking_costs_survive_a_save() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 5, true)
+	sim.town.stock.capacity = 5000
+	for kind: Goods.Kind in [Goods.Kind.WOOD, Goods.Kind.STONE]:
+		sim.town.stock.add(kind, 3000)
+	var wild := Town.cells_in(Rect2i(4, 4, 30, 30)).filter(func(cell: Vector2i) -> bool: return sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST)
+	sim.paint_homes(Town.cells_in(Rect2i(24, 20, 7, 6)))
+	sim.settle_homes()
+	for i in 3:
+		var cell: Vector2i = wild[i * 7]
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+		sim.town.place_road([cell] as Array[Vector2i])
+		sim.town.demolish(cell)
+	for i in 30:
+		sim.tick()
+	sim.town.erase_homes(Town.cells_in(Rect2i(24, 20, 3, 2)))
+	sim.tick()
+	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	var apart := Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)).filter(func(cell: Vector2i) -> bool:
+		return sim.pathfinder.is_walkable(cell) != again.pathfinder.is_walkable(cell) or not is_equal_approx(sim.pathfinder.cost_at(cell), again.pathfinder.cost_at(cell)))
+	check(apart.is_empty(), "cells that cost something else after loading: %s" % [apart.slice(0, 8)])
