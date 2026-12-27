@@ -12,7 +12,7 @@
 
 ## เริ่มงานทุกครั้ง
 1. `git pull` แล้วดู `git status` และ `git log -5`
-2. อ่าน `docs/HANDOFF.md` แล้ว `docs/TASKS.md`
+2. อ่าน `docs/HANDOFF.md` แล้ว `docs/TASKS.md` (สองไฟล์นี้ต้องสั้น) ไฟล์ `docs/HANDOFF_DETAILS.md` และ `docs/TASKS_DONE.md` ยาว ให้ค้นด้วย `grep` เฉพาะเรื่องที่ทำ
 3. ทำงานที่ค้างใน HANDOFF ให้จบก่อนหยิบงานใหม่
 
 ## ระหว่างทำงาน
@@ -34,7 +34,7 @@
 - `sim/` ตรรกะเกมล้วน ห้ามอ้างถึง Node, Input หรือภาพ; `view/` หน้าจอเมนู ควบคุมเกม และภาพ 2D เดิม; `view3d/` ภาพ 3D ซึ่งเป็นตัวเกมหลัก; `tests/` ชุดทดสอบ
 - `view/` และ `view3d/` อ่านสถานะจาก `sim/` และสั่งผ่านเมธอดของ `sim/` เท่านั้น
 - ใส่ชนิดตัวแปรทุกที่ ค่าสมดุลเกมเก็บรวมใน `sim/` ไม่กระจายในโค้ดแสดงผล
-- ทดสอบก่อน commit โค้ดทุกครั้ง: `godot --headless --path . --script res://tests/run_tests.gd`
+- ทดสอบก่อน commit โค้ดทุกครั้ง: `bash tests/run_all.sh` (หรือ `godot --headless --path . --script res://tests/run_tests.gd`)
 - commit ไฟล์ `.uid` และ `.import` แต่ไม่ commit โฟลเดอร์ `.godot/`
 
 ## เนื้อหาและภาพ
