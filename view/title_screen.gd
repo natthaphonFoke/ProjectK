@@ -3,7 +3,7 @@ extends CanvasLayer
 ## หน้าแรกของเกม ข้างหลังคือเมืองล่าสุดของผู้เล่น กล้องหมุนช้าๆ
 
 signal continue_requested
-signal new_town_requested(map_seed: int, peaceful: bool)
+signal new_town_requested(map_seed: int, level: Raids.Level)
 signal load_requested(path: String)
 signal quit_requested
 

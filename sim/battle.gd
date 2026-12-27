@@ -55,6 +55,8 @@ const SELF_DEFENSE := 4.5
 const FLAG_REST := 60.0
 ## ล้มแล้วรอความช่วยเหลือได้กี่วินาที
 const RESCUE_TIME := 90.0
+## ระดับท้าทายมีเวลาช่วยน้อยกว่า
+const HARD_RESCUE_TIME := 20.0
 const CARRY_PACE := 0.6
 const RUN := 1.35
 const SAVED_HEALTH := 0.15
@@ -193,6 +195,11 @@ func advance(who: Villager, delta: float) -> void:
 			_recover(who)
 
 
+## คนที่ล้มรอความช่วยเหลือได้กี่วินาที
+func rescue_time() -> float:
+	return HARD_RESCUE_TIME if raids.level == Raids.Level.HARD else RESCUE_TIME
+
+
 ## คนที่ถูกหามขยับตามคนหามแม้ไม่ได้เดินเอง
 func _wait_for_help(who: Villager, delta: float) -> void:
 	var helper := villager(who.partner) if who.partner else null
@@ -280,7 +287,7 @@ func wound(who: Villager, damage: float, enemy: Foe) -> void:
 	who.partner = 0
 	who.drop_task()
 	who.task = Villager.Task.DOWN
-	who.down_time = RESCUE_TIME
+	who.down_time = rescue_time()
 	_memories.record(who, Memories.Kind.FELL, Foe.NAMES[enemy.kind])
 	fell.emit(who)
 

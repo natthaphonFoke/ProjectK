@@ -26,7 +26,7 @@ const TITLE_SECONDS := 1.6
 static var _next_data: Dictionary = {}
 static var _started := false
 static var _next_seed := MAP_SEED
-static var _next_peaceful := false
+static var _next_level := Raids.Level.NORMAL
 ## ปิดไว้เมื่อสคริปต์ทดสอบเปิดฉากนี้ตรงๆ
 static var shows_title := true
 
@@ -79,7 +79,7 @@ func _ready() -> void:
 	var is_new := data.is_empty()
 	if is_new:
 		sim = Simulation.new(MAP_SIZE, _next_seed)
-		sim.raids.peaceful = _next_peaceful
+		sim.raids.level = _next_level
 		_town_id = _new_id()
 	else:
 		sim = Simulation.from_data(data.sim)
@@ -210,9 +210,9 @@ func _leave_title() -> void:
 	_messages.post("กดเว้นวรรคเพื่อเดินเวลาต่อ", Color("9be27a"))
 
 
-func _start_new_town(map_seed: int, peaceful: bool) -> void:
+func _start_new_town(map_seed: int, level: Raids.Level) -> void:
 	_next_seed = map_seed
-	_next_peaceful = peaceful
+	_next_level = level
 	_switch_to({})
 
 
@@ -344,8 +344,8 @@ func _watch_raids() -> void:
 		_messages.post("★ %s กลายเป็น%sของหมู่บ้าน!" % [villager.name, Heroes.NAMES[villager.hero]], Color("ffe08a")))
 	sim.heroes.leveled.connect(func(villager: Villager) -> void:
 		_messages.post("★ %s เก่งขึ้นเป็นระดับ %d" % [villager.name, Heroes.level_of(villager)], Color("ffe08a")))
-	_save_menu.peaceful = sim.raids.peaceful
-	_save_menu.peace_chosen.connect(func(on: bool) -> void: sim.raids.peaceful = on)
+	_save_menu.level_picker.level = sim.raids.level
+	_save_menu.level_chosen.connect(func(level: Raids.Level) -> void: sim.raids.level = level)
 	sim.raids.started.connect(func(kind: Foe.Kind, count: int, from: Vector2i) -> void:
 		_speed_bar.slow_down()
 		var side := _direction(from)

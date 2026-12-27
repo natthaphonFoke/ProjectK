@@ -513,7 +513,7 @@ func _show_health() -> void:
 	_call.visible = villager.task == Villager.Task.DOWN and villager.partner == 0
 	if _call.visible:
 		_call.position.y = 1.25 + 0.08 * sin(Time.get_ticks_msec() * 0.008)
-		_bar.show_part(villager.down_time / Battle.RESCUE_TIME, HealthBar.HELP)
+		_bar.show_part(villager.down_time / _sim.battle.rescue_time(), HealthBar.HELP)
 	elif villager.health < 0.995 and villager.task == Villager.Task.FIGHT or villager.health < Battle.FIT and not villager.indoors:
 		_bar.show_part(villager.health, HealthBar.PEOPLE)
 	else:

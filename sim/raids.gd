@@ -14,6 +14,9 @@ signal escaped(foe: Foe)
 ## ผู้บุกรุกหมดแล้ว beaten คือจำนวนที่ล้มได้
 signal ended(kind: Foe.Kind, beaten: int, lost: Dictionary)
 
+## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
+enum Level { CALM, NORMAL, HARD }
+
 const FIRST_DAY := 2
 const FIRST_HOUR := 21.0
 ## ห่างกันกี่วัน
@@ -26,7 +29,12 @@ const MIN_DAY: Array[int] = [2, 5, 3, 4, 9]
 ## สัดส่วนความบ่อยเมื่อมาได้หลายชนิด
 const CHANCE: Array[float] = [1.0, 1.3, 0.7, 1.1, 0.4]
 const PEOPLE_PER_FOE: Array[float] = [11.0, 10.0, 1000.0, 8.0, 80.0]
-const MAX_FOES := 12
+const MAX_FOES: Array[int] = [12, 12, 20]
+## จำนวนผู้บุกรุกและระยะห่างระหว่างภัย ตามระดับ
+const CROWD: Array[float] = [1.0, 1.0, 1.6]
+const REST: Array[float] = [1.0, 1.0, 0.7]
+## แรงโจมตีของผู้บุกรุก ตามระดับ
+const FORCE: Array[float] = [1.0, 1.0, 1.7]
 ## ล้มไปเท่าสัดส่วนนี้แล้วที่เหลือหนี
 const BREAKS := 0.5
 const WEAK := 0.3
@@ -40,8 +48,14 @@ const HIT_CHANCE := 0.8
 ## ชนิดที่มาคนเดียว
 const LONERS: Array[Foe.Kind] = [Foe.Kind.THIEF, Foe.Kind.OGRE]
 
-## เมืองสงบ: ผู้เล่นเลือกให้ไม่มีภัย
-var peaceful := false
+## ผู้เล่นเลือกตอนตั้งเมืองและเปลี่ยนได้เสมอ
+var level := Level.NORMAL
+## เมืองสงบไม่มีภัย
+var peaceful: bool:
+	get:
+		return level == Level.CALM
+	set(on):
+		level = Level.CALM if on else Level.NORMAL
 var foes: Array[Foe] = []
 var next_kind := Foe.Kind.WOLF
 var next_tick := 0
@@ -166,7 +180,7 @@ func map_changed() -> void:
 
 func to_data() -> Dictionary:
 	return {
-		"peaceful": peaceful, "foes": foes.map(func(f: Foe) -> Dictionary: return f.to_data()), "next_kind": next_kind,
+		"level": level, "foes": foes.map(func(f: Foe) -> Dictionary: return f.to_data()), "next_kind": next_kind,
 		"next_tick": next_tick, "next_id": _next_id, "party": _party, "beaten": _beaten, "party_kind": _party_kind,
 		"lost": _lost.duplicate(), "age": _age,
 	}
@@ -177,7 +191,8 @@ func load_data(data: Dictionary, now: int) -> void:
 	if data.is_empty():
 		next_tick = maxi(tick_of(FIRST_DAY, FIRST_HOUR), tick_of(Simulation.day_at(now) + 1, FIRST_HOUR))
 		return
-	peaceful = data.peaceful
+	# ไฟล์เก่ามีแค่สงบหรือไม่สงบ
+	level = data.level if data.has("level") else Level.CALM if data.peaceful else Level.NORMAL
 	foes.clear()
 	for saved: Dictionary in data.foes:
 		var enemy := Foe.new()
@@ -202,8 +217,8 @@ func _start(now: int) -> void:
 	var day := Simulation.day_at(now)
 	var from_lair := region.sends(next_kind, now)
 	if _villagers.size() >= MIN_PEOPLE[next_kind] and day >= MIN_DAY[next_kind] and (from_lair or _strays(next_kind)):
-		var many := _villagers.size() / PEOPLE_PER_FOE[next_kind] * _rng.randf_range(0.8, 1.25) * (1.0 if from_lair else STRAY_SIZE)
-		send(next_kind, 1 if next_kind in LONERS else clampi(1 + roundi(many), 2, MAX_FOES))
+		var many := _villagers.size() / PEOPLE_PER_FOE[next_kind] * _rng.randf_range(0.8, 1.25) * CROWD[level] * (1.0 if from_lair else STRAY_SIZE)
+		send(next_kind, 1 if next_kind in LONERS else clampi(1 + roundi(many), 2, MAX_FOES[level]))
 	_plan(now)
 
 
@@ -228,7 +243,7 @@ func _plan(now: int) -> void:
 		if pick <= 0.0:
 			next_kind = kind as Foe.Kind
 			break
-	var earliest := now + int(_rng.randf_range(GAP_MIN, GAP_MAX) * Simulation.DAY_SECONDS / Simulation.STEP)
+	var earliest := now + int(_rng.randf_range(GAP_MIN, GAP_MAX) * REST[level] * Simulation.DAY_SECONDS / Simulation.STEP)
 	var hour := _rng.randf_range(HOURS[next_kind].x, HOURS[next_kind].y)
 	next_tick = tick_of(Simulation.day_at(earliest), hour)
 	if next_tick < earliest:
@@ -283,7 +298,7 @@ func _act(enemy: Foe, delta: float) -> void:
 			if enemy.cooldown <= 0.0:
 				enemy.cooldown = Foe.STRIKE_TIME[enemy.kind]
 				if _rng.randf() < HIT_CHANCE:
-					_battle.wound(victim, Foe.DAMAGE[enemy.kind], enemy)
+					_battle.wound(victim, Foe.DAMAGE[enemy.kind] * FORCE[level], enemy)
 				struck.emit(enemy, victim)
 			return
 	if enemy.is_walking():

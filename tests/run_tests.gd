@@ -1362,6 +1362,31 @@ func test_gifts_from_neighbours() -> void:
 		check(Decor.HINTS.has(type) and Decor.BEAUTY.has(type) and Decor.COSTS.has(type) and (Decor.COINS.has(type) == Decor.GIFTS.has(type)), "complete: %s" % type)
 
 
+func test_danger_levels() -> void:
+	var sim := _village()
+	check(Simulation.new(Vector2i(32, 32), 1).raids.level == Raids.Level.NORMAL, "normal at first")
+	var counts: Array[int] = []
+	for level: Raids.Level in [Raids.Level.NORMAL, Raids.Level.HARD]:
+		var town := _village()
+		while town.residents().size() < 60:
+			town.take_in()
+		town.raids.level = level
+		town.raids.next_kind = Foe.Kind.GOBLIN
+		town.ticks = Raids.tick_of(6, 18.0)
+		town.raids.next_tick = town.ticks
+		town.tick()
+		counts.append(town.raids.foes.size())
+	check(counts[1] > counts[0] and counts[0] > 1 and counts[1] <= Raids.MAX_FOES[Raids.Level.HARD], "more of them: %s" % [counts])
+	sim.raids.level = Raids.Level.HARD
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.raids.level == Raids.Level.HARD, "saved")
+	check(copy.battle.rescue_time() < Battle.RESCUE_TIME, "less time to help the fallen")
+	var old := sim.to_data()
+	old.raids.erase("level")
+	old.raids.peaceful = true
+	check(Simulation.from_data(old).raids.peaceful, "towns saved before this keep their peace")
+
+
 func test_music_fits_the_moment() -> void:
 	check(Music.pick(22.0, Seasons.Kind.SUMMER) == Music.DUSK and Music.pick(3.0, Seasons.Kind.WINTER) == Music.DUSK, "evening")
 	check(Music.pick(9.0, Seasons.Kind.SPRING) in Music.DAY, "day")

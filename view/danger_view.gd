@@ -26,7 +26,7 @@ func _draw() -> void:
 	for villager in sim.villagers:
 		var head := Iso.point_to_world(villager.position) + Vector2(0, -46)
 		if villager.task == Villager.Task.DOWN:
-			_bar(head, villager.down_time / Battle.RESCUE_TIME, Color("ffd24a"))
+			_bar(head, villager.down_time / sim.battle.rescue_time(), Color("ffd24a"))
 		if Heroes.is_hero(villager) and not villager.indoors:
 			draw_circle(head + Vector2(0, -9), 4.0, Color("ffd75e"))
 		if villager.health < 0.9 and villager.task != Villager.Task.DOWN and not villager.indoors:

@@ -1,6 +1,6 @@
 extends SceneTree
 ## วัดสมดุลเกมด้วยผู้เล่นจำลอง พิมพ์สรุปทีละวัน
-## godot --headless --path . --script res://tools/balance.gd -- <seed> <จำนวนวัน>
+## godot --headless --path . --script res://tools/balance.gd -- <seed> <จำนวนวัน> [hard]
 
 const WORK: Array[Villager.Task] = [Villager.Task.GO_TO_WORK, Villager.Task.GATHER, Villager.Task.HAUL,
 	Villager.Task.FETCH_INPUT, Villager.Task.CARRY_INPUT, Villager.Task.CRAFT]
@@ -12,6 +12,8 @@ func _init() -> void:
 	var days := int(arguments[1]) if arguments.size() > 1 else 3
 	var player := AutoPlayer.new(Simulation.new(Vector2i(64, 64), map_seed))
 	var sim := player.sim
+	if arguments.size() > 2:
+		sim.raids.level = Raids.Level.HARD
 	var lost := {"ตาย": 0, "ย้าย": 0}
 	sim.villager_died.connect(func(_who: Villager) -> void: lost["ตาย"] += 1)
 	sim.villager_left.connect(func(_who: Villager) -> void: lost["ย้าย"] += 1)

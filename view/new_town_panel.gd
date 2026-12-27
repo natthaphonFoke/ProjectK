@@ -2,7 +2,7 @@ class_name NewTownPanel
 extends PanelContainer
 ## เลือกแผนที่ก่อนตั้งเมืองใหม่ เห็นป่า หิน และน้ำทั้งแผนที่
 
-signal chosen(map_seed: int, peaceful: bool)
+signal chosen(map_seed: int, level: Raids.Level)
 
 const COLORS: Dictionary[int, Color] = {
 	WorldMap.Terrain.GRASS: Color("8fae5d"), WorldMap.Terrain.FOREST: Color("3f6b43"),
@@ -13,7 +13,7 @@ var map_seed := 0
 var _size: Vector2i
 var _picture := TextureRect.new()
 var _facts := Label.new()
-var _peace := CheckButton.new()
+var _level := LevelPicker.new()
 
 
 func setup(map_size: Vector2i) -> void:
@@ -32,14 +32,12 @@ func setup(map_size: Vector2i) -> void:
 	column.add_child(_picture)
 	_facts.add_theme_font_size_override(&"font_size", 14)
 	column.add_child(_facts)
-	_peace.text = "เมืองสงบ ไม่มีสัตว์ร้ายและโจร"
-	_peace.focus_mode = Control.FOCUS_NONE
-	column.add_child(_peace)
+	column.add_child(_level)
 	var row := HBoxContainer.new()
 	column.add_child(row)
 	_button(row, "แผนที่อื่น", another)
 	_button(row, "ปิด", hide)
-	_button(row, "ตั้งเมืองที่นี่", func() -> void: chosen.emit(map_seed, _peace.button_pressed)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(row, "ตั้งเมืองที่นี่", func() -> void: chosen.emit(map_seed, _level.level)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	visibility_changed.connect(func() -> void:
 		if visible and map_seed == 0:
 			another())

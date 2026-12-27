@@ -5,7 +5,7 @@ extends PanelContainer
 signal save_requested
 signal load_requested(path: String)
 signal new_town_requested
-signal peace_chosen(on: bool)
+signal level_chosen(level: Raids.Level)
 signal title_requested
 signal quit_requested
 
@@ -15,11 +15,7 @@ const AUTO_MARK := "_auto_"
 const MAX_AUTOSAVES := 5
 const LIST_HEIGHT := 260.0
 
-## เมืองนี้ไม่มีภัย
-var peaceful: bool:
-	set(on):
-		_peace.set_pressed_no_signal(on)
-var _peace := CheckButton.new()
+var level_picker := LevelPicker.new()
 var _list := VBoxContainer.new()
 
 
@@ -67,11 +63,9 @@ func setup(in_town := true) -> void:
 		_add_button(row, "หน้าแรก", title_requested.emit)
 		_add_button(row, "ออกจากเกม", quit_requested.emit)
 	_add_button(row, "ปิด", hide)
-	_peace.visible = in_town
-	_peace.text = "เมืองสงบ ไม่มีสัตว์ร้ายและโจร"
-	_peace.focus_mode = Control.FOCUS_NONE
-	_peace.toggled.connect(peace_chosen.emit)
-	column.add_child(_peace)
+	level_picker.visible = in_town
+	level_picker.chosen.connect(level_chosen.emit)
+	column.add_child(level_picker)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(520, LIST_HEIGHT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

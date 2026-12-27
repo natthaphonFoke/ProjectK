@@ -41,8 +41,8 @@ func tick(now: int) -> void:
 		state = State.OVER
 	elif now >= due and _sim.raids.is_calm():
 		var people := _sim.villagers.size()
-		var ogres := clampi(roundi(people / PEOPLE_PER_OGRE), OGRES.x, OGRES.y)
-		var goblins := clampi(roundi(people / PEOPLE_PER_GOBLIN), GOBLINS.x, GOBLINS.y)
+		var ogres := roundi(clampi(roundi(people / PEOPLE_PER_OGRE), OGRES.x, OGRES.y) * Raids.CROWD[_sim.raids.level])
+		var goblins := roundi(clampi(roundi(people / PEOPLE_PER_GOBLIN), GOBLINS.x, GOBLINS.y) * Raids.CROWD[_sim.raids.level])
 		# ไม่มีทางเข้าเมืองเลย กองทัพก็มาไม่ได้
 		if not _sim.raids.send(Foe.Kind.OGRE, ogres):
 			state = State.OVER
