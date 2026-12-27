@@ -81,7 +81,7 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 	# บ้านใหญ่แสดงครั้งเดียวจากหลังที่เป็นตัวแทน
 	visible = not building.is_merged() or building.is_block_anchor()
 	var rect := building.block if building.is_merged() else building.footprint()
-	position = Grid3D.rect_center(rect) if building.is_merged() else Grid3D.to_world(building.middle())
+	position = BuildingModels.spot_of(building, tier, site)
 	var just_done := _scaffold != null and building.is_done()
 	var polished := tier > _tier and _model != null
 	var front := building.front()
@@ -288,7 +288,7 @@ static func _overlay() -> StandardMaterial3D:
 		_unused_overlay = StandardMaterial3D.new()
 		_unused_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_unused_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_unused_overlay.albedo_color = Color(0.25, 0.25, 0.28, 0.5)
+		_unused_overlay.albedo_color = Color(0.25, 0.25, 0.28, 0.26)
 		# ลอยเหนือผิวนิดเดียว ถ้าทับพอดีจะเห็นเป็นลายเส้น
 		_unused_overlay.grow = true
 		_unused_overlay.grow_amount = 0.015

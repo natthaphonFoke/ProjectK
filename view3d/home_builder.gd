@@ -20,7 +20,7 @@ const DECK := 0.16
 const FLOOR := 0.05
 ## ของในสวนแตะพื้นแคบกว่าที่ที่มันจองไว้
 const THING_FOOT := 0.4
-const WATER_BED := -1.25
+const WATER_BED := -2.6
 
 ## สีหลังคากับบานหน้าต่างของแต่ละแนว บ้านในละแวกเดียวกันใช้สีเดียวกันแต่เข้มอ่อนไม่เท่ากัน
 const COLORS: Dictionary[StringName, Array] = {
@@ -129,6 +129,8 @@ class Home:
 	var height := 0.0
 	## กรอบของเรือนและของในสวนที่แตะพื้น
 	var feet: Array[Rect2] = []
+	## กรอบของตัวเรือนอย่างเดียว ใช้หาว่าพื้นบ้านอยู่สูงแค่ไหน
+	var walls: Array[Rect2] = []
 
 
 static var _parts: Dictionary[StringName, Array] = {}
@@ -143,6 +145,9 @@ var _points := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedVector2Array()
 var _marks := PackedVector2Array()
+## สีคูณของแต่ละจุด alpha 0 คือของที่วางตามพื้น (house.gdshader)
+var _tints := PackedColorArray()
+var _is_loose := false
 ## ของในสวนที่วางแล้ว: x z รัศมี
 var _things: Array[Vector3] = []
 
@@ -219,8 +224,11 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 		_stand_in_water()
 	if site.look != HomeRules.TREE:
 		_reach_water()
+		_is_loose = not site.is_afloat()
 		_fence_yard()
+	_is_loose = not site.is_afloat()
 	_fill_yard()
+	_is_loose = false
 	_leave_feet()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -228,6 +236,7 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 	arrays[Mesh.ARRAY_NORMAL] = _normals
 	arrays[Mesh.ARRAY_TEX_UV] = _colors
 	arrays[Mesh.ARRAY_TEX_UV2] = _marks
+	arrays[Mesh.ARRAY_COLOR] = _tints
 	_home.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_home.height = _home.mesh.get_aabb().end.y
 	return _home
@@ -240,6 +249,7 @@ func _leave_feet() -> void:
 	for body in _bodies:
 		if body.base < 0.5:
 			_home.feet.append(Rect2(body.x0, body.z0, body.x1 - body.x0, body.z1 - body.z0))
+			_home.walls.append(_home.feet[-1])
 	for thing in _things:
 		var r := thing.z * THING_FOOT
 		_home.feet.append(Rect2(thing.x - r, thing.y - r, r * 2.0, r * 2.0))
@@ -251,6 +261,10 @@ func _add(part: StringName, place: Transform3D) -> void:
 	_normals.append_array(Transform3D(place.basis, Vector3.ZERO) * (data[1] as PackedVector3Array))
 	_colors.append_array(data[2])
 	_marks.append_array(data[3])
+	var tints := PackedColorArray()
+	tints.resize(data[2].size())
+	tints.fill(Color(1, 1, 1, 0) if _is_loose else Color.WHITE)
+	_tints.append_array(tints)
 
 
 func _put(part: StringName, at: Vector3, turn := 0.0, size := Vector3.ONE) -> void:
@@ -681,7 +695,9 @@ func _wall(body: Body, side: int, level: int, y: float, high: float, kind: Strin
 		var version := _rng.randi() % kinds
 		_add(StringName(part + (str(version) if version else "")), place)
 		if level == 0 and body.base == 0.0:
+			# ฐานหินลึกลงไปอีกชั้น บ้านบนเนินจึงไม่ลอย
 			_add(&"foot", Transform3D(place.basis, place.origin))
+			_add(&"foot", Transform3D(place.basis, place.origin + Vector3.DOWN * 0.48))
 		if level > 0 and side == HomeSite.Face.FRONT and body.jetty > 0.0:
 			_add(&"joists", place)
 	if kind == "s" and not _is_hidden(body, from + (out - along) * 0.1 + Vector3.UP * (y + 0.6)):

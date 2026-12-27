@@ -964,6 +964,7 @@ func test_soils_make_the_land_varied() -> void:
 	var cell := Vector2i(knoll.middle.round())
 	var flat := town.world.level_at(cell) * Relief.RISE
 	check(relief.height_at(cell) > flat + 0.5, "a low hill is higher than the plain")
+	var before := relief.height_at(cell)
 	town.stock.add(Goods.Kind.WOOD, 100)
 	town.stock.add(Goods.Kind.STONE, 100)
 	town.world.set_terrain(cell, WorldMap.Terrain.GRASS)
@@ -972,8 +973,63 @@ func test_soils_make_the_land_varied() -> void:
 	var changed := soils.settle()
 	check(cell in changed, "the hill is levelled")
 	relief.settle(changed)
-	check(absf(relief.height_at(cell) - flat) < 0.01 or soils.knolls.any(func(one: Soils.Knoll) -> bool: return not one.is_levelled and one.rise_at(cell) > 0.0), "the ground is flat under it")
+	check(before - relief.height_at(cell) > 0.4 or soils.knolls.any(func(one: Soils.Knoll) -> bool: return not one.is_levelled and one.rise_at(cell) > 0.0), "the hill is gone under it")
 	check(soils.settle().is_empty(), "nothing changes twice")
+
+
+func test_the_land_rolls() -> void:
+	var town := Town.new(_hilly())
+	var soils := Soils.new(town)
+	var relief := Relief.new(town, soils)
+	var low := INF
+	var high := -INF
+	var hills: Dictionary[Vector2i, bool] = {}
+	for knoll in soils.knolls:
+		for cell in Town.cells_in(Rect2i(Vector2i(knoll.middle.round()), Vector2i.ONE).grow(ceili(knoll.reach) + 1)):
+			hills[cell] = true
+	var raised := 0
+	var steep := 0
+	var tilted := 0
+	var inland := 0
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, town.world.size)):
+		if Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)).all(func(near: Vector2i) -> bool: return town.is_water(near) and town.world.level_at(near) == 0):
+			raised += int(relief.height_at(cell) > 0.2)
+		if not town.world.is_plain(cell) or town.world.level_at(cell) != 0 or soils.water_near(cell) < 4.0 or soils.cliff_near(cell) < 5.0:
+			continue
+		if hills.has(cell):
+			continue
+		inland += 1
+		low = minf(low, relief.height_at(cell))
+		high = maxf(high, relief.height_at(cell))
+		var at := Vector2(cell)
+		var slope := Vector2(relief.height_at(at + Vector2(0.5, 0)) - relief.height_at(at - Vector2(0.5, 0)), relief.height_at(at + Vector2(0, 0.5)) - relief.height_at(at - Vector2(0, 0.5))).length() / Grid3D.CELL
+		steep += int(slope > 0.62)
+		tilted += int(slope > 0.05)
+	check(high - low > 0.9 and inland > 100, "open land goes up and down: %.2f to %.2f over %d" % [low, high, inland])
+	check(tilted > inland * 0.6, "most of it leans a little: %d of %d" % [tilted, inland])
+	check(raised == 0, "the sea stays level: %d" % raised)
+	check(steep == 0, "nowhere too steep to build on: %d" % steep)
+	# ใต้อาคารใหญ่เป็นลานราบที่ระดับของตัวเอง ไม่ใช่ที่ระดับน้ำ
+	town.stock.add(Goods.Kind.WOOD, 100)
+	town.stock.add(Goods.Kind.STONE, 100)
+	var middle := town.world.size / 2
+	var yard: Building = null
+	for spot in Town.cells_in(Rect2i(middle - Vector2i(6, 6), Vector2i(12, 12))):
+		yard = town.place_building(BuildingTypes.STOREHOUSE, spot)
+		if yard:
+			break
+	check(yard != null, "a storehouse stands")
+	var changed := relief.level_lots()
+	check(yard.origin in changed, "its ground changes")
+	relief.settle(changed)
+	var levels: Array[float] = []
+	for cell in yard.cells():
+		levels.append(relief.height_at(cell))
+	check(levels.max() - levels.min() < 0.05, "its ground is level: %s" % [levels])
+	check(levels.max() > 0.3, "and not down at the water")
+	check(relief.level_lots().is_empty(), "levelled once")
+	var whole := Relief.new(town, soils)
+	check(absf(whole.height_at(yard.origin) - relief.height_at(yard.origin)) < 0.01, "the same land after loading")
 
 
 func test_out_of_bounds() -> void:

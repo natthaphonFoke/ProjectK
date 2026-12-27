@@ -13,6 +13,9 @@ const LARGEST_GAP := 2
 ## ยิ่งต่ำยิ่งมีแนวไม้มาก
 const WILD := -0.24
 const STRAIGHTEN := 0.30
+## โค้งที่มุมเริ่มห่างจากมุมกี่ช่อง และแบ่งเป็นกี่ท่อน
+const BEND := 1.15
+const BENDS := 7
 ## ระยะในน้ำที่ภาพ far แยกได้ หน่วยเป็นช่อง
 const FAR := 10.0
 ## น้ำที่ล้อมด้วยแผ่นดินไม่เกินกี่ช่องเป็นบ่อ
@@ -157,7 +160,7 @@ func _cut_runs(chain: Array[Vector4i], edges: Dictionary[Vector4i, bool], is_loo
 	if is_loop and built.all(func(one: bool) -> bool: return one):
 		var loop := _line_of(chain, 0, count)
 		loop.append(loop[0])
-		found.append(_straight(loop))
+		found.append(_rounded(_straight(loop)))
 		return
 	# วงที่ก่อไม่ครบเริ่มอ่านจากช่องโหว่ แนวจะได้ไม่ขาดตรงรอยต่อ
 	if is_loop and built.any(func(one: bool) -> bool: return one):
@@ -173,7 +176,7 @@ func _cut_runs(chain: Array[Vector4i], edges: Dictionary[Vector4i, bool], is_loo
 		while to < count and built[to]:
 			to += 1
 		if to - i >= SHORTEST:
-			found.append(_straight(_line_of(chain, i, to)))
+			found.append(_rounded(_straight(_line_of(chain, i, to))))
 		i = to
 
 
@@ -203,6 +206,30 @@ static func _straight(line: PackedVector2Array) -> PackedVector2Array:
 	var first := _straight(line.slice(0, at + 1))
 	first.append_array(_straight(line.slice(at)).slice(1))
 	return first
+
+
+## มุมทุกมุมของแนวเป็นโค้งมน
+static func _rounded(line: PackedVector2Array) -> PackedVector2Array:
+	var is_loop := line[0].is_equal_approx(line[-1])
+	var count := line.size()
+	if count < 3:
+		return line
+	var soft := PackedVector2Array()
+	if not is_loop:
+		soft.append(line[0])
+	for i in range(0 if is_loop else 1, count - 1):
+		var middle := line[i]
+		var before := line[i - 1] if i > 0 else line[count - 2]
+		var after := line[i + 1]
+		var from := middle + (before - middle).limit_length(minf(BEND, before.distance_to(middle) * 0.5))
+		var to := middle + (after - middle).limit_length(minf(BEND, after.distance_to(middle) * 0.5))
+		for k in BENDS + 1:
+			var t := float(k) / BENDS
+			var at := from.lerp(middle, t).lerp(middle.lerp(to, t), t)
+			if soft.is_empty() or soft[-1].distance_to(at) > 0.02:
+				soft.append(at)
+	soft.append(soft[0] if is_loop else line[-1])
+	return soft
 
 
 ## ระยะจากแนวไม้ของทุกจุดรอบแนว ให้พื้นราบถึงแนวแล้วตกลงน้ำทันที

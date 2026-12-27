@@ -103,6 +103,8 @@ const GRAND_COLORS: Array[Array] = [
 	[Color("3f5a8a"), Color("f0c050")], [Color("7a3f6a"), Color("f0b85a")], [Color("2f6f6a"), Color("f2c860")],
 	[Color("9a3a44"), Color("f0c878")], [Color("4a4f7a"), Color("e8a860")]]
 
+## พื้นบ้านอยู่ระหว่างความสูงเฉลี่ยกับจุดสูงสุดใต้เรือน 0 ถึง 1
+const HOME_RISE := 0.75
 ## ลานโล่งในรั้ว ไม่มีผนังรอบ พื้นสึกตาม GroundView.WEARS แทน
 const OPEN_YARDS: Array[StringName] = [BuildingTypes.PASTURE, BuildingTypes.TRAINING_YARD]
 
@@ -205,6 +207,27 @@ static func feet(building: Building, tier: int, site: HomeSite) -> Array[Transfo
 		var band := Vector2(-1.0, Footings.LOW) if building.type == BuildingTypes.FOUNTAIN else Footings.WALL
 		found.append(Footings.under(house(_painted_kind(building)), place.translated_local(_painted_offset(building)), band))
 	return found
+
+
+## ที่ตั้งของอาคารในฉาก บ้านในย่านไม่ได้ปรับพื้นให้ราบ พื้นบ้านจึงอยู่เกือบเท่าจุดสูงสุดใต้เรือน ฐานหินปิดด้านที่ต่ำ
+static func spot_of(building: Building, tier: int, site: HomeSite) -> Vector3:
+	var spot := Grid3D.rect_center(building.block) if building.is_merged() else Grid3D.to_world(building.middle())
+	if site == null or Grid3D.relief == null:
+		return spot
+	var place := Transform3D(Basis(Vector3.UP, building.yaw()), spot)
+	var sum := 0.0
+	var count := 0
+	var most := -INF
+	for walls in HomeBuilder.build(site, tier, _number_of(HomePlan.Lot.of(building).core())).walls:
+		for corner: Vector2 in [Vector2(0, 0), Vector2(0.5, 0), Vector2(1, 0), Vector2(0, 0.5), Vector2(0.5, 0.5), Vector2(1, 0.5), Vector2(0, 1), Vector2(0.5, 1), Vector2(1, 1)]:
+			var at := walls.position + walls.size * corner
+			var height := Grid3D.floor_under(place * Vector3(at.x, 0, at.y))
+			sum += height
+			count += 1
+			most = maxf(most, height)
+	if count > 0:
+		spot.y = lerpf(sum / count, most, HOME_RISE)
+	return spot
 
 
 static func _number_of(at: Vector2i) -> int:

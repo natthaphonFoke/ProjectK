@@ -60,7 +60,8 @@ var _flat: PlaneMesh
 func setup(sim: Simulation) -> void:
 	_sim = sim
 	soils = Soils.new(sim.town) if Look.painted else null
-	Grid3D.relief = Relief.new(sim.town, soils) if soils or sim.world.is_hilly() else null
+	shores = Shores.new(sim.town) if Look.painted else null
+	Grid3D.relief = Relief.new(sim.town, soils, shores) if soils or sim.world.is_hilly() else null
 	var size := sim.world.size + Vector2i(PAD, PAD) * 2
 	_cells = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
 	if Look.painted:
@@ -79,6 +80,8 @@ func setup(sim: Simulation) -> void:
 	_paved_texture = ImageTexture.create_from_image(_paved)
 	_ground.set_shader_parameter(&"paved", _paved_texture)
 	_feet = Footings.new(sim.world.size, PAD)
+	if Look.painted:
+		_ground.set_shader_parameter(&"soil_paint", preload("res://assets/ground/soil_paint.png"))
 	_ground.set_shader_parameter(&"grass_paint", preload("res://assets/ground/grass.jpg"))
 	_ground.set_shader_parameter(&"road_paint", preload("res://assets/ground/road.jpg"))
 	_ground.set_shader_parameter(&"paving_paint", preload("res://assets/ground/paving.jpg"))
@@ -91,7 +94,6 @@ func setup(sim: Simulation) -> void:
 		Look.grass().set_shader_parameter(&"paved", _paved_texture)
 		for material: ShaderMaterial in [_ground, Look.grass()]:
 			material.set_shader_parameter(&"feet", _feet.texture)
-		shores = Shores.new(sim.town)
 		_water.set_shader_parameter(&"feet", _feet.texture)
 		_water.set_shader_parameter(&"shores", shores.far_texture)
 		for material: ShaderMaterial in [_ground, _water, Look.grass()]:
@@ -149,6 +151,9 @@ func _tell_heights() -> void:
 	for material in users:
 		material.set_shader_parameter(&"heights", Grid3D.relief.texture if Grid3D.relief else null)
 		material.set_shader_parameter(&"is_hilly", Grid3D.relief != null)
+	# ของในสวนของบ้านเอียงตามพื้นใน house.gdshader ซึ่งมีวัสดุหลายชุด จึงบอกผ่านค่ากลาง
+	if Look.painted and Grid3D.relief:
+		RenderingServer.global_shader_parameter_set(&"land_heights", Grid3D.relief.texture)
 
 
 ## ผู้เล่นปรับที่ดิน เปลี่ยนรูปพื้นทันที ของอื่นในฉากอ่านความสูงจากที่นี่
@@ -157,8 +162,11 @@ func reshape(cells: Array[Vector2i]) -> Array[Vector2i]:
 	if soils:
 		var around := soils.reshape(cells)
 		_tell_soils()
-		Grid3D.relief.reshape(cells, around)
-		cells = around
+		if shores:
+			shores.measure()
+			_water.set_shader_parameter(&"shores", shores.far_texture)
+			shores.refresh()
+		cells = Grid3D.relief.reshape(cells, around)
 	elif Grid3D.relief:
 		Grid3D.relief.reshape(cells, cells)
 	elif _sim.world.is_hilly():
@@ -169,9 +177,6 @@ func reshape(cells: Array[Vector2i]) -> Array[Vector2i]:
 		_paint(cell)
 	_texture.update(_cells)
 	if shores:
-		shores.measure()
-		_water.set_shader_parameter(&"shores", shores.far_texture)
-		shores.refresh()
 		_palisade.rebuild()
 	return cells
 
@@ -190,11 +195,18 @@ func settle() -> void:
 	if soils == null:
 		return
 	var cells := soils.settle()
+	var has_new_walls := shores.refresh()
+	if has_new_walls:
+		cells.append_array(Grid3D.relief.meet_shores())
+	cells.append_array(Grid3D.relief.level_lots())
+	if not cells.is_empty():
+		_tell_soils()
+		Grid3D.relief.settle(cells)
+		_shape_around(cells)
+	if has_new_walls:
+		_palisade.rebuild()
 	if cells.is_empty():
 		return
-	_tell_soils()
-	Grid3D.relief.settle(cells)
-	_shape_around(cells)
 	settled.emit(cells)
 
 
@@ -203,8 +215,6 @@ func refresh() -> void:
 	if Grid3D.relief:
 		_shape_around(Grid3D.relief.refresh())
 	_refresh_roads()
-	if shores and shores.refresh():
-		_palisade.rebuild()
 	_paint_yards()
 	_paved_texture.update(_paved)
 
@@ -307,9 +317,8 @@ func _find_walks() -> Dictionary[Vector2i, Vector2]:
 	for court in town.courts().courts:
 		for cell in court.cells:
 			if COURT_WAYS.has(court.feature) and not town.is_water(cell):
-				if town.era == 0:
-					walks[cell] = VILLAGE_LANE
-				else:
+				# ลานของหมู่บ้านเริ่มต้นเป็นหญ้า
+				if town.era > 0:
 					walks[cell] = WAYS[Streets.Way.COBBLE if court.cells.size() >= Courts.WIDE else COURT_WAYS[court.feature]]
 	for cell in town.road_cells():
 		if not town.is_water(cell) and not town.is_stairs(cell):

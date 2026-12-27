@@ -64,6 +64,14 @@ void vertex() {
 	// CUSTOM0 คือ UV ชุดที่สาม แต้มกลมอยู่ที่ x 1 ถึง 2 ส่วนอื่นเป็น 0
 	dab = CUSTOM0.x > 0.5 ? vec3(CUSTOM0.x * 2.0 - 3.0, CUSTOM0.y * 2.0 - 1.0, UV2.x) : vec3(0.0);
 	mat3 turn = mat3(MODEL_MATRIX);
+	if (CUSTOM0.w > 0.001) {
+		// แต้มใบไม้หันหาคนมองเสมอ ขอบจึงกลมทุกมุมกล้องและไม่ตัดกันเป็นเหลี่ยม (facing_dab ใน tools/blender/dabs.py)
+		// ขนาดติดลบคือแต้มที่ตั้งตรง ใบสนห้อยลง
+		vec2 corner = dab.xy * vec2(abs(CUSTOM0.z), CUSTOM0.w) * length(turn[0]);
+		float roll = CUSTOM0.z < 0.0 ? (UV2.x - 0.5) * 0.9 : UV2.x * 40.0;
+		corner = vec2(corner.x * cos(roll) - corner.y * sin(roll), corner.x * sin(roll) + corner.y * cos(roll));
+		push += INV_VIEW_MATRIX[0].xyz * corner.x + INV_VIEW_MATRIX[1].xyz * corner.y;
+	}
 	VERTEX += transpose(turn) * push / dot(turn[0], turn[0]);
 	seen_normal = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	int slot = int(UV.x * 16.0);
@@ -84,10 +92,11 @@ void vertex() {
 void fragment() {
 	// ขอบแต้มเป็นลอนมนเหมือนปลายพู่กันกลม
 	float angle = atan(dab.y, dab.x);
-	if (length(dab.xy) > 0.84 + 0.09 * sin(angle * 5.0 + dab.z * 30.0) + 0.06 * sin(angle * 3.0 + dab.z * 17.0)) {
+	if (length(dab.xy) > 0.92 + 0.035 * sin(angle * 5.0 + dab.z * 30.0) + 0.045 * sin(angle * 2.0 + dab.z * 17.0)) {
 		discard;
 	}
-	ALBEDO = tone;
+	// ในแต้มเดียวกันสีไล่นิดๆ เหมือนสีหมาด ขอบล่างจมลงไปในพุ่ม
+	ALBEDO = tone * (1.0 + 0.10 * dab.y - 0.10 * smoothstep(0.55, 0.95, length(dab.xy)));
 	NORMAL = normalize(seen_normal);
 	ROUGHNESS = 1.0;
 }

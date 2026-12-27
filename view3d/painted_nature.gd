@@ -258,6 +258,7 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			if _sides[cell] == Surroundings.Ground.WORK:
 				return
 			tuft.call(&"p_grass")
+			tuft.call(&"p_grass")
 			if furnished.has(cell):
 				return
 			# สวนหน้าบ้าน แต่ละบ้านปลูกดอกคนละสีเพราะสีเลือกเป็นหย่อม

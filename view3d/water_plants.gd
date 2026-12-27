@@ -57,7 +57,7 @@ func _find() -> void:
 		var is_near := Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)).any(func(near: Vector2i) -> bool:
 			return sim.world.in_bounds(near) and not sim.town.is_water(near))
 		var add := func(part: StringName, at: Vector2, size: float) -> void:
-			found.append([part, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), Grid3D.to_world(at) + Vector3.UP * (GroundView.WATER_HEIGHT + 0.015))])
+			found.append([part, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), Grid3D.to_water(at) + Vector3.UP * 0.015)])
 		if shore and is_rocky and rng.randf() < STONES:
 			add.call(&"l_stones", Vector2(cell) + Vector2(shore) * 0.12, rng.randf_range(0.8, 1.3))
 		elif is_near and ponds.has(cell) and patches.get_noise_2dv(cell) > (RARE if sim.world.level_at(cell) == 0 else RARE_HIGH):

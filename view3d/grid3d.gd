@@ -29,6 +29,11 @@ static func stand(point: Vector2) -> Vector3:
 	return place
 
 
+## ผิวน้ำที่จุดนี้ ท้องน้ำริมหาดต่ำกว่าระดับทะเล แต่ผิวน้ำไม่ต่ำตาม
+static func to_water(point: Vector2) -> Vector3:
+	return Vector3(point.x * CELL, maxf(height_at(point), 0.0) + GroundView.WATER_HEIGHT, point.y * CELL)
+
+
 ## พื้นใต้จุดนี้ในฉาก
 static func floor_under(place: Vector3) -> float:
 	return relief.height_at(Vector2(place.x, place.z) / CELL) if relief else 0.0

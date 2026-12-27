@@ -221,7 +221,7 @@ func _roam(critter: Critter, delta: float) -> void:
 	var at := critter.place
 	var stretch := 1.0
 	if swims:
-		at.y += GroundView.WATER_HEIGHT - 0.01 + sin(Look.now * 1.7 + critter.phase) * 0.025
+		at.y = maxf(at.y, 0.0) + GroundView.WATER_HEIGHT - 0.01 + sin(Look.now * 1.7 + critter.phase) * 0.025
 		turn *= Basis(Vector3.BACK, sin(Look.now * 1.4 + critter.phase) * 0.07)
 		# จุ่มหัวหาอาหาร
 		var dip := smoothstep(0.92, 0.99, sin(Look.now * 0.5 + critter.phase * 3.0))
@@ -300,7 +300,7 @@ func _sail(critter: Critter, delta: float) -> void:
 		at = point.call(critter.phase)
 		var ahead: Vector3 = point.call(critter.phase + 0.01) - at
 		critter.heading = atan2(ahead.x, ahead.z)
-	at.y = (Grid3D.floor_under(at) if critter.index < 2 else 0.0) + GroundView.WATER_HEIGHT + 0.06 + sin(Look.now * 1.1 + critter.index * 2.0) * 0.05
+	at.y = (maxf(Grid3D.floor_under(at), 0.0) if critter.index < 2 else 0.0) + GroundView.WATER_HEIGHT + 0.06 + sin(Look.now * 1.1 + critter.index * 2.0) * 0.05
 	var rock := Basis(Vector3.BACK, sin(Look.now * 0.9 + critter.index) * 0.06) * Basis(Vector3.RIGHT, sin(Look.now * 1.3 + critter.index) * 0.04)
 	_show(critter, at, Basis(Vector3.UP, critter.heading) * rock, Vector3.ONE)
 

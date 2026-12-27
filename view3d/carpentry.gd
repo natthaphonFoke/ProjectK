@@ -4,7 +4,12 @@ extends RefCounted
 
 ## ช่องสีใน house.gdshader
 enum Tone { STONE = 3, SLATE = 4, WOOD = 17, DARK = 18, CLOTH = 1 }
-const SIDES := 8
+const SIDES := 10
+const RAIL_SIDES := 10
+## ขอบกล่องมนแค่ไหน เทียบกับครึ่งของด้านที่แคบสุด
+const ROUNDING := 0.62
+
+static var _box_order := PackedInt32Array()
 
 var rng := RandomNumberGenerator.new()
 var _points := PackedVector3Array()
@@ -41,21 +46,112 @@ func _quad(corners: Array[Vector3], normals: Array[Vector3], lights: Array[float
 		_tints.append(foot if foot.a > 0.0 and (i == 0 or i == 3) else tint)
 
 
-## กล่องไม้ basis คือแกนขวา บน และหน้า size คือความกว้าง สูง และลึกทั้งชิ้น ล่างสุดไม่มีฝา foot คือสีที่โคนถ้าต่างจากยอด
+## กล่องไม้ขอบมน basis คือแกนขวา บน และหน้า size คือความกว้าง สูง และลึกทั้งชิ้น ล่างสุดไม่มีฝา foot คือสีที่โคนถ้าต่างจากยอด
 func box(middle: Vector3, basis: Basis, size: Vector3, tone: Tone, light := 1.0, tint := Color.WHITE, foot := Color(0, 0, 0, 0)) -> void:
-	var x := basis.x * size.x / 2.0
-	var y := basis.y * size.y / 2.0
-	var z := basis.z * size.z / 2.0
+	if _box_order.is_empty():
+		_plan_box()
+	var half := size / 2.0
+	var round_by := minf(half.x, minf(half.y, half.z)) * ROUNDING
 	var mark := rng.randf()
-	for side: Array in [[z, x, y, 0.86], [x, -z, y, 0.80], [-z, -x, y, 0.74], [-x, z, y, 0.80], [y, x, -z, 1.04]]:
-		var out: Vector3 = side[0]
-		var across: Vector3 = side[1]
-		var up: Vector3 = side[2]
-		var shade: float = side[3] * light
-		var normal := out.normalized()
-		# โคนมืดกว่ายอดนิดหนึ่ง
-		_quad([middle + out - across - up, middle + out - across + up, middle + out + across + up, middle + out + across - up],
-			[normal, normal, normal, normal], [shade * 0.88, shade, shade, shade * 0.88], tone, mark, tint, foot if up == y else Color(0, 0, 0, 0))
+	var points: Array[Vector3] = []
+	var normals: Array[Vector3] = []
+	var lights: Array[Vector2] = []
+	var tints: Array[Color] = []
+	# แต่ละมุมมีสามจุด จุดละด้าน ถอยเข้ามาจากขอบเท่ากัน แถบระหว่างด้านจึงโค้ง
+	for corner in 8:
+		var side := Vector3(1 if corner & 1 else -1, 1 if corner & 2 else -1, 1 if corner & 4 else -1)
+		for axis in 3:
+			var at := side * (half - Vector3.ONE * round_by)
+			at[axis] = side[axis] * half[axis]
+			points.append(middle + basis * at)
+			var out := Vector3.ZERO
+			out[axis] = side[axis]
+			normals.append((basis * out).normalized())
+			var shade := 1.04 if axis == 1 else 0.80 if axis == 0 else 0.86 if side.z > 0.0 else 0.74
+			# โคนมืดกว่ายอดนิดหนึ่ง
+			lights.append(Vector2((tone + 0.5) / 16.0, shade * light * (1.0 if side.y > 0.0 or axis == 1 else 0.88)))
+			tints.append(foot if foot.a > 0.0 and side.y < 0.0 else tint)
+	for index in _box_order:
+		_points.append(points[index])
+		_normals.append(normals[index])
+		_uvs.append(lights[index])
+		_marks.append(Vector2(mark, 0.0))
+		_tints.append(tints[index])
+
+
+## ลำดับสามเหลี่ยมของกล่องขอบมน จุดที่ corner * 3 + axis ใช้ร่วมกันทุกกล่อง
+static func _plan_box() -> void:
+	var add := func(quad: Array[int]) -> void:
+		for i: int in ([0, 1, 2, 0, 2, 3] if quad.size() == 4 else [0, 1, 2]):
+			_box_order.append(quad[i])
+	for axis in 3:
+		var a := 1 << ((axis + 1) % 3)
+		var b := 1 << ((axis + 2) % 3)
+		for up in 2:
+			if axis == 1 and up == 0:
+				continue
+			var from := up << axis
+			var quad: Array[int] = [from * 3 + axis, (from | b) * 3 + axis, (from | a | b) * 3 + axis, (from | a) * 3 + axis]
+			if up == 0:
+				quad.reverse()
+			add.call(quad)
+		# แถบมนตามขอบที่ขนานกับแกนนี้
+		var one := (axis + 1) % 3
+		var two := (axis + 2) % 3
+		for k in 4:
+			var from := (a if k & 1 else 0) | (b if k & 2 else 0)
+			var to := from | (1 << axis)
+			var quad: Array[int] = [from * 3 + one, from * 3 + two, to * 3 + two, to * 3 + one]
+			if k == 0 or k == 3:
+				quad.reverse()
+			add.call(quad)
+	for corner in 8:
+		var turned := (corner & 1) + ((corner >> 1) & 1) + ((corner >> 2) & 1)
+		var three: Array[int] = [corner * 3, corner * 3 + 1, corner * 3 + 2]
+		if turned % 2 == 1:
+			three.reverse()
+		add.call(three)
+
+
+## คานโค้งตามแนว หน้าตัดมน ปลายปิด line อยู่กลางคาน size คือความกว้างกับความสูง
+func rail(line: PackedVector3Array, size: Vector2, tone: Tone, light := 1.0, tint := Color.WHITE) -> void:
+	var mark := rng.randf()
+	var rings: Array[PackedVector3Array] = []
+	var outs: Array[PackedVector3Array] = []
+	for i in line.size():
+		var way := (line[mini(i + 1, line.size() - 1)] - line[maxi(i - 1, 0)]).normalized()
+		var side := way.cross(Vector3.UP).normalized()
+		var top := side.cross(way)
+		# ปลายท่อนสอบลงนิดหนึ่ง ไม่เป็นหน้าตัดคม
+		var slim := 0.86 if i == 0 or i == line.size() - 1 else 1.0
+		var ring := PackedVector3Array()
+		var out := PackedVector3Array()
+		for k in RAIL_SIDES:
+			var turn := TAU * (k + 0.5) / RAIL_SIDES
+			var normal := Vector2(cos(turn), sin(turn))
+			var reach := Vector2(signf(normal.x) * pow(absf(normal.x), 0.55), signf(normal.y) * pow(absf(normal.y), 0.55))
+			ring.append(line[i] + (side * reach.x * size.x + top * reach.y * size.y) * 0.5 * slim)
+			out.append((side * normal.x + top * normal.y).normalized())
+		rings.append(ring)
+		outs.append(out)
+	var shade := func(out: Vector3) -> float: return light * (0.88 + 0.16 * out.y)
+	for i in line.size() - 1:
+		for k in RAIL_SIDES:
+			var n := (k + 1) % RAIL_SIDES
+			_quad([rings[i][k], rings[i + 1][k], rings[i + 1][n], rings[i][n]], [outs[i][k], outs[i + 1][k], outs[i + 1][n], outs[i][n]],
+				[shade.call(outs[i][k]), shade.call(outs[i][k]), shade.call(outs[i][n]), shade.call(outs[i][n])], tone, mark, tint)
+	for end: int in [0, line.size() - 1]:
+		var way := (line[1] - line[0] if end else line[0] - line[1]).normalized() * (1.0 if end else 1.0)
+		if end:
+			way = (line[end] - line[end - 1]).normalized()
+		for k in RAIL_SIDES:
+			var n := (k + 1) % RAIL_SIDES
+			var a := rings[end][k]
+			var b := rings[end][n]
+			if end:
+				_quad([a, line[end] + way * 0.02, line[end] + way * 0.02, b], [way, way, way, way], [light * 0.9, light, light, light * 0.9], tone, mark, tint)
+			else:
+				_quad([b, line[end] + way * 0.02, line[end] + way * 0.02, a], [way, way, way, way], [light * 0.9, light, light, light * 0.9], tone, mark, tint)
 
 
 ## ไม้กลมจาก a ถึง b ผิวโค้งเรียบ โคนกับปลายหนาไม่เท่ากันได้
@@ -71,5 +167,11 @@ func pole(a: Vector3, b: Vector3, thick: float, tone: Tone, light := 1.0, tint :
 		var dim := light * (0.90 + 0.14 * from.y)
 		var next := light * (0.90 + 0.14 * to.y)
 		_quad([a + from * thick, b + from * tip, b + to * tip, a + to * thick], [from, from, to, to], [dim, dim, next, next], tone, mark, tint)
-		_quad([b + from * tip, b, b, b + to * tip], [way, way, way, way], [light * 1.08, light * 1.12, light * 1.12, light * 1.08], tone, mark, tint)
+		# หัวเสามน
+		var dome := b + way * tip * 0.34
+		var lean := (from + way).normalized()
+		var lean_to := (to + way).normalized()
+		_quad([b + from * tip, dome + from * tip * 0.62, dome + to * tip * 0.62, b + to * tip], [from, lean, lean_to, to], [dim, light * 1.06, light * 1.06, next], tone, mark, tint)
+		var crest := dome + way * tip * 0.10
+		_quad([dome + from * tip * 0.62, crest, crest, dome + to * tip * 0.62], [lean, way, way, lean_to], [light * 1.06, light * 1.12, light * 1.12, light * 1.06], tone, mark, tint)
 		_quad([a + to * thick, a, a, a + from * thick], [-way, -way, -way, -way], [light, light * 1.05, light * 1.05, light], tone, mark, tint)

@@ -64,12 +64,13 @@ void vertex() {
 	soil.rg *= 1.0 - smoothstep(0.1, 0.7, wall.r);
 	vec2 floor_kind = textureLod(paved, cell_uv(at.xz), 0.0).rg;
 	float rough = (middle - 0.5) * 0.5;
-	float room = 1.0 - smoothstep(0.34, 0.47, here.r + rough * 0.3);
+	float sandy = beach_at(ground - bank_drop(here.r, wall.r) + rough * 0.9, smoothstep(0.95, 0.70, soil.a), wall.r);
+	float room = (1.0 - smoothstep(0.34, 0.47, here.r + rough * 0.3)) * (1.0 - smoothstep(0.10, 0.75, sandy + (textureLod(noise, at.xz * 0.62 + 0.21, 0.0).r - 0.5) * 0.7));
 	// หญ้าเตี้ยลงแล้วล้ำขอบทางเข้าไปนิดหนึ่ง
 	float tuft = textureLod(noise, at.xz * 0.62 + 0.21, 0.0).r - 0.5;
 	float drift = (textureLod(noise, at.xz * 0.043 + 0.11, 0.0).r - 0.5) * 1.1 + (textureLod(noise, at.xz * 0.13 + 0.53, 0.0).r - 0.5) * 0.7;
 	vec2 way = textureLod(roads, cell_uv(at.xz), 0.0).rg;
-	room *= 1.0 - smoothstep(0.24, 0.50, way.r + tuft * 0.36 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r));
+	room *= 1.0 - smoothstep(0.32, 0.52, way.r + tuft * 0.36 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r));
 	room *= 1.0 - smoothstep(0.14, 0.40, floor_kind.g + tuft * 0.4 + drift * 0.75 * smoothstep(0.02, 0.10, floor_kind.g));
 	room *= 1.0 - smoothstep(0.34, 0.56, floor_kind.r + drift * 0.6 + tuft * 0.3);
 	// ขึ้นชิดผนังเป็นหย่อมๆ ไม่ทะลุเข้าไปในตัวบ้าน
@@ -79,9 +80,9 @@ void vertex() {
 	room *= 1.0 - 0.90 * smoothstep(0.16, 0.62, soil.g + rough * 0.3 + tuft * 0.45);
 	room *= 1.0 - smoothstep(0.14, 0.56, soil.r + rough * 0.3 + tuft * 0.45);
 	room *= 1.0 - smoothstep(0.38, 0.60, textureLod(brooks, cell_uv(at.xz), 0.0).r + tuft * 0.3);
-	room *= 1.0 - 0.45 * smoothstep(0.45, 1.20, cliff);
+	room *= 1.0 - 0.25 * smoothstep(0.45, 1.20, cliff);
 	// สนามเตี้ยติดดิน ทุ่งสูงถึงเข่า เปลี่ยนเป็นหย่อมๆ
-	float tall = room * mix(0.34, 1.15, smoothstep(0.12, 0.92, soil.b + (middle - 0.5) * 0.35)) * (0.75 + 0.5 * middle);
+	float tall = room * mix(0.58, 1.20, smoothstep(0.12, 0.92, soil.b + (middle - 0.5) * 0.35)) * (0.75 + 0.5 * middle);
 	tall *= 1.0 - 0.52 * season.w;
 	float up = UV.y;
 	float power = gust(at.xz);
@@ -92,7 +93,8 @@ void vertex() {
 	vec2 lean = WIND * (power * 0.24 + flutter * (0.5 + power)) + away * 0.30;
 	at.y = at.y * tall * (1.0 - 0.6 * max(press, 0.0)) - (1.0 - smoothstep(0.0, 0.15, room)) * 0.3;
 	at.xz += lean * up * up * tall;
-	at.y += ground;
+	// ริมตลิ่งยุบไปกับพื้น ใบที่ไม่มีที่ขึ้นจมหายไปทั้งใบ
+	at.y += ground - bank_drop(here.r, wall.r) - (1.0 - smoothstep(0.02, 0.12, room)) * 1.6;
 	mat3 turn = mat3(MODEL_MATRIX);
 	VERTEX = transpose(turn) * (at - MODEL_MATRIX[3].xyz) / dot(turn[0], turn[0]);
 	NORMAL = vec3(0.0, 1.0, 0.0);

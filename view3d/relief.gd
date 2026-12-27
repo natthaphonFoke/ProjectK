@@ -2,7 +2,8 @@ class_name Relief
 extends RefCounted
 ## ความสูงของพื้นทั้งแผนที่ ละเอียด STEPS จุดต่อช่อง คิดจากระดับของแต่ละช่อง
 ## ที่ราบราบทั้งช่อง ขอบผาเป็นเส้นโค้งในช่องหน้าผา ทางลาดและบันไดเป็นทางตรง ภูเขาเป็นสันตะปุ่มตะป่ำ
-## เนินเตี้ย (Soils.knolls) กับร่องลำธารเล็กซ้อนอยู่บนที่ราบ
+## ที่ราบเป็นลอนสูงต่ำทั้งแผนที่เหมือนพื้นจริง มนลงหาน้ำ ใต้อาคารใหญ่ปรับเป็นลานราบที่ระดับของตัวเอง
+## เนินเตี้ย (Soils.knolls) กับร่องลำธารเล็กซ้อนอยู่บนนั้นอีกที
 ## ของทุกอย่างในฉากได้ความสูงจาก Grid3D.to_world() ซึ่งอ่านจากที่นี่
 
 ## ต้องตรงกับ floor_at() ใน painted/grass.gdshader
@@ -21,6 +22,20 @@ const DROP := Vector2(0.075, 0.150)
 ## ตลิ่งหญ้ามนตั้งแต่ก่อนถึงขอบเท่านี้
 const ROUND := 0.13
 const PAD := 2
+## ลอนของพื้น หน่วยของฉาก: ยกจากน้ำเท่าไร ลอนเล็กกับลอนใหญ่สูงต่ำเท่าไร และถี่แค่ไหน (ต่อช่อง)
+## วัดจากกรอบวางของในภาพอ้างอิง: ตลิ่งขึ้นจากน้ำราว 18-25 องศา ทุ่งราว 10-19 องศา แถวบ้านราว 5-20 องศา
+const LIFT := 1.25
+const SMALL := 0.80
+const SMALL_OFTEN := 0.105
+const BROAD := 0.95
+const BROAD_OFTEN := 0.042
+const LOWEST := 0.30
+## ลอนโตเต็มที่เมื่อห่างน้ำและห่างผากี่ช่อง
+const FROM_WATER := Vector2(-0.1, 2.3)
+const FROM_CLIFF := Vector2(0.8, 3.2)
+## ฝั่งธรรมชาติลาดลงเป็นหาดถึงผิวน้ำ ต่ำลงเท่านี้ที่ริมน้ำ เริ่มลาดห่างน้ำกี่ช่อง ริมแนวไม้กั้นคลื่นไม่ลาด
+const BEACH_DIP := 0.46
+const BEACH_FROM := Vector2(3.4, 1.0)
 
 var top := 0.0
 var texture: ImageTexture
@@ -37,6 +52,17 @@ static var _banks: FastNoiseLite
 ## ความสูงก่อนมีเนินเตี้ยและลำธาร
 var _bare := PackedFloat32Array()
 var _soils: Soils
+## ลอนล้วนๆ ของแต่ละจุดก่อนคูณแรงของช่อง ไม่ขึ้นกับแผนที่
+var _waves := PackedFloat32Array()
+## แรงของลอนต่อช่อง 0 ราบ 1 เต็มที่
+var _lifts := PackedFloat32Array()
+## ช่องใต้อาคารใหญ่ -> ความสูงของลานนั้น
+## หาดลาดลงแค่ไหนต่อช่อง 0 ไม่ใช่หาด 1 ริมน้ำ
+var _dips := PackedFloat32Array()
+var _shores: Shores
+var _lots: Dictionary[Vector2i, float] = {}
+## ลอนที่ปรับใต้อาคารแล้ว บวกอยู่บน _bare
+var _swell := PackedFloat32Array()
 ## ระดับของทุกช่อง มีขอบ PAD รอบแผนที่
 var _levels := PackedInt32Array()
 var _wide: int
@@ -44,8 +70,9 @@ var _wide: int
 var _weights: Array[PackedFloat32Array] = []
 
 
-func _init(town: Town, soils: Soils = null) -> void:
+func _init(town: Town, soils: Soils = null, shores: Shores = null) -> void:
 	_town = town
+	_shores = shores
 	_soils = soils
 	_wobble.seed = 5
 	_wobble.frequency = 0.17
@@ -64,11 +91,17 @@ func _init(town: Town, soils: Soils = null) -> void:
 	_kinds.resize(_bare.size())
 	_find_stairs()
 	_shape(Rect2i(Vector2i.ZERO, _size))
+	_swell.resize(_bare.size())
+	if _soils:
+		_make_waves()
+		_find_lifts()
+		_find_dips()
+		_find_lots()
 	settle()
 
 
-## ผู้เล่นปรับที่ดิน changed คือช่องที่เปลี่ยน redo คือช่องที่เนินเตี้ยหรือลำธารเปลี่ยนตามไปด้วย
-func reshape(changed: Array[Vector2i], redo: Array[Vector2i]) -> void:
+## ผู้เล่นปรับที่ดิน changed คือช่องที่เปลี่ยน redo คือช่องที่เนินเตี้ยหรือลำธารเปลี่ยนตามไปด้วย คืนทุกช่องที่พื้นอาจเปลี่ยน
+func reshape(changed: Array[Vector2i], redo: Array[Vector2i]) -> Array[Vector2i]:
 	_find_stairs()
 	var area := Rect2i(changed[0], Vector2i.ONE)
 	for cell in changed:
@@ -78,7 +111,186 @@ func reshape(changed: Array[Vector2i], redo: Array[Vector2i]) -> void:
 	for cell in Town.cells_in(area.grow(REACH)):
 		if _town.world.in_bounds(cell):
 			cells.append(cell)
+	if _soils:
+		cells.append_array(_find_lifts())
+		cells.append_array(_find_dips())
+		cells.append_array(_find_lots())
 	settle(cells)
+	return cells
+
+
+## เรียกเมื่อเมืองเปลี่ยน อาคารใหญ่หลังใหม่ได้ลานราบ คืนช่องที่พื้นเปลี่ยน
+func level_lots() -> Array[Vector2i]:
+	return _find_lots() if _soils else [] as Array[Vector2i]
+
+
+## เรียกเมื่อแนวไม้กั้นน้ำเปลี่ยน หลังแนวไม้พื้นราบ ที่เหลือเป็นหาด คืนช่องที่พื้นเปลี่ยน
+func meet_shores() -> Array[Vector2i]:
+	return _find_dips() if _soils else [] as Array[Vector2i]
+
+
+func _find_dips() -> Array[Vector2i]:
+	var before := _dips
+	_dips = PackedFloat32Array()
+	_dips.resize(_size.x * _size.y)
+	var walled: Dictionary[Vector2i, bool] = {}
+	if _shores:
+		for wall in _shores.walls:
+			for i in wall.size():
+				for near in Town.cells_in(Rect2i(Vector2i(wall[i].round()), Vector2i.ONE).grow(1)):
+					walled[near] = true
+				if i > 0:
+					var steps := ceili(wall[i].distance_to(wall[i - 1]))
+					for k in range(1, steps):
+						for near in Town.cells_in(Rect2i(Vector2i(wall[i - 1].lerp(wall[i], float(k) / steps).round()), Vector2i.ONE).grow(1)):
+							walled[near] = true
+	var world := _town.world
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+		if walled.has(cell) or not world.is_plain(cell) or world.level_at(cell) != 0:
+			continue
+		var far := _soils.water_near(cell)
+		if far >= BEACH_FROM.x:
+			continue
+		_dips[cell.y * _size.x + cell.x] = smoothstep(BEACH_FROM.x, BEACH_FROM.y, far)
+		if far > 1.6:
+			continue
+		# ท้องน้ำข้างๆ ต่ำเท่ากัน หาดจึงลงน้ำต่อเนื่อง
+		for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(2)):
+			if world.in_bounds(near) and world.is_water(near) and world.level_at(near) == 0 and not walled.has(near):
+				var index := near.y * _size.x + near.x
+				_dips[index] = maxf(_dips[index], 1.0 if maxi(absi(near.x - cell.x), absi(near.y - cell.y)) < 2 else 0.6)
+	var changed: Array[Vector2i] = []
+	if before.size() == _dips.size():
+		for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+			if before[cell.y * _size.x + cell.x] != _dips[cell.y * _size.x + cell.x]:
+				_add_around(cell, changed)
+	return changed
+
+
+func _make_waves() -> void:
+	var small := FastNoiseLite.new()
+	small.seed = 71
+	small.frequency = SMALL_OFTEN
+	small.fractal_type = FastNoiseLite.FRACTAL_NONE
+	var broad := FastNoiseLite.new()
+	broad.seed = 72
+	broad.frequency = BROAD_OFTEN
+	broad.fractal_type = FastNoiseLite.FRACTAL_NONE
+	_waves.resize(_bare.size())
+	for y in _size.y * STEPS + 1:
+		for x in _across:
+			var at := Vector2(x, y) / STEPS
+			_waves[y * _across + x] = LIFT + small.get_noise_2dv(at) * SMALL + broad.get_noise_2dv(at) * BROAD
+
+
+## ลอนแรงแค่ไหนในแต่ละช่อง ริมน้ำ ริมผา และริมลำธารราบลง คืนช่องที่เปลี่ยน
+func _find_lifts() -> Array[Vector2i]:
+	var before := _lifts
+	_lifts = PackedFloat32Array()
+	_lifts.resize(_size.x * _size.y)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+		_lifts[cell.y * _size.x + cell.x] = 0.0 if _town.world.is_water(cell) else smoothstep(FROM_WATER.x, FROM_WATER.y, _soils.water_near(cell)) * smoothstep(FROM_CLIFF.x, FROM_CLIFF.y, _soils.cliff_near(cell))
+	for brook in _soils.brooks:
+		var last := Vector2i.MAX
+		for point in brook.points:
+			var middle := Vector2i(point.round())
+			if middle == last:
+				continue
+			last = middle
+			for cell in Town.cells_in(Rect2i(middle, Vector2i.ONE).grow(2)):
+				if _town.world.in_bounds(cell):
+					var index := cell.y * _size.x + cell.x
+					_lifts[index] = minf(_lifts[index], smoothstep(0.9, 3.2, Vector2(cell - middle).length()) * 0.8)
+	var changed: Array[Vector2i] = []
+	if before.size() == _lifts.size():
+		for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+			if before[cell.y * _size.x + cell.x] != _lifts[cell.y * _size.x + cell.x]:
+				_add_around(cell, changed)
+	return changed
+
+
+## อาคารที่โมเดลมีลานในตัวยืนบนลานราบ บ้านในย่านยืนตามพื้นได้เองจึงไม่ต้องปรับ
+func _find_lots() -> Array[Vector2i]:
+	var before := _lots
+	_lots = {}
+	for building: Building in _town.buildings.values():
+		if _town.site_of(building):
+			continue
+		var cells := building.cells()
+		var sum := 0.0
+		for cell in cells:
+			sum += _roll_at((cell.y * STEPS + STEPS / 2) * _across + cell.x * STEPS + STEPS / 2, _lifts[cell.y * _size.x + cell.x])
+		for cell in cells:
+			_lots[cell] = maxf(sum / cells.size(), 0.0)
+	var changed: Array[Vector2i] = []
+	for cell in before.merged(_lots):
+		if before.get(cell, -1.0) != _lots.get(cell, -1.0):
+			_add_around(cell, changed)
+	return changed
+
+
+func _add_around(cell: Vector2i, cells: Array[Vector2i]) -> void:
+	for near in Neighborhoods.around(cell):
+		if _town.world.in_bounds(near):
+			cells.append(near)
+	cells.append(cell)
+
+
+func _roll_at(index: int, lift: float) -> float:
+	return lift * maxf(_waves[index], LOWEST)
+
+
+## ค่าต่อช่องเกลี่ยเป็นค่าต่อจุดแบบ B-spline เฉพาะจุดใน box คิดทีละแกนจึงเร็ว
+func _spread(value_at: Callable, box: Rect2i) -> PackedFloat32Array:
+	var from := Vector2i((Vector2(box.position - Vector2i.ONE * (STEPS / 2)) / STEPS).floor()) - Vector2i.ONE
+	var to := Vector2i((Vector2(box.end - Vector2i.ONE * (STEPS / 2)) / STEPS).floor()) + Vector2i.ONE * 3
+	var wide := to.x - from.x
+	var values := PackedFloat32Array()
+	values.resize(wide * (to.y - from.y))
+	for y in to.y - from.y:
+		for x in wide:
+			values[y * wide + x] = value_at.call((from + Vector2i(x, y)).clamp(Vector2i.ZERO, _size - Vector2i.ONE))
+	var rows := PackedFloat32Array()
+	rows.resize(box.size.x * (to.y - from.y))
+	for x in box.size.x:
+		var at := box.position.x + x - STEPS / 2
+		var cell := floori(float(at) / STEPS)
+		var w := _weights[at - cell * STEPS]
+		var first := cell - 1 - from.x
+		for y in to.y - from.y:
+			var i := y * wide + first
+			rows[y * box.size.x + x] = values[i] * w[0] + values[i + 1] * w[1] + values[i + 2] * w[2] + values[i + 3] * w[3]
+	var spots := PackedFloat32Array()
+	spots.resize(box.size.x * box.size.y)
+	for y in box.size.y:
+		var at := box.position.y + y - STEPS / 2
+		var cell := floori(float(at) / STEPS)
+		var w := _weights[at - cell * STEPS]
+		var i := (cell - 1 - from.y) * box.size.x
+		for x in box.size.x:
+			spots[y * box.size.x + x] = rows[i + x] * w[0] + rows[i + box.size.x + x] * w[1] + rows[i + box.size.x * 2 + x] * w[2] + rows[i + box.size.x * 3 + x] * w[3]
+	return spots
+
+
+func _raise_swell(box: Rect2i) -> void:
+	var lift := _spread(func(cell: Vector2i) -> float: return _lifts[cell.y * _size.x + cell.x], box)
+	var dip := _spread(func(cell: Vector2i) -> float: return _dips[cell.y * _size.x + cell.x], box)
+	var has_lots := _lots.keys().any(func(cell: Vector2i) -> bool: return box.grow(STEPS * 2).has_point(cell * STEPS))
+	var share := PackedFloat32Array()
+	var level := PackedFloat32Array()
+	if has_lots:
+		share = _spread(func(cell: Vector2i) -> float: return 1.0 if _lots.has(cell) else 0.0, box)
+		level = _spread(func(cell: Vector2i) -> float: return _lots.get(cell, 0.0), box)
+	for y in box.size.y:
+		for x in box.size.x:
+			var i := y * box.size.x + x
+			var index := (box.position.y + y) * _across + box.position.x + x
+			var high := _roll_at(index, lift[i]) - dip[i] * BEACH_DIP
+			if has_lots and share[i] > 0.0:
+				# ลานราบเต็มผืนอาคาร แล้วลาดกลับไปหาลอนภายในช่องเดียว
+				high = lerpf(high, level[i] / share[i], smoothstep(0.02, 0.24, share[i]))
+			_swell[index] = high
+			_heights[index] += high
 
 
 ## คืนช่องบันไดที่เพิ่งเพิ่มหรือหายไป พื้นตรงนั้นเปลี่ยนแล้ว
@@ -192,6 +404,7 @@ func settle(cells: Array[Vector2i] = []) -> void:
 			for x in range(box.position.x, box.end.x):
 				_heights[y * _across + x] = _bare[y * _across + x]
 	if _soils:
+		_raise_swell(box)
 		for knoll in _soils.knolls:
 			if not knoll.is_levelled:
 				_raise_knoll(knoll, box)
@@ -240,7 +453,7 @@ func _dig(brook: Soils.Brook, within: Rect2i) -> void:
 				var is_lip := _kinds[index] == 0 and i <= brook.fall + 2
 				if _kinds[index] == 1 or is_lip:
 					var far := point.distance_to(Vector2(x, y) / STEPS - Vector2(0.5, 0.5))
-					_heights[index] = minf(_heights[index], (lip if is_lip else _bare[index]) - deep * smoothstep(Soils.BANK, Soils.BANK * 0.35, far))
+					_heights[index] = minf(_heights[index], (lip if is_lip else _bare[index] + _swell[index]) - deep * smoothstep(Soils.BANK, Soils.BANK * 0.35, far))
 
 
 ## ช่องที่ระดับต่างกันมาชนกันตรงๆ มีแต่ที่น้ำตก ขอบนั้นเป็นของช่องบน

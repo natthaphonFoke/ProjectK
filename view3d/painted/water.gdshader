@@ -10,6 +10,8 @@ uniform sampler2D walls : filter_linear, repeat_disable;
 // r ระยะถึงฝั่ง g เป็นบ่อ (Shores)
 uniform sampler2D shores : filter_linear, repeat_disable;
 uniform sampler2D feet : filter_linear, repeat_disable;
+uniform sampler2D heights : filter_linear, repeat_disable;
+uniform bool is_hilly = false;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform vec2 map_size;
 uniform float cell_size;
@@ -44,8 +46,11 @@ void fragment() {
 	float b = texture(noise, place * 0.071 - vec2(now * 0.003, now * 0.004)).r;
 	// ห่างฝั่งกี่หน่วย
 	float out_far = max((rounded(shores, place / cell_size + 0.5 + pad) * 10.0 - 0.5) * cell_size, 0.0);
-	float out_near = clamp((wet - SHORE) / (1.0 - SHORE), 0.0, 1.0) * 0.9;
-	float far = mix(max(out_far, out_near), max((wall.g - 0.5) * 2.0 * cell_size - 0.12, 0.0), smoothstep(0.25, 0.75, wall.r));
+	// น้ำลึกจริงแค่ไหนตรงนี้ คิดจากพื้นหาดเดียวกับที่เห็น ฟองจึงเกาะขอบน้ำพอดี
+	float bed = is_hilly ? textureLod(heights, ((place / cell_size + 0.5) * 4.0 + 0.5) / vec2(textureSize(heights, 0)), 0.0).r : 0.0;
+	float over = WATER_AT - min(bed, 0.0) + bank_drop(depth, wall.r);
+	float out_near = clamp(over, 0.0, 0.7) * 1.9;
+	float far = mix(mix(out_near, max(out_far, out_near), smoothstep(0.35, 0.7, over)), max((wall.g - 0.5) * 2.0 * cell_size - 0.12, 0.0), smoothstep(0.25, 0.75, wall.r));
 	float calm = texture(shores, cell_uv(place)).g;
 
 	// แกนตามจอแต่ติดอยู่กับน้ำ x ขวาง y ลึกเข้าไปในภาพ
@@ -85,7 +90,7 @@ void fragment() {
 
 	// โคนตลิ่งและโคนไม้ละลายหายไปในน้ำ ไม่ตัดเป็นเส้น
 	float foot = smoothstep(0.75, 0.0, far + shiver * 0.3);
-	color = mix(color, mix(vec3(0.600, 0.665, 0.590), vec3(0.400, 0.520, 0.490), smoothstep(0.25, 0.75, wall.r)), foot * 0.55 * (1.0 - calm));
+	color = mix(color, mix(vec3(0.680, 0.715, 0.600), vec3(0.400, 0.520, 0.490), smoothstep(0.25, 0.75, wall.r)), foot * 0.55 * (1.0 - calm));
 
 	// เกล็ดแดด: จุดขาวเล็กห่างๆ กลางน้ำ ค่อยๆ ติดดับ
 	vec2 dot_at = along * vec2(0.46, 0.50);
@@ -98,8 +103,8 @@ void fragment() {
 
 	// ฟองขาวเป็นขีดสั้นๆ เล็กๆ เกาะรอบฝั่ง แน่นที่โคนแล้วจางเร็ว ขยับเข้าออกช้าๆ
 	float swell = sin(now * 0.6 + a * 9.0 + place.x * 0.12) * 0.07;
-	float crumbs = texture(noise, along * vec2(0.50, 1.25) + vec2(now * 0.004, sin(now * 0.3) * 0.015)).r * 0.55
-			+ texture(noise, along * vec2(1.15, 2.60) - vec2(now * 0.005, 0.0) + 0.37).r * 0.45;
+	float crumbs = texture(noise, along * vec2(0.30, 0.82) + vec2(now * 0.004, sin(now * 0.3) * 0.015)).r * 0.55
+			+ texture(noise, along * vec2(0.72, 1.75) - vec2(now * 0.005, 0.0) + 0.37).r * 0.45;
 	// บางช่วงฟองหนา บางช่วงแทบไม่มี
 	float patchy = smoothstep(0.34, 0.62, b);
 	float band = smoothstep(mix(0.9, 2.5, patchy), 0.05, far + swell);
@@ -107,7 +112,7 @@ void fragment() {
 	// ไกลจนเห็นเศษไม่ชัด เหลือเป็นขอบขาวนวล
 	foam = mix(band * band * 0.42, foam, 1.0 - smoothstep(0.07, 0.18, zoom));
 	foam *= 1.0 - 0.80 * calm;
-	color = mix(color, vec3(0.965, 0.985, 0.975), foam * 0.93);
+	color = mix(color, mix(vec3(0.965, 0.985, 0.975), vec3(0.965, 0.950, 0.870), smoothstep(0.9, 0.1, far) * (1.0 - smoothstep(0.25, 0.75, wall.r))), foam * 0.93);
 	// น้ำแข็งบางริมฝั่ง
 	color = mix(color, vec3(0.84, 0.91, 0.95), smoothstep(1.4, 0.7, far + (b - 0.5) * 1.6) * season.w * 0.8);
 
@@ -115,5 +120,5 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	ROUGHNESS = 1.0;
 	// ริมตื้นใสจนเห็นตลิ่งข้างใต้ บ่อน้ำทึบกว่า
-	ALPHA = mix(mix(0.42, 1.0, smoothstep(SHORE, 0.96, depth)), 1.0, foam);
+	ALPHA = mix(mix(0.42, 1.0, smoothstep(0.0, 0.75, over)), 1.0, foam);
 }

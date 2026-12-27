@@ -71,6 +71,19 @@ float behind_wall(float wet, vec2 wall) {
 	return mix(wet, sharp, smoothstep(0.25, 0.75, wall.r));
 }
 
+// ผิวน้ำ ต้องตรงกับ GroundView.WATER_HEIGHT
+const float WATER_AT = -0.5;
+
+// พื้นยุบต่อจากหาด (Relief.BEACH_DIP) ลงไปเป็นท้องน้ำเท่าไร หลังแนวไม้ตกลงทันที
+float bank_drop(float wet, float walled) {
+	return mix(pow(smoothstep(0.30, 0.95, wet), 3.0), pow(smoothstep(0.30, 0.95, wet), 1.4), smoothstep(0.25, 0.75, walled)) * 1.5;
+}
+
+// 0 หญ้า 1 ทราย ตามความสูงเหนือผิวน้ำของหาด near คือใกล้น้ำทะเลแค่ไหน
+float beach_at(float height, float near, float walled) {
+	return smoothstep(0.86, 0.26, height - WATER_AT) * near * (1.0 - smoothstep(0.1, 0.6, walled));
+}
+
 // หย่อมหญ้าสีเข้มเป็นวงกว้างในทุ่งสีสด
 float dapple(sampler2D noise_map, vec2 at) {
 	return smoothstep(0.50, 0.63, textureLod(noise_map, at * 0.024 + 0.77, 0.0).r * 0.8 + textureLod(noise_map, at * 0.085 + 0.2, 0.0).r * 0.2);

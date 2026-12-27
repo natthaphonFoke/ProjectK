@@ -45,3 +45,7 @@ season={
 "type": "vec4",
 "value": Vector4(1, 0, 0, 0)
 }
+land_heights={
+"type": "sampler2D",
+"value": ""
+}

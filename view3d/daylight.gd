@@ -47,7 +47,7 @@ func _ready() -> void:
 	add_child(_sun)
 	if Look.painted:
 		# เงาบางและอมฟ้า หมอกอยู่ไกลสุดขอบภาพเท่านั้น
-		_sun.shadow_opacity = 0.86
+		_sun.shadow_opacity = 0.68
 		_sun.shadow_blur = 2.0
 	_environment.background_mode = Environment.BG_COLOR
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -77,7 +77,7 @@ func set_hour(value: float) -> void:
 	_environment.fog_light_color = _environment.background_color
 	if Look.painted:
 		_environment.ambient_light_color = _environment.ambient_light_color.lerp(PAINTED_AMBIENT, 0.45)
-		_environment.ambient_light_energy *= 1.25
+		_environment.ambient_light_energy *= 1.42
 	if Look.painted:
 		var bright := clampf(_sun.light_energy, 0.0, 1.0) if hour > SUNRISE and hour < SUNSET else 0.0
 		_sun.light_color = _sun.light_color.lerp(AUTUMN_LIGHT, Look.season.z * 0.35).lerp(WINTER_LIGHT, Look.season.w * 0.2)

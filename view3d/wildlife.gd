@@ -268,7 +268,7 @@ func _leap(index: int, delta: float) -> void:
 		var cell := Grid3D.to_cell(_focus + Vector3(_rng.randf_range(-NEAR, NEAR), 0, _rng.randf_range(-NEAR, NEAR)) * 1.2)
 		if Look.season.w > 0.5 or not Neighborhoods.around(cell).all(func(near: Vector2i) -> bool: return _sim.town.is_open_water(near)) or not _sim.town.is_open_water(cell):
 			return
-		fish.from = Grid3D.to_world(Vector2(cell)) + Vector3.UP * GroundView.WATER_HEIGHT
+		fish.from = Grid3D.to_water(Vector2(cell))
 		fish.way = Vector3.FORWARD.rotated(Vector3.UP, _rng.randf() * TAU)
 		fish.age = 0.0
 		_splash(fish.from)

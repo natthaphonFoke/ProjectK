@@ -358,7 +358,7 @@ func _line_shore(places: Dictionary[StringName, Array]) -> void:
 			if _is_water(spot) and not used.has(spot) and (step == side_of or _is_water(spot + side_of)):
 				used[spot] = true
 				var lies := turn + (PI / 2.0 if step == side_of else 0.0) + 0.15
-				places.get_or_add(&"boat", []).append(Transform3D(Basis(Vector3.UP, lies + PI / 2.0), Grid3D.to_world(Vector2(spot) - Vector2(step) * 0.12) + Vector3.UP * GroundView.WATER_HEIGHT))
+				places.get_or_add(&"boat", []).append(Transform3D(Basis(Vector3.UP, lies + PI / 2.0), Grid3D.to_water(Vector2(spot) - Vector2(step) * 0.12)))
 				break
 
 

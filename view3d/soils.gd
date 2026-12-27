@@ -167,6 +167,10 @@ func water_near(cell: Vector2i) -> float:
 	return _to_water[cell.y * _size.x + cell.x]
 
 
+func cliff_near(cell: Vector2i) -> float:
+	return _to_cliff[cell.y * _size.x + cell.x]
+
+
 ## จุดนี้ (หน่วยเป็นช่อง) อยู่ห่างกลางลำธารที่ยังเห็นอยู่ไม่ถึง reach ช่องหรือไม่ reach ไม่เกิน 1
 func is_by_brook(point: Vector2, reach: float) -> bool:
 	for spot in _wet_cells.get(Vector2i(point.round()), PackedVector2Array()) as PackedVector2Array:
@@ -256,6 +260,7 @@ func _find_soils(area: Rect2i) -> void:
 			# น้ำกว้างหาดกว้าง บางช่วงของฝั่งเป็นหญ้าถึงน้ำ
 			var open := _openness(cell)
 			# เกาะเล็กเป็นตลิ่งหญ้า หาดกว้างมีแต่ริมแผ่นดินใหญ่
+			open = maxf(open, _smallness(cell))
 			var width := lerpf(BEACH.x, BEACH.y, smoothstep(0.10, 0.42, open) * smoothstep(0.62, 0.46, open)) * smoothstep(-0.22, 0.30, _patches.get_noise_2d(cell.x * 0.8 + 200.0, cell.y * 0.8))
 			_sand[index] = smoothstep(width + 0.7, width - 0.5, far) if width > 0.35 else 0.0
 			if terrain == WorldMap.Terrain.FOREST:
@@ -308,6 +313,15 @@ func _openness(cell: Vector2i) -> float:
 		var near := cell + step * 2
 		wet += int(not _town.world.in_bounds(near) or _town.world.is_water(near))
 	return wet / 25.0
+
+
+## เกาะที่น้ำล้อมใกล้ทุกด้านได้ค่ามาก ไม่มีหาดกว้าง 0 คือแผ่นดินใหญ่
+func _smallness(cell: Vector2i) -> float:
+	var wet := 0
+	for step: Vector2i in [Vector2i(9, 0), Vector2i(-9, 0), Vector2i(0, 9), Vector2i(0, -9), Vector2i(6, 6), Vector2i(-6, 6), Vector2i(6, -6), Vector2i(-6, -6)]:
+		var near := cell + step
+		wet += int(not _town.world.in_bounds(near) or _town.world.is_water(near))
+	return smoothstep(3.5, 5.5, wet) * 0.7
 
 
 func _paint() -> void:

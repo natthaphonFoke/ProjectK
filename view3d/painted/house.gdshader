@@ -19,6 +19,7 @@ const vec3 PALETTE[19] = {
 	vec3(0.69, 0.57, 0.44), vec3(0.47, 0.62, 0.34), vec3(0.92, 0.60, 0.66), vec3(0.93, 0.74, 0.38),
 	vec3(0.87, 0.80, 0.66), vec3(0.30, 0.30, 0.34), vec3(0.78, 0.33, 0.29), vec3(0.88, 0.75, 0.44),
 	vec3(0.56, 0.80, 0.98), vec3(0.680, 0.570, 0.520), vec3(0.500, 0.440, 0.410)};
+global uniform sampler2D land_heights : filter_linear, repeat_disable;
 varying vec3 at;
 varying float above;
 varying vec3 seen_normal;
@@ -30,6 +31,12 @@ void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	above = at.y - root.y;
+	// ของในสวน (COLOR.a เป็น 0) ยกหรือลดตามพื้นใต้ตัวเอง รั้วจึงเอียงไปกับเนิน 4 จุดต่อช่อง ช่องละ 2 หน่วย ตรงกับ Relief
+	if (COLOR.a < 0.25) {
+		float lift = textureLod(land_heights, ((at.xz / 2.0 + 0.5) * 4.0 + 0.5) / vec2(textureSize(land_heights, 0)), 0.0).r - root.y;
+		VERTEX.y += lift;
+		at.y += lift;
+	}
 	float power = gust(root.xz);
 	vec3 push = vec3(0.0);
 	if (UV2.y > 0.75) {
@@ -94,7 +101,7 @@ void fragment() {
 		ALBEDO = mix(ALBEDO, paint(SNOW * mix(0.80, 1.0, clamp(light, 0.0, 1.0))), cover * 0.94);
 	}
 	if (slot == 1) {
-		EMISSION = ALBEDO * vec3(0.36, 0.37, 0.40) * (1.0 - clamp(glow, 0.0, 1.0));
+		EMISSION = ALBEDO * vec3(0.40, 0.41, 0.45) * (1.0 - clamp(glow, 0.0, 1.0));
 	}
 	if (slot == 5) {
 		// บานกระจกสว่างไม่เท่ากัน บางบานมืด

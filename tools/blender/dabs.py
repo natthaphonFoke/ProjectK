@@ -11,7 +11,7 @@ def ball_of(level):
 ICO1,ICO2=ball_of(1),ball_of(2)
 class Shape:
     colors=[]; soft=False   # soft: small things seen close, with round edges and more sides
-    def __init__(s,name): s.name=name; s.v,s.f,s.uv,s.w,s.n=[],[],[],[],[]; s.q={}   # q: corners of round dabs
+    def __init__(s,name): s.name=name; s.v,s.f,s.uv,s.w,s.n=[],[],[],[],[]; s.q={}; s.z={}   # q: corners of round dabs, z: sizes of dabs that face the camera
     def face(s,pts,color,lights,norms,rnd=0.0,moves=0.0):
         # the winding follows the normal, so either side can be culled
         k=len(pts); listed=lambda q:list(q) if isinstance(q,(list,tuple)) else [q]*k
@@ -32,6 +32,9 @@ class Shape:
         out=Vector(out).normalized(); u=out.cross(Vector((0,0,1))); u=u.normalized() if u.length>.05 else Vector((1,0,0)); v=u.cross(out); t=R.random()*TAU if roll is None else roll
         u,v=u*math.cos(t)+v*math.sin(t),v*math.cos(t)-u*math.sin(t); c=Vector(c); b0=len(s.v)
         s.face([c-u*a-v*b,c+u*a-v*b,c+u*a+v*b,c-u*a+v*b],color,light,norm or out,R.random(),moves); s.q[len(s.f)-1]=[(1,0),(2,0),(2,1),(1,1)]
+    def facing_dab(s,c,a,b,color,light,norm,upright=False):
+        """a round dab the shader turns to the camera: a speck here, its size in the fourth UV map, below 0 when it stays upright"""
+        s.round_dab(c,norm,a*.02,b*.02,color,light,norm,0); s.z[len(s.f)-1]=(-a if upright else a,b)
     def solid(s,c,r,color,light=lambda d:1,ico=ICO1,rough=0,moves=0.0,turn=None,rnd=0.0):
         c=Vector(c); r=Vector(r if hasattr(r,'__len__') else(r,r,r)); ico=ICO2 if s.soft and ico is ICO1 and max(r)>.07 else ico; vs,fs=ico; m=turn or Matrix.Identity(3); o=Vector((R.random()*9,R.random()*9,0))
         pos=[c+m@Vector((d.x*r.x,d.y*r.y,d.z*r.z))*(1+rough*noise.noise(d*1.6+o)) for d in vs]
@@ -49,5 +52,9 @@ class Shape:
             d=me.uv_layers.new(name='Dab')
             for i,face in enumerate(me.polygons):
                 for k,j in enumerate(face.loop_indices): d.data[j].uv=(s.q[i][k][0],1-s.q[i][k][1]) if i in s.q else (0,1)
+        if s.z:
+            d=me.uv_layers.new(name='Size')
+            for i,face in enumerate(me.polygons):
+                for j in face.loop_indices: x,y=s.z.get(i,(0,0)); d.data[j].uv=(x,1-y)
         me.polygons.foreach_set('use_smooth',[True]*len(me.polygons)); me.normals_split_custom_set(s.n)
         bpy.context.scene.collection.objects.link(bpy.data.objects.new(s.name,me)); print(s.name,sum(len(f)-2 for f in s.f),'triangles')
