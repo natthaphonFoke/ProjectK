@@ -10,8 +10,8 @@ def ball_of(level):
     bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=level,radius=1); r=([v.co.copy() for v in bm.verts],[[v.index for v in f.verts] for f in bm.faces]); bm.free(); return r
 ICO1,ICO2=ball_of(1),ball_of(2)
 class Shape:
-    colors=[]
-    def __init__(s,name): s.name=name; s.v,s.f,s.uv,s.w,s.n=[],[],[],[],[]
+    colors=[]; soft=False   # soft: small things seen close, with round edges and more sides
+    def __init__(s,name): s.name=name; s.v,s.f,s.uv,s.w,s.n=[],[],[],[],[]; s.q={}   # q: corners of round dabs
     def face(s,pts,color,lights,norms,rnd=0.0,moves=0.0):
         # the winding follows the normal, so either side can be culled
         k=len(pts); listed=lambda q:list(q) if isinstance(q,(list,tuple)) else [q]*k
@@ -25,13 +25,19 @@ class Shape:
         """one flat stroke of paint facing out"""
         out=Vector(out).normalized(); u=out.cross(Vector((0,0,1))); u=u.normalized() if u.length>.05 else Vector((1,0,0)); v=u.cross(out); t=R.random()*TAU if roll is None else roll
         u,v=u*math.cos(t)+v*math.sin(t),v*math.cos(t)-u*math.sin(t); c=Vector(c)
-        s.face([c+u*a*math.cos(TAU*k/sides)*R.uniform(.82,1.1)+v*b*math.sin(TAU*k/sides)*R.uniform(.82,1.1) for k in range(sides)],color,light,norm or out,R.random(),moves)
+        lo,hi,sides=(.92,1.05,max(sides,8)) if s.soft else (.82,1.1,sides)
+        s.face([c+u*a*math.cos(TAU*k/sides)*R.uniform(lo,hi)+v*b*math.sin(TAU*k/sides)*R.uniform(lo,hi) for k in range(sides)],color,light,norm or out,R.random(),moves)
+    def round_dab(s,c,out,a,b,color,light,norm=None,roll=None,moves=0.0):
+        """a dab with a soft round outline: a square whose corners the shader cuts away (third UV map: 1 to 2 and 0 to 1 across it, 0 elsewhere)"""
+        out=Vector(out).normalized(); u=out.cross(Vector((0,0,1))); u=u.normalized() if u.length>.05 else Vector((1,0,0)); v=u.cross(out); t=R.random()*TAU if roll is None else roll
+        u,v=u*math.cos(t)+v*math.sin(t),v*math.cos(t)-u*math.sin(t); c=Vector(c); b0=len(s.v)
+        s.face([c-u*a-v*b,c+u*a-v*b,c+u*a+v*b,c-u*a+v*b],color,light,norm or out,R.random(),moves); s.q[len(s.f)-1]=[(1,0),(2,0),(2,1),(1,1)]
     def solid(s,c,r,color,light=lambda d:1,ico=ICO1,rough=0,moves=0.0,turn=None,rnd=0.0):
-        c=Vector(c); r=Vector(r if hasattr(r,'__len__') else(r,r,r)); vs,fs=ico; m=turn or Matrix.Identity(3); o=Vector((R.random()*9,R.random()*9,0))
+        c=Vector(c); r=Vector(r if hasattr(r,'__len__') else(r,r,r)); ico=ICO2 if s.soft and ico is ICO1 and max(r)>.07 else ico; vs,fs=ico; m=turn or Matrix.Identity(3); o=Vector((R.random()*9,R.random()*9,0))
         pos=[c+m@Vector((d.x*r.x,d.y*r.y,d.z*r.z))*(1+rough*noise.noise(d*1.6+o)) for d in vs]
         for f in fs: s.face([pos[i] for i in f],color,[light(vs[i]) for i in f],[m@vs[i] for i in f],rnd,moves)
     def limb(s,pts,radii,color,n=6,light=1.0,moves=0.0):
-        pts=[Vector(p) for p in pts]; ring=[]
+        pts=[Vector(p) for p in pts]; ring=[]; n=max(n,14 if max(radii)>.12 else 10 if max(radii)>.05 else 6) if s.soft else n
         for i,p in enumerate(pts):
             d=(pts[min(i+1,len(pts)-1)]-pts[max(i-1,0)]).normalized(); a=d.cross(Vector((0,1,0)) if abs(d.y)<.9 else Vector((1,0,0))).normalized(); b=a.cross(d); ring.append((p,[a*math.cos(TAU*k/n)+b*math.sin(TAU*k/n) for k in range(n)],radii[i]))
         for (p,q,r),(p2,q2,r2) in zip(ring,ring[1:]):
@@ -39,5 +45,9 @@ class Shape:
     def done(s):
         me=bpy.data.meshes.new(s.name); me.from_pydata(s.v,[],s.f); a=me.uv_layers.new(name='UVMap'); b=me.uv_layers.new(name='Move')
         for i,((x,y),(p,q)) in enumerate(zip(s.uv,s.w)): a.data[i].uv=(x,1-y); b.data[i].uv=(p,1-q)
+        if s.q:
+            d=me.uv_layers.new(name='Dab')
+            for i,face in enumerate(me.polygons):
+                for k,j in enumerate(face.loop_indices): d.data[j].uv=(s.q[i][k][0],1-s.q[i][k][1]) if i in s.q else (0,1)
         me.polygons.foreach_set('use_smooth',[True]*len(me.polygons)); me.normals_split_custom_set(s.n)
         bpy.context.scene.collection.objects.link(bpy.data.objects.new(s.name,me)); print(s.name,sum(len(f)-2 for f in s.f),'triangles')

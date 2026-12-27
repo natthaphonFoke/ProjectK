@@ -65,9 +65,10 @@ vec2 lumps(sampler2D noise_map, vec2 at) {
 }
 
 // ด้านที่หันหาแดดอมเหลืองสด ด้านหลังเนินเขียวเข้มอมฟ้า
-vec3 rolled(vec3 color, vec3 lie) {
+// bare 1 คือดินหรือทราย เงาอุ่นกว่าหญ้า
+vec3 rolled(vec3 color, vec3 lie, float bare) {
 	float lit = dot(lie, vec3(-0.46, 0.76, 0.46));
-	color = mix(color, color * vec3(0.46, 0.66, 0.68), smoothstep(0.70, 0.12, lit));
+	color = mix(color, color * mix(vec3(0.46, 0.66, 0.68), vec3(0.66, 0.62, 0.64), bare), smoothstep(0.70, 0.12, lit));
 	return color * mix(vec3(1.0), vec3(1.16, 1.12, 0.94), smoothstep(0.72, 0.98, lit));
 }
 

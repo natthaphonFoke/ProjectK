@@ -84,7 +84,7 @@ void vertex() {
 	mat3 turn = mat3(MODEL_MATRIX);
 	VERTEX = transpose(turn) * (at - MODEL_MATRIX[3].xyz) / dot(turn[0], turn[0]);
 	NORMAL = vec3(0.0, 1.0, 0.0);
-	vec3 base = rolled(meadow(broad, middle, soil.b), normalize(vec3(roll.x, 1.0, roll.y)));
+	vec3 base = rolled(meadow(broad, middle, soil.b), normalize(vec3(roll.x, 1.0, roll.y)), 0.0);
 	base = mix(base, paint(vec3(0.33, 0.52, 0.40)), smoothstep(0.35, 0.75, here.g) * 0.75);
 	float snow = season.w * (0.62 + 0.38 * smoothstep(0.35, 0.60, middle));
 	low = mix(base * vec3(0.72, 0.82, 0.78), paint(SNOW * mix(vec3(0.82, 0.88, 0.96), vec3(0.95, 0.96, 0.98), smoothstep(0.35, 0.62, broad))), snow);

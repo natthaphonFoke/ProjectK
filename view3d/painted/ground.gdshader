@@ -111,7 +111,7 @@ void fragment() {
 		steep = smoothstep(0.80, 0.68, facet.y + (stroke - 0.5) * 0.14);
 		lie = normalize(vec3(clamp(facet.xz / max(facet.y, 0.4), vec2(-0.32), vec2(0.32)) * SWELL + lumps(noise, place), 1.0).xzy);
 	}
-	color = rolled(color, lie);
+	color = rolled(color, lie, max(smoothstep(0.18, 0.60, earthy), smoothstep(0.16, 0.56, sandy)));
 	if (is_hilly) {
 		float layer = where.y * 0.40 + broad * 5.0 + middle * 1.4 + facet.x * 0.6;
 		float band = texture(noise, vec2(layer * 0.13, broad * 0.7 + facet.z * 0.05)).r;
@@ -121,7 +121,7 @@ void fragment() {
 		crag = mix(crag, vec3(0.60, 0.55, 0.50), smoothstep(0.55, 0.70, fine) * 0.5);
 		crag *= 0.86 + 0.30 * stroke;
 		// ตลิ่งชันของที่ราบเป็นหญ้าแซมดิน หินที่โผล่เป็นโมเดล (CliffsView) ส่วนบนภูเขาเป็นหินล้วน
-		vec3 bank = rolled(grass, lie);
+		vec3 bank = rolled(grass, lie, 0.0);
 		bank = mix(bank, loam * 0.82, smoothstep(0.52, 0.72, middle * 0.6 + fine * 0.4) * 0.55);
 		color = mix(color, mix(bank, paint(crag), smoothstep(5.0, 6.5, where.y)), steep);
 		float above = where.y - SNOW_LINE + (middle - 0.5) * 5.0 + (stroke - 0.5) * 2.0;
@@ -183,7 +183,7 @@ void fragment() {
 		// ก้อนหินกระจายบนทางดิน
 		float round_at = length(away);
 		float size = 0.08 + 0.13 * fract(rock_at.w * 13.0);
-		float pebble = max(step(0.78, rock_at.w) * smoothstep(0.34, 0.42, max(road, worn)), step(0.93, rock_at.w) * smoothstep(0.34, 0.42, open)) * crisp * (1.0 - paving * smoothstep(0.34, 0.42, road));
+		float pebble = max(step(0.78, rock_at.w) * smoothstep(0.34, 0.42, max(road, worn)), step(0.93, rock_at.w) * smoothstep(0.34, 0.42, open) * (1.0 - steep)) * crisp * (1.0 - paving * smoothstep(0.34, 0.42, road));
 		color = mix(color, dirt * 0.62, pebble * smoothstep(size + 0.05, size + 0.02, length(away - vec2(0.03, 0.05))));
 		color = mix(color, paint(vec3(0.72, 0.70, 0.67) + slope * 4.0), pebble * smoothstep(size, size - 0.03, round_at));
 	}

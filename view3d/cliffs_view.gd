@@ -1,8 +1,7 @@
 class_name CliffsView
 extends Node3D
-## หินหน้าผาริมเนินทุกด้าน บันไดหินที่ผู้เล่นทำ และหินแหลมบนภูเขา จาก rocks.glb และ cliffs.glb (tools/blender/)
+## หินหน้าผาริมเนินทุกด้าน บันไดหินที่ผู้เล่นทำ และหินแหลมบนภูเขา จาก rocks.glb (tools/blender/rocks.py)
 
-const FILE := preload("res://assets/models/cliffs.glb")
 ## หินหน้าผาหนึ่งก้อนต่อระยะนี้ หน่วยเป็นช่อง ก้อนกว้างกว่านี้จึงซ้อนกันสนิท
 const FACE_GAP := 0.5
 ## เว้นช่องให้น้ำตกเล็กๆ
@@ -73,10 +72,7 @@ func _draw() -> void:
 							var at := Vector2(cell) + Vector2(step) * 0.5 + Vector2(step.y, step.x) * (side + rng.randf_range(-0.05, 0.05))
 							_add(places, "r_face_%d" % (rng.randi() % Rocks.FACES), at, level * Relief.RISE, _facing(Vector2(step)))
 	if stairs:
-		var colors: Array[Color] = []
-		colors.resize(stairs.size())
-		colors.fill(Color.WHITE)
-		Look.scatter_mesh(self, mesh_of(&"c_stairs"), stairs, colors, BuildingModels.thing_material()).visibility_range_end = SEEN
+		places[&"r_stairs"] = stairs
 	Rocks.spread(self, places)
 
 
@@ -112,10 +108,3 @@ func _line_brink(line: PackedVector2Array, places: Dictionary[StringName, Array]
 ## หน้าของโมเดล (+Z) หันไปทาง out
 static func _facing(out: Vector2) -> float:
 	return atan2(out.x, out.y)
-
-
-static func mesh_of(part: StringName) -> Mesh:
-	var scene := FILE.instantiate()
-	var found: Mesh = (scene.find_child(part, true, false) as MeshInstance3D).mesh
-	scene.free()
-	return found

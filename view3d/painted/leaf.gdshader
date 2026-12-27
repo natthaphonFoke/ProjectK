@@ -18,6 +18,8 @@ const vec3 PALETTE[16] = {
 	vec3(0.42, 0.56, 0.30), vec3(0.95, 0.92, 0.85), vec3(0.32, 0.27, 0.28), vec3(0.47, 0.34, 0.27)};
 varying vec3 seen_normal;
 varying vec3 tone;
+// ตำแหน่งในแต้มกลม -1 ถึง 1 และเลขสุ่มของแต้ม
+varying vec3 dab;
 
 // สีของใบเปลี่ยนตามฤดู สนไม่เปลี่ยน (รู้จากสีเขียวอมฟ้าที่ต้นไม้นั้นได้มา)
 vec3 turned(vec3 base, vec3 root, float mark) {
@@ -59,6 +61,8 @@ void vertex() {
 			push.xz += vec2(0.8, 0.6) * sin(since * 24.0) * exp(-since * 3.2) * 0.13 * tall;
 		}
 	}
+	// CUSTOM0 คือ UV ชุดที่สาม แต้มกลมอยู่ที่ x 1 ถึง 2 ส่วนอื่นเป็น 0
+	dab = CUSTOM0.x > 0.5 ? vec3(CUSTOM0.x * 2.0 - 3.0, CUSTOM0.y * 2.0 - 1.0, UV2.x) : vec3(0.0);
 	mat3 turn = mat3(MODEL_MATRIX);
 	VERTEX += transpose(turn) * push / dot(turn[0], turn[0]);
 	seen_normal = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
@@ -78,6 +82,11 @@ void vertex() {
 }
 
 void fragment() {
+	// ขอบแต้มเป็นลอนมนเหมือนปลายพู่กันกลม
+	float angle = atan(dab.y, dab.x);
+	if (length(dab.xy) > 0.88 + 0.12 * sin(angle * 3.0 + dab.z * 30.0) * cos(angle * 2.0 + dab.z * 17.0)) {
+		discard;
+	}
 	ALBEDO = tone;
 	NORMAL = normalize(seen_normal);
 	ROUGHNESS = 1.0;

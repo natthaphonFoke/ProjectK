@@ -53,7 +53,10 @@ def rocks(h,stones,triangles,step=.07,floor=-.12,back=None,rough=.05,seam=.035):
     for t in T: h.face([P[i] for i in t],'stone',[float(light[i]) for i in t],[n[i] for i in t],[float(tone[i]) for i in t])
 def fringe(h,x0,x1,z,y,n,drop=.16):
     """grass that hangs over the edge"""
-    for i in range(n): x=R.uniform(x0,x1); h.dab((x,y+R.uniform(-.10,.22),z+R.uniform(-drop,.05)),(R.gauss(0,.3),-.7,.9),R.uniform(.09,.15),R.uniform(.05,.08),'leaf',R.uniform(.72,1.05),(0,-.3,1),None,6,.25)
+    for i in range(int(n*2.2)):   # blades that lean out and hang
+        x=R.uniform(x0,x1); b=Vector((x,y+R.uniform(-.02,.24),z-.03)); o=Vector((R.gauss(0,.35),-1,0)).normalized(); side=Vector((-o.y,o.x,0))*R.uniform(.022,.036); l=R.uniform(.7,1.35); r=R.random(); up=Vector((0,-.35,1)); light=R.uniform(.74,1.02)
+        q=[b,b+o*.13*l+Z*.13*l,b+o*.27*l+Z*.08*l,b+o*.36*l-Z*(drop*.8+.10)*l]
+        h.face([q[0]-side,q[0]+side,q[1]+side,q[1]-side],'leaf',[light*.62]*2+[light*.9]*2,up,r,.25); h.face([q[1]-side,q[1]+side,q[2]+side*.75,q[2]-side*.75],'leaf',light,up,r,.25); h.face([q[2]-side*.75,q[2]+side*.75,q[3]],'leaf',[light,light,light*.92],up,r,.25)
 def tufts(h,spots,n=9):
     """little cushions of moss and grass in the cracks"""
     for x,y,z in spots:
@@ -67,7 +70,7 @@ def twice(name,make,far=.30):
     global G
     state,mood=G.bit_generator.state,R.getstate()
     for pre,k in(('',1),('far_',far)):
-        G.bit_generator.state=state; R.setstate(mood); h=House(pre+name); make(h,k); h.done()
+        G.bit_generator.state=state; R.setstate(mood); h=House(pre+name); h.soft=k==1; make(h,k); h.done()
 # --- crags stand where four stony cells meet, reach 1.15 to every side, one or two high blocks and lower ones leaning on them
 def crag(kind):
     def make(h,k):
@@ -105,4 +108,16 @@ for i in range(3):   # shards that break the line of a mountain
     h=House('r_peak_%d'%i); s=[]
     for j in range((3,4,3)[i]): a=TAU*j/3+i; d=.44*(j>0); t=G.uniform(1.5,2.3)*(1.25 if j==0 else .72); s.append(Stone((d*math.cos(a),d*math.sin(a),t*.40),(G.uniform(.36,.52),G.uniform(.34,.48),t*.62),.11,.34,6,None,.7))
     rocks(h,s,520,.075,-.3); h.done()
+# --- stairs: one cell long, climb towards +Y (Godot -Z), low end at y -1. Worn slabs between boulders
+def slab(x,y,z,a,b,t):
+    k=Stone((x,y,z),(a,b,t),.30,.02,4,G.uniform(-.03,.03),1.2); f=np.array([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1],[.62,0,.78],[-.62,0,.78],[0,-.62,.78]]); k.n=f/np.linalg.norm(f,axis=1)[:,None]; k.d=np.array([a,a,b,b,t,t,.62*a+.70*t,.62*a+.70*t,.62*b+.70*t]); k.k=.035; return k
+h=House('r_stairs'); STEPS=7; deep=2.0/STEPS
+for i in range(STEPS):
+    z=RISE*(i+1)/STEPS; y=-1+deep*(i+.5); cut=G.uniform(-.25,.25); bend=.05*math.sin(i*1.7)
+    for x0,x1 in((-.74,cut),(cut,.74)): rocks(h,[slab((x0+x1)/2+bend,y+G.uniform(-.02,.02),z-.21,(x1-x0)/2+.015,deep*.74,.23)],120,.05,-.3,None,.018)
+for e in(-1,1):
+    s=[]
+    for i in range(6): y=-1.05+.42*i; z=RISE*(i+.3)/6; r=G.uniform(.24,.32); s.append(Stone((e*(.92+G.uniform(-.03,.05)),y,z*.55),(r,r*1.05,z*.55+r*G.uniform(.75,1.15)),.30,.22,7,None,.7))
+    rocks(h,s,620,.075,-.15,None,.04); tufts(h,[(e*1.12,-1.1,0),(e*.84,-.45,RISE*.30),(e*.88,.35,RISE*.66)],9)
+h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/rocks.glb'),export_materials='NONE')

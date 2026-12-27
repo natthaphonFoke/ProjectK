@@ -1,12 +1,16 @@
 class_name MarksView
 extends MeshInstance3D
 ## แผ่นสีและกรอบบนพื้น ใช้กับเขตงาน ตัวอย่างการวาง และช่องที่เมาส์ชี้
+## ช่องสีเดียวกันที่ติดกันรวมเป็นผืนเดียว มุมมนทั้งด้านนอกและด้านใน และแนบไปกับเนิน
 
 const LINE := 0.09
 ## ความกว้างของแถบถนนเทียบกับหนึ่งช่อง
 const STRIP := 0.9
 const ROUND := 14
 const PIECE := Grid3D.CELL / Relief.STEPS
+## รัศมีมุมมนของช่อง
+const BEND := 0.62
+const BEND_PARTS := 5
 
 var _height: float
 
@@ -33,6 +37,8 @@ func show_marks(marks: Array[Dictionary]) -> void:
 		return
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fills: Dictionary[Color, Dictionary] = {}
+	var frames: Dictionary[Color, Dictionary] = {}
 	for mark in marks:
 		if mark.has("strip"):
 			_strip(tool, mark.strip.spot, mark.strip.ends, mark.color)
@@ -41,17 +47,104 @@ func show_marks(marks: Array[Dictionary]) -> void:
 			_plot(tool, mark.plot.corners, mark.color, mark.filled, mark.get("inset", 0.0))
 			continue
 		var rect: Rect2i = mark.rect
-		var inset := Vector2.ONE * (mark.get("inset", 0.0) as float)
-		var from := (Vector2(rect.position) - Vector2(0.5, 0.5)) * Grid3D.CELL + inset
-		var to := (Vector2(rect.end) - Vector2(0.5, 0.5)) * Grid3D.CELL - inset
-		if mark.filled:
-			_quad(tool, from, to, mark.color)
-		else:
-			_quad(tool, from, Vector2(to.x, from.y + LINE), mark.color)
-			_quad(tool, Vector2(from.x, to.y - LINE), to, mark.color)
-			_quad(tool, from, Vector2(from.x + LINE, to.y), mark.color)
-			_quad(tool, Vector2(to.x - LINE, from.y), to, mark.color)
+		if rect.get_area() == 1:
+			var same: Dictionary = (fills if mark.filled else frames).get_or_add(mark.color, {})
+			same[rect.position] = true
+			continue
+		var cells := {}
+		for y in range(rect.position.y, rect.end.y):
+			for x in range(rect.position.x, rect.end.x):
+				cells[Vector2i(x, y)] = true
+		_patch(tool, cells, mark.color, mark.filled)
+	for color in fills:
+		_patch(tool, fills[color], color, true)
+	for color in frames:
+		_patch(tool, frames[color], color, false)
 	mesh = tool.commit()
+
+
+## ผืนที่รวมจากหลายช่อง แบ่งช่องเป็นสี่ส่วนตามมุม แล้วดูช่องข้างๆ ว่ามุมนั้นต้องมนหรือเต็ม
+func _patch(tool: SurfaceTool, cells: Dictionary, color: Color, filled: bool) -> void:
+	tool.set_color(color)
+	var around := {}
+	for cell: Vector2i in cells:
+		for y in range(-1, 2):
+			for x in range(-1, 2):
+				around[cell + Vector2i(x, y)] = true
+	var half := Grid3D.CELL / 2.0
+	for cell: Vector2i in around:
+		var middle := Vector2(cell) * Grid3D.CELL
+		var is_in := cells.has(cell)
+		for corner: Vector2i in [Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(1, -1)]:
+			var beside := cells.has(cell + Vector2i(corner.x, 0))
+			var below := cells.has(cell + Vector2i(0, corner.y))
+			var across := cells.has(cell + corner)
+			var out := Vector2(corner)
+			var heart := middle + out * (half - BEND)
+			if not is_in:
+				# มุมด้านในของผืน อุดให้โค้ง
+				if beside and below and across:
+					for i in BEND_PARTS:
+						var a := _bend(i) * out
+						var b := _bend(i + 1) * out
+						if filled:
+							_triangle(tool, middle + out * half, heart + a * BEND, heart + b * BEND)
+						else:
+							_band(tool, heart + a * BEND, heart + b * BEND, heart + b * (BEND + LINE), heart + a * (BEND + LINE))
+				continue
+			var is_round := not beside and not below
+			if filled:
+				if not is_round:
+					_quad(tool, middle.min(middle + out * half), middle.max(middle + out * half), color)
+					continue
+				var rim: Array[Vector2] = [middle + Vector2(out.x * half, 0.0)]
+				for i in BEND_PARTS + 1:
+					rim.append(heart + _bend(i) * out * BEND)
+				rim.append(middle + Vector2(0.0, out.y * half))
+				for i in rim.size() - 1:
+					_split(tool, middle, rim[i], rim[i + 1])
+				continue
+			if not beside:
+				_line(tool, middle + Vector2(out.x * half, 0.0), middle + Vector2(out.x * half, out.y * (half if below and not across else half - BEND)), Vector2(-out.x, 0.0))
+			if not below:
+				_line(tool, middle + Vector2(0.0, out.y * half), middle + Vector2(out.x * (half if beside and not across else half - BEND), out.y * half), Vector2(0.0, -out.y))
+			if is_round:
+				for i in BEND_PARTS:
+					var a := _bend(i) * out
+					var b := _bend(i + 1) * out
+					_band(tool, heart + a * (BEND - LINE), heart + b * (BEND - LINE), heart + b * BEND, heart + a * BEND)
+
+
+static func _bend(i: int) -> Vector2:
+	return Vector2.from_angle(PI / 2.0 * i / BEND_PARTS)
+
+
+## เส้นหนา LINE จาก a ไป b อยู่ด้าน within ของแนว
+func _line(tool: SurfaceTool, a: Vector2, b: Vector2, within: Vector2) -> void:
+	var pieces := maxi(1, ceili(a.distance_to(b) / PIECE))
+	for i in pieces:
+		var from := a.lerp(b, float(i) / pieces)
+		var to := a.lerp(b, float(i + 1) / pieces)
+		_band(tool, from, to, to + within * LINE, from + within * LINE)
+
+
+func _band(tool: SurfaceTool, a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> void:
+	_triangle(tool, a, b, c)
+	_triangle(tool, a, c, d)
+
+
+## สามเหลี่ยมใหญ่ซอยเป็นสี่ให้แนบไปกับพื้น
+func _split(tool: SurfaceTool, a: Vector2, b: Vector2, c: Vector2) -> void:
+	if Grid3D.relief == null:
+		_triangle(tool, a, b, c)
+		return
+	var ab := (a + b) / 2.0
+	var bc := (b + c) / 2.0
+	var ca := (c + a) / 2.0
+	_triangle(tool, a, ab, ca)
+	_triangle(tool, ab, b, bc)
+	_triangle(tool, ca, bc, c)
+	_triangle(tool, ab, bc, ca)
 
 
 ## วงกลมกลางช่องและแถบไปหาช่องข้างๆ ซ้อนกันพอดีจึงใช้ความสูงต่างกันนิดเดียวไม่ได้ แถบเริ่มจากขอบวงกลม
@@ -79,27 +172,39 @@ func _strip(tool: SurfaceTool, spot: Vector2, ends: Array, color: Color) -> void
 			_triangle(tool, middle, middle - side, middle + turn)
 
 
+## แปลงที่เอียงได้ กรอบมุมมนไปตามพื้น
 func _plot(tool: SurfaceTool, spots: PackedVector2Array, color: Color, filled: bool, inset: float) -> void:
 	tool.set_color(color)
 	var middle := (spots[0] + spots[2]) / 2.0
 	var at := PackedVector2Array()
-	var within := PackedVector2Array()
 	for spot in spots:
 		var along := ((spot - middle) as Vector2)
 		at.append((middle + along) * Grid3D.CELL - along.normalized() * inset * sqrt(2.0))
-		within.append(at[-1] - along.normalized() * LINE * sqrt(2.0))
 	if filled:
-		_triangle(tool, at[0], at[1], at[2])
-		_triangle(tool, at[0], at[2], at[3])
+		var pieces := maxi(1, ceili(at[0].distance_to(at[2]) / PIECE / 1.5))
+		for y in pieces:
+			for x in pieces:
+				var corner := func(u: int, v: int) -> Vector2: return at[0].lerp(at[1], float(u) / pieces).lerp(at[3].lerp(at[2], float(u) / pieces), float(v) / pieces)
+				_band(tool, corner.call(x, y), corner.call(x + 1, y), corner.call(x + 1, y + 1), corner.call(x, y + 1))
 		return
 	for i in 4:
-		_triangle(tool, at[i], at[(i + 1) % 4], within[(i + 1) % 4])
-		_triangle(tool, at[i], within[(i + 1) % 4], within[i])
+		var corner := at[i]
+		var back := (at[(i + 3) % 4] - corner).normalized()
+		var ahead := (at[(i + 1) % 4] - corner).normalized()
+		var bend := minf(BEND, minf(corner.distance_to(at[(i + 3) % 4]), corner.distance_to(at[(i + 1) % 4])) * 0.4)
+		_line(tool, corner + ahead * bend, at[(i + 1) % 4] - ahead * bend, back)
+		var heart := corner + (back + ahead) * bend
+		for k in BEND_PARTS:
+			var a := _bend(k)
+			var b := _bend(k + 1)
+			var from := -ahead * a.x - back * a.y
+			var to := -ahead * b.x - back * b.y
+			_band(tool, heart + from * (bend - LINE), heart + to * (bend - LINE), heart + to * bend, heart + from * bend)
 
 
 func _triangle(tool: SurfaceTool, a: Vector2, b: Vector2, c: Vector2) -> void:
 	for corner: Vector2 in [a, b, c]:
-		tool.add_vertex(Vector3(corner.x, _height + Grid3D.height_at(corner / Grid3D.CELL), corner.y))
+		tool.add_vertex(Vector3(corner.x, _height + _ground(corner), corner.y))
 
 
 func _quad(tool: SurfaceTool, from: Vector2, to: Vector2, color: Color) -> void:
@@ -110,5 +215,16 @@ func _quad(tool: SurfaceTool, from: Vector2, to: Vector2, color: Color) -> void:
 		for x in pieces.x:
 			var a := from + (to - from) * Vector2(x, y) / Vector2(pieces)
 			var b := from + (to - from) * Vector2(x + 1, y + 1) / Vector2(pieces)
-			_triangle(tool, a, Vector2(b.x, a.y), b)
-			_triangle(tool, a, b, Vector2(a.x, b.y))
+			var right := Vector2(b.x, a.y)
+			var left := Vector2(a.x, b.y)
+			# พับแผ่นแนวเดียวกับพื้น (GroundView) ไม่งั้นพื้นโผล่ทะลุเป็นฟันปลา
+			if absf(_ground(a) - _ground(b)) <= absf(_ground(right) - _ground(left)):
+				_triangle(tool, a, right, b)
+				_triangle(tool, a, b, left)
+			else:
+				_triangle(tool, a, right, left)
+				_triangle(tool, right, b, left)
+
+
+static func _ground(point: Vector2) -> float:
+	return Grid3D.height_at(point / Grid3D.CELL)

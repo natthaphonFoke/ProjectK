@@ -145,12 +145,12 @@ for k in range(5):
 h.done()
 h=House('q_blocks'); h.block((-.22,-.05,0),(.42,.34,.26),'stone',.1); h.block((.20,-.02,0),(.36,.32,.22),'stone',-.15,.95); h.block((-.05,-.04,.26),(.34,.28,.19),'stone',.35,1.08); h.block((.05,-.42,0),(.30,.24,.18),'stone',.6,1.0); h.done()
 def wheel(h,x,y,r):
-    n=12
+    n=20
     for k in range(n):
         a,b=TAU*k/n,TAU*(k+1)/n; q=lambda t,m:Vector((x+r*m*math.cos(t),y,r+r*m*math.sin(t)))
         for o,nn in((-.022,-1),(.022,1)): h.face([q(a,1)+Vector((0,o,0)),q(b,1)+Vector((0,o,0)),q(b,.80)+Vector((0,o,0)),q(a,.80)+Vector((0,o,0))],'timber',.95,Vector((0,nn,0)))
-        h.face([q(a,1)-Vector((0,.022,0)),q(b,1)-Vector((0,.022,0)),q(b,1)+Vector((0,.022,0)),q(a,1)+Vector((0,.022,0))],'iron',1,q(a,1)-q(a,0))
-        if k%2==0: h.bar(q(a,0),q(a,.85),.016)
+        h.face([q(a,1)-Vector((0,.022,0)),q(b,1)-Vector((0,.022,0)),q(b,1)+Vector((0,.022,0)),q(a,1)+Vector((0,.022,0))],'iron',1,[q(a,1)-q(a,0),q(b,1)-q(b,0),q(b,1)-q(b,0),q(a,1)-q(a,0)])
+        if k%4==0 or k%10==2: h.bar(q(a,0),q(a,.85),.016)
     h.solid((x,y,r),.045,'iron')
 h=House('q_cart'); h.block((-.05,0,.30),(.90,.46,.05),'plank')
 for y in(-.23,.23): h.block((-.05,y,.35),(.90,.03,.17),'plank',0,1.05); wheel(h,-.10,y*1.32,.23); h.bar((-.45,y*.8,.34),(-.95,y*.6,.26),.024)
@@ -162,12 +162,12 @@ h=House('q_pots'); pot(h,-.18,0,.15,.26,'roof','bloom'); pot(h,.12,.05,.11,.20,'
 h=House('q_planter'); h.block((0,0,0),(.46,.46,.24),'timber'); h.block((0,0,.23),(.40,.40,.02),'door',0,.6)
 for i in range(46): x,y=R.uniform(-.22,.22),R.uniform(-.22,.22); z=R.uniform(.27,.50); h.dab((x,y,z),(x*2,y*2,.8),.055,.045,R.choice(['leaf','leaf','bloom','gold','plaster']),R.uniform(.7,1.05),Vector((x*2,y*2,1)),None,6,.25)
 h.done()
-h=House('q_urn'); h.block((0,0,0),(.34,.34,.10),'stone'); h.limb([(0,0,.10),(0,0,.20),(0,0,.36),(0,0,.52)],[.09,.08,.20,.17],'sand',11,1); h.limb([(0,0,.52),(0,0,.56)],[.21,.21],'sand',11,1.06)
+h=House('q_urn'); h.block((0,0,0),(.34,.34,.10),'stone'); h.limb([(0,0,v) for v in(.10,.13,.18,.24,.31,.38,.45,.51)],[.12,.09,.075,.12,.18,.205,.195,.165],'sand',18,1); h.limb([(0,0,.51),(0,0,.53),(0,0,.555),(0,0,.565)],[.18,.21,.21,.18],'sand',18,1.06)
 for i in range(60): d=Vector((R.gauss(0,1),R.gauss(0,1),abs(R.gauss(0,1)))).normalized(); h.dab(Vector((0,0,.58))+Vector((d.x*.25,d.y*.25,d.z*.30)),d+Z*.2,.058,.045,'bloom' if i%3==0 else 'leaf',.62+.4*d.z,d+Z*.4,None,6,.25)
 h.done()
 h=House('q_well')
 for v in(0,.20):
-    for k in range(12): a=TAU*(k+(.5 if v else 0))/12; h.block((.40*math.cos(a),.40*math.sin(a),v),(.20,.22,.20),'stone',a,R.uniform(.84,1.08))
+    for k in range(12): a=TAU*(k+(.5 if v else 0))/12; cobble(h,(.40*math.cos(a),.40*math.sin(a),v+.10),(.115,.125,.118),'stone',R.uniform(.88,1.12),a)
 disc(h,0,0,.34,.32,'glass',.9)
 for x in(-.44,.44): h.bar((x,0,0),(x,0,1.22),.04)
 h.bar((-.52,0,.98),(.66,0,.98),.03); h.bar((.66,0,.98),(.66,0,.80),.02); h.gable(-.42,.42,-.30,.30,1.20,1.52,'x',.08,.08,0,'roof','plank'); h.block((0,0,.62),(.17,.17,.17),'timber'); h.bar((0,0,.78),(0,0,.98),.008,'iron'); h.done()
@@ -180,7 +180,7 @@ h=House('q_bench'); h.limb([(-.34,0,.13),(.34,0,.13)],[.13,.125],'plank',9,.9); 
 for e in(-1,1): h.face([Vector((e*.342,.128*math.cos(TAU*k/9),.13+.128*math.sin(TAU*k/9))) for k in range(9)],'gold',.85,Vector((e,0,0)))
 h.done()
 h=House('q_campfire')
-for k in range(11): a=TAU*k/11; h.block((.36*math.cos(a),.36*math.sin(a),-.03),(R.uniform(.13,.18),R.uniform(.14,.19),R.uniform(.12,.17)),'stone',a+R.uniform(-.3,.3),R.uniform(.8,1.1))
+for k in range(11): a=TAU*k/11; cobble(h,(.36*math.cos(a),.36*math.sin(a),.03),(R.uniform(.08,.11),R.uniform(.09,.115),R.uniform(.08,.10)),'stone',R.uniform(.85,1.1),a+R.uniform(-.3,.3))
 disc(h,0,0,.012,.33,'iron',.6,12)
 for k in range(6): a=TAU*k/6+.3; h.limb([(.24*math.cos(a),.24*math.sin(a),.03),(-.02*math.cos(a),-.02*math.sin(a),.22)],[.045,.035],'timber',6,R.uniform(.5,.85))
 h.done()
@@ -236,7 +236,7 @@ for e in(-1,1): h.face([Vector((e*.622,.107*math.cos(TAU*k/8),.52+.107*math.sin(
 h.done()
 h=House('q_stump'); h.limb([(0,0,0),(0,0,.30)],[.24,.20],'plank',9,.85); disc(h,0,0,.302,.20,'gold',.9); h.bar((.02,0,.30),(.30,-.10,.74),.02); h.quad([Vector((-.08,.02,.28)),Vector((.09,.0,.30)),Vector((.07,.0,.45)),Vector((-.06,.02,.43))],'iron',1.1,Vector((0,-1,0))); h.done()
 h=House('q_rubble')
-for i in range(15): a=i*2.4; r=.11*math.sqrt(i); s2=R.uniform(.12,.22); h.block((r*math.cos(a)*1.4,r*math.sin(a)*1.1,max(0,.16-.05*i)),(s2,s2*.8,s2*.7),'stone',R.random()*3,R.uniform(.82,1.08))
+for i in range(15): a=i*2.4; r=.11*math.sqrt(i); s2=R.uniform(.12,.22); cobble(h,(r*math.cos(a)*1.4,r*math.sin(a)*1.1,max(0,.16-.05*i)+s2*.28),(s2*.58,s2*.47,s2*.42),'stone',R.uniform(.86,1.1),R.random()*3)
 h.done()
 h=House('q_rack')
 for x in(-.55,.55): h.bar((x,0,0),(x,0,1.20),.036)

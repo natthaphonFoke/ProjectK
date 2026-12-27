@@ -28,8 +28,17 @@ class House(Shape):
         s.limb([a,b],[t,t*.92],color,n,light*R.uniform(.9,1.05))
     def block(s,c,size,color,turn=0,light=1):
         """a box resting on c"""
+        if s.soft: return s.soft_block(c,size,color,turn,light)
         x,y,h=size[0]/2,size[1]/2,size[2]; m=Matrix.Rotation(turn,3,'Z'); c=Vector(c); p=lambda i,j,k:c+m@Vector((i*x,j*y,k*h)); r=R.random()
         for n,q,l in(((0,-1,0),[(-1,-1,0),(1,-1,0),(1,-1,1),(-1,-1,1)],.95),((1,0,0),[(1,-1,0),(1,1,0),(1,1,1),(1,-1,1)],.9),((0,1,0),[(1,1,0),(-1,1,0),(-1,1,1),(1,1,1)],.9),((-1,0,0),[(-1,1,0),(-1,-1,0),(-1,-1,1),(-1,1,1)],.9),((0,0,1),[(-1,-1,1),(1,-1,1),(1,1,1),(-1,1,1)],1.0)): s.quad([p(*v) for v in q],color,l*light,m@Vector(n),r)
+    def soft_block(s,c,size,color,turn=0,light=1):
+        """a box with worn, round edges: every edge is a strip that takes its light from both sides"""
+        x,y,h=size[0]/2,size[1]/2,size[2]; e=min(.045,min(size)*.24); m=Matrix.Rotation(turn,3,'Z'); c=Vector(c); r=R.random(); p=lambda i,j,k:c+m@Vector((i,j,k)); a,b,t=x-e,y-e,h-e; q=lambda pts,l,n:s.face([p(*v) for v in pts],color,l,[m@Vector(v) for v in n],r); up=(0,0,1); lo,hi=.86*light,1.0*light
+        S=[((0,-1,0),(-a,-y),(a,-y)),((1,0,0),(x,-b),(x,b)),((0,1,0),(a,y),(-a,y)),((-1,0,0),(-x,b),(-x,-b))]; T=[(-a,-b),(a,-b),(a,b),(-a,b)]
+        q([(*v,h) for v in T],hi*1.02,[up]*4)
+        for k,(n,u,v) in enumerate(S):
+            n2,u2,_=S[(k+1)%4]; q([(*u,0),(*v,0),(*v,t),(*u,t)],[lo,lo,hi*.95,hi*.95],[n]*4); q([(*u,t),(*v,t),(*T[(k+1)%4],h),(*T[k],h)],[hi*.98,hi*.98,hi*1.12,hi*1.12],[n,n,up,up])
+            q([(*v,0),(*u2,0),(*u2,t),(*v,t)],[lo,lo,hi*1.04,hi*1.04],[n,n2,n2,n]); q([(*v,t),(*u2,t),(*T[(k+1)%4],h)],hi*1.06,[n,n2,up])
     # ---- walls
     def sides(s,x0,x1,y0,y1,z): return [Side((x0,y0),(1,0),x1-x0,z),Side((x1,y0),(0,1),y1-y0,z),Side((x1,y1),(-1,0),x1-x0,z),Side((x0,y1),(0,-1),y1-y0,z)]
     def sheet(s,w,h,color,light=(.80,1.0),n=4):
@@ -192,13 +201,20 @@ class House(Shape):
             d=Vector((R.gauss(0,1),R.gauss(0,1),abs(R.gauss(0,.8)))).normalized(); p=Vector((x,y,r*.25))+Vector((d.x*r,d.y*r,d.z*r*1.05)); s.dab(p,d+Vector((R.gauss(0,.3),R.gauss(0,.3),.2)),R.uniform(.05,.09),.055,color if i<blooms else 'leaf',.55+.5*d.z,d+Z*.4,None,6,.25)
         s.solid((x,y,r*.3),(r*.85,r*.85,r*.9),'leaf',lambda d:.45+.15*d.z)
     def barrel(s,x,y,r=.19,h=.44,color='timber'):
-        s.limb([(x,y,0),(x,y,h*.5),(x,y,h)],[r*.86,r,r*.86],color,9,1); s.face([Vector((x+r*.84*math.cos(TAU*k/9),y+r*.84*math.sin(TAU*k/9),h-.01)) for k in range(9)],color,.72,Z)
-        for v in(.14,.86): s.limb([(x,y,h*v-.02),(x,y,h*v+.02)],[r*.95,r*.95],'iron',9,.8)
+        k=16 if s.soft else 9; bulge=lambda v:r*(.80+.20*math.sin(math.pi*(.12+.76*v))**.8)
+        if s.soft:   # staves, each its own tone, a rim that stands above the lid
+            for i in range(k):
+                a,b=TAU*i/k,TAU*(i+1)/k; l=R.uniform(.84,1.08); t=R.random(); d=lambda q,v,o=0:Vector((x+(bulge(v)+o)*math.cos(q),y+(bulge(v)+o)*math.sin(q),h*v)); f=lambda q:Vector((math.cos(q),math.sin(q),0))
+                for v,w in((0,.25),(.25,.5),(.5,.75),(.75,1)): s.face([d(a,v),d(b,v),d(b,w),d(a,w)],color,[l*(.74+.26*min(1,v*3))]*2+[l*(.74+.26*min(1,w*3))]*2,[f(a),f(b),f(b),f(a)],t)
+                s.face([d(a,1),d(b,1),d(b,1,-.022),d(a,1,-.022)],color,1.12,Z,t); s.face([d(a,1,-.022),d(b,1,-.022),d(b,1,-.022)-Z*.03,d(a,1,-.022)-Z*.03],color,.6,-f((a+b)/2),t)
+            s.face([Vector((x+(bulge(1)-.02)*math.cos(TAU*i/k),y+(bulge(1)-.02)*math.sin(TAU*i/k),h-.026)) for i in range(k)],color,.86,Z)
+        else: s.limb([(x,y,0),(x,y,h*.5),(x,y,h)],[r*.86,r,r*.86],color,9,1); s.face([Vector((x+r*.84*math.cos(TAU*i/9),y+r*.84*math.sin(TAU*i/9),h-.01)) for i in range(9)],color,.72,Z)
+        for v in((.16,.36,.80) if s.soft else (.14,.86)): z=.018 if s.soft else .02; q=bulge(v)+.007 if s.soft else r*.95; s.limb([(x,y,h*v-z),(x,y,h*v+z)],[q,q],'iron',k,.95)
     def logs(s,x,y,z,length,rows,r=.11,axis='x',color='plank'):
         for k in range(rows):
             for i in range(rows-k):
-                o=(i-(rows-k-1)/2)*r*2.05; h=z+r+k*r*1.75; j=R.uniform(-.06,.06); a,b=(Vector((x-length/2+j,y+o,h)),Vector((x+length/2+j,y+o,h))) if axis=='x' else (Vector((x+o,y-length/2+j,h)),Vector((x+o,y+length/2+j,h))); s.limb([a,b],[r,r],color,7,R.uniform(.75,1))
-                for e in(a,b): d=(e-(a+b)/2).normalized(); p=d.cross(Z).normalized(); s.face([e+d*.003+p*r*math.cos(TAU*q/7)+Z*r*math.sin(TAU*q/7) for q in range(7)],'gold',R.uniform(.75,.9),d)
+                o=(i-(rows-k-1)/2)*r*2.05; h=z+r+k*r*1.75; j=R.uniform(-.06,.06); m=14 if s.soft else 7; a,b=(Vector((x-length/2+j,y+o,h)),Vector((x+length/2+j,y+o,h))) if axis=='x' else (Vector((x+o,y-length/2+j,h)),Vector((x+o,y+length/2+j,h))); s.limb([a,b],[r,r],color,m,R.uniform(.75,1))
+                for e in(a,b): d=(e-(a+b)/2).normalized(); p=d.cross(Z).normalized(); g=R.uniform(.75,.9); [s.face([e+d*o+p*r*u*math.cos(TAU*q/m)+Z*r*u*math.sin(TAU*q/m) for q in range(m)],c2,g*l2,d) for o,u,c2,l2 in(((.003,1,color,.9),(.006,.86,'gold',1.0),(.009,.40,'gold',.84)) if s.soft else ((.003,1,'gold',1),))]
     def fence(s,pts,h=.52):
         for a,b in zip(pts,pts[1:]):
             a,b=Vector((*a,0)),Vector((*b,0)); n=max(1,round((b-a).length/.6)); q=[a.lerp(b,i/n) for i in range(n+1)]
@@ -214,10 +230,13 @@ class House(Shape):
     def banner(s,w,u,v,a=.42,drop=1.0,color='cloth'):
         s.bar(w.at(u-a/2-.08,v,.14),w.at(u+a/2+.08,v,.14),.024,'iron'); s.cloth(w.at(u-a/2,v,.14),w.at(u+a/2,v,.14),drop,color,.18,1,w.n+Z*.2); s.cloth(w.at(u-a*.18,v-.26,.150),w.at(u+a*.18,v-.26,.150),.24,'gold',0,1,w.n+Z*.2,2)
     def lamp(s,w,u,v): s.bar(w.at(u,v,0),w.at(u,v,.24),.018,'iron'); c=w.at(u,v-.14,.24); s.block(c-Z*.07,(.11,.11,.15),'glass',0,1.2); s.block(c+Z*.08,(.15,.15,.035),'iron')
-    def __init__(s,name): super().__init__(name); s.gables=[]
+    def __init__(s,name): super().__init__(name); s.gables=[]; s.soft=name[:2] in('q_','c_','s_','l_') or name[0]=='g' and name[:5]!='gable'
 def front_gable_window(h,w,v=.18,a=.26,b=.36): h.window(w,w.L/2,v,a,b,False)
 
-def disc(h,x,y,z,r,color,light,n=9): h.face([Vector((x+r*math.cos(TAU*k/n),y+r*math.sin(TAU*k/n),z)) for k in range(n)],color,light,Z)
+def disc(h,x,y,z,r,color,light,n=9): n=max(n,14) if h.soft else n; h.face([Vector((x+r*math.cos(TAU*k/n),y+r*math.sin(TAU*k/n),z)) for k in range(n)],color,light,Z)
+def cobble(h,c,r,color='stone',light=1.0,turn=0.0):
+    """a stone worn round"""
+    h.solid(c,r,color,lambda d:light*(.72+.30*max(0,d.z)),ICO2,.16,0,Matrix.Rotation(turn,3,'Z'),R.random())
 def crate(h,x,y,z,a,turn=0,color='plank'):
     h.block((x,y,z),(a,a,a),color,turn,R.uniform(.82,.95)); m=Matrix.Rotation(turn,3,'Z')
     for sx in(-1,1):
@@ -225,6 +244,7 @@ def crate(h,x,y,z,a,turn=0,color='plank'):
     for v in(.06,.86): h.block((x,y,z+a*v),(a*1.05,a*1.05,a*.12),'timber',turn,1.0)
 def sack(h,x,y,r,color='sand'): h.solid((x,y,r*.85),(r,r*.92,r*1.05),color,lambda d:.74+.25*d.z,ICO2,.12); h.limb([(x,y,r*1.7),(x+.01,y,r*2.05)],[r*.24,r*.42],color,7,.95); h.limb([(x,y,r*1.72),(x,y,r*1.78)],[r*.29,r*.29],'timber',7,.8)
 def pot(h,x,y,r,t,color='roof',plant=None):
-    h.limb([(x,y,0),(x,y,t*.55),(x,y,t)],[r*.62,r,r*.82],color,10,.95); h.limb([(x,y,t),(x,y,t+.03)],[r*.95,r*.95],color,10,1.05); disc(h,x,y,t+.01,r*.75,'door',.6)
+    if h.soft: h.limb([(x,y,t*v) for v in(0,.12,.32,.55,.78,.94,1.0)],[r*v for v in(.58,.72,.92,1.0,.93,.78,.80)],color,16,.95); h.limb([(x,y,t),(x,y,t+.012),(x,y,t+.030),(x,y,t+.036)],[r*.86,r*.96,r*.96,r*.84],color,16,1.08); disc(h,x,y,t+.034,r*.85,'door',.6,16)
+    else: h.limb([(x,y,0),(x,y,t*.55),(x,y,t)],[r*.62,r,r*.82],color,10,.95); h.limb([(x,y,t),(x,y,t+.03)],[r*.95,r*.95],color,10,1.05); disc(h,x,y,t+.01,r*.75,'door',.6)
     if plant:
         for i in range(22): d=Vector((R.gauss(0,1),R.gauss(0,1),abs(R.gauss(0,1)))).normalized(); h.dab(Vector((x,y,t+.05))+Vector((d.x*r*1.1,d.y*r*1.1,d.z*r*1.5)),d+Z*.3,.055,.042,plant if i%3==0 else 'leaf',R.uniform(.7,1.05),d+Z*.4,None,6,.25)

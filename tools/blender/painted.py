@@ -10,12 +10,12 @@ R=dabs.start(5); Shape.colors=COLORS
 FAR=False
 def puff(t,c,r,count,size,mid,tall,squash=.88,color='tint',lift=0):
     """a ball of leaves: a dim inside and big strokes over it that catch the light from above"""
-    c=Vector(c); shade=lambda p:max(.05,min(1,.50+.42*((p.z-mid.z)/tall)+.28*((p.z-c.z)/r)+lift)); count,size=(int(count*.36),size*1.45) if FAR else (int(count*1.55),size*.80)
+    c=Vector(c); shade=lambda p:max(.05,min(1,.50+.42*((p.z-mid.z)/tall)+.28*((p.z-c.z)/r)+lift)); count,size=(int(count*.50),size*1.40) if FAR else (int(count*2.0),size*.86)
     t.solid(c,(r*.86,r*.86,r*.86*squash),color,lambda d:shade(c+d*r)*.62,ICO1,.22)
     for k in range(count):
         z=1-1.8*(k+.5)/count; a=k*2.39996+R.random()*.8; q=math.sqrt(max(0,1-z*z)); d=Vector((q*math.cos(a),q*math.sin(a),z)); p=c+Vector((d.x,d.y,d.z*squash))*r*R.uniform(.84,1.08)
         w=(d+Vector((R.gauss(0,.35),R.gauss(0,.35),R.gauss(0,.35)))).normalized(); l=max(0,min(1,shade(p)+R.gauss(0,.10))); n=(d*.6+(p-mid).normalized()*.7+Vector((0,0,.45)))
-        t.dab(p,w,size*R.uniform(.8,1.3),size*R.uniform(.5,.8),color,round(l*6)/6,n,None,5 if FAR else 7)
+        t.round_dab(p,w,size*R.uniform(.80,1.15),size*R.uniform(.62,.92),color,round(l*6)/6,n)
 def tree(name,puffs,trunk,color='bark',count=44,size=.21,fruit=None):
     t=Shape(name); mid=Vector((0,0,sum(p[0][2] for p in puffs)/len(puffs))); tall=max(p[0][2]+p[1] for p in puffs)-mid.z
     t.limb(*trunk,color,7,.55)
@@ -32,7 +32,16 @@ for SUF,FAR in(('',False),('far_',True)):
     tree(SUF+'p_fruit',[((0,0,2.35),.72),((.55,.1,1.85),.55),((-.55,-.1,1.9),.56),((.05,-.55,1.75),.50)],([(0,0,-.1),(0,0,.1),(.05,0,.7),(0,0,1.6)],[.22,.14,.11,.08]),fruit='gold')
     tree(SUF+'p_birch',[((.05,0,3.35),.42),((.25,.1,2.8),.48),((-.25,-.06,2.6),.48),((.1,-.22,2.1),.44),((-.06,.24,2.0),.42)],([(0,0,-.1),(0,0,.1),(.03,0,1.4),(0,0,3.0)],[.13,.09,.07,.03]),'birch',40,.17)
     # tall blue-green column
-    for name,h,w,k in(('p_column',5.0,.72,9),('p_spire',3.9,.80,7)):
+    # a fir: rings of drooping sprays, light at their tips and dark where they meet the trunk
+    t=Shape(SUF+'p_spire'); h=4.5; t.limb([(0,0,-.1),(0,0,.15),(0,0,h*.8)],[.20,.13,.04],'bark',6,.5); rows=9 if FAR else 15
+    for i in range(rows):
+        f=i/(rows-1); z=.62+(h-.72)*f; r=(1.02*(1-f)**.85+.07)*R.uniform(.90,1.08); m=max(4,int((7 if FAR else 13)*r+5)); big=1.5 if FAR else 1
+        for ring,(q,drop,l) in enumerate(((.42,.10,.16),(.72,.02,.46),(1.0,-.10,.82))):
+            for k in range(max(3,int(m*(.5,.8,1.0)[ring]))):
+                a=TAU*(k+R.random()*.7)/max(3,int(m*(.5,.8,1.0)[ring]))+i; d=Vector((math.cos(a),math.sin(a),0)); s=(.13+.10*r)*big*R.uniform(.85,1.2); p=d*r*q*R.uniform(.88,1.12)+Vector((0,0,z+drop*(.5+r)+R.uniform(-.05,.05)))
+                t.round_dab(p,d*.75+Vector((R.gauss(0,.2),R.gauss(0,.2),.75)),s*.62,s*1.25,'tint',round(max(.04,min(1,l+.18*f+R.gauss(0,.09)))*6)/6,d*.8+Vector((0,0,.6)),0)
+    t.round_dab((0,0,h+.02),(0,-1,.2),.05*(1.6 if FAR else 1),.22,'tint',.9,(0,0,1),0); t.done()
+    for name,h,w,k in(('p_column',5.0,.72,9),):
         t=Shape(SUF+name); t.limb([(0,0,-.1),(0,0,.15),(0,0,h*.8)],[.20,.13,.05],'bark',6,.5); mid=Vector((0,0,h*.55))
         for i in range(k):
             f=i/(k-1); r=w*(1-f)**.62*(.9+.2*R.random())+.17 if name=='p_spire' else w*math.sqrt(max(.06,1-(f*1.7-.75)**2 if f>.44 else 1-(.75-f*1.7)**2*.5))*R.uniform(.88,1.05); z=.75+(h-.95)*f; a=i*2.4

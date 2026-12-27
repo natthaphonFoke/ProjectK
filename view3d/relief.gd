@@ -7,7 +7,7 @@ extends RefCounted
 
 ## ต้องตรงกับ floor_at() ใน painted/grass.gdshader
 const STEPS := 4
-## หนึ่งชั้นสูงเท่านี้ ต้องตรงกับ tools/blender/cliffs.py
+## หนึ่งชั้นสูงเท่านี้ ต้องตรงกับ tools/blender/rocks.py
 const RISE := 2.3
 ## ขอบเกาะตัดลงทะเลภายในกี่จุด
 const FALL_OFF := 2.6

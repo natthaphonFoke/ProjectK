@@ -358,7 +358,7 @@ h=House('gtable'); h.block((0,0,.44),(1.25,.44,.06),'plank',0,1.0); [h.block((x,
 [h.limb([(x,y,.47),(x,y,.57)],[.040,.036],'timber',7,1.15) for x,y in((-.35,.08),(-.05,-.10),(.32,.05))]; h.limb([(.10,.08,.47),(.10,.08,.52)],[.05,.085],'sand',8,1.0); h.done()
 h=House('gcart')   # a two wheeled cart, its shafts on the ground
 for y in(-.40,.40):
-    q=[Vector((.34*math.cos(TAU*k/10),y,.34+.34*math.sin(TAU*k/10))) for k in range(10)]; [h.bar(q[k],q[(k+1)%10],.032) for k in range(10)]; [h.bar((0,y,.34),q[k],.020) for k in range(0,10,2)]
+    q=[Vector((.34*math.cos(TAU*k/20),y,.34+.34*math.sin(TAU*k/20))) for k in range(20)]; [h.bar(q[k],q[(k+1)%20],.030) for k in range(20)]; [h.bar((0,y,.34),q[k],.020) for k in range(0,20,4)]
 h.bar((0,-.46,.34),(0,.46,.34),.035); h.block((-.05,0,.46),(1.05,.62,.05),'plank',.0,1.0); [h.block((-.05,y,.58),(1.05,.04,.22),'plank',0,.92) for y in(-.32,.32)]; h.block((-.57,0,.58),(.04,.62,.22),'plank',0,.9); [h.bar((.40,y,.44),(1.25,y*.8,.05),.030) for y in(-.27,.27)]
 h.solid((-.22,.04,.66),(.30,.25,.17),'hay',lambda d:.75+.3*d.z,ICO2,.1); sack(h,.20,-.02,.15); h.done()
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/home_parts.glb'),export_materials='NONE')
