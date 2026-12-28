@@ -464,6 +464,23 @@ def _(c, name):
     model('h_fountain', (0, 0, 0.03), 1.25, 1.5, roof=(138, 111, 105), shutter=(90, 190, 224))
 
 
+@icon('card_road_6', lift=FLAT)
+def _(c, name):
+    lawn(c, lambda x, y: abs(y) > 0.52)
+    bed(c, 0.44, (132, 92, 68), (104, 72, 52), (160, 116, 86))
+    for s in (-1, 1):
+        c.box((0, s * 0.32, 0.0), (1.96, 0.08, 0.045), WOOD_DARK)
+    tones = [WOOD, WOOD_LIGHT, mixed(WOOD, WOOD_LIGHT, 0.5), mixed(WOOD, WOOD_DARK, 0.25)]
+    for i in range(8):
+        x = -0.86 + i * 0.246
+        c.box((x, R.uniform(-0.025, 0.025), 0.02), (0.20, R.uniform(0.84, 0.96), R.uniform(0.055, 0.072)),
+              R.choice(tones), turn=R.uniform(-0.05, 0.05), top=R.choice([WOOD_LIGHT, mixed(WOOD, WOOD_LIGHT, 0.55)]), jitter=0.05)
+    for x in (-0.62, 0.62):
+        for s in (-1, 1):
+            c.cone((x + R.uniform(-0.03, 0.03), s * 0.48, 0.0), 0.068, 0.058, R.uniform(0.22, 0.27),
+                   WOOD_DARK, sides=10, smooth=False, top=WOOD_LIGHT)
+
+
 # ===== อาคาร
 HOUSES = {
     'storehouse': ((188, 104, 70), (70, 140, 170)), 'tavern': ((206, 88, 60), (70, 150, 100)), 'training_yard': ((196, 74, 62), (214, 70, 60)),

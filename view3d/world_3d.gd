@@ -222,7 +222,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 ## เนินเตี้ยหรือลำธารตรงนี้เปลี่ยน ต้นไม้ หญ้า และน้ำวาดใหม่
 func _reset_around(cells: Array[Vector2i], nature: NatureView) -> void:
 	_chores.push_front(nature.reshape.bind(cells))
-	for chore: Callable in [_brooks.reshape, _streets.reshape, _critters.reshape, _ruins.reshape, _town_trees.reshape]:
+	for chore: Callable in [_brooks.reshape, _streets.reshape, _bridges.reshape, _critters.reshape, _ruins.reshape, _town_trees.reshape]:
 		if chore not in _chores:
 			_chores.append(chore)
 
@@ -231,7 +231,7 @@ func _reset_around(cells: Array[Vector2i], nature: NatureView) -> void:
 func _reshape_land(cells: Array[Vector2i], nature: NatureView) -> void:
 	cells = _ground.reshape(cells)
 	if Look.painted:
-		for chore: Callable in [_cliffs.reshape, _brooks.reshape, _streams.reshape, _critters.reshape, _wildlife.reshape, _ruins.reshape, _water_plants.reshape, _town_trees.reshape]:
+		for chore: Callable in [_cliffs.reshape, _brooks.reshape, _streams.reshape, _bridges.reshape, _critters.reshape, _wildlife.reshape, _ruins.reshape, _water_plants.reshape, _town_trees.reshape]:
 			_chores.append(chore)
 	_chores.push_front(nature.reshape.bind(cells))
 	_sounds.event(&"build")

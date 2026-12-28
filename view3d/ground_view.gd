@@ -13,7 +13,7 @@ const GRID_STRENGTH := 0.10
 ## พื้นลานตามจุดเด่น สวนกับใต้ต้นไม้เป็นหญ้า
 const COURT_WAYS: Dictionary[Courts.Feature, Streets.Way] = {
 	Courts.Feature.WELL: Streets.Way.PATH, Courts.Feature.TABLE: Streets.Way.GRAVEL, Courts.Feature.BOARD: Streets.Way.GRAVEL, Courts.Feature.FOUNTAIN: Streets.Way.COBBLE}
-const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.80, 0.42), Streets.Way.COBBLE: Vector2(1.0, 1.0), Streets.Way.LOGS: Vector2(0.68, 0.0)}
+const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.80, 0.42), Streets.Way.COBBLE: Vector2(1.0, 1.0), Streets.Way.LOGS: Vector2(0.68, 0.0), Streets.Way.PLANKS: Vector2(0.74, 0.0)}
 ## ซอยในย่าน และพื้นที่คนย่ำรอบเรือนแถว
 const TOWN_LANE := Vector2(0.82, 1.0)
 const LANE := Vector2(0.72, 0.42)

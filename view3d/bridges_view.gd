@@ -22,6 +22,12 @@ const SEEN := 260.0
 ## ขอนริมทางดินยาวกี่ช่อง และร่นจากขอบเส้นเท่าไร
 const LOG_LONG := Vector2(0.45, 0.85)
 const LOG_IN := 0.20
+## ทางเดินไม้: ความกว้างครึ่งทาง ระยะระหว่างแผ่น ความสูงพ้นพื้น ความหนาแผ่น และระยะหัวเสา (หน่วยเป็นหน่วยของฉาก)
+const BOARDWALK_HALF := 0.56
+const BOARDWALK_STEP := 0.27
+const BOARDWALK_LIFT := 0.06
+const BOARDWALK_THICK := 0.13
+const BOARDWALK_POST_EVERY := 1.85
 ## เรือที่ผูกข้างท่าหนึ่งแห่งไม่เกินกี่ลำ
 const BOATS := 4
 const CARGO: Array[Color] = [Color(0.72, 0.50, 0.12), Color(0.16, 0.42, 0.18), Color(0.12, 0.20, 0.36), Color(0.42, 0.28, 0.58), Color(0.62, 0.55, 0.42)]
@@ -31,6 +37,8 @@ const OLD := Color(0.88, 0.96, 0.96)
 var _sim: Simulation
 var _spans: Dictionary[RoadLine, MeshInstance3D] = {}
 var _others: Array[RoadLine] = []
+var _grid_planks: MeshInstance3D
+var _grid_cells: Array[Vector2i] = []
 ## เรือของเส้นที่กำลังสร้าง [ชิ้น, ที่จอด]
 var _boats: Array = []
 
@@ -61,33 +69,47 @@ func setup(sim: Simulation) -> void:
 	refresh()
 
 
+## พื้นใต้ทางเปลี่ยนความสูง สร้างสะพาน ขอบไม้ และทางเดินไม้ใหม่ทั้งหมด
+func reshape() -> void:
+	for span: MeshInstance3D in _spans.values():
+		if span:
+			span.queue_free()
+	_spans.clear()
+	_others.clear()
+	if _grid_planks:
+		_grid_planks.queue_free()
+		_grid_planks = null
+	_grid_cells.clear()
+	refresh()
+
+
 ## เรียกเมื่อเมืองเปลี่ยน สร้างใหม่เฉพาะเส้นที่เปลี่ยน
 func refresh() -> void:
 	var lines := _sim.town.lines
-	if lines == _others:
-		return
-	# ราวของสะพานเว้นตรงที่ทางอื่นมาต่อ จึงสร้างเส้นที่อยู่ใกล้เส้นที่เปลี่ยนด้วย
-	var changed: Array[RoadLine] = []
-	for line in lines + _others:
-		if line not in lines or line not in _others:
-			changed.append(line)
-	for line: RoadLine in _spans.keys():
-		if line not in lines or changed.any(func(other: RoadLine) -> bool: return other.box.intersects(line.box)):
-			if _spans[line]:
-				_spans[line].queue_free()
-			_spans.erase(line)
-	_others = lines.duplicate()
-	Grid3D.decks.clear()
-	for line in lines:
-		var decks := _decks_of(line)
-		for deck in decks:
-			for point in deck.points:
-				for cell in Town.cells_in(Rect2i(Grid3D.to_cell(point), Vector2i.ONE).grow(1)):
-					var here: Array = Grid3D.decks.get_or_add(cell, [])
-					if deck not in here:
-						here.append(deck)
-		if not _spans.has(line):
-			_spans[line] = _build(line, decks)
+	if lines != _others:
+		# ราวของสะพานเว้นตรงที่ทางอื่นมาต่อ จึงสร้างเส้นที่อยู่ใกล้เส้นที่เปลี่ยนด้วย
+		var changed: Array[RoadLine] = []
+		for line in lines + _others:
+			if line not in lines or line not in _others:
+				changed.append(line)
+		for line: RoadLine in _spans.keys():
+			if line not in lines or changed.any(func(other: RoadLine) -> bool: return other.box.intersects(line.box)):
+				if _spans[line]:
+					_spans[line].queue_free()
+				_spans.erase(line)
+		_others = lines.duplicate()
+		Grid3D.decks.clear()
+		for line in lines:
+			var decks := _decks_of(line)
+			for deck in decks:
+				for point in deck.points:
+					for cell in Town.cells_in(Rect2i(Grid3D.to_cell(point), Vector2i.ONE).grow(1)):
+						var here: Array = Grid3D.decks.get_or_add(cell, [])
+						if deck not in here:
+							here.append(deck)
+			if not _spans.has(line):
+				_spans[line] = _build(line, decks)
+	_refresh_grid_planks()
 
 
 ## ช่วงของเส้นที่อยู่เหนือน้ำ รวมชายฝั่งสองข้าง
@@ -134,6 +156,8 @@ func _build(line: RoadLine, decks: Array[Deck]) -> MeshInstance3D:
 		_lay(work, line, deck)
 	if line.way == Streets.Way.LOGS:
 		_edge(work, line)
+	elif line.way == Streets.Way.PLANKS:
+		_boardwalk(work, line, decks)
 	for deck in decks:
 		if deck.is_pier:
 			_moor(work, deck)
@@ -264,6 +288,184 @@ static func _beside(points: PackedVector2Array, far: float, off: float) -> Vecto
 			return points[i - 1].lerp(points[i], clampf(left / step, 0.0, 1.0)) + (points[i] - points[i - 1]).normalized().orthogonal() * off
 		left -= step
 	return points[0]
+
+
+## จุดบนเส้น 2D ที่ระยะ far จากต้น และทิศที่เส้นไป ไล่ทิศนุ่มตรงโค้ง (หน่วยเป็นช่อง)
+static func _sample(points: PackedVector2Array, far: float) -> Array[Vector2]:
+	var left := far
+	for i in range(1, points.size()):
+		var diff := points[i] - points[i - 1]
+		var step := diff.length()
+		if step < 0.0001:
+			continue
+		if left <= step or i == points.size() - 1:
+			var part := clampf(left / step, 0.0, 1.0)
+			var dir := diff / step
+			if part < 0.5 and i > 1:
+				var prev := points[i - 1] - points[i - 2]
+				if prev.length_squared() > 1e-8:
+					var blended := dir.lerp(prev.normalized(), 0.5 - part)
+					if blended.length_squared() > 1e-6:
+						dir = blended.normalized()
+			elif part > 0.5 and i < points.size() - 1:
+				var nxt := points[i + 1] - points[i]
+				if nxt.length_squared() > 1e-8:
+					var blended := dir.lerp(nxt.normalized(), part - 0.5)
+					if blended.length_squared() > 1e-6:
+						dir = blended.normalized()
+			return [points[i - 1].lerp(points[i], part), dir]
+		left -= step
+	return [points[0], Vector2.RIGHT]
+
+
+## ทางเดินไม้ตามเส้นที่ผู้เล่นลาก แผ่นไม้วางขวางทาง บิดนิดๆ ไม่เท่ากัน โค้งและเอียงตามเนิน พร้อมหัวเสาเป็นระยะ
+func _boardwalk(work: Carpentry, line: RoadLine, decks: Array[Deck]) -> void:
+	var half := maxf(line.width * Grid3D.CELL / 2.0 - 0.34, BOARDWALK_HALF)
+	_boardwalk_run(work, line.points, half, decks, line)
+
+
+func _boardwalk_run(work: Carpentry, points: PackedVector2Array, half: float, decks: Array[Deck], owner: RoadLine) -> void:
+	var rng := work.rng
+	var long_cells := RoadLine.length_of(points)
+	var long := long_cells * Grid3D.CELL
+	if long < 0.15:
+		return
+	var is_blocked := func(spot: Vector2) -> bool:
+		var cell := Vector2i(spot.round())
+		if _sim.town.is_water(cell) or _sim.town.is_stairs(cell) or _sim.town.building_at(cell) != null:
+			return true
+		var world_xz := spot * Grid3D.CELL
+		for deck in decks:
+			for pt in deck.points:
+				if Vector2(pt.x, pt.z).distance_squared_to(world_xz) < 0.06:
+					return true
+		return false
+	var count := maxi(2, roundi(long / BOARDWALK_STEP))
+	var half_cells := half / Grid3D.CELL
+	var step_cells := BOARDWALK_STEP / Grid3D.CELL * 0.5
+	var rail_off := (half - 0.14) / Grid3D.CELL
+	var left_rail := Vector3.ZERO
+	var right_rail := Vector3.ZERO
+	var has_rail := false
+	for i in count:
+		var far := long_cells * (i + 0.5) / count
+		var sample := _sample(points, far)
+		var spot: Vector2 = sample[0]
+		var fwd2: Vector2 = sample[1]
+		var across2 := Vector2(-fwd2.y, fwd2.x)
+		if is_blocked.call(spot):
+			has_rail = false
+			continue
+		var h_mid := Grid3D.height_at(spot)
+		var h_l := Grid3D.height_at(spot - across2 * half_cells)
+		var h_r := Grid3D.height_at(spot + across2 * half_cells)
+		var h_b := Grid3D.height_at(spot - fwd2 * step_cells)
+		var h_f := Grid3D.height_at(spot + fwd2 * step_cells)
+		var p_l := Vector3((spot.x - across2.x * half_cells) * Grid3D.CELL, h_l, (spot.y - across2.y * half_cells) * Grid3D.CELL)
+		var p_r := Vector3((spot.x + across2.x * half_cells) * Grid3D.CELL, h_r, (spot.y + across2.y * half_cells) * Grid3D.CELL)
+		var p_b := Vector3((spot.x - fwd2.x * step_cells) * Grid3D.CELL, h_b, (spot.y - fwd2.y * step_cells) * Grid3D.CELL)
+		var p_f := Vector3((spot.x + fwd2.x * step_cells) * Grid3D.CELL, h_f, (spot.y + fwd2.y * step_cells) * Grid3D.CELL)
+		var dir_fwd := (p_f - p_b).normalized()
+		var dir_across := (p_r - p_l).normalized()
+		var up := dir_across.cross(dir_fwd).normalized()
+		var across := dir_fwd.cross(up).normalized()
+		var fwd := up.cross(across).normalized()
+		var lift := BOARDWALK_LIFT + rng.randf_range(-0.008, 0.012)
+		var top_y := maxf(h_mid, maxf((h_l + h_r) * 0.5, (h_b + h_f) * 0.5)) + lift
+		var thick := BOARDWALK_THICK + rng.randf_range(-0.01, 0.015)
+		var center := Vector3(spot.x * Grid3D.CELL, top_y, spot.y * Grid3D.CELL) - up * (thick * 0.5)
+		var basis := Basis(across, up, -fwd)
+		basis = basis.rotated(up, rng.randf_range(-0.055, 0.055))
+		basis = basis.rotated(across, rng.randf_range(-0.018, 0.018))
+		basis = basis.rotated(fwd, rng.randf_range(-0.018, 0.018))
+		var width := half * 2.0 + rng.randf_range(-0.08, 0.14)
+		var depth := (long / count) * rng.randf_range(0.76, 0.86)
+		var tint := WOOD.lerp(OLD, rng.randf_range(0.0, 0.35))
+		work.box(center + across * rng.randf_range(-0.04, 0.04), basis, Vector3(width, thick, depth),
+			Carpentry.Tone.WOOD, rng.randf_range(0.80, 1.06), tint)
+		# คานรองไม้เตี้ยๆ สองข้างใต้แผ่นไม้ เชื่อมแผ่นให้ยึดกับพื้นบนเนิน
+		var left_pt := Vector3((spot.x - across2.x * rail_off) * Grid3D.CELL, h_l + lift - thick * 0.62, (spot.y - across2.y * rail_off) * Grid3D.CELL)
+		var right_pt := Vector3((spot.x + across2.x * rail_off) * Grid3D.CELL, h_r + lift - thick * 0.62, (spot.y + across2.y * rail_off) * Grid3D.CELL)
+		if not has_rail:
+			left_rail = left_pt
+			right_rail = right_pt
+			has_rail = true
+		elif i % 3 == 0 or i == count - 1:
+			work.pole(left_rail, left_pt, 0.048, Carpentry.Tone.DARK, 0.90, OLD)
+			work.pole(right_rail, right_pt, 0.048, Carpentry.Tone.DARK, 0.90, OLD)
+			left_rail = left_pt
+			right_rail = right_pt
+	# หัวเสาเตี้ยเป็นระยะริมทาง เว้นตรงทางแยก น้ำ และอาคาร
+	var own_cells: Dictionary[Vector2i, bool] = {}
+	if owner:
+		for cell in owner.cells():
+			own_cells[cell] = true
+	var post_count := maxi(1, roundi(long / BOARDWALK_POST_EVERY))
+	for k in post_count + 1:
+		var far := clampf(long_cells * k / post_count, 0.08, maxf(long_cells - 0.08, 0.08))
+		var sample := _sample(points, far)
+		var spot: Vector2 = sample[0]
+		var fwd2: Vector2 = sample[1]
+		var across2 := Vector2(-fwd2.y, fwd2.x)
+		if is_blocked.call(spot):
+			continue
+		var mid_cell := Vector2i(spot.round())
+		for side: float in [-1.0, 1.0]:
+			var jitter := rng.randf_range(-0.08, 0.08) / Grid3D.CELL
+			var post_spot := spot + fwd2 * jitter + across2 * side * ((half + 0.03) / Grid3D.CELL)
+			var post_cell := Vector2i(post_spot.round())
+			var hits_other_grid := post_cell != mid_cell and _sim.town.has_road(post_cell) and not own_cells.has(post_cell) and not _sim.town.is_drawn(post_cell)
+			var is_open := _sim.town.is_water(post_cell) or _sim.town.is_stairs(post_cell) or _sim.town.building_at(post_cell) != null or hits_other_grid or _others.any(func(other: RoadLine) -> bool:
+				return other != owner and other.box.has_point(post_spot) and other.nearest(post_spot).distance_to(post_spot) < other.width / 2.0 + 0.04)
+			if is_open:
+				continue
+			var ground := Grid3D.height_at(post_spot)
+			var foot := Vector3(post_spot.x * Grid3D.CELL, ground - 0.24, post_spot.y * Grid3D.CELL)
+			var head := Vector3(post_spot.x * Grid3D.CELL, ground + BOARDWALK_LIFT + rng.randf_range(0.24, 0.34), post_spot.y * Grid3D.CELL) + Vector3(rng.randf_range(-0.025, 0.025), 0.0, rng.randf_range(-0.025, 0.025))
+			var thick := rng.randf_range(0.078, 0.096)
+			work.pole(foot, head, thick, Carpentry.Tone.WOOD, rng.randf_range(0.88, 1.08), WOOD.lerp(OLD, 0.18), thick * 0.88)
+
+
+## ทางเดินไม้ที่วางแบบตามช่อง (ไม่ได้ลากเป็นเส้น)
+func _refresh_grid_planks() -> void:
+	var town := _sim.town
+	var cells: Array[Vector2i] = []
+	for cell in town.road_cells():
+		if town.way_of(cell) == Streets.Way.PLANKS and not town.is_drawn(cell) and not town.is_water(cell) and not town.is_stairs(cell):
+			cells.append(cell)
+	cells.sort()
+	if cells == _grid_cells:
+		return
+	_grid_cells = cells
+	if _grid_planks:
+		_grid_planks.queue_free()
+		_grid_planks = null
+	if cells.is_empty():
+		return
+	var have: Dictionary[Vector2i, bool] = {}
+	for cell in cells:
+		have[cell] = true
+	var shape := town.road_shape()
+	var work := Carpentry.new()
+	work.rng.seed = hash(cells[0])
+	var empty_decks: Array[Deck] = []
+	for cell in cells:
+		var spot := shape.spot(cell)
+		var joined := false
+		for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+			if have.has(cell + step):
+				joined = true
+				_boardwalk_run(work, PackedVector2Array([spot, shape.spot(cell + step)]), BOARDWALK_HALF, empty_decks, null)
+		if not joined and not have.has(cell + Vector2i.LEFT) and not have.has(cell + Vector2i.UP):
+			_boardwalk_run(work, PackedVector2Array([spot - Vector2(0.45, 0.0), spot + Vector2(0.45, 0.0)]), BOARDWALK_HALF, empty_decks, null)
+	if work.is_empty():
+		return
+	_grid_planks = MeshInstance3D.new()
+	_grid_planks.mesh = work.mesh()
+	_grid_planks.material_override = BuildingModels.thing_material()
+	_grid_planks.visibility_range_end = SEEN
+	WaterMirror.hide_from(_grid_planks)
+	add_child(_grid_planks)
 
 
 ## เสาคู่ลงน้ำ สะพานสูงมีไม้ไขว้ค้ำ

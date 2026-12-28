@@ -5069,3 +5069,65 @@ func test_shores_skip_zero_length_segments() -> void:
 			painted = true
 			break
 	check(painted, "_paint skips zero-length segment and still paints valid segments")
+
+
+func test_plank_boardwalk_road() -> void:
+	check(Streets.WAY_NAMES.has(Streets.Way.PLANKS), "plank boardwalk has a Thai name")
+	check(GroundView.WAYS.has(Streets.Way.PLANKS), "plank boardwalk has ground paint settings")
+	check(BuildController.ROADS.any(func(road: Array) -> bool: return road[1] == Streets.Way.PLANKS), "plank boardwalk can be chosen in build controller")
+	check(BuildBar.ROAD_NAMES.size() == BuildController.ROADS.size(), "build bar names match ROADS")
+	check(ResourceLoader.exists("res://assets/ui/pictures/card_road_%d.png" % (BuildController.ROADS.size() - 1)), "plank boardwalk icon exists")
+	# ทางเดินไม้โค้งขึ้นเนินต้องวางได้ บันทึกแล้วโหลดกลับมาเหมือนเดิม และไม่กลายเป็นลานหิน
+	var sim := Simulation.new(Vector2i(64, 64), 3, true)
+	var town := sim.town
+	var world := sim.world
+	town.stock.capacity = 9000
+	town.stock.add(Goods.Kind.WOOD, 5000)
+	town.stock.add(Goods.Kind.STONE, 5000)
+	var ramp_cells := Town.cells_in(Rect2i(Vector2i(6, 6), world.size - Vector2i(12, 12))).filter(func(q: Vector2i) -> bool:
+		return world.terrain_at(q) == WorldMap.Terrain.SLOPE)
+	check(not ramp_cells.is_empty(), "hilly seed 3 has a ramp to climb")
+	var ramp: Vector2i = ramp_cells[0]
+	var raw := PackedVector2Array([Vector2(ramp) - Vector2(2.2, 0.3), Vector2(ramp) + Vector2(0.1, 0.4), Vector2(ramp) + Vector2(2.2, -0.2)])
+	var line := town.plan_line(raw, Streets.Way.PLANKS, 0.9)
+	if town.check_path(line.cells()) != Town.BuildError.OK:
+		# ถ้าแนวข้ามสิ่งกีดขวาง ลองแนวตรงตามทิศเนิน
+		var up := world.uphill(ramp)
+		var dir := Vector2(up if up != Vector2i.ZERO else Vector2i.RIGHT)
+		line = town.plan_line(PackedVector2Array([Vector2(ramp) - dir * 1.5, Vector2(ramp), Vector2(ramp) + dir * 1.5]), Streets.Way.PLANKS, 0.9)
+	check(town.lay_line(line), "curved plank boardwalk can be drawn on a slope")
+	check(line.cells().all(func(cell: Vector2i) -> bool: return town.has_road(cell) and (town.is_water(cell) or town.way_of(cell) == Streets.Way.PLANKS)), "cells keep Way.PLANKS")
+	# ตรวจว่า mesh 3D ของทางเดินไม้เกิดจริงและเกาะตามความสูงเนิน ไม่จมไม่ลอย
+	var relief := Relief.new(town)
+	var old_relief := Grid3D.relief
+	Grid3D.relief = relief
+	var bridges := BridgesView.new()
+	bridges.setup(sim)
+	var span: MeshInstance3D = bridges._spans.get(line)
+	check(span != null and span.mesh != null, "BridgesView builds 3D plank mesh")
+	if span and span.mesh:
+		var arrays := span.mesh.surface_get_arrays(0)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		check(verts.size() > 100, "boardwalk mesh has planks and posts: %d verts" % verts.size())
+		var worst_below := 0.0
+		var worst_above := 0.0
+		for v in verts:
+			var ground := Grid3D.height_at(Vector2(v.x, v.z) / Grid3D.CELL)
+			var dy := v.y - ground
+			worst_below = minf(worst_below, dy)
+			worst_above = maxf(worst_above, dy)
+		check(worst_below >= -0.35 and worst_above <= 0.55, "boardwalk follows slope without sinking or floating (%.2f .. %.2f)" % [worst_below, worst_above])
+	bridges.free()
+	Grid3D.relief = old_relief
+	# บันทึกและโหลดกลับมาเหมือนเดิม
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.town.lines.size() == town.lines.size() and copy.town.lines[-1].way == Streets.Way.PLANKS, "Way.PLANKS road line survives save/load")
+	# วางทางเดินไม้กว้าง 3x3 ต้องไม่กลายเป็นลานหิน
+	var flat_world := WorldMap.new(Vector2i(24, 24), 1)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, flat_world.size)):
+		flat_world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var flat_town := Town.new(flat_world)
+	flat_town.era = 1
+	var block := Town.cells_in(Rect2i(8, 8, 3, 3))
+	check(flat_town.place_road(block, Streets.Way.PLANKS), "3x3 plank road can be placed on grid")
+	check(flat_town.street_kinds()[Vector2i(9, 9)] != Streets.Kind.PLAZA, "3x3 plank boardwalk does not become stone plaza")

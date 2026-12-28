@@ -6,8 +6,8 @@ extends RefCounted
 enum Kind { STREET, PLAZA, QUAY, BRIDGE, STONE_BRIDGE, PIER }
 enum Thing { FOUNTAIN, STALL, BENCH, TREE, STATUE }
 ## ผิวทางที่ผู้เล่นเลือก: ทางดินแคบพอดีตัวคน ทางกรวด และถนนปูหิน เพิ่มแบบใหม่ต่อท้ายเท่านั้น
-enum Way { PATH, GRAVEL, COBBLE, LOGS }
-const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดินเล็ก", Way.GRAVEL: "ทางกรวด", Way.COBBLE: "ถนนหิน", Way.LOGS: "ทางดินขอบไม้"}
+enum Way { PATH, GRAVEL, COBBLE, LOGS, PLANKS }
+const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดินเล็ก", Way.GRAVEL: "ทางกรวด", Way.COBBLE: "ถนนหิน", Way.LOGS: "ทางดินขอบไม้", Way.PLANKS: "ทางเดินไม้"}
 
 ## สะพานหินต้องข้ามน้ำไม่เกินกี่ช่อง และมีบ้านหรืออาคารใกล้ๆ กี่หลัง
 const STONE_SPAN := 3
@@ -44,7 +44,7 @@ static func kinds(town: Town) -> Dictionary[Vector2i, Kind]:
 	# ลานคือช่องที่อยู่ในสี่เหลี่ยม 3x3 ที่เป็นถนนทั้งหมด กว้างแค่สองช่องยังเป็นถนนใหญ่
 	for cell in found.keys():
 		var block := Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1))
-		if block.all(func(near: Vector2i) -> bool: return found.has(near) and town.way_of(near) not in [Way.PATH, Way.LOGS] and town.is_broad(near)):
+		if block.all(func(near: Vector2i) -> bool: return found.has(near) and town.way_of(near) not in [Way.PATH, Way.LOGS, Way.PLANKS] and town.is_broad(near)):
 			for near in block:
 				found[near] = Kind.PLAZA
 	for part in crossings(town, town.road_cells()):
