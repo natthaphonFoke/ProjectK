@@ -154,6 +154,8 @@ func _init(target: Villager, sim: Simulation) -> void:
 	_load.mesh = bundle
 	_load.rotation_degrees = Vector3(0, 0, 90)
 	_load.visible = false
+	# คนบนสะพานเหลือแต่เงาแดดเหมือนตัวสะพาน ของที่ถือทีหลังก็ด้วย
+	child_entered_tree.connect(WaterMirror.hide_all_from)
 	add_child(_bar)
 	add_child(_call)
 	rotation.y = villager.id * 2.4
@@ -186,6 +188,7 @@ func _dress(skill: int) -> void:
 	back.add_child(_load)
 	if Look.painted:
 		_dress_little(skill)
+	WaterMirror.hide_all_from(_model)
 	_pose = &""
 	_tool = &""
 

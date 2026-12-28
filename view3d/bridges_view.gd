@@ -143,6 +143,7 @@ func _build(line: RoadLine, decks: Array[Deck]) -> MeshInstance3D:
 	span.mesh = work.mesh()
 	span.material_override = BuildingModels.thing_material()
 	span.visibility_range_end = SEEN
+	WaterMirror.hide_from(span)
 	add_child(span)
 	for boat: Array in _boats:
 		var hull := MeshInstance3D.new()

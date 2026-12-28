@@ -3,7 +3,8 @@ extends SubViewport
 ## เงาสะท้อนจริงในน้ำ: กล้องอีกตัวมองขึ้นมาจากใต้ผิวน้ำ water.gdshader เอาภาพนี้ไปทำให้พลิ้วเป็นรอยพู่กัน
 ## วาดเฉพาะตอนที่เห็นน้ำอยู่บนจอ น้ำที่อยู่คนละระดับกับกระจกใช้เงาแบบประมาณในตัว shader แทน
 
-## ของที่ไม่ต้องสะท้อน: ผิวน้ำเอง หมอก และเครื่องหมายบนพื้น
+## ของที่ไม่ต้องสะท้อน: ผิวน้ำเอง หมอก เครื่องหมายบนพื้น สะพานกับคน
+## สะพานลอยสูงจากน้ำ เงาสะท้อนจึงหลุดไปไกลเป็นซี่ๆ ดูเหมือนมีเงาสองอัน เหลือแต่เงาแดดที่ชัด
 const HIDDEN_LAYER := 1 << 19
 ## ภาพสะท้อนละเอียดเท่านี้ของจอ พลิ้วอยู่แล้วจึงไม่ต้องคมเท่าฉาก
 const DETAIL := 0.5
@@ -41,6 +42,14 @@ func setup(sim: Simulation) -> void:
 
 static func hide_from(thing: VisualInstance3D) -> void:
 	thing.layers = HIDDEN_LAYER
+
+
+## ซ่อนทั้งตัวและทุกชิ้นที่ติดอยู่
+static func hide_all_from(thing: Node) -> void:
+	if thing is VisualInstance3D:
+		hide_from(thing as VisualInstance3D)
+	for part: VisualInstance3D in thing.find_children("*", "VisualInstance3D", true, false):
+		hide_from(part)
 
 
 ## เรียกทุกเฟรมหลังกล้องขยับแล้ว

@@ -4254,6 +4254,33 @@ func test_water_mirror_lines_up() -> void:
 		check(Vector2(seen.x / seen.z, seen.y / seen.z).distance_to(Vector2(caught.x / caught.z, -caught.y / caught.z)) < 0.001, "%s shows where its reflection is" % thing)
 
 
+## สะพานกับคนมีแต่เงาแดด เงาสะท้อนของสะพานที่โก่งสูงจะหลุดไปไกลจนดูเหมือนมีเงาสองอัน
+func test_bridges_cast_one_shadow() -> void:
+	var sim := Simulation.new(Vector2i(32, 32), 3)
+	for y in 32:
+		for x in 32:
+			sim.world.set_level(Vector2i(x, y), 0)
+			sim.world.set_terrain(Vector2i(x, y), WorldMap.Terrain.WATER if x in [14, 15, 16, 17] else WorldMap.Terrain.GRASS)
+	sim.town.stock.capacity = 9000
+	for kind: int in [0, 1]:
+		sim.town.stock.add(kind, 8000)
+	var line := sim.town.plan_line(PackedVector2Array([Vector2(11, 5), Vector2(20, 5)]), Streets.Way.LOGS, 0.8)
+	check(sim.town.lay_line(line), "a bridge over the water")
+	var bridges := BridgesView.new()
+	root.add_child(bridges)
+	bridges.setup(sim)
+	var spans := bridges.get_children()
+	check(spans.size() == 1 and spans.all(func(span: MeshInstance3D) -> bool: return span.layers == WaterMirror.HIDDEN_LAYER and span.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON), "only the shadow of the sun: %d" % spans.size())
+	bridges.free()
+	var view := VillagerView3D.new(sim.villagers[0], sim)
+	root.add_child(view)
+	view.show_at(0.0, 0.1)
+	var parts := view._model.find_children("*", "VisualInstance3D", true, false)
+	check(parts.size() > 5 and parts.all(func(part: VisualInstance3D) -> bool: return part.layers == WaterMirror.HIDDEN_LAYER), "and so do people, with all they wear: %d" % parts.size())
+	check(view.child_entered_tree.is_connected(WaterMirror.hide_all_from), "and with all they pick up later")
+	view.free()
+
+
 func test_sun_crosses_the_sky() -> void:
 	check(Daylight.PAINT_HOURS.size() == Daylight.SHADE.size() and Daylight.PAINT_HOURS.size() == Daylight.SUNNY.size(), "ทุกชั่วโมงมีสีแดดและสีเงา")
 	check(Daylight.WAY_HOURS.size() == Daylight.WAYS.size(), "ทุกช่วงของวันมีทิศแดด")
