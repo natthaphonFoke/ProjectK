@@ -534,12 +534,20 @@ func _aim_at_mouse(always := false) -> bool:
 	return true
 
 
-## ของตกแต่งที่ลากวาง ห่างกันหนึ่งช่องตามเส้นที่ลาก
+## ของตกแต่งที่ลากวาง ห่างกันหนึ่งช่องตามเส้นที่ลาก รั้วหันตามแนวที่ลากต่อกัน
 func _paint_along() -> void:
 	if _painted_at != Vector2.INF and _point.distance_to(_painted_at) < 1.0:
 		return
-	if sim.place_decor_free(building_type, decor_spot(), decor_yaw()):
-		_painted_at = _point
+	var yaw := decor_yaw()
+	var spot := decor_spot()
+	if building_type in Decor.FENCES and _painted_at != Vector2.INF:
+		var seg := _point - _painted_at
+		if seg.length_squared() > 0.01:
+			yaw = atan2(-seg.y, seg.x)
+			# วางต่อจากท่อนเดิมให้ระยะห่างพอดีหนึ่งช่องไม่ขาดหรือซ้อน
+			spot = _painted_at + seg.normalized()
+	if sim.place_decor_free(building_type, spot, yaw):
+		_painted_at = spot if building_type in Decor.FENCES else _point
 
 
 ## ของตกแต่งไม่ล้ำออกนอกช่องของตัวเอง
@@ -554,6 +562,17 @@ func decor_yaw() -> float:
 	if is_free():
 		if not is_nan(aim):
 			return aim
+		if building_type in Decor.FENCES:
+			if _painting and _painted_at != Vector2.INF and _point.distance_to(_painted_at) > 0.2:
+				var seg := _point - _painted_at
+				return atan2(-seg.y, seg.x)
+			# ถัดจากรั้วเดิม ให้หันแนวต่อจากรั้วเดิม
+			var spot := decor_spot()
+			for cell in Town.cells_in(Rect2i(Vector2i(spot.round()), Vector2i.ONE).grow(1)):
+				if town.decor_at(cell) == building_type:
+					var diff := spot - town.decor_spot(cell)
+					if diff.length_squared() > 0.16:
+						return atan2(-diff.y, diff.x)
 		var toward := Siting.toward_road(town, decor_spot())
 		if not is_nan(toward):
 			return toward

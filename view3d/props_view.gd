@@ -45,6 +45,11 @@ const GLOW_SIZE := 5.0
 const DECOR_MODELS: Dictionary[StringName, StringName] = {
 	Decor.FLOWERS: &"flowerbed", Decor.SEAT: &"seat", Decor.TOPIARY: &"topiary", Decor.BANNER: &"banner", Decor.WELL: &"well", Decor.STATUE: &"statue",
 	Decor.LIGHTHOUSE: &"lighthouse", Decor.SILK_ARCH: &"silkarch", Decor.CRYSTAL: &"crystal", Decor.WINDMILL: &"windmill"}
+## ของตกแต่งรุ่นใหม่จาก assets/models/props/ ใช้ shader ภาพวาดชุดเดียวกับบ้าน
+const PROP_FILES: Dictionary[StringName, String] = {
+	Decor.FENCE_WOOD: "p_fence_wood", Decor.FENCE_STONE: "p_fence_stone", Decor.PLANTER: "p_flower_planter",
+	Decor.ROSE_ARCH: "p_rose_arch", Decor.SIGNPOST: "p_signpost", Decor.BARRELS: "p_barrels_cluster"}
+static var _prop_meshes: Dictionary[StringName, Mesh] = {}
 ## ดุมใบพัดของกังหันน้อย
 const HUB := Vector3(0, 1.62, 0.62)
 const SAIL_SPEED := 0.9
@@ -247,7 +252,21 @@ func _add_sails(mill: Transform3D) -> void:
 
 
 static func decor_mesh(type: StringName) -> Mesh:
-	return Look.mesh(&"p_round") if type == Decor.TREE else BuildingModels.thing(&"lamp" if type == Decor.LAMP else DECOR_MODELS[type])
+	if type == Decor.TREE:
+		return Look.mesh(&"p_round")
+	if PROP_FILES.has(type):
+		return _prop_mesh(type)
+	return BuildingModels.thing(&"lamp" if type == Decor.LAMP else DECOR_MODELS[type])
+
+
+static func _prop_mesh(type: StringName) -> Mesh:
+	if not _prop_meshes.has(type):
+		var scene: Node3D = (load("res://assets/models/props/%s.glb" % PROP_FILES[type]) as PackedScene).instantiate()
+		var body := scene.find_children("*", "MeshInstance3D", true, false)
+		if not body.is_empty():
+			_prop_meshes[type] = (body[0] as MeshInstance3D).mesh
+		scene.free()
+	return _prop_meshes[type]
 
 
 static func tree_color(cell: Vector2i) -> Color:

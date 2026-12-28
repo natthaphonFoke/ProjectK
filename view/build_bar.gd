@@ -22,7 +22,7 @@ const GROUPS: Array[Array] = [
 	["อาหารและงานช่าง", &"wheat", [BuildController.Tool.WORKS, BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
 	["เมืองใหญ่", &"city", [BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.WATCHTOWER, BuildingTypes.CASTLE]],
 	["ปรับที่ดิน", &"land", [BuildController.Tool.RAISE, BuildController.Tool.LOWER, BuildController.Tool.DIG, BuildController.Tool.FILL]],
-	["ตกแต่ง", &"decor", [Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.STATUE]],
+	["ตกแต่ง", &"decor", [Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.STATUE, Decor.FENCE_WOOD, Decor.FENCE_STONE, Decor.PLANTER, Decor.ROSE_ARCH, Decor.SIGNPOST, Decor.BARRELS]],
 	["ของขวัญจากเมืองพี่เมืองน้อง", &"gift", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
 ]
 ## ชื่อสั้นใต้วงของแต่ละทาง

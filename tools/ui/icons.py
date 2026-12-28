@@ -514,6 +514,24 @@ def _(c, name):
                 c.box((rx, ry, 0.0), (w, d, R.uniform(0.036, 0.052)), R.choice(BRICKS), turn=ang, jitter=0.06)
 
 
+PROP_CARDS = {
+    'fence_wood': ('p_fence_wood', 1.72, 1.35, 0.0),
+    'fence_stone': ('p_fence_stone', 1.74, 1.35, 0.0),
+    'flower_planter': ('p_flower_planter', 1.48, 1.45, math.radians(15)),
+    'rose_arch': ('p_rose_arch', 1.56, 2.05, math.radians(10)),
+    'signpost': ('p_signpost', 1.25, 2.05, math.radians(-15)),
+    'barrels_cluster': ('p_barrels_cluster', 1.45, 1.45, math.radians(10)),
+}
+
+
+@icon(*('card_' + n for n in PROP_CARDS))
+def _(c, name):
+    kind = name[5:]
+    file, size, high, turn = PROP_CARDS[kind]
+    lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.72, 240)
+    model(file, (0, 0, 0), size, high, turn=turn, roof=(186, 108, 86), shutter=(74, 138, 112), file='props/' + file)
+
+
 # ===== อาคาร
 HOUSES = {
     'storehouse': ((188, 104, 70), (70, 140, 170)), 'tavern': ((206, 88, 60), (70, 150, 100)), 'training_yard': ((196, 74, 62), (214, 70, 60)),

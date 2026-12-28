@@ -5161,3 +5161,37 @@ func test_stepping_stones_and_brick_road() -> void:
 	var copy := Town.new(world)
 	copy.load_data(town.to_data())
 	check(copy.way_of(steps_line.cells()[0]) == Streets.Way.STEPS and copy.way_of(brick_line.cells()[0]) == Streets.Way.BRICK, "STEPS and BRICK survive save/load")
+
+
+func test_world_props_pack_one() -> void:
+	var pack: Array[StringName] = [Decor.FENCE_WOOD, Decor.FENCE_STONE, Decor.PLANTER, Decor.ROSE_ARCH, Decor.SIGNPOST, Decor.BARRELS]
+	for kind in pack:
+		check(Decor.NAMES.has(kind) and Decor.COSTS.has(kind) and Decor.HINTS.has(kind), "prop %s metadata complete" % kind)
+		check(Decor.BEAUTY[kind] >= 0.010 and Decor.BEAUTY[kind] <= 0.015, "prop %s beauty in 0.010..0.015" % kind)
+		check(PropsView.decor_mesh(kind) != null, "prop %s loads 3D mesh" % kind)
+		check(ResourceLoader.exists("res://assets/ui/pictures/card_%s.png" % kind), "prop %s icon exists" % kind)
+	# ลากวางรั้วไม้ต่อกันเป็นแนว ต้องหันตามแนวที่ลากและคนเดินผ่านได้ไม่ติดรั้ว
+	var sim := Simulation.new(Vector2i(32, 32), 1)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	sim.town.stock.capacity = 5000
+	sim.town.stock.add(Goods.Kind.WOOD, 500)
+	sim.town.stock.add(Goods.Kind.STONE, 500)
+	var build := BuildController.new()
+	var mouse := [Vector2(10.0, 10.0)]
+	build.sim = sim
+	build.pick = func() -> Vector2i: return Vector2i(mouse[0].round())
+	build.pick_point = func() -> Vector2: return mouse[0]
+	build.select_tool(BuildController.Tool.DECOR, Decor.FENCE_WOOD)
+	build._process(0.1)
+	build._press()
+	for step in range(1, 5):
+		mouse[0] = Vector2(10.0 + step, 10.0)
+		build._process(0.1)
+	build._release()
+	check(sim.town.decor_at(Vector2i(10, 10)) == Decor.FENCE_WOOD and sim.town.decor_at(Vector2i(13, 10)) == Decor.FENCE_WOOD, "fences drag continuously along line")
+	check(absf(sim.town.decor_yaw(Vector2i(12, 10))) < 0.1, "horizontal dragged fence faces along east-west line")
+	# คนต้องเดินข้ามแนวรั้วได้ไม่ติด
+	var route := sim.pathfinder.find_path(Vector2i(12, 8), Vector2i(12, 12))
+	check(not route.is_empty(), "villagers are never blocked by fences")
+	build.free()

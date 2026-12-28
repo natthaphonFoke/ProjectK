@@ -10,6 +10,14 @@ const TOPIARY := &"topiary"
 const BANNER := &"banner"
 const WELL := &"well"
 const STATUE := &"statue"
+const FENCE_WOOD := &"fence_wood"
+const FENCE_STONE := &"fence_stone"
+const PLANTER := &"flower_planter"
+const ROSE_ARCH := &"rose_arch"
+const SIGNPOST := &"signpost"
+const BARRELS := &"barrels_cluster"
+## รั้วที่ลากต่อกันเป็นแนวและหันตามทิศที่ลากได้
+const FENCES: Array[StringName] = [FENCE_WOOD, FENCE_STONE]
 ## ของขวัญจากเมืองเพื่อนบ้าน สั่งมาวางได้เมื่อสนิทกัน จ่ายเป็นเหรียญ
 const LIGHTHOUSE := &"lighthouse"
 const SILK_ARCH := &"silk_arch"
@@ -21,6 +29,8 @@ const RUIN := &"ruin"
 const NAMES: Dictionary[StringName, String] = {
 	FLOWERS: "แปลงดอกไม้", SEAT: "ม้านั่ง", LAMP: "โคมไฟ", TREE: "ต้นไม้ดอก",
 	TOPIARY: "ไม้ตัดแต่ง", BANNER: "ธงเมือง", WELL: "บ่อน้ำ", STATUE: "รูปปั้นผู้เฝ้าเมือง",
+	FENCE_WOOD: "รั้วไม้", FENCE_STONE: "รั้วหิน", PLANTER: "กระบะดอกไม้", ROSE_ARCH: "ซุ้มกุหลาบ",
+	SIGNPOST: "ป้ายบอกทาง", BARRELS: "ถังไม้",
 	LIGHTHOUSE: "ประภาคารน้อย", SILK_ARCH: "ซุ้มผ้าไหม", CRYSTAL: "ผลึกเหมืองเทา", WINDMILL: "กังหันน้อย",
 	RUIN: "ซากโบราณ",
 }
@@ -28,6 +38,8 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	FLOWERS: {Goods.Kind.WOOD: 2}, SEAT: {Goods.Kind.WOOD: 4}, LAMP: {Goods.Kind.WOOD: 3, Goods.Kind.STONE: 2}, TREE: {Goods.Kind.WOOD: 3},
 	TOPIARY: {Goods.Kind.WOOD: 2, Goods.Kind.STONE: 2}, BANNER: {Goods.Kind.WOOD: 3, Goods.Kind.CLOTH: 1}, WELL: {Goods.Kind.WOOD: 5, Goods.Kind.STONE: 12},
 	STATUE: {Goods.Kind.STONE: 40, Goods.Kind.TOOLS: 2},
+	FENCE_WOOD: {Goods.Kind.WOOD: 2}, FENCE_STONE: {Goods.Kind.STONE: 3}, PLANTER: {Goods.Kind.WOOD: 2, Goods.Kind.STONE: 1},
+	ROSE_ARCH: {Goods.Kind.WOOD: 4}, SIGNPOST: {Goods.Kind.WOOD: 2}, BARRELS: {Goods.Kind.WOOD: 3},
 	LIGHTHOUSE: {}, SILK_ARCH: {}, CRYSTAL: {}, WINDMILL: {},
 	RUIN: {Goods.Kind.STONE: 40},
 }
@@ -37,6 +49,9 @@ const GIFTS: Dictionary[StringName, Region.Place] = {
 const HINTS: Dictionary[StringName, String] = {
 	FLOWERS: "บ้านใกล้ๆ ชอบ ลากเพื่อปลูกหลายแปลง", SEAT: "คนว่างมานั่งเล่นได้หนึ่งคน", LAMP: "สว่างตอนกลางคืน", TREE: "ออกดอกในฤดูใบไม้ผลิ",
 	TOPIARY: "พุ่มไม้ในกระถางหิน", BANNER: "ผ้าสีของเมืองโบกตามลม", WELL: "บ้านในแปดช่องมาตักน้ำไปใช้ได้", STATUE: "ผู้เฝ้าเมืองถือตะเกียง บ้านใกล้ๆ ชอบมาก",
+	FENCE_WOOD: "ลากต่อเป็นแนวรั้วรอบสวนหรือคอก คนเดินข้ามได้ไม่ติด", FENCE_STONE: "แนวกำแพงหินเตี้ย ลากต่อกันได้ คนเดินข้ามได้ไม่ติด",
+	PLANTER: "กระบะดอกไม้แต่งริมถนนและลานบ้าน", ROSE_ARCH: "ซุ้มดอกกุหลาบสำหรับทางเข้าสวนและลาน",
+	SIGNPOST: "ป้ายบอกทางไม้ตรงทางแยก", BARRELS: "กลุ่มถังไม้แต่งข้างร้านและโรงเตี๊ยม",
 	LIGHTHOUSE: "ส่องไฟตอนกลางคืน ของขวัญจากท่าเกลือ", SILK_ARCH: "ผ้าไหมหลากสีปลิวตามลม ของขวัญจากเนินไหม",
 	CRYSTAL: "เรืองแสงตอนกลางคืน ของขวัญจากเหมืองเทา", WINDMILL: "ใบพัดหมุนตามลม ของขวัญจากทุ่งรวง",
 	RUIN: "ไม่มีใครรู้ว่าใครสร้างไว้ คนที่เดินผ่านอาจเจอหีบเก่า",
@@ -48,6 +63,7 @@ const RANGE := 5
 ## ผลต่ออารมณ์ของชิ้นแรก ชิ้นต่อไปของแบบเดิมได้ครึ่งหนึ่งของชิ้นก่อน
 const BEAUTY: Dictionary[StringName, float] = {
 	FLOWERS: 0.015, SEAT: 0.012, LAMP: 0.010, TREE: 0.015, TOPIARY: 0.012, BANNER: 0.010, WELL: 0.015, STATUE: 0.03,
+	FENCE_WOOD: 0.010, FENCE_STONE: 0.012, PLANTER: 0.015, ROSE_ARCH: 0.015, SIGNPOST: 0.010, BARRELS: 0.010,
 	LIGHTHOUSE: 0.03, SILK_ARCH: 0.03, CRYSTAL: 0.03, WINDMILL: 0.03, RUIN: 0.03}
 const MOST := 0.08
 
