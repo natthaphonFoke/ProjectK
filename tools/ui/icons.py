@@ -521,6 +521,12 @@ PROP_CARDS = {
     'rose_arch': ('p_rose_arch', 1.56, 2.05, math.radians(10)),
     'signpost': ('p_signpost', 1.25, 2.05, math.radians(-15)),
     'barrels_cluster': ('p_barrels_cluster', 1.45, 1.45, math.radians(10)),
+    'vegetable_patch': ('p_vegetable_patch', 1.70, 1.25, math.radians(10)),
+    'beehive_garden': ('p_beehive_garden', 1.52, 1.48, math.radians(12)),
+    'laundry_line': ('p_laundry_line', 1.70, 1.85, math.radians(12)),
+    'firewood_stump': ('p_firewood_stump', 1.54, 1.48, math.radians(15)),
+    'crates_sacks': ('p_crates_sacks', 1.55, 1.48, math.radians(12)),
+    'wagon': ('p_wagon', 1.76, 1.55, math.radians(18)),
 }
 
 

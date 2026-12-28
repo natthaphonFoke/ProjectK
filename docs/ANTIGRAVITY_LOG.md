@@ -323,3 +323,12 @@
 - **ตรวจอะไรแล้ว:** ถ่ายภาพจริงจากฉาก 3D (`town.gd`) เห็นสวนผลไม้ 3x3 พร้อมต้นแอปเปิล/ลูกแพร์ รั้วไม้ แผงผลไม้ และไอคอนผลไม้ขึ้นข้างปลาในแถบบน, เพิ่มเทสต์ `test_orchard_and_fruit` (ตรวจขนาด 3x3, ออกผลดกฤดูใบไม้ร่วง/พักต้นฤดูหนาว 0, เก็บผลไม้เข้าคลัง, กินผลไม้จริง, บันทึก/โหลด — 0 บรรทัดลบ) และรันด่านตรวจเต็ม `tools/guard/check.gd` ผ่านครบ 16/16 ส่วน ("ผ่านทุกข้อ")
 
 
+## [ง2][ง4] ของตกแต่ง 6 ชิ้นถัดไป และของเล่าเรื่องที่ขึ้นเองตามอาคาร (`PropsView`)
+- **ทำอะไร:**
+  - **[ง2] ของตกแต่งชุดที่ 2 (6 ชิ้น):** คัดลอกจาก `assets/incoming/world_props/` เข้า `assets/models/props/` (`p_vegetable_patch`, `p_beehive_garden`, `p_laundry_line`, `p_firewood_stump`, `p_crates_sacks`, `p_wagon`), เพิ่มข้อมูลครบใน `sim/decor.gd` (`BEAUTY` 0.010–0.014 ไม่มีผลพิเศษ), เพิ่มปุ่มในหมวดตกแต่ง `view/build_bar.gd`, กันหญ้าทะลุฐานใน `view3d/painted_nature.gd`, และเรนเดอร์ไอคอนการ์ด `card_*.png` (+ `.import`) ครบทั้ง 6 ชิ้นใน `tools/ui/icons.py`
+  - **[ง4] ของเล่าเรื่องที่ขึ้นเองตามอาคาร (`view3d/props_view.gd`):** คัดลอก `p_blacksmith_anvil.glb` เข้า `assets/models/props/` และเชื่อมพร็อพเล่าเรื่องอัตโนมัติใน `PAINTED_YARDS` + `_yard_mesh()`: ทั่งตีเหล็กข้างโรงตีเหล็ก (`story_anvil`), กองฟืนกับตอไม้ปักขวานข้างโรงตัดไม้ (`story_firewood`), กลุ่มถังไม้ข้างโรงเตี๊ยม (`story_barrels`), และกลุ่มลังกับกระสอบข้างคลัง (`story_crates`) ที่ **คำนวณจำนวน 0–5 กองตามสัดส่วนของจริงในคลัง** (`PropsView.stock_crate_count()`) และอัปเดตอัตโนมัติเมื่อปริมาณสินค้าในคลังเปลี่ยนระดับ
+- **แตะไฟล์ไหน:** `assets/models/props/p_*.glb` (+ `.import`), `assets/ui/pictures/card_*.png` (+ `.import`), `sim/decor.gd`, `view/build_bar.gd`, `view3d/props_view.gd`, `view3d/painted_nature.gd`, `tools/ui/icons.py`, `tests/run_tests.gd`, `docs/ANTIGRAVITY_LOG.md`
+- **ตรวจอะไรแล้ว:** ถ่ายภาพจริงจากฉาก 3D (`town.gd`) เห็นรังผึ้ง ราวตากผ้าหลากสี เกวียน ลังสินค้ากองข้างคลังที่เต็ม และทั่งข้างโรงตีเหล็กกลืนกับสไตล์ภาพวาดพู่กันของเกม, เพิ่มเทสต์ `test_world_props_pack_two_and_story_props` (ตรวจครบ 6 ชิ้นเดินไม่ติด + `stock_crate_count` ไล่จาก 0 ถึง 5 กองตามของในคลัง + โหลดเมชและวางพร็อพเล่าเรื่องรอบอาคารจริง — 0 บรรทัดลบ) และรันด่านตรวจเต็ม `tools/guard/check.gd` ผ่านครบ 16/16 ส่วน ("ผ่านทุกข้อ")
+
+
+

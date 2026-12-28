@@ -19,19 +19,21 @@ const YARDS: Dictionary[StringName, Array] = {
 ## แนวภาพวาด: ของรอบอาคารบอกว่าฝั่งนี้เป็นที่อยู่หรือโรงงาน
 const PAINTED_YARDS: Dictionary[StringName, Array] = {
 	BuildingTypes.TOWN_HALL: [&"well", &"seat", &"urn", &"planter", &"seat", &"urn"],
-	BuildingTypes.STOREHOUSE: [&"crates", &"barrels", &"cart", &"sacks", &"crate", &"barrel"],
-	BuildingTypes.WOODCUTTER: [&"logs", &"sawbuck", &"logs", &"stump", &"firewood", &"logs"],
+	BuildingTypes.STOREHOUSE: [&"cart", &"barrels"],
+	BuildingTypes.WOODCUTTER: [&"story_firewood", &"logs", &"sawbuck", &"logs", &"stump", &"logs"],
 	BuildingTypes.QUARRY: [&"rubble", &"blocks", &"cart", &"blocks", &"rubble", &"crate"],
 	BuildingTypes.FARM: [&"haystack", &"cart", &"haystack", &"sacks"],
 	BuildingTypes.HUNTER: [&"rack", &"stump", &"firewood", &"barrel"],
 	BuildingTypes.FISHERY: [&"barrel", &"crate", &"firewood", &"sacks"],
 	BuildingTypes.ORCHARD: [&"crate", &"barrel", &"sacks", &"beehive"],
+	BuildingTypes.SMITHY: [&"story_anvil", &"crate", &"barrel"],
+	BuildingTypes.TAVERN: [&"story_barrels", &"seat", &"barrel"],
 }
 const PAINTED_HOME_THINGS: Array[StringName] = [&"laundry", &"vegetables", &"seat", &"planter", &"beehive", &"pots",
 	&"vegetables", &"seat", &"urn", &"barrel", &"laundry", &"firewood"]
 const PAINTED_PER_HOME := 3
 ## ของชิ้นใหญ่อยู่กลางช่อง ไม่ชิดผนัง
-const WIDE: Array[StringName] = [&"well", &"laundry", &"vegetables", &"haystack", &"rack", &"sawbuck"]
+const WIDE: Array[StringName] = [&"well", &"laundry", &"vegetables", &"haystack", &"rack", &"sawbuck", &"story_anvil"]
 const HOME_THINGS: Array[StringName] = [&"pots", &"planter", &"barrel", &"firewood", &"crate", &"pots", &"sacks", &"planter"]
 const THINGS_PER_HOME := 2
 ## ของตั้งชิดบ้านแค่ไหน วัดจากกลางช่อง
@@ -52,7 +54,11 @@ const DECOR_MODELS: Dictionary[StringName, StringName] = {
 ## ของตกแต่งรุ่นใหม่จาก assets/models/props/ ใช้ shader ภาพวาดชุดเดียวกับบ้าน
 const PROP_FILES: Dictionary[StringName, String] = {
 	Decor.FENCE_WOOD: "p_fence_wood", Decor.FENCE_STONE: "p_fence_stone", Decor.PLANTER: "p_flower_planter",
-	Decor.ROSE_ARCH: "p_rose_arch", Decor.SIGNPOST: "p_signpost", Decor.BARRELS: "p_barrels_cluster"}
+	Decor.ROSE_ARCH: "p_rose_arch", Decor.SIGNPOST: "p_signpost", Decor.BARRELS: "p_barrels_cluster",
+	Decor.VEGETABLES: "p_vegetable_patch", Decor.BEEHIVE: "p_beehive_garden", Decor.LAUNDRY: "p_laundry_line",
+	Decor.FIREWOOD: "p_firewood_stump", Decor.CRATES: "p_crates_sacks", Decor.WAGON: "p_wagon",
+	&"story_anvil": "p_blacksmith_anvil", &"story_firewood": "p_firewood_stump",
+	&"story_barrels": "p_barrels_cluster", &"story_crates": "p_crates_sacks"}
 static var _prop_meshes: Dictionary[StringName, Mesh] = {}
 ## ดุมใบพัดของกังหันน้อย
 const HUB := Vector3(0, 1.62, 0.62)
@@ -87,6 +93,21 @@ var _cool_pool: StandardMaterial3D
 var _ray := StandardMaterial3D.new()
 var _sails: Array[MeshInstance3D] = []
 var _beams: Array[Node3D] = []
+var _stock_crate_tier := -1
+var _crate_check := 0.0
+
+
+## จำนวนกลุ่มลังที่ขึ้นข้างคลังตามปริมาณของรวมในคลัง (0 ถึง 5 กอง)
+static func stock_crate_count(stock: Stockpile) -> int:
+	if stock == null or stock.capacity <= 0:
+		return 0
+	var total := 0
+	for k: int in Goods.Kind.values():
+		total += stock.amount(k)
+	if total <= 0:
+		return 0
+	var ratio := clampf(float(total) / float(stock.capacity * 4), 0.0, 1.0)
+	return clampi(ceili(ratio * 5.0), 1, 5)
 
 
 func setup(sim: Simulation) -> void:
@@ -138,6 +159,13 @@ func _process(delta: float) -> void:
 		sails.rotate_object_local(Vector3.BACK, delta * SAIL_SPEED)
 	for beam in _beams:
 		beam.rotate_y(delta * BEAM_SPEED)
+	if _sim != null:
+		_crate_check += delta
+		if _crate_check >= 2.0:
+			_crate_check = 0.0
+			var tier := stock_crate_count(_sim.town.stock)
+			if tier != _stock_crate_tier and _sim.town.has_any(BuildingTypes.STOREHOUSE):
+				refresh()
 
 
 func refresh() -> void:
@@ -146,6 +174,7 @@ func refresh() -> void:
 	_feet.clear()
 	for child in get_children():
 		child.queue_free()
+	_stock_crate_tier = stock_crate_count(_sim.town.stock)
 	var places: Dictionary[StringName, Array] = {}
 	var taken := reserved.duplicate()
 	for building: Building in _sim.town.buildings.values():
@@ -158,9 +187,10 @@ func refresh() -> void:
 	var standing: Dictionary[String, bool] = {}
 	_decorate(standing)
 	for kind in places:
+		var mesh := _yard_mesh(kind) if Look.painted else null
 		if Look.painted and kind not in WATERSIDE and kind not in HANGING:
 			for spot: Transform3D in places[kind]:
-				_feet.append(Footings.under(BuildingModels.thing(kind), spot))
+				_feet.append(Footings.under(mesh, spot))
 		var spots: Array[Transform3D] = []
 		spots.assign(places[kind])
 		var colors: Array[Color] = []
@@ -168,7 +198,7 @@ func refresh() -> void:
 		colors.fill(Color.WHITE)
 		var many: MultiMeshInstance3D
 		if Look.painted:
-			many = Look.scatter_mesh(self, HomeBuilder.mesh_of(StringName("q_" + kind)) if kind in WATERSIDE else BuildingModels.thing(kind), spots, colors, BuildingModels.thing_material(), _births(kind, spots, standing))
+			many = Look.scatter_mesh(self, mesh, spots, colors, BuildingModels.thing_material(), _births(kind, spots, standing))
 		else:
 			many = NatureView.scatter(self, kind, spots, colors)
 		many.visibility_range_end = 130.0
@@ -179,6 +209,14 @@ func refresh() -> void:
 		disc.size = Vector2.ONE * GLOW_SIZE
 		disc.center_offset = Vector3(0.23, 0.07, 0)
 		_add_light(disc, lamps, _pool)
+
+
+static func _yard_mesh(kind: StringName) -> Mesh:
+	if PROP_FILES.has(kind):
+		return _prop_mesh(kind)
+	if kind in WATERSIDE:
+		return HomeBuilder.mesh_of(StringName("q_" + kind))
+	return BuildingModels.thing(kind)
 
 
 ## ของตกแต่งใช้โมเดลชุดใหม่ทั้งสองแนวภาพ
@@ -302,6 +340,11 @@ func _furnish(building: Building, places: Dictionary[StringName, Array], taken: 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = building.id * 7919
 	var things: Array = (PAINTED_YARDS if Look.painted else YARDS).get(building.type, []).duplicate()
+	if Look.painted and building.type == BuildingTypes.STOREHOUSE:
+		var crates: Array = []
+		for i in stock_crate_count(_sim.town.stock):
+			crates.append(&"story_crates")
+		things = crates + things
 	if building.type == BuildingTypes.COTTAGE:
 		var choices := PAINTED_HOME_THINGS if Look.painted else HOME_THINGS
 		for i in (PAINTED_PER_HOME if Look.painted else THINGS_PER_HOME):

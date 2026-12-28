@@ -5323,3 +5323,47 @@ func test_orchard_and_fruit() -> void:
 	check(copy.town.count_of(BuildingTypes.ORCHARD) == 1 and copy.town.stock.amount(Goods.Kind.FRUIT) == town.stock.amount(Goods.Kind.FRUIT), "orchard and fruit survive save/load")
 
 
+func test_world_props_pack_two_and_story_props() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 1)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var town := sim.town
+	town.set_era(1)
+	town.stock.capacity = 500
+	town.stock.add(Goods.Kind.WOOD, 200)
+	town.stock.add(Goods.Kind.STONE, 200)
+	var pack2: Array[StringName] = [Decor.VEGETABLES, Decor.BEEHIVE, Decor.LAUNDRY, Decor.FIREWOOD, Decor.CRATES, Decor.WAGON]
+	for i in pack2.size():
+		var kind := pack2[i]
+		check(Decor.NAMES.has(kind) and Decor.BEAUTY[kind] >= 0.010 and Decor.BEAUTY[kind] <= 0.015, "pack2 metadata valid: %s" % kind)
+		check(PropsView.decor_mesh(kind) != null, "pack2 mesh loads: %s" % kind)
+		check(Kit.picture("card_" + String(kind)) != null, "pack2 card icon exists: %s" % kind)
+		var cell := Vector2i(8 + i * 2, 10)
+		check(town.place_decor(kind, cell), "pack2 decor placed: %s" % kind)
+		check(sim.pathfinder.is_walkable(cell), "villagers can walk past pack2 decor: %s" % kind)
+	# ตรวจของเล่าเรื่องที่ขึ้นเองตามอาคาร (ง4): ทั่งข้างโรงตีเหล็ก กองฟืนข้างโรงตัดไม้ ถังข้างโรงเตี๊ยม ลังข้างคลังตามปริมาณของ
+	var empty_stock := Stockpile.new(100)
+	for k: Goods.Kind in Goods.Kind.values():
+		if empty_stock.amount(k) > 0:
+			empty_stock.spend({k: empty_stock.amount(k)} as Dictionary[int, int])
+	check(PropsView.stock_crate_count(empty_stock) == 0, "empty storehouse spawns 0 crate clusters")
+	empty_stock.add(Goods.Kind.WOOD, 40)
+	var low_crates := PropsView.stock_crate_count(empty_stock)
+	for k: Goods.Kind in [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS, Goods.Kind.MEAT, Goods.Kind.BREAD]:
+		empty_stock.add(k, 100)
+	var high_crates := PropsView.stock_crate_count(empty_stock)
+	check(low_crates >= 1 and high_crates > low_crates and high_crates == 5, "storehouse crates scale with stockpile fullness: %d -> %d" % [low_crates, high_crates])
+	for story_kind: StringName in [&"story_anvil", &"story_firewood", &"story_barrels", &"story_crates"]:
+		check(PropsView._yard_mesh(story_kind) != null, "story prop mesh loads: %s" % story_kind)
+	var c := sim.world.size / 2
+	town.place_building(BuildingTypes.STOREHOUSE, Vector2i(c.x + 5, c.y))
+	town.place_building(BuildingTypes.SMITHY, Vector2i(c.x - 6, c.y))
+	town.place_building(BuildingTypes.WOODCUTTER, Vector2i(c.x - 6, c.y + 4))
+	town.place_building(BuildingTypes.TAVERN, Vector2i(c.x + 5, c.y + 5))
+	var props_view := PropsView.new()
+	props_view.setup(sim)
+	check(props_view.furnished.size() > 0, "auto storytelling props populate yards around buildings")
+	props_view.free()
+
+
+
