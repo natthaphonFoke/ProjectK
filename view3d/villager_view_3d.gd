@@ -99,6 +99,8 @@ const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.TOOLS: Color("7f8a98"),
 }
 
+## ผจญภัยหรือพูดคุยอยู่ จึงเห็นชื่อฮีโร่บนฉาก ตั้งโดยหน้าจอหลัก
+static var names_heroes := false
 var villager: Villager
 var _sim: Simulation
 ## ระยะที่ขยับจากกลางช่องเข้าหากองไฟ หน่วยเป็นช่อง
@@ -590,21 +592,22 @@ func _show_health() -> void:
 		_bandage.visible = villager.health < Battle.HEALED and villager.task not in [Villager.Task.FIGHT, Villager.Task.DOWN]
 
 
-## ชื่อเหนือหัวฮีโร่ ซ่อนเมื่ออยู่ในบ้าน
+## ชื่อเหนือหัวฮีโร่ ขึ้นเฉพาะโหมดที่ต้องรู้ว่าใครเป็นใคร และซ่อนเมื่ออยู่ในบ้าน
 func _show_title() -> void:
 	if villager.hero == -1:
 		return
 	if _title == null:
 		_title = _create_call()
 		_title.modulate = Color("ffe9b0")
-		_title.font_size = 20
+		_title.font_size = 15
+		_title.outline_size = 6
 		_title.position.y = HERO_HEIGHT
 		add_child(_title)
 	var text := "★ %s %d" % [villager.name, Heroes.level_of(villager)]
 	if text != _title_text:
 		_title_text = text
 		_title.text = text
-	_title.visible = not villager.indoors and villager.task != Villager.Task.DOWN
+	_title.visible = names_heroes and not villager.indoors and villager.task != Villager.Task.DOWN
 
 
 ## ชื่อท่าลอยขึ้นจากหัว
