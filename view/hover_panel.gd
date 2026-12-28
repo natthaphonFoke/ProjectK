@@ -6,11 +6,14 @@ extends PanelContainer
 const WIDTH := 236.0
 const GAP := 8.0
 const MARGIN := 14.0
-const LOW := 116.0
+const LOW := 14.0
+const ABOVE_BAR := 100.0
 const RAISED := 164.0
 
 ## คอลัมน์หน้าต่างด้านขวา
 var side: Control
+## ขอบล่างตอนนี้ แถวเครื่องมือหรือเข็มทิศอยู่ข้างใต้จะสูงขึ้น
+var low := LOW
 var _name := _create_label(Kit.INK)
 var _line := Kit.divider(0.0, true)
 var _what := _create_label(Kit.INK)
@@ -55,7 +58,7 @@ func _process(_delta: float) -> void:
 	var is_blocked := side != null and side.position.y + side.size.y > position.y - GAP
 	var right := -MARGIN - (side.size.x + GAP if is_blocked else 0.0)
 	# หลบขึ้นไปพ้นถาดก่อสร้างด้วย
-	var bottom := -RAISED if is_blocked else -LOW
+	var bottom := -maxf(RAISED, low) if is_blocked else -low
 	if offset_right != right or offset_bottom != bottom:
 		offset_left = right - size.x
 		offset_right = right

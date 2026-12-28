@@ -54,6 +54,10 @@ func choose(_building: Building) -> void:
 	pass
 
 
+func go_home() -> void:
+	look_at_cell(_sim.world.size / 2)
+
+
 func look_at_cell(cell: Vector2i) -> void:
 	_followed = null
 	_camera.position = Iso.cell_to_world(cell)

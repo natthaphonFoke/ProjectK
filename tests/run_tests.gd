@@ -4874,3 +4874,80 @@ func test_people_open_shops_in_the_work_quarter() -> void:
 	sim.paint_homes(home_cells)
 	check(not home_cells.any(func(cell: Vector2i) -> bool: return works.has(cell) and sim.town.quarter.has(cell)), "homes take over the ground")
 	check(works.erase(works.cells()) and works.cells().is_empty() and sim.town.buildings.has(shop.id), "erased, the shop stays")
+
+
+func test_one_button_holds_every_mode() -> void:
+	var sim := Simulation.new(Vector2i(32, 32), 5)
+	var build := BuildController.new()
+	build.sim = sim
+	var bar := BuildBar.new()
+	bar.setup(build)
+	var modes := ModeBar.new()
+	modes.has_window = func() -> bool: return false
+	modes.size = Vector2(1600, 900)
+	modes.setup(build, bar)
+	check(ModeBar.NAMES.size() == ModeBar.Mode.size() and ModeBar.HINTS.size() == ModeBar.NAMES.size() and ModeBar.PICTURES.size() == ModeBar.NAMES.size(), "every mode is described")
+	for picture in ModeBar.PICTURES:
+		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % picture), "picture of %s" % picture)
+	var out := func() -> int:
+		return modes.cards.values().filter(func(card: ToolCard) -> bool: return card != modes.talkers.everyone and (card.get_parent() as Control).visible).size()
+	check(modes.mode == ModeBar.Mode.VIEW and not bar.visible and out.call() == 0, "nothing but the button when looking at the town")
+	modes.choose(ModeBar.Mode.BUILD)
+	check(bar.visible and out.call() == 0, "building tools only")
+	build.select_tool(BuildController.Tool.ROAD)
+	modes.choose(ModeBar.Mode.CARE)
+	check(build.tool == BuildController.Tool.NONE and not bar.visible and out.call() == 4, "tools are put down with their mode")
+	build.select_tool(BuildController.Tool.FLAG_ATTACK)
+	check(modes.mode == ModeBar.Mode.ADVENTURE and build.tool == BuildController.Tool.FLAG_ATTACK, "a flag opens its own mode")
+	bar.show_group(2)
+	check(modes.mode == ModeBar.Mode.BUILD and bar.group == 2 and build.tool == BuildController.Tool.NONE, "a key of the building bar opens it")
+	modes.choose(ModeBar.Mode.VIEW)
+	check(bar.group == -1, "and it closes behind")
+	modes.call_to_arms(true)
+	check(modes.mode == ModeBar.Mode.ADVENTURE, "flags come out in a raid")
+	modes.call_to_arms(false)
+	check(modes.mode == ModeBar.Mode.VIEW, "and go away after it")
+	modes.choose(ModeBar.Mode.TALK)
+	modes.call_to_arms(true)
+	modes.call_to_arms(false)
+	check(modes.mode == ModeBar.Mode.TALK, "a chosen mode is left alone")
+	modes.tell(ModeBar.Mode.CARE, true)
+	check(modes._button.has_news and not modes._fan[ModeBar.Mode.VIEW].has_news, "news shows on the button")
+	modes.free()
+	bar.free()
+	build.free()
+
+
+func test_buttons_leave_room_on_big_screens() -> void:
+	var normal := SettingsPanel.SHARES[SettingsPanel.DEFAULT_SIZE]
+	for screen: Array in [[Vector2(1280, 720), 1.0], [Vector2(1920, 1080), 1.2], [Vector2(2560, 1440), 1.6], [Vector2(960, 540), 0.75]]:
+		var full := minf(screen[0].x / 1280.0, screen[0].y / 720.0)
+		var real := full * SettingsPanel.scale_for(screen[0], normal)
+		check(absf(real - screen[1]) < 0.01, "%s is drawn at %.2f" % [screen[0], real])
+
+
+func test_talking_with_people() -> void:
+	var sim := _village_of([])
+	for i in 3000:
+		sim.tick()
+	var talks := sim.talks
+	for villager in sim.villagers:
+		check(talks.greeting(villager) != "", "everyone says something")
+		for topic in Talks.ASKS.size():
+			check(talks.answer(villager, topic as Talks.Topic) != "", "and answers: %s" % Talks.ASKS[topic])
+	var who := sim.villagers[0]
+	sim.bonds.bring_closer(who, sim.villagers[1], 1.0)
+	check(talks.answer(who, Talks.Topic.PEOPLE).contains(sim.villagers[1].name) or sim.bonds.friends_of(who).size() > 2, "friends are named: %s" % talks.answer(who, Talks.Topic.PEOPLE))
+	who.unpaid = 3
+	check(talks.answer(who, Talks.Topic.WORK).contains("ค่าจ้าง"), "missing pay comes up")
+	who.unpaid = 0
+	who.mood = 0.0
+	check(talks.callers(3)[0] == who, "the saddest is first in line")
+	var before: int = who.memories.size()
+	check(talks.can_cheer(who) and talks.cheer(who) != "" and who.memories.size() == before + 1, "cheered up")
+	check(sim.memories.causes(who).any(func(cause: Dictionary) -> bool: return cause.text.contains("แวะมาคุย") and cause.effect > 0.0), "and remembers it")
+	check(talks.cheer(who) == "" and who.memories.size() == before + 1, "once a day")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(not copy.talks.can_cheer(copy.villagers[0]), "saved")
+	sim.memories.now += ceili(Simulation.DAY_SECONDS / Simulation.STEP)
+	check(talks.can_cheer(who), "again tomorrow")

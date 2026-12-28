@@ -68,6 +68,7 @@ var taxes: Taxes
 var wages: Wages
 var jobs: Jobs
 var minds: Minds
+var talks: Talks
 var works: WorkQuarter
 var siege: Siege
 var requests: Requests
@@ -137,6 +138,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	tavern.wages = wages
 	minds = Minds.new(town, pathfinder, villagers, memories, bonds, heroes)
 	minds.wages = wages
+	talks = Talks.new(town, villagers, memories, bonds, minds, surroundings)
 	jobs = Jobs.new(town, zones, villagers, _work)
 	jobs.minds = minds
 	works = WorkQuarter.new(self)

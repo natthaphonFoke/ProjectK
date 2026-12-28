@@ -67,11 +67,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			distance = minf(distance * 1.12, DISTANCE_MAX)
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_HOME:
-		yaw = HOME_YAW
-		pitch = HOME_PITCH
-		distance = HOME_DISTANCE
-		focus = Vector3(limit.x, 0, limit.y) / 2.0
-		following = false
+		go_home()
+
+
+## กลับไปมุมมองเริ่มเกม
+func go_home() -> void:
+	yaw = HOME_YAW
+	pitch = HOME_PITCH
+	distance = HOME_DISTANCE
+	focus = Vector3(limit.x, 0, limit.y) / 2.0
+	following = false
 
 
 func _axis(neg_a: Key, neg_b: Key, pos_a: Key, pos_b: Key) -> float:

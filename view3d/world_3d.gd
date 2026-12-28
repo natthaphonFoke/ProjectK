@@ -359,6 +359,10 @@ func _show_foes(fraction: float, delta: float) -> void:
 
 
 ## ย้ายกล้องไปดูช่องนั้น
+func go_home() -> void:
+	camera.go_home()
+
+
 func look_at_cell(cell: Vector2i) -> void:
 	camera.following = false
 	camera.focus = Grid3D.to_world(Vector2(cell))

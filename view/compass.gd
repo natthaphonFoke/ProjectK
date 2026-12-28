@@ -1,10 +1,12 @@
 class_name Compass
 extends Control
-## เข็มทิศมุมซ้ายล่าง หมุนตามกล้อง กดเพื่อหันกลับทิศเหนือ
+## เข็มทิศมุมขวาล่าง เห็นเฉพาะตอนหันกล้องไปทางอื่น กดเพื่อหันกลับทิศเหนือ
 
 signal pressed
 
-const SIZE := 66.0
+const SIZE := 48.0
+## หันไปเกินกี่องศาจึงโผล่มา
+const TURNED := 8.0
 
 var _rose := Kit.image(Kit.glyph(&"compass"), SIZE)
 
@@ -20,6 +22,7 @@ func _ready() -> void:
 ## yaw เป็นองศา 0 คือหันเหนือ
 func turn(yaw: float) -> void:
 	_rose.rotation = deg_to_rad(yaw)
+	visible = absf(wrapf(yaw, -180.0, 180.0)) > TURNED
 
 
 func _gui_input(event: InputEvent) -> void:

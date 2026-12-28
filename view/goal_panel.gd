@@ -17,6 +17,8 @@ var _small := Kit.label("", 12)
 var _rows := GridContainer.new()
 var _go: Button
 var _open := true
+## กว้างเท่านี้ตอนย่อเหลือแต่หัว
+const FOLDED := 140.0
 ## ซ่อนไว้ระหว่างสอนผู้เล่นใหม่
 var muted := false:
 	set(on):
@@ -70,6 +72,12 @@ func setup(sim: Simulation) -> void:
 	_refresh()
 
 
+## ย่อเหลือหัวตั๋วเมื่อชมเมือง กดที่หัวเพื่อกางเองได้
+func fold(on: bool) -> void:
+	_open = not on
+	_refresh()
+
+
 func _process(delta: float) -> void:
 	_until_refresh -= delta
 	if _until_refresh <= 0.0:
@@ -89,6 +97,7 @@ func _refresh() -> void:
 	_small.text = "%d/%d" % [goals.filter(func(goal: Dictionary) -> bool: return goal.have >= goal.need).size(), goals.size()]
 	_title.tooltip_text = "%s\nกดเพื่อย่อหรือขยาย" % ("เป้าหมายของนคร" if is_last else "จาก%s สู่%s" % [Eras.NAMES[era], Eras.NAMES[era + 1]])
 	_rows.visible = _open
+	_title.custom_minimum_size.x = CELL.x * 2.0 if _open else FOLDED
 	while _rows.get_child_count() < goals.size():
 		_rows.add_child(_create_row(_rows.get_child_count() % 2 == 0))
 	for i in _rows.get_child_count():

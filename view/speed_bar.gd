@@ -21,6 +21,13 @@ var speed: float:
 var _selected := 1
 var _before_pause := 1
 var _buttons: Array[Button] = []
+var _skip: Button
+## ที่ว่างรอบนาฬิกา เมาส์เข้ามาแล้วปุ่มทั้งแถวจึงออกมา ปกติเหลือปุ่มของความเร็วที่ใช้อยู่
+var nook: Control:
+	set(to):
+		nook = to
+		_unfold(false)
+var _is_open := true
 
 
 func _ready() -> void:
@@ -29,7 +36,7 @@ func _ready() -> void:
 		var button := Kit.round_button(GLYPHS[i], TIPS[i], Callable(), BUTTON)
 		button.toggle_mode = true
 		button.button_group = group
-		button.pressed.connect(_select.bind(i))
+		button.pressed.connect(_press.bind(i))
 		add_child(button)
 		_buttons.append(button)
 	_select(_selected)
@@ -41,6 +48,23 @@ func _ready() -> void:
 		skips_nights = on
 		Settings.write("game", "skip_nights", on))
 	add_child(skip)
+	_skip = skip
+
+
+func _process(_delta: float) -> void:
+	if nook == null:
+		return
+	var is_near := nook.get_global_rect().merge(get_global_rect()).grow(4.0).has_point(get_global_mouse_position())
+	if is_near != _is_open:
+		_unfold(is_near)
+
+
+func _unfold(on: bool) -> void:
+	_is_open = on
+	_skip.visible = on
+	for i in _buttons.size():
+		_buttons[i].visible = on or i == _selected
+	reset_size()
 
 
 func pause() -> void:
@@ -63,8 +87,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_select(clampi(_selected + KEYS[key.physical_keycode], 1, SPEEDS.size() - 1))
 
 
+## กดหยุดซ้ำคือเดินต่อ
+func _press(index: int) -> void:
+	_select(_before_pause if index == 0 and _selected == 0 else index)
+
+
 func _select(index: int) -> void:
 	if index != 0:
 		_before_pause = index
 	_selected = index
 	_buttons[index].button_pressed = true
+	if not _is_open:
+		_unfold(false)

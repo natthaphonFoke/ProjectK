@@ -24,7 +24,7 @@ func go()->void:
 	m=load("res://view3d/main.tscn").instantiate(); root.add_child(m); await fr(3); m._save_menu.hide(); m._guide.hide(); m.get_node("UI").visible=OS.get_environment("UI")!=""
 	var s:Simulation=m.sim; var t:=s.town; var w:=s.world; t.stock.capacity=9000
 	for k in [0,1]: t.stock.add(k,8000)
-	m._speed_bar._select(1)
+	m._speed_bar._select(1); IdleFade.wait=INF
 	var c:=w.size/2; var at:={}
 	var falls:=Town.cells_in(Rect2i(Vector2i.ZERO,w.size)).filter(func(q): return w.is_fall(q))
 	var big_:=0

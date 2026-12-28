@@ -5,9 +5,10 @@ extends VBoxContainer
 const SECONDS := 10.0
 const FADE_SECONDS := 0.6
 const MAX_LINES := 6
-## ขอบล่างปกติ และตอนที่ตัวเลือกก่อสร้างลอยอยู่ข้างๆ
-const LOW := 96.0
-const RAISED := 206.0
+## ขอบล่างปกติ ตอนแถวเครื่องมือสร้างออกมา และตอนที่ตัวเลือกย่อยลอยอยู่ข้างๆ
+const LOW := 14.0
+const ABOVE_BAR := 96.0
+const RAISED := 220.0
 ## สัญลักษณ์ตามสีของเรื่อง
 const GLYPHS: Dictionary[Color, StringName] = {Kit.GOOD: &"check", Kit.BAD: &"alert", Kit.WARN: &"alert", Kit.TITLE: &"star", Kit.BLUE: &"night"}
 
@@ -17,8 +18,8 @@ func _ready() -> void:
 
 
 ## หลบขึ้นไปเหนือตัวเลือกก่อสร้าง
-func rise(on: bool) -> void:
-	var bottom := -RAISED if on else -LOW
+func rise(gap: float) -> void:
+	var bottom := -gap
 	if offset_bottom != bottom:
 		offset_top = bottom - size.y
 		offset_bottom = bottom

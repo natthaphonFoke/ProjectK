@@ -301,12 +301,16 @@ static func paint_bar(made: ProgressBar, color: StringName) -> void:
 	made.add_theme_stylebox_override(&"fill", _flat(BARS[color], 8))
 
 
+static func face_paint() -> ShaderMaterial:
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://view/portrait.gdshader")
+	return paint
+
+
 ## ภาพหน้าคนในวงกลม
 static func portrait(villager: Villager, size := 44.0) -> TextureRect:
 	var rect := image(Portraits.of(villager) if villager else null, size)
-	var paint := ShaderMaterial.new()
-	paint.shader = preload("res://view/portrait.gdshader")
-	rect.material = paint
+	rect.material = face_paint()
 	rect.stretch_mode = TextureRect.STRETCH_SCALE
 	return rect
 

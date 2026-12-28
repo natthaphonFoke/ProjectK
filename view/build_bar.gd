@@ -1,13 +1,18 @@
 class_name BuildBar
 extends VBoxContainer
-## แถบก่อสร้างล่างจอ: วงกลมขาวลอยบนฉาก ไม่มีถาด แปดหมวดกดด้วยเลข 1 ถึง 8 แล้วตัวเลือกย่อยลอยขึ้นเหนือหมวดนั้น
-## ด้านขวาคือ จัดตามช่อง รื้อ และตั้งค่า กดซ้ำเพื่อยกเลิก
+## เครื่องมือของโหมดสร้างเมือง: แปดหมวดกดด้วยเลข 1 ถึง 8 แล้วตัวเลือกย่อยลอยขึ้นเหนือหมวดนั้น กดซ้ำเพื่อยกเลิก
+## แบ่งซ้ายขวาเท่ากัน ริมซ้ายคือจัดตามช่อง ริมขวาคือรื้อ เว้นกลางไว้ให้ปุ่มโหมด (ModeBar)
+
+## เปิดหมวดหรือหยิบเครื่องมือจากปุ่มลัด
+signal opened
 
 const TILE := 62.0
 const CHOICE := 58.0
 const SMALL := 54.0
 ## ที่ว่างเหนือหมวดสำหรับตัวเลือกย่อย
-const SHELF := 116.0
+const SHELF := 134.0
+## ตัวเลือกย่อยลอยพ้นปุ่มโหมดที่สูงกว่าหมวดข้างๆ
+const LIFT := 26.0
 const EDGE_GAP := 12.0
 ## ชื่อหมวด ภาพ และสิ่งที่อยู่ในหมวด ตัวเลขคือเครื่องมือ ชื่อคืออาคารหรือของตกแต่ง หมวดทางมีทุกทางใน BuildController.ROADS
 const GROUPS: Array[Array] = [
@@ -38,8 +43,10 @@ const WORKS_HINT := "ระบายที่ข้างถนนไว้ใ�
 
 ## หมวดที่เปิดอยู่ -1 คือไม่ได้เปิด
 var group := -1
-## ปุ่มตั้งค่าท้ายแถบ หน้าจอหลักเป็นคนผูกหน้าต่าง
-var settings: ToolCard
+## มีการ์ดที่ชี้ให้ผู้เล่นใหม่เห็นอยู่ไหม
+var is_pointing: bool:
+	get:
+		return _pointed != null
 var _controller: BuildController
 ## ทุกวงที่เลือกเครื่องมือได้
 var _cards: Array[ToolCard] = []
@@ -61,10 +68,20 @@ func setup(controller: BuildController) -> void:
 	add_child(_shelf)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override(&"separation", 14)
+	row.add_theme_constant_override(&"separation", 12)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
+	_grid = _add_small(row, Kit.tile(&"tile_grid"), "G", controller.toggle_grid)
+	if not controller.pick_point.is_valid():
+		# ยังกินที่เท่าเดิม กลางแถบจึงตรงกับปุ่มโหมด
+		_grid.modulate.a = 0.0
+		_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for i in GROUPS.size():
+		if i == GROUPS.size() / 2:
+			var gap := Control.new()
+			gap.custom_minimum_size.x = ModeBar.GAP
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(gap)
 		var tab := ToolCard.new(Kit.tile("tile_" + GROUPS[i][1]), TILE, str(i + 1))
 		tab.toggle_mode = false
 		tab.tooltip_text = "%s (%d)" % [GROUPS[i][0], i + 1]
@@ -72,17 +89,9 @@ func setup(controller: BuildController) -> void:
 		row.add_child(tab)
 		_tabs.append(tab)
 		_add_choices(i)
-	var gap := Control.new()
-	gap.custom_minimum_size.x = 26.0
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(gap)
-	_grid = _add_small(row, Kit.tile(&"tile_grid"), "G", controller.toggle_grid)
-	_grid.visible = controller.pick_point.is_valid()
 	var eraser := ToolCard.new(Kit.tile(&"card_demolish"), SMALL, "9")
 	eraser.tool = BuildController.Tool.DEMOLISH
 	_add_card(row, eraser)
-	settings = _add_small(row, Kit.glyph(&"settings"), "", Callable())
-	settings.tooltip_text = "ตั้งค่า"
 	controller.tool_changed.connect(_refresh)
 	controller.town.stock.changed.connect(_refresh)
 	controller.town.changed.connect(_refresh)
@@ -154,6 +163,8 @@ func toggle_group(index: int) -> void:
 
 func show_group(index: int) -> void:
 	group = index
+	if index >= 0:
+		opened.emit()
 	for i in _rows.size():
 		_rows[i].visible = i == group
 	_refresh()
@@ -177,6 +188,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		toggle_group(number)
 	elif key.physical_keycode == KEY_9:
 		_choose(_cards.back())
+		opened.emit()
 	elif key.keycode == KEY_ESCAPE and _controller.tool == BuildController.Tool.NONE:
 		# กดครั้งแรกวางเครื่องมือลง กดอีกครั้งปิดตัวเลือก
 		show_group(-1)
@@ -191,7 +203,7 @@ func _process(_delta: float) -> void:
 	var left := _shelf.global_position.x
 	var middle := _tabs[group].global_position.x + _tabs[group].size.x / 2.0
 	var from := clampf(middle - row.size.x / 2.0, EDGE_GAP, maxf(get_viewport_rect().size.x - row.size.x - EDGE_GAP, EDGE_GAP))
-	row.position = Vector2(from - left, SHELF - row.size.y - 8.0)
+	row.position = Vector2(from - left, SHELF - row.size.y - LIFT)
 
 
 static func _name_of(type: StringName) -> String:

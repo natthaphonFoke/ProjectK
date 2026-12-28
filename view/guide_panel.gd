@@ -55,7 +55,7 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 				_looked += get_process_delta_time()
 			_view_before = view
 			return _looked > LOOK_SECONDS},
-		{"pictures": [&"card_road_0"], "text": "กดวงกลมรูปทาง (1) เลือกทางเดิน แล้วลากบนพื้นจากหน้าศาลากลาง กด R เลือกทางดิน ทางกรวด หรือถนนหิน อาคารทุกหลังต้องติดทางที่ต่อถึงศาลากลาง", "point": [BuildController.Tool.ROAD, &""],
+		{"pictures": [&"card_road_0"], "text": "กดปุ่มใหญ่กลางล่างจอ เลือกโหมดสร้างเมือง แล้วกดรูปทาง (1) เลือกทางเดิน ลากบนพื้นจากหน้าศาลากลาง กด R เปลี่ยนแบบทาง อาคารทุกหลังต้องติดทางที่ต่อถึงศาลากลาง", "point": [BuildController.Tool.ROAD, &""],
 			"done": func() -> bool: return town.road_cells().size() >= 6 and town.hall_cells().any(town.has_road)},
 		{"pictures": [&"tile_wood", &"card_zone_wood"], "text": "กดวงกลมรูปป่า (3) เลือกเขตตัดไม้ แล้วลากคลุมป่าใกล้ๆ ชาวบ้านจะไปตัดเอง", "point": [BuildController.Tool.ZONE_WOOD, &""],
 			"done": zoned.bind(Goods.Kind.WOOD)},
@@ -65,11 +65,11 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 			"done": has.bind([BuildingTypes.COTTAGE])},
 		{"pictures": [&"tile_wheat", &"card_farm", &"card_hunter"], "text": "ทุกคนต้องกิน กดวงกลมรูปทุ่งข้าว (4) สร้างไร่ หรือกระท่อมพรานใกล้ป่า", "point": [BuildController.Tool.BUILDING, BuildingTypes.FARM],
 			"done": has.bind([BuildingTypes.FARM, BuildingTypes.HUNTER])},
-		{"pictures": [&"people", &"welcome"], "text": "มีบ้านว่างและอาหารพอ จะมีคนมาขออยู่ด้วย อ่านนิสัยแล้วกดรับ หรือกดปุ่มรูปประตูมุมขวาบนให้รับเองทุกคน",
+		{"pictures": [&"people", &"welcome"], "text": "มีบ้านว่างและอาหารพอ จะมีคนมาขออยู่ด้วย อ่านนิสัยแล้วกดรับ หรือเปิด “รับคนเอง” ในโหมดดูแลเมือง",
 			"done": func() -> bool: return sim.residents().size() > started or sim.migration.auto_accept},
-		{"pictures": [&"mood_4"], "text": "ยกเลิกเครื่องมือด้วย Esc แล้วคลิกชาวบ้านสักคน ดูนิสัย ความสุข และเรื่องราวของเขา", "done": person.is_visible_in_tree},
-		{"pictures": [&"flag_red", &"flag_blue", &"retreat"], "text": "คืนที่ 2 อาจมีหมาป่า กด Z ปักธงบุก หรือ X ธงป้องกัน ให้คนไปรวมกัน ใครล้มยังช่วยได้ทัน กด C เพื่อเก็บธง"},
-		{"pictures": [&"card_castle"], "text": "จากนี้ดูเป้าหมายของเมืองได้ที่มุมนี้ ลืมปุ่มไหนกด F1 ขอให้เมืองนี้มีแต่เรื่องดีๆ นะ"},
+		{"pictures": [&"mood_4"], "text": "กด Esc จนกลับมาชมเมือง แล้วคลิกชาวบ้านสักคน ดูนิสัย ความสุข และเรื่องราวของเขา", "done": person.is_visible_in_tree},
+		{"pictures": [&"flag_red", &"flag_blue", &"retreat"], "text": "คืนที่ 2 อาจมีหมาป่า กด Z ปักธงบุก หรือ X ธงป้องกัน ให้คนไปรวมกัน ใครล้มยังช่วยได้ทัน กด C ให้ทุกคนหลบเข้าบ้าน"},
+		{"pictures": [&"card_castle"], "text": "จากนี้ดูเป้าหมายของเมืองได้ที่มุมนี้ อยากเปลี่ยนโหมดกด Tab ลืมปุ่มไหนกด F1 ขอให้เมืองนี้มีแต่เรื่องดีๆ นะ"},
 	]
 
 

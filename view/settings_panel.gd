@@ -13,6 +13,15 @@ const DETAIL: Array[float] = [1.0, 1.5, 2.0]
 ## ความสูงของฉากที่วาด ไม่เกินนี้แม้จอละเอียดมาก
 const MOST_LINES := 2880.0
 
+## ปุ่มกับตัวหนังสือโตตามจอแค่บางส่วน จอ 24 และ 27 นิ้วจึงเห็นเมืองมากขึ้น จอเล็กไม่ย่อจนอ่านไม่ออก
+const SIZES: Array[String] = ["เล็ก", "พอดี", "ใหญ่"]
+const DEFAULT_SIZE := 1
+const SHARES: Array[float] = [0.68, 0.80, 1.0]
+const LEAST_SCALE := 1.0
+
+## เปิดหรือปิดการซ่อนปุ่มตอนนั่งชมเมือง
+signal fade_chosen(on: bool)
+
 ## แนวภาพเลือกได้เฉพาะตัวเกม 3D และเมื่ออยู่ในเมือง
 var can_choose_look := false:
 	set(on):
@@ -22,7 +31,9 @@ var _slider := HSlider.new()
 var _music := HSlider.new()
 var _full := CheckButton.new()
 var _painted := CheckButton.new()
+var _fade := CheckButton.new()
 var _sharpness: Array[Button] = []
+var _sizes: Array[Button] = []
 
 
 func _ready() -> void:
@@ -32,7 +43,19 @@ func _ready() -> void:
 	column.add_child(Kit.header("ตั้งค่า", closed.emit, "ปิด", Kit.glyph(&"settings"), Kit.LINE_SLATE))
 	_add_slider(column, _slider, &"sound", "เสียงทั้งหมด", "volume", DEFAULT_VOLUME, apply_volume)
 	_add_slider(column, _music, &"music", "เพลง", "music", Music.DEFAULT_VOLUME, Music.set_volume)
-	_add_sharpness(column)
+	_sharpness = _add_choices(column, &"look", "ความคมของภาพ", SHARPNESS, "sharpness", _show_sharpness)
+	_sizes = _add_choices(column, &"screen", "ขนาดปุ่ม", SIZES, "size", _show_size)
+	get_tree().root.size_changed.connect(_show_size)
+	get_tree().root.size_changed.connect(_show_sharpness)
+	_show_size()
+	_show_sharpness()
+	_fade.text = "ซ่อนปุ่มเองตอนนั่งชมเมือง"
+	_fade.icon = Kit.picture(&"mode_view")
+	_fade.focus_mode = Control.FOCUS_NONE
+	_fade.set_pressed_no_signal(Settings.read("view", "fade_idle", true))
+	_fade.toggled.connect(func(on: bool) -> void:
+		Settings.write("view", "fade_idle", on)
+		fade_chosen.emit(on))
 	_full.text = "เต็มจอ (F11)"
 	_full.icon = Kit.glyph(&"screen")
 	_full.focus_mode = Control.FOCUS_NONE
@@ -40,7 +63,8 @@ func _ready() -> void:
 	column.add_child(_full)
 	_painted.text = "ภาพแนวภาพวาด"
 	_painted.icon = Kit.picture(&"tile_decor")
-	for button: CheckButton in [_full, _painted]:
+	column.add_child(_fade)
+	for button: CheckButton in [_full, _painted, _fade]:
 		button.add_theme_constant_override(&"icon_max_width", 28)
 		button.add_theme_constant_override(&"h_separation", 10)
 	_painted.focus_mode = Control.FOCUS_NONE
@@ -87,21 +111,38 @@ static func apply_sharpness(screen: Viewport, level: int) -> void:
 	screen.scaling_3d_scale = clampf(MOST_LINES / lines, 1.0, DETAIL[level])
 
 
-func _add_sharpness(column: Control) -> void:
-	var row := _add_row(column, &"look", "ความคมของภาพ")
-	for level in SHARPNESS.size():
+## ปุ่มเลือกหนึ่งอย่างจากหลายอย่าง จำไว้ในหมวด view
+static func _add_choices(column: Control, symbol: StringName, title: String, names: Array[String], key: String, show_it: Callable) -> Array[Button]:
+	var row := _add_row(column, symbol, title)
+	var made: Array[Button] = []
+	for i in names.size():
 		var button := Button.new()
-		button.text = SHARPNESS[level]
+		button.text = names[i]
 		button.toggle_mode = true
 		button.focus_mode = Control.FOCUS_NONE
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(func() -> void:
-			Settings.write("view", "sharpness", level)
-			_show_sharpness())
+			Settings.write("view", key, i)
+			show_it.call())
 		row.add_child(button)
-		_sharpness.append(button)
-	get_tree().root.size_changed.connect(_show_sharpness)
-	_show_sharpness()
+		made.append(button)
+	return made
+
+
+## ขยายหน้าจอเท่าไรเทียบกับที่ออกแบบไว้ (1280x720)
+static func scale_for(window: Vector2, share: float) -> float:
+	var full := minf(window.x / 1280.0, window.y / 720.0)
+	return maxf(full * share, minf(full, LEAST_SCALE)) / maxf(full, 0.01)
+
+
+func _show_size() -> void:
+	var size_index := clampi(Settings.read("view", "size", DEFAULT_SIZE), 0, SIZES.size() - 1)
+	for i in _sizes.size():
+		_sizes[i].set_pressed_no_signal(i == size_index)
+	var root := get_tree().root
+	var wanted := scale_for(root.size, SHARES[size_index])
+	if absf(root.content_scale_factor - wanted) > 0.001:
+		root.content_scale_factor = wanted
 
 
 func _show_sharpness() -> void:

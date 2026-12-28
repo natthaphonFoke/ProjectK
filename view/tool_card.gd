@@ -27,6 +27,13 @@ var is_pointed := false:
 		is_pointed = on
 		queue_redraw()
 var _key: String
+## มีเรื่องรออยู่ในนี้ เห็นเป็นจุดแดงมุมขวาบน
+var has_news := false:
+	set(on):
+		if has_news != on:
+			has_news = on
+			_mark.queue_redraw()
+var _mark := Control.new()
 ## วงกลมกับภาพ ขยายได้โดยไม่ดันของข้างๆ
 var _disc := Control.new()
 var _picture := TextureRect.new()
@@ -48,17 +55,9 @@ func _init(texture: Texture2D, width: float, key := "", title := "") -> void:
 	_disc.pivot_offset = Vector2(width / 2.0, width * 0.62)
 	_disc.draw.connect(_draw_disc)
 	add_child(_disc)
-	_picture.texture = texture
 	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	if texture.get_height() > texture.get_width():
-		# ส่วนล่างของภาพคือวงกลม ส่วนที่เกินโผล่พ้นขอบบน
-		var high := width * texture.get_height() / texture.get_width()
-		_picture.size = Vector2(width, high)
-		_picture.position = Vector2(0.0, width - high)
-	else:
-		_picture.size = Vector2.ONE * width * 0.66
-		_picture.position = Vector2.ONE * width * 0.17
 	_disc.add_child(_picture)
+	show_picture(texture)
 	_lock.size = Vector2(26.0, 26.0)
 	_lock.position = Vector2(width / 2.0 - 13.0, width / 2.0 - 10.0)
 	_lock.hide()
@@ -66,7 +65,9 @@ func _init(texture: Texture2D, width: float, key := "", title := "") -> void:
 	var badge := Control.new()
 	badge.draw.connect(_draw_badge.bind(badge))
 	_disc.add_child(badge)
-	for part: Control in [_disc, _picture, _lock, badge, _name, _pill, price, progress]:
+	_mark.draw.connect(_draw_mark)
+	_disc.add_child(_mark)
+	for part: Control in [_disc, _picture, _lock, badge, _mark, _name, _pill, price, progress]:
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if title.is_empty():
 		return
@@ -86,6 +87,42 @@ func _init(texture: Texture2D, width: float, key := "", title := "") -> void:
 	progress.hide()
 	add_child(progress)
 	fit()
+
+
+## การ์ดไม่มีชื่อไม่ได้ใช้ส่วนพวกนี้ ต้องคืนเอง
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _name.get_parent() == null:
+		for part: Control in [_name, _pill, price, progress]:
+			part.free()
+
+
+func show_picture(texture: Texture2D) -> void:
+	_picture.texture = texture
+	if texture.get_height() > texture.get_width():
+		# ส่วนล่างของภาพคือวงกลม ส่วนที่เกินโผล่พ้นขอบบน
+		var high := across * texture.get_height() / texture.get_width()
+		_picture.size = Vector2(across, high)
+		_picture.position = Vector2(0.0, across - high)
+	else:
+		_picture.size = Vector2.ONE * across * 0.66
+		_picture.position = Vector2.ONE * across * 0.17
+
+
+## หน้าคนเต็มวง
+func show_face(villager: Villager) -> void:
+	if _picture.material == null:
+		_picture.material = Kit.face_paint()
+		_picture.size = Vector2.ONE * across * 0.94
+		_picture.position = Vector2.ONE * across * 0.03
+	_picture.texture = Portraits.of(villager)
+	(_picture.material as ShaderMaterial).set_shader_parameter(&"health", villager.health)
+
+
+## เปลี่ยนชื่อใต้วง ใช้กับการ์ดที่มีชื่ออยู่แล้ว
+func rename(title: String) -> void:
+	if _name.text != title:
+		_name.text = title
+		fit()
 
 
 ## ชื่อหรือราคายาวทำให้การ์ดกว้างขึ้น ไม่ชนการ์ดข้างๆ
@@ -142,6 +179,14 @@ func _draw_disc() -> void:
 		strength = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 180.0)
 	if strength > 0.0:
 		_disc.draw_circle(middle, across / 2.0 - 1.2, Color(Kit.RING, strength), false, 3.4, true)
+
+
+func _draw_mark() -> void:
+	if not has_news:
+		return
+	var middle := Vector2(across * 0.86, across * 0.14)
+	_mark.draw_circle(middle, 8.0, Kit.PAPER, true, -1.0, true)
+	_mark.draw_circle(middle, 6.0, Kit.BAD, true, -1.0, true)
 
 
 func _draw_badge(badge: Control) -> void:

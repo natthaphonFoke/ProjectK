@@ -71,7 +71,7 @@ func go()->void:
 	var s:Simulation=m.sim; var t:=s.town; t.stock.capacity=9000
 	for k in [0,1]: t.stock.add(k,8000)
 	s.raids.next_tick=1<<40; s.stories.enabled=false; s.trade.next_tick=1<<40
-	m._speed_bar._select(1)
+	m._speed_bar._select(1); IdleFade.wait=INF
 	var homes:Array[Vector2i]=[]
 	for b in [[5,4,2,2],[9,6,2,2],[12,7,2,3],[14,8,2,2],[1,14,2,2],[5,15,2,2],[14,15,2,2],[17,15,3,2]]:
 		homes.append_array(cells(b[0],b[1],b[2],b[3]))
