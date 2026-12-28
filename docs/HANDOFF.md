@@ -5,6 +5,8 @@
 - ผู้ทำล่าสุด: Claude Code
 - branch: `claude/dreamy-dirac-umw27d`
 - **T095 เสร็จแล้ว รอเจ้าของดูภาพ** หน้าจอเหลือปุ่มโหมดปุ่มเดียว (`view/mode_bar.gd`) ป้ายชื่อเล็กบนหัว (`view3d/name_tags.gd`) เรื่องถัดไป T096 (`docs/DESIGN_CITY_LIFE.md`) แล้ว T097 (`docs/DESIGN_WORLD.md`) แบบเสร็จและส่งภาพสรุปแล้ว ห้ามเริ่มเขียนโค้ดจนกว่าเจ้าของจะบอก เริ่มที่ข้อ 7 ขั้น 1 ของ T096 ไม่ได้รอภาพจาก Gemini แล้ว prompt เก่า G001 ถึง G011 เป็นสไตล์ก่อนภาพวาดพู่กัน ห้ามใช้ซ้ำและห้ามแนบภาพโมเดลเก่า
+- **ตอนนี้เจ้าของทำงานกับ Antigravity เป็นหลัก** บน `antigravity/models` และเปิดแชตใหม่มาถาม Claude เฉพาะเรื่องที่ซับซ้อน เมื่อเปิดแชตใหม่ให้ `git fetch origin` แล้วดูงานล่าสุดของ Antigravity ด้วย `git log origin/antigravity/models -5` และ `git show origin/antigravity/models:docs/ANTIGRAVITY_LOG.md` ก่อนตอบ
+  - รวมงานเข้าชุดหลักเฉพาะหลังที่เจ้าของบอกว่าชอบ และถามก่อน push ไปที่ `antigravity/models`
 - **T098 ส่งต่อให้ Antigravity แล้ว** ปั้นอาคาร 6 หลัง กฎและใบงานที่ `docs/ANTIGRAVITY.md` ผลที่ `docs/ANTIGRAVITY_LOG.md` branch `antigravity/models` ด่านตรวจ `tools/guard/check.gd` (ลองบน Linux เท่านั้น ยังไม่ได้ลองบน Windows) ชุดสำรอง `backup/2026-12-28-before-antigravity`
 - T093 น้ำใช้ในบ้าน เสร็จแล้ว ส่งภาพแล้ว ค้น "น้ำใช้ในบ้าน (T093" ใน HANDOFF_DETAILS
 - T092 เลือกไปสู้ เสร็จแล้ว ส่งภาพแล้ว ค้น "เลือกไปสู้ (T092" ใน HANDOFF_DETAILS
