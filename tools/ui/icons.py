@@ -481,6 +481,39 @@ def _(c, name):
                    WOOD_DARK, sides=10, smooth=False, top=WOOD_LIGHT)
 
 
+@icon('card_road_7', lift=FLAT)
+def _(c, name):
+    lawn(c, lambda x, y: True, 210)
+    spots = [(-0.72, -0.14, 0.23, 0.19), (-0.34, 0.18, 0.25, 0.21), (0.04, -0.12, 0.24, 0.20),
+             (0.40, 0.16, 0.22, 0.18), (0.76, -0.10, 0.23, 0.19)]
+    for x, y, rx, ry in spots:
+        c.cone((x, y, 0.0), (rx + ry) * 0.52, (rx + ry) * 0.47, 0.055, R.choice(PAVING), sides=9, smooth=False, turn=R.uniform(0, 3.14))
+
+
+BRICKS = [(196, 114, 84), (176, 98, 76), (212, 134, 98), (166, 94, 80)]
+
+
+@icon('card_road_8', lift=FLAT)
+def _(c, name):
+    lawn(c, lambda x, y: abs(y) > 0.48)
+    c.box((0, 0, 0), (2.0, 0.92, 0.012), (144, 134, 122))
+    step = 0.22
+    for ix in range(-6, 7):
+        for iy in range(-6, 7):
+            m = (ix + iy) % 4
+            if m not in (0, 2):
+                continue
+            ang = math.pi / 4
+            if m == 0:
+                u, v, w, d = ix + 1.0, iy + 0.5, step * 1.88, step * 0.88
+            else:
+                u, v, w, d = ix + 0.5, iy + 1.0, step * 0.88, step * 1.88
+            rx = (u * math.cos(ang) - v * math.sin(ang)) * step
+            ry = (u * math.sin(ang) + v * math.cos(ang)) * step
+            if abs(rx) < 0.95 and abs(ry) < 0.42:
+                c.box((rx, ry, 0.0), (w, d, R.uniform(0.036, 0.052)), R.choice(BRICKS), turn=ang, jitter=0.06)
+
+
 # ===== อาคาร
 HOUSES = {
     'storehouse': ((188, 104, 70), (70, 140, 170)), 'tavern': ((206, 88, 60), (70, 150, 100)), 'training_yard': ((196, 74, 62), (214, 70, 60)),

@@ -18,12 +18,12 @@ var _is_wet := Callable()
 func _init(map_size: Vector2i, pad: int) -> void:
 	_pad = pad
 	_size = (map_size + Vector2i(pad, pad) * 2) * DOTS
-	_dots.resize(_size.x * _size.y * 2)
+	_dots.resize(_size.x * _size.y * 4)
 	texture = ImageTexture.create_from_image(_image())
 
 
 func _image() -> Image:
-	return Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RG8, _dots)
+	return Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RGBA8, _dots)
 
 
 ## walks คือความกว้าง (x) และผิวทาง (y) ของแต่ละช่อง lines คือทางที่ลากเอง วาดใหม่เฉพาะส่วนที่เปลี่ยน
@@ -76,8 +76,11 @@ func _paint(box: Rect2i) -> void:
 	var dots := Rect2i((box.position + Vector2i(_pad, _pad)) * DOTS, box.size * DOTS).intersection(Rect2i(Vector2i.ZERO, _size))
 	for y in range(dots.position.y, dots.end.y):
 		for x in range(dots.position.x, dots.end.x):
-			_dots[(y * _size.x + x) * 2] = 0
-			_dots[(y * _size.x + x) * 2 + 1] = 0
+			var idx := (y * _size.x + x) * 4
+			_dots[idx] = 0
+			_dots[idx + 1] = 0
+			_dots[idx + 2] = 0
+			_dots[idx + 3] = 0
 	for cell in Town.cells_in(box.grow(2)):
 		if not _walks.has(cell):
 			continue
@@ -91,8 +94,9 @@ func _paint(box: Rect2i) -> void:
 			_line(here, here, _walks[cell], _walks[cell], dots)
 		var others: Array[Vector2i] = [cell + Vector2i.RIGHT, cell + Vector2i.ONE, cell + Vector2i.DOWN]
 		if _walks.has(others[0]) and _walks.has(others[1]) and _walks.has(others[2]):
-			_fill([here, _spots[others[0]], _spots[others[1]], _spots[others[2]]],
-				(_walks[cell] + _walks[others[0]] + _walks[others[1]] + _walks[others[2]]) / 4.0, dots)
+			var width_avg := (_walks[cell].x + _walks[others[0]].x + _walks[others[1]].x + _walks[others[2]].x) / 4.0
+			var kind_y := _walks[cell].y if _walks[cell].y >= 1.5 else (_walks[cell].y + _walks[others[0]].y + _walks[others[1]].y + _walks[others[2]].y) / 4.0
+			_fill([here, _spots[others[0]], _spots[others[1]], _spots[others[2]]], Vector2(width_avg, kind_y), dots)
 	for line in _lines:
 		if not line.box.grow(1.0).intersects(Rect2(box)):
 			continue
@@ -109,6 +113,21 @@ func _dot(at: Vector2) -> Vector2:
 	return (at + Vector2.ONE * (0.5 + _pad)) * DOTS - Vector2.ONE * 0.5
 
 
+func _write_kind(index: int, kind_y: float) -> void:
+	if kind_y >= 2.5:
+		_dots[index + 1] = 0
+		_dots[index + 2] = 0
+		_dots[index + 3] = 255
+	elif kind_y >= 1.5:
+		_dots[index + 1] = 0
+		_dots[index + 2] = 255
+		_dots[index + 3] = 0
+	else:
+		_dots[index + 1] = int(clampf(kind_y, 0.0, 1.0) * 255.0)
+		_dots[index + 2] = 0
+		_dots[index + 3] = 0
+
+
 func _line(from: Vector2, to: Vector2, from_way: Vector2, to_way: Vector2, clip: Rect2i) -> void:
 	var a := _dot(from)
 	var way := _dot(to) - a
@@ -123,10 +142,10 @@ func _line(from: Vector2, to: Vector2, from_way: Vector2, to_way: Vector2, clip:
 			var off := Vector2(x, y) - a
 			var part := clampf(off.dot(way) / long, 0.0, 1.0) if long > 0.0 else 0.0
 			var value := mini(int((lerpf(from_way.x, to_way.x, part) - (off - way * part).length() / DOTS) * 255.0), 255)
-			var index := (y * _size.x + x) * 2
+			var index := (y * _size.x + x) * 4
 			if value > _dots[index]:
 				_dots[index] = value
-				_dots[index + 1] = int((from_way.y if part < 0.5 else to_way.y) * 255.0)
+				_write_kind(index, from_way.y if part < 0.5 else to_way.y)
 
 
 ## ลานที่ทุกมุมเป็นทางเดิน
@@ -139,7 +158,7 @@ func _fill(corners: Array[Vector2], way: Vector2, clip: Rect2i) -> void:
 	var value := int(way.x * 255.0)
 	for y in range(first.y, last.y + 1):
 		for x in range(first.x, last.x + 1):
-			var index := (y * _size.x + x) * 2
+			var index := (y * _size.x + x) * 4
 			if value > _dots[index] and Geometry2D.is_point_in_polygon(Vector2(x, y), shape):
 				_dots[index] = value
-				_dots[index + 1] = int(way.y * 255.0)
+				_write_kind(index, way.y)

@@ -257,18 +257,21 @@ void fragment() {
 	float rim = foot + drift * 0.30 + fray * 0.55;
 	color = mix(color, thin, smoothstep(0.58, 0.78, rim) * 0.85);
 	color = mix(color, dirt * 0.90, smoothstep(0.80, 0.92, rim) * step(0.45, foot));
-	vec2 way = texture(roads, cell_uv(place + wobble * 0.30)).rg;
-	float road = way.r + fray * 0.55 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r);
+	vec4 way = texture(roads, cell_uv(place + wobble * 0.30));
+	float steps_w = smoothstep(0.35, 0.65, way.b);
+	float brick_w = smoothstep(0.35, 0.65, way.a);
+	float road = way.r + fray * 0.55 + drift * mix(0.18, 0.42, max(step(0.70, way.g), brick_w)) * step(0.02, way.r);
 	float kind = way.g + (fine - 0.5) * 0.24;
-	float paving = step(0.70, kind);
-	float gravel = step(0.20, kind) * (1.0 - paving);
-	float path = 1.0 - max(paving, gravel);
-	// กลางทางที่คนย่ำอัดแน่นจนเข้ม ริมทางยังมีหญ้าเป็นกระจุก
+	float paving = step(0.70, kind) * (1.0 - max(steps_w, brick_w));
+	float gravel = step(0.20, kind) * (1.0 - paving) * (1.0 - max(steps_w, brick_w));
+	float path = (1.0 - max(paving, gravel)) * (1.0 - max(steps_w, brick_w));
+	// กลางทางที่คนย่ำอัดแน่นจนเข้ม ริมทางยังมีหญ้าเป็นกระจุก (ทางแผ่นหินเว้นหญ้าไว้ระหว่างก้อน)
 	vec3 earth = mix(dirt * vec3(1.02, 0.99, 0.96), dirt * vec3(0.86, 0.81, 0.78), smoothstep(0.44, 0.78, way.r + (stroke - 0.5) * 0.3) * path);
 	earth = mix(earth, dirt * vec3(0.90, 0.91, 0.94), gravel);
-	color = mix(color, thin, smoothstep(0.20, 0.40, road) * 0.9);
-	color = mix(color, earth, smoothstep(0.32, 0.50, road));
-	color = mix(color, grass * 0.92, smoothstep(0.60, 0.68, tuft) * smoothstep(0.38, 0.42, road) * (1.0 - smoothstep(0.50, 0.66, way.r)));
+	float bed_road = road * (1.0 - steps_w * 0.78);
+	color = mix(color, thin, smoothstep(0.20, 0.40, bed_road) * 0.9);
+	color = mix(color, earth, smoothstep(0.32, 0.50, bed_road));
+	color = mix(color, grass * 0.92, smoothstep(0.60, 0.68, tuft) * smoothstep(0.38, 0.42, bed_road) * (1.0 - smoothstep(0.50, 0.66, way.r)));
 	float open = max(sandy, earthy) - 0.12;
 	if (max(max(road, worn), max(open, rim - 0.45)) > 0.20) {
 		vec2 spot = place / STONE;
@@ -289,6 +292,68 @@ void fragment() {
 			vec3 stones = mix(gap, paint(tone + slope), mix(0.75, smoothstep(0.06, 0.13, rock_at.z), crisp));
 			color = mix(color, stones, step(0.44, laid));
 		}
+		if (steps_w > 0.05) {
+			// ทางแผ่นหินมนวางห่างกันในหญ้า (ข2) ตัดสินทีละแผ่นไม่ตัดครึ่ง
+			vec2 step_uv = place / 0.82;
+			vec4 pad_at = nearest_stone(step_uv);
+			vec4 pad_road = texture(roads, cell_uv(pad_at.xy * 0.82));
+			if (pad_road.r > 0.34 && pad_road.b > 0.35) {
+				vec2 pad_off = step_uv - pad_at.xy;
+				float ang = pad_at.w * 6.28318;
+				vec2 rot = vec2(pad_off.x * cos(ang) - pad_off.y * sin(ang), pad_off.x * sin(ang) + pad_off.y * cos(ang));
+				float aspect = 0.80 + 0.28 * fract(pad_at.w * 11.3);
+				float rad = length(vec2(rot.x * aspect, rot.y / aspect));
+				float radius = 0.31 + 0.07 * fract(pad_at.w * 5.7) + (fine - 0.5) * 0.035;
+				float shadow = smoothstep(radius + 0.09, radius + 0.01, length(vec2((rot.x - 0.045) * aspect, (rot.y - 0.055) / aspect)));
+				color = mix(color, color * 0.66, shadow * steps_w * 0.78);
+				float stone_mask = smoothstep(radius + 0.025, radius - 0.035, rad);
+				vec3 step_tone = mix(vec3(0.73, 0.71, 0.66), vec3(0.86, 0.82, 0.75), pad_at.w);
+				step_tone = mix(step_tone, vec3(0.77, 0.78, 0.72), step(0.72, fract(pad_at.w * 9.0)) * 0.6);
+				step_tone *= 0.94 + 0.12 * smoothstep(0.40, 0.60, patches);
+				float pad_lit = dot(pad_off, vec2(-0.55, -0.83)) * 0.16;
+				color = mix(color, paint(step_tone + pad_lit), stone_mask * steps_w);
+			}
+		}
+		if (brick_w > 0.05 && road > 0.32) {
+			// ถนนอิฐแดงส้มลายก้างปลา 2:1 หมุน 45 องศา (ข3)
+			vec2 bp = vec2(place.x + place.y, place.y - place.x) * 2.55;
+			vec2 bi = floor(bp);
+			vec2 bf = fract(bp);
+			float m = mod(bi.x + bi.y, 4.0);
+			vec2 bid = bi;
+			float bu = 0.0;
+			float bv = 0.0;
+			if (m < 0.5) {
+				bid = bi;
+				bu = bf.x * 0.5;
+				bv = bf.y;
+			} else if (m < 1.5) {
+				bid = bi - vec2(1.0, 0.0);
+				bu = 0.5 + bf.x * 0.5;
+				bv = bf.y;
+			} else if (m < 2.5) {
+				bid = bi;
+				bu = bf.y * 0.5;
+				bv = bf.x;
+			} else {
+				bid = bi - vec2(0.0, 1.0);
+				bu = 0.5 + bf.y * 0.5;
+				bv = bf.x;
+			}
+			float bh = fract(sin(dot(bid, vec2(127.1, 311.7))) * 43758.5453);
+			float bh2 = fract(sin(dot(bid, vec2(269.5, 183.3))) * 43758.5453);
+			float seam = min(min(bu, 1.0 - bu) * 2.0, min(bv, 1.0 - bv));
+			float bcrisp = 1.0 - smoothstep(0.30, 0.90, fwidth(bp.x) + fwidth(bp.y));
+			vec3 btone = mix(vec3(0.66, 0.40, 0.31), vec3(0.79, 0.53, 0.39), bh);
+			btone = mix(btone, vec3(0.62, 0.37, 0.33), step(0.75, bh2) * 0.55);
+			btone = mix(btone, vec3(0.78, 0.62, 0.48), step(0.84, fract(bh * 7.0)) * 0.45);
+			btone *= 0.94 + 0.12 * smoothstep(0.42, 0.58, patches);
+			float bbevel = ((0.5 - bv) * 0.08 + (0.5 - bu) * 0.05) * bcrisp;
+			vec3 mortar = mix(paint(vec3(0.55, 0.51, 0.46)), grass * 0.72, smoothstep(0.50, 0.64, middle + (0.55 - way.r) * 0.45));
+			vec3 brick_col = mix(mortar, paint(btone + bbevel), mix(0.82, smoothstep(0.05, 0.14, seam), bcrisp));
+			float brick_edge = smoothstep(0.36, 0.48, road + (bh - 0.5) * 0.14);
+			color = mix(color, brick_col, brick_edge * brick_w);
+		}
 		if (gravel > 0.0 && road > 0.30) {
 			// กรวดเม็ดเล็กเต็มทาง บางลงที่ขอบ
 			vec2 fleck = place / GRIT;
@@ -301,7 +366,7 @@ void fragment() {
 		// ก้อนหินกระจายบนทางดิน
 		float round_at = length(away);
 		float size = 0.08 + 0.13 * fract(rock_at.w * 13.0);
-		float pebble = max(max(step(0.78, rock_at.w) * smoothstep(0.34, 0.42, max(road, worn)), step(0.58, rock_at.w) * smoothstep(0.76, 0.84, rim) * step(0.45, foot)), step(0.93, rock_at.w) * smoothstep(0.34, 0.42, open) * (1.0 - steep)) * crisp * (1.0 - paving * smoothstep(0.34, 0.42, road));
+		float pebble = max(max(step(0.78, rock_at.w) * smoothstep(0.34, 0.42, max(bed_road, worn)), step(0.58, rock_at.w) * smoothstep(0.76, 0.84, rim) * step(0.45, foot)), step(0.93, rock_at.w) * smoothstep(0.34, 0.42, open) * (1.0 - steep)) * crisp * (1.0 - max(paving, max(steps_w, brick_w)) * smoothstep(0.34, 0.42, road));
 		color = mix(color, dirt * 0.62, pebble * smoothstep(size + 0.05, size + 0.02, length(away - vec2(0.03, 0.05))));
 		color = mix(color, paint(vec3(0.72, 0.70, 0.67) + slope * 4.0), pebble * smoothstep(size, size - 0.03, round_at));
 	}

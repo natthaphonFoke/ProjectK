@@ -5131,3 +5131,33 @@ func test_plank_boardwalk_road() -> void:
 	var block := Town.cells_in(Rect2i(8, 8, 3, 3))
 	check(flat_town.place_road(block, Streets.Way.PLANKS), "3x3 plank road can be placed on grid")
 	check(flat_town.street_kinds()[Vector2i(9, 9)] != Streets.Kind.PLAZA, "3x3 plank boardwalk does not become stone plaza")
+
+
+func test_stepping_stones_and_brick_road() -> void:
+	for way: Streets.Way in [Streets.Way.STEPS, Streets.Way.BRICK]:
+		check(Streets.WAY_NAMES.has(way), "way %d has a name" % way)
+		check(GroundView.WAYS.has(way), "way %d has ground settings" % way)
+		check(BuildController.ROADS.any(func(road: Array) -> bool: return road[1] == way), "way %d is selectable" % way)
+	var world := WorldMap.new(Vector2i(24, 24), 2)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, world.size)):
+		world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var town := Town.new(world)
+	town.era = 1
+	var steps_line := town.plan_line(PackedVector2Array([Vector2(4, 6), Vector2(8, 7), Vector2(12, 6)]), Streets.Way.STEPS, 0.9)
+	check(town.lay_line(steps_line), "stepping stone path can be drawn")
+	var brick_line := town.plan_line(PackedVector2Array([Vector2(4, 12), Vector2(10, 12)]), Streets.Way.BRICK, 1.05)
+	check(town.lay_line(brick_line), "brick road can be drawn")
+	# ตรวจ RoadPaint แยกช่อง b (แผ่นหิน) กับ a (อิฐ) ออกจากกัน
+	var paint := RoadPaint.new(world.size, GroundView.PAD)
+	paint.refresh({}, town.road_shape(), town.lines, town.is_water)
+	var img := paint._image()
+	var step_dot := Vector2i(paint._dot(Vector2(8, 7)).round())
+	var brick_dot := Vector2i(paint._dot(Vector2(7, 12)).round())
+	var sc := img.get_pixelv(step_dot)
+	var bc := img.get_pixelv(brick_dot)
+	check(sc.r > 0.5 and sc.b > 0.9 and sc.a < 0.1, "RoadPaint encodes STEPS in blue channel")
+	check(bc.r > 0.5 and bc.a > 0.9 and bc.b < 0.1, "RoadPaint encodes BRICK in alpha channel")
+	# บันทึกและโหลดกลับมาเหมือนเดิม
+	var copy := Town.new(world)
+	copy.load_data(town.to_data())
+	check(copy.way_of(steps_line.cells()[0]) == Streets.Way.STEPS and copy.way_of(brick_line.cells()[0]) == Streets.Way.BRICK, "STEPS and BRICK survive save/load")

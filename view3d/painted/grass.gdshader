@@ -72,8 +72,9 @@ void vertex() {
 	// หญ้าเตี้ยลงแล้วล้ำขอบทางเข้าไปนิดหนึ่ง
 	float tuft = textureLod(noise, at.xz * 0.62 + 0.21, 0.0).r - 0.5;
 	float drift = (textureLod(noise, at.xz * 0.043 + 0.11, 0.0).r - 0.5) * 1.1 + (textureLod(noise, at.xz * 0.13 + 0.53, 0.0).r - 0.5) * 0.7;
-	vec2 way = textureLod(roads, cell_uv(at.xz), 0.0).rg;
-	room *= 1.0 - smoothstep(0.32, 0.52, way.r + tuft * 0.36 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r));
+	vec4 way = textureLod(roads, cell_uv(at.xz), 0.0);
+	float clear_road = way.r * (1.0 - 0.08 * way.b);
+	room *= 1.0 - smoothstep(0.30, 0.48, clear_road + tuft * 0.32 + drift * mix(0.18, 0.42, max(step(0.70, way.g), way.a)) * step(0.02, way.r));
 	room *= 1.0 - smoothstep(0.14, 0.40, floor_kind.g + tuft * 0.4 + drift * 0.75 * smoothstep(0.02, 0.10, floor_kind.g));
 	room *= 1.0 - 0.96 * smoothstep(0.26, 0.60, textureLod(trails, (at.xz / cell_size + 0.5) / map_size, 0.0).r + tuft * 0.45);
 	room *= 1.0 - smoothstep(0.34, 0.56, floor_kind.r + drift * 0.6 + tuft * 0.3);

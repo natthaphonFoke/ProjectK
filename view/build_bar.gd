@@ -26,7 +26,7 @@ const GROUPS: Array[Array] = [
 	["ของขวัญจากเมืองพี่เมืองน้อง", &"gift", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
 ]
 ## ชื่อสั้นใต้วงของแต่ละทาง
-const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางขอบไม้", "ทางกรวด", "ถนนหิน", "ถนนใหญ่", "ลานหิน", "ทางเดินไม้"]
+const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางขอบไม้", "ทางกรวด", "ถนนหิน", "ถนนใหญ่", "ลานหิน", "ทางเดินไม้", "ทางแผ่นหิน", "ถนนอิฐ"]
 const TOOL_NAMES: Dictionary[int, String] = {
 	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ระบายบ้าน", BuildController.Tool.WORKS: "ระบายย่านงาน",
 	BuildController.Tool.RAISE: "ยกเนิน", BuildController.Tool.LOWER: "ลดเนิน", BuildController.Tool.DIG: "ขุดน้ำ", BuildController.Tool.FILL: "ถมน้ำ",
