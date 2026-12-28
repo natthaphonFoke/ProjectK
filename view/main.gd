@@ -435,6 +435,16 @@ func _watch_stories() -> void:
 	sim.stories.came.connect(_speed_bar.slow_down)
 	sim.stories.ended.connect(func(_kind: Stories.Kind, _choice: int, result: String) -> void:
 		_messages.post(result, Kit.TITLE))
+	sim.initiatives.enabled = true
+	var initiative_panel := InitiativePanel.new()
+	$UI/Side.add_child(initiative_panel)
+	initiative_panel.setup(sim)
+	initiative_panel.look_requested.connect(_world.look_at_cell)
+	sim.initiatives.acted.connect(func(item: Dictionary, by_self: bool) -> void:
+		var how := "ลงมือเองแล้ว" if by_self else "เริ่มทำตามที่อนุมัติแล้ว"
+		_messages.post("★ %s%s: %s" % [str(item.get("who_name", "ชาวบ้าน")), how, str(item.get("title", ""))], Kit.GOOD))
+	sim.initiatives.vetoed.connect(func(item: Dictionary) -> void:
+		_messages.post("เจ้าเมืองระงับข้อเสนอของ %s (%s)" % [str(item.get("who_name", "ชาวบ้าน")), str(item.get("title", ""))], Kit.SOFT))
 	_modes.cards[&"festival"].pressed.connect(func() -> void: sim.festival.hold(sim.day(), sim.hour(), sim.raids.is_calm()))
 	sim.festival.planned.connect(func() -> void:
 		_messages.post("%sนี้มีงานเทศกาลที่ลานกลางเมือง" % ("เย็น" if sim.festival.on_day == sim.day() else "เย็นวันพรุ่ง"), Kit.TITLE))

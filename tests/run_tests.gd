@@ -5195,3 +5195,44 @@ func test_world_props_pack_one() -> void:
 	var route := sim.pathfinder.find_path(Vector2i(12, 8), Vector2i(12, 12))
 	check(not route.is_empty(), "villagers are never blocked by fences")
 	build.free()
+
+
+func test_villager_initiatives() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 1)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var town := sim.town
+	town.stock.capacity = 5000
+	for k: Goods.Kind in [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS, Goods.Kind.ALE]:
+		town.stock.add(k, 400)
+	sim.initiatives.enabled = true
+	# ปูถนนหลักหน้าศาลากลาง แล้วตั้งบ้านที่ยังไม่ติดถนนห่างออกไป 3 ช่อง
+	var c := sim.world.size / 2
+	town.place_road([Vector2i(c.x, c.y + 2), Vector2i(c.x + 1, c.y + 2), Vector2i(c.x + 2, c.y + 2)] as Array[Vector2i])
+	var lone := town.place_building(BuildingTypes.COTTAGE, Vector2i(c.x + 6, c.y + 2))
+	check(lone != null and not lone.on_road, "isolated cottage starts off-road")
+	# ชาวบ้านต้องตรวจเจอว่าบ้านไม่ติดถนน เสนอปูถนนเชื่อมพร้อมเหตุผล และลงมือเองเมื่อครบเวลาในโหมดอัตโนมัติ
+	check(sim.initiatives.propose_now(), "villager proposes a road for off-road cottage")
+	check(int(sim.initiatives.pending.kind) == Initiatives.Kind.ROAD and str(sim.initiatives.pending.reason) != "", "road proposal includes clear Thai reason")
+	sim.initiatives.pending.time_left = 0.05
+	sim.initiatives.tick(sim.ticks + 1, 0.1)
+	check(lone.on_road, "autonomous villager builds road to connect off-road cottage")
+	# ทดสอบการห้าม (veto) และการบันทึก/โหลด
+	var farm := town.place_building(BuildingTypes.FARM, Vector2i(c.x - 5, c.y + 2))
+	town.place_road([Vector2i(c.x - 1, c.y + 2), Vector2i(c.x - 2, c.y + 2)] as Array[Vector2i])
+	check(farm != null, "existing farm placed for near-duplicate test")
+	# เพิ่มคนและลดอาหารให้ชาวบ้านเสนอสร้างไร่เพิ่มพร้อมอธิบายเหตุผลที่สร้างใกล้ของเดิม
+	for i in 12:
+		sim.take_in()
+	town.stock.spend({Goods.Kind.CROPS: town.stock.amount(Goods.Kind.CROPS) - 5})
+	check(sim.initiatives.propose_now(), "villager proposes next town need")
+	var pending_kind := int(sim.initiatives.pending.kind)
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.initiatives.enabled and int(copy.initiatives.pending.kind) == pending_kind, "pending villager initiative survives save/load")
+	sim.initiatives.veto()
+	check(sim.initiatives.pending.is_empty(), "player can veto villager proposal")
+	# ตรวจ UI panel เปิดและปิดตามข้อเสนอได้โดยไม่พัง
+	var panel := InitiativePanel.new()
+	panel.setup(sim)
+	check(not panel.visible, "panel hides when no proposal pending")
+	panel.free()
