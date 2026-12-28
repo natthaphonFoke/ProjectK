@@ -24,6 +24,8 @@ const CROWD := 0.24
 const FALL_SECONDS := 0.45
 const FADE_SECONDS := 2.6
 
+## แถบเลือดของแต่ละชนิดอยู่สูงเท่าไร ป้ายชื่ออยู่เหนือมัน
+const HEIGHTS: Array[float] = [1.65, 1.95, 1.95, 1.7, 3.4]
 var foe: Foe
 var _body := Node3D.new()
 var _player: AnimationPlayer
@@ -43,7 +45,7 @@ var _fallen := -1.0
 func _init(target: Foe) -> void:
 	foe = target
 	add_child(_body)
-	_bar = HealthBar.new([1.65, 1.95, 1.95, 1.7, 3.4][foe.kind])
+	_bar = HealthBar.new(HEIGHTS[foe.kind])
 	add_child(_bar)
 	if foe.kind == Foe.Kind.WOLF:
 		Look.scatter(_body, &"p_wolf", [Transform3D(Basis.from_scale(Vector3.ONE * WOLF_SIZE), Vector3.ZERO)] as Array[Transform3D],
@@ -191,3 +193,7 @@ func _fall(delta: float) -> void:
 	_body.position = Vector3(0, tip * 0.12 - maxf(_fallen - 1.4, 0.0) * 0.5, 0)
 	if _fallen > FADE_SECONDS:
 		queue_free()
+
+
+func tag_height() -> float:
+	return HEIGHTS[foe.kind] + (0.16 if _bar.visible else -0.1)

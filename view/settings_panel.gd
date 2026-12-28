@@ -16,6 +16,8 @@ const MOST_LINES := 2880.0
 ## ปุ่มกับตัวหนังสือโตตามจอแค่บางส่วน จอ 24 และ 27 นิ้วจึงเห็นเมืองมากขึ้น จอเล็กไม่ย่อจนอ่านไม่ออก
 const SIZES: Array[String] = ["เล็ก", "พอดี", "ใหญ่"]
 const DEFAULT_SIZE := 1
+## ตรงกับ NameTags.Show
+const TAGS: Array[String] = ["ปิด", "ฮีโร่", "ทุกคน"]
 const SHARES: Array[float] = [0.68, 0.80, 1.0]
 const LEAST_SCALE := 1.0
 
@@ -34,6 +36,7 @@ var _painted := CheckButton.new()
 var _fade := CheckButton.new()
 var _sharpness: Array[Button] = []
 var _sizes: Array[Button] = []
+var _tags: Array[Button] = []
 
 
 func _ready() -> void:
@@ -45,6 +48,8 @@ func _ready() -> void:
 	_add_slider(column, _music, &"music", "เพลง", "music", Music.DEFAULT_VOLUME, Music.set_volume)
 	_sharpness = _add_choices(column, &"look", "ความคมของภาพ", SHARPNESS, "sharpness", _show_sharpness)
 	_sizes = _add_choices(column, &"screen", "ขนาดปุ่ม", SIZES, "size", _show_size)
+	_tags = _add_choices(column, &"people", "ชื่อบนหัว", TAGS, "names", _show_tags)
+	_show_tags()
 	get_tree().root.size_changed.connect(_show_size)
 	get_tree().root.size_changed.connect(_show_sharpness)
 	_show_size()
@@ -133,6 +138,13 @@ static func _add_choices(column: Control, symbol: StringName, title: String, nam
 static func scale_for(window: Vector2, share: float) -> float:
 	var full := minf(window.x / 1280.0, window.y / 720.0)
 	return maxf(full * share, minf(full, LEAST_SCALE)) / maxf(full, 0.01)
+
+
+func _show_tags() -> void:
+	var who := clampi(Settings.read("view", "names", NameTags.Show.EVERYONE), 0, TAGS.size() - 1)
+	for i in _tags.size():
+		_tags[i].set_pressed_no_signal(i == who)
+	NameTags.show_who = who as NameTags.Show
 
 
 func _show_size() -> void:

@@ -244,7 +244,9 @@ func _watch_modes() -> void:
 func _dress_mode() -> void:
 	var is_planning := _modes.mode in [ModeBar.Mode.BUILD, ModeBar.Mode.CARE]
 	_hero_bar.visible = _modes.mode == ModeBar.Mode.ADVENTURE
-	VillagerView3D.names_heroes = _modes.mode in [ModeBar.Mode.ADVENTURE, ModeBar.Mode.TALK]
+	NameTags.is_quiet = _modes.mode == ModeBar.Mode.BUILD
+	NameTags.is_adventure = _modes.mode == ModeBar.Mode.ADVENTURE
+	NameTags.is_talking = _modes.mode == ModeBar.Mode.TALK
 	($UI/Side/GoalPanel as GoalPanel).fold(not is_planning)
 	($UI/Side/RequestPanel as RequestPanel).is_quiet = _modes.mode in [ModeBar.Mode.VIEW, ModeBar.Mode.TALK]
 	if _modes.mode == ModeBar.Mode.TALK:

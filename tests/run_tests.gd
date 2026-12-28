@@ -4951,3 +4951,21 @@ func test_talking_with_people() -> void:
 	check(not copy.talks.can_cheer(copy.villagers[0]), "saved")
 	sim.memories.now += ceili(Simulation.DAY_SECONDS / Simulation.STEP)
 	check(talks.can_cheer(who), "again tomorrow")
+
+
+func test_names_over_heads_stay_small_and_quiet() -> void:
+	var home := GameCamera3D.HOME_DISTANCE
+	check(NameTags.strength(true, home) == 1.0 and NameTags.strength(false, home) == 0.0, "only heroes from the usual distance")
+	check(NameTags.strength(false, 14.0) == 1.0 and NameTags.strength(true, 90.0) == 0.0, "everyone close by, nobody far away")
+	NameTags.is_talking = true
+	check(NameTags.strength(false, home) == 1.0, "everyone when talking")
+	NameTags.is_talking = false
+	NameTags.is_quiet = true
+	check(NameTags.strength(true, 10.0) == 0.0, "none while building")
+	NameTags.is_quiet = false
+	NameTags.show_who = NameTags.Show.HEROES
+	check(NameTags.strength(false, 10.0) == 0.0 and NameTags.strength(true, 10.0) == 1.0, "heroes only when asked")
+	NameTags.show_who = NameTags.Show.NONE
+	check(NameTags.strength(true, 10.0) == 0.0, "none when switched off")
+	NameTags.show_who = NameTags.Show.EVERYONE
+	check(SettingsPanel.TAGS.size() == NameTags.Show.size() and Foe.NAMES.size() == Foe.Kind.size(), "every choice has a name")

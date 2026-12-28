@@ -180,6 +180,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
 	add_child(NeedMarks.new(sim, _buildings))
+	add_child(NameTags.new(sim, _villagers, _foes, hovered_villager))
 	add_child(_packs)
 	_packs.setup(sim)
 	_ground.things = [_props.feet, _streets.feet]

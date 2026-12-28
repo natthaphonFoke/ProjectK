@@ -99,8 +99,6 @@ const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.TOOLS: Color("7f8a98"),
 }
 
-## ผจญภัยหรือพูดคุยอยู่ จึงเห็นชื่อฮีโร่บนฉาก ตั้งโดยหน้าจอหลัก
-static var names_heroes := false
 var villager: Villager
 var _sim: Simulation
 ## ระยะที่ขยับจากกลางช่องเข้าหากองไฟ หน่วยเป็นช่อง
@@ -132,8 +130,6 @@ var _beat := 0.0
 var _look := -1
 var _hero := -1
 ## ชื่อและระดับเหนือหัวฮีโร่
-var _title: Label3D
-var _title_text := ""
 ## ตัวยืดหรือยุบอยู่เท่าใด และกำลังเปลี่ยนเร็วแค่ไหน
 var _stretch := 0.0
 var _until_talk := randf_range(1.0, TALK_EVERY.y)
@@ -403,7 +399,6 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	if villager.task in [Villager.Task.CARRY, Villager.Task.FLEE, Villager.Task.GO_TO_WATER, Villager.Task.BRING_WATER]:
 		tool = &""
 	_show_health()
-	_show_title()
 	_carry_gear()
 	if villager.task == Villager.Task.WATCH:
 		tool = &""
@@ -592,22 +587,9 @@ func _show_health() -> void:
 		_bandage.visible = villager.health < Battle.HEALED and villager.task not in [Villager.Task.FIGHT, Villager.Task.DOWN]
 
 
-## ชื่อเหนือหัวฮีโร่ ขึ้นเฉพาะโหมดที่ต้องรู้ว่าใครเป็นใคร และซ่อนเมื่ออยู่ในบ้าน
-func _show_title() -> void:
-	if villager.hero == -1:
-		return
-	if _title == null:
-		_title = _create_call()
-		_title.modulate = Color("ffe9b0")
-		_title.font_size = 15
-		_title.outline_size = 6
-		_title.position.y = HERO_HEIGHT
-		add_child(_title)
-	var text := "★ %s %d" % [villager.name, Heroes.level_of(villager)]
-	if text != _title_text:
-		_title_text = text
-		_title.text = text
-	_title.visible = names_heroes and not villager.indoors and villager.task != Villager.Task.DOWN
+## ป้ายชื่อ (NameTags) อยู่สูงเท่านี้ พ้นแถบเลือดและไอคอนความรู้สึก
+func tag_height() -> float:
+	return 1.88 if _bar.visible else 1.62 if is_instance_valid(_emote) else 1.3 if villager.hero != -1 else 1.18
 
 
 ## ชื่อท่าลอยขึ้นจากหัว
