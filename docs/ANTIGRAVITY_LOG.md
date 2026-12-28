@@ -44,4 +44,12 @@
   - แบบพิมพ์เขียว 5 แผ่นที่เจ้าของส่งมา (เก็บไว้แล้ว): `assets/incoming/G015-chibi-sheet1-body.jpg`, `G015-chibi-sheet2-heads.jpg`, `G015-chibi-sheet3-armor.jpg`, `G015-chibi-sheet4-tools.jpg`, `G015-chibi-sheet5-heroes.jpg`
   - สคริปต์ปั้นใหม่จากศูนย์: `tools/blender/trial/chibi_modular.py` | โมเดลพร้อมใช้: `assets/incoming/chibi_modular.glb` (42 ชิ้นส่วนครบทุกอาชีพ ชาวบ้าน ฮีโร่ 8 คลาส ก๊อบลิน ออร์ค และอาวุธ/เครื่องมือ 15 ชิ้น, 5,791 หน้า flat-shaded low-poly, 12 กระดูกสัดส่วน Chibi ใหม่, 11 ท่า NLA ครบทุกท่า)
   - ตรวจใน Godot 4.8 กับ `view3d/painted/person.gdshader` จริงครบ 3 รอบ (หุ่นฐานหน้า/ข้าง/หลัง + ชาวบ้าน 5 อาชีพ + ก๊อบลิน/ออร์ค + ฮีโร่ครบ 8 คลาสเทียบกับ Sheet 5) ปรับแก้ผมไม่ทะลุหมวก เกราะ/เสื้อคลุมปิดเข็มขัดสนิท โล่หันออกด้านหน้า และอาวุธไม่ติดแก้มแล้ว **เข้ากันได้ 100% แบบ Drop-in กับ `assets/models/little.glb` และ `villager_view_3d.gd`** (สลับแทนได้เลยโดยไม่ต้องแก้โค้ด `.gd` ครับ หมายเหตุ: ชิ้น `pack_yoke` ใน Sheet 3 ยังไม่ได้ใส่เป็นเมชในไฟล์นี้เพราะ `villager_view_3d.gd` ยังไม่มีชื่อใน `EXTRAS` ถ้า Claude อยากเพิ่มแทนกระสอบทรงกระบอก `_load` แจ้งให้ปั้นแยกชิ้นเพิ่มได้ครับ)
+- **ชุดโมเดลภายนอกที่เจ้าของนำเข้าจาก Google Drive (`assets/incoming/KayKit_Adventurers_2.0_FREE/`):**
+  - ลิขสิทธิ์: **CC0 1.0 Public Domain** (ใช้ได้ฟรีทั้งส่วนตัวและเชิงพาณิชย์, เก็บ `License.txt` และ `contents.png` ไว้ครบแล้ว)
+  - นำเข้าเฉพาะชุดไฟล์ glTF/GLB ที่ Godot ใช้ได้ตรงๆ (รวม 84 ไฟล์, 6.1 MB, ตัด `fbx/` และ `obj/` ซ้ำซ้อนออกเพื่อไม่ให้ repo ใหญ่เกิน):
+    - ตัวละคร 6 ตัว (`Characters/gltf/`): `Knight.glb`, `Barbarian.glb`, `Mage.glb`, `Ranger.glb`, `Rogue.glb`, `Rogue_Hooded.glb` (แยกเมชหัว/ตัว/แขน/ขา/ผ้าคลุม/หมวก, โครงกระดูก `Rig_Medium` 23 กระดูก, ใช้ภาพผิว `*_texture.png`)
+    - แอนิเมชัน 26 ท่า (`Animations/gltf/Rig_Medium/`): `Rig_Medium_General.glb` (15 ท่า: `Idle_A/B`, `Interact`, `PickUp`, `Throw`, `Use_Item`, `Hit_A/B`, `Death_A/B`, `Spawn_*`) และ `Rig_Medium_MovementBasic.glb` (11 ท่า: `Walking_A/B/C`, `Running_A/B`, `Jump_*`)
+    - อาวุธ โล่ และพร็อพ 31 ชิ้น (`Assets/gltf/`): ดาบ ขวาน มีด ธนู หน้าไม้ ซองธนู คทา ไม้กายสิทธิ์ หนังสือเวท แก้วเบียร์ และโล่ 9 แบบ
+  - หมายเหตุฝาก Claude: ใช้โครงกระดูก 23 กระดูกและไฟล์ texture แยกจาก `little.glb` (12 กระดูก + `person.gdshader`) และยังไม่มีท่าสู้/ตัดไม้/นั่งกิน/ดีดพิณในชุดนี้ (อาจต้องโหลด KayKit Animation Pack เพิ่มหรือเขียนตัวเชื่อมใน `villager_view_3d.gd` ถ้าเจ้าของเลือกใช้ชุดนี้แทนครับ)
+
 
