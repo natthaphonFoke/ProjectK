@@ -64,6 +64,8 @@ func go()->void:
 				if w.in_bounds(e) and w.is_water(e) and w.level_at(e)<w.level_at(q): w.set_level(q,w.level_at(e)); w.set_terrain(q,WorldMap.Terrain.CLIFF); break
 	for q in [[17.8,4.6],[20.0,3.2],[22.4,1.6],[24.6,0.8],[26.0,0.4],[21.2,2.4],[23.5,1.2]]:
 		for c in Town.cells_in(Rect2i(Vector2i(Vector2(q[0],q[1]).round())+O,Vector2i.ONE).grow(1)): w.set_terrain(c,WorldMap.Terrain.GRASS)
+	# ลำธารอยู่ในตัวเกมแล้ว ปรับแผนที่เสร็จต้องหาใหม่
+	sm.town.brooks.find(w)
 	M._next_data={"sim":sm.to_data(),"info":{"town_id":"1"}}
 	m=load("res://view3d/main.tscn").instantiate(); root.add_child(m); await fr(3); m._save_menu.hide(); m._guide.hide(); m.get_node("UI").hide()
 	var s:Simulation=m.sim; var t:=s.town; t.stock.capacity=9000
@@ -84,6 +86,13 @@ func go()->void:
 			for q in l: Town.freehand(path,Vector2i(Vector2(q[0],q[1]).round())+O)
 			print("done road ",t.place_road(path)," ",t.check_path(path))
 	t._after_change(); await fr(30)
+	# รอบเกาะเป็นน้ำเค็ม ขุดบ่อให้ครบทุกบ้าน
+	for i in 6:
+		var best:=Town.NOWHERE; var most:=0
+		for c in cells(0,0,30,20):
+			var k:=s.water.homes_helped(c).size()
+			if k>most and t.check_cell(c)==Town.BuildError.OK: most=k; best=c
+		if most==0 or not s.place_decor(Decor.WELL,best): break
 	print("done unjoined ",t.buildings.values().filter(func(b): return not b.on_road).map(func(b): return b.origin-O)," hall ",t.buildings.values().filter(func(b): return b.type==BuildingTypes.TOWN_HALL).map(func(b): return [b.origin-O,b.footprint().size]))
 	var spots:=[]
 	for l in [[0,.12],[0,.3],[0,.5],[0,.62],[1,.2],[1,.5],[1,.55],[1,.8],[3,.1],[3,.3],[3,.62],[3,.85],[4,.3],[4,.7],[-1,.3],[-1,.62],[-1,.8],[2,.5],[2,.55],[5,.5]]:
@@ -91,7 +100,8 @@ func go()->void:
 		var ps:PackedVector2Array=t.lines[l[0]].points; var at:=ps[int(l[1]*(ps.size()-1))]; spots.append([at.x-O.x+.12*(spots.size()%3-1),at.y-O.y+.1*(spots.size()%2)])
 	while s.villagers.size()<spots.size(): s._add_villager(s.villagers[s.villagers.size()%8].name,{},[] as Array[int],O); s.villagers[-1].home=s.villagers[0].home
 	s.stories.enabled=false
-	for i in spots.size(): s.villagers[i].position=Vector2(spots[i][0],spots[i][1])+Vector2(O); s.villagers[i].previous_position=s.villagers[i].position
+	# เลิกทางเดินเดิมก่อนย้ายที่ ไม่อย่างนั้นเดินตัดข้ามน้ำไปหาทางเก่า
+	for i in spots.size(): s.villagers[i].drop_task(); s.villagers[i].position=Vector2(spots[i][0],spots[i][1])+Vector2(O); s.villagers[i].previous_position=s.villagers[i].position
 	await fr(40)
 	for e in m.find_children("*","Sprite3D",true,false): if e is Emote: e.hide()
 	if OS.get_environment("PROBE")!="":
