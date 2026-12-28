@@ -47,7 +47,7 @@ const SCARVES: Array[Color] = [Color("e4b04a"), Color("f0e6d2"), Color("6aa7a0")
 const SACK_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.WOOD: Color("a8743f"), Goods.Kind.STONE: Color("b4b4bb"), Goods.Kind.CROPS: Color("ecd27a"), Goods.Kind.MEAT: Color("c8786a"),
 	Goods.Kind.BREAD: Color("d99a4e"), Goods.Kind.WOOL: Color("f4efe4"), Goods.Kind.CLOTH: Color("6f86c4"), Goods.Kind.ALE: Color("9a6a3c"),
-	Goods.Kind.ORE: Color("a8593c"), Goods.Kind.TOOLS: Color("8f9aa8"), Goods.Kind.FISH: Color("5a92b0")}
+	Goods.Kind.ORE: Color("a8593c"), Goods.Kind.TOOLS: Color("8f9aa8"), Goods.Kind.FISH: Color("5a92b0"), Goods.Kind.FRUIT: Color("d86e5c")}
 ## สปริงของตัว: แข็งและหน่วงแค่ไหน
 const SPRING := 170.0
 const DAMPING := 11.0
@@ -98,6 +98,7 @@ const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.ORE: Color("8f4a34"),
 	Goods.Kind.TOOLS: Color("7f8a98"),
 	Goods.Kind.FISH: Color("4f84a3"),
+	Goods.Kind.FRUIT: Color("cc5a4a"),
 }
 
 var villager: Villager

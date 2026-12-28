@@ -29,7 +29,7 @@ const WORK_WEAR := 0.66
 const WEARS: Dictionary[StringName, float] = {
 	BuildingTypes.STOREHOUSE: WORK_WEAR, BuildingTypes.WOODCUTTER: WORK_WEAR, BuildingTypes.QUARRY: WORK_WEAR, BuildingTypes.HUNTER: WORK_WEAR, BuildingTypes.FISHERY: WORK_WEAR,
 	BuildingTypes.WEAVER: WORK_WEAR, BuildingTypes.MINE: WORK_WEAR, BuildingTypes.SMITHY: WORK_WEAR, BuildingTypes.WATCHTOWER: WORK_WEAR,
-	BuildingTypes.PASTURE: 0.40, BuildingTypes.SCHOOL: 0.40, BuildingTypes.TRAINING_YARD: 0.62, BuildingTypes.CASTLE: 0.5}
+	BuildingTypes.PASTURE: 0.40, BuildingTypes.ORCHARD: 0.35, BuildingTypes.SCHOOL: 0.40, BuildingTypes.TRAINING_YARD: 0.62, BuildingTypes.CASTLE: 0.5}
 
 ## ผืนดินหลายแบบ มีในแนวภาพวาดเท่านั้น
 var soils: Soils

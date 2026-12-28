@@ -562,6 +562,12 @@ def _(c, name):
     model('h_fishery', (0, 0.08, 0.03), 1.78, 2.35, roof=(78, 110, 124), shutter=(168, 88, 72), file='trial/h_fishery')
 
 
+@icon('card_orchard')
+def _(c, name):
+    lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.86, 260)
+    model('h_orchard', (0, 0, 0), 1.84, 2.35, roof=(123, 126, 72), shutter=(166, 86, 68), file='trial/h_orchard')
+
+
 @icon('card_farm', 'scene_windmill', fine=0.42)
 def _(c, name):
     slab(c, STRAW)
@@ -864,6 +870,19 @@ def _(c, name):
         c.ball((-0.56, y, 0.32), (0.10, 0.06, 0.10), WHITE, detail=2)
         c.ball((-0.59, y * 1.12, 0.33), (0.055, 0.04, 0.055), (34, 38, 46), detail=2)
     c.moves.pop()
+
+
+@icon('fruit', thing=True)
+def _(c, name):
+    # แอปเปิลแดงฉ่ำ + ลูกแพร์ทองเล็กข้างๆ พร้อมก้านไม้และใบไม้เขียวสด
+    c.ball((-0.12, -0.06, 0.44), (0.58, 0.56, 0.52), (210, 74, 62), 0.02, 4)
+    c.ball((-0.34, -0.34, 0.58), (0.20, 0.18, 0.18), (242, 134, 96), detail=2)
+    c.rod((-0.12, -0.06, 0.88), (-0.02, 0.02, 1.24), 0.055, WOOD_DARK, 0.04)
+    c.ball((0.18, -0.08, 1.06), (0.34, 0.16, 0.09), LEAF, detail=2, turn=math.radians(22))
+    # ลูกแพร์ทองเอียงซบด้านขวา
+    c.ball((0.46, 0.16, 0.34), (0.34, 0.34, 0.32), (236, 184, 72), 0.02, 3)
+    c.ball((0.48, 0.16, 0.62), (0.22, 0.22, 0.28), (244, 202, 92), 0.02, 3)
+    c.rod((0.48, 0.16, 0.84), (0.54, 0.20, 1.06), 0.04, WOOD_DARK, 0.03)
 
 
 @icon('bread', thing=True)

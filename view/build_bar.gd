@@ -19,7 +19,7 @@ const GROUPS: Array[Array] = [
 	["ทางเดินและถนน", &"road", []],
 	["บ้านเมือง", &"homes", [BuildController.Tool.HOMES, BuildController.Tool.UPGRADE, Decor.WELL, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.TRAINING_YARD]],
 	["ไม้และหิน", &"wood", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.MINE]],
-	["อาหารและงานช่าง", &"wheat", [BuildController.Tool.WORKS, BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
+	["อาหารและงานช่าง", &"wheat", [BuildController.Tool.WORKS, BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
 	["เมืองใหญ่", &"city", [BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.WATCHTOWER, BuildingTypes.CASTLE]],
 	["ปรับที่ดิน", &"land", [BuildController.Tool.RAISE, BuildController.Tool.LOWER, BuildController.Tool.DIG, BuildController.Tool.FILL]],
 	["ตกแต่ง", &"decor", [Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.STATUE, Decor.FENCE_WOOD, Decor.FENCE_STONE, Decor.PLANTER, Decor.ROSE_ARCH, Decor.SIGNPOST, Decor.BARRELS]],

@@ -13,6 +13,7 @@ const GROWTH: Dictionary[StringName, Array] = {
 	BuildingTypes.FARM: [1.0, 1.15, 1.35, 0.4],
 	BuildingTypes.HUNTER: [1.0, 1.0, 1.1, 0.8],
 	BuildingTypes.FISHERY: [1.05, 1.15, 1.0, 0.45],
+	BuildingTypes.ORCHARD: [0.75, 1.35, 1.45, 0.0],
 	BuildingTypes.PASTURE: [1.0, 1.1, 1.0, 0.7],
 }
 ## ฟืนต่อกองไฟ

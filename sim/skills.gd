@@ -28,6 +28,7 @@ const FOR_GOODS: Dictionary[int, Kind] = {
 	Goods.Kind.ORE: Kind.PICK,
 	Goods.Kind.TOOLS: Kind.CRAFT,
 	Goods.Kind.FISH: Kind.SICKLE,
+	Goods.Kind.FRUIT: Kind.SICKLE,
 }
 const MAX_LEVEL := 10
 

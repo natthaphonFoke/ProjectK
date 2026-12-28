@@ -5286,3 +5286,40 @@ func test_fishery_and_fish() -> void:
 	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
 	check(copy.town.count_of(BuildingTypes.FISHERY) == 1 and copy.town.stock.amount(Goods.Kind.FISH) == town.stock.amount(Goods.Kind.FISH), "fishery and fish stock survive save/load")
 
+
+func test_orchard_and_fruit() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 1)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var town := sim.town
+	town.stock.add(Goods.Kind.WOOD, 100)
+	var c := sim.world.size / 2
+	town.place_road([Vector2i(c.x, c.y + 2), Vector2i(c.x + 1, c.y + 2), Vector2i(c.x + 2, c.y + 2)] as Array[Vector2i])
+	var orchard := town.place_building(BuildingTypes.ORCHARD, Vector2i(c.x + 2, c.y - 1))
+	check(orchard != null and orchard.connected and orchard.size == 3, "orchard 3x3 placed and connected")
+	# ออกผลดกช่วงฤดูร้อน/ใบไม้ร่วง และพักต้นฤดูหนาว
+	check(Seasons.growth(BuildingTypes.ORCHARD, Seasons.Kind.AUTUMN) > Seasons.growth(BuildingTypes.ORCHARD, Seasons.Kind.SPRING), "orchard peaks in autumn")
+	check(is_zero_approx(Seasons.growth(BuildingTypes.ORCHARD, Seasons.Kind.WINTER)), "orchard dormant in winter")
+	sim._production.season = Seasons.Kind.WINTER
+	orchard.ready = 0.0
+	sim._production.tick(10.0)
+	check(is_zero_approx(orchard.ready), "no fruit grows in winter")
+	sim._production.season = Seasons.Kind.AUTUMN
+	sim._production.tick(10.0)
+	check(orchard.ready > 2.0, "fruit grows rapidly in autumn")
+	# เก็บผลไม้เข้าคลังและกินได้จริง
+	orchard.ready = 20.0
+	check(_comes(sim, 6000, func() -> bool: return town.stock.amount(Goods.Kind.FRUIT) > 0), "fruit enters stockpile")
+	orchard.ready = 0.0
+	sim._production.season = Seasons.Kind.WINTER
+	town.stock.add(Goods.Kind.FRUIT, 20)
+	town.stock.spend({Goods.Kind.CROPS: town.stock.amount(Goods.Kind.CROPS), Goods.Kind.MEAT: town.stock.amount(Goods.Kind.MEAT),
+		Goods.Kind.BREAD: town.stock.amount(Goods.Kind.BREAD), Goods.Kind.FISH: town.stock.amount(Goods.Kind.FISH)} as Dictionary[int, int])
+	var before := town.stock.amount(Goods.Kind.FRUIT)
+	var meals_before := sim.villagers[0].meals
+	sim.villagers[0].hunger = 0.85
+	check(_comes(sim, 3000, func() -> bool: return sim.villagers[0].meals > meals_before and town.stock.amount(Goods.Kind.FRUIT) < before), "villager eats fruit")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.town.count_of(BuildingTypes.ORCHARD) == 1 and copy.town.stock.amount(Goods.Kind.FRUIT) == town.stock.amount(Goods.Kind.FRUIT), "orchard and fruit survive save/load")
+
+

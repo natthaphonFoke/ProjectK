@@ -8,11 +8,11 @@ signal hired(villager: Villager, trade: Goods.Kind)
 const TITLES: Dictionary[int, String] = {
 	Goods.Kind.WOOD: "คนตัดไม้", Goods.Kind.STONE: "ช่างหิน", Goods.Kind.CROPS: "ชาวไร่", Goods.Kind.MEAT: "นายพราน",
 	Goods.Kind.BREAD: "คนทำขนมปัง", Goods.Kind.WOOL: "คนเลี้ยงแกะ", Goods.Kind.CLOTH: "ช่างทอผ้า", Goods.Kind.ALE: "คนหมักเอล",
-	Goods.Kind.ORE: "คนขุดแร่", Goods.Kind.TOOLS: "ช่างตีเหล็ก", Goods.Kind.FISH: "ชาวประมง",
+	Goods.Kind.ORE: "คนขุดแร่", Goods.Kind.TOOLS: "ช่างตีเหล็ก", Goods.Kind.FISH: "ชาวประมง", Goods.Kind.FRUIT: "ชาวสวนผลไม้",
 }
 ## ที่ว่างต่ออาคารหนึ่งหลัง โรงงานรับเท่า Crafts.MAX_WORKERS
 const POSTS: Dictionary[StringName, int] = {
-	BuildingTypes.FARM: 3, BuildingTypes.HUNTER: 2, BuildingTypes.FISHERY: 2, BuildingTypes.PASTURE: 2, BuildingTypes.MINE: 3}
+	BuildingTypes.FARM: 3, BuildingTypes.HUNTER: 2, BuildingTypes.FISHERY: 2, BuildingTypes.ORCHARD: 3, BuildingTypes.PASTURE: 2, BuildingTypes.MINE: 3}
 ## เขตตัดไม้และขุดหินรับหนึ่งคนต่อช่องเท่านี้
 const ZONE_CELLS := 6
 const MOST_IN_ZONE := 8

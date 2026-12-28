@@ -7,6 +7,7 @@ const RATES: Dictionary[StringName, float] = {
 	BuildingTypes.FARM: 0.2,
 	BuildingTypes.HUNTER: 0.17,
 	BuildingTypes.FISHERY: 0.18,
+	BuildingTypes.ORCHARD: 0.22,
 	BuildingTypes.PASTURE: 0.12,
 	BuildingTypes.MINE: 0.12,
 }

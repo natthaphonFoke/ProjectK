@@ -14,6 +14,7 @@ const YARDS: Dictionary[StringName, Array] = {
 	BuildingTypes.FARM: [&"sacks", &"cart", &"barrels"],
 	BuildingTypes.HUNTER: [&"firewood", &"barrel", &"crate"],
 	BuildingTypes.FISHERY: [&"barrel", &"crate", &"firewood"],
+	BuildingTypes.ORCHARD: [&"sacks", &"barrel", &"crate"],
 }
 ## แนวภาพวาด: ของรอบอาคารบอกว่าฝั่งนี้เป็นที่อยู่หรือโรงงาน
 const PAINTED_YARDS: Dictionary[StringName, Array] = {
@@ -24,6 +25,7 @@ const PAINTED_YARDS: Dictionary[StringName, Array] = {
 	BuildingTypes.FARM: [&"haystack", &"cart", &"haystack", &"sacks"],
 	BuildingTypes.HUNTER: [&"rack", &"stump", &"firewood", &"barrel"],
 	BuildingTypes.FISHERY: [&"barrel", &"crate", &"firewood", &"sacks"],
+	BuildingTypes.ORCHARD: [&"crate", &"barrel", &"sacks", &"beehive"],
 }
 const PAINTED_HOME_THINGS: Array[StringName] = [&"laundry", &"vegetables", &"seat", &"planter", &"beehive", &"pots",
 	&"vegetables", &"seat", &"urn", &"barrel", &"laundry", &"firewood"]

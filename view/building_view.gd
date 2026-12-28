@@ -7,6 +7,7 @@ const DISCONNECTED_COLOR := Color("77736e")
 const COLORS: Dictionary[StringName, Color] = {
 	BuildingTypes.FARM: Color("e0c04c"),
 	BuildingTypes.FISHERY: Color("5b8fa6"),
+	BuildingTypes.ORCHARD: Color("8db558"),
 	BuildingTypes.TRAINING_YARD: Color("cbb489"),
 	BuildingTypes.BAKERY: Color("d9a066"),
 	BuildingTypes.PASTURE: Color("a9c46c"),
@@ -29,6 +30,7 @@ const HEIGHTS: Dictionary[StringName, float] = {
 	BuildingTypes.FARM: 6.0,
 	BuildingTypes.HUNTER: 28.0,
 	BuildingTypes.FISHERY: 28.0,
+	BuildingTypes.ORCHARD: 24.0,
 	BuildingTypes.TRAINING_YARD: 8.0,
 	BuildingTypes.BAKERY: 34.0,
 	BuildingTypes.PASTURE: 6.0,
