@@ -5031,3 +5031,41 @@ func test_names_over_heads_stay_small_and_quiet() -> void:
 	check(NameTags.strength(true, 10.0) == 0.0, "none when switched off")
 	NameTags.show_who = NameTags.Show.EVERYONE
 	check(SettingsPanel.TAGS.size() == NameTags.Show.size() and Foe.NAMES.size() == Foe.Kind.size(), "every choice has a name")
+
+
+func test_shores_skip_zero_length_segments() -> void:
+	# วงปิดที่มีท่อนสุดท้ายสั้นกว่า 2 * BEND ต้องไม่เติมจุดซ้ำท้ายแนว
+	var small_loop := PackedVector2Array([Vector2(0, 0), Vector2(2, 0), Vector2(2, 2), Vector2(0, 2), Vector2(0, 0)])
+	var rounded := Shores._rounded(small_loop)
+	check(rounded.size() >= 4 and rounded[0].is_equal_approx(rounded[-1]), "a small rounded shore loop stays closed")
+	for i in range(1, rounded.size()):
+		check(rounded[i].distance_to(rounded[i - 1]) > 0.001, "rounded shore segment %d has positive length" % i)
+	# ปูถนนหิน 9x5 หน้าศาลากลางแล้วคำนวณแนวริมน้ำต้องไม่มีท่อนยาว 0 และไม่มีคำเตือน
+	for map_seed: int in [3, 5]:
+		var sim := Simulation.new(Vector2i(64, 64), map_seed, false)
+		var town := sim.town
+		town.stock.capacity = 9000
+		town.stock.add(Goods.Kind.STONE, 5000)
+		var shores := Shores.new(town)
+		var hall: Building = town.buildings.values().filter(func(b: Building) -> bool: return b.type == BuildingTypes.TOWN_HALL)[0]
+		var fp := hall.footprint()
+		var plaza: Array[Vector2i] = []
+		for cell in Town.cells_in(Rect2i(fp.position.x - 3, fp.position.y + fp.size.y, 9, 5)):
+			if town.check_cell(cell) == 0:
+				plaza.append(cell)
+		check(town.place_road(plaza, Streets.Way.COBBLE), "seed %d: 9x5 stone plaza in front of town hall is paved" % map_seed)
+		shores.refresh()
+		for wall in shores.walls:
+			for i in range(1, wall.size()):
+				check(wall[i].distance_to(wall[i - 1]) > 0.001, "seed %d: shore wall segment %d is non-zero" % [map_seed, i])
+	# ท่อนยาว 0 ที่ป้อนตรงเข้า _paint ต้องถูกข้ามโดยไม่พัง
+	var sim_direct := Simulation.new(Vector2i(32, 32), 1, false)
+	var direct := Shores.new(sim_direct.town)
+	direct.walls = [PackedVector2Array([Vector2(10, 10), Vector2(10, 10), Vector2(14, 10)])]
+	direct._paint()
+	var painted := false
+	for i in range(0, direct._dots.size(), 2):
+		if direct._dots[i] > 128:
+			painted = true
+			break
+	check(painted, "_paint skips zero-length segment and still paints valid segments")

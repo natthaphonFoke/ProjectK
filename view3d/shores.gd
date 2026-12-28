@@ -229,7 +229,11 @@ static func _rounded(line: PackedVector2Array) -> PackedVector2Array:
 			var at := from.lerp(middle, t).lerp(middle.lerp(to, t), t)
 			if soft.is_empty() or soft[-1].distance_to(at) > 0.02:
 				soft.append(at)
-	soft.append(soft[0] if is_loop else line[-1])
+	var end := soft[0] if is_loop else line[-1]
+	if soft[-1].distance_to(end) > 0.02:
+		soft.append(end)
+	elif soft.size() >= 2:
+		soft[-1] = end
 	return soft
 
 
@@ -243,6 +247,8 @@ func _paint() -> void:
 			var a := (wall[i - 1] + Vector2.ONE * (0.5 + PAD)) * DOTS
 			var way := (wall[i] - wall[i - 1]) * DOTS
 			var long := way.length_squared()
+			if is_zero_approx(long):
+				continue
 			# แผ่นดินอยู่ซ้าย น้ำอยู่ขวา
 			var out := Vector2(way.y, -way.x).normalized()
 			var first := Vector2i((a.min(a + way) - Vector2.ONE * REACH * DOTS).ceil()).max(Vector2i.ZERO)
