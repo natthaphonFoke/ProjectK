@@ -23,6 +23,13 @@
 - skill ของเกมอยู่ที่ `.agents/skills/painted-building/SKILL.md` อ่านทุกครั้งก่อนปั้น ไม่ต้องโหลด skill หรือ MCP อื่น
 - สไตล์ภาพที่ต้องได้อยู่ที่ `docs/ART_STYLE.md`
 
+### ถ้าทำในโหมด Remote (เครื่องบนคลาวด์)
+- ทุกแชตใหม่ได้เครื่องเปล่า รันก่อนเริ่มงานทุกแชต: `bash tools/guard/setup_cloud.sh` แล้ว `export PATH="$HOME/.local/bin:$PATH"`
+- ใช้ `model-python` แทนคำว่า `python` และสั่งถ่ายภาพแบบนี้: `xvfb-run -a -s "-screen 0 1920x1080x24" godot --path . --audio-driver Dummy --rendering-driver opengl3 --script res://tools/shots/model.gd -- <ชื่อ> /tmp/<ชื่อ>.png` แล้วแสดงภาพให้เจ้าของในแชต
+- เจ้าของเลือก branch `antigravity/models` ไว้ให้แล้วในช่องเลือก branch ตรวจด้วย `git branch --show-current` ถ้าไม่ใช่ให้หยุดแล้วบอกเจ้าของ
+- งานที่ยังไม่ push จะหายไปกับเครื่อง จบหนึ่งหลังต้อง commit และ push ก่อนจบแชต
+- ติดตั้งไม่ผ่านให้หยุดแล้วบอกเจ้าของ ห้ามปั้นต่อโดยไม่ได้ดูภาพ
+
 ## วนทำทีละหลัง
 1. แก้ `tools/blender/trial/<ชื่อ>.py` (มีจุดเริ่มที่ใช้ได้จริงครบ 6 หลังแล้ว)
 2. สร้างโมเดล: `python tools/blender/try_model.py <ชื่อ>` ข้อความ MeshOptimizer ไม่ใช่ปัญหา
