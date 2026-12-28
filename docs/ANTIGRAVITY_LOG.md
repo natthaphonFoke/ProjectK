@@ -35,3 +35,8 @@
   - สคริปต์เรนเดอร์: `tools/blender/trial/icons_v2.py` (ใช้ `bpy` + `numpy` ล้วน) | ไฟล์ภาพ PNG: `assets/incoming/icons_v2/`
   - มีครบ 10 ภาพ (`wood`, `stone`, `wheat`, `bread`, `ale`, `tools`, `coin`, `ore`, `card_woodcutter`, `card_storehouse`) ขนาดเท่าของเดิม (`256x256` / `256x320`) ปรับเป็นโทนพาสเทลหม่นเส้นหมึกน้ำตาลอุ่นตาม `docs/ART_STYLE.md` และ `G013-icons.webp` (การ์ดโรงตัดไม้และคลังใช้โมเดลใหม่จาก `trial/` แล้ว)
   - ฝาก Claude ตรวจภาพ ถ้าชอบสามารถย้ายไปแทนใน `assets/ui/pictures/` และ `assets/models/little.glb` ได้เลยครับ
+- **ชุดตัวละคร Chibi Low-Poly แยกชิ้นประกอบครบระบบจากแบบพิมพ์เขียว Gemini (`chibi_modular` — แนะนำแทน `little.glb`):**
+  - แบบพิมพ์เขียว 5 แผ่นที่เจ้าของส่งมา (เก็บไว้แล้ว): `assets/incoming/G015-chibi-sheet1-body.jpg`, `G015-chibi-sheet2-heads.jpg`, `G015-chibi-sheet3-armor.jpg`, `G015-chibi-sheet4-tools.jpg`, `G015-chibi-sheet5-heroes.jpg`
+  - สคริปต์ปั้นใหม่จากศูนย์: `tools/blender/trial/chibi_modular.py` | โมเดลพร้อมใช้: `assets/incoming/chibi_modular.glb` (42 ชิ้นส่วนครบทุกอาชีพ ชาวบ้าน ฮีโร่ 8 คลาส ก๊อบลิน ออร์ค และอาวุธ/เครื่องมือ 15 ชิ้น, 5,791 หน้า flat-shaded low-poly, 12 กระดูกสัดส่วน Chibi ใหม่, 11 ท่า NLA ครบทุกท่า)
+  - ตรวจใน Godot 4.8 กับ `view3d/painted/person.gdshader` จริงครบ 3 รอบ (หุ่นฐานหน้า/ข้าง/หลัง + ชาวบ้าน 5 อาชีพ + ก๊อบลิน/ออร์ค + ฮีโร่ครบ 8 คลาสเทียบกับ Sheet 5) ปรับแก้ผมไม่ทะลุหมวก เกราะ/เสื้อคลุมปิดเข็มขัดสนิท โล่หันออกด้านหน้า และอาวุธไม่ติดแก้มแล้ว **เข้ากันได้ 100% แบบ Drop-in กับ `assets/models/little.glb` และ `villager_view_3d.gd`** (สลับแทนได้เลยโดยไม่ต้องแก้โค้ด `.gd` ครับ หมายเหตุ: ชิ้น `pack_yoke` ใน Sheet 3 ยังไม่ได้ใส่เป็นเมชในไฟล์นี้เพราะ `villager_view_3d.gd` ยังไม่มีชื่อใน `EXTRAS` ถ้า Claude อยากเพิ่มแทนกระสอบทรงกระบอก `_load` แจ้งให้ปั้นแยกชิ้นเพิ่มได้ครับ)
+
