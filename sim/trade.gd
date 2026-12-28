@@ -16,7 +16,7 @@ const LOT := 10
 const PRICES: Dictionary[int, int] = {
 	Goods.Kind.WOOD: 8, Goods.Kind.STONE: 10, Goods.Kind.CROPS: 8, Goods.Kind.MEAT: 10,
 	Goods.Kind.BREAD: 12, Goods.Kind.WOOL: 14, Goods.Kind.CLOTH: 50, Goods.Kind.ALE: 16,
-	Goods.Kind.ORE: 18, Goods.Kind.TOOLS: 75,
+	Goods.Kind.ORE: 18, Goods.Kind.TOOLS: 75, Goods.Kind.FISH: 10,
 }
 ## พ่อค้าขายแพงกว่าราคากลาง
 const MARKUP := 1.6
@@ -204,12 +204,15 @@ func _pick_place() -> Region.Place:
 
 func _fill_cart() -> void:
 	deals.clear()
-	var wants: Array = Region.WANTS[place].duplicate()
+	var wants: Array = Region.WANTS[place].filter(func(k: Goods.Kind) -> bool:
+		return k < Goods.Kind.FISH or _town.can_get(k))
 	while wants.size() > WISHES:
 		wants.remove_at(_rng.randi_range(0, wants.size() - 1))
 	for kind: Goods.Kind in wants:
 		_add_deal(kind, true, 1.0 + Region.FRIENDLY_PRICE * _region.friendship[place])
-	for kind: Goods.Kind in Region.OFFERS[place]:
+	var offers: Array = Region.OFFERS[place].filter(func(k: Goods.Kind) -> bool:
+		return k < Goods.Kind.FISH or _town.can_get(k) or _town.era >= 1)
+	for kind: Goods.Kind in offers:
 		_add_deal(kind, false, MARKUP * (1.0 - Region.FRIENDLY_PRICE * _region.friendship[place]))
 
 

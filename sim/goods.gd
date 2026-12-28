@@ -3,7 +3,7 @@ extends RefCounted
 ## ชนิดของทรัพยากรในคลัง
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
-enum Kind { WOOD, STONE, CROPS, MEAT, BREAD, WOOL, CLOTH, ALE, ORE, TOOLS }
+enum Kind { WOOD, STONE, CROPS, MEAT, BREAD, WOOL, CLOTH, ALE, ORE, TOOLS, FISH }
 
 const NAMES: Dictionary[int, String] = {
 	Kind.WOOD: "ไม้",
@@ -16,13 +16,14 @@ const NAMES: Dictionary[int, String] = {
 	Kind.ALE: "เอล",
 	Kind.ORE: "แร่เหล็ก",
 	Kind.TOOLS: "เครื่องมือ",
+	Kind.FISH: "ปลา",
 }
 
-const FOODS: Array[Kind] = [Kind.CROPS, Kind.MEAT, Kind.BREAD]
+const FOODS: Array[Kind] = [Kind.CROPS, Kind.MEAT, Kind.BREAD, Kind.FISH]
 ## ของที่ต้องมีอาคารเฉพาะก่อนจึงมีใครหา
 const CRAFTED: Dictionary[int, StringName] = {
 	Kind.BREAD: &"bakery", Kind.WOOL: &"pasture", Kind.CLOTH: &"weaver", Kind.ALE: &"tavern",
-	Kind.ORE: &"mine", Kind.TOOLS: &"smithy"}
+	Kind.ORE: &"mine", Kind.TOOLS: &"smithy", Kind.FISH: &"fishery"}
 
 
 ## เช่น "ไม้ 20 หิน 10"

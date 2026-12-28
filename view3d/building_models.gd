@@ -38,6 +38,7 @@ const PAINTED_MODELS: Dictionary[StringName, StringName] = {
 	BuildingTypes.QUARRY: &"h_quarry",
 	BuildingTypes.FARM: &"h_farm_mill",
 	BuildingTypes.HUNTER: &"h_hunter",
+	BuildingTypes.FISHERY: &"h_fishery",
 	BuildingTypes.TRAINING_YARD: &"h_training_yard",
 	BuildingTypes.BAKERY: &"h_bakery",
 	BuildingTypes.PASTURE: &"h_pasture",
@@ -84,6 +85,7 @@ const WORK_COLORS: Dictionary[StringName, Array] = {
 	BuildingTypes.QUARRY: [Color("77788a"), Color("5f7f98")],
 	BuildingTypes.FARM: [Color("a8805a"), Color("a85a4a")],
 	BuildingTypes.HUNTER: [Color("77705a"), Color("5f7f55")],
+	BuildingTypes.FISHERY: [Color("4e6e7c"), Color("a85848")],
 	BuildingTypes.TRAINING_YARD: [Color("8c5a52"), Color("b5433a")],
 	BuildingTypes.BAKERY: [Color("b07a50"), Color("c8923e")],
 	BuildingTypes.PASTURE: [Color("9a8a68"), Color("7a9a5a")],
@@ -293,7 +295,7 @@ static func trials() -> Array[String]:
 static func _try_on(kind: StringName, file: PackedScene) -> void:
 	var scene := file.instantiate() if file else null
 	var body := scene.find_child(kind, true, false) as MeshInstance3D if scene else null
-	if body and _houses.has(kind):
+	if body and (_houses.has(kind) or kind in PAINTED_MODELS.values()):
 		_houses[kind] = body.mesh
 		_trial_smokes[kind] = scene.find_children("smoke_*", "", true, false).map(func(top: Node3D) -> Vector3: return top.position)
 		var roof := scene.find_children("roof_*", "", true, false)

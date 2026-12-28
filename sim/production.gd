@@ -6,6 +6,7 @@ extends RefCounted
 const RATES: Dictionary[StringName, float] = {
 	BuildingTypes.FARM: 0.2,
 	BuildingTypes.HUNTER: 0.17,
+	BuildingTypes.FISHERY: 0.18,
 	BuildingTypes.PASTURE: 0.12,
 	BuildingTypes.MINE: 0.12,
 }
@@ -15,6 +16,10 @@ const MAX_READY := 30.0
 const HUNT_RANGE := 6
 ## จำนวนช่องป่าในระยะที่ทำให้มีสัตว์เต็มที่ น้อยกว่านี้ได้ตามสัดส่วน
 const FULL_FOREST := 40
+## ระยะจับปลาและระยะวางกระท่อมประมงใกล้น้ำ
+const FISH_RANGE := 5
+const FISH_PLACE_RANGE := 2
+const FULL_WATER := 18
 ## เหมืองได้แร่มากเมื่อมีหินรอบ แต่ขุดลึกลงไปได้เสมอแม้หินบนดินหมด
 const MINE_RANGE := 5
 const FULL_ROCK := 8
@@ -41,12 +46,45 @@ func refresh() -> void:
 	for building: Building in _town.buildings.values():
 		if building.type == BuildingTypes.HUNTER:
 			building.efficiency = hunting_efficiency(_town.world, building.footprint())
+		elif building.type == BuildingTypes.FISHERY:
+			building.efficiency = fishing_efficiency(_town.world, building.footprint())
 		elif building.type == BuildingTypes.MINE:
 			building.efficiency = mining_efficiency(_town.world, building.footprint())
 
 
 static func hunting_efficiency(world: WorldMap, footprint: Rect2i) -> float:
 	return minf(float(forest_cells(world, footprint).size()) / FULL_FOREST, 1.0)
+
+
+static func fishing_efficiency(world: WorldMap, footprint: Rect2i) -> float:
+	var waters := Town.cells_in(footprint.grow(FISH_RANGE)).filter(func(cell: Vector2i) -> bool:
+		return world.in_bounds(cell) and world.terrain_at(cell) == WorldMap.Terrain.WATER).size()
+	if waters == 0:
+		return 0.0
+	return clampf(float(waters) / FULL_WATER, 0.35, 1.0)
+
+
+## มีน้ำอยู่ใกล้ฐานอาคารพอจะสร้างกระท่อมประมงไหม
+static func has_water_near(world: WorldMap, footprint: Rect2i) -> bool:
+	for cell in Town.cells_in(footprint.grow(FISH_PLACE_RANGE)):
+		if world.in_bounds(cell) and world.terrain_at(cell) == WorldMap.Terrain.WATER:
+			return true
+	return false
+
+
+## ช่องริมน้ำรอบกระท่อมประมงที่ยืนตกปลาได้จริง ใช้ Leisure.water_beside เช็คน้ำเสมอ
+static func fishing_spots(town: Town, footprint: Rect2i) -> Array[Vector2i]:
+	var spots: Array[Vector2i] = []
+	for cell in Town.cells_in(footprint.grow(FISH_RANGE)):
+		if not town.world.in_bounds(cell) or footprint.has_point(cell):
+			continue
+		if town.building_at(cell) != null or town.decor_at(cell) != &"":
+			continue
+		if not (town.world.is_plain(cell) or town.is_crossed(cell)):
+			continue
+		if Leisure.water_beside(town, cell) != Vector2i.ZERO:
+			spots.append(cell)
+	return spots
 
 
 static func mining_efficiency(world: WorldMap, footprint: Rect2i) -> float:

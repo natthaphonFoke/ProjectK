@@ -5236,3 +5236,53 @@ func test_villager_initiatives() -> void:
 	panel.setup(sim)
 	check(not panel.visible, "panel hides when no proposal pending")
 	panel.free()
+
+
+func test_fishery_and_fish() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 1)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	# สร้างสระน้ำใกล้ศูนย์กลางเมือง
+	var c := sim.world.size / 2
+	for x in range(c.x + 4, c.x + 12):
+		for y in range(c.y - 3, c.y + 5):
+			sim.world.set_terrain(Vector2i(x, y), WorldMap.Terrain.WATER)
+	sim.leisure.map_loaded()
+	var town := sim.town
+	town.stock.add(Goods.Kind.WOOD, 100)
+	# วางไกลน้ำต้องไม่ผ่านและได้ NO_SHORE
+	check(town.check_building(BuildingTypes.FISHERY, Vector2i(4, 4)) == Town.BuildError.NO_SHORE, "fishery rejected far from water")
+	# วางติดน้ำพร้อมถนนต้องผ่าน
+	var road: Array[Vector2i] = []
+	for x in range(c.x, c.x + 3):
+		road.append(Vector2i(x, c.y + 2))
+	town.place_road(road)
+	var hut := town.place_building(BuildingTypes.FISHERY, Vector2i(c.x + 2, c.y))
+	check(hut != null and hut.connected, "fishery stands beside water")
+	check(hut.efficiency >= 0.35 and hut.efficiency <= 1.0, "fishery efficiency reflects nearby water")
+	var spots := Production.fishing_spots(town, hut.footprint())
+	check(not spots.is_empty() and spots.all(func(cell: Vector2i) -> bool: return Leisure.water_beside(town, cell) != Vector2i.ZERO), "fishing spots all face open water")
+	check(Seasons.growth(BuildingTypes.FISHERY, Seasons.Kind.WINTER) < Seasons.growth(BuildingTypes.FISHERY, Seasons.Kind.SUMMER), "winter catch is lower than summer")
+	# ชาวบ้านไปจับปลาและส่งเข้าคลัง
+	hut.ready = 20.0
+	check(_comes(sim, 6000, func() -> bool: return town.stock.amount(Goods.Kind.FISH) > 0), "fish enters stockpile")
+	# กินปลาได้จริง และเมื่อมีอาหารครบ 3 ชนิดขึ้นไปจะได้ความทรงจำ VARIED_MEAL
+	town.stock.add(Goods.Kind.FISH, 20)
+	town.stock.add(Goods.Kind.CROPS, 20)
+	town.stock.add(Goods.Kind.MEAT, 20)
+	town.stock.spend({Goods.Kind.BREAD: town.stock.amount(Goods.Kind.BREAD)} as Dictionary[int, int])
+	var eater := sim.villagers[0]
+	eater.hunger = 0.85
+	var fish_before := town.stock.amount(Goods.Kind.FISH)
+	var varied_seen := _comes(sim, 3000, func() -> bool:
+		return eater.memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.VARIED_MEAL))
+	check(varied_seen, "eating with varied foods grants VARIED_MEAL memory")
+	# ล้างอาหารอื่นเหลือแต่ปลาเพื่อพิสูจน์ว่ากินปลาประทังหิวได้จริง
+	town.stock.spend({Goods.Kind.CROPS: town.stock.amount(Goods.Kind.CROPS), Goods.Kind.MEAT: town.stock.amount(Goods.Kind.MEAT)} as Dictionary[int, int])
+	fish_before = town.stock.amount(Goods.Kind.FISH)
+	eater.hunger = 0.85
+	check(_comes(sim, 3000, func() -> bool: return town.stock.amount(Goods.Kind.FISH) < fish_before), "villager eats fish directly")
+	# บันทึกและโหลดกลับมาเหมือนเดิม
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.town.count_of(BuildingTypes.FISHERY) == 1 and copy.town.stock.amount(Goods.Kind.FISH) == town.stock.amount(Goods.Kind.FISH), "fishery and fish stock survive save/load")
+

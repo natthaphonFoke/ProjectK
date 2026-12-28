@@ -27,6 +27,7 @@ const RESERVE := 12
 const BUILDING_PEOPLE: Dictionary[StringName, float] = {
 	BuildingTypes.FARM: 10.0,
 	BuildingTypes.HUNTER: 14.0,
+	BuildingTypes.FISHERY: 14.0,
 	BuildingTypes.BAKERY: 16.0,
 	BuildingTypes.TAVERN: 24.0,
 	BuildingTypes.STOREHOUSE: 22.0,
@@ -304,7 +305,7 @@ func _propose_building() -> Dictionary:
 	var food_short := town.stock.food() < people * Needs.MEAL * 3
 	var peak_stock := _peak_stock()
 	var stock_full := peak_stock >= int(town.stock.capacity * 0.85)
-	var choices: Array[StringName] = [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.BAKERY, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN]
+	var choices: Array[StringName] = [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.BAKERY, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN]
 	for type in choices:
 		if _is_cooling(Kind.BUILDING, type):
 			continue
@@ -316,7 +317,7 @@ func _propose_building() -> Dictionary:
 		var want := ceili(float(people) / BUILDING_PEOPLE[type])
 		if type == BuildingTypes.STOREHOUSE:
 			want = maxi(want, have + 1) if stock_full else have
-		elif type in [BuildingTypes.FARM, BuildingTypes.HUNTER] and food_short:
+		elif type in [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY] and food_short:
 			want = maxi(want, have + 1)
 		if have >= want:
 			continue
@@ -334,7 +335,7 @@ func _propose_building() -> Dictionary:
 		var is_near := nearest_dist < NEAR_DUPLICATE
 		var reason := ""
 		if have == 0:
-			if type == BuildingTypes.FARM or type == BuildingTypes.HUNTER:
+			if type == BuildingTypes.FARM or type == BuildingTypes.HUNTER or type == BuildingTypes.FISHERY:
 				reason = "เมืองเรายังไม่มี%sเลย ตอนนี้เสบียงเริ่มร่อยหรอ ขอสร้างตรงนี้ไว้หาอาหารให้ทุกคน" % bname
 			elif type == BuildingTypes.STOREHOUSE:
 				reason = "คลังที่ศาลากลางเริ่มแน่นแล้ว (%d/%d) ขอสร้าง%sเพิ่มเพื่อเก็บของไม่ให้ล้น" % [peak_stock, town.stock.capacity, bname]
@@ -344,7 +345,7 @@ func _propose_building() -> Dictionary:
 			# ตอบโจทย์เจ้าของตรงๆ: อธิบายชัดๆ ว่าทำไมอยากสร้างเพิ่มทั้งๆ ที่มีของเดิมอยู่ใกล้ๆ
 			if type == BuildingTypes.STOREHOUSE:
 				reason = "แม้จะมี%sอยู่ห่างออกไปแค่ %d ช่อง แต่คลังตอนนี้แน่นถึง %d/%d แล้ว ของใหม่เก็บไม่ทัน ขอสร้างเสริมอีกหลังนะ" % [bname, roundi(nearest_dist), peak_stock, town.stock.capacity]
-			elif food_short and type in [BuildingTypes.FARM, BuildingTypes.HUNTER]:
+			elif food_short and type in [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY]:
 				reason = "แม้จะมี%sอยู่ห่างแค่ %d ช่อง แต่อาหารในคลังเหลือน้อยสำหรับคน %d คน หลังเดิมผลิตไม่ทัน ขอเปิดอีกหลังช่วยกันทำ" % [bname, roundi(nearest_dist), people]
 			else:
 				reason = "แม้จะมี%sอยู่ห่างออกไปแค่ %d ช่อง แต่ตอนนี้เมืองโตเป็น %d คนแล้ว หลังเดิมคนแน่นคิวยาว ขอเปิดเพิ่มตรงนี้ช่วยแบ่งเบา" % [bname, roundi(nearest_dist), people]
@@ -495,6 +496,8 @@ func _find_building_spot(type: StringName) -> Vector2i:
 				score += minf(far_same, 16.0) * 0.25
 			if type == BuildingTypes.HUNTER:
 				score += Production.hunting_efficiency(town.world, fp) * 5.0
+			elif type == BuildingTypes.FISHERY:
+				score += Production.fishing_efficiency(town.world, fp) * 5.0
 			if score > best_score:
 				best_score = score
 				best = cell

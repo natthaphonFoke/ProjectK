@@ -549,6 +549,19 @@ def _(c, name):
     model('h_' + kind, (0, 0, 0), wide, 2.45, roof=HOUSES[kind][0], shutter=HOUSES[kind][1])
 
 
+@icon('card_fishery')
+def _(c, name):
+    slab(c, WATER, WATER_DARK)
+    for _ in range(16):
+        c.box((R.uniform(-0.85, 0.85), R.uniform(-0.92, -0.36), 0.0), (R.uniform(0.14, 0.30), 0.03, 0.012), WATER_LIGHT)
+    c.box((0, 0.25, 0.0), (2.0, 1.48, 0.04), GRASS, top=GRASS)
+    for _ in range(180):
+        x, y = R.uniform(-0.95, 0.95), R.uniform(-0.42, 0.95)
+        if abs(x) > 0.72 or y > 0.72:
+            c.blade((x, y, 0.04), R.uniform(0.10, 0.20), 0.06, R.choice([GRASS_DARK, (148, 198, 86)]))
+    model('h_fishery', (0, 0.08, 0.03), 1.78, 2.35, roof=(78, 110, 124), shutter=(168, 88, 72), file='trial/h_fishery')
+
+
 @icon('card_farm', 'scene_windmill', fine=0.42)
 def _(c, name):
     slab(c, STRAW)
@@ -832,6 +845,24 @@ def _(c, name):
     for x in (-0.11, 0.11):
         c.ball((x, 0, 1.50), 0.15, CREAM)
     c.ball((0.10, -0.40, 0.02), (0.34, 0.20, 0.42), (236, 148, 104), detail=3)
+    c.moves.pop()
+
+
+@icon('fish', thing=True)
+def _(c, name):
+    c.moves.append(Matrix.Rotation(math.radians(38), 4, 'Z') @ Matrix.Rotation(math.radians(-18), 4, 'Y'))
+    # ตัวปลาสีฟ้าเงิน ท้องสีครีม ครีบสีปะการังอ่อน
+    c.ball((0.0, 0.0, 0.24), (0.94, 0.34, 0.44), (92, 152, 184), 0.02, 4)
+    c.ball((0.04, -0.04, 0.04), (0.76, 0.28, 0.24), (222, 232, 234), 0.01, 3)
+    # หางปลาแผ่สวย
+    c.wall([(0.72, 0.24), (1.28, 0.62), (1.14, 0.24), (1.28, -0.14)], 0.08, (72, 128, 162))
+    # ครีบหลังและครีบอก
+    c.wall([(-0.18, 0.56), (0.28, 0.80), (0.48, 0.50)], 0.07, (204, 118, 92))
+    c.wall([(-0.24, 0.08), (0.04, -0.16), (0.12, 0.08)], 0.06, (204, 118, 92))
+    # ตาปลา
+    for y in (-0.24, 0.24):
+        c.ball((-0.56, y, 0.32), (0.10, 0.06, 0.10), WHITE, detail=2)
+        c.ball((-0.59, y * 1.12, 0.33), (0.055, 0.04, 0.055), (34, 38, 46), detail=2)
     c.moves.pop()
 
 

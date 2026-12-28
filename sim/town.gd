@@ -326,10 +326,13 @@ func check_building(type: StringName, origin: Vector2i, over_homes := true) -> B
 	if type in BuildingTypes.SINGLE and has_any(type):
 		return BuildError.ONLY_ONE
 	var size := BuildingTypes.SIZES[type]
-	for cell in cells_in(Rect2i(origin, Vector2i(size, size))):
+	var rect := Rect2i(origin, Vector2i(size, size))
+	for cell in cells_in(rect):
 		var error := check_spot(cell) if over_homes else check_cell(cell)
 		if error != BuildError.OK:
 			return error
+	if type == BuildingTypes.FISHERY and not Production.has_water_near(world, rect):
+		return BuildError.NO_SHORE
 	if not stock.missing(BuildingTypes.cost_of(type)).is_empty():
 		return BuildError.CANT_AFFORD
 	return BuildError.OK
@@ -356,6 +359,8 @@ func room_for(plan: Building) -> BuildError:
 				return error
 	if _near(plan).any(func(other: Building) -> bool: return not other.in_quarter and Plot.overlap(plan, other)):
 		return BuildError.OCCUPIED
+	if plan.type == BuildingTypes.FISHERY and not Production.has_water_near(world, plan.footprint()):
+		return BuildError.NO_SHORE
 	return BuildError.OK
 
 

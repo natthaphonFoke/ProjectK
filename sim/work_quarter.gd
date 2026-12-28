@@ -12,13 +12,13 @@ const CHECK_TICKS := 100
 const HOURS := Vector2(7.0, 17.0)
 ## หนึ่งหลังพอสำหรับคนเท่านี้
 const PEOPLE: Dictionary[StringName, float] = {
-	BuildingTypes.FARM: 9.0, BuildingTypes.HUNTER: 14.0, BuildingTypes.BAKERY: 16.0, BuildingTypes.PASTURE: 22.0,
+	BuildingTypes.FARM: 9.0, BuildingTypes.HUNTER: 14.0, BuildingTypes.FISHERY: 14.0, BuildingTypes.BAKERY: 16.0, BuildingTypes.PASTURE: 22.0,
 	BuildingTypes.WEAVER: 22.0, BuildingTypes.TAVERN: 30.0, BuildingTypes.MINE: 26.0, BuildingTypes.SMITHY: 26.0}
 ## ต้องมีสิ่งนี้ก่อน ร้านจึงมีของให้ทำ
 const AFTER: Dictionary[StringName, StringName] = {
 	BuildingTypes.BAKERY: BuildingTypes.FARM, BuildingTypes.TAVERN: BuildingTypes.FARM,
 	BuildingTypes.WEAVER: BuildingTypes.PASTURE, BuildingTypes.SMITHY: BuildingTypes.MINE}
-const FOOD: Array[StringName] = [BuildingTypes.FARM, BuildingTypes.HUNTER]
+const FOOD: Array[StringName] = [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY]
 ## อาหารเหลือไม่ถึงเท่านี้มื้อต่อคน ที่ทำอาหารมาก่อน
 const FEW_MEALS := 3
 ## ป่าหรือหินรอบที่ต้องพอ
@@ -186,8 +186,8 @@ func _place_for(type: StringName) -> Vector2i:
 				or not town.is_by_road(town.plan_building(type, origin)):
 			continue
 		var score := -middle.distance_to(origin) * 0.01
-		if type == BuildingTypes.HUNTER or type == BuildingTypes.MINE:
-			var good := Production.hunting_efficiency(town.world, rect) if type == BuildingTypes.HUNTER else Production.mining_efficiency(town.world, rect)
+		if type == BuildingTypes.HUNTER or type == BuildingTypes.MINE or type == BuildingTypes.FISHERY:
+			var good := Production.hunting_efficiency(town.world, rect) if type == BuildingTypes.HUNTER else Production.fishing_efficiency(town.world, rect) if type == BuildingTypes.FISHERY else Production.mining_efficiency(town.world, rect)
 			if good < GOOD_PLACE:
 				continue
 			score += good

@@ -73,9 +73,15 @@ func advance(villager: Villager, delta: float) -> void:
 	# คนอื่นอาจกินหมดไปก่อน
 	var food := _best_food()
 	if food != -1:
+		var kinds := 0
+		for kind in Goods.FOODS:
+			if _town.stock.amount(kind) >= MEAL:
+				kinds += 1
 		_town.stock.spend({food: MEAL})
 		if food == Goods.Kind.BREAD:
 			_memories.record(villager, Memories.Kind.FRESH_BREAD)
+		if kinds >= 3:
+			_memories.record(villager, Memories.Kind.VARIED_MEAL)
 		villager.hunger = 0.0
 		villager.meals += 1
 		villager.starving_time = 0.0

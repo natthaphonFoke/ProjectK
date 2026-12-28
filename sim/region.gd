@@ -24,13 +24,13 @@ const TRAVEL: Array[float] = [150.0, 110.0, 180.0, 130.0, 70.0, 130.0, 95.0, 200
 ## ของที่เมืองนั้นรับซื้อ
 const WANTS: Array[Array] = [
 	[Goods.Kind.WOOD, Goods.Kind.BREAD, Goods.Kind.ALE, Goods.Kind.WOOL],
-	[Goods.Kind.WOOL, Goods.Kind.ALE, Goods.Kind.STONE, Goods.Kind.MEAT, Goods.Kind.TOOLS],
-	[Goods.Kind.BREAD, Goods.Kind.MEAT, Goods.Kind.ALE, Goods.Kind.WOOD],
+	[Goods.Kind.WOOL, Goods.Kind.ALE, Goods.Kind.STONE, Goods.Kind.MEAT, Goods.Kind.TOOLS, Goods.Kind.FISH],
+	[Goods.Kind.BREAD, Goods.Kind.MEAT, Goods.Kind.ALE, Goods.Kind.WOOD, Goods.Kind.FISH],
 	[Goods.Kind.STONE, Goods.Kind.CLOTH, Goods.Kind.WOOD, Goods.Kind.MEAT, Goods.Kind.TOOLS],
 ]
 ## ของที่เมืองนั้นมีขาย
 const OFFERS: Array[Array] = [
-	[Goods.Kind.MEAT, Goods.Kind.CLOTH], [Goods.Kind.CLOTH, Goods.Kind.BREAD],
+	[Goods.Kind.MEAT, Goods.Kind.CLOTH, Goods.Kind.FISH], [Goods.Kind.CLOTH, Goods.Kind.BREAD],
 	[Goods.Kind.STONE, Goods.Kind.WOOD, Goods.Kind.ORE], [Goods.Kind.CROPS, Goods.Kind.WOOL],
 ]
 ## ใครอยู่ในรัง กี่ตัว และมีอะไรให้เก็บ

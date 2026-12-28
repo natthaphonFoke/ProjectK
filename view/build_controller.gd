@@ -79,7 +79,7 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.NOT_CLOSE: "ต้องเป็นเมืองพี่เมืองน้องกันก่อน",
 	Town.BuildError.NO_COINS: "เหรียญไม่พอ",
 	Town.BuildError.TOO_STEEP: "ชันเกินไป บันไดขึ้นหน้าผาได้ตรงที่หน้าผาเป็นแนวตรง",
-	Town.BuildError.NO_SHORE: "สะพานและท่าเรือต้องเริ่มจากฝั่ง",
+	Town.BuildError.NO_SHORE: "ต้องวางติดฝั่งน้ำ",
 }
 const UPGRADE_TEXT: Dictionary[int, String] = {
 	Town.UpgradeError.OK: "",
@@ -368,6 +368,8 @@ func hint_text() -> String:
 	var lines := PackedStringArray()
 	if building_type == BuildingTypes.HUNTER:
 		lines.append("สัตว์ป่าในระยะ %d%%" % roundi(Production.hunting_efficiency(town.world, _building_rect()) * 100.0))
+	if building_type == BuildingTypes.FISHERY:
+		lines.append("ปลาในน้ำรอบๆ %d%%" % roundi(Production.fishing_efficiency(town.world, _building_rect()) * 100.0))
 	if building_type == BuildingTypes.MINE:
 		lines.append("แร่ในระยะ %d%%" % roundi(Production.mining_efficiency(town.world, _building_rect()) * 100.0))
 	if Surroundings.CHEER.has(building_type):
@@ -754,6 +756,8 @@ func marks() -> Array[Dictionary]:
 		Tool.BUILDING:
 			if building_type == BuildingTypes.HUNTER:
 				result.append(_outline(_building_rect().grow(Production.HUNT_RANGE), OK_COLOR))
+			if building_type == BuildingTypes.FISHERY:
+				result.append(_outline(_building_rect().grow(Production.FISH_RANGE), WATER_COLOR))
 			if Surroundings.RANGES.has(building_type):
 				result.append(_outline(_building_rect().grow(Surroundings.RANGES[building_type] - 1), NOISE_COLOR))
 			if building_type == BuildingTypes.MINE:

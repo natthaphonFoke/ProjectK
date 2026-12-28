@@ -10,6 +10,7 @@ const WOODCUTTER := &"woodcutter"
 const QUARRY := &"quarry"
 const FARM := &"farm"
 const HUNTER := &"hunter"
+const FISHERY := &"fishery"
 const TRAINING_YARD := &"training_yard"
 const BAKERY := &"bakery"
 const PASTURE := &"pasture"
@@ -31,6 +32,7 @@ const NAMES: Dictionary[StringName, String] = {
 	QUARRY: "โรงหิน",
 	FARM: "ไร่",
 	HUNTER: "กระท่อมพราน",
+	FISHERY: "กระท่อมประมง",
 	TRAINING_YARD: "ลานฝึก",
 	BAKERY: "โรงอบขนมปัง",
 	PASTURE: "คอกแกะ",
@@ -53,6 +55,7 @@ const SIZES: Dictionary[StringName, int] = {
 	QUARRY: 2,
 	FARM: 3,
 	HUNTER: 2,
+	FISHERY: 2,
 	TRAINING_YARD: 3,
 	BAKERY: 2,
 	PASTURE: 3,
@@ -68,7 +71,7 @@ const SIZES: Dictionary[StringName, int] = {
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
-const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER, TRAINING_YARD, BAKERY, PASTURE, WEAVER, TAVERN,
+const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER, FISHERY, TRAINING_YARD, BAKERY, PASTURE, WEAVER, TAVERN,
 	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, WATCHTOWER, CASTLE]
 ## สร้างได้ตั้งแต่ยุคไหน (Eras.Era) ที่ไม่มีในนี้สร้างได้ตั้งแต่เริ่ม
 const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, WATCHTOWER: 1, CASTLE: 2}
@@ -84,6 +87,7 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	QUARRY: {Goods.Kind.WOOD: 20},
 	FARM: {Goods.Kind.WOOD: 20},
 	HUNTER: {Goods.Kind.WOOD: 15},
+	FISHERY: {Goods.Kind.WOOD: 18},
 	TRAINING_YARD: {Goods.Kind.WOOD: 30, Goods.Kind.STONE: 15},
 	BAKERY: {Goods.Kind.WOOD: 25, Goods.Kind.STONE: 20},
 	PASTURE: {Goods.Kind.WOOD: 25},
@@ -105,6 +109,7 @@ const LABOR: Dictionary[StringName, float] = {
 	QUARRY: 60.0,
 	FARM: 70.0,
 	HUNTER: 40.0,
+	FISHERY: 45.0,
 	TRAINING_YARD: 80.0,
 	BAKERY: 80.0,
 	PASTURE: 60.0,
@@ -133,6 +138,7 @@ const HINTS: Dictionary[StringName, String] = {
 	QUARRY: "จุดส่งหินใกล้เขตขุดหิน",
 	FARM: "ปลูกพืชผลไว้กิน อบขนมปัง และหมักเอล",
 	HUNTER: "ได้เนื้อสัตว์ ยิ่งมีป่ารอบมากยิ่งได้มาก",
+	FISHERY: "วางติดน้ำเพื่อจับปลา เป็นอาหารอีกชนิด หน้าหนาวได้น้อยลง",
 	TRAINING_YARD: "ฮีโร่ซ้อมและสอนชาวบ้าน",
 	BAKERY: "พืชผล 4 อบเป็นขนมปัง 8 คนชอบกินมากกว่า",
 	PASTURE: "เลี้ยงแกะเอาขนไปทอผ้า",
@@ -184,19 +190,21 @@ const UPGRADE_COSTS: Array[Dictionary] = [{},
 const ACCEPTS: Dictionary[StringName, Array] = {
 	TOWN_HALL: [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS, Goods.Kind.MEAT,
 		Goods.Kind.BREAD, Goods.Kind.WOOL, Goods.Kind.CLOTH, Goods.Kind.ALE,
-		Goods.Kind.ORE, Goods.Kind.TOOLS],
+		Goods.Kind.ORE, Goods.Kind.TOOLS, Goods.Kind.FISH],
 	STOREHOUSE: [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS, Goods.Kind.MEAT,
 		Goods.Kind.BREAD, Goods.Kind.WOOL, Goods.Kind.CLOTH, Goods.Kind.ALE,
-		Goods.Kind.ORE, Goods.Kind.TOOLS],
+		Goods.Kind.ORE, Goods.Kind.TOOLS, Goods.Kind.FISH],
 	WOODCUTTER: [Goods.Kind.WOOD],
 	QUARRY: [Goods.Kind.STONE],
 	HUNTER: [Goods.Kind.MEAT],
+	FISHERY: [Goods.Kind.FISH],
 }
 
 ## ของที่มาเก็บได้จากอาคารนี้
 const PRODUCES: Dictionary[StringName, Goods.Kind] = {
 	FARM: Goods.Kind.CROPS,
 	HUNTER: Goods.Kind.MEAT,
+	FISHERY: Goods.Kind.FISH,
 	PASTURE: Goods.Kind.WOOL,
 	MINE: Goods.Kind.ORE,
 }

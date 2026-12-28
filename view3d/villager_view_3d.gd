@@ -47,7 +47,7 @@ const SCARVES: Array[Color] = [Color("e4b04a"), Color("f0e6d2"), Color("6aa7a0")
 const SACK_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.WOOD: Color("a8743f"), Goods.Kind.STONE: Color("b4b4bb"), Goods.Kind.CROPS: Color("ecd27a"), Goods.Kind.MEAT: Color("c8786a"),
 	Goods.Kind.BREAD: Color("d99a4e"), Goods.Kind.WOOL: Color("f4efe4"), Goods.Kind.CLOTH: Color("6f86c4"), Goods.Kind.ALE: Color("9a6a3c"),
-	Goods.Kind.ORE: Color("a8593c"), Goods.Kind.TOOLS: Color("8f9aa8")}
+	Goods.Kind.ORE: Color("a8593c"), Goods.Kind.TOOLS: Color("8f9aa8"), Goods.Kind.FISH: Color("5a92b0")}
 ## สปริงของตัว: แข็งและหน่วงแค่ไหน
 const SPRING := 170.0
 const DAMPING := 11.0
@@ -97,6 +97,7 @@ const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.ALE: Color("855c34"),
 	Goods.Kind.ORE: Color("8f4a34"),
 	Goods.Kind.TOOLS: Color("7f8a98"),
+	Goods.Kind.FISH: Color("4f84a3"),
 }
 
 var villager: Villager
@@ -324,9 +325,13 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		pose = &"walk"
 		rate = minf(step.length() * Grid3D.CELL / Simulation.STEP / STRIDE, MAX_WALK_RATE)
 	elif villager.task == Villager.Task.GATHER:
-		var used: int = Skills.FOR_GOODS[villager.work_kind]
-		pose = WORK_POSES[used]
-		tool = SKILL_TOOLS[used]
+		if villager.work_kind == Goods.Kind.FISH:
+			pose = &"sit"
+			tool = &""
+		else:
+			var used: int = Skills.FOR_GOODS[villager.work_kind]
+			pose = WORK_POSES[used]
+			tool = SKILL_TOOLS[used]
 	elif villager.task == Villager.Task.CRAFT:
 		pose = CRAFT_POSES.get(villager.work_kind, &"cook")
 		tool = CRAFT_TOOLS.get(villager.work_kind, &"ladle")
@@ -431,9 +436,10 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.target and _sim.raids.foe(villager.target):
 		var enemy := _sim.raids.foe(villager.target).position - place
 		_face(atan2(enemy.x, enemy.y), minf(turn * 1.4, 1.0))
-	elif villager.task == Villager.Task.FISH:
+	elif villager.task == Villager.Task.FISH or (villager.task == Villager.Task.GATHER and villager.work_kind == Goods.Kind.FISH):
 		var water := Leisure.water_beside(_sim.town, villager.cell())
-		_face(atan2(water.x, water.y), turn)
+		if water != Vector2i.ZERO:
+			_face(atan2(water.x, water.y), turn)
 	elif villager.task == Villager.Task.DRAW_WATER:
 		var toward := _sim.water.looks_at(villager.work_cell) - place
 		_face(atan2(toward.x, toward.y), turn)
@@ -451,11 +457,12 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 
 
 func _carry_gear() -> void:
+	var is_fishing := villager.task == Villager.Task.FISH or (villager.task == Villager.Task.GATHER and villager.work_kind == Goods.Kind.FISH)
 	if villager.task == Villager.Task.WATCH and _lantern == null:
 		_lantern = _create_lantern()
 		_lantern.position = LANTERN_PLACE
 		add_child(_lantern)
-	if villager.task == Villager.Task.FISH and _rod == null:
+	if is_fishing and _rod == null:
 		_rod = _create_rod()
 		add_child(_rod)
 	if villager.task in Water.TASKS and _yoke == null:
@@ -468,7 +475,7 @@ func _carry_gear() -> void:
 	if _lantern:
 		_lantern.visible = villager.task == Villager.Task.WATCH
 	if _rod:
-		_rod.visible = villager.task == Villager.Task.FISH
+		_rod.visible = is_fishing
 
 
 ## ถังแกว่งตามก้าว ตอนตักน้ำถังวางอยู่ที่พื้นข้างหน้า และมีน้ำเมื่อหาบกลับ

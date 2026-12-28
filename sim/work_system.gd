@@ -7,7 +7,7 @@ const LOAD := 4
 ## วินาทีที่คนไม่มีทักษะใช้เก็บของหนึ่งรอบ
 const GATHER_TIME: Dictionary[Goods.Kind, float] = {
 	Goods.Kind.WOOD: 20.0, Goods.Kind.STONE: 22.0, Goods.Kind.CROPS: 22.0, Goods.Kind.MEAT: 22.0,
-	Goods.Kind.WOOL: 22.0, Goods.Kind.ORE: 26.0,
+	Goods.Kind.WOOL: 22.0, Goods.Kind.ORE: 26.0, Goods.Kind.FISH: 20.0,
 }
 ## ความเร็วที่เพิ่มต่อระดับทักษะ ระดับ 10 เร็วเป็นสองเท่า
 const SPEED_PER_LEVEL := 0.1
@@ -192,10 +192,13 @@ func _add_building_jobs(jobs: Dictionary[int, Job], villager: Villager,
 			jobs[kind] = Job.new(kind, best, nearest, building.id)
 
 
-## ชาวไร่ยืนข้างไร่ พรานเข้าไปในป่ารอบกระท่อม
+## ชาวไร่ยืนข้างไร่ พรานเข้าไปในป่ารอบกระท่อม ชาวประมงเดินไปตกปลาริมน้ำใกล้กระท่อม
 func _work_cells(building: Building) -> Array[Vector2i]:
 	if building.type == BuildingTypes.HUNTER:
 		return Production.forest_cells(_world, building.footprint())
+	if building.type == BuildingTypes.FISHERY:
+		var spots := Production.fishing_spots(_town, building.footprint())
+		return spots if not spots.is_empty() else Town.adjacent_cells(building)
 	return Town.adjacent_cells(building)
 
 
