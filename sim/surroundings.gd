@@ -18,11 +18,12 @@ const NOISE_NAMES: Dictionary[StringName, String] = {
 	BuildingTypes.SMITHY: "เสียงค้อนจากโรงตีเหล็กใกล้บ้าน",
 }
 ## ของสวยงามที่บ้านรอบๆ ชอบ: ไกลกี่ช่อง ผลต่ออารมณ์ และข้อความ ชนิดเดียวกันหลายหลังไม่บวกกัน
-const CHEER_RANGES: Dictionary[StringName, int] = {BuildingTypes.CHAPEL: 14, BuildingTypes.FOUNTAIN: 7, BuildingTypes.CASTLE: 64}
-const CHEER: Dictionary[StringName, float] = {BuildingTypes.CHAPEL: 0.07, BuildingTypes.FOUNTAIN: 0.05, BuildingTypes.CASTLE: 0.05}
+const CHEER_RANGES: Dictionary[StringName, int] = {BuildingTypes.CHAPEL: 14, BuildingTypes.FOUNTAIN: 7, BuildingTypes.THEATER: 10, BuildingTypes.CASTLE: 64}
+const CHEER: Dictionary[StringName, float] = {BuildingTypes.CHAPEL: 0.07, BuildingTypes.FOUNTAIN: 0.05, BuildingTypes.THEATER: 0.06, BuildingTypes.CASTLE: 0.05}
 const CHEER_NAMES: Dictionary[StringName, String] = {
 	BuildingTypes.CHAPEL: "ได้ยินเสียงระฆังวิหารจากบ้าน",
 	BuildingTypes.FOUNTAIN: "มีน้ำพุงามใกล้บ้าน",
+	BuildingTypes.THEATER: "มีโรงละครให้ไปพักผ่อนใกล้บ้าน",
 	BuildingTypes.CASTLE: "ภูมิใจในปราสาทของนคร",
 }
 ## ต้นไม้หนึ่งช่องที่คั่นอยู่ลดเสียงลงเท่าใด และลดได้มากสุดเท่าใด
@@ -42,7 +43,7 @@ const SIDES: Dictionary[StringName, Ground] = {
 	BuildingTypes.HUNTER: Ground.WORK, BuildingTypes.FISHERY: Ground.WORK, BuildingTypes.FARM: Ground.FARM, BuildingTypes.ORCHARD: Ground.FARM, BuildingTypes.TRAINING_YARD: Ground.HOME,
 	BuildingTypes.BAKERY: Ground.HOME, BuildingTypes.TAVERN: Ground.HOME, BuildingTypes.PASTURE: Ground.FARM, BuildingTypes.WEAVER: Ground.WORK,
 	BuildingTypes.MINE: Ground.WORK, BuildingTypes.SMITHY: Ground.WORK, BuildingTypes.SCHOOL: Ground.HOME, BuildingTypes.CHAPEL: Ground.HOME,
-	BuildingTypes.FOUNTAIN: Ground.HOME, BuildingTypes.WATCHTOWER: Ground.WORK, BuildingTypes.CASTLE: Ground.HOME,
+	BuildingTypes.FOUNTAIN: Ground.HOME, BuildingTypes.THEATER: Ground.HOME, BuildingTypes.WATCHTOWER: Ground.WORK, BuildingTypes.CASTLE: Ground.HOME,
 }
 ## สวนกว้างกว่าลานโรงงาน
 const REACH: Dictionary[Ground, int] = {Ground.HOME: 2, Ground.WORK: 1, Ground.FARM: 1}

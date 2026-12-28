@@ -31,7 +31,7 @@ func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: 
 
 
 func seek(villager: Villager, hour: float) -> bool:
-	if hour < OPEN or hour >= CLOSE or _town.stock.amount(Goods.Kind.ALE) < 1:
+	if hour < OPEN or hour >= CLOSE:
 		return false
 	var place := _nearest(villager)
 	if place == null or _was_here(villager):
@@ -45,7 +45,7 @@ func seek(villager: Villager, hour: float) -> bool:
 		return false
 	var taken: Dictionary[Vector2i, bool] = {}
 	for other in _villagers:
-		if other != villager and other.task in TASKS:
+		if other != villager and other.task in TASKS and other.work_building == place.id:
 			taken[other.work_cell] = true
 	if taken.size() >= SEATS:
 		return false
@@ -63,8 +63,10 @@ func seek(villager: Villager, hour: float) -> bool:
 
 ## เรียกทุก tick เมื่อไม่ได้กำลังเดิน
 func advance(villager: Villager, delta: float) -> void:
+	var place: Building = _town.buildings.get(villager.work_building)
+	var is_theater := place != null and place.type == BuildingTypes.THEATER
 	if villager.task == Villager.Task.GO_TO_TAVERN:
-		if villager.cell() != villager.work_cell or not _town.stock.spend({Goods.Kind.ALE: 1}):
+		if villager.cell() != villager.work_cell or place == null or (not is_theater and not _town.stock.spend({Goods.Kind.ALE: 1})):
 			villager.drop_task()
 			return
 		villager.task = Villager.Task.DRINK
@@ -76,14 +78,15 @@ func advance(villager: Villager, delta: float) -> void:
 	villager.loneliness = maxf(villager.loneliness - delta / SECONDS.x, 0.0)
 	if villager.work_left > 0.0:
 		return
+	var bond_gain := BOND * 1.4 if is_theater else BOND
 	for other in guests(villager.work_building):
 		if other != villager:
-			_bonds.bring_closer(villager, other, BOND)
-	_memories.record(villager, Memories.Kind.TAVERN_NIGHT)
+			_bonds.bring_closer(villager, other, bond_gain)
+	_memories.record(villager, Memories.Kind.THEATER_NIGHT if is_theater else Memories.Kind.TAVERN_NIGHT)
 	villager.drop_task()
 
 
-## คนที่กำลังดื่มอยู่ที่โรงเตี๊ยมนี้
+## คนที่กำลังดื่มอยู่ที่โรงเตี๊ยมหรือชมการแสดงที่โรงละครนี้
 func guests(building: int) -> Array[Villager]:
 	return _villagers.filter(func(other: Villager) -> bool: return other.task == Villager.Task.DRINK and other.work_building == building)
 
@@ -96,13 +99,14 @@ func drop_cancelled() -> void:
 
 func _was_here(villager: Villager) -> bool:
 	return villager.memories.any(func(memory: Dictionary) -> bool:
-		return memory.kind == Memories.Kind.TAVERN_NIGHT and _memories.now - memory.tick < REST_TICKS)
+		return memory.kind in [Memories.Kind.TAVERN_NIGHT, Memories.Kind.THEATER_NIGHT] and _memories.now - memory.tick < REST_TICKS)
 
 
 func _nearest(villager: Villager) -> Building:
+	var has_ale := _town.stock.amount(Goods.Kind.ALE) >= 1
 	var best: Building = null
 	for building: Building in _town.buildings.values():
-		if building.type == BuildingTypes.TAVERN and building.connected and (best == null
-				or villager.position.distance_squared_to(building.origin) < villager.position.distance_squared_to(best.origin)):
+		var ok := building.connected and ((building.type == BuildingTypes.TAVERN and has_ale) or building.type == BuildingTypes.THEATER)
+		if ok and (best == null or villager.position.distance_squared_to(building.origin) < villager.position.distance_squared_to(best.origin)):
 			best = building
 	return best

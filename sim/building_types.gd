@@ -22,6 +22,7 @@ const SMITHY := &"smithy"
 const SCHOOL := &"school"
 const CHAPEL := &"chapel"
 const FOUNTAIN := &"fountain"
+const THEATER := &"theater"
 const WATCHTOWER := &"watchtower"
 const CASTLE := &"castle"
 
@@ -45,6 +46,7 @@ const NAMES: Dictionary[StringName, String] = {
 	SCHOOL: "โรงเรียน",
 	CHAPEL: "วิหารระฆัง",
 	FOUNTAIN: "น้ำพุ",
+	THEATER: "โรงละคร",
 	WATCHTOWER: "หอยาม",
 	CASTLE: "ปราสาท",
 }
@@ -69,15 +71,16 @@ const SIZES: Dictionary[StringName, int] = {
 	SCHOOL: 3,
 	CHAPEL: 3,
 	FOUNTAIN: 2,
+	THEATER: 3,
 	WATCHTOWER: 2,
 	CASTLE: 5,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
 const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER, FISHERY, ORCHARD, TRAINING_YARD, BAKERY, PASTURE, WEAVER, TAVERN,
-	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, WATCHTOWER, CASTLE]
+	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, THEATER, WATCHTOWER, CASTLE]
 ## สร้างได้ตั้งแต่ยุคไหน (Eras.Era) ที่ไม่มีในนี้สร้างได้ตั้งแต่เริ่ม
-const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, WATCHTOWER: 1, CASTLE: 2}
+const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, THEATER: 1, WATCHTOWER: 1, CASTLE: 2}
 ## สร้างได้หลังเดียว
 const SINGLE: Array[StringName] = [TOWN_HALL, CASTLE]
 
@@ -102,6 +105,7 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	SCHOOL: {Goods.Kind.WOOD: 80, Goods.Kind.STONE: 50, Goods.Kind.TOOLS: 6},
 	CHAPEL: {Goods.Kind.WOOD: 60, Goods.Kind.STONE: 100, Goods.Kind.TOOLS: 8},
 	FOUNTAIN: {Goods.Kind.STONE: 60, Goods.Kind.TOOLS: 4},
+	THEATER: {Goods.Kind.WOOD: 55, Goods.Kind.STONE: 45, Goods.Kind.CLOTH: 8},
 	WATCHTOWER: {Goods.Kind.WOOD: 50, Goods.Kind.STONE: 60},
 	CASTLE: {Goods.Kind.WOOD: 250, Goods.Kind.STONE: 300, Goods.Kind.CLOTH: 40, Goods.Kind.TOOLS: 60},
 }
@@ -125,6 +129,7 @@ const LABOR: Dictionary[StringName, float] = {
 	SCHOOL: 180.0,
 	CHAPEL: 240.0,
 	FOUNTAIN: 90.0,
+	THEATER: 150.0,
 	WATCHTOWER: 140.0,
 	CASTLE: 2200.0,
 }
@@ -155,6 +160,7 @@ const HINTS: Dictionary[StringName, String] = {
 	SCHOOL: "ทุกคนเก่งขึ้นเร็วสองเท่า",
 	CHAPEL: "เสียงระฆังทำให้บ้านรอบๆ สบายใจ",
 	FOUNTAIN: "ลานสวยที่บ้านใกล้ๆ ชอบ คนว่างมานั่งเล่น",
+	THEATER: "ที่เที่ยวตอนเย็นอีกแห่ง คนมาชมละคร ฟังดนตรี และรู้จักเพื่อนใหม่โดยไม่ต้องใช้เอล",
 	WATCHTOWER: "เห็นภัยจากไกลทั้งกลางวันกลางคืน และยิงธนูช่วยเมื่อเข้าใกล้",
 	CASTLE: "เป้าหมายใหญ่ของนคร ทั้งเมืองภูมิใจ และมีฮีโร่ได้เพิ่ม 2 คน",
 	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",

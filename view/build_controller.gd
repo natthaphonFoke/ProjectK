@@ -764,7 +764,7 @@ func marks() -> Array[Dictionary]:
 				result.append(_outline(_building_rect().grow(Production.MINE_RANGE), OK_COLOR))
 			if building_type == BuildingTypes.WATCHTOWER:
 				result.append(_outline(_building_rect().grow(roundi(Battle.TOWER_REACH)), FLAG_COLORS[Tool.FLAG_DEFEND]))
-			if building_type in [BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN]:
+			if building_type in [BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.THEATER]:
 				result.append(_outline(_building_rect().grow(Surroundings.CHEER_RANGES[building_type] - 1), OK_COLOR))
 			for other in _noise_partners():
 				result.append({"rect": other.footprint().grow(1), "color": NOISE_COLOR, "filled": true})

@@ -574,6 +574,12 @@ def _(c, name):
     model('h_orchard', (0, 0, 0), 1.84, 2.35, roof=(123, 126, 72), shutter=(166, 86, 68), file='trial/h_orchard')
 
 
+@icon('card_theater')
+def _(c, name):
+    lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.86, 240)
+    model('h_theater', (0, 0, 0), 1.84, 2.45, roof=(154, 74, 94), shutter=(200, 164, 80), file='trial/h_theater')
+
+
 @icon('card_farm', 'scene_windmill', fine=0.42)
 def _(c, name):
     slab(c, STRAW)

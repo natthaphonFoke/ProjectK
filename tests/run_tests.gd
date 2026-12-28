@@ -5366,4 +5366,28 @@ func test_world_props_pack_two_and_story_props() -> void:
 	props_view.free()
 
 
+func test_theater_evening_venue() -> void:
+	var sim := _open_town(1)
+	sim.raids.peaceful = true
+	var town := sim.town
+	town.stock.add(Goods.Kind.WOOD, 100)
+	town.stock.add(Goods.Kind.STONE, 100)
+	town.stock.add(Goods.Kind.CLOTH, 20)
+	# ไม่มีเอลในคลัง โรงละครยังต้องเปิดให้ชาวบ้านมาดูละครตอนเย็นได้
+	town.stock.spend({Goods.Kind.ALE: town.stock.amount(Goods.Kind.ALE)} as Dictionary[int, int])
+	var home: Building = town.buildings.values().filter(func(b: Building) -> bool: return b.type == BuildingTypes.COTTAGE)[0]
+	var theater := _place(sim, BuildingTypes.THEATER, home.origin)
+	check(theater != null and theater.connected and theater.size == 3, "theater 3x3 placed and connected")
+	check(Kit.picture(&"card_theater") != null, "theater card icon exists")
+	check(sim.surroundings.cheers_of(home.id).has(BuildingTypes.THEATER), "theater cheers nearby homes")
+	# เดินเวลาเข้าช่วงเย็นและให้ชาวบ้านมาชมการแสดงโดยไม่ต้องใช้เอล
+	var seen_guest := _comes(sim, 8000, func() -> bool:
+		return sim.villagers.any(func(v: Villager) -> bool:
+			return v.memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.THEATER_NIGHT)))
+	check(seen_guest, "villagers attend evening shows at the theater without ale")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.town.count_of(BuildingTypes.THEATER) == 1, "theater survives save/load")
+
+
+
 

@@ -31,6 +31,7 @@ const BUILDING_PEOPLE: Dictionary[StringName, float] = {
 	BuildingTypes.ORCHARD: 14.0,
 	BuildingTypes.BAKERY: 16.0,
 	BuildingTypes.TAVERN: 24.0,
+	BuildingTypes.THEATER: 28.0,
 	BuildingTypes.STOREHOUSE: 22.0,
 }
 const BUILDING_NEEDS: Dictionary[StringName, StringName] = {
@@ -306,7 +307,7 @@ func _propose_building() -> Dictionary:
 	var food_short := town.stock.food() < people * Needs.MEAL * 3
 	var peak_stock := _peak_stock()
 	var stock_full := peak_stock >= int(town.stock.capacity * 0.85)
-	var choices: Array[StringName] = [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN]
+	var choices: Array[StringName] = [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.THEATER]
 	for type in choices:
 		if _is_cooling(Kind.BUILDING, type):
 			continue

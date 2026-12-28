@@ -50,6 +50,7 @@ const PAINTED_MODELS: Dictionary[StringName, StringName] = {
 	BuildingTypes.SCHOOL: &"h_school",
 	BuildingTypes.CHAPEL: &"h_chapel",
 	BuildingTypes.FOUNTAIN: &"h_fountain",
+	BuildingTypes.THEATER: &"h_theater",
 	BuildingTypes.WATCHTOWER: &"h_watchtower",
 	BuildingTypes.CASTLE: &"h_castle",
 }
@@ -98,6 +99,7 @@ const WORK_COLORS: Dictionary[StringName, Array] = {
 	BuildingTypes.SCHOOL: [Color("4f7f86"), Color("d0a04a")],
 	BuildingTypes.CHAPEL: [Color("4d6f9c"), Color("8a6fae")],
 	BuildingTypes.FOUNTAIN: [Color("8a6f69"), Color("6fb7cf")],
+	BuildingTypes.THEATER: [Color("9a4a5e"), Color("c8a450")],
 	BuildingTypes.WATCHTOWER: [Color("8a4a44"), Color("3f6f9a")],
 	BuildingTypes.CASTLE: [Color("44689a"), Color("b0524a")],
 }

@@ -338,12 +338,26 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		tool = CRAFT_TOOLS.get(villager.work_kind, &"ladle")
 		rate *= 0.8
 	elif villager.task == Villager.Task.DRINK:
-		# ดื่มสลับกับคุย
-		pose = &"eat" if fmod(villager.work_left, 9.0) > 4.5 else &"sing"
-		tool = &"mug"
-		rate *= 0.6
-		if pose == &"sing" and Look.painted:
-			_talk(Bubble.TAVERN, delta)
+		var venue: Building = _sim.town.buildings.get(villager.work_building)
+		if venue != null and venue.type == BuildingTypes.THEATER:
+			# หน้าโรงละคร: บางคนเล่นพิณ บางคนร้องเพลงคุยกันสนุกสนาน
+			if villager.id % 4 == 0:
+				pose = &"play"
+				tool = &"lute"
+				rate *= 1.15
+			else:
+				pose = &"sing" if fmod(villager.work_left, 8.0) > 3.0 else &"sit"
+				tool = &""
+				rate *= 0.85
+				if pose == &"sing" and Look.painted:
+					_talk(Bubble.TAVERN, delta)
+		else:
+			# ดื่มสลับกับคุย
+			pose = &"eat" if fmod(villager.work_left, 9.0) > 4.5 else &"sing"
+			tool = &"mug"
+			rate *= 0.6
+			if pose == &"sing" and Look.painted:
+				_talk(Bubble.TAVERN, delta)
 	elif villager.task == Villager.Task.CELEBRATE:
 		if _sim.festival.is_musician(villager):
 			pose = &"play"

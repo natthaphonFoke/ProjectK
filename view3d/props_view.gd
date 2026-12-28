@@ -28,6 +28,7 @@ const PAINTED_YARDS: Dictionary[StringName, Array] = {
 	BuildingTypes.ORCHARD: [&"crate", &"barrel", &"sacks", &"beehive"],
 	BuildingTypes.SMITHY: [&"story_anvil", &"crate", &"barrel"],
 	BuildingTypes.TAVERN: [&"story_barrels", &"seat", &"barrel"],
+	BuildingTypes.THEATER: [&"seat", &"planter", &"urn", &"seat"],
 }
 const PAINTED_HOME_THINGS: Array[StringName] = [&"laundry", &"vegetables", &"seat", &"planter", &"beehive", &"pots",
 	&"vegetables", &"seat", &"urn", &"barrel", &"laundry", &"firewood"]
