@@ -6,8 +6,10 @@ extends SceneTree
 
 const SAFE := "origin/claude/dreamy-dirac-umw27d"
 const BRANCH := "antigravity/"
-## แก้หรือเพิ่มได้เฉพาะในนี้ ขยายได้เมื่อเจ้าของหรือ Claude เปิดใบงานใหม่เท่านั้น
-const ALLOWED: Array[String] = ["tools/blender/trial/", "assets/models/trial/", "assets/incoming/", "docs/ANTIGRAVITY_LOG.md"]
+## แก้หรือเพิ่มได้เฉพาะในนี้ ไฟล์อื่น (กติกา ด่านตรวจ แบบของเกม project.godot) เจ้าของหรือ Claude แก้เท่านั้น
+const ALLOWED: Array[String] = ["sim/", "view/", "view3d/", "assets/", "tools/blender/", "tools/shots/", "tools/ui/", "tests/run_tests.gd", "docs/ANTIGRAVITY_LOG.md"]
+## ลบไฟล์ได้เฉพาะในนี้ ย้ายหรือเปลี่ยนชื่อนับเป็นลบ
+const MAY_DELETE: Array[String] = ["tools/blender/trial/", "assets/models/trial/", "assets/incoming/"]
 const PARTS := 16
 const AT_ONCE := 4
 
@@ -39,7 +41,7 @@ func _init() -> void:
 	quit(0 if _bad.is_empty() else 1)
 
 
-## ทุกไฟล์ที่ต่างจากเกมชุดปลอดภัย รวมที่ยังไม่ commit
+## ทุกไฟล์ที่ต่างจากเกมชุดปลอดภัย รวมที่ยังไม่ commit เทสต์เดิมเพิ่มได้อย่างเดียว
 func _look_at_files(base: String, branch: String) -> void:
 	var changed := _git(["-c", "core.quotepath=off", "diff", "--no-renames", "--name-only", base]).split("\n", false)
 	changed.append_array(_git(["-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard"]).split("\n", false))
@@ -48,6 +50,12 @@ func _look_at_files(base: String, branch: String) -> void:
 	for file in changed:
 		if not ALLOWED.any(func(place: String) -> bool: return file.begins_with(place)):
 			_bad.append("แตะไฟล์นอกใบงาน %s คืนด้วย git restore --source=%s --staged --worktree -- \"%s\" (ไฟล์ที่เพิ่มเองให้ย้ายออก)" % [file, base.left(8), file])
+	for file in _git(["-c", "core.quotepath=off", "diff", "--no-renames", "--diff-filter=D", "--name-only", base]).split("\n", false):
+		if not MAY_DELETE.any(func(place: String) -> bool: return file.begins_with(place)):
+			_bad.append("ลบหรือย้ายไฟล์เดิม %s คืนด้วย git restore --source=%s --staged --worktree -- \"%s\"" % [file, base.left(8), file])
+	for line in _git(["diff", "--no-renames", "--numstat", base, "--", "tests"]).split("\n", false):
+		if line.get_slice("\t", 1) != "0":
+			_bad.append("แก้หรือลบเทสต์เดิม %s บรรทัด เพิ่มเทสต์ใหม่ได้อย่างเดียว เทสต์เดิมที่ไม่ผ่านแปลว่าโค้ดใหม่ทำของเดิมพัง" % line.get_slice("\t", 1))
 
 
 ## เปิดหน้าแรกของเกมครู่หนึ่ง ต้องไม่มีสคริปต์พัง

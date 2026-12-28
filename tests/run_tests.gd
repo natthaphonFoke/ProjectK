@@ -4109,8 +4109,8 @@ func test_every_building_leaves_a_print() -> void:
 
 ## โมเดลที่กำลังลอง (assets/models/trial) ต้องชื่อถูก อยู่ในที่ดิน ไม่หนักเกิน และใช้สีของเกม
 func test_trial_models_are_sound() -> void:
-	var most: Dictionary[int, int] = {2: 9000, 3: 20000, 5: 50000}
-	var highest: Dictionary[int, float] = {2: 9.0, 3: 10.0, 5: 13.0}
+	var most: Dictionary[int, int] = {2: 9000, 3: 20000, 4: 35000, 5: 50000}
+	var highest: Dictionary[int, float] = {2: 9.0, 3: 10.0, 4: 12.5, 5: 13.0}
 	for file in BuildingModels.trials():
 		var kind := StringName(file.get_basename())
 		var type: Variant = BuildingModels.PAINTED_MODELS.find_key(kind)

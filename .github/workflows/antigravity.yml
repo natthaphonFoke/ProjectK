@@ -14,8 +14,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: ด่านตรวจและเทสต์ต้องไม่ถูกแก้
-        run: git diff --exit-code origin/claude/dreamy-dirac-umw27d...HEAD -- tools/guard tests .github
+      - name: ด่านตรวจและกติกาต้องไม่ถูกแก้
+        run: git diff --exit-code origin/claude/dreamy-dirac-umw27d...HEAD -- tools/guard tests/saves tests/run_all.sh .github AGENTS.md CLAUDE.md docs/ANTIGRAVITY.md docs/ART_STYLE.md project.godot
+      - name: เทสต์เดิมเพิ่มได้อย่างเดียว
+        run: |
+          git diff --no-renames --numstat origin/claude/dreamy-dirac-umw27d...HEAD -- tests | tee "$RUNNER_TEMP/changed.txt"
+          awk '$2 != 0 {bad = 1} END {exit bad}' "$RUNNER_TEMP/changed.txt"
       - name: โหลด Godot 4.8
         run: |
           curl -fsSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip

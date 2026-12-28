@@ -8,13 +8,13 @@
 | เจ้าของโปรเจค | กำหนดเนื้อหาเกม ตัดสินใจขั้นสุดท้าย ส่ง prompt ให้ Gemini และนำผลกลับมาใส่ repo |
 | Claude (หัวหน้าโปรเจค) | ออกแบบระบบ แตกงาน เขียน prompt ให้ Gemini ตรวจผลงาน และเขียนโค้ด |
 | Gemini Pro | ค้นข้อมูลและสร้างภาพตาม prompt |
-| Antigravity | ทำตามใบงานใน `docs/ANTIGRAVITY.md` เท่านั้น สลับกับ Claude Code |
+| Antigravity | ปั้นโมเดล ทำภาพ และเขียนโค้ดเกมตามใบงานใน `docs/ANTIGRAVITY.md` เท่านั้น สลับกับ Claude Code |
 
 ## ถ้าคุณคือ Antigravity (อ่านก่อนทุกอย่าง กฎส่วนนี้ชนะกฎข้ออื่นในไฟล์นี้)
-1. อ่าน `docs/ANTIGRAVITY.md` ให้จบก่อนแตะไฟล์ใด ทำเฉพาะใบงานในนั้น ทีละใบ
-2. ทำบน branch `antigravity/models` เท่านั้น ห้าม commit, push, merge, ลบ หรือ force push ไปที่ `claude/dreamy-dirac-umw27d` และ `backup/*` เจ้าของสั่งห้ามเด็ดขาด รายละเอียดอยู่หัวข้อแรกของ `docs/ANTIGRAVITY.md`
-3. แก้หรือเพิ่มไฟล์ได้เฉพาะใน `tools/blender/trial/` `assets/models/trial/` `assets/incoming/` และ `docs/ANTIGRAVITY_LOG.md`
-4. ห้ามลบ ย้าย เปลี่ยนชื่อ หรือจัดระเบียบไฟล์อื่น ห้ามแก้เทสต์หรือ `tools/guard/` เพื่อให้ผ่าน
+1. อ่าน `docs/ANTIGRAVITY.md` ให้จบก่อนแตะไฟล์ใด ทำเฉพาะใบงานในนั้น ทีละใบ แล้วหยุดรอเจ้าของ ใบที่มี 🔒 ห้ามเริ่มจนกว่าเจ้าของจะบอก
+2. ทำบน branch `antigravity/models` เท่านั้น ห้าม commit, push, merge เข้า, ลบ หรือ force push ไปที่ `claude/dreamy-dirac-umw27d` และ `backup/*` เจ้าของสั่งห้ามเด็ดขาด ดึงของใหม่จากชุดปลอดภัยเข้า branch ตัวเองได้ ตามหัวข้อ "เริ่มทุกแชต" ของ `docs/ANTIGRAVITY.md`
+3. แก้หรือเพิ่มไฟล์ได้ใน `sim/` `view/` `view3d/` `assets/` `tools/blender/` `tools/shots/` `tools/ui/` `docs/ANTIGRAVITY_LOG.md` ส่วน `tests/run_tests.gd` เพิ่มเทสต์ใหม่ได้อย่างเดียว
+4. ห้ามลบ ย้าย หรือเปลี่ยนชื่อไฟล์เดิม (ยกเว้นใน `trial/` และ `assets/incoming/`) ห้ามแก้เทสต์เดิมหรือ `tools/guard/` เพื่อให้ผ่าน
 5. ก่อน commit ทุกครั้งต้องรัน `godot --headless --path . --script res://tools/guard/check.gd` แล้วได้ "ผ่านทุกข้อ" ถ้าไม่ผ่านห้าม commit
 6. ติดปัญหาที่ต้องแก้นอกข้อ 3 ให้หยุด จดใน `docs/ANTIGRAVITY_LOG.md` แล้วบอกเจ้าของ ห้ามแก้เอง
 
