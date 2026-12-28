@@ -10,6 +10,7 @@
 
 - ใช้รุ่น Gemini Neon ระดับคิด High ไม่ใช้ Orchestrator เพราะงานปั้นต้องให้ตัวที่คิดเก่งดูภาพและแก้เอง
 - skill ของเกมอยู่ที่ `.agents/skills/painted-building/SKILL.md` อ่านทุกครั้งก่อนปั้น ไม่ต้องโหลด skill หรือ MCP อื่น
+- สไตล์ภาพที่ต้องได้อยู่ที่ `docs/ART_STYLE.md`
 
 ## วนทำทีละหลัง
 1. แก้ `tools/blender/trial/<ชื่อ>.py` (มีจุดเริ่มที่ใช้ได้จริงครบ 6 หลังแล้ว)

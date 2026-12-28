@@ -1,0 +1,27 @@
+# สไตล์ภาพของ ProjectK
+
+เจ้าของกำหนดคำเหล่านี้ (28 ธันวาคม 2026) ทุก AI อ่านก่อนออกแบบ ปั้นโมเดล ทำภาพ หรือเขียน prompt ภาพ ห้ามเดาสไตล์เอง ถ้าของที่ทำไม่เข้ากับคำในตารางให้แก้ของ ไม่ใช่แก้ตาราง
+
+## คำหลัก
+| หมวด | คำที่ใช้ |
+|---|---|
+| สไตล์ภาพหลัก | Stylized Painterly 3D, Hand-painted, Watercolor & Gouache, Storybook Illustration, Cozy Indie Art, NPR (Non-Photorealistic Rendering) |
+| มุมมองและฉาก | Isometric Diorama, Miniature Town, Tabletop Scale, Orthographic View |
+| สถาปัตยกรรม | Whimsical Medieval European, Half-Timbered / Tudor Houses, Fairy-tale Stone Castle, Overgrown Ivy & Moss |
+| โทนสีและแสง | Muted Pastel Palette, Soft Daylight, Warm-Cool Color Harmony, Ghibli-inspired Palette, Atmospheric Mist |
+| เทคนิคและเอฟเฟกต์ | Brushstroke Shader, Impressionistic Foliage, Painterly Post-processing, Stylized Turquoise Water |
+
+## แปลว่าอะไรในเกมเรา
+ส่วนนี้ Claude ตีความจากคำข้างบนและเกมที่มีอยู่ เจ้าของแก้ได้
+- **ภาพหลัก:** เหมือนภาพประกอบนิทานที่ระบายด้วยมือ เห็นรอยพู่กัน ขอบมน ไม่ใช้ภาพถ่ายผิววัสดุ ไม่มันเงาแบบพลาสติก
+- **มุมมอง:** เมืองจิ๋วบนโต๊ะ มองเฉียงจากบน หลังคากับเงาร่างจึงสำคัญสุด ภาพอ้างอิงใหม่ให้ขอแบบ Orthographic กล้องในเกมใช้มุมแคบที่ให้ความรู้สึกใกล้กันอยู่แล้ว ไม่ต้องเปลี่ยน
+- **สถาปัตยกรรม:** ยุโรปยุคกลางแบบนิทาน โย้นิดๆ โครงไม้กับปูนครีม ฐานหิน หลังคาชัน เถาวัลย์และมอสพองาม
+- **สีและแสง:** พาสเทลหม่น แดดนุ่มสีอุ่น เงาสีเย็น หมอกบางไกลๆ สีจัดใช้เฉพาะจุดเล็ก เช่น ดอกไม้และธง
+- **เทคนิค:** พุ่มไม้เป็นแต้มพู่กันไม่ใช่ใบละใบ น้ำสีเทอร์ควอยซ์ใส shader ทั้งหมดอยู่ที่ `view3d/painted/` ใช้ของเดิม ไม่สร้างแนวใหม่
+- ใช้คำเหล่านี้เป็นแรงบันดาลใจ ห้ามลอกตัวละคร ฉาก หรือโลโก้จากผลงานใด
+
+## ประโยคพร้อมใช้ใน prompt ภาพ
+```text
+Stylized painterly 3D, hand-painted watercolor and gouache, storybook illustration, cozy indie art, non-photorealistic. Isometric diorama, miniature town, tabletop scale, orthographic view. Whimsical medieval European, half-timbered houses, overgrown ivy and moss. Muted pastel palette, soft daylight, warm-cool color harmony, light atmospheric mist. Visible brushstrokes, impressionistic foliage, stylized turquoise water.
+```
+เติมสิ่งที่อยากได้ไว้หน้าประโยคนี้ ของที่ไม่มีน้ำหรือเถาวัลย์ให้ตัดคำนั้นออก
