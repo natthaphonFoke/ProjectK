@@ -60,6 +60,11 @@
       - `Rig_Medium_Simulation.glb` (14 ท่า): นั่งเก้าอี้/พื้น (`Sit_Chair_*`, `Sit_Floor_*`), นอนพัก (`Lie_*`), เชียร์/โบกมือ (`Cheering`, `Waving`), วิดพื้น/ซิทอัพฝึกซ้อม (`Push_Ups`, `Sit_Ups`)
       - `Rig_Medium_General.glb` (15 ท่า), `Rig_Medium_MovementBasic.glb` (11 ท่า), `Rig_Medium_MovementAdvanced.glb` (13 ท่า), `Rig_Medium_Special.glb` (15 ท่า)
     - **`Animations/gltf/Rig_Large/` (6 ไฟล์)** สำหรับมอนสเตอร์ตัวใหญ่/ออร์ค และ **`Mannequin Character/` (`Mannequin_Medium.glb`, `Mannequin_Large.glb`)** หุ่นฐานเปล่าพร้อมกระดูกสำหรับเอาไปปั้นเสื้อผ้า/เกราะ ProjectK สวมทับได้ทันทีครับ
+- **ชุดอุปกรณ์ชาวบ้าน มอนสเตอร์โครงกระดูก และสัตว์ฟาร์ม (CC0 1.0 ทั้งหมด, รวม 9.5 MB):**
+  - **`assets/incoming/KayKit_RPGToolsBits_1.0_FREE/` (1.9 MB, glTF 49 ชิ้น):** ขวาน อีเต้อ พลั่ว ค้อน เลื่อย ถังน้ำ เชือก โคมไฟ คบไฟ ทั่งตีเหล็ก หินลับมีด แผนที่ สมุด เข็มทิศ คีม ฯลฯ — ใช้คู่กับท่า `Rig_Medium_Tools.glb` ได้พอดี
+  - **`assets/incoming/KayKit_Skeletons_1.1_FREE/` (3.2 MB, glTF/GLB):** ศัตรูโครงกระดูก Chibi 4 ตัว (`Skeleton_Warrior.glb`, `Skeleton_Mage.glb`, `Skeleton_Rogue.glb`, `Skeleton_Minion.glb`) + อาวุธ/โล่/หน้าไม้/คทากะโหลก 13 ชิ้น บนโครงกระดูก `Rig_Medium` ใช้คู่กับ `Rig_Medium_Special.glb` และท่าต่อสู้ที่มีอยู่แล้วได้ทันที
+  - **`assets/incoming/Quaternius_Farm_Animals/` (4.4 MB, FBX 7 ตัว):** สัตว์ฟาร์มมีแอนิเมชัน 7 ชนิด (`Cow.fbx`, `Horse.fbx`, `Llama.fbx`, `Pig.fbx`, `Pug.fbx`, `Sheep.fbx`, `Zebra.fbx`) ใช้ได้ตรงๆ ใน Godot 4.8 (เก็บเฉพาะ `FBX/` + `License.txt` ตัด `Blends/` และ `OBJ/` ซ้ำซ้อนออก)
+
 
 
 
