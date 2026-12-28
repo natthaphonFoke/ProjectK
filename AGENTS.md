@@ -8,7 +8,15 @@
 | เจ้าของโปรเจค | กำหนดเนื้อหาเกม ตัดสินใจขั้นสุดท้าย ส่ง prompt ให้ Gemini และนำผลกลับมาใส่ repo |
 | Claude (หัวหน้าโปรเจค) | ออกแบบระบบ แตกงาน เขียน prompt ให้ Gemini ตรวจผลงาน และเขียนโค้ด |
 | Gemini Pro | ค้นข้อมูลและสร้างภาพตาม prompt |
-| Antigravity | เขียนโค้ดตามงานใน `docs/TASKS.md` สลับกับ Claude Code |
+| Antigravity | ทำตามใบงานใน `docs/ANTIGRAVITY.md` เท่านั้น สลับกับ Claude Code |
+
+## ถ้าคุณคือ Antigravity (อ่านก่อนทุกอย่าง กฎส่วนนี้ชนะกฎข้ออื่นในไฟล์นี้)
+1. อ่าน `docs/ANTIGRAVITY.md` ให้จบก่อนแตะไฟล์ใด ทำเฉพาะใบงานในนั้น ทีละใบ
+2. ทำบน branch `antigravity/models` เท่านั้น ห้าม commit, push, merge หรือ force push ไปที่ `claude/dreamy-dirac-umw27d` และ `backup/*`
+3. แก้หรือเพิ่มไฟล์ได้เฉพาะใน `tools/blender/trial/` `assets/models/trial/` `assets/incoming/` และ `docs/ANTIGRAVITY_LOG.md`
+4. ห้ามลบ ย้าย เปลี่ยนชื่อ หรือจัดระเบียบไฟล์อื่น ห้ามแก้เทสต์หรือ `tools/guard/` เพื่อให้ผ่าน
+5. ก่อน commit ทุกครั้งต้องรัน `godot --headless --path . --script res://tools/guard/check.gd` แล้วได้ "ผ่านทุกข้อ" ถ้าไม่ผ่านห้าม commit
+6. ติดปัญหาที่ต้องแก้นอกข้อ 3 ให้หยุด จดใน `docs/ANTIGRAVITY_LOG.md` แล้วบอกเจ้าของ ห้ามแก้เอง
 
 ## เริ่มงานทุกครั้ง
 1. `git pull` แล้วดู `git status` และ `git log -5`

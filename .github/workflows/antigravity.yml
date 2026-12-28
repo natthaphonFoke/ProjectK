@@ -1,0 +1,24 @@
+# ตรวจงานของ Antigravity ทุกครั้งที่ push กฎอยู่ใน docs/ANTIGRAVITY.md
+name: ด่านตรวจ Antigravity
+on:
+  push:
+    branches: ["antigravity/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: ด่านตรวจและเทสต์ต้องไม่ถูกแก้
+        run: git diff --exit-code origin/claude/dreamy-dirac-umw27d...HEAD -- tools/guard tests .github
+      - name: โหลด Godot 4.8
+        run: |
+          curl -fsSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot" && rm godot.zip
+      - name: ตรวจทั้งเกม
+        run: $RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64 --headless --path . --script res://tools/guard/check.gd

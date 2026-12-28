@@ -4089,6 +4089,50 @@ func test_every_building_leaves_a_print() -> void:
 		check(half > 0.08 and feet[0].x.length() <= building.size / 2.0 + 0.15 and feet[0].y.length() <= building.size / 2.0 + 0.15, "%s has a sound print %s" % [type, feet[0]])
 
 
+## โมเดลที่กำลังลอง (assets/models/trial) ต้องชื่อถูก อยู่ในที่ดิน ไม่หนักเกิน และใช้สีของเกม
+func test_trial_models_are_sound() -> void:
+	var most: Dictionary[int, int] = {2: 9000, 3: 20000, 5: 50000}
+	var highest: Dictionary[int, float] = {2: 9.0, 3: 10.0, 5: 13.0}
+	for file in BuildingModels.trials():
+		var kind := StringName(file.get_basename())
+		var type: Variant = BuildingModels.PAINTED_MODELS.find_key(kind)
+		check(type != null, "%s is a building of the game" % file)
+		if type == null:
+			continue
+		var mesh := BuildingModels.house(kind)
+		check(BuildingModels._trial_smokes.has(kind), "%s holds one mesh named %s" % [file, kind])
+		var size: int = BuildingTypes.SIZES[type]
+		var box := mesh.get_aabb()
+		var half := size + 0.15
+		check(box.position.x > -half and box.end.x < half and box.position.z > -half and box.end.z < half, "%s stays on its lot of %.1f: %s" % [file, half, box])
+		check(box.position.y > -0.7 and box.position.y < 0.05 and box.end.y < highest[size], "%s stands on the ground and is not too high: %s" % [file, box])
+		check(mesh.get_surface_count() == 1, "%s is one surface" % file)
+		var arrays := mesh.surface_get_arrays(0)
+		var count: int = arrays[Mesh.ARRAY_INDEX].size() / 3
+		check(count <= most[size], "%s has %d triangles, at most %d" % [file, count, most[size]])
+		check(arrays[Mesh.ARRAY_TEX_UV] != null and arrays[Mesh.ARRAY_TEX_UV2] != null, "%s has the two maps of the painted look" % file)
+		if arrays[Mesh.ARRAY_TEX_UV] != null:
+			var slots: Dictionary[int, bool] = {}
+			for at: Vector2 in arrays[Mesh.ARRAY_TEX_UV]:
+				# สีอยู่กลางช่อง ค่าที่อยู่ระหว่างช่องคือภาพสีจากที่อื่น
+				slots[floori(at.x * 16.0) if absf(fposmod(at.x * 16.0, 1.0) - 0.5) < 0.1 else -1] = true
+			check(slots.keys().min() >= 0 and slots.keys().max() <= 18, "%s only uses the colours of house_kit: %s" % [file, slots.keys()])
+
+
+## เมืองที่บันทึกไว้เมื่อ T095 ต้องเปิดเล่นต่อได้เสมอ ห้ามสร้างไฟล์นี้ใหม่เพื่อให้เทสต์ผ่าน
+func test_an_old_town_still_opens() -> void:
+	var kept := SaveFile.read("res://tests/saves/t095.town")
+	check(kept.status == SaveFile.Status.OK, "the file is whole: %d" % kept.status)
+	if kept.status != SaveFile.Status.OK:
+		return
+	var sim := Simulation.from_data(kept.data.sim)
+	check(sim.villagers.size() == kept.data.info.people and sim.town.buildings.size() == kept.data.info.buildings, "nobody and nothing is lost: %d %d" % [sim.villagers.size(), sim.town.buildings.size()])
+	check(sim.heroes.to_data().size() > 0 and sim.day() == kept.data.info.day, "the same day: %d" % sim.day())
+	for i in 1200:
+		sim.tick()
+	check(sim.villagers.size() > 0, "life goes on")
+
+
 ## ปุ่มส่งคนออกเดินทางต้องอยู่นอกส่วนที่เลื่อนได้ จอเล็กจึงยังกดได้
 func test_send_button_is_always_in_sight() -> void:
 	var sim := Simulation.new(Vector2i(64, 64), 3, true)
