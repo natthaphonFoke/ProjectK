@@ -51,5 +51,15 @@
     - แอนิเมชัน 26 ท่า (`Animations/gltf/Rig_Medium/`): `Rig_Medium_General.glb` (15 ท่า: `Idle_A/B`, `Interact`, `PickUp`, `Throw`, `Use_Item`, `Hit_A/B`, `Death_A/B`, `Spawn_*`) และ `Rig_Medium_MovementBasic.glb` (11 ท่า: `Walking_A/B/C`, `Running_A/B`, `Jump_*`)
     - อาวุธ โล่ และพร็อพ 31 ชิ้น (`Assets/gltf/`): ดาบ ขวาน มีด ธนู หน้าไม้ ซองธนู คทา ไม้กายสิทธิ์ หนังสือเวท แก้วเบียร์ และโล่ 9 แบบ
   - หมายเหตุฝาก Claude: ใช้โครงกระดูก 23 กระดูกและไฟล์ texture แยกจาก `little.glb` (12 กระดูก + `person.gdshader`) และยังไม่มีท่าสู้/ตัดไม้/นั่งกิน/ดีดพิณในชุดนี้ (อาจต้องโหลด KayKit Animation Pack เพิ่มหรือเขียนตัวเชื่อมใน `villager_view_3d.gd` ถ้าเจ้าของเลือกใช้ชุดนี้แทนครับ)
+- **ชุดแอนิเมชันเสริม KayKit (`assets/incoming/KayKit_Character_Animations_1.1/`, CC0 1.0, 13 MB):**
+  - นำเข้าเฉพาะชุดไฟล์ glTF/GLB ที่ Godot ใช้ได้ตรงๆ (ตัด `.fbx` ออก):
+    - **`Animations/gltf/Rig_Medium/` (8 ไฟล์, รวม 139 ท่า!)** ครอบคลุมทุกท่าใน ProjectK เกิน 100%:
+      - `Rig_Medium_Tools.glb` (29 ท่า): `Chop/Chopping`, `Saw/Sawing`, `Pickaxe/Pickaxing`, `Dig/Digging`, `Hammer/Hammering`, `Fishing_*` (7 ท่า), `Work_A/B/C`, `Working_A/B/C`, `Holding_A/B/C`
+      - `Rig_Medium_CombatMelee.glb` (22 ท่า): ฟัน 1 มือ/2 มือ, แทง (`Stab`), หมุนกวาด (`2H_Attack_Spin/Spinning`), ยกโล่กัน (`Melee_Block*`)
+      - `Rig_Medium_CombatRanged.glb` (20 ท่า): ง้าง/เล็ง/ยิงธนู (`Ranged_Bow_*`), ร่ายเวท/ซัมมอน (`Ranged_Magic_*`)
+      - `Rig_Medium_Simulation.glb` (14 ท่า): นั่งเก้าอี้/พื้น (`Sit_Chair_*`, `Sit_Floor_*`), นอนพัก (`Lie_*`), เชียร์/โบกมือ (`Cheering`, `Waving`), วิดพื้น/ซิทอัพฝึกซ้อม (`Push_Ups`, `Sit_Ups`)
+      - `Rig_Medium_General.glb` (15 ท่า), `Rig_Medium_MovementBasic.glb` (11 ท่า), `Rig_Medium_MovementAdvanced.glb` (13 ท่า), `Rig_Medium_Special.glb` (15 ท่า)
+    - **`Animations/gltf/Rig_Large/` (6 ไฟล์)** สำหรับมอนสเตอร์ตัวใหญ่/ออร์ค และ **`Mannequin Character/` (`Mannequin_Medium.glb`, `Mannequin_Large.glb`)** หุ่นฐานเปล่าพร้อมกระดูกสำหรับเอาไปปั้นเสื้อผ้า/เกราะ ProjectK สวมทับได้ทันทีครับ
+
 
 
