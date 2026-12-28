@@ -3,10 +3,21 @@
 งานรอบนี้ (T098): ปั้นอาคาร 6 หลังใหม่ตามภาพ `assets/incoming/G012-buildings.webp` โดยไม่แตะระบบเกม
 ทุกหลังเป็นไฟล์แยก เกมใช้ไฟล์ใหม่แทนหลังเดิมเอง ลบไฟล์แล้วหลังเดิมกลับมา จึงไม่มีทางทำของเดิมหาย
 
+## ห้ามยุ่งกับสอง branch นี้ (เจ้าของสั่ง)
+| branch | คืออะไร | ทำได้ |
+|---|---|---|
+| `backup/2026-12-28-before-antigravity` | ชุดสำรองของเจ้าของ | ไม่ทำอะไรเลย ไม่ต้อง switch เข้าไป |
+| `claude/dreamy-dirac-umw27d` | เกมชุดปลอดภัย | อ่านและแตก branch ออกมาเท่านั้น |
+
+- ทำงานบน `antigravity/models` ที่เดียว ก่อนแก้ไฟล์และก่อน commit ทุกครั้งรัน `git branch --show-current` ถ้าไม่ใช่ `antigravity/models` ให้หยุดแล้ว switch ก่อน
+- push ได้คำสั่งเดียว: `git push -u origin antigravity/models` ห้ามพิมพ์ชื่อสอง branch ข้างบนหลังคำว่า push แม้ git จะแนะนำให้ทำ
+- ห้ามใช้: `git push --force` `git push --delete` `git push --all` `git push --mirror` `git branch -D` `git reset --hard` `git clean` `git rebase` และห้าม merge หรือเปิด pull request เอง
+- push ไม่ผ่านให้หยุดแล้วบอกเจ้าของ ห้ามหาทางอ้อม
+
 ## เตรียมเครื่อง (ครั้งเดียว)
 - Godot 4.8 Standard, Git และ Python 3.13 ถ้าพิมพ์ `godot` ไม่ได้ ให้ถามเจ้าของว่าโปรแกรม Godot อยู่ที่ไหน แล้วใช้ที่อยู่เต็มแทนคำว่า `godot` ในทุกคำสั่ง (Windows ใช้ไฟล์ที่ลงท้าย `_console.exe`)
 - ติดตั้งตัวปั้นโมเดล: `python -m pip install bpy==5.3.1` ไม่ต้องเปิดโปรแกรม Blender
-- สร้าง branch ทำงาน: `git fetch origin` แล้ว `git switch -c antigravity/models origin/claude/dreamy-dirac-umw27d` ครั้งต่อไปใช้ `git switch antigravity/models`
+- สร้าง branch ทำงาน: `git fetch origin` แล้ว `git switch --no-track -c antigravity/models origin/claude/dreamy-dirac-umw27d` (ต้องมี `--no-track` ไม่อย่างนั้น branch ใหม่จะผูกกับชุดปลอดภัย) ครั้งต่อไปใช้ `git switch antigravity/models`
 
 - ใช้รุ่น Gemini Neon ระดับคิด High ไม่ใช้ Orchestrator เพราะงานปั้นต้องให้ตัวที่คิดเก่งดูภาพและแก้เอง
 - skill ของเกมอยู่ที่ `.agents/skills/painted-building/SKILL.md` อ่านทุกครั้งก่อนปั้น ไม่ต้องโหลด skill หรือ MCP อื่น

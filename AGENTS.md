@@ -12,7 +12,7 @@
 
 ## ถ้าคุณคือ Antigravity (อ่านก่อนทุกอย่าง กฎส่วนนี้ชนะกฎข้ออื่นในไฟล์นี้)
 1. อ่าน `docs/ANTIGRAVITY.md` ให้จบก่อนแตะไฟล์ใด ทำเฉพาะใบงานในนั้น ทีละใบ
-2. ทำบน branch `antigravity/models` เท่านั้น ห้าม commit, push, merge หรือ force push ไปที่ `claude/dreamy-dirac-umw27d` และ `backup/*`
+2. ทำบน branch `antigravity/models` เท่านั้น ห้าม commit, push, merge, ลบ หรือ force push ไปที่ `claude/dreamy-dirac-umw27d` และ `backup/*` เจ้าของสั่งห้ามเด็ดขาด รายละเอียดอยู่หัวข้อแรกของ `docs/ANTIGRAVITY.md`
 3. แก้หรือเพิ่มไฟล์ได้เฉพาะใน `tools/blender/trial/` `assets/models/trial/` `assets/incoming/` และ `docs/ANTIGRAVITY_LOG.md`
 4. ห้ามลบ ย้าย เปลี่ยนชื่อ หรือจัดระเบียบไฟล์อื่น ห้ามแก้เทสต์หรือ `tools/guard/` เพื่อให้ผ่าน
 5. ก่อน commit ทุกครั้งต้องรัน `godot --headless --path . --script res://tools/guard/check.gd` แล้วได้ "ผ่านทุกข้อ" ถ้าไม่ผ่านห้าม commit
