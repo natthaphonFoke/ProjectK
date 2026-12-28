@@ -7,7 +7,7 @@
 - **T095 เสร็จแล้ว รอเจ้าของดูภาพ** หน้าจอเหลือปุ่มโหมดปุ่มเดียว (`view/mode_bar.gd`) ป้ายชื่อเล็กบนหัว (`view3d/name_tags.gd`) เรื่องถัดไป T096 (`docs/DESIGN_CITY_LIFE.md`) แล้ว T097 (`docs/DESIGN_WORLD.md`) แบบเสร็จและส่งภาพสรุปแล้ว ห้ามเริ่มเขียนโค้ดจนกว่าเจ้าของจะบอก เริ่มที่ข้อ 7 ขั้น 1 ของ T096 ไม่ได้รอภาพจาก Gemini แล้ว prompt เก่า G001 ถึง G011 เป็นสไตล์ก่อนภาพวาดพู่กัน ห้ามใช้ซ้ำและห้ามแนบภาพโมเดลเก่า
 - **ตอนนี้เจ้าของทำงานกับ Antigravity เป็นหลัก** บน `antigravity/models` และเปิดแชตใหม่มาถาม Claude เฉพาะเรื่องที่ซับซ้อน เมื่อเปิดแชตใหม่ให้ `git fetch origin` แล้วดูงานล่าสุดของ Antigravity ด้วย `git log origin/antigravity/models -5` และ `git show origin/antigravity/models:docs/ANTIGRAVITY_LOG.md` ก่อนตอบ
   - รวมงานเข้าชุดหลักเฉพาะหลังที่เจ้าของบอกว่าชอบ และถามก่อน push ไปที่ `antigravity/models`
-- **T098 ส่งต่อให้ Antigravity แล้ว** ปั้นอาคาร 6 หลัง กฎและใบงานที่ `docs/ANTIGRAVITY.md` ผลที่ `docs/ANTIGRAVITY_LOG.md` branch `antigravity/models` ด่านตรวจ `tools/guard/check.gd` (ลองบน Linux เท่านั้น ยังไม่ได้ลองบน Windows) ชุดสำรอง `backup/2026-12-28-before-antigravity`
+- **T098 เสร็จแล้ว รวมเข้าชุดหลักแล้ว** อาคารใหม่ 17 หลังของ Antigravity (`assets/models/trial/`) น้ำพุปรับให้เข้าสไตล์ คนและฮีโร่ใช้โมเดล `chibi_modular` เป็น `little.glb` แก้คนตกปลาบนบก (ม้านั่งหายระหว่างเดินไปนั่ง) ของที่ยังไม่ได้ต่อเข้าเกมอยู่ใน `assets/incoming/` ชุดสำรอง `backup/2026-12-28-before-antigravity`
 - T093 น้ำใช้ในบ้าน เสร็จแล้ว ส่งภาพแล้ว ค้น "น้ำใช้ในบ้าน (T093" ใน HANDOFF_DETAILS
 - T092 เลือกไปสู้ เสร็จแล้ว ส่งภาพแล้ว ค้น "เลือกไปสู้ (T092" ใน HANDOFF_DETAILS
 - T090 T094 T091 งาน เงิน ความคิดของชาวบ้าน และฮีโร่จากงาน เสร็จแล้ว ค้น "งานและเงิน (T090" ใน HANDOFF_DETAILS
@@ -46,7 +46,7 @@
 
 ## เครื่องมือ
 - เริ่มเครื่องใหม่: `godot --headless --path . --import` หนึ่งครั้ง (ทำอีกครั้งเมื่อเพิ่ม class หรือ shader ใหม่)
-- เทสต์ทั้งหมด: `bash tests/run_all.sh` ต้องได้ 16 ส่วน 0 failures (ล่าสุด 194 เทสต์ ผ่านหมด)
+- เทสต์ทั้งหมด: `bash tests/run_all.sh` ต้องได้ 16 ส่วน 0 failures (ล่าสุด 195 เทสต์ ผ่านหมด)
 - ถ่ายภาพฉากจริง: `VW="fire,40,34,30,10" bash tools/shots/shot.sh town <โฟลเดอร์>` วิธีใช้อยู่ในหัวไฟล์
 - ปรับแสงหรือ shader: เปิดฉากค้างไว้ด้วย `LIVE=` แล้วสั่งถ่ายซ้ำด้วย `tools/shots/ask.sh` ภาพละราว 8 วินาที แทนที่จะเปิดเกมใหม่ทุกครั้ง ได้ `mirror.png` (ภาพที่น้ำใช้สะท้อน) มาด้วย
 - โมเดล: `tools/blender/*.py` ต้องมี Python ที่ติดตั้ง `bpy` (ดู `tools/blender/README.md`) แก้ `house_kit.py` แล้วต้องรันทั้ง `houses.py` และ `home_parts.py`

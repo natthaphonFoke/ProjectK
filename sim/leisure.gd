@@ -79,7 +79,13 @@ func advance(villager: Villager, delta: float) -> void:
 			villager.drop_task()
 			return
 		if villager.work_building == 0:
-			villager.task = Villager.Task.SIT if _town.is_bench(villager.work_cell) else Villager.Task.FISH
+			# ระหว่างเดินมา ม้านั่งอาจหาย หรือน้ำอาจถูกถม
+			if _town.is_bench(villager.work_cell):
+				villager.task = Villager.Task.SIT
+			elif water_beside(_town, villager.work_cell) != Vector2i.ZERO:
+				villager.task = Villager.Task.FISH
+			else:
+				villager.drop_task()
 		elif _town.buildings.has(villager.work_building) and _town.buildings[villager.work_building].type == BuildingTypes.FOUNTAIN:
 			villager.task = Villager.Task.SIT
 		else:
@@ -93,13 +99,15 @@ func advance(villager: Villager, delta: float) -> void:
 		villager.drop_task()
 
 
-## ที่ที่นั่งอยู่อาจถูกสร้างทับ
+## ที่ที่นั่งอยู่อาจถูกสร้างทับ หรือน้ำที่ตกปลาอยู่อาจถูกถม
 func drop_cancelled() -> void:
 	for villager in _villagers:
 		if villager.task not in TASKS:
 			continue
 		var is_garden := villager.work_building != 0
 		if villager.task == Villager.Task.SIT and not is_garden and not _town.is_bench(villager.work_cell):
+			villager.drop_task()
+		elif villager.task == Villager.Task.FISH and water_beside(_town, villager.work_cell) == Vector2i.ZERO:
 			villager.drop_task()
 		elif (is_garden and not _town.buildings.has(villager.work_building)) or not _pathfinder.is_walkable(villager.work_cell):
 			villager.drop_task()

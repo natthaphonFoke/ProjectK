@@ -278,7 +278,7 @@ func _grow() -> void:
 ## ละอองน้ำจากยอดน้ำพุ
 func _spray() -> void:
 	var drops := Puffs.create(26, 1.0, Color(0.88, 0.97, 1.0, 0.75), 0.13, null)
-	drops.position.y = 1.9
+	drops.position.y = 2.25
 	drops.direction = Vector3.UP
 	drops.spread = 28.0
 	drops.initial_velocity_min = 1.5

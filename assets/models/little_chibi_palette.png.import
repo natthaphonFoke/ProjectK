@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://xru8fshhc8d0"
-path="res://.godot/imported/little_little.jpg-a0caa34d98d5c6d209534fae1e139e6d.ctex"
+uid="uid://djwifkipiv88q"
+path="res://.godot/imported/little_chibi_palette.png-0c0ca0675fe7446195d4a670c601463b.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "f7d38a24983b0b6c746d71f92021bcbe"
+"md5": "99df927d03e2159730cf7b1e15fb048b"
 }
 
 [deps]
 
-source_file="res://assets/models/little_little.jpg"
-dest_files=["res://.godot/imported/little_little.jpg-a0caa34d98d5c6d209534fae1e139e6d.ctex"]
+source_file="res://assets/models/little_chibi_palette.png"
+dest_files=["res://.godot/imported/little_chibi_palette.png-0c0ca0675fe7446195d4a670c601463b.ctex"]
 
 [params]
 

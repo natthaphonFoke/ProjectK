@@ -1,6 +1,6 @@
 """Small round villagers for the painted look: one model with many hair styles and hats, coloured in the game.
 usage (repo root): python tools/blender/little.py
-Uses the skeleton, tools and poses of person.py, so every pose works the same. Writes assets/models/little.glb.
+Uses the skeleton, tools and poses of person.py, so every pose works the same. Writes assets/models/little.glb (since T098 the game uses the newer trial/chibi_modular.py instead; running this brings the old look back).
 UV x picks a colour of the palette (see COLORS), UV y is painted light, 1 is full."""
 import math, re, sys
 SRC=open('tools/blender/person.py').read(); sys.argv=['person.py','farmer']

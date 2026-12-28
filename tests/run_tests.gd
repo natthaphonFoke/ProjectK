@@ -3747,6 +3747,24 @@ func test_free_time_is_spent_well() -> void:
 	check(seen.has(Villager.Task.GARDEN) and seen.has(Villager.Task.FISH), "gardens and fishes: %s" % [seen.keys()])
 
 
+## ม้านั่งที่หายไประหว่างเดินไปนั่ง เคยทำให้คนตกปลาอยู่กลางทุ่ง
+func test_nobody_fishes_on_dry_land() -> void:
+	var sim := _village_of([])
+	var fisher := sim.villagers[0]
+	var dry := fisher.cell()
+	check(Leisure.water_beside(sim.town, dry) == Vector2i.ZERO and not sim.town.is_bench(dry), "a dry spot without a bench")
+	fisher.drop_task()
+	fisher.task = Villager.Task.GO_TO_REST_SPOT
+	fisher.work_cell = dry
+	fisher.work_left = 20.0
+	sim.leisure.advance(fisher, 0.1)
+	check(fisher.task != Villager.Task.FISH, "the bench is gone, so there is nothing to do here")
+	fisher.task = Villager.Task.FISH
+	fisher.work_cell = dry
+	sim.leisure.drop_cancelled()
+	check(fisher.task != Villager.Task.FISH, "stops when the water is gone")
+
+
 func test_near_houses_share_a_yard() -> void:
 	var town := _rich_town()
 	var houses := _houses(town, [Vector2i(32, 28)])
