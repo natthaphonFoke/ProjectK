@@ -267,8 +267,8 @@ func _talk_to(villager: Villager) -> void:
 func _open_team() -> void:
 	if _has_seen_foe():
 		_team_panel.open_raid()
-	elif not sim.packs.packs.is_empty():
-		_team_panel.open_pack(sim.packs.packs[0])
+	elif not sim.packs.seen().is_empty():
+		_team_panel.open_pack(sim.packs.seen()[0])
 
 
 func _has_seen_foe() -> bool:
@@ -278,7 +278,7 @@ func _has_seen_foe() -> bool:
 ## จุดแดงบอกว่าโหมดไหนมีเรื่องรออยู่ และปุ่มที่ใช้ได้หรือยังใช้ไม่ได้
 func _refresh_modes() -> void:
 	var has_foe := _has_seen_foe()
-	var has_pack := not sim.packs.packs.is_empty()
+	var has_pack := not sim.packs.seen().is_empty()
 	var team := _modes.cards[&"team"]
 	team.set_locked(not has_foe and not has_pack)
 	team.tooltip_text = "จัดทีม\n%s" % ("เลือกคนไปสู้กับพวกที่บุกมา" if has_foe else "ส่งคนไปไล่ฝูงที่พักอยู่นอกหมู่บ้าน" if has_pack else "ตอนนี้ไม่มีศัตรู")
@@ -436,7 +436,6 @@ func _watch_stories() -> void:
 	sim.stories.ended.connect(func(_kind: Stories.Kind, _choice: int, result: String) -> void:
 		_messages.post(result, Kit.TITLE))
 	sim.initiatives.enabled = true
-	sim.initiatives.auto_act = true
 	var initiative_panel := InitiativePanel.new()
 	$UI/Side.add_child(initiative_panel)
 	initiative_panel.setup(sim)
@@ -467,6 +466,8 @@ func _watch_stories() -> void:
 	_modes.cards[&"scout"].pressed.connect(scout_panel.toggle)
 	sim.fog.mission_started.connect(func(m: Dictionary) -> void:
 		_messages.post("ส่งคณะสำรวจ (%s) มุ่งหน้า%s — ต้องรอกลับมาก่อนจึงจะเปิดแผนที่" % [", ".join(m.member_names), str(m.dir_name)], Kit.TITLE))
+	sim.fog.mission_cancelled.connect(func(m: Dictionary) -> void:
+		_messages.post("คณะสำรวจ%sออกเดินทางไม่ได้ คืนค่ามัดจำแล้ว" % str(m.dir_name), Kit.WARN))
 	sim.fog.mission_returned.connect(func(r: Dictionary) -> void:
 		var extra := ""
 		if not r.sightings.is_empty():

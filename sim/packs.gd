@@ -173,7 +173,24 @@ func _choose_spot(rng: RandomNumberGenerator) -> Vector2i:
 	return best
 
 
+## คณะสำรวจกลับมารายงานว่าเจอฝูงนี้
+func report(id: int, who: Villager) -> void:
+	var pack := find(id)
+	if pack and not pack.seen:
+		_notice(pack, who)
+
+
+func _notice(pack: Pack, who: Villager) -> void:
+	pack.seen = true
+	pack.witness = who.id
+	spotted.emit(pack, who)
+	changed.emit()
+
+
 func _look(pack: Pack, has_tracks: bool) -> void:
+	# ฝูงที่อยู่ในหมอกต้องรอรายงานของคณะสำรวจ
+	if not _sim.fog.is_explored(pack.spot):
+		return
 	var nearest: Villager = null
 	var gap := INF
 	for who in _sim.villagers:
@@ -184,7 +201,4 @@ func _look(pack: Pack, has_tracks: bool) -> void:
 			nearest = who
 			gap = distance
 	if nearest and (gap <= SIGHT or has_tracks):
-		pack.seen = true
-		pack.witness = nearest.id
-		spotted.emit(pack, nearest)
-		changed.emit()
+		_notice(pack, nearest)

@@ -53,7 +53,7 @@ func waiting() -> Array[HomePlan.Lot]:
 
 ## ระบายช่องนี้ได้ไหม ป่าก็ได้ พอโค่นหมดแล้วบ้านจึงขึ้น น้ำใกล้ฝั่งก็ได้ บ้านยกเสา
 func can_paint(cell: Vector2i) -> bool:
-	if not _town.world.in_bounds(cell) or _town.has_road(cell) or _town.world.is_fall(cell) \
+	if not _town.world.in_bounds(cell) or _town.is_hidden(cell) or _town.has_road(cell) or _town.world.is_fall(cell) \
 			or _town.world.terrain_at(cell) not in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST, WorldMap.Terrain.WATER]:
 		return false
 	if _town.is_water(cell) and not Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(WADE)).any(func(near: Vector2i) -> bool:

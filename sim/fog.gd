@@ -7,6 +7,8 @@ extends RefCounted
 signal changed
 signal mission_started(mission: Dictionary)
 signal mission_returned(report: Dictionary)
+## ไม่มีใครออกเดินทางได้ คืนมัดจำแล้ว
+signal mission_cancelled(mission: Dictionary)
 
 enum State { UNSEEN, HEARD, EXPLORED }
 
@@ -19,6 +21,11 @@ const DEFAULT_BOUNTY := 10
 ## เวลาเดินทางไป-กลับต่อช่อง (วินาทีเกม) เพื่อให้รอลุ้นได้สนุกในรอบการเล่นจริง
 const SECONDS_PER_CELL := 1.4
 const CHECK_TICKS := 5
+## เดินออกจากเมืองนานเกินนี้ (วินาที) ให้ถือว่าออกเดินทางแล้ว
+const LEAVE_TIME := 30.0
+## อาคารและถนนที่สร้างใหม่เปิดหมอกรอบตัวเท่านี้ช่อง
+const BUILDING_REVEAL := 5
+const ROAD_REVEAL := 3
 
 const DIRS: Array[Dictionary] = [
 	{"id": &"N", "name": "ทิศเหนือ", "vec": Vector2(0, -1)},
@@ -46,6 +53,9 @@ var missions: Array[Dictionary] = []
 var last_report: Dictionary = {}
 
 var _next_id := 1
+## อาคารและช่องถนนที่เปิดหมอกให้แล้ว
+var _known_buildings: Dictionary[int, bool] = {}
+var _known_roads: Dictionary[Vector2i, bool] = {}
 var _sim: Simulation
 var _rng := RandomNumberGenerator.new()
 
@@ -64,16 +74,37 @@ func reset_starting_area() -> void:
 	_grid.fill(State.UNSEEN)
 	var center := _home_cell()
 	_reveal_circle(center, START_RADIUS)
+	_known_buildings.clear()
+	_known_roads.clear()
+	_reveal_town()
+
+
+## เมืองโตไปถึงไหน หมอกเปิดตามไปถึงนั่น เรียกเมื่อเมืองเปลี่ยน
+func follow_town() -> void:
+	if enabled and _reveal_town():
+		changed.emit()
+
+
+## เปิดรอบอาคารและถนนที่ยังไม่เคยนับ คืน true ถ้ามีช่องใหม่เปิด
+func _reveal_town() -> bool:
+	var opened := 0
 	for b: Building in _sim.town.buildings.values():
-		_reveal_circle(Vector2i(b.middle().round()), 5)
+		if not _known_buildings.has(b.id):
+			_known_buildings[b.id] = true
+			opened += _reveal_circle(Vector2i(b.middle().round()), BUILDING_REVEAL)
 	for cell in _sim.town.road_cells():
-		_reveal_circle(cell, 3)
+		if not _known_roads.has(cell):
+			_known_roads[cell] = true
+			opened += _reveal_circle(cell, ROAD_REVEAL)
+	return opened > 0
 
 
 func set_enabled(on: bool) -> void:
 	if enabled == on:
 		return
 	enabled = on
+	if on:
+		_reveal_town()
 	changed.emit()
 
 
@@ -87,6 +118,10 @@ func state_at(cell: Vector2i) -> int:
 
 func is_explored(cell: Vector2i) -> bool:
 	return state_at(cell) == State.EXPLORED
+
+
+func is_hidden(cell: Vector2i) -> bool:
+	return not is_explored(cell)
 
 
 func is_unseen(cell: Vector2i) -> bool:
@@ -135,9 +170,9 @@ func candidates(bounty: int, chosen_ids: Array[int] = []) -> Array[Dictionary]:
 			chosen_people.append(found)
 	var out: Array[Dictionary] = []
 	for v in _sim.villagers:
-		if v.health < 0.7 or v.task == Villager.Task.DOWN or v.task == Villager.Task.RECOVER:
-			continue
 		var is_busy := busy.has(v.id)
+		if v.health < 0.7 or not (is_busy or Expeditions.can_go(v)):
+			continue
 		var is_hero := Heroes.is_hero(v)
 		var ask := BASE_ASK
 		var score := 50.0 + (v.mood - 0.5) * 30.0
@@ -212,13 +247,15 @@ func dispatch(dir_idx: int, member_ids: Array[int], bounty: int) -> Dictionary:
 	var courage := 0.0
 	for vid in member_ids:
 		var v := _find_villager(vid)
-		if v == null or busy.has(vid):
+		if v == null or busy.has(vid) or vid in valid_ids or not Expeditions.can_go(v):
 			return {"ok": false, "reason": "มีคนที่กำลังติดภารกิจอื่นอยู่"}
 		valid_ids.append(vid)
 		names.append(v.name)
 		if Traits.Kind.TIMID in v.traits:
 			has_timid = true
 		courage += 1.5 if Heroes.is_hero(v) else (1.3 if Traits.Kind.BRAVE in v.traits else (0.7 if Traits.Kind.TIMID in v.traits else 1.0))
+	if _sim.villagers.size() - valid_ids.size() < Expeditions.KEEP_HOME:
+		return {"ok": false, "reason": "ต้องเหลือคนอยู่เมืองอย่างน้อย %d คน" % Expeditions.KEEP_HOME}
 	var total_bounty := maxi(bounty, 1) * valid_ids.size()
 	var deposit := maxi(1, ceili(float(total_bounty) * 0.30))
 	if _sim.trade.coins < deposit:
@@ -234,7 +271,11 @@ func dispatch(dir_idx: int, member_ids: Array[int], bounty: int) -> Dictionary:
 		"member_names": names,
 		"bounty_each": maxi(bounty, 1),
 		"deposit_paid": deposit,
-		"remaining_pay": maxi(0, total_bounty - deposit),
+		# ออกจากเมืองจริง: waiting ยังเดินไปทางออก people ไม่อยู่ในเมืองแล้ว
+		"waiting": valid_ids.duplicate(),
+		"people": [] as Array[Villager],
+		"exit": _exit_along(route),
+		"leaving": 0.0,
 		"route": route,
 		"step_index": 0,
 		"elapsed": 0.0,
@@ -250,6 +291,8 @@ func dispatch(dir_idx: int, member_ids: Array[int], bounty: int) -> Dictionary:
 	}
 	_next_id += 1
 	missions.append(mission)
+	for vid in valid_ids:
+		_send_off(_find_villager(vid), mission.exit)
 	mission_started.emit(mission)
 	changed.emit()
 	return {"ok": true, "mission": mission}
@@ -262,6 +305,12 @@ func tick(now: int, delta: float) -> void:
 	var finished: Array[int] = []
 	for i in missions.size():
 		var m: Dictionary = missions[i]
+		if not m.waiting.is_empty():
+			_leave_town(m, delta)
+			continue
+		if m.people.is_empty():
+			finished.append(i)
+			continue
 		m.elapsed = float(m.elapsed) + step_dt
 		var half := float(m.duration) * 0.5
 		var route: Array = m.route
@@ -278,7 +327,83 @@ func tick(now: int, delta: float) -> void:
 			finished.append(i)
 	for j in range(finished.size() - 1, -1, -1):
 		var m: Dictionary = missions.pop_at(finished[j])
-		_complete_mission(m)
+		if m.people.is_empty():
+			_sim.trade.earn(int(m.deposit_paid))
+			mission_cancelled.emit(m)
+			changed.emit()
+		else:
+			_complete_mission(m)
+
+
+## คนที่กำลังสำรวจอยู่นอกเมือง
+func away() -> Array[Villager]:
+	var found: Array[Villager] = []
+	for m: Dictionary in missions:
+		found.append_array(m.people)
+	return found
+
+
+## ช่องไกลสุดบนเส้นทางที่ยังเดินถึงได้และยังไม่เข้าหมอก
+func _exit_along(route: Array[Vector2i]) -> Vector2i:
+	var middle := _sim.pathfinder.in_town(_home_cell())
+	var gate := middle
+	for cell in route:
+		if _grid[cell.y * _size.x + cell.x] != State.EXPLORED:
+			break
+		if _sim.pathfinder.is_walkable(cell) and _sim.pathfinder.is_reachable(middle, cell):
+			gate = cell
+	return gate
+
+
+func _send_off(who: Villager, gate: Vector2i) -> void:
+	who.drop_task()
+	if who.carried > 0:
+		_sim.town.stock.deliver(who.carried_kind, who.carried)
+		who.carried = 0
+	who.partner = 0
+	who.target = 0
+	who.task = Villager.Task.SET_OUT
+	who.walk_to(gate, _sim.pathfinder)
+
+
+## รอทุกคนเดินออกจากเมือง คนที่บาดเจ็บหรือมีเหตุกลางทางไม่ได้ไป
+func _leave_town(mission: Dictionary, delta: float) -> void:
+	mission.leaving = float(mission.leaving) + delta
+	var is_late := float(mission.leaving) >= LEAVE_TIME
+	for vid: int in mission.waiting.duplicate():
+		var who := _find_villager(vid)
+		if who == null or who.task != Villager.Task.SET_OUT and not Expeditions.can_go(who):
+			mission.waiting.erase(vid)
+			mission.member_ids.erase(vid)
+		elif who.task != Villager.Task.SET_OUT:
+			_send_off(who, mission.exit)
+		elif is_late or not who.is_walking() and (who.cell() == mission.exit or not who.walk_to(mission.exit, _sim.pathfinder)):
+			mission.waiting.erase(vid)
+			mission.people.append(who)
+			_sim.villagers.erase(who)
+			_sim.villager_set_out.emit(who)
+	if mission.waiting.is_empty():
+		mission.member_names = mission.people.map(func(who: Villager) -> String: return who.name)
+		changed.emit()
+
+
+## กลับเข้าเมืองที่ทางออกเดิม อยู่ลำดับเดิมในรายชื่อ
+func _come_home(mission: Dictionary) -> void:
+	var gate: Vector2i = mission.exit
+	var middle := _sim.pathfinder.in_town(_home_cell())
+	if not _sim.pathfinder.is_reachable(middle, gate):
+		gate = middle
+	for who: Villager in mission.people:
+		who.task = Villager.Task.NONE
+		who.position = Vector2(gate)
+		who.previous_position = who.position
+		who.path.clear()
+		who.rest_time = 0.0
+		var at := 0
+		while at < _sim.villagers.size() and _sim.villagers[at].id < who.id:
+			at += 1
+		_sim.villagers.insert(at, who)
+		_sim.villager_returned.emit(who)
 
 
 ## บันทึกลงสมุดสนามของคณะระหว่างเดินทาง: แยก "เห็นด้วยตา" (SIGHT_RADIUS) vs "ได้ยินแล้วเดา" (HEARING_RADIUS)
@@ -309,12 +434,12 @@ func _scan_pois(mission: Dictionary, at: Vector2i, radius: int, is_sight: bool) 
 		return false
 	# ฝูงมอนสเตอร์นอกเมือง
 	for pack: Pack in _sim.packs.packs:
-		var pcell := Vector2i(pack.camp.round())
+		var pcell := Vector2i(pack.spot)
 		var dist := Vector2(pcell).distance_to(Vector2(at))
 		if is_sight and dist <= float(radius):
 			if not has_nearby.call(sightings_list, pcell, 4.0):
 				var fname: String = Foe.NAMES[pack.kind] if pack.kind < Foe.NAMES.size() else "ผู้บุกรุก"
-				sightings_list.append({"cell": pcell, "kind": &"pack", "label": "พบฝูง%s %d ตัว" % [fname, pack.count], "day": _sim.day()})
+				sightings_list.append({"cell": pcell, "kind": &"pack", "label": "พบฝูง%s %d ตัว" % [fname, pack.count], "day": _sim.day(), "pack": pack.id})
 		elif not is_sight and dist > float(SIGHT_RADIUS) and dist <= float(radius):
 			if not has_nearby.call(rumors_list, pcell, 5.0) and not has_nearby.call(sightings_list, pcell, 4.0):
 				var guess := "ได้ยินเสียงหอนและฝีเท้า — คาดว่าเป็นฝูงหมาป่าหรือโจร?"
@@ -377,9 +502,13 @@ func _complete_mission(mission: Dictionary) -> void:
 		if _grid[idx] != State.EXPLORED:
 			_grid[idx] = State.EXPLORED
 			newly_explored += 1
+	_come_home(mission)
 	var added_sightings: Array[Dictionary] = []
 	for s_item: Dictionary in mission.journal_sightings:
 		var sc: Vector2i = s_item.cell
+		# ฝูงศัตรูในหมอกรู้ได้จากรายงานนี้เท่านั้น
+		if s_item.has("pack"):
+			_sim.packs.report(int(s_item.pack), mission.people[0])
 		if not sightings.any(func(old: Dictionary) -> bool: return Vector2(old.cell).distance_to(Vector2(sc)) < 4.5 and old.kind == s_item.kind):
 			sightings.append(s_item)
 			added_sightings.append(s_item)
@@ -395,11 +524,11 @@ func _complete_mission(mission: Dictionary) -> void:
 				rumors.append(r_item)
 				added_rumors.append(r_item)
 	# จ่ายค่าจ้างส่วนที่เหลือ (70%) เข้ากระเป๋าชาวบ้านที่กลับมา
-	var rem_total := int(mission.remaining_pay)
+	var ids: Array = mission.member_ids
+	var rem_total := maxi(int(mission.bounty_each) * ids.size() - int(mission.deposit_paid), 0)
 	var pay_actual := mini(rem_total, maxi(_sim.trade.coins, 0))
 	if pay_actual > 0:
 		_sim.trade.earn(-pay_actual)
-	var ids: Array = mission.member_ids
 	var share := int(floor(float(int(mission.deposit_paid) + pay_actual) / float(maxi(ids.size(), 1))))
 	for vid in ids:
 		var v := _find_villager(int(vid))
@@ -448,14 +577,18 @@ func _plan_route(dir_idx: int) -> Array[Vector2i]:
 	return route
 
 
-func _reveal_circle(center: Vector2i, radius: int) -> void:
+## คืนจำนวนช่องที่เพิ่งเปิด
+func _reveal_circle(center: Vector2i, radius: int) -> int:
+	var opened := 0
 	var r2 := radius * radius
 	for dy in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			if dx * dx + dy * dy <= r2:
 				var c := center + Vector2i(dx, dy)
 				if c.x >= 0 and c.y >= 0 and c.x < _size.x and c.y < _size.y:
+					opened += int(_grid[c.y * _size.x + c.x] != State.EXPLORED)
 					_grid[c.y * _size.x + c.x] = State.EXPLORED
+	return opened
 
 
 func _home_cell() -> Vector2i:
@@ -490,20 +623,44 @@ func to_data() -> Dictionary:
 		"grid": Array(_grid),
 		"sightings": sightings.map(func(s: Dictionary) -> Dictionary: return {"x": s.cell.x, "y": s.cell.y, "kind": String(s.kind), "label": s.label, "day": s.day}),
 		"rumors": rumors.map(func(r: Dictionary) -> Dictionary: return {"x": r.cell.x, "y": r.cell.y, "guess": String(r.guess), "label": r.label, "day": r.day}),
+		"missions": missions.map(_mission_data),
 		"next_id": _next_id,
 		"rng_seed": _rng.seed,
 		"rng_state": _rng.state,
 	}
 
 
+static func _mission_data(mission: Dictionary) -> Dictionary:
+	var data := mission.duplicate(true)
+	data.people = mission.people.map(func(who: Villager) -> Dictionary: return who.to_data())
+	return data
+
+
+## เมืองต้องโหลดเสร็จก่อน เพราะเปิดหมอกตามอาคารและถนนที่มี
 func load_data(data: Dictionary) -> void:
+	missions.clear()
 	if data.is_empty():
+		reset_starting_area()
 		return
+	for saved: Dictionary in data.get("missions", []):
+		var mission := saved.duplicate(true)
+		var people: Array[Villager] = []
+		for person: Dictionary in saved.people:
+			var who := Villager.new()
+			who.load_data(person)
+			people.append(who)
+		mission.people = people
+		missions.append(mission)
 	enabled = bool(data.get("enabled", false))
 	var saved_grid: Array = data.get("grid", [])
 	if saved_grid.size() == _grid.size():
 		for i in saved_grid.size():
 			_grid[i] = int(saved_grid[i])
+	_known_buildings.clear()
+	_known_roads.clear()
+	if enabled:
+		# ไฟล์จากรุ่นที่หมอกยังไม่เปิดตามเมือง
+		_reveal_town()
 	sightings.clear()
 	for s: Dictionary in data.get("sightings", []):
 		sightings.append({"cell": Vector2i(int(s.x), int(s.y)), "kind": StringName(s.kind), "label": str(s.label), "day": int(s.day)})

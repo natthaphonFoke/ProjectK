@@ -41,6 +41,10 @@ const ELASTICITY: Dictionary[int, float] = {
 	Goods.Kind.FRUIT: 1.05,
 }
 
+## เมืองรับซื้อเป็นสัดส่วนเท่านี้ของราคากลาง รายได้ของคนงานจึงใกล้เคียงค่าจ้างเดิม และเมืองมีกำไรเมื่อขายต่อ
+## สูงกว่านี้เงินเมืองหมดก่อนจ่ายค่าจ้างตอนเย็น (วัดด้วยผู้เล่นจำลอง 9 วัน)
+const BUY_SHARE := 0.18
+const MIN_BUY := 0.05
 const MIN_MULT := 0.35
 const MAX_MULT := 2.60
 ## ส่วนลดราคารับซื้อเมื่อของเริ่มล้นคลัง (ยังรับจนถึงเพดานล้น แต่จ่ายถูกลง)
@@ -72,6 +76,8 @@ var _sim: Simulation
 var _flood: Dictionary[int, float] = {}
 var _outflow: Dictionary[int, float] = {}
 var _recent_sales: Array[Dictionary] = []
+## เศษเหรียญที่ปัดค้างไว้ของแต่ละคน
+var _change: Dictionary[int, float] = {}
 
 
 func _init(sim: Simulation) -> void:
@@ -220,7 +226,20 @@ func buy_unit_price(kind: Goods.Kind) -> float:
 	var mult := price_multiplier(kind)
 	if _sim.town.stock.is_overflowing(kind):
 		mult *= lerpf(0.82, OVERFLOW_BUY_PENALTY, _sim.town.stock.overflow_ratio(kind))
-	return maxf(0.25, base_unit_price(kind) * mult)
+	return maxf(MIN_BUY, base_unit_price(kind) * BUY_SHARE * _policy() * mult)
+
+
+## ระดับค่าจ้างที่ผู้เล่นตั้งมีผลกับราคารับซื้อด้วย
+func _policy() -> float:
+	return Wages.RATE[_sim.wages.wage] / Wages.RATE[Wages.Level.FAIR]
+
+
+## ขายของส่วนนี้เท่ากับทำงานกี่รอบ
+static func labor_in(kind: Goods.Kind, count: int) -> float:
+	for recipe: Dictionary in Crafts.RECIPES.values():
+		if recipe.makes == kind:
+			return Crafts.LABOR * count / float(recipe.yield)
+	return count / float(WorkSystem.LOAD)
 
 
 ## ราคารับซื้อทั้งรอบ (count หน่วย) เป็นจำนวนเหรียญเต็ม
@@ -244,11 +263,17 @@ func retail_unit_price(kind: Goods.Kind) -> int:
 func record_delivery(villager: Villager, kind: Goods.Kind, delivered: int) -> int:
 	if delivered <= 0:
 		return 0
-	var quote := buy_lot_price(kind, delivered)
+	# หักภาษีเหมือนค่าจ้าง
+	var worth := buy_unit_price(kind) * delivered * (1.0 - Wages.TAX[_sim.wages.tax])
 	_flood[kind] = minf(MAX_FLOOD, float(_flood.get(kind, 0.0)) + float(delivered) * FLOOD_PER_UNIT)
 	var paid := 0
-	if spot_pay_enabled and villager != null and _sim.trade.coins > 0:
-		paid = mini(quote, _sim.trade.coins)
+	if spot_pay_enabled and villager != null:
+		var owed := worth + float(_change.get(villager.id, 0.0))
+		# เมืองเงินไม่พอ งานนี้ไปรับเป็นค่าจ้างตอนเย็นแทน
+		if roundi(owed) <= maxi(_sim.trade.coins, 0):
+			paid = roundi(owed)
+			_change[villager.id] = owed - paid
+			villager.sold += labor_in(kind, delivered)
 		if paid > 0:
 			_sim.trade.earn(-paid)
 			villager.purse += paid
@@ -392,6 +417,7 @@ func to_data() -> Dictionary:
 		"daily_units_bought": daily_units_bought,
 		"flood": _flood.duplicate(),
 		"outflow": _outflow.duplicate(),
+		"change": _change.duplicate(),
 	}
 
 
@@ -401,6 +427,7 @@ func load_data(data: Dictionary) -> void:
 	spot_pay_enabled = data.get("spot_pay_enabled", false)
 	daily_purchases = data.get("daily_purchases", 0)
 	daily_units_bought = data.get("daily_units_bought", 0)
+	_change.assign(data.get("change", {}))
 	var saved_flood: Dictionary = data.get("flood", {})
 	var saved_outflow: Dictionary = data.get("outflow", {})
 	for kind: int in Goods.Kind.values():

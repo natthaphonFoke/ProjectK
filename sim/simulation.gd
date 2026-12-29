@@ -148,6 +148,8 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	jobs.keeps_shop = works.shop_of
 	initiatives = Initiatives.new(self, _rng)
 	fog = FogOfWar.new(self, map_seed)
+	town.hidden_at = fog.is_hidden
+	town.changed.connect(fog.follow_town)
 	market = Market.new(self)
 	trade.market = market
 	wages.market = market
@@ -314,7 +316,12 @@ func tick() -> void:
 
 ## ชาวเมืองทุกคนรวมคนที่เดินทางอยู่
 func residents() -> Array[Villager]:
-	return villagers if expeditions == null or expeditions.trips.is_empty() else villagers + expeditions.away()
+	var found := villagers
+	if expeditions and not expeditions.trips.is_empty():
+		found = found + expeditions.away()
+	if fog and not fog.missions.is_empty():
+		found = found + fog.away()
+	return found
 
 
 ## คนที่ถูกอาคารล้อมเบียดออกมาเอง ไม่อย่างนั้นจะอดตายทั้งที่อาหารเต็มคลัง
@@ -441,6 +448,8 @@ static func from_data(data: Dictionary) -> Simulation:
 			Memories.restore_history(villager)
 		sim.villagers.append(villager)
 	sim.expeditions.load_data(data.get("expeditions", {}))
+	# หมอกต้องมาก่อนจัดบ้าน เพราะคนที่ออกสำรวจยังมีบ้านอยู่
+	sim.fog.load_data(data.get("fog", {}))
 	Housing.settle(sim.town, sim.residents())
 	sim._next_villager_id = data.next_villager_id
 	sim.migration.load_data(data.migration)
@@ -462,7 +471,6 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.works.load_data(data.get("works", {}))
 	sim.packs.load_data(data.get("packs", {}))
 	sim.initiatives.load_data(data.get("initiatives", {}), sim.ticks)
-	sim.fog.load_data(data.get("fog", {}))
 	sim.market.load_data(data.get("market", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
@@ -474,9 +482,14 @@ static func from_data(data: Dictionary) -> Simulation:
 	return sim
 
 
+## ช่องในกรอบที่สั่งเก็บได้ ไม่รวมที่อยู่ในหมอก
+func zone_cells(rect: Rect2i, kind: Goods.Kind) -> Array[Vector2i]:
+	return zones.harvestable_in(rect, kind).filter(func(cell: Vector2i) -> bool: return fog.is_explored(cell))
+
+
 ## สั่งเก็บของในกรอบ คนที่ว่างอยู่จะเลิกเดินเล่นแล้วมาทำทันที
 func mark_zone(rect: Rect2i, kind: Goods.Kind) -> void:
-	zones.mark(rect, kind)
+	zones.mark_cells(zone_cells(rect, kind))
 	town.stock.request(kind)
 	for villager in villagers:
 		if villager.task == Villager.Task.NONE or villager.task in Leisure.TASKS:
@@ -588,6 +601,8 @@ func _has_way_in() -> bool:
 func check_decor(type: StringName, cell: Vector2i) -> Town.BuildError:
 	if Decor.GIFTS.has(type) and not region.is_close(Decor.GIFTS[type]):
 		return Town.BuildError.NOT_CLOSE
+	if world.in_bounds(cell) and town.is_hidden(cell):
+		return Town.BuildError.IN_FOG
 	var error := town.check_decor(type, cell)
 	if error == Town.BuildError.OK and trade.coins < Decor.COINS.get(type, 0):
 		return Town.BuildError.NO_COINS

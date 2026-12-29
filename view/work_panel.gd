@@ -248,7 +248,7 @@ func _show_market() -> void:
 		gname.custom_minimum_size.x = 62.0
 		row.add_child(gname)
 		var mult := mkt.price_multiplier(kind)
-		var price_lbl := Kit.label("รับ %.1f (×%.2f)" % [mkt.buy_unit_price(kind), mult], 11, Kit.GOOD if mult >= 1.15 else (Kit.WARN if mult <= 0.78 else Kit.INK))
+		var price_lbl := Kit.label("รับ %.2f (×%.2f)" % [mkt.buy_unit_price(kind), mult], 11, Kit.GOOD if mult >= 1.15 else (Kit.WARN if mult <= 0.78 else Kit.INK))
 		price_lbl.custom_minimum_size.x = 104.0
 		row.add_child(price_lbl)
 		var ovf := stock.overflow_amount(kind)

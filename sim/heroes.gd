@@ -26,7 +26,7 @@ const FROM_SKILL: Dictionary[int, Kind] = {
 	Skills.Kind.CRAFT: Kind.HEALER}
 ## ฮีโร่ที่เกิดจากงานประจำ อาวุธคือเครื่องมือที่ใช้ทุกวัน
 const FROM_TRADE: Dictionary[int, Kind] = {
-	Goods.Kind.WOOD: Kind.AXEMAN, Goods.Kind.STONE: Kind.GUARDIAN, Goods.Kind.ORE: Kind.GUARDIAN, Goods.Kind.MEAT: Kind.RANGER,
+	Goods.Kind.WOOD: Kind.AXEMAN, Goods.Kind.STONE: Kind.GUARDIAN, Goods.Kind.ORE: Kind.GUARDIAN, Goods.Kind.MEAT: Kind.RANGER, Goods.Kind.FISH: Kind.REAPER, Goods.Kind.FRUIT: Kind.REAPER,
 	Goods.Kind.CROPS: Kind.REAPER, Goods.Kind.WOOL: Kind.REAPER, Goods.Kind.TOOLS: Kind.HAMMER,
 	Goods.Kind.BREAD: Kind.HEALER, Goods.Kind.ALE: Kind.HEALER, Goods.Kind.CLOTH: Kind.HEALER}
 const DAMAGE: Array[float] = [0.20, 0.14, 0.18, 0.16, 0.15, 0.09, 0.17, 0.22]

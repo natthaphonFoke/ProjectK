@@ -51,7 +51,7 @@ func cells() -> Array[Vector2i]:
 ## ทุ่งหญ้าหรือป่าที่ไม่ใช่ย่านบ้าน ระบายทับอาคารเดิมได้
 func can_paint(cell: Vector2i) -> bool:
 	var town := _sim.town
-	if not town.world.in_bounds(cell) or town.has_road(cell) or town.quarter.has(cell) or town.is_water(cell):
+	if not town.world.in_bounds(cell) or town.is_hidden(cell) or town.has_road(cell) or town.quarter.has(cell) or town.is_water(cell):
 		return false
 	var building := town.building_at(cell)
 	return town.world.terrain_at(cell) in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST] and (building == null or building.type != BuildingTypes.COTTAGE)

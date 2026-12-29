@@ -4,7 +4,7 @@ extends RefCounted
 ## รักษากติกาของ Land ไว้เสมอ: ช่องที่ระดับต่างกันมีหน้าผาหรือทางลาดคั่น และน้ำไม่ล้นลงข้างเนิน
 
 enum Work { RAISE, LOWER, DIG, FILL }
-enum Problem { OK, OUT_OF_BOUNDS, NOT_HERE, IN_USE, NEAR_WATER, NEAR_MOUNTAIN, TOO_HIGH, WOULD_SPILL, CANT_AFFORD, WOULD_SHUT_IN }
+enum Problem { OK, OUT_OF_BOUNDS, NOT_HERE, IN_USE, NEAR_WATER, NEAR_MOUNTAIN, TOO_HIGH, WOULD_SPILL, CANT_AFFORD, WOULD_SHUT_IN, IN_FOG }
 
 ## ของที่ใช้ต่อช่อง
 const COSTS: Dictionary[int, Dictionary] = {
@@ -37,6 +37,8 @@ static func check(town: Town, cell: Vector2i, work: Work, base := 0) -> Problem:
 	var world := town.world
 	if not world.in_bounds(cell):
 		return Problem.OUT_OF_BOUNDS
+	if town.is_hidden(cell):
+		return Problem.IN_FOG
 	var terrain := world.terrain_at(cell)
 	var is_right := world.is_plain(cell)
 	match work:

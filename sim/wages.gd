@@ -68,7 +68,9 @@ func set_tax(level: Level) -> void:
 
 ## ค่าจ้างของงานที่ทำวันนี้ก่อนหักภาษี (รวมตัวคูณดีมานด์-ซัพพลายของตลาดแรงงานในอาชีพนั้น)
 func due_of(villager: Villager) -> float:
-	var labor := HERO_LABOR if Heroes.is_hero(villager) else villager.labor + (DAY_LABOR if villager.trade != -1 and villager.labor > 0.0 else 0.0)
+	# ค่าแรงรายวันมีไว้ช่วยคนที่วันนี้ไม่มีของให้ขาย
+	var labor := HERO_LABOR if Heroes.is_hero(villager) else villager.labor + (DAY_LABOR if villager.trade != -1 and villager.labor > 0.0 and villager.sold == 0.0 else 0.0)
+	labor = maxf(labor - villager.sold, 0.0)
 	var skill := villager.best_skill()
 	var market_mult := market.job_wage_multiplier(villager.trade as Goods.Kind) if market != null and villager.trade != -1 and not Heroes.is_hero(villager) else 1.0
 	return labor * RATE[wage] * market_mult * (1.0 + SKILL_PAY * (villager.skill_level(skill as Skills.Kind) if skill != -1 else 0))
@@ -95,7 +97,7 @@ func pay_day(day: int, homes: int) -> void:
 		var got := floori(net * share)
 		villager.purse += got
 		given += got
-		workers += int(net > 0)
+		workers += int(net > 0 or villager.sold > 0.0)
 		if net > 0 and got * 2 < net:
 			unpaid += 1
 			villager.unpaid += 1
@@ -145,6 +147,7 @@ static func price_of(kind: Goods.Kind) -> int:
 func start_day() -> void:
 	for villager in _villagers:
 		villager.labor = 0.0
+		villager.sold = 0.0
 		villager.idle = 0.0
 		villager.meals = 0
 

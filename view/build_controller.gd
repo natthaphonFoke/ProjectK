@@ -20,6 +20,7 @@ const LAND_WORKS: Dictionary[int, Earthworks.Work] = {
 }
 const LAND_TEXT: Dictionary[int, String] = {
 	Earthworks.Problem.OUT_OF_BOUNDS: "อยู่นอกแผนที่",
+	Earthworks.Problem.IN_FOG: "ยังไม่ได้สำรวจ ส่งคณะสำรวจไปก่อน",
 	Earthworks.Problem.IN_USE: "ติดถนน อาคาร หรือย่านบ้าน ต้องเว้นที่ไว้เป็นหน้าผา",
 	Earthworks.Problem.NEAR_WATER: "ติดน้ำเกินไป เว้นริมฝั่งไว้หนึ่งช่อง",
 	Earthworks.Problem.NEAR_MOUNTAIN: "ติดตัวภูเขา ปรับไม่ได้",
@@ -80,6 +81,7 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.NO_COINS: "เหรียญไม่พอ",
 	Town.BuildError.TOO_STEEP: "ชันเกินไป บันไดขึ้นหน้าผาได้ตรงที่หน้าผาเป็นแนวตรง",
 	Town.BuildError.NO_SHORE: "ต้องวางติดฝั่งน้ำ",
+	Town.BuildError.IN_FOG: "ยังไม่ได้สำรวจ ส่งคณะสำรวจไปก่อน",
 }
 const UPGRADE_TEXT: Dictionary[int, String] = {
 	Town.UpgradeError.OK: "",
@@ -786,7 +788,7 @@ func marks() -> Array[Dictionary]:
 				result.append(_fill_building(building, false) if building else _fill(Rect2i(_hover, Vector2i.ONE), false))
 		Tool.ZONE_WOOD, Tool.ZONE_STONE:
 			result.append(_outline(_drag_rect(), OK_COLOR))
-			for cell in sim.zones.harvestable_in(_drag_rect(), ZONE_GOODS[tool]):
+			for cell in sim.zone_cells(_drag_rect(), ZONE_GOODS[tool]):
 				result.append(_fill(Rect2i(cell, Vector2i.ONE), true))
 		Tool.FLAG_ATTACK, Tool.FLAG_DEFEND:
 			var reach := roundi(Battle.ATTACK_RANGE if tool == Tool.FLAG_ATTACK else Battle.DEFEND_RANGE)

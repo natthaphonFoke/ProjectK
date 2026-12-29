@@ -5,7 +5,7 @@ extends RefCounted
 signal changed
 signal decor_removed(type: StringName)
 
-enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE, NOT_CLOSE, NO_COINS, NO_SHORE, TOO_STEEP }
+enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE, NOT_CLOSE, NO_COINS, NO_SHORE, TOO_STEEP, IN_FOG }
 enum UpgradeError { OK, NOT_HOME, ALREADY_FINE, NO_TAVERN, CANT_AFFORD, TOO_EARLY }
 
 const NOWHERE := Vector2i(-1, -1)
@@ -20,6 +20,8 @@ const REPLACED := 0.22
 const PLAZA_WIDTH := 3.0
 const NEIGHBORS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 
+## func(cell) -> bool ว่างคือไม่มีหมอก
+var hidden_at: Callable
 var world: WorldMap
 var stock := Stockpile.new(BuildingTypes.STORAGE[BuildingTypes.TOWN_HALL])
 var buildings: Dictionary[int, Building] = {}
@@ -303,6 +305,11 @@ func place_decor(type: StringName, cell: Vector2i, turned := -1, exact := []) ->
 	return true
 
 
+## ช่องที่ยังไม่ได้สำรวจ ก่อสร้างไม่ได้ (Simulation ผูกกับ FogOfWar)
+func is_hidden(cell: Vector2i) -> bool:
+	return hidden_at.is_valid() and hidden_at.call(cell)
+
+
 func check_cell(cell: Vector2i) -> BuildError:
 	if not world.in_bounds(cell):
 		return BuildError.OUT_OF_BOUNDS
@@ -328,7 +335,7 @@ func check_building(type: StringName, origin: Vector2i, over_homes := true) -> B
 	var size := BuildingTypes.SIZES[type]
 	var rect := Rect2i(origin, Vector2i(size, size))
 	for cell in cells_in(rect):
-		var error := check_spot(cell) if over_homes else check_cell(cell)
+		var error := BuildError.IN_FOG if world.in_bounds(cell) and is_hidden(cell) else check_spot(cell) if over_homes else check_cell(cell)
 		if error != BuildError.OK:
 			return error
 	if type == BuildingTypes.FISHERY and not Production.has_water_near(world, rect):
@@ -344,6 +351,8 @@ func check_free(plan: Building) -> BuildError:
 		return BuildError.TOO_EARLY
 	if plan.type in BuildingTypes.SINGLE and has_any(plan.type):
 		return BuildError.ONLY_ONE
+	if plan.cells().any(func(cell: Vector2i) -> bool: return world.in_bounds(cell) and is_hidden(cell)):
+		return BuildError.IN_FOG
 	var error := room_for(plan)
 	if error == BuildError.OK and not stock.missing(BuildingTypes.cost_of(plan.type)).is_empty():
 		return BuildError.CANT_AFFORD
@@ -509,6 +518,8 @@ func check_road(cell: Vector2i) -> BuildError:
 ## ข้ามน้ำเป็นสะพานหรือท่าเรือได้ ใช้ไม้ตามจำนวนช่อง แต่ต้องเริ่มจากฝั่งหรือสะพานเดิม
 func check_path(path: Array[Vector2i]) -> BuildError:
 	for cell in path:
+		if world.in_bounds(cell) and is_hidden(cell):
+			return BuildError.IN_FOG
 		var error := check_road(cell)
 		if error != BuildError.OK and not is_water(cell):
 			return error

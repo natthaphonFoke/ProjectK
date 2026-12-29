@@ -127,7 +127,7 @@ func _process(_delta: float) -> void:
 			tip += " (ล้นคลัง +%d / รับได้สูงสุด %d)" % [ovf, stock.overflow_cap()]
 		if mkt != null:
 			var qname: String = Market.QUADRANT_NAMES[mkt.quadrant_of(kind)]
-			tip += "\nตลาด: รับซื้อ %.1f เหรียญ/ชิ้น (×%.2f) — %s" % [mkt.buy_unit_price(kind), mkt.price_multiplier(kind), qname]
+			tip += "\nตลาด: รับซื้อ %.2f เหรียญ/ชิ้น (×%.2f) — %s" % [mkt.buy_unit_price(kind), mkt.price_multiplier(kind), qname]
 		if is_burst:
 			tip += "\nล้นเต็มเพดานแล้ว! สร้างคลังเพิ่มหรือขายออกเพื่อรับต่อ"
 		elif is_full:

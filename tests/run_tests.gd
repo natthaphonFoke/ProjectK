@@ -5547,3 +5547,98 @@ func test_supply_demand_market_and_warehouse_overflow() -> void:
 	# 5) บันทึก/โหลดสถานะตลาดได้ครบโดยไม่มี error
 	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
 	check(copy.market.spot_pay_enabled and copy.market.daily_purchases == sim.market.daily_purchases, "market state survives save/load")
+
+
+func _new_foggy_town() -> Simulation:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true)
+	sim.fog.set_enabled(true)
+	sim.trade.earn(200)
+	return sim
+
+
+func _camp_in_fog(sim: Simulation) -> Pack:
+	# วางไว้บนเส้นทางเหนือ เลยเขตที่เปิดแล้ว
+	var pack := Pack.new()
+	pack.id = 900
+	pack.count = 4
+	pack.came = -100000
+	for cell in sim.fog._plan_route(0):
+		if sim.fog.is_hidden(cell):
+			pack.spot = cell
+			break
+	sim.packs.packs.append(pack)
+	return pack
+
+
+func test_scouts_really_leave_and_report_packs() -> void:
+	var sim := _new_foggy_town()
+	var pack := _camp_in_fog(sim)
+	sim.packs._look(pack, true)
+	check(not pack.seen, "a pack in the fog stays unknown even with tracks")
+	var ids: Array[int] = [sim.villagers[0].id, sim.villagers[1].id]
+	var many := sim.villagers.size()
+	check(bool(sim.fog.dispatch(0, ids, 12).ok), "scouts set out")
+	for i in 400:
+		sim.tick()
+		if sim.villagers.size() == many - 2:
+			break
+	check(sim.villagers.size() == many - 2 and sim.residents().size() == many, "scouts leave the town but still belong to it")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.fog.missions.size() == 1 and copy.residents().size() == many, "a mission under way survives save/load")
+	for town: Simulation in [sim, copy]:
+		for i in 2000:
+			town.tick()
+			if town.fog.missions.is_empty():
+				break
+		check(town.fog.missions.is_empty() and town.residents().size() == town.villagers.size(), "scouts come home")
+		check(town.packs.find(900) == null or town.packs.find(900).seen, "the report makes the pack known")
+		check(town.fog.last_report.sightings.any(func(s: Dictionary) -> bool: return s.kind == &"pack"), "the report names the pack")
+
+
+func test_fog_follows_the_town() -> void:
+	var sim := _new_foggy_town()
+	var hidden := Town.NOWHERE
+	for cell in Town.cells_in(Rect2i(4, 4, 56, 56)):
+		if sim.fog.is_hidden(cell) and sim.town.check_cell(cell) == Town.BuildError.OK:
+			hidden = cell
+			break
+	check(sim.town.check_building(BuildingTypes.FARM, hidden) == Town.BuildError.IN_FOG, "nothing is built in the fog")
+	check(sim.check_decor(Decor.SEAT, hidden) == Town.BuildError.IN_FOG, "no decor in the fog")
+	check(sim.town.check_path([hidden] as Array[Vector2i]) == Town.BuildError.IN_FOG, "no road in the fog")
+	# เมืองจากไฟล์เก่าที่ไม่มีข้อมูลหมอก
+	sim.fog.enabled = false
+	sim.town.place_road([hidden] as Array[Vector2i])
+	var data := sim.to_data()
+	data.erase("fog")
+	var old := Simulation.from_data(data)
+	old.fog.set_enabled(true)
+	check(old.fog.is_explored(hidden), "an older town is not swallowed by the fog")
+
+
+func test_goods_sold_are_not_paid_twice() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 17)
+	sim.market.spot_pay_enabled = true
+	var who := sim.villagers[0]
+	who.labor = 1.0
+	sim.market.record_delivery(who, Goods.Kind.WOOD, WorkSystem.LOAD)
+	check(is_zero_approx(sim.wages.due_of(who)), "goods already sold earn no evening wage")
+	who.labor = 3.0
+	check(sim.wages.due_of(who) > 0.0, "other work still earns a wage")
+	sim.trade.coins = 0
+	who.sold = 0.0
+	for i in 10:
+		sim.market.record_delivery(who, Goods.Kind.WOOD, WorkSystem.LOAD)
+	check(sim.trade.coins == 0 and who.sold < 10.0, "a town without coins owes the wage instead")
+
+
+func test_initiative_switch_is_remembered() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 17)
+	sim.initiatives.set_auto_act(false)
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(not copy.initiatives.auto_act, "the switch stays off after loading")
+	check("auto_act = true" not in FileAccess.get_file_as_string("res://view/main.gd"), "the game does not turn it back on")
+
+
+func test_every_trade_has_a_hero_path() -> void:
+	for trade: int in Goods.Kind.values():
+		check(Heroes.FROM_TRADE.has(trade), "a master of trade %d can become a hero" % trade)

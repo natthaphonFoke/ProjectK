@@ -24,7 +24,7 @@ const SAVED_FIELDS: Array[String] = [
 	"health", "down_time", "partner", "target", "deeds",
 	"hero", "valor", "skill_wait", "spirit", "next_task",
 	"talent", "gift", "ambition", "dream", "lesson", "trade", "trade_days",
-	"labor", "idle", "meals", "purse", "unpaid", "shame",
+	"labor", "sold", "idle", "meals", "purse", "unpaid", "shame",
 ]
 
 var id: int
@@ -80,6 +80,8 @@ var trade := -1
 var trade_days := 0
 ## งานที่ทำวันนี้ นับเป็นรอบ และวินาทีที่นั่งเล่นในเวลางาน
 var labor := 0.0
+## งานของวันนี้ที่ได้เงินจากการขายของหน้าคลังแล้ว ไม่ได้ค่าจ้างซ้ำตอนเย็น
+var sold := 0.0
 var idle := 0.0
 ## มื้อที่กินวันนี้
 var meals := 0
