@@ -103,8 +103,9 @@ func _draw_tags() -> void:
 		if screen.has_point(tag.at):
 			tags.append(tag)
 	for view: FoeView3D in _foes.values():
+		var in_fog := _sim.fog.enabled and not _sim.fog.is_explored(view.foe.cell())
 		var far := camera.global_position.distance_to(view.global_position)
-		var alpha := strength(true, far) if view.foe.spotted and view.visible else 0.0
+		var alpha := strength(true, far) if view.foe.spotted and view.visible and not in_fog else 0.0
 		var top := view.global_position + Vector3(0, view.tag_height(), 0)
 		if alpha >= 0.03 and not camera.is_position_behind(top) and screen.has_point(camera.unproject_position(top)):
 			tags.append({"at": camera.unproject_position(top), "far": far, "alpha": alpha, "text": Foe.NAMES[view.foe.kind], "badge": "", "tint": FOE_NAME,

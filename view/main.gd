@@ -784,12 +784,17 @@ func _update_info() -> void:
 	if _world is World3DView:
 		_compass.turn(_world.camera.yaw - GameCamera3D.HOME_YAW)
 	var cell: Vector2i = _world.hovered_cell()
-	# ทุ่งหญ้าเปล่าหรือพื้นใต้อาคารไม่ต้องบอก
+	var in_fog := sim.fog.enabled and sim.world.in_bounds(cell) and not sim.fog.is_explored(cell)
+	# ทุ่งหญ้าเปล่าหรือพื้นใต้อาคารไม่ต้องบอก พื้นที่ในทะเลหมอกจะไม่เปิดเผยข้อมูลทรัพยากร/มอนสเตอร์
 	var terrain := sim.world.terrain_at(cell)
-	var info: String = TERRAIN_NAMES[terrain] if sim.world.in_bounds(cell) and terrain != WorldMap.Terrain.GRASS else ""
-	if sim.world.remaining_at(cell) > 0:
-		info += " (%s เหลือ %d)" % [Goods.NAMES[sim.world.goods_at(cell)], sim.world.remaining_at(cell)]
-	if _world is World3DView:
+	var info := ""
+	if in_fog:
+		info = "ทะเลหมอกยังไม่สำรวจ — ส่งคณะสำรวจเพื่อเก็บข้อมูล"
+	else:
+		info = TERRAIN_NAMES[terrain] if sim.world.in_bounds(cell) and terrain != WorldMap.Terrain.GRASS else ""
+		if sim.world.remaining_at(cell) > 0:
+			info += " (%s เหลือ %d)" % [Goods.NAMES[sim.world.goods_at(cell)], sim.world.remaining_at(cell)]
+	if _world is World3DView and not in_fog:
 		var pack: Pack = _world.hovered_pack()
 		var enemy: Foe = _world.hovered_foe()
 		if _world.hovered_fight():
@@ -808,7 +813,7 @@ func _update_info() -> void:
 		info += "\n%s\nอารมณ์: %s\nคลิกเพื่อ%s" % [Traits.text(villager.traits), Memories.level_name(villager.mood), "คุยด้วย" if _modes.mode == ModeBar.Mode.TALK else "ดูประวัติ"]
 		if Departures.is_considering(villager):
 			info += "\nกำลังคิดจะย้ายออก"
-	if sim.town.decor_at(cell):
+	if not in_fog and sim.town.decor_at(cell):
 		info += "\n" + Decor.NAMES[sim.town.decor_at(cell)]
 	var building := sim.town.building_at(cell)
 	if building and not building.is_done():

@@ -18,6 +18,9 @@ func setup(sim: Simulation) -> void:
 	_sim = sim
 	sim.town.changed.connect(refresh)
 	sim.ruins.found.connect(func(_villager: Villager, _coins: int) -> void: refresh())
+	sim.fog.changed.connect(func() -> void:
+		_searched = -1
+		refresh())
 	refresh()
 
 
@@ -33,7 +36,10 @@ func show_at(power: float) -> void:
 
 
 func refresh() -> void:
-	var cells := _sim.town.ruins()
+	var cells: Array[Vector2i] = []
+	for cell in _sim.town.ruins():
+		if not _sim.fog.enabled or _sim.fog.is_explored(cell):
+			cells.append(cell)
 	if cells == _shown and _searched == _sim.ruins.searched.size():
 		return
 	_shown = cells

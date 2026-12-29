@@ -74,6 +74,7 @@ var _last_hour := -1
 var _footprints: Footprints
 var _drift: Drift
 var _mist: Mist
+var _cloud_fog: CloudFog3D
 var _mirror: WaterMirror
 var _finish: ShaderMaterial
 ## ช่วงเวลาที่ผู้เล่นให้อยู่กับที่ -1 คือเดินเองตามเกม
@@ -130,9 +131,9 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	nature.setup(sim)
 	if Look.painted:
 		_paint_scene()
-	var cloud_fog := CloudFog3D.new()
-	add_child(cloud_fog)
-	cloud_fog.setup(sim)
+	_cloud_fog = CloudFog3D.new()
+	add_child(_cloud_fog)
+	_cloud_fog.setup(sim)
 	add_child(_sounds)
 	for marks: Node3D in [_zones, _cursor, _chosen, _preview]:
 		add_child(marks)
@@ -351,6 +352,8 @@ func _show_foes(fraction: float, delta: float) -> void:
 			_foes[enemy.id] = FoeView3D.new(enemy)
 			add_child(_foes[enemy.id])
 		_foes[enemy.id].show_at(fraction, delta)
+		if _sim.fog.enabled and not _sim.fog.is_explored(enemy.cell()):
+			_foes[enemy.id].visible = false
 	if _foes.size() > _sim.raids.foes.size():
 		for id: int in _foes.keys():
 			if _sim.raids.foe(id) == null:
@@ -424,6 +427,8 @@ func _move_scene(delta: float) -> void:
 	daylight.stars = move_toward(daylight.stars, _skies.show_at(camera, camera.distance, delta), delta * 0.4)
 	_drift.follow(camera.focus, camera.distance)
 	_mist.show_at(daylight.hour, camera.distance)
+	if _cloud_fog:
+		_cloud_fog.show_at(daylight.hour)
 	_mirror.follow(camera, daylight.air, delta)
 	_finish.set_shader_parameter(&"haze", daylight.haze_on(camera))
 	_finish.set_shader_parameter(&"day", 1.0 - 0.45 * daylight.lamp_power / 1.5)
@@ -497,7 +502,7 @@ func hovered_foe() -> Foe:
 	var best := PICK_PIXELS * 1.3
 	for view: FoeView3D in _foes.values():
 		var middle := view.position + Vector3(0, 0.6, 0)
-		if not view.foe.spotted or camera.is_position_behind(middle):
+		if not view.foe.spotted or not view.visible or camera.is_position_behind(middle):
 			continue
 		var gap := camera.unproject_position(middle).distance_to(mouse)
 		if gap < best:

@@ -108,12 +108,15 @@ func _light_fire(pack: Pack) -> Node3D:
 
 func _roam(pack: Pack, camp: Dictionary, delta: float) -> void:
 	var is_fighting := _sim.expeditions.is_fighting(pack)
+	var hidden_in_fog := _sim.fog.enabled and not _sim.fog.is_explored(pack.spot)
 	var views: Array[FoeView3D] = camp.views
 	while views.size() > pack.count:
 		views.pop_back().queue_free()
+	if camp.fire:
+		camp.fire.visible = not hidden_in_fog
 	for i in views.size():
 		var enemy := views[i].foe
-		views[i].visible = not is_fighting
+		views[i].visible = not is_fighting and not hidden_in_fog
 		if delta > 0.0 and randf() < delta * 0.12:
 			# เว้นกองไฟตรงกลางไว้
 			var goal := Vector2(pack.spot) + Vector2.from_angle(randf() * TAU) * ROAM * sqrt(randf_range(0.2, 1.0))
@@ -128,7 +131,7 @@ func _roam(pack: Pack, camp: Dictionary, delta: float) -> void:
 	var mark: Mark = camp.mark
 	var camera := get_viewport().get_camera_3d()
 	var top := Grid3D.stand(Vector2(pack.spot)) + Vector3.UP * (4.4 if pack.kind == Foe.Kind.OGRE else 2.8)
-	mark.visible = camera != null and not is_fighting and not camera.is_position_behind(top)
+	mark.visible = camera != null and not is_fighting and not hidden_in_fog and not camera.is_position_behind(top)
 	if mark.visible:
 		mark.scale = Vector2.ONE * clampf(52.0 / camera.global_position.distance_to(top), 0.7, 1.0)
 		mark.position = camera.unproject_position(top) - mark.pivot_offset + Vector2(0, sin(Time.get_ticks_msec() / 420.0) * 2.0)
