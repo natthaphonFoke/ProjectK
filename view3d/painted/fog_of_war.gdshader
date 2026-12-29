@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, depth_test_disabled, cull_disabled, fog_disabled, shadows_disabled;
-// ทะเลหมอกตอนเช้าบนดอย (Fog of War แบบควัน/หมอกบรรยากาศ ไม่มีก้อนโมเดล 3D แข็งๆ)
-// พื้นที่ที่ยังไม่สำรวจจะถูกคลุมด้วยม่านหมอกและเงาสีเย็นมัวๆ พอมองเห็นเค้าโครงทาง ป่า และภูเขาลึกเข้าไปจางๆ แต่ไม่เห็นชัด
+// ทะเลหมอกตอนเช้าบนดอยแบบลอยตัว (Volumetric Multi-Layer Floating Sea of Mist)
+// ไม่มีก้อนโมเดล 3D แข็งๆ ใช้การไล่แสงผ่านชั้นควันหมอก 8 ชั้นตามแนวสายตา ให้หมอกลอยตัวขึ้นเหนือยอดไม้และหุบเขา
+// พื้นที่ที่ยังไม่สำรวจจะเบลอมัวและมีทะเลหมอกลอยคลุม พอมองเห็นเค้าโครงทางและสันเขาลึกเข้าไปจางๆ
 
 #include "painted.gdshaderinc"
 
@@ -13,14 +14,20 @@ uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 global uniform sampler2D land_heights : filter_linear, repeat_disable;
 uniform vec2 map_size = vec2(64.0, 64.0);
 uniform float cell_size = 2.0;
-// สีหมอกตามช่วงเวลาของวัน (ยอดหมอกสว่างนวล + แอ่งหมอกสีเย็นอมเทาฟ้า)
-uniform vec3 mist_bright = vec3(0.91, 0.94, 0.96);
-uniform vec3 mist_deep = vec3(0.56, 0.66, 0.76);
-uniform vec3 shadow_tint = vec3(0.58, 0.67, 0.77);
+// สีหมอกตามช่วงเวลาของวัน (ยอดหมอกสว่างนวลโดนแดด + แอ่งหมอกสีฟ้าเย็น + เงาหม่นในหมอก)
+uniform vec3 mist_bright = vec3(0.96, 0.98, 0.99);
+uniform vec3 mist_deep = vec3(0.66, 0.76, 0.87);
+uniform vec3 shadow_tint = vec3(0.68, 0.77, 0.88);
 uniform float strength = 1.0;
 
 float land_at(vec2 at) {
 	return textureLod(land_heights, ((at / cell_size + 0.5) * 4.0 + 0.5) / vec2(textureSize(land_heights, 0)), 0.0).r;
+}
+
+float hash12(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
 }
 
 void vertex() {
@@ -28,83 +35,137 @@ void vertex() {
 }
 
 void fragment() {
-	float depth = textureLod(depth_map, SCREEN_UV, 0.0).r;
-	// ไม่คลุมท้องฟ้าเหนือขอบฟ้า
-	if (depth >= 0.99995 || strength <= 0.001) {
+	if (strength <= 0.001) {
 		discard;
 	}
-	vec4 seen = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, depth) * 2.0 - 1.0, 1.0);
-	vec3 at = (INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz;
+	float depth = textureLod(depth_map, SCREEN_UV, 0.0).r;
+	bool is_sky = depth >= 0.99995;
+	float sample_d = is_sky ? 0.5 : depth;
+	vec4 seen = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, sample_d) * 2.0 - 1.0, 1.0);
+	vec3 world_pt = (INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz;
 	vec3 eye = CAMERA_POSITION_WORLD;
-	if (at.y < WATER_AT) {
+	vec3 dir = normalize(world_pt - eye);
+
+	vec3 at = world_pt;
+	if (!is_sky && at.y < WATER_AT) {
 		at = eye + (at - eye) * ((eye.y - WATER_AT) / max(eye.y - at.y, 0.001));
 	}
-	float far = distance(at, eye);
-	if (far > 580.0) {
-		discard;
+	float surf_dist = is_sky ? 175.0 : min(distance(at, eye), 195.0);
+
+	// 1) ชั้นม่านหมอกและเบลอติดฉากพื้น/ป่า (เฉพาะจุดที่ไม่ใช่ท้องฟ้า) เพื่อให้ด้านในหมอกดูมัวแต่พอมองเห็นเค้าโครงทาง
+	float base_alpha = 0.0;
+	vec3 base_col = vec3(0.0);
+	if (!is_sky && surf_dist < 560.0) {
+		vec2 d_a = at.xz - WIND * now * 0.36;
+		vec2 d_b = at.xz * 1.3 + vec2(-WIND.y, WIND.x) * now * 0.22;
+		float nb = textureLod(noise, d_a * 0.008 + vec2(0.11, 0.27), 0.0).r;
+		float nm = textureLod(noise, d_b * 0.020 + vec2(0.43, 0.19), 0.0).r;
+		vec2 curl = (vec2(nb, nm) - 0.5) * 4.2;
+		vec2 uv = clamp(((at.xz + curl) / cell_size + 0.5) / map_size, vec2(0.001), vec2(0.999));
+		vec4 f_surf = textureLod(fog_map, uv, 0.0);
+		float surf_mask = smoothstep(0.06, 0.88, f_surf.r + (nb - 0.5) * 0.20 * smoothstep(0.02, 0.35, f_surf.r));
+		if (surf_mask > 0.005) {
+			vec2 px = (1.0 / VIEWPORT_SIZE) * mix(1.0, 3.8, surf_mask);
+			vec3 orig = textureLod(screen, SCREEN_UV, 0.0).rgb;
+			vec3 blurred = orig * 0.32;
+			blurred += textureLod(screen, SCREEN_UV + vec2(px.x, 0.0), 0.0).rgb * 0.14;
+			blurred += textureLod(screen, SCREEN_UV - vec2(px.x, 0.0), 0.0).rgb * 0.14;
+			blurred += textureLod(screen, SCREEN_UV + vec2(0.0, px.y), 0.0).rgb * 0.14;
+			blurred += textureLod(screen, SCREEN_UV - vec2(0.0, px.y), 0.0).rgb * 0.14;
+			blurred += textureLod(screen, SCREEN_UV + px * 0.8, 0.0).rgb * 0.06;
+			blurred += textureLod(screen, SCREEN_UV - px * 0.8, 0.0).rgb * 0.06;
+			float lum = dot(blurred, vec3(0.299, 0.587, 0.114));
+			vec3 muted = mix(vec3(lum), blurred, 0.38) * paint(shadow_tint) * 0.80;
+			float bill = nb * 0.62 + nm * 0.38;
+			vec3 low_mist = paint(mix(mist_deep, mist_bright, smoothstep(0.30, 0.82, bill)));
+			float heard_thin = 1.0 - f_surf.g * 0.16;
+			base_col = mix(muted, low_mist, clamp(mix(0.32, 0.58, bill) * surf_mask * heard_thin, 0.0, 0.62));
+			base_alpha = clamp(surf_mask * 0.72 * heard_thin, 0.0, 0.74);
+		}
 	}
 
-	// เส้นควันหมอกไหลช้าๆ ตามลม 3 ชั้น เพื่อให้ขอบหมอกและทะเลหมอกพลิ้วธรรมชาติไม่เป็นวงกลมแข็งๆ
-	vec2 drift1 = at.xz - WIND * now * 0.42;
-	vec2 drift2 = at.xz * 1.35 + vec2(-WIND.y, WIND.x) * now * 0.24 - WIND * now * 0.18;
-	vec2 drift3 = at.xz * 0.55 - WIND * now * 0.16;
+	// 2) ชั้นทะเลหมอกลอยตัว 8 ชั้น (Volumetric Rising Sea-of-Mist) ลอยสูงเหนือพื้นและยอดไม้ (h = 1.5m..14m)
+	// สร้างมิติความลึกและควันหมอกที่ลอยพริ้วขึ้นไปในอากาศจริง พร้อมจางเนียนก่อนขอบฟ้าไม่ให้เป็นริ้วบนฟ้าไกล
+	float t_min = 6.0;
+	float t_max = min(surf_dist, 145.0);
+	float sky_fade = is_sky ? smoothstep(0.08, -0.02, dir.y) : 1.0;
+	vec3 vol_col = vec3(0.0);
+	float vol_alpha = 0.0;
+	if (t_max > t_min + 1.0 && sky_fade > 0.01) {
+		float jitter = hash12(FRAGCOORD.xy) - 0.5;
+		const int STEPS = 8;
+		vec3 col_deep_lin = paint(mist_deep);
+		vec3 col_bright_lin = paint(mist_bright);
 
-	float n_broad = textureLod(noise, drift3 * 0.0065 + vec2(0.11, 0.27), 0.0).r;
-	float n_mid = textureLod(noise, drift1 * 0.0135 + vec2(0.43, 0.19), 0.0).r;
-	float n_wisp = textureLod(noise, drift2 * 0.0290 + vec2(0.71, 0.61), 0.0).r;
-	float billow = n_broad * 0.48 + n_mid * 0.34 + n_wisp * 0.18;
+		for (int i = 0; i < STEPS; i++) {
+			float f = clamp((float(i) + 0.5 + jitter * 0.65) / float(STEPS), 0.01, 0.99);
+			// กระจายระยะให้ละเอียดช่วงใกล้-กลาง และครอบคลุมถึงแนวเขาไกล
+			float t = mix(t_min, t_max, f * f * 0.42 + f * 0.58);
+			vec3 p = eye + dir * t;
 
-	// บิดพิกัดอ่าน fog_map ด้วยควันเล็กน้อย เพื่อให้ชายขอบหมอกรอบหมู่บ้านม้วนตัวเหมือนหมอกจริง
-	vec2 curl = (vec2(n_mid, n_wisp) - 0.5) * 4.4;
-	vec2 uv = clamp(((at.xz + curl) / cell_size + 0.5) / map_size, vec2(0.001), vec2(0.999));
-	vec4 fog_sample = textureLod(fog_map, uv, 0.0);
-	float raw_unseen = fog_sample.r;
-	float heard = fog_sample.g;
+			// ตรวจขอบแผนที่อย่างนุ่มนวลและจางลงเมื่อไกลมาก เพื่อไม่ให้เกิดริ้วแนวตั้งตรงขอบฟ้า
+			vec2 cell_f = p.xz / cell_size + 0.5;
+			vec2 uv = cell_f / map_size;
+			if (uv.x <= 0.015 || uv.x >= 0.985 || uv.y <= 0.015 || uv.y >= 0.985) {
+				continue;
+			}
+			float edge_fade = smoothstep(0.015, 0.07, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+			float far_fade = smoothstep(148.0, 68.0, t);
 
-	// ไล่ระดับความหนาที่ชายขอบอย่างนุ่มนวล
-	float mask = smoothstep(0.05, 0.88, raw_unseen + (billow - 0.5) * 0.22 * smoothstep(0.02, 0.35, raw_unseen));
-	if (mask <= 0.003) {
-		discard;
+			float ground = max(land_at(p.xz), WATER_AT);
+			float h = p.y - ground;
+			// ช่วงความสูงที่ทะเลหมอกลอยตัวอยู่ (ลอยตั้งแต่ระดับพื้นขึ้นไปจนพ้นยอดไม้ ~14 เมตร)
+			if (h < -1.0 || h > 16.0) {
+				continue;
+			}
+
+			// ควันหมอกแต่ละความสูงไหลเร็วต่างกันเล็กน้อย และมีคลื่นยอดหมอกเป็นลอนนุ่มๆ
+			float layer_speed = 0.34 + clamp(h * 0.025, 0.0, 0.30);
+			vec2 p_drift1 = p.xz - WIND * now * layer_speed + vec2(h * 0.22, -h * 0.14);
+			vec2 p_drift2 = p.xz * 1.45 + vec2(-WIND.y, WIND.x) * now * (layer_speed * 0.55) - WIND * now * 0.15;
+			float n1 = textureLod(noise, p_drift1 * 0.0075 + vec2(0.17, 0.31), 0.0).r;
+			float n2 = textureLod(noise, p_drift2 * 0.0185 + vec2(0.61, 0.13), 0.0).r;
+			float billow = n1 * 0.60 + n2 * 0.40;
+
+			// บิดขอบ fog_map ตามควันหมอก ให้ชายหมอกลอยม้วนตัวเป็นระลอก
+			vec2 curl = (vec2(n1, n2) - 0.5) * 4.8;
+			vec2 fog_uv = clamp(((p.xz + curl) / cell_size + 0.5) / map_size, vec2(0.001), vec2(0.999));
+			vec4 fs = textureLod(fog_map, fog_uv, 0.0);
+			float f_mask = smoothstep(0.08, 0.85, fs.r + (billow - 0.5) * 0.24 * smoothstep(0.03, 0.35, fs.r));
+			if (f_mask <= 0.01) {
+				continue;
+			}
+
+			// โปรไฟล์ความลอยตัว: ลอยหนาเป็นแพนุ่มๆ ช่วง h = 1.8m..9.5m (เหนือพื้นและคลอเคลียยอดไม้!) แล้วยอดบนเป็นคลื่นลอนจางสู่ฟ้า
+			float rise_bottom = smoothstep(-0.8, 2.4, h);
+			float cloud_ceiling = 7.8 + billow * 6.8;
+			float soft_top = 1.0 - smoothstep(cloud_ceiling - 4.2, cloud_ceiling + 1.8, h);
+			float wisp_shape = smoothstep(0.24, 0.80, billow + 0.14 * (1.0 - smoothstep(1.5, 9.5, h)));
+			float heard_thin = 1.0 - fs.g * 0.16;
+
+			float step_density = f_mask * edge_fade * far_fade * sky_fade * rise_bottom * soft_top * wisp_shape * heard_thin * 0.32;
+
+			// แสงแดดตอนเช้าจับยอดหมอกที่ลอยสูงเป็นสีขาวครีมสว่าง ขณะที่ฐานหมอกด้านล่างอมฟ้าเย็นมีมิติ
+			float sun_lift = clamp(smoothstep(1.5, 10.5, h) * 0.65 + smoothstep(0.35, 0.82, billow) * 0.45, 0.0, 1.0);
+			vec3 slice_col = mix(col_deep_lin, col_bright_lin, sun_lift);
+			slice_col = mix(slice_col, col_bright_lin * vec3(1.05, 1.00, 0.90), fs.g * 0.22);
+
+			// ผสมแบบ front-to-back volumetric transmittance
+			float contrib = step_density * (1.0 - vol_alpha);
+			vol_col += slice_col * contrib;
+			vol_alpha += contrib;
+			if (vol_alpha > 0.84) {
+				break;
+			}
+		}
 	}
 
-	// หมอกจะหนาในแอ่งหุบเขาและทางเดินต่ำๆ ยอดเขาและยอดสนสูงๆ จะโผล่เป็นเงารางๆ พ้นทะเลหมอก
-	float ground = land_at(at.xz);
-	float above_ground = max(at.y - max(ground, WATER_AT), 0.0);
-	float valley_hold = mix(1.0, 0.74, smoothstep(2.5, 11.5, above_ground));
-	float peak_peek = 1.0 - smoothstep(7.5, 16.0, ground) * 0.26;
-	float fog_density = mask * valley_hold * peak_peek;
-
-	// เบลอภาพฉากด้านหลังเบาๆ ในเขตหมอกเพื่อให้ดูมัวลึกลับเหมือนมองผ่านควันหมอกตอนเช้า
-	vec2 px = (1.0 / VIEWPORT_SIZE) * mix(1.2, 4.2, fog_density);
-	vec3 orig = textureLod(screen, SCREEN_UV, 0.0).rgb;
-	vec3 blurred = orig * 0.28;
-	blurred += textureLod(screen, SCREEN_UV + vec2(px.x, 0.0), 0.0).rgb * 0.12;
-	blurred += textureLod(screen, SCREEN_UV - vec2(px.x, 0.0), 0.0).rgb * 0.12;
-	blurred += textureLod(screen, SCREEN_UV + vec2(0.0, px.y), 0.0).rgb * 0.12;
-	blurred += textureLod(screen, SCREEN_UV - vec2(0.0, px.y), 0.0).rgb * 0.12;
-	blurred += textureLod(screen, SCREEN_UV + px * 0.85, 0.0).rgb * 0.06;
-	blurred += textureLod(screen, SCREEN_UV - px * 0.85, 0.0).rgb * 0.06;
-	blurred += textureLod(screen, SCREEN_UV + vec2(px.x, -px.y) * 0.85, 0.0).rgb * 0.06;
-	blurred += textureLod(screen, SCREEN_UV + vec2(-px.x, px.y) * 0.85, 0.0).rgb * 0.06;
-
-	// ลดความสดและหม่นแสงในหมอกให้ดูลึกลับ แต่ยังพอมองเห็นเค้าโครงทางและป่าด้านในจางๆ
-	float lum = dot(blurred, vec3(0.299, 0.587, 0.114));
-	vec3 muted_scene = mix(vec3(lum), blurred, 0.34) * paint(shadow_tint) * 0.78;
-
-	// ทะเลหมอก 2 โทน + ริ้วควันหมอกไหลตามสันเขา: ยอดหมอกสว่างนวล ตัดกับแอ่งหมอกสีฟ้าเย็นอมขาว
-	float ribbon = smoothstep(0.30, 0.82, n_broad * 0.60 + n_wisp * 0.40);
-	float wisp_crest = clamp(smoothstep(0.24, 0.78, billow) * 0.65 + ribbon * 0.45, 0.0, 1.0);
-	vec3 mist_col = paint(mix(mist_deep, mist_bright, wisp_crest));
-	// จุดที่ได้ยินเสียง (?) ให้ม่านหมอกโปร่งขึ้นนิดหนึ่งพร้อมประกายอุ่นจางๆ
-	float heard_thin = 1.0 - heard * 0.18;
-	mist_col = mix(mist_col, paint(mist_bright * vec3(1.05, 1.00, 0.90)), heard * 0.28);
-
-	// ผสมภาพเบลอหม่นเข้ากับควันหมอก เพื่อให้มองเห็นเค้าโครงทางลึกเข้าไปได้บ้างแต่ไม่ชัดเท่าพื้นที่เปิดแล้ว
-	float veil = clamp(mix(0.48, 0.82, wisp_crest) * fog_density * heard_thin, 0.0, 0.85);
-	vec3 final_col = mix(muted_scene, mist_col, veil);
-
-	// ความโปร่งใสโดยรวมที่ขอบหมอกจะค่อยๆ ละลายเข้าสู่โลกปกติอย่างไร้รอยต่อ
-	float alpha = clamp(fog_density * strength * mix(0.84, 0.94, wisp_crest) * heard_thin, 0.0, 0.92);
-	ALBEDO = final_col;
-	ALPHA = alpha;
+	// รวมชั้นหมอกลอยตัวด้านหน้า (vol) ทับลงบนชั้นฉากมัวด้านหลัง (base)
+	vec3 out_premult = vol_col + base_col * base_alpha * (1.0 - vol_alpha);
+	float out_alpha = clamp((vol_alpha + base_alpha * (1.0 - vol_alpha)) * strength, 0.0, 0.90);
+	if (out_alpha <= 0.004) {
+		discard;
+	}
+	ALBEDO = out_premult / max(vol_alpha + base_alpha * (1.0 - vol_alpha), 0.001);
+	ALPHA = out_alpha;
 }
