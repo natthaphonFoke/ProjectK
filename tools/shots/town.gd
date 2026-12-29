@@ -46,6 +46,8 @@ func go()->void:
 	for q in Town.cells_in(Rect2i(Vector2i.ZERO,w.size)):
 		if w.terrain_at(q)==5 and (not at.has("ramp") or (Vector2(q-c)).length()<(at["ramp"]-Vector2(c)).length()): at["ramp"]=Vector2(q)
 	if t.road_cells().filter(t.is_water).size(): at["river"]=Vector2(t.road_cells().filter(t.is_water)[0])
+	# ปกติบ้านในฉากถ่ายขึ้นเองทันที ใส่ LEASE=1 เพื่อดูระบบเช่าที่ (Leases) จริง
+	s.leases.enabled=OS.get_environment("LEASE")!=""
 	if OS.get_environment("HOMES"):
 		for q in [sc+up*2,Vector2i(at["ramp"]),Vector2i(at["fall"])]:
 			s.paint_homes(Town.cells_in(Rect2i(q-Vector2i(4,4),Vector2i(9,9))).filter(func(x): return w.terrain_at(x)==0))

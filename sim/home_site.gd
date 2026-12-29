@@ -17,6 +17,8 @@ var ways := 0
 var trees := 0
 ## ต่อเติมสูงขึ้นแล้วกี่ขั้น (HomeGrowth)
 var grown := 0
+## ยังเป็นเต็นท์ (Leases)
+var tent := false
 ## บิตละช่องของที่ดินที่อยู่เหนือน้ำ ช่องที่ i จากซ้าย j จากหลังบ้านคือบิต j * MOST + i
 var stands := 0
 
@@ -94,7 +96,7 @@ func is_wet(side: int) -> bool:
 
 ## สองที่ตั้งที่ชื่อเหมือนกันต่อบ้านแบบเดียวกันได้
 func key() -> String:
-	return "%s +%d" % [ground_key(), grown]
+	return "%s +%d%s" % [ground_key(), grown, " tent" if tent else ""]
 
 
 ## ชื่อของที่ตั้งโดยไม่นับการต่อเติม บ้านที่โตขึ้นจึงยังเป็นหลังเดิม

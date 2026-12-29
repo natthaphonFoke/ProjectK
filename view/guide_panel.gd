@@ -61,7 +61,7 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 			"done": zoned.bind(Goods.Kind.WOOD)},
 		{"pictures": [&"card_zone_stone"], "text": "ทำแบบเดียวกันกับหิน เลือกเขตขุดหินแล้วลากคลุมก้อนหิน", "point": [BuildController.Tool.ZONE_STONE, &""],
 			"done": zoned.bind(Goods.Kind.STONE)},
-		{"pictures": [&"tile_homes", &"card_homes"], "text": "กดวงกลมรูปบ้าน (2) เลือกระบายบ้านแล้วลากข้างถนนเหมือนระบายสี บ้านจะขึ้นเองตามรูปที่ระบาย ยิ่งกว้างบ้านยิ่งใหญ่", "point": [BuildController.Tool.HOMES, &""],
+		{"pictures": [&"tile_homes", &"card_homes"], "text": "กดวงกลมรูปบ้าน (2) เลือกที่ดินให้เช่าแล้วลากข้างถนนเหมือนระบายสี ชาวบ้านจะมากางเต็นท์ จ่ายค่าเช่า แล้วเก็บเงินสร้างบ้านเอง", "point": [BuildController.Tool.HOMES, &""],
 			"done": has.bind([BuildingTypes.COTTAGE])},
 		{"pictures": [&"tile_wheat", &"card_farm", &"card_hunter"], "text": "ทุกคนต้องกิน กดวงกลมรูปทุ่งข้าว (4) สร้างไร่ หรือกระท่อมพรานใกล้ป่า", "point": [BuildController.Tool.BUILDING, BuildingTypes.FARM],
 			"done": has.bind([BuildingTypes.FARM, BuildingTypes.HUNTER])},

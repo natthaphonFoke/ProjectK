@@ -33,7 +33,7 @@ const MORE_ROADS: Array[int] = [1, 2, 7, 8]
 const TREES_HINT := "กดค้างแล้วลากเพื่อปลูกต้นไม้ ไม่เสียของ แต่ตัดแล้วได้ไม้น้อยกว่าป่าเดิม\nกด R เปลี่ยนขนาด, Shift ค้างเพื่อถอน"
 const ROAD_HINT := "กดค้างแล้วลากเหมือนระบายสี\nกด R เปลี่ยนขนาด เล็ก กลาง ใหญ่"
 const TOOL_NAMES: Dictionary[int, String] = {
-	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ระบายบ้าน", BuildController.Tool.WORKS: "ระบายย่านงาน", BuildController.Tool.TREES: "ระบายต้นไม้",
+	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ที่ดินให้เช่า", BuildController.Tool.WORKS: "ระบายย่านงาน", BuildController.Tool.TREES: "ระบายต้นไม้",
 	BuildController.Tool.RAISE: "ยกเนิน", BuildController.Tool.LOWER: "ลดเนิน", BuildController.Tool.DIG: "ขุดน้ำ", BuildController.Tool.FILL: "ถมน้ำ",
 	BuildController.Tool.ZONE_WOOD: "เขตตัดไม้", BuildController.Tool.ZONE_STONE: "เขตขุดหิน", BuildController.Tool.ZONE_CLEAR: "ยกเลิกเขต",
 }
@@ -43,7 +43,7 @@ const TOOL_PICTURES: Dictionary[int, StringName] = {
 	BuildController.Tool.ZONE_WOOD: &"zone_wood", BuildController.Tool.ZONE_STONE: &"zone_stone", BuildController.Tool.ZONE_CLEAR: &"zone_clear",
 }
 
-const HOMES_HINT := "กดค้างแล้วลากเหมือนระบายสี บ้านจะขึ้นเองตามรูปที่ระบาย\nระบายน้อยได้กระท่อมหลังเล็ก ระบายกว้างได้หลังใหญ่และเป็นชุมชนที่มีซอยและลาน\nวางถนนหรืออาคารทับได้ บ้านจะเปลี่ยนรูปตามที่ที่เหลือ"
+const HOMES_HINT := "กดค้างแล้วลากเหมือนระบายสี เพื่อเปิดที่ดินให้เช่า ไม่เสียของในคลัง\nคนที่ยังไม่มีบ้านมากางเต็นท์และจ่ายค่าเช่าทุกเย็น เก็บเงินพอแล้วซื้อไม้หินสร้างบ้านเอง\nระบายกว้างได้หลังใหญ่และมีซอยกับลาน วางถนนหรืออาคารทับได้"
 const WORKS_HINT := "ระบายที่ข้างถนนไว้ให้คนทำงาน ชาวบ้านที่มีฝีมือและอยากมีร้านจะมาเปิดเอง\nเลือกจากสิ่งที่เมืองยังขาดกับสิ่งที่คนถนัด วันละร้าน เมื่อของในคลังเหลือพอ"
 
 ## หมวดที่เปิดอยู่ -1 คือไม่ได้เปิด
@@ -239,7 +239,7 @@ static func _name_of(type: StringName) -> String:
 
 static func _cost(tool: BuildController.Tool, type: StringName) -> Dictionary[int, int]:
 	if tool == BuildController.Tool.HOMES:
-		return Quarter.cost_of(1)
+		return {}
 	if BuildController.LAND_WORKS.has(tool):
 		return Earthworks.cost_of(BuildController.LAND_WORKS[tool], 1)
 	if tool == BuildController.Tool.UPGRADE:

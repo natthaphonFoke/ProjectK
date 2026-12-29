@@ -126,6 +126,9 @@ func _refresh() -> void:
 		home = whole
 		chosen.emit(home)
 	var site := town.site_of(home)
+	if home.is_tent:
+		_show_tent(site)
+		return
 	var is_top := home.tier >= BuildingTypes.MAX_TIER
 	var next := mini(home.tier + 1, BuildingTypes.MAX_TIER)
 	_title.text = town.name_of(home)
@@ -152,9 +155,45 @@ func _refresh() -> void:
 		Kit.fill_price(_price, town.upgrade_cost_of(home), 15, 0, town.stock)
 		_go.text = "ยกระดับเป็น%s" % BuildingTypes.TIER_NAMES[next]
 		_go.disabled = error != Town.UpgradeError.OK
+	_reason.add_theme_color_override(&"font_color", Kit.BAD)
 	_reason.visible = not is_top and error != Town.UpgradeError.OK
 	_reason.text = "กำลังสร้างอยู่" if not home.is_done() else "ต้องติดถนนก่อน" if error == Town.UpgradeError.NOT_HOME \
 		else "ในคลังขาด %s" % Goods.describe(town.stock.missing(town.upgrade_cost_of(home))) if error == Town.UpgradeError.CANT_AFFORD else BuildController.UPGRADE_TEXT[error]
+	reset_size()
+
+
+## เต็นท์: เทียบกับบ้านที่ครอบครัวกำลังเก็บเงินสร้าง ผู้เล่นไม่ต้องกดอะไร
+func _show_tent(site: HomeSite) -> void:
+	var town := _sim.town
+	var house := HomeSite.of(town, HomePlan.Lot.of(home))
+	house.look = site.look
+	house.style = site.style
+	_title.text = town.name_of(home)
+	_pictures[0].texture = HomePictures.of(home, 0, site)
+	_pictures[1].texture = HomePictures.of(home, 0, house)
+	_names[0].text = "เต็นท์"
+	_names[1].text = BuildingTypes.TIER_NAMES[0]
+	_names[0].add_theme_color_override(&"font_color", Kit.SOFT)
+	_next.show()
+	_arrow.show()
+	_pictures[0].custom_minimum_size.x = PICTURE.x
+	_fill(0, str(Housing.places_of(home)), str(Housing.places_of(home, 0)))
+	_fill(1, "0", "0")
+	_fill(2, "%d" % roundi(Memories.TENT_EFFECT * 100.0), "0")
+	(_cells.get_child(0) as Control).tooltip_text = ""
+	(_cells.get_child(1) as Control).tooltip_text = "ค่าเช่าที่ดินวันละ %d เหรียญ" % Leases.rent_of(home)
+	_show_people()
+	var cost := town.quarter.worth_as_house(home)
+	var price := Leases.price_of(cost)
+	var saved := home.fund
+	var missing := town.stock.missing(cost)
+	_price.show()
+	Kit.fill_price(_price, cost, 15, 0, town.stock)
+	_go.hide()
+	_reason.show()
+	_reason.add_theme_color_override(&"font_color", Kit.BAD if saved >= price and missing else Kit.SOFT)
+	_reason.text = "ค่าเช่าวันละ %d เหรียญ\n%s" % [Leases.rent_of(home), "เก็บเงินสร้างบ้านได้ %d จาก %d เหรียญ" % [saved, price] if saved < price
+		else "เงินครบแล้ว แต่ในคลังขาด %s" % Goods.describe(missing) if missing else "ต้องติดถนนก่อนจึงสร้างได้" if not home.connected else "เงินครบแล้ว จะซื้อของสร้างบ้านเย็นนี้"]
 	reset_size()
 
 

@@ -10,6 +10,8 @@ static func capacity_of(building: Building) -> int:
 ## ที่อยู่ในอาคารนี้ถ้าติดถนนแล้ว ใส่ at เพื่อถามว่าถ้าเป็นขั้นนั้นจะอยู่ได้กี่คน
 static func places_of(building: Building, at := -1) -> int:
 	var tier := building.tier if at < 0 else at
+	if building.is_tent and at < 0:
+		return tent_places(building.area())
 	if building.in_quarter:
 		var area := building.area()
 		return BuildingTypes.HOME_PLACES[area] + BuildingTypes.home_bonus(area) * tier + HomeGrowth.places(area) * building.grown if building.is_done() else building.kept
@@ -17,6 +19,11 @@ static func places_of(building: Building, at := -1) -> int:
 		return 0
 	return BuildingTypes.HOUSING.get(building.type, 0) + (BuildingTypes.BLOCK_HOUSING_BONUS if building.is_merged() else 0) \
 		+ BuildingTypes.FINE_HOUSING_BONUS * tier
+
+
+## เต็นท์อยู่ได้ครึ่งเดียวของบ้านบนที่ดินเท่ากัน
+static func tent_places(area: int) -> int:
+	return ceili(BuildingTypes.HOME_PLACES[area] / 2.0)
 
 
 static func total(town: Town) -> int:

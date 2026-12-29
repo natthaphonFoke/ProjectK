@@ -17,6 +17,8 @@ const COST_SHARE := 0.5
 const LIMITS: Dictionary[StringName, int] = {
 	HomeRules.HUT: 1, HomeRules.HOME: 2, HomeRules.TOWN: 2, HomeRules.SHORE: 2, HomeRules.WHEEL: 1}
 
+## ที่เช่า: คนในบ้านจ่ายค่าต่อเติมเอง (Leases) null คือใช้ของเมือง
+var leases: Leases
 var _town: Town
 
 
@@ -66,7 +68,7 @@ func end_day(lived_in: Dictionary[int, bool]) -> void:
 		if not home.in_quarter:
 			continue
 		homes += 1
-		if home.grown < MOST and home.is_done() and home.connected and lived_in.has(home.id) and home.grown < limit_of(_town, home):
+		if home.grown < MOST and not home.is_tent and home.is_done() and home.connected and lived_in.has(home.id) and home.grown < limit_of(_town, home):
 			ready.append(home)
 	var middle := Vector2(_town.world.size) / 2.0
 	ready.sort_custom(func(a: Building, b: Building) -> bool:
@@ -82,7 +84,11 @@ func end_day(lived_in: Dictionary[int, bool]) -> void:
 		var cost := cost_of(home.area())
 		if cost.keys().any(func(kind: int) -> bool: return _town.stock.amount(kind) < cost[kind] * SPARE + _town.quarter.reserve.get(kind, 0)):
 			continue
-		_town.stock.spend(cost)
+		if leases and leases.enabled:
+			if not leases.buy(leases.family_of(home), cost, SPARE):
+				continue
+		else:
+			_town.stock.spend(cost)
 		home.grown += 1
 		done.append(home)
 	if not done.is_empty():

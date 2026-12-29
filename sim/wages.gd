@@ -42,6 +42,8 @@ var tax := Level.FAIR
 ## สมุดบัญชีของเย็นล่าสุด: day wages tax meals goods drinks homes workers idle unpaid
 var book: Dictionary = {}
 var market: Market
+## เมืองที่ให้เช่าที่ขายข้าวถูกลง คนจึงมีเงินเก็บสร้างบ้าน (Leases)
+var meal_price := MEAL_PRICE
 var _drinks := 0
 var _town: Town
 var _trade: Trade
@@ -104,7 +106,7 @@ func pay_day(day: int, homes: int) -> void:
 			_memories.record(villager, Memories.Kind.UNPAID)
 		else:
 			villager.unpaid = 0
-		var bill := mini(roundi(villager.meals * MEAL_PRICE), villager.purse)
+		var bill := mini(roundi(villager.meals * meal_price), villager.purse)
 		villager.purse -= bill
 		meals += bill
 	_trade.earn(meals - given)

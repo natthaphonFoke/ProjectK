@@ -72,6 +72,7 @@ const HUNGRY_EFFECT := -0.08
 const STARVING_EFFECT := -0.3
 const TIRED_EFFECT := -0.1
 const NO_HOUSE_EFFECT := -0.08
+const TENT_EFFECT := -0.03
 const LONELY_EFFECT := -0.08
 const FINE_HOME_EFFECT := 0.08
 ## คฤหาสน์ดีกว่าบ้านงามอีกเท่านี้
@@ -200,6 +201,8 @@ func _conditions(villager: Villager) -> Array[Dictionary]:
 		found.append({"text": "เหนื่อยจัด", "effect": TIRED_EFFECT})
 	if _town.buildings.has(villager.home) and _town.buildings[villager.home].type != BuildingTypes.COTTAGE:
 		found.append({"text": "ยังไม่มีบ้านของตัวเอง", "effect": NO_HOUSE_EFFECT})
+	elif _town.buildings.has(villager.home) and _town.buildings[villager.home].is_tent:
+		found.append({"text": "ยังนอนในเต็นท์", "effect": TENT_EFFECT})
 	elif _town.buildings.has(villager.home) and _town.buildings[villager.home].tier > 0:
 		var tier := _town.buildings[villager.home].tier
 		found.append({"text": "อยู่%s" % ("คฤหาสน์หรู" if tier > 1 else "บ้านหลังงาม"), "effect": joy_of_tier(tier)})

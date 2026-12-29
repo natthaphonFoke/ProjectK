@@ -5777,3 +5777,98 @@ func test_a_grown_home_is_taller_and_fuller() -> void:
 				check(box.end.y < 11.0 and maxf(-box.position.x, box.end.x) < size.x + 0.85 and maxf(-box.position.z, box.end.z) < size.y + 1.0, "%s %s stays on its lot %s" % [look, size, box])
 	check(slim >= 12, "slim houses fill the gaps: %d" % slim)
 	check(taller >= 60, "nearly every grown home is taller: %d of 72" % taller)
+
+
+## ระบายแล้วได้แค่ที่ให้เช่า คนมากางเต็นท์ เก็บเงิน แล้วสร้างบ้านเอง
+func test_painted_land_is_leased() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.raids.peaceful = true
+	sim.stories.enabled = false
+	sim.leases.enabled = true
+	var town := sim.town
+	town.stock.capacity = 1000
+	town.stock.add(Goods.Kind.WOOD, 400)
+	town.stock.add(Goods.Kind.STONE, 400)
+	town.place_road(Town.road_path(Vector2i(26, 34), Vector2i(46, 34)))
+	town.paint_homes(Town.cells_in(Rect2i(34, 35, 12, 3)))
+	var wood := town.stock.amount(Goods.Kind.WOOD)
+	for i in 5:
+		town.grow_homes()
+	var homes := func() -> Array: return town.buildings.values().filter(func(b: Building) -> bool: return b.in_quarter)
+	check(homes.call().is_empty() and town.quarter.vacant().size() == town.quarter.plan.lots.size(), "painting only opens land, no empty houses")
+	check(sim.migration.housing() > Housing.total(town), "newcomers see land to rent")
+	while sim.leases.settle_in():
+		sim._settle()
+	var tents: Array = homes.call()
+	check(not tents.is_empty() and tents.all(func(b: Building) -> bool: return b.is_tent and b.is_done()), "the homeless pitch tents")
+	check(sim.villagers.all(func(v: Villager) -> bool: return town.buildings[v.home].is_tent) and town.stock.amount(Goods.Kind.WOOD) == wood, "everyone lives in a tent and the town paid nothing")
+	check(tents.all(func(b: Building) -> bool: return not sim.leases.family_of(b).is_empty()), "no tent without people")
+	var first: Building = tents[0]
+	check(town.name_of(first) == "เต็นท์บนที่เช่า" and town.check_upgrade(first.origin) == Town.UpgradeError.NOT_HOME, "a tent cannot be upgraded by hand")
+	var coins := sim.trade.coins
+	sim.leases.end_day()
+	check(sim.trade.coins == coins and first.is_tent, "people without money pay nothing and keep their tent")
+	var family := sim.leases.family_of(first)
+	var price := Leases.price_of(town.quarter.worth_as_house(first))
+	for who in family:
+		who.purse = price * 2
+	sim.leases.end_day()
+	check(not first.is_tent and not first.is_done() and first.kept > 0, "a family with savings starts its house")
+	check(sim.trade.coins == coins + price + Leases.rent_of_tent(first.area()), "rent and materials go to the town: %d" % (sim.trade.coins - coins))
+	check(town.stock.amount(Goods.Kind.WOOD) < wood and int(sim.wages.book.rent) > 0 and int(sim.wages.book.materials) == price, "goods leave the stock and the book tells it")
+	check(family.all(func(v: Villager) -> bool: return v.home == first.id), "they stay while it is built")
+	var copy := Simulation.from_data(sim.to_data())
+	check(copy.leases.enabled and copy.town.quarter.is_leased and copy.town.buildings.values().filter(func(b: Building) -> bool: return b.is_tent).size() == tents.size() - 1, "leases survive a save")
+	for who in sim.villagers.duplicate():
+		if who.home != first.id:
+			sim.villagers.erase(who)
+	sim.leases.end_day()
+	check(homes.call() == [first], "tents without people are taken down")
+
+
+## บ้านเดิมที่ผังเปลี่ยนใช้เงินของคนในบ้าน เต็นท์เปลี่ยนตามผังได้ฟรี
+func test_leased_homes_change_with_their_own_money() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.leases.enabled = true
+	var town := sim.town
+	town.stock.capacity = 1000
+	town.stock.add(Goods.Kind.WOOD, 400)
+	town.stock.add(Goods.Kind.STONE, 400)
+	town.place_road(Town.road_path(Vector2i(26, 34), Vector2i(46, 34)))
+	town.paint_homes(Town.cells_in(Rect2i(36, 35, 2, 2)))
+	var home := sim.leases.settle_in()
+	sim._settle()
+	check(home != null and home.area() == 4, "one lot, one tent")
+	if home == null:
+		return
+	town.paint_homes(Town.cells_in(Rect2i(36, 35, 3, 3)))
+	town.grow_homes()
+	check(home.is_tent and home.area() == 9, "a tent takes the wider lot for nothing: %d" % home.area())
+	town.erase_homes([Vector2i(38, 35), Vector2i(38, 36), Vector2i(38, 37), Vector2i(36, 37), Vector2i(37, 37)] as Array[Vector2i])
+	check(home.is_tent and home.area() == 4, "and gives it back")
+	town.build_over_tent(home)
+	town.finish(home)
+	town.paint_homes(Town.cells_in(Rect2i(36, 35, 3, 3)))
+	town.grow_homes()
+	check(home.area() == 4, "a poor family cannot pay for a bigger house")
+	for who in sim.leases.family_of(home):
+		who.purse = 100
+	town.grow_homes()
+	check(home.area() == 9 and not home.is_tent, "a family with money can")
+	check(home.grown == 0 and HomeGrowth.new(town).leases == null and sim.growth.leases == sim.leases, "growth is paid by the family too")
+
+
+## เต็นท์มีภาพ ไม่ล้นที่ดิน และเตี้ยกว่าบ้าน
+func test_tents_look_like_tents() -> void:
+	for look: StringName in [HomeRules.HOME, HomeRules.SHORE, HomeRules.TREE]:
+		for size: Vector2i in [Vector2i(1, 1), Vector2i(2, 1), Vector2i(2, 2), Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 4)]:
+			var site := HomeSite.new()
+			site.look = look
+			site.style = HomeRules.STREET
+			site.front = size
+			var house := HomeBuilder.build(site, 0, 3)
+			site.tent = true
+			var tent := HomeBuilder.build(site, 0, 3)
+			var box := tent.mesh.get_aabb()
+			check(tent.height < house.height and tent.height > 0.5 and tent.smokes.is_empty(), "%s %s is a tent" % [look, size])
+			check(maxf(-box.position.x, box.end.x) < size.x + 0.4 and maxf(-box.position.z, box.end.z) < size.y + 0.6, "%s %s stays on its lot %s" % [look, size, box])

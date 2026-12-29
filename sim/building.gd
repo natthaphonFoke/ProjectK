@@ -36,6 +36,10 @@ var block := Rect2i()
 var tier := 0
 ## ต่อเติมสูงขึ้นเองเพราะติดถนนกี่ขั้นแล้ว (HomeGrowth)
 var grown := 0
+## ยังเป็นเต็นท์บนที่เช่า คนในบ้านยังเก็บเงินสร้างบ้านไม่พอ (Leases)
+var is_tent := false
+## เหรียญที่คนในเต็นท์หยอดไว้สร้างบ้าน
+var fund := 0
 ## ของที่พร้อมให้มาเก็บ ใช้กับไร่ กระท่อมพราน และคอกแกะ
 var ready := 0.0
 ## น้ำในโอ่งของบ้าน 0 ถึง 1 (Water)
@@ -57,11 +61,13 @@ func is_done() -> bool:
 
 ## 0 เพิ่งวาง, 1 เสร็จแล้ว
 func progress() -> float:
+	if is_tent:
+		return 1.0
 	return clampf(1.0 - labor_left / labor_total(), 0.0, 1.0)
 
 
 func labor_total() -> float:
-	return BuildingTypes.HOME_LABOR[area()] if in_quarter else BuildingTypes.LABOR.get(type, 1.0)
+	return 0.0 if is_tent else BuildingTypes.HOME_LABOR[area()] if in_quarter else BuildingTypes.LABOR.get(type, 1.0)
 
 
 ## ใช้งานได้แล้ว บ้านที่กำลังต่อเติมคนยังอยู่ได้

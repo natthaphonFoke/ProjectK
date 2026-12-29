@@ -4,6 +4,10 @@ extends RefCounted
 ## บ้านหนึ่งแปลงเป็นเรือนแคบๆ หลายหลังซ้อนกัน สูงไม่เท่ากัน ด้านที่ติดบ้านอื่นชิดกันจนเห็นเป็นหมู่เดียว ที่เหลือเป็นสวน
 
 const FILE := preload("res://assets/models/home_parts.glb")
+## เต็นท์ของคนที่เพิ่งเช่าที่ (Leases) กางหลังหนึ่งต่อที่ดินราวเท่านี้ช่อง
+const TENT := preload("res://assets/models/h_tent.glb")
+const TENT_SIZE := 3.5
+const MOST_TENTS := 3
 ## ขนาดของชิ้นส่วน ต้องตรงกับ home_parts.py
 const GROUND := 1.30
 const UPPER := 1.15
@@ -74,6 +78,8 @@ const FORMS: Dictionary[StringName, Array] = {
 
 ## เรือนสี่เหลี่ยมหนึ่งหลัง พิกัดของที่ดิน +z คือหน้าบ้าน
 class Body:
+	## ด้านหลังตามผังก่อนหลังคาปั้นหยาขยับ
+	var plan_z0 := 0.0
 	var x0 := 0.0
 	var x1 := 0.0
 	var z0 := 0.0
@@ -200,7 +206,12 @@ static func mesh_of(part: StringName) -> Mesh:
 
 
 static func _load_parts() -> void:
-	var scene := FILE.instantiate()
+	for file: PackedScene in [FILE, TENT]:
+		_load_from(file)
+
+
+static func _load_from(file: PackedScene) -> void:
+	var scene := file.instantiate()
 	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var arrays := node.mesh.surface_get_arrays(0)
 		var from: Array = [arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_TEX_UV], arrays[Mesh.ARRAY_TEX_UV2]]
@@ -231,6 +242,10 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 	_number = number % 1000
 	_rng.seed = number
 	_is_soaked = site.water != 0 or site.stands != 0
+	if site.tent:
+		_plan_tents()
+		_leave_feet()
+		return _close()
 	match site.look:
 		HomeRules.TREE:
 			_plan_tree_house()
@@ -271,6 +286,11 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 	_fill_yard()
 	_is_loose = false
 	_leave_feet()
+	return _close()
+
+
+## ปิดก้อนบ้านให้เป็นภาพเดียว
+func _close() -> Home:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _points
@@ -281,6 +301,23 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 	_home.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_home.height = _home.mesh.get_aabb().end.y
 	return _home
+
+
+## เต็นท์เล็กๆ ตามขนาดที่ดิน หันหน้าออกถนน บนน้ำกางบนชานไม้
+func _plan_tents() -> void:
+	var wide := _site.front.x * Grid3D.CELL
+	var deep := _site.front.y * Grid3D.CELL
+	if _site.stands:
+		_stand_in_water()
+	var count := clampi(roundi(wide / TENT_SIZE), 1, MOST_TENTS)
+	var room := wide / count
+	var size := clampf(minf(room, deep) / TENT_SIZE * 0.92, 0.45, 0.95)
+	_is_loose = not _site.is_afloat()
+	for i in count:
+		var spare := maxf(deep - TENT_SIZE * size, 0.0) / 2.0
+		var at := Vector3(-wide / 2.0 + room * (i + 0.5), DECK if _site.is_afloat() else 0.0, _between(-spare, spare) * 0.6)
+		_put(&"h_tent", at, _between(-0.35, 0.35), Vector3.ONE * size * _between(0.92, 1.0))
+		_things.append(Vector3(at.x, at.z, TENT_SIZE * size / 2.0))
 
 
 ## บ้านบนพื้นไม้เหนือน้ำไม่แตะพื้น
@@ -401,6 +438,7 @@ func _plan_row() -> void:
 				body.floors = mini(tall, TALLEST)
 				body.steep = _between(1.0, 1.3)
 				body.along_x = wide > 2.35 or (wide > 1.45 and _chance(0.5))
+		body.plan_z0 = body.z0
 		_finish(body, i)
 		body.door = HomeSite.Face.FRONT
 		fronts.append(body)
@@ -505,7 +543,8 @@ func _plan_wings(fronts: Array[Body], back: float) -> void:
 		var body := fronts[i]
 		if body.form == Form.TOWER and _site.look != HomeRules.TOWN:
 			continue
-		var room := body.z0 - back
+		# ใช้ผังก่อนปรับหลังคา บ้านขั้นไหนก็มีเรือนหลังเหมือนกัน
+		var room := (body.plan_z0 if _site.look == HomeRules.SHORE else body.z0) - back
 		var is_outer := i == 0 or i == fronts.size() - 1
 		if room < 0.9 or not (_chance(odds) or (is_court and is_outer)) or (is_court and not is_outer):
 			continue
@@ -513,7 +552,7 @@ func _plan_wings(fronts: Array[Body], back: float) -> void:
 		var is_left := i == 0 if is_court else _chance(0.5)
 		var from := body.x0 if is_left else body.x1 - wide
 		var length := room if room < 1.9 or is_court or _site.is_joined(HomeSite.Face.BACK) else _between(1.3, room)
-		var wing := Body.at(from, from + wide, body.z0 - length, body.z0 + 0.05)
+		var wing := Body.at(from, from + wide, minf(body.z0, body.plan_z0) - length if _site.look == HomeRules.SHORE else body.z0 - length, body.z0 + 0.05)
 		wing.along_x = false
 		wing.parent = body
 		wing.floors = maxi(body.floors - 1, 1)
@@ -561,8 +600,9 @@ func _finish(body: Body, number: int) -> void:
 		# ยอดแหลมสี่ด้าน
 		body.z0 = body.front_of(body.floors - 1) - (body.x1 - body.x0)
 		body.hips = 3
-	elif body.form != Form.HALL and spare > 0.1 and _chance(0.45 if _site.style == HomeRules.LAKE else 0.16):
-		body.hips = 3 if spare > 0.6 else 2
+	elif body.form != Form.HALL and (spare > 0.1 or _site.look == HomeRules.SHORE) and _chance(0.45 if _site.style == HomeRules.LAKE else 0.16):
+		# เรือนริมน้ำสุ่มเสมอ ขั้นไหนก็ได้เลขสุ่มชุดเดียวกัน
+		body.hips = 3 if spare > 0.6 else 2 if spare > 0.1 else 0
 
 
 func _plan_belfry() -> void:

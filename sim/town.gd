@@ -90,6 +90,8 @@ func look_of(home: Building) -> StringName:
 
 ## ชื่อที่ใช้เรียกอาคารหลังนี้ บ้านในย่านเรียกตามแบบของบ้าน
 func name_of(building: Building) -> String:
+	if building.is_tent:
+		return "เต็นท์บนที่เช่า"
 	var site := site_of(building)
 	return HomeRules.name_of(site.look, building.area(), site.style) if site else BuildingTypes.NAMES[building.type]
 
@@ -716,6 +718,30 @@ func grow_homes() -> void:
 		_after_change()
 
 
+## มีคนเช่าแปลงว่างและกางเต็นท์ ใช้กับ Leases เท่านั้น
+func pitch_tent(lot: HomePlan.Lot) -> Building:
+	var home := Building.new()
+	home.is_tent = true
+	put_home(home, lot, 0)
+	_after_change()
+	return home
+
+
+## เต็นท์ที่ไม่มีคนแล้วรื้อไป ที่ดินกลับมาว่างให้เช่า
+func strike_tents(homes: Array[Building]) -> void:
+	for home in homes:
+		_release(home)
+	_after_change()
+
+
+## เริ่มสร้างบ้านแทนเต็นท์ คนเดิมพักที่เดิมระหว่างสร้าง
+func build_over_tent(home: Building) -> void:
+	home.kept = Housing.places_of(home)
+	home.is_tent = false
+	home.labor_left = home.labor_total()
+	_after_change()
+
+
 ## บ้านริมถนนต่อเติมแล้ว ใช้กับ HomeGrowth เท่านั้น
 func homes_grew() -> void:
 	_after_change()
@@ -911,7 +937,7 @@ func tier_of(home: Building) -> int:
 
 func check_upgrade(cell: Vector2i) -> UpgradeError:
 	var home := home_to_upgrade(cell)
-	if home == null or home.type != BuildingTypes.COTTAGE or not home.connected:
+	if home == null or home.type != BuildingTypes.COTTAGE or not home.connected or home.is_tent:
 		return UpgradeError.NOT_HOME
 	if home.tier >= BuildingTypes.MAX_TIER:
 		return UpgradeError.ALREADY_FINE
@@ -942,7 +968,7 @@ func to_data() -> Dictionary:
 			"id": building.id, "type": building.type, "origin": building.origin,
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
 			"labor_left": building.labor_left, "tier": building.tier, "grown": building.grown,
-			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "style": building.style, "keeper": building.keeper, "water": building.water,
+			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "is_tent": building.is_tent, "fund": building.fund, "style": building.style, "keeper": building.keeper, "water": building.water,
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
@@ -974,6 +1000,8 @@ func load_data(data: Dictionary) -> void:
 		building.extent = saved.get("extent", Vector2i.ZERO)
 		building.in_quarter = saved.get("in_quarter", false)
 		building.kept = saved.get("kept", 0)
+		building.is_tent = saved.get("is_tent", false)
+		building.fund = saved.get("fund", 0)
 		building.style = saved.get("style", &"")
 		building.keeper = saved.get("keeper", 0)
 		building.water = saved.get("water", 1.0)

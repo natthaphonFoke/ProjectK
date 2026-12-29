@@ -71,6 +71,7 @@ var minds: Minds
 var talks: Talks
 var works: WorkQuarter
 var growth: HomeGrowth
+var leases: Leases
 var groves: Groves
 var siege: Siege
 var requests: Requests
@@ -149,6 +150,8 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	works = WorkQuarter.new(self)
 	groves = Groves.new(self)
 	growth = HomeGrowth.new(town)
+	leases = Leases.new(self)
+	growth.leases = leases
 	jobs.keeps_shop = works.shop_of
 	initiatives = Initiatives.new(self, _rng)
 	fog = FogOfWar.new(self, map_seed)
@@ -187,6 +190,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	Housing.settle(town, villagers)
 	migration = Migration.new(town, _rng)
 	migration.find_hero = heroes.wanderer
+	migration.leases = leases
 
 
 func tick() -> void:
@@ -217,13 +221,18 @@ func tick() -> void:
 		for villager in residents():
 			lived_in[villager.home] = true
 		_end_work_day(taxes.collect(lived_in))
+		var before := town.sites().size()
+		leases.end_day()
 		growth.end_day(lived_in)
+		if town.sites().size() > before:
+			_call_builders()
 	if ticks % Jobs.CHECK_TICKS == 0:
 		jobs.update()
 	if ticks % roundi(DAY_SECONDS / STEP) == roundi(fposmod(Jobs.MORNING - START_HOUR, 24.0) / 24.0 * DAY_SECONDS / STEP):
 		jobs.reconsider()
 	if ticks % WorkQuarter.CHECK_TICKS == 0:
 		works.grow(now_hour)
+	leases.tick(ticks)
 	minds.is_calm = raids.is_calm()
 	if ticks % Regrowth.CHECK_TICKS == 0:
 		regrowth.update(ticks)
@@ -366,7 +375,9 @@ func _decide(villager: Villager) -> bool:
 ## เลิกงาน: เพื่อนบ้านคุยกันว่าใครช่วยใครไม่ช่วย จ่ายค่าจ้าง นับวันทำงาน และดูว่าใครพร้อมเป็นฮีโร่
 func _end_work_day(homes: int) -> void:
 	minds.judge()
+	var odd := leases.pay_odd_jobs()
 	wages.pay_day(day(), homes)
+	wages.book.wages += odd
 	wages.improve_a_home()
 	jobs.end_day()
 	for villager in villagers:
@@ -427,7 +438,7 @@ func to_data() -> Dictionary:
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
-		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(),
+		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -477,6 +488,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.packs.load_data(data.get("packs", {}))
 	sim.initiatives.load_data(data.get("initiatives", {}), sim.ticks)
 	sim.market.load_data(data.get("market", {}))
+	sim.leases.load_data(data.get("leases", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):

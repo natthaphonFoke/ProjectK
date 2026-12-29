@@ -450,6 +450,11 @@ func _watch_stories() -> void:
 	# หมอกเมฆหนาปกคลุมแผนที่ + ระบบจ้างคณะสำรวจ (รอกลับมาก่อนเปิดแผนที่)
 	sim.fog.set_enabled(true)
 	sim.market.spot_pay_enabled = true
+	sim.leases.enabled = true
+	sim.leases.pitched.connect(func(_home: Building, by: Villager) -> void:
+		_messages.post("%s เช่าที่ดินและกางเต็นท์แล้ว" % by.name, Kit.SOFT))
+	sim.leases.bought.connect(func(home: Building, by: Villager, coins: int) -> void:
+		_messages.post("ครอบครัวของ %s เก็บเงินครบ ซื้อของ %d เหรียญ เริ่มสร้าง%s" % [by.name, coins, sim.town.name_of(home)], Kit.GOOD))
 	sim.town.stock.allow_overflow = true
 	var warned_overflow: Dictionary[int, bool] = {}
 	sim.town.stock.changed.connect(func() -> void:

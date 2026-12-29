@@ -26,6 +26,8 @@ var auto_accept := false
 var applicant: Applicant
 ## บอกว่ามีฮีโร่พเนจรสนใจเมืองหรือไม่ คืนอาชีพหรือ -1
 var find_hero: Callable
+## ที่ว่างให้เช่าที่คนใหม่มากางเต็นท์ได้ (Leases)
+var leases: Leases
 var _town: Town
 var _rng: RandomNumberGenerator
 var _next_arrival := 0.0
@@ -67,7 +69,7 @@ func refuse() -> void:
 
 
 func housing() -> int:
-	return Housing.total(_town)
+	return Housing.total(_town) + (leases.room() if leases else 0)
 
 
 ## เหตุผลที่ยังไม่มีใครมา

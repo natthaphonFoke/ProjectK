@@ -19,6 +19,9 @@ const LEAN := 0.35
 var plan: HomePlan
 ## เก็บของไว้ให้สิ่งที่ผู้เล่นกำลังเลือกจะสร้างก่อน ไม่บันทึก
 var reserve: Dictionary[int, int] = {}
+## ที่ดินให้เช่า (Leases) แปลงว่างไม่ขึ้นบ้านเอง และการต่อเติมจ่ายด้วยเงินของคนในบ้านผ่าน pays(บ้าน, ของ) -> bool
+var is_leased := false
+var pays: Callable
 var _town: Town
 var _cells: Dictionary[Vector2i, bool] = {}
 ## ช่องที่ว่างให้บ้านตอนคิดผังครั้งล่าสุด
@@ -49,6 +52,11 @@ func is_empty() -> bool:
 ## ที่ดินที่ยังไม่มีบ้านตรงตามผัง ใกล้ศาลากลางก่อน
 func waiting() -> Array[HomePlan.Lot]:
 	return _waiting
+
+
+## แปลงที่ยังไม่มีใครเช่าและไม่ทับบ้านเดิม
+func vacant() -> Array[HomePlan.Lot]:
+	return _waiting.filter(func(lot: HomePlan.Lot) -> bool: return not lot.cells().any(func(cell: Vector2i) -> bool: return _home_at(cell) != null))
 
 
 ## ระบายช่องนี้ได้ไหม ป่าก็ได้ พอโค่นหมดแล้วบ้านจึงขึ้น น้ำใกล้ฝั่งก็ได้ บ้านยกเสา
@@ -201,6 +209,20 @@ func grow() -> bool:
 		var group := _group([lot] as Array[HomePlan.Lot], [] as Array[Building])
 		for other: HomePlan.Lot in group.lots:
 			seen[other] = true
+		if is_leased:
+			if group.homes.is_empty():
+				continue
+			var needed: Dictionary[int, int] = {}
+			var price := _price(group)
+			for kind in price:
+				if price[kind] > 0:
+					needed[kind] = price[kind]
+			if not needed.is_empty() and not (_missing(group).is_empty() and pays.call(group.homes, needed)):
+				continue
+			# ครอบครัวจ่ายและตัดของไปแล้ว
+			sites += _rebuild(group, false, not needed.is_empty())
+			is_changed = true
+			continue
 		var short := _missing(group)
 		if not short.is_empty():
 			for kind in short:
@@ -246,6 +268,14 @@ func places() -> int:
 
 ## ของทั้งหมดที่ลงไปกับบ้านหลังนี้รวมค่ายกระดับ
 func worth(home: Building) -> Dictionary[int, int]:
+	if home.is_tent:
+		var nothing: Dictionary[int, int] = {}
+		return nothing
+	return worth_as_house(home)
+
+
+## ของที่ใช้สร้างบ้านบนที่ดินนี้
+func worth_as_house(home: Building) -> Dictionary[int, int]:
 	return cost_of(home.area(), home.tier, _wet_in(home.cells()))
 
 
@@ -309,6 +339,11 @@ func _shared(lot: HomePlan.Lot, homes: Array[Building]) -> Dictionary[Building, 
 	return shared
 
 
+## แปลงที่ไม่มีบ้านจริงมาก่อนเริ่มจากเต็นท์
+func _is_tent(lot: HomePlan.Lot, homes: Array[Building]) -> bool:
+	return is_leased and not _shared(lot, homes).keys().any(func(home: Building) -> bool: return not home.is_tent)
+
+
 ## ระดับที่บ้านเดิมอย่างน้อยครึ่งหนึ่งของพื้นที่ถึงแล้ว
 func _tier_of(lot: HomePlan.Lot, homes: Array[Building]) -> int:
 	var shared := _shared(lot, homes)
@@ -328,6 +363,8 @@ func _tier_of(lot: HomePlan.Lot, homes: Array[Building]) -> int:
 func _price(group: Dictionary) -> Dictionary[int, int]:
 	var price: Dictionary[int, int] = {}
 	for lot: HomePlan.Lot in group.lots:
+		if _is_tent(lot, group.homes):
+			continue
 		var cost := cost_of(lot.area(), _tier_of(lot, group.homes), _wet_in(lot.cells()))
 		for kind in cost:
 			price[kind] = price.get(kind, 0) + cost[kind]
@@ -355,7 +392,7 @@ func _refund(value: Dictionary[int, int]) -> void:
 
 ## เปลี่ยนบ้านทั้งกลุ่มตามผัง คืนจำนวนหลังที่ยังต้องใช้แรงสร้าง
 ## is_forced คือที่เดิมหายไปแล้ว ถ้าของไม่พอครบทุกแปลงให้ขึ้นเฉพาะแปลงที่ทับบ้านเดิมมากก่อน
-func _rebuild(group: Dictionary, is_forced: bool) -> int:
+func _rebuild(group: Dictionary, is_forced: bool, is_paid := false) -> int:
 	var lots: Array[HomePlan.Lot] = group.lots
 	var homes: Array[Building] = group.homes
 	if is_forced:
@@ -371,16 +408,22 @@ func _rebuild(group: Dictionary, is_forced: bool) -> int:
 			pay[kind] = price[kind]
 		else:
 			back[kind] = -price[kind]
-	_town.stock.spend(pay)
+	if not is_paid:
+		_town.stock.spend(pay)
 	_refund(back)
 	var labor := 0.0
 	var done := 0.0
 	var tiers: Dictionary[HomePlan.Lot, int] = {}
+	var tents: Dictionary[HomePlan.Lot, bool] = {}
 	for lot in lots:
-		labor += BuildingTypes.HOME_LABOR[lot.area()]
+		tents[lot] = _is_tent(lot, homes)
+		labor += 0.0 if tents[lot] else BuildingTypes.HOME_LABOR[lot.area()]
 		tiers[lot] = _tier_of(lot, homes)
+	var fund := 0
 	for home in homes:
 		done += home.labor_total() - home.labor_left
+		fund += home.fund
+		home.fund = 0
 		if _town.buildings.has(home.id):
 			_town.lift_home(home)
 		for cell: Vector2i in _lifted.keys():
@@ -410,8 +453,11 @@ func _rebuild(group: Dictionary, is_forced: bool) -> int:
 			taken[best] = true
 		else:
 			best = Building.new()
+		best.is_tent = tents[lot]
+		if i == 0:
+			best.fund = fund
 		_town.put_home(best, lot, tiers[lot])
-		best.labor_left = BuildingTypes.HOME_LABOR[lot.area()] * maxf(1.0 - done / labor, 0.0)
+		best.labor_left = 0.0 if best.is_tent else BuildingTypes.HOME_LABOR[lot.area()] * maxf(1.0 - done / labor, 0.0)
 		best.kept = mini(roundi(kept), BuildingTypes.HOME_PLACES[lot.area()])
 		for home in shared:
 			if shared[home] > most.get(home, 0):

@@ -309,11 +309,14 @@ func _homes_hint() -> String:
 	if is_erasing():
 		lines.append("ลากเพื่อลบย่านบ้าน บ้านที่เหลือจะเปลี่ยนตามที่ว่าง")
 	elif quarter.is_empty():
-		lines.append("กดค้างแล้วลาก บ้านจะขึ้นเองตามรูปที่ระบาย ยิ่งกว้างยิ่งเป็นหลังใหญ่")
+		lines.append("กดค้างแล้วลากเพื่อเปิดที่ดินให้เช่า ชาวบ้านจะมากางเต็นท์ แล้วเก็บเงินสร้างบ้านเอง")
 	if not quarter.is_empty() and quarter.plan:
 		lines.append("ย่านบ้านมี %d หลัง อยู่ได้ %d คน" % [quarter.plan.lots.size(), quarter.places()])
 		var needs := quarter.still_needs()
-		if not needs.is_empty():
+		if quarter.is_leased:
+			var tents := town.buildings.values().filter(func(b: Building) -> bool: return b.is_tent).size()
+			lines.append("ที่ว่างให้เช่า %d แปลง เต็นท์ %d หลัง" % [quarter.vacant().size(), tents])
+		elif not needs.is_empty():
 			lines.append("ยังต้องใช้ %s" % Goods.describe(needs))
 	if not is_erasing() and sim.water.is_dry(Rect2i(_hover, Vector2i.ONE)):
 		lines.append(DRY_HINT)
