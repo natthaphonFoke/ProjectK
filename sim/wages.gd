@@ -42,6 +42,7 @@ var tax := Level.FAIR
 ## สมุดบัญชีของเย็นล่าสุด: day wages tax meals goods drinks homes workers idle unpaid
 var book: Dictionary = {}
 var market: Market
+var shops: Shops
 ## เมืองที่ให้เช่าที่ขายข้าวถูกลง คนจึงมีเงินเก็บสร้างบ้าน (Leases)
 var meal_price := MEAL_PRICE
 var _drinks := 0
@@ -75,7 +76,7 @@ func due_of(villager: Villager) -> float:
 	labor = maxf(labor - villager.sold, 0.0)
 	var skill := villager.best_skill()
 	var market_mult := market.job_wage_multiplier(villager.trade as Goods.Kind) if market != null and villager.trade != -1 and not Heroes.is_hero(villager) else 1.0
-	return labor * RATE[wage] * market_mult * (1.0 + SKILL_PAY * (villager.skill_level(skill as Skills.Kind) if skill != -1 else 0))
+	return (shops.due_of(villager) if shops != null else 0.0) + labor * RATE[wage] * market_mult * (1.0 + SKILL_PAY * (villager.skill_level(skill as Skills.Kind) if skill != -1 else 0))
 
 
 ## เรียกทุกเย็น homes คือภาษีจากบ้านหลังงามที่เพิ่งเก็บได้
@@ -113,7 +114,7 @@ func pay_day(day: int, homes: int) -> void:
 	var bought := _go_shopping()
 	var purchases := market.daily_purchases if market != null else 0
 	book = {"day": day, "wages": given + roundi(taxed * share), "tax": roundi(taxed * share), "meals": meals, "goods": bought, "drinks": _drinks, "homes": homes,
-		"purchases": purchases, "workers": workers, "idle": _villagers.size() - workers, "unpaid": unpaid}
+		"purchases": purchases, "workers": workers, "idle": _villagers.size() - workers, "unpaid": unpaid, "shops": shops.end_day() if shops != null else 0}
 	_drinks = 0
 	paid.emit(book)
 
@@ -150,6 +151,7 @@ func start_day() -> void:
 	for villager in _villagers:
 		villager.labor = 0.0
 		villager.sold = 0.0
+		villager.served = 0.0
 		villager.idle = 0.0
 		villager.meals = 0
 
@@ -209,6 +211,8 @@ func feelings(villager: Villager) -> Array[Dictionary]:
 		found.append({"text": "ค่าจ้างดี" if wage == Level.HIGH else "ค่าจ้างน้อย", "effect": WAGE_JOY[wage]})
 	if TAX_JOY[tax] != 0.0:
 		found.append({"text": "ภาษีแพง" if tax == Level.HIGH else "ภาษีเบา", "effect": TAX_JOY[tax]})
+	if villager.post != &"":
+		found.append({"text": "ผูกพันกับงานที่%s" % BuildingTypes.NAMES[villager.post], "effect": Shops.LOYAL_JOY})
 	return found
 
 

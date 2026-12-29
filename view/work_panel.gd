@@ -4,6 +4,7 @@ extends PanelContainer
 
 signal person_chosen(villager: Villager)
 signal closed
+signal board_requested
 
 const REFRESH_SECONDS := 0.5
 const LEFT := 232.0
@@ -18,7 +19,7 @@ const TAX_HINTS: Array[String] = ["เก็บน้อย คนพอใจ",
 const LINES: Array[Array] = [
 	["ค่าจ้าง", [&"wages"], -1], ["รับซื้อจากชาวบ้าน", [&"purchases"], -1], ["ภาษีจากค่าจ้าง", [&"tax"], 1], ["ภาษีบ้านหลังงาม", [&"homes"], 1],
 	["ค่าเช่าที่ดิน", [&"rent"], 1], ["ขายไม้หินให้คนสร้างบ้าน", [&"materials"], 1],
-	["ค่าข้าว", [&"meals"], 1], ["ร้านและโรงเตี๊ยม", [&"goods", &"drinks"], 1]]
+	["ค่าข้าว", [&"meals"], 1], ["ของจากคลังและโรงเตี๊ยม", [&"goods", &"drinks"], 1], ["ร้านของเมือง", [&"shops"], 1]]
 
 var _sim: Simulation
 var _coins := Kit.title("", 24)
@@ -61,6 +62,7 @@ func setup(sim: Simulation) -> void:
 	list.custom_minimum_size.x = RIGHT
 	list.add_theme_constant_override(&"separation", 3)
 	right.add_child(list)
+	list.add_child(Kit.button("ใบประกาศอาชีพของร้าน", Kit.glyph(&"flag"), board_requested.emit, 13))
 	_trades.add_theme_constant_override(&"separation", 3)
 	_others.add_theme_constant_override(&"separation", 3)
 	_market_box.add_theme_constant_override(&"separation", 2)
@@ -152,7 +154,7 @@ func _refresh() -> void:
 	_tax[wages.tax].set_pressed_no_signal(true)
 	_show_ledger(wages.book)
 	var posts := _sim.jobs.posts()
-	var who := _sim.villagers.map(func(villager: Villager) -> Array: return [villager.id, villager.trade, villager.hero, _is_slack(villager)])
+	var who := _sim.villagers.map(func(villager: Villager) -> Array: return [villager.id, villager.trade, villager.hero, villager.post, _is_slack(villager)])
 	var job_tags: Array[String] = []
 	for trade: int in Jobs.TITLES:
 		if posts.has(trade):
@@ -214,7 +216,11 @@ func _show_people(posts: Dictionary[int, int]) -> void:
 	var heroes: Array[Villager] = _sim.villagers.filter(Heroes.is_hero)
 	if heroes:
 		_add_row(_others, Kit.glyph(&"shield"), "ฮีโร่", heroes, 0, str(heroes.size()))
-	var free: Array[Villager] = _sim.villagers.filter(func(who: Villager) -> bool: return who.trade == -1 and not Heroes.is_hero(who))
+	var free: Array[Villager] = _sim.villagers.filter(func(who: Villager) -> bool: return who.trade == -1 and who.post == &"" and not Heroes.is_hero(who))
+	for type in Shops.TYPES:
+		var staff := _sim.shops.staff_of(type)
+		if _sim.shops.wanted(type) > 0:
+			_add_row(_others, Kit.picture(StringName("card_" + type)), Shops.TITLES[type], staff, _sim.shops.wanted(type) - staff.size(), "%d/%d" % [staff.size(), _sim.shops.wanted(type)])
 	if free:
 		_add_row(_others, Kit.glyph(&"search"), "ยังไม่มีงานประจำ", free, 0, str(free.size()))
 	var slack: Array[Villager] = _sim.villagers.filter(_is_slack)

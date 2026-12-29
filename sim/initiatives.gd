@@ -33,10 +33,17 @@ const BUILDING_PEOPLE: Dictionary[StringName, float] = {
 	BuildingTypes.TAVERN: 24.0,
 	BuildingTypes.THEATER: 28.0,
 	BuildingTypes.STOREHOUSE: 22.0,
+	BuildingTypes.KITCHEN: 22.0,
+	BuildingTypes.CARVER: 30.0,
+	BuildingTypes.TAILOR: 30.0,
+	BuildingTypes.ARMORY: 40.0,
 }
 const BUILDING_NEEDS: Dictionary[StringName, StringName] = {
 	BuildingTypes.BAKERY: BuildingTypes.FARM,
 	BuildingTypes.TAVERN: BuildingTypes.FARM,
+	BuildingTypes.KITCHEN: BuildingTypes.FARM,
+	BuildingTypes.TAILOR: BuildingTypes.WEAVER,
+	BuildingTypes.ARMORY: BuildingTypes.SMITHY,
 }
 ## ถ้าหลังเดิมอยู่ใกล้กว่านี้ ชาวบ้านจะอธิบายเหตุผลชัดๆ ว่าทำไมยังอยากสร้างเพิ่ม
 const NEAR_DUPLICATE := 12.0
@@ -308,6 +315,8 @@ func _propose_building() -> Dictionary:
 	var peak_stock := _peak_stock()
 	var stock_full := peak_stock >= int(town.stock.capacity * 0.85)
 	var choices: Array[StringName] = [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.THEATER]
+	if _sim.shops.enabled:
+		choices.append_array([BuildingTypes.KITCHEN, BuildingTypes.CARVER, BuildingTypes.TAILOR, BuildingTypes.ARMORY])
 	for type in choices:
 		if _is_cooling(Kind.BUILDING, type):
 			continue

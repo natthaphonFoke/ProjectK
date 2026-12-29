@@ -33,6 +33,10 @@ static func has_workshop(town: Town) -> bool:
 	return town.buildings.values().any(func(building: Building) -> bool: return RECIPES.has(building.type))
 
 
+static func recipe_of(type: StringName) -> Dictionary:
+	return RECIPES[type] if RECIPES.has(type) else Shops.RECIPES[type]
+
+
 ## โรงงานทำต่อได้ไหม workers คือคนที่กำลังทำอยู่
 func can_run(building: Building, workers: int) -> bool:
 	if not building.connected or workers >= MAX_WORKERS:
@@ -45,12 +49,12 @@ func can_run(building: Building, workers: int) -> bool:
 
 ## เริ่มงานที่โรงงาน spot คือช่องที่จะยืนทำ คืน false ถ้าไปเบิกของไม่ได้
 func start(villager: Villager, building: Building, spot: Vector2i) -> bool:
-	var recipe := RECIPES[building.type]
+	var recipe := recipe_of(building.type)
 	var store := _town.nearest_drop_spot(villager, recipe.uses, _pathfinder)
 	if store == Town.NOWHERE:
 		return false
 	villager.task = Villager.Task.FETCH_INPUT
-	villager.work_kind = recipe.makes
+	villager.work_kind = recipe.get("makes", recipe.uses)
 	villager.work_building = building.id
 	villager.work_cell = spot
 	villager.rest_time = 0.0
@@ -64,7 +68,7 @@ func advance(villager: Villager, delta: float) -> void:
 	if building == null or not building.connected:
 		villager.drop_task()
 		return
-	var recipe := RECIPES[building.type]
+	var recipe := recipe_of(building.type)
 	match villager.task:
 		Villager.Task.FETCH_INPUT:
 			if villager.cell() != _town.nearest_drop_spot(villager, recipe.uses, _pathfinder) \
@@ -84,11 +88,18 @@ func advance(villager: Villager, delta: float) -> void:
 		Villager.Task.CRAFT:
 			villager.work_left -= delta * WorkSystem.effort(villager)
 			if villager.work_left <= 0.0:
-				villager.carried_kind = recipe.makes
-				villager.carried = recipe.yield
-				villager.task = Villager.Task.HAUL
-				villager.rest_time = 0.0
 				villager.labor += LABOR
+				if Shops.RECIPES.has(building.type):
+					# ค่าจ้างของร้านจ่ายเป็นรายวันตามใบประกาศ
+					villager.sold += LABOR
+					Shops.stock_shelf(villager, building)
+					villager.carried = 0
+					villager.drop_task()
+				else:
+					villager.carried_kind = recipe.makes
+					villager.carried = recipe.yield
+					villager.task = Villager.Task.HAUL
+					villager.rest_time = 0.0
 				_memories.practice(villager, Skills.Kind.CRAFT)
 
 

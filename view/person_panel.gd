@@ -212,6 +212,8 @@ func _refresh() -> void:
 
 ## งานประจำกับจำนวนวันที่ทำต่อเนื่อง
 func _trade_text() -> String:
+	if person.post != &"":
+		return Shops.title_of(person) + ("  %d วัน" % person.post_days if person.post_days > 0 else "")
 	if person.trade == -1:
 		return "ยังไม่มีงานประจำ" if person in _sim.villagers else ""
 	return Jobs.TITLES[person.trade] + ("  %d วันติดต่อกัน" % person.trade_days if person.trade_days > 0 else "")

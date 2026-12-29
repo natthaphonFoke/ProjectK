@@ -6008,3 +6008,59 @@ func test_people_hunt_and_fish_without_a_building() -> void:
 		copy.tick()
 	check(copy.villagers.size() == sim.villagers.size(), "wild work survives save/load")
 
+
+
+func test_town_shops_hire_sell_and_pay() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	sim.shops.enabled = true
+	sim.raids.peaceful = true
+	sim.stories.enabled = false
+	sim.trade.earn(500)
+	sim.town.stock.capacity = 900
+	for kind: int in Goods.Kind.values():
+		sim.town.stock.add(kind as Goods.Kind, 300)
+	var kitchen := _place(sim, BuildingTypes.KITCHEN)
+	check(sim.shops.staff_of(BuildingTypes.KITCHEN).is_empty() and sim.shops.most(BuildingTypes.KITCHEN) == Shops.MOST_PER_SHOP, "an empty kitchen")
+	sim.shops.set_wanted(BuildingTypes.KITCHEN, 9)
+	check(sim.shops.wanted(BuildingTypes.KITCHEN) == Shops.MOST_PER_SHOP, "no more posts than places")
+	sim.shops.set_offer(BuildingTypes.KITCHEN, 1)
+	sim.shops._check_staff()
+	check(sim.shops.staff_of(BuildingTypes.KITCHEN).is_empty(), "nobody works for a coin")
+	sim.shops.set_offer(BuildingTypes.KITCHEN, 9)
+	for villager in sim.villagers:
+		villager.purse = 40
+	var sold: Array[int] = []
+	sim.shops.sold.connect(func(_type: StringName, _buyer: Villager, coins: int) -> void: sold.append(coins))
+	var paid := false
+	var cooks: Array[Villager] = []
+	for i in 6500:
+		sim.tick()
+		if cooks.is_empty():
+			cooks = sim.shops.staff_of(BuildingTypes.KITCHEN)
+		if sim.wages.book.get("shops", 0) > 0:
+			paid = true
+			break
+	check(not cooks.is_empty() and Shops.title_of(cooks[0]) == "เชฟ" and cooks[0].trade == -1, "a cook applied")
+	check(sold.size() > 2 and paid, "people bought %d things and the book shows it" % sold.size())
+	check(cooks.any(func(who: Villager) -> bool: return who.post_days > 0), "days at the shop are counted")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.shops.wanted(BuildingTypes.KITCHEN) == 2 and copy.shops.offer(BuildingTypes.KITCHEN) == 9 and copy.shops.staff_of(BuildingTypes.KITCHEN).size() == sim.shops.staff_of(BuildingTypes.KITCHEN).size(), "posts survive save/load")
+	sim.shops.set_wanted(BuildingTypes.KITCHEN, 0)
+	check(sim.shops.staff_of(BuildingTypes.KITCHEN).is_empty(), "closing the post frees everyone")
+	sim.town.demolish(kitchen.origin)
+	for i in 50:
+		sim.tick()
+	check(true, "the town goes on without it")
+
+
+func test_actors_sell_tickets() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	sim.shops.enabled = true
+	var theater := _place(sim, BuildingTypes.THEATER)
+	var guest := sim.villagers[0]
+	guest.purse = 10
+	check(not sim.shops.buy_ticket(guest, theater.id), "no show, no ticket")
+	sim.villagers[1].post = BuildingTypes.THEATER
+	sim.villagers[1].task = Villager.Task.PERFORM
+	sim.villagers[1].work_building = theater.id
+	check(sim.shops.buy_ticket(guest, theater.id) and guest.purse == 8 and sim.shops.income == 2, "a show earns coins")

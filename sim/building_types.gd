@@ -25,6 +25,10 @@ const FOUNTAIN := &"fountain"
 const THEATER := &"theater"
 const WATCHTOWER := &"watchtower"
 const CASTLE := &"castle"
+const KITCHEN := &"kitchen"
+const CARVER := &"carver"
+const TAILOR := &"tailor"
+const ARMORY := &"armory"
 
 const NAMES: Dictionary[StringName, String] = {
 	TOWN_HALL: "ศาลากลาง",
@@ -49,6 +53,10 @@ const NAMES: Dictionary[StringName, String] = {
 	THEATER: "โรงละคร",
 	WATCHTOWER: "หอยาม",
 	CASTLE: "ปราสาท",
+	KITCHEN: "ครัวเชฟ",
+	CARVER: "ร้านแกะสลัก",
+	TAILOR: "ร้านตัดเสื้อ",
+	ARMORY: "ร้านดาบและเกราะ",
 }
 
 const SIZES: Dictionary[StringName, int] = {
@@ -74,13 +82,17 @@ const SIZES: Dictionary[StringName, int] = {
 	THEATER: 3,
 	WATCHTOWER: 2,
 	CASTLE: 5,
+	KITCHEN: 2,
+	CARVER: 2,
+	TAILOR: 2,
+	ARMORY: 3,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
 const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER, FISHERY, ORCHARD, TRAINING_YARD, BAKERY, PASTURE, WEAVER, TAVERN,
-	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, THEATER, WATCHTOWER, CASTLE]
+	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, THEATER, WATCHTOWER, CASTLE, KITCHEN, CARVER, TAILOR, ARMORY]
 ## สร้างได้ตั้งแต่ยุคไหน (Eras.Era) ที่ไม่มีในนี้สร้างได้ตั้งแต่เริ่ม
-const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, THEATER: 1, WATCHTOWER: 1, CASTLE: 2}
+const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, THEATER: 1, WATCHTOWER: 1, CASTLE: 2, ARMORY: 1}
 ## สร้างได้หลังเดียว
 const SINGLE: Array[StringName] = [TOWN_HALL, CASTLE]
 
@@ -108,6 +120,10 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	THEATER: {Goods.Kind.WOOD: 55, Goods.Kind.STONE: 45, Goods.Kind.CLOTH: 8},
 	WATCHTOWER: {Goods.Kind.WOOD: 50, Goods.Kind.STONE: 60},
 	CASTLE: {Goods.Kind.WOOD: 250, Goods.Kind.STONE: 300, Goods.Kind.CLOTH: 40, Goods.Kind.TOOLS: 60},
+	KITCHEN: {Goods.Kind.WOOD: 30, Goods.Kind.STONE: 20},
+	CARVER: {Goods.Kind.WOOD: 35, Goods.Kind.STONE: 10},
+	TAILOR: {Goods.Kind.WOOD: 35, Goods.Kind.STONE: 15},
+	ARMORY: {Goods.Kind.WOOD: 50, Goods.Kind.STONE: 40},
 }
 ## แรงงานก่อสร้าง หน่วยเป็นวินาทีของหนึ่งคน
 const LABOR: Dictionary[StringName, float] = {
@@ -132,6 +148,10 @@ const LABOR: Dictionary[StringName, float] = {
 	THEATER: 150.0,
 	WATCHTOWER: 140.0,
 	CASTLE: 2200.0,
+	KITCHEN: 90.0,
+	CARVER: 80.0,
+	TAILOR: 90.0,
+	ARMORY: 130.0,
 }
 
 ## ความจุต่อทรัพยากรหนึ่งชนิดที่อาคารเพิ่มให้คลังรวม
@@ -163,6 +183,10 @@ const HINTS: Dictionary[StringName, String] = {
 	THEATER: "ที่เที่ยวตอนเย็นอีกแห่ง คนมาชมละคร ฟังดนตรี และรู้จักเพื่อนใหม่โดยไม่ต้องใช้เอล",
 	WATCHTOWER: "เห็นภัยจากไกลทั้งกลางวันกลางคืน และยิงธนูช่วยเมื่อเข้าใกล้",
 	CASTLE: "เป้าหมายใหญ่ของนคร ทั้งเมืองภูมิใจ และมีฮีโร่ได้เพิ่ม 2 คน",
+	KITCHEN: "เชฟเอาพืชผลมาทำของอร่อยขาย คนในเมืองและนักเดินทางแวะซื้อ",
+	CARVER: "เอาไม้มาแกะเป็นของแต่งบ้านขาย",
+	TAILOR: "เอาผ้ามาตัดเสื้อขาย ต้องมีโรงทอผ้าก่อน",
+	ARMORY: "เอาเครื่องมือมาทำดาบและเกราะ ฮีโร่และคนกล้าชอบซื้อ ต้องมีโรงตีเหล็กก่อน",
 	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",
 }
 ## จำนวนคนที่อยู่ได้

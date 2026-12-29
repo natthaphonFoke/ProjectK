@@ -453,6 +453,7 @@ func _watch_stories() -> void:
 	sim.town.forages = true
 	sim.market.spot_pay_enabled = true
 	sim.leases.enabled = true
+	sim.shops.enabled = true
 	if sim.ticks == 0 and sim.town.quarter.is_empty():
 		sim.leases.start_camp()
 		_messages.post("ชาวบ้านเดินทางมาไกล หยุดตั้งค่ายที่%s" % sim.world.place_name(), Kit.TITLE)
@@ -473,6 +474,17 @@ func _watch_stories() -> void:
 				warned_overflow[k] = false)
 	var scout_panel := ScoutPanel.new()
 	$UI/Side.add_child(scout_panel)
+	var board := JobBoard.new()
+	$UI/Side.add_child(board)
+	board.setup(sim)
+	_work_panel.board_requested.connect(func() -> void:
+		_work_panel.hide()
+		scout_panel.hide()
+		board.open())
+	sim.shops.hired.connect(func(who: Villager, type: StringName) -> void:
+		_messages.post("%s สมัครเป็น%sตามใบประกาศ" % [who.name, Shops.TITLES[type]], Kit.GOOD))
+	sim.shops.quit.connect(func(who: Villager, type: StringName) -> void:
+		_messages.post("%s เลิกเป็น%s" % [who.name, Shops.TITLES[type]], Kit.SOFT))
 	scout_panel.setup(sim)
 	scout_panel.look_requested.connect(_world.look_at_cell)
 	_modes.cards[&"scout"].pressed.connect(scout_panel.toggle)
@@ -849,6 +861,10 @@ func _update_info() -> void:
 		building = null
 	if building and not BuildingTypes.PRODUCES.has(building.type):
 		info += "\n" + sim.town.name_of(building)
+	if building and Shops.RECIPES.has(building.type):
+		info += "\nบนชั้นมี%s %d ชิ้น ชิ้นละ %d เหรียญ" % [Shops.WARES[building.type], int(building.ready), sim.shops.price_of(building.type)]
+		var staff: Array = sim.shops.staff_of(building.type).map(func(who: Villager) -> String: return who.name)
+		info += "\n%s: %s" % [Shops.TITLES[building.type], ", ".join(staff) if staff else "ยังไม่มีคนทำ"]
 	if building and building.type == BuildingTypes.COTTAGE:
 		if building.tier > 0:
 			var uses := Taxes.uses_of(building)

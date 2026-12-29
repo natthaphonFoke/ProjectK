@@ -337,6 +337,10 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		pose = CRAFT_POSES.get(villager.work_kind, &"cook")
 		tool = CRAFT_TOOLS.get(villager.work_kind, &"ladle")
 		rate *= 0.8
+	elif villager.task == Villager.Task.PERFORM:
+		pose = &"play"
+		tool = &"lute"
+		rate *= 1.15
 	elif villager.task == Villager.Task.DRINK:
 		var venue: Building = _sim.town.buildings.get(villager.work_building)
 		if venue != null and venue.type == BuildingTypes.THEATER:
@@ -460,7 +464,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		_face(atan2(toward.x, toward.y), turn)
 	elif villager.task in SEATED and _sim.town.is_bench(villager.cell()):
 		_face(_sim.town.bench_yaw(villager.cell()), turn)
-	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.CRAFT, Villager.Task.DRINK, Villager.Task.SIT] and _sim.town.buildings.has(villager.work_building):
+	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.CRAFT, Villager.Task.DRINK, Villager.Task.SHOP, Villager.Task.SIT] and _sim.town.buildings.has(villager.work_building):
 		var toward := _sim.town.buildings[villager.work_building].middle() - place
 		_face(atan2(toward.x, toward.y), turn)
 	elif villager.indoors:

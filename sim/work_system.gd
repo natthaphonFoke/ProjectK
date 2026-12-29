@@ -72,7 +72,8 @@ func assign(villager: Villager) -> bool:
 			Villager.Task.FETCH_INPUT, Villager.Task.CARRY_INPUT, Villager.Task.CRAFT:
 				claimed[other.work_cell] = true
 				workers_at[other.work_building] = workers_at.get(other.work_building, 0) + 1
-				expected[other.work_kind] += LOAD
+				if not _is_at_shop(other):
+					expected[other.work_kind] += LOAD
 	var jobs := _nearest_zone_jobs(villager, claimed)
 	_add_building_jobs(jobs, villager, claimed, workers_at)
 	_add_wild_jobs(jobs, villager, claimed)
@@ -105,6 +106,11 @@ func assign(villager: Villager) -> bool:
 	villager.rest_time = 0.0
 	villager.walk_to(best.cell, _pathfinder)
 	return true
+
+
+func _is_at_shop(villager: Villager) -> bool:
+	var place: Building = _town.buildings.get(villager.work_building)
+	return place != null and Shops.RECIPES.has(place.type)
 
 
 ## เร็วแค่ไหนเมื่อลงมือทำ รวมร่างกาย นิสัย อารมณ์ และฝีมือ
@@ -188,6 +194,9 @@ func _add_building_jobs(jobs: Dictionary[int, Job], villager: Villager,
 		if not building.connected or not (is_workshop or BuildingTypes.PRODUCES.has(building.type)):
 			continue
 		var workers: int = workers_at.get(building.id, 0)
+		# คนประจำร้านไม่ไปแย่งงานโรงงานอื่น
+		if is_workshop and villager.post != &"":
+			continue
 		if not crafts.can_run(building, workers) if is_workshop else building.ready < LOAD * (workers + 1):
 			continue
 		var kind: Goods.Kind = Crafts.RECIPES[building.type].makes if is_workshop else BuildingTypes.PRODUCES[building.type]

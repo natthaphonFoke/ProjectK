@@ -1,0 +1,103 @@
+class_name JobBoard
+extends PanelContainer
+## ใบประกาศอาชีพ: ร้านไหนรับกี่คน วันละกี่เหรียญ ชาวบ้านมาสมัครเองถ้าถูกใจ
+
+const WIDTH := 380.0
+
+var _sim: Simulation
+var _rows := VBoxContainer.new()
+var _until_refresh := 0.0
+
+
+func setup(sim: Simulation) -> void:
+	_sim = sim
+	theme_type_variation = &"TicketPanel"
+	hide()
+	var column := VBoxContainer.new()
+	column.custom_minimum_size.x = WIDTH
+	column.add_theme_constant_override(&"separation", 0)
+	add_child(column)
+	column.add_child(Kit.header("ใบประกาศอาชีพ", hide, "ปิด", Kit.picture(&"card_notice_board"), Kit.LINE_BROWN))
+	_rows.add_theme_constant_override(&"separation", 0)
+	column.add_child(_rows)
+	sim.shops.changed.connect(_fill)
+	sim.town.changed.connect(_fill)
+
+
+func open() -> void:
+	show()
+	_fill()
+
+
+func _process(delta: float) -> void:
+	_until_refresh -= delta
+	if visible and _until_refresh <= 0.0:
+		_fill()
+
+
+func _fill() -> void:
+	if not visible:
+		return
+	_until_refresh = 1.0
+	for child in _rows.get_children():
+		_rows.remove_child(child)
+		child.queue_free()
+	for i in Shops.TYPES.size():
+		_rows.add_child(_card(Shops.TYPES[i], i > 0))
+	reset_size.call_deferred()
+
+
+func _card(type: StringName, has_line: bool) -> Control:
+	var shops := _sim.shops
+	var cell := Kit.cell(false, has_line)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 8)
+	cell.add_child(row)
+	row.add_child(Kit.image(Kit.picture(StringName("card_" + type)), 50.0))
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override(&"separation", 0)
+	row.add_child(words)
+	var title := Kit.title(Shops.TITLES[type], 16)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	words.add_child(title)
+	if shops.most(type) == 0:
+		cell.modulate = Color(1, 1, 1, 0.6)
+		words.add_child(Kit.label("ยังไม่มี%s สร้างได้ที่หมวดร้านและเมืองใหญ่" % BuildingTypes.NAMES[type], 12, Kit.SOFT))
+		return cell
+	var staff := shops.staff_of(type)
+	var names: Array = staff.map(func(who: Villager) -> String: return who.name)
+	var line := Kit.label(", ".join(names) if staff else "ยังไม่มีคนสมัคร" if shops.wanted(type) > 0 else "ไม่ได้เปิดรับ", 12, Kit.INK if staff else Kit.SOFT)
+	words.add_child(line)
+	if Shops.RECIPES.has(type):
+		var stock := 0
+		for building: Building in _sim.town.buildings.values():
+			if building.type == type:
+				stock += int(building.ready)
+		words.add_child(Kit.label("มีขาย %d ชิ้น ชิ้นละ %d" % [stock, shops.price_of(type)], 12, Kit.SOFT))
+	else:
+		words.add_child(Kit.label("แสดงทุกเย็น ตั๋วละ %d" % shops.price_of(type), 12, Kit.SOFT))
+	var knobs := VBoxContainer.new()
+	knobs.add_theme_constant_override(&"separation", 2)
+	row.add_child(knobs)
+	knobs.add_child(_stepper(&"people", "รับกี่คน", "%d/%d" % [shops.wanted(type), shops.most(type)],
+		func(way: int) -> void: shops.set_wanted(type, shops.wanted(type) + way)))
+	knobs.add_child(_stepper(&"coin", "ค่าจ้างต่อวันของแต่ละคน\nราคาตลาดตอนนี้ %d เหรียญ" % shops.recommended(type), str(shops.offer(type)),
+		func(way: int) -> void: shops.set_offer(type, shops.offer(type) + way)))
+	if shops.wanted(type) > staff.size() and shops.offer(type) < shops.recommended(type):
+		words.add_child(Kit.button("ตั้งตามราคาตลาด (%d)" % shops.recommended(type), null, func() -> void: shops.set_offer(type, shops.recommended(type)), 11))
+	return cell
+
+
+func _stepper(symbol: StringName, hint: String, text: String, change: Callable) -> Control:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 3)
+	box.tooltip_text = hint
+	box.add_child(Kit.image(Kit.picture(symbol), 20.0))
+	box.add_child(Kit.round_button(&"minus", "ลด", change.bind(-1), 24.0))
+	var number := Kit.label(text, 15)
+	number.custom_minimum_size.x = 34.0
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(number)
+	box.add_child(Kit.round_button(&"plus", "เพิ่ม", change.bind(1), 24.0))
+	return box

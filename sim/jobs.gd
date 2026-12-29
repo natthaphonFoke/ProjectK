@@ -82,7 +82,7 @@ func update() -> void:
 		else:
 			free[villager.trade] -= 1
 	for villager in _villagers:
-		if villager.trade != -1 or Heroes.is_hero(villager) or villager.health < 0.5:
+		if villager.trade != -1 or villager.post != &"" or Heroes.is_hero(villager) or villager.health < 0.5:
 			continue
 		# คนไม่ค่อยอยากทำงานใช้เวลานานกว่าจะมาสมัคร
 		var will := minds.drive_of(villager) if minds else 1.0

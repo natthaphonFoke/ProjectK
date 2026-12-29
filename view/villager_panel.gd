@@ -189,7 +189,7 @@ func _fill(index: int, who: Villager) -> void:
 
 ## งานประจำ หรืออาชีพฮีโร่ ว่างเปล่าถ้ายังไม่มี
 static func trade_name(who: Villager) -> String:
-	return Heroes.NAMES[who.hero] if Heroes.is_hero(who) else Jobs.TITLES.get(who.trade, "")
+	return Heroes.NAMES[who.hero] if Heroes.is_hero(who) else Shops.title_of(who) if who.post != &"" else Jobs.TITLES.get(who.trade, "")
 
 
 ## แถบเต็มคืออิ่มหรือสดชื่น สีแดงเมื่อถึงระดับ warning
@@ -219,6 +219,10 @@ static func bonds_text(sim: Simulation, villager: Villager, most := 20) -> Strin
 			var names: Array = groups[title].slice(0, most).map(func(v: Villager) -> String: return v.name)
 			lines.append("%s: %s" % [title, ", ".join(names)])
 	return "\n".join(lines)
+
+
+static func _making(villager: Villager) -> String:
+	return Shops.WARES[villager.post] if villager.post != &"" else Goods.NAMES[villager.work_kind]
 
 
 static func activity(villager: Villager) -> String:
@@ -289,11 +293,17 @@ static func activity(villager: Villager) -> String:
 		Villager.Task.LEARN:
 			return "กำลังเรียนกับฮีโร่"
 		Villager.Task.FETCH_INPUT:
-			return "กำลังไปเบิกของมาทำ" + Goods.NAMES[villager.work_kind]
+			return "กำลังไปเบิกของมาทำ" + _making(villager)
 		Villager.Task.CARRY_INPUT:
-			return "กำลังขน%sไปทำ%s" % [Goods.NAMES[villager.carried_kind], Goods.NAMES[villager.work_kind]]
+			return "กำลังขน%sไปทำ%s" % [Goods.NAMES[villager.carried_kind], _making(villager)]
 		Villager.Task.CRAFT:
-			return "กำลังทำ" + Goods.NAMES[villager.work_kind]
+			return "กำลังทำ" + _making(villager)
+		Villager.Task.GO_TO_SHOP:
+			return "กำลังไปที่ร้าน"
+		Villager.Task.SHOP:
+			return "กำลังเลือกซื้อของ"
+		Villager.Task.PERFORM:
+			return "กำลังแสดงที่โรงละคร"
 		Villager.Task.GO_TO_TAVERN:
 			return "กำลังไปโรงเตี๊ยม"
 		Villager.Task.DRINK:

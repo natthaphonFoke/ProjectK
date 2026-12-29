@@ -13,6 +13,7 @@ const CHANCE := 0.4
 const BOND := 0.05
 
 var wages: Wages
+var shops: Shops
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
@@ -70,7 +71,9 @@ func advance(villager: Villager, delta: float) -> void:
 			villager.drop_task()
 			return
 		villager.task = Villager.Task.DRINK
-		if wages:
+		if is_theater and shops != null and shops.buy_ticket(villager, place.id):
+			pass
+		elif wages:
 			wages.buy_drink(villager)
 		villager.work_left = _rng.randf_range(SECONDS.x, SECONDS.y)
 		return

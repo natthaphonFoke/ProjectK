@@ -53,6 +53,10 @@ const PAINTED_MODELS: Dictionary[StringName, StringName] = {
 	BuildingTypes.THEATER: &"h_theater",
 	BuildingTypes.WATCHTOWER: &"h_watchtower",
 	BuildingTypes.CASTLE: &"h_castle",
+	BuildingTypes.KITCHEN: &"h_kitchen",
+	BuildingTypes.CARVER: &"h_carver",
+	BuildingTypes.TAILOR: &"h_tailor",
+	BuildingTypes.ARMORY: &"h_armory",
 }
 const PAINTED_COTTAGES: Array[StringName] = [&"h_stone_cottage", &"h_forest_cottage", &"h_harbour_house", &"h_townhouse", &"h_house_arcade", &"h_house_old"]
 const PAINTED_BLOCK := &"h_house_merged"
@@ -102,6 +106,10 @@ const WORK_COLORS: Dictionary[StringName, Array] = {
 	BuildingTypes.THEATER: [Color("9a4a5e"), Color("c8a450")],
 	BuildingTypes.WATCHTOWER: [Color("8a4a44"), Color("3f6f9a")],
 	BuildingTypes.CASTLE: [Color("44689a"), Color("b0524a")],
+	BuildingTypes.KITCHEN: [Color("b85c3c"), Color("5d7c58")],
+	BuildingTypes.CARVER: [Color("6d737a"), Color("6c7c66")],
+	BuildingTypes.TAILOR: [Color("98525c"), Color("4c7c78")],
+	BuildingTypes.ARMORY: [Color("5a5862"), Color("9c4842")],
 }
 ## บ้านที่ยกระดับแล้ว หลังคาสีสดและบานหน้าต่างเด่น
 const FINE_COLORS: Array[Array] = [
