@@ -27,7 +27,7 @@
 1. (เสร็จแล้ว) สีหญ้า เงา หลังคา หิน ปรับที่ `SHADE`/`SUNNY` ช่วง 7.8-16.8 น., `UNDER_CLOUD`, `meadow()`, สีลานและถนนใน `ground.gdshader` และหลังคาทุกหลังที่ `slot == 0` ของ `house.gdshader` จุดเดียว ตารางสีใน GDScript ไม่ได้แก้ ไฟล์ที่เกี่ยว: `view3d/painted/painted.gdshaderinc`, `view3d/painted/sunlight.gdshaderinc`, `view3d/daylight.gd` (`SHADE`, `SUNNY`), `view3d/building_models.gd` (`HOME_COLORS`, `WORK_COLORS`, `FINE_COLORS`, `GRAND_COLORS`), `view3d/home_builder.gd` (`COLORS`), `view3d/painted/ground.gdshader` ทำภาพก่อนและหลังให้เจ้าของเลือก
 2. (เสร็จแล้ว) พุ่มไม้ฟูแบบแต้มสี พุ่มและเถาวัลย์บนบ้านด้วย (`house.gdshader` slot 9 กับ 10): `view3d/painted/leaf.gdshader`
 3. (เสร็จแล้ว) บ้านริมถนนโตเองและเมืองแน่นขึ้น: `sim/quarter.gd`, `sim/home_rules.gd`
-4. กำแพงเมือง ซุ้มประตู และปราสาทบนเขา
+4. (เจ้าของไม่ทำกำแพงเมือง) ปราสาทบนเขา รอเจ้าของบอก
 
 แผนที่ Antigravity คิดไว้ก่อน (P1-P5) อยู่ใน `docs/ANTIGRAVITY_LOG.md` ค้น "แผนปรับภาพรวม" ไปทางเดียวกัน
 
