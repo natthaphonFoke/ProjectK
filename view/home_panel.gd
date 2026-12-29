@@ -162,9 +162,9 @@ func _refresh() -> void:
 func _growth_text() -> String:
 	var most := HomeGrowth.limit_of(_sim.town, home)
 	if home.grown < most:
-		return "บ้านติดถนน จะต่อเติมสูงขึ้นเองเมื่อมีคนอยู่และในคลังมีของเหลือ"
+		return "บ้านหลังนี้จะต่อเติมสูงขึ้นเองเมื่อมีคนอยู่และในคลังมีของเหลือ"
 	if most == 1 and HomeGrowth.LIMITS.get(_sim.town.look_of(home), 0) > 1:
-		return "ถนนหน้าบ้านกว้างขึ้นหรือมีถนนสองด้าน บ้านจะต่อเติมได้อีกขั้น"
+		return "ถนนหน้าบ้านกว้างขึ้น มีถนนสองด้าน หรือบ้านติดน้ำและหันหาถนน บ้านจะต่อเติมได้อีกขั้น"
 	return "หน้าบ้านติดถนนแล้วบ้านจะต่อเติมสูงขึ้นเอง" if home.in_quarter and home.grown == 0 and HomeGrowth.LIMITS.has(_sim.town.look_of(home)) else ""
 
 

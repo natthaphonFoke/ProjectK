@@ -95,7 +95,10 @@ const BEAM_SPEED := 0.45
 const SHINING: Dictionary[StringName, float] = {Decor.LIGHTHOUSE: 9.0, Decor.CRYSTAL: 5.5, Decor.SILK_ARCH: 4.0, Decor.STATUE: 3.0}
 const TREE_SIZE := 0.72
 ## ของริมน้ำ อยู่ในไฟล์เดียวกับบ้านในย่าน
-const WATERSIDE: Array[StringName] = [&"boat"]
+const WATERSIDE: Array[StringName] = [&"boat", &"sailboat"]
+## บ้านริมน้ำหลังใหญ่มีเรือได้มากสุดเท่านี้ลำ ทุกๆ SAIL_EVERY หลังมีเรือใบ
+const MOST_BOATS := 3
+const SAIL_EVERY := 3
 ## ของที่แตะพื้นแค่ปลายเสา
 const HANGING: Array[StringName] = [&"laundry", &"lamp"]
 
@@ -559,32 +562,43 @@ func _births(kind: StringName, spots: Array[Transform3D], standing: Dictionary[S
 	return births
 
 
-## เรือของบ้านริมน้ำ หลังละหนึ่งลำ ชานไม้อยู่กับตัวบ้าน (HomeBuilder)
+## เรือของบ้านริมน้ำ หลังใหญ่มีหลายลำ ชานไม้อยู่กับตัวบ้าน (HomeBuilder)
 func _line_shore(places: Dictionary[StringName, Array]) -> void:
 	var used: Dictionary[Vector2i, bool] = {}
 	for building: Building in _sim.town.buildings.values():
-		if not building.is_done() or _sim.town.look_of(building) != HomeRules.SHORE:
+		if not building.is_done() or _sim.town.look_of(building) not in [HomeRules.SHORE, HomeRules.WHEEL]:
 			continue
-		var best := Vector2i.ZERO
-		var side_of := Vector2i.ZERO
+		# ช่องน้ำที่ติดบ้าน กับทิศที่ออกจากบ้าน
+		var edges: Array[Array] = []
 		for cell in building.cells():
 			for side: Vector2i in HomePlan.SIDES:
-				var next := cell + side
-				if not used.has(next) and _is_water(next) and (side_of == Vector2i.ZERO or hash(next) < hash(best)):
-					best = next
-					side_of = side
-		if side_of == Vector2i.ZERO:
-			continue
-		used[best] = true
-		var turn := atan2(side_of.x, side_of.y)
-		# เรือจอดข้างท่าถ้ามีน้ำพอ
-		for step: Vector2i in [side_of, Vector2i(side_of.y, side_of.x), -Vector2i(side_of.y, side_of.x)]:
-			var spot := best + step
-			if _is_water(spot) and not used.has(spot) and (step == side_of or _is_water(spot + side_of)):
-				used[spot] = true
-				var lies := turn + (PI / 2.0 if step == side_of else 0.0) + 0.15
-				places.get_or_add(&"boat", []).append(Transform3D(Basis(Vector3.UP, lies + PI / 2.0), Grid3D.to_water(Vector2(spot) - Vector2(step) * 0.12)))
+				if _is_water(cell + side) and cell + side not in building.cells():
+					edges.append([cell + side, side])
+		edges.sort_custom(func(a: Array, b: Array) -> bool: return hash(a[0]) < hash(b[0]))
+		var most := clampi(1 + building.area() / 3, 1, MOST_BOATS)
+		var moored := 0
+		for edge in edges:
+			if moored == most:
 				break
+			if _moor(edge[0], edge[1], used, places, moored == 0 and building.id % SAIL_EVERY == 0):
+				moored += 1
+
+
+## จอดเรือหนึ่งลำข้างท่าที่ช่อง best คืน false ถ้าน้ำไม่พอ
+func _moor(best: Vector2i, side_of: Vector2i, used: Dictionary[Vector2i, bool], places: Dictionary[StringName, Array], is_sail: bool) -> bool:
+	if used.has(best):
+		return false
+	var turn := atan2(side_of.x, side_of.y)
+	for step: Vector2i in [side_of, Vector2i(side_of.y, side_of.x), -Vector2i(side_of.y, side_of.x)]:
+		var spot := best + step
+		if _is_water(spot) and not used.has(spot) and (step == side_of or _is_water(spot + side_of)):
+			used[best] = true
+			used[spot] = true
+			var roll := hash(spot) % 100 / 100.0
+			var lies := turn + (PI / 2.0 if step == side_of else 0.0) + lerpf(-0.2, 0.3, absf(roll))
+			places.get_or_add(&"sailboat" if is_sail and Look.painted else &"boat", []).append(Transform3D(Basis(Vector3.UP, lies + PI / 2.0), Grid3D.to_water(Vector2(spot) - Vector2(step) * 0.12)))
+			return true
+	return false
 
 
 func _is_water(cell: Vector2i) -> bool:

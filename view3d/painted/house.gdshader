@@ -26,6 +26,8 @@ varying float above;
 varying vec3 seen_normal;
 varying vec3 facing;
 varying flat int slot;
+// 1 คือบ้านที่ติดน้ำ โคนผนังและเสามีคราบเขียว (HomeBuilder.SOAKED)
+varying flat float soaked;
 
 // ความกว้างของจุดสีบนพุ่มไม้และเถาวัลย์ เท่ากับ DOT ใน leaf.gdshader
 const float LEAF_DOT = 0.085;
@@ -66,6 +68,7 @@ void vertex() {
 	}
 	VERTEX += push;
 	slot = int(UV.x * 16.0);
+	soaked = step(0.25, COLOR.a) * step(COLOR.a, 0.75);
 	facing = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	seen_normal = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
@@ -106,6 +109,12 @@ void fragment() {
 	// ชื้นและเขียวใกล้พื้น
 	float damp = smoothstep(1.15, 0.0, above + blot * 1.6) * (1.0 - smoothstep(0.3, 0.7, abs(facing.y)));
 	base = mix(base, base * vec3(0.76, 0.90, 0.76), damp * (slot == 1 ? 0.35 : slot >= 17 ? 0.15 : 0.8));
+	if (soaked > 0.5 && slot != 5 && slot != 9 && slot != 10) {
+		// คราบตะไคร่ไต่ขึ้นเป็นลิ้นไม่เท่ากัน เข้มสุดที่ผิวน้ำ
+		float tongue = texture(noise, along * vec2(0.55, 0.07) + 0.6).r - 0.5;
+		float stain = smoothstep(0.62, -0.10, above + blot * 0.7 - tongue * 1.5) * (1.0 - smoothstep(0.4, 0.8, abs(facing.y)));
+		base = mix(base, mix(vec3(0.47, 0.58, 0.42), base * vec3(0.62, 0.82, 0.62), 0.45), stain * 0.72);
+	}
 	// ปูนขาวในเงายังสว่างเหมือนโดนแสงสะท้อนจากน้ำและทุ่ง
 	vec3 dim = base * (slot == 1 ? vec3(0.88, 0.90, 0.93) : vec3(0.76, 0.80, 0.87));
 	vec3 bright = min(base * vec3(1.08, 1.05, 0.98), vec3(1.0));

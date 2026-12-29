@@ -43,9 +43,11 @@ const STOREYS: Dictionary[StringName, Array] = {
 	HomeRules.HUT: [Vector2(1, 0.0), Vector2(1, 0.2), Vector2(1, 0.5)],
 	HomeRules.HOME: [Vector2(1, 0.25), Vector2(1, 0.6), Vector2(2, 0.12)],
 	HomeRules.TOWN: [Vector2(1, 0.7), Vector2(2, 0.1), Vector2(2, 0.4)],
-	HomeRules.SHORE: [Vector2(1, 0.25), Vector2(1, 0.6), Vector2(2, 0.12)],
+	HomeRules.SHORE: [Vector2(1, 0.45), Vector2(1, 0.7), Vector2(2, 0.12)],
 	HomeRules.WHEEL: [Vector2(1, 0.25), Vector2(1, 0.6), Vector2(2, 0.12)]}
 const TALLEST := 3
+## alpha ของสีจุดที่บอก house.gdshader ว่าโคนผนังมีคราบน้ำ
+const SOAKED := 0.5
 ## ช่องว่างริมถนนที่แคบกว่านี้ไม่แทรกเรือน
 const NARROW := 0.85
 ## โอกาสที่เรือนในย่านร้านค้ามีหน้าร้าน ป้ายมีกี่ตรา และแขวนสูงจากพื้นเท่าไร
@@ -58,7 +60,7 @@ const SILL := 0.50
 const UPPER_SILL := 0.42
 const HOOD_AT := 1.20
 ## ตัวเรือนกินที่กี่ส่วนของหน้ากว้าง ที่เหลือเป็นสวน
-const FULLNESS: Dictionary[StringName, float] = {HomeRules.HUT: 0.60, HomeRules.HOME: 0.70, HomeRules.TOWN: 0.88, HomeRules.SHORE: 0.76, HomeRules.WHEEL: 0.74}
+const FULLNESS: Dictionary[StringName, float] = {HomeRules.HUT: 0.60, HomeRules.HOME: 0.70, HomeRules.TOWN: 0.88, HomeRules.SHORE: 0.93, HomeRules.WHEEL: 0.74}
 
 ## ทรงของเรือน: ธรรมดา ผอมสูงหลังคาแหลม เตี้ยอ้วนกว้าง และใหญ่ทั้งกว้างทั้งสูง
 enum Form { PLAIN, TOWER, STOUT, HALL }
@@ -67,7 +69,7 @@ const DEPTHS: Array[Vector2] = [Vector2(1.5, 2.05), Vector2(1.1, 1.35), Vector2(
 ## โอกาสของแต่ละทรงตามลำดับของ Form
 const FORMS: Dictionary[StringName, Array] = {
 	HomeRules.HUT: [0.25, 0.10, 0.65, 0.0], HomeRules.HOME: [0.30, 0.24, 0.30, 0.16], HomeRules.TOWN: [0.36, 0.26, 0.10, 0.28],
-	HomeRules.SHORE: [0.34, 0.30, 0.24, 0.12], HomeRules.WHEEL: [0.35, 0.20, 0.25, 0.20]}
+	HomeRules.SHORE: [0.30, 0.56, 0.04, 0.10], HomeRules.WHEEL: [0.35, 0.20, 0.25, 0.20]}
 
 
 ## เรือนสี่เหลี่ยมหนึ่งหลัง พิกัดของที่ดิน +z คือหน้าบ้าน
@@ -164,6 +166,8 @@ var _marks := PackedVector2Array()
 ## สีคูณของแต่ละจุด alpha 0 คือของที่วางตามพื้น (house.gdshader)
 var _tints := PackedColorArray()
 var _is_loose := false
+## บ้านที่ติดน้ำหรือยืนในน้ำมีคราบเขียวที่โคนผนังและเสา
+var _is_soaked := false
 ## ของในสวนที่วางแล้ว: x z รัศมี
 var _things: Array[Vector3] = []
 ## เรือนแถวหน้า และช่องสวนที่เว้นไว้ในแถวนั้น (x เริ่ม y จบ)
@@ -226,6 +230,7 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 	_tier = tier
 	_number = number % 1000
 	_rng.seed = number
+	_is_soaked = site.water != 0 or site.stands != 0
 	match site.look:
 		HomeRules.TREE:
 			_plan_tree_house()
@@ -299,7 +304,7 @@ func _add(part: StringName, place: Transform3D) -> void:
 	_marks.append_array(data[3])
 	var tints := PackedColorArray()
 	tints.resize(data[2].size())
-	tints.fill(Color(1, 1, 1, 0) if _is_loose else Color.WHITE)
+	tints.fill(Color(1, 1, 1, 0) if _is_loose else Color(1, 1, 1, SOAKED) if _is_soaked else Color.WHITE)
 	_tints.append_array(tints)
 
 
@@ -968,7 +973,7 @@ func _chimney(part: StringName, from: Vector3, top: float, high: float) -> void:
 
 ## เถาไม้ ป้าย ธง ตะเกียง ระเบียง และชานหน้าบ้าน
 func _cling(body: Body) -> void:
-	# บ้านริมน้ำผนังขาวสะอาดโดนลมทะเล มอสกับเถาไม้หนาๆ เป็นของบ้านในป่า
+	# บ้านริมน้ำผนังขาวโดนลมทะเล มีเถาเรียวกับไม้ดอกและคราบเขียวที่โคนผนัง มอสหลังคากับเถาหนาๆ เป็นของบ้านในป่า
 	var is_green := _site.style in [HomeRules.WOODS, HomeRules.CRAG]
 	for side in 4:
 		var out := _out(side)
@@ -979,9 +984,16 @@ func _cling(body: Body) -> void:
 		if _is_against(body, side) or _is_hidden(body, middle + out * 0.5 + Vector3.UP * 0.6):
 			continue
 		var frame := Basis(along, Vector3.UP, out)
-		if body.base == 0.0 and _chance(0.5 if is_green else (0.16 if _site.style == HomeRules.LAKE else 0.3)):
+		if body.base == 0.0 and _chance(0.5 if is_green else (0.34 if _is_soaked else 0.16 if _site.style == HomeRules.LAKE else 0.3)):
 			var at := from + along * (0.0 if _chance(0.5) else length - 1.0) * (1.0 if length > 1.0 else 0.0)
-			_add(StringName("ivy_%d" % mini(_rng.randi() % 3, body.floors)), Transform3D(frame, at))
+			if _is_soaked and _chance(0.5):
+				_add(&"blooms", Transform3D(frame, at))
+			else:
+				_add(StringName("ivy_%d" % mini(_rng.randi() % 3, body.floors)), Transform3D(frame, at))
+		if side != HomeSite.Face.FRONT and _site.is_wet(side) and body.floors > 1 and length > 0.95 and _chance(0.6):
+			# ระเบียงชั้นบนยื่นเหนือน้ำ
+			var broad := minf(length - 0.05, 1.1)
+			_add(&"balcony", Transform3D(Basis(along * broad, Vector3.UP, out), middle - along * broad / 2.0 + Vector3.UP * (body.base + GROUND + 0.12)))
 		if side == HomeSite.Face.FRONT and body.floors > 1:
 			var high := body.base + GROUND + UPPER * 0.62
 			var reach := out * body.jetty

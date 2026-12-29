@@ -1,6 +1,6 @@
 class_name HomeGrowth
 extends RefCounted
-## บ้านในย่านที่หันหน้าติดถนนต่อเติมสูงขึ้นเองทุกเย็นเมื่อมีคนอยู่และของในคลังเหลือ ถนนกว้างหรือหัวมุมโตได้อีกขั้น
+## บ้านในย่านที่หันหน้าติดถนนต่อเติมสูงขึ้นเองทุกเย็นเมื่อมีคนอยู่และของในคลังเหลือ ถนนกว้าง หัวมุม หรือริมน้ำโตได้อีกขั้น
 ## ถนนหายทีหลังบ้านไม่เตี้ยลง ขั้นที่โตแล้วเก็บใน Building.grown
 
 ## คืนบ้านที่เพิ่งโตในเย็นนี้
@@ -44,12 +44,14 @@ static func limit_of(town: Town, home: Building) -> int:
 	var lot := HomePlan.Lot.of(home)
 	var edges := lot.edges()
 	var front: Array[Vector2i] = edges[0 if lot.is_free else lot.facing]
+	# บ้านริมน้ำเบียดกันสูงขึ้นได้แม้หน้าบ้านเป็นซอยหรือชานไม้
+	var by_water := edges.any(func(edge: Array[Vector2i]) -> bool: return edge.filter(town.is_open_water).size() * 2 >= edge.size() and not edge.is_empty())
 	if most == 0 or not _is_along(town, front):
-		return 0
+		return mini(most, int(by_water))
 	var out := Vector2i(Plot.front_of(lot.yaw()).round())
 	var is_wide := front.filter(func(cell: Vector2i) -> bool: return town.has_road(cell) and town.has_road(cell + out)).size() * 2 >= front.size()
 	var sides := edges.filter(func(edge: Array[Vector2i]) -> bool: return _is_along(town, edge)).size()
-	return mini(most, 2 if is_wide or sides >= 2 else 1)
+	return mini(most, 2 if is_wide or sides >= 2 or by_water else 1)
 
 
 static func _is_along(town: Town, edge: Array[Vector2i]) -> bool:
