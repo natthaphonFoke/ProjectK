@@ -406,9 +406,12 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.FIGHT:
 		pose = fight_pose
 		rate *= 1.25
-	elif villager.task in [Villager.Task.TRAIN, Villager.Task.LEARN]:
+	elif villager.task == Villager.Task.STUDY and villager.craze != Obsession.Craze.BLADE:
+		pose = &"chop" if villager.craze == Obsession.Craze.FORGE else &"work"
+		tool = &"pick" if villager.craze == Obsession.Craze.FORGE else &""
+	elif villager.task in [Villager.Task.TRAIN, Villager.Task.LEARN, Villager.Task.STUDY]:
 		pose = fight_pose
-		rate *= 0.9 if villager.task == Villager.Task.TRAIN else 0.65
+		rate *= 0.65 if villager.task == Villager.Task.LEARN else 0.9
 	elif villager.task == Villager.Task.TEACH:
 		# อธิบายสลับกับทำให้ดู
 		pose = fight_pose if fmod(villager.work_left, 7.0) > 4.0 else &"sing"
@@ -464,7 +467,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		_face(atan2(toward.x, toward.y), turn)
 	elif villager.task in SEATED and _sim.town.is_bench(villager.cell()):
 		_face(_sim.town.bench_yaw(villager.cell()), turn)
-	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.CRAFT, Villager.Task.DRINK, Villager.Task.SHOP, Villager.Task.SIT] and _sim.town.buildings.has(villager.work_building):
+	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.STUDY, Villager.Task.CRAFT, Villager.Task.DRINK, Villager.Task.SHOP, Villager.Task.SIT] and _sim.town.buildings.has(villager.work_building):
 		var toward := _sim.town.buildings[villager.work_building].middle() - place
 		_face(atan2(toward.x, toward.y), turn)
 	elif villager.indoors:

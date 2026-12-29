@@ -8,7 +8,7 @@ enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
 	FIGHT, MUSTER, FLEE, HIDE, DOWN, GO_TO_RESCUE, CARRY, RECOVER,
 	PATROL, GO_TO_TRAIN, TRAIN, TEACH, LEARN,
 	FETCH_INPUT, CARRY_INPUT, CRAFT, GO_TO_TAVERN, DRINK, SET_OUT, GO_TO_FESTIVAL, CELEBRATE, SIT, LOAF,
-	GO_TO_WATER, DRAW_WATER, BRING_WATER, GO_TO_SHOP, SHOP, PERFORM }
+	GO_TO_WATER, DRAW_WATER, BRING_WATER, GO_TO_SHOP, SHOP, PERFORM, GO_TO_STUDY, STUDY }
 ## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
 enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL, BUILDING, TRADE }
 
@@ -24,7 +24,7 @@ const SAVED_FIELDS: Array[String] = [
 	"health", "down_time", "partner", "target", "deeds",
 	"hero", "valor", "skill_wait", "spirit", "next_task",
 	"talent", "gift", "ambition", "dream", "lesson", "trade", "trade_days",
-	"labor", "sold", "idle", "meals", "purse", "unpaid", "shame", "post", "post_days", "served",
+	"labor", "sold", "idle", "meals", "purse", "unpaid", "shame", "post", "post_days", "served", "craze", "mastery", "mentor", "is_master",
 ]
 
 var id: int
@@ -83,6 +83,11 @@ var post := &""
 var post_days := 0
 ## รอบที่ทำให้ร้านวันนี้
 var served := 0.0
+## คลั่งวิชาอะไร (Obsession.Craze) -1 คือคนทั่วไป ฝึกไปถึงไหนแล้ว 0 ถึง 1 หมายเลขอาจารย์ และถึงที่สุดแล้วหรือยัง
+var craze := -1
+var mastery := 0.0
+var mentor := 0
+var is_master := false
 ## งานที่ทำวันนี้ นับเป็นรอบ และวินาทีที่นั่งเล่นในเวลางาน
 var labor := 0.0
 ## งานของวันนี้ที่ได้เงินจากการขายของหน้าคลังแล้ว ไม่ได้ค่าจ้างซ้ำตอนเย็น

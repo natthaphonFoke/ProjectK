@@ -198,9 +198,7 @@ func _propose_road() -> Dictionary:
 	if _is_cooling(Kind.ROAD):
 		return {}
 	var town := _sim.town
-	var roads := town.road_cells()
-	if roads.is_empty():
-		return {}
+	var is_first := town.road_cells().is_empty()
 	for building: Building in town.buildings.values():
 		if not building.is_done() or building.on_road or building.type == BuildingTypes.TOWN_HALL:
 			continue
@@ -215,7 +213,8 @@ func _propose_road() -> Dictionary:
 			continue
 		var way: Streets.Way = Streets.Way.COBBLE if town.era > 0 else Streets.Way.GRAVEL
 		var bname: String = BuildingTypes.NAMES.get(building.type, "อาคาร")
-		var reason := "%sยังไม่ติดถนน เดินเข้าออกและขนของลำบาก ขอช่วยกันปู%sเชื่อมไปถนนใหญ่ %d ช่องนะ" % [bname, Streets.WAY_NAMES[way], path.size()]
+		var reason := "ค่ายยังไม่มีทางเดินสักเส้น เดินย่ำโคลนกันทุกวัน ขอช่วยกันปู%sจาก%sไปศาลากลาง %d ช่องนะ" % [Streets.WAY_NAMES[way], bname, path.size()] if is_first \
+			else "%sยังไม่ติดถนน เดินเข้าออกและขนของลำบาก ขอช่วยกันปู%sเชื่อมไปถนนใหญ่ %d ช่องนะ" % [bname, Streets.WAY_NAMES[way], path.size()]
 		return {
 			"kind": Kind.ROAD, "who": who.id, "who_name": who.name,
 			"title": "ชาวบ้านขอปูถนนเชื่อม%s" % bname,
@@ -225,9 +224,18 @@ func _propose_road() -> Dictionary:
 	return {}
 
 
+## ถนนเดิม หรือหน้าศาลากลางถ้าเมืองยังไม่มีถนนสักช่อง
+func _is_way_goal(cell: Vector2i, is_first: bool) -> bool:
+	if not is_first:
+		return _sim.town.has_road(cell)
+	var building := _sim.town.building_at(cell)
+	return building != null and building.type == BuildingTypes.TOWN_HALL
+
+
 ## หาเส้นทางปูถนนสั้นที่สุดจากขอบอาคารที่ยังไม่ติดถนน ไปยังถนนเดิมที่มีอยู่แล้ว
 func _shortest_road_to_network(building: Building) -> Array[Vector2i]:
 	var town := _sim.town
+	var is_first := town.road_cells().is_empty()
 	var starts: Array[Vector2i] = []
 	var came: Dictionary[Vector2i, Vector2i] = {}
 	var dist: Dictionary[Vector2i, int] = {}
@@ -249,7 +257,7 @@ func _shortest_road_to_network(building: Building) -> Array[Vector2i]:
 		var d := dist[cur]
 		for step in Town.NEIGHBORS:
 			var nxt := cur + step
-			if town.has_road(nxt):
+			if _is_way_goal(nxt, is_first):
 				goal = cur
 				break
 			if d < MAX_ROAD_STEPS and not came.has(nxt) and town.check_road(nxt) == Town.BuildError.OK and not town.is_water(nxt):

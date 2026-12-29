@@ -195,6 +195,8 @@ func _refresh() -> void:
 		part.visible = is_here
 	_role.text = "%s ระดับ %d" % [Heroes.NAMES[person.hero], Heroes.level_of(person)] if Heroes.is_hero(person) else _trade_text()
 	_role.tooltip_text = "%s\n%s" % [Heroes.SKILL_NAMES[person.hero], Heroes.HINTS[person.hero]] if Heroes.is_hero(person) else ""
+	if person.craze != -1 and not Heroes.is_hero(person):
+		_role.text = (_role.text + "\n" if person.trade != -1 or person.post != &"" else "") + _craze_text()
 	if not is_here:
 		_role.text = (_role.text + " ไม่อยู่แล้ว").strip_edges()
 	else:
@@ -217,6 +219,15 @@ func _trade_text() -> String:
 	if person.trade == -1:
 		return "ยังไม่มีงานประจำ" if person in _sim.villagers else ""
 	return Jobs.TITLES[person.trade] + ("  %d วันติดต่อกัน" % person.trade_days if person.trade_days > 0 else "")
+
+
+## คลั่งวิชาอะไร ฝึกถึงไหน และเป็นศิษย์ของใคร
+func _craze_text() -> String:
+	var text := Obsession.title_of(person)
+	if person.is_master or text == "":
+		return text
+	var mentor := _sim.obsession.mentor_of(person)
+	return "%s ฝึกไปแล้ว %d%%%s" % [text, int(person.mastery * 100.0), " ศิษย์ของ " + mentor.name if mentor else ""]
 
 
 func _show_life() -> void:

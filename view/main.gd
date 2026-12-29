@@ -454,6 +454,8 @@ func _watch_stories() -> void:
 	sim.market.spot_pay_enabled = true
 	sim.leases.enabled = true
 	sim.shops.enabled = true
+	sim.obsession.enabled = true
+	sim.minds.is_freelance = true
 	if sim.ticks == 0 and sim.town.quarter.is_empty():
 		sim.leases.start_camp()
 		_messages.post("ชาวบ้านเดินทางมาไกล หยุดตั้งค่ายที่%s" % sim.world.place_name(), Kit.TITLE)
@@ -481,6 +483,13 @@ func _watch_stories() -> void:
 		_work_panel.hide()
 		scout_panel.hide()
 		board.open())
+	sim.obsession.caught.connect(func(who: Villager) -> void:
+		_messages.post("%s เริ่มเป็น%s วันๆ เอาแต่%s" % [who.name, Obsession.NAMES[who.craze], Obsession.DOING[who.craze]], Kit.TITLE))
+	sim.obsession.apprenticed.connect(func(who: Villager, mentor: Villager) -> void:
+		_messages.post("%s ฝากตัวเป็นศิษย์ของ %s" % [who.name, mentor.name], Kit.GOOD))
+	sim.obsession.perfected.connect(func(who: Villager) -> void:
+		if not Heroes.is_hero(who):
+			_news.announce(Announcer.Kind.HERO, "ปรมาจารย์คนใหม่ของเมือง", "%s %s" % [Obsession.MASTER_NAMES[who.craze], who.name], who))
 	sim.shops.hired.connect(func(who: Villager, type: StringName) -> void:
 		_messages.post("%s สมัครเป็น%sตามใบประกาศ" % [who.name, Shops.TITLES[type]], Kit.GOOD))
 	sim.shops.quit.connect(func(who: Villager, type: StringName) -> void:

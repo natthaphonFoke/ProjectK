@@ -191,13 +191,18 @@ static func kind_for(villager: Villager) -> Kind:
 func spark(villager: Villager) -> bool:
 	if is_hero(villager) or readiness(villager) < 1.0 or count() >= limit():
 		return false
-	raise(villager, kind_for(villager))
+	rise(villager, kind_for(villager))
+	return true
+
+
+## ชาวบ้านคนนี้กลายเป็นฮีโร่ ทุกคนรับรู้
+func rise(villager: Villager, kind: Kind) -> void:
+	raise(villager, kind)
 	villager.trade = -1
 	_memories.record(villager, Memories.Kind.BECAME_HERO, NAMES[villager.hero])
 	for friend in _bonds.friends_of(villager):
 		_memories.record(friend, Memories.Kind.PROUD_OF, villager.name)
 	risen.emit(villager)
-	return true
 
 
 func raise(villager: Villager, kind: Kind) -> void:

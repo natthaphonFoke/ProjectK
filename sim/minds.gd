@@ -25,6 +25,11 @@ const EASY_COST := 0.2
 const DULL_COST := 0.15
 const SAD_COST := 0.15
 const UNPAID_COST := 0.12
+## มีเงินพอใช้แล้วพักบ้าง เงินหมดกระเป๋าแล้วขยันขึ้น
+const WELL_OFF := 14
+const WELL_OFF_COST := 0.25
+const BROKE := 1
+const BROKE_PUSH := 0.15
 ## ถูกเพื่อนบ้านว่าแล้วลุกมาทำงานมากขึ้นเท่านี้
 const SHAME_PUSH := 0.35
 const SHAMED := 2.0
@@ -46,6 +51,8 @@ const LATE_CHANCE := 0.6
 
 var wages: Wages
 var is_calm := true
+## ชาวบ้านเลือกเองว่าจะทำงานแค่ไหน จากเงินในกระเป๋า
+var is_freelance := false
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
@@ -121,6 +128,11 @@ func drive_of(villager: Villager) -> float:
 		drive += Wages.DRIVE[wages.wage] * (2.0 if villager.dream == Dream.RICH else 1.0)
 	if villager.shame >= SHAMED:
 		drive += SHAME_PUSH
+	if is_freelance and villager.dream != Dream.RICH:
+		if villager.purse >= WELL_OFF:
+			drive -= WELL_OFF_COST
+		elif villager.purse <= BROKE:
+			drive += BROKE_PUSH
 	return clampf(drive, LOWEST_DRIVE, 1.0)
 
 
@@ -196,6 +208,10 @@ func thought(villager: Villager) -> String:
 		return "ทำงานแล้วแต่เมืองยังไม่มีเงินจ่าย"
 	if Heroes.is_hero(villager):
 		return "จะดูแลทุกคนที่นี่ให้ปลอดภัย"
+	if villager.is_master:
+		return "ยังมีอะไรให้เรียนรู้อีกมาก"
+	if villager.craze != -1:
+		return Obsession.THOUGHTS[villager.craze]
 	match villager.dream:
 		Dream.HERO:
 			var ready := Heroes.readiness(villager)

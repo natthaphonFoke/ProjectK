@@ -6064,3 +6064,72 @@ func test_actors_sell_tickets() -> void:
 	sim.villagers[1].task = Villager.Task.PERFORM
 	sim.villagers[1].work_building = theater.id
 	check(sim.shops.buy_ticket(guest, theater.id) and guest.purse == 8 and sim.shops.income == 2, "a show earns coins")
+
+
+func test_a_person_obsessed_becomes_a_master() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	sim.raids.peaceful = true
+	sim.obsession.enabled = true
+	var artist := sim.villagers[0]
+	artist.craze = Obsession.Craze.ART
+	artist.mastery = 0.9
+	artist.talent = 1
+	var teacher := sim.villagers[1]
+	teacher.craze = -1
+	teacher.practice[Skills.Kind.CRAFT] = Skills.rounds_for(7)
+	for villager in sim.villagers.slice(1):
+		villager.is_master = villager.craze != -1
+	var studied := false
+	for i in 9000:
+		sim.tick()
+		studied = studied or artist.task == Villager.Task.STUDY
+		if artist.is_master:
+			break
+	check(studied and artist.is_master, "studied on their own to the top %.2f" % artist.mastery)
+	check(artist.mentor == teacher.id, "learned from the best craftsman")
+	check(artist.skill_level(Skills.Kind.CRAFT) >= Obsession.MASTER_SKILL and Obsession.title_of(artist) == "ปรมาจารย์ศิลปิน", "a master")
+	check(sim.shops.ask_of(artist, BuildingTypes.CARVER) < sim.shops.ask_of(artist, BuildingTypes.ARMORY), "wants the carver's bench")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.obsession.enabled and copy.villagers[0].is_master, "saved")
+
+
+func test_a_blade_lover_becomes_a_hero() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	sim.obsession.enabled = true
+	var fighter := sim.villagers[2]
+	fighter.craze = Obsession.Craze.BLADE
+	fighter.mastery = 1.0
+	for i in Obsession.CHECK_TICKS + 1:
+		sim.tick()
+	check(fighter.hero == Heroes.Kind.SWORDSMAN and Heroes.level_of(fighter) >= 4, "a swordsman of level %d" % Heroes.level_of(fighter))
+
+
+func test_few_people_are_obsessed() -> void:
+	var count := 0
+	for id in 600:
+		var villager := Villager.new()
+		villager.id = id
+		villager.traits.assign([id % Traits.Kind.size()])
+		Minds.give(villager)
+		if Obsession.calling_of(villager) != -1:
+			count += 1
+	check(count > 40 and count < 150, "%d of 600 are obsessed" % count)
+
+
+func test_people_lay_the_first_road_themselves() -> void:
+	var sim := Simulation.new(Vector2i(48, 48), 3)
+	sim.initiatives.enabled = true
+	sim.town.stock.add(Goods.Kind.STONE, 50)
+	for cell in sim.town.road_cells():
+		sim.town.demolish(cell)
+	check(sim.town.road_cells().is_empty(), "no road yet")
+	var home: Building = null
+	for cell in Town.cells_in(Rect2i(sim.world.heart, Vector2i.ONE).grow(7)):
+		if home == null and cell.distance_to(sim.world.heart) > 5.0 and sim.town.check_building(BuildingTypes.COTTAGE, cell) == Town.BuildError.OK:
+			# ต้องมีทางให้ปู บ้านที่ป่าล้อมรอบไม่นับ
+			home = sim.town.place_building(BuildingTypes.COTTAGE, cell)
+			if sim.initiatives._shortest_road_to_network(home).is_empty():
+				sim.town.demolish(cell)
+				home = null
+	check(home != null and sim.initiatives.propose_now() and int(sim.initiatives.pending.kind) == Initiatives.Kind.ROAD, "they ask for a road")
+	check(sim.initiatives._execute(true) and sim.town.buildings[home.id].on_road, "and lay it up to the hall")

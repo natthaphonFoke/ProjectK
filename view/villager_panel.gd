@@ -189,7 +189,7 @@ func _fill(index: int, who: Villager) -> void:
 
 ## งานประจำ หรืออาชีพฮีโร่ ว่างเปล่าถ้ายังไม่มี
 static func trade_name(who: Villager) -> String:
-	return Heroes.NAMES[who.hero] if Heroes.is_hero(who) else Shops.title_of(who) if who.post != &"" else Jobs.TITLES.get(who.trade, "")
+	return Heroes.NAMES[who.hero] if Heroes.is_hero(who) else Obsession.title_of(who) if who.is_master else Shops.title_of(who) if who.post != &"" else Jobs.TITLES.get(who.trade, "")
 
 
 ## แถบเต็มคืออิ่มหรือสดชื่น สีแดงเมื่อถึงระดับ warning
@@ -298,6 +298,10 @@ static func activity(villager: Villager) -> String:
 			return "กำลังขน%sไปทำ%s" % [Goods.NAMES[villager.carried_kind], _making(villager)]
 		Villager.Task.CRAFT:
 			return "กำลังทำ" + _making(villager)
+		Villager.Task.GO_TO_STUDY:
+			return "กำลังไป" + Obsession.DOING[villager.craze]
+		Villager.Task.STUDY:
+			return Obsession.DOING[villager.craze] + ("กับที่อาจารย์สอน" if villager.mentor else "จนลืมเวลา")
 		Villager.Task.GO_TO_SHOP:
 			return "กำลังไปที่ร้าน"
 		Villager.Task.SHOP:
@@ -341,6 +345,8 @@ static func reason_text(villager: Villager) -> String:
 		return ""
 	if villager.task in Festival.TASKS:
 		return ""
+	if villager.task in Obsession.TASKS:
+		return "หลงใหลจนหยุดไม่ได้"
 	if villager.task == Villager.Task.LEAVE:
 		return "ทุกข์ใจมานานเกินไป"
 	if villager.task == Villager.Task.LOAF:

@@ -123,6 +123,8 @@ func ask_of(villager: Villager, type: StringName) -> float:
 		ask *= 0.85 if type == BuildingTypes.ARMORY else 1.3
 	if Traits.Kind.GREEDY in villager.traits:
 		ask *= 1.25
+	if villager.craze != -1:
+		ask *= Obsession.LOVED_ASK if type in Obsession.SHOPS[villager.craze] else 1.3
 	return ask
 
 
@@ -185,6 +187,12 @@ func _applicant_for(type: StringName) -> Villager:
 	return best
 
 
+## เลิกทำงานร้าน เช่นเมื่อกลายเป็นฮีโร่
+func release(villager: Villager) -> void:
+	if villager.post != &"":
+		_let_go(villager)
+
+
 func _let_go(villager: Villager) -> void:
 	var type := villager.post
 	villager.post = &""
@@ -220,7 +228,7 @@ func seek_work(villager: Villager, hour: float) -> bool:
 
 ## ทำเสร็จหนึ่งรอบ ของขึ้นชั้น เรียกจาก Crafts
 static func stock_shelf(villager: Villager, shop: Building) -> void:
-	var extra := 1 if villager.skill_level(Skills.Kind.CRAFT) >= 5 else 0
+	var extra := 2 if villager.is_master else 1 if villager.skill_level(Skills.Kind.CRAFT) >= 5 else 0
 	shop.ready = minf(shop.ready + RECIPES[shop.type].yield + extra, SHELF)
 	villager.served += 1.0
 
