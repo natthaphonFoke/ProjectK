@@ -46,6 +46,7 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 	body.add_child(_text)
 	var town := sim.town
 	var started := sim.residents().size()
+	var camp := town.quarter.cells().size()
 	var has := func(types: Array) -> bool: return town.buildings.values().any(func(b: Building) -> bool: return b.type in types)
 	var zoned := func(kind: Goods.Kind) -> bool: return not sim.zones.cells_by_kind().get(kind, []).is_empty()
 	_steps = [
@@ -62,7 +63,7 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 		{"pictures": [&"card_zone_stone"], "text": "ทำแบบเดียวกันกับหิน เลือกเขตขุดหินแล้วลากคลุมก้อนหิน", "point": [BuildController.Tool.ZONE_STONE, &""],
 			"done": zoned.bind(Goods.Kind.STONE)},
 		{"pictures": [&"tile_homes", &"card_homes"], "text": "กดวงกลมรูปบ้าน (2) เลือกที่ดินให้เช่าแล้วลากข้างถนนเหมือนระบายสี ชาวบ้านจะมากางเต็นท์ จ่ายค่าเช่า แล้วเก็บเงินสร้างบ้านเอง", "point": [BuildController.Tool.HOMES, &""],
-			"done": has.bind([BuildingTypes.COTTAGE])},
+			"done": func() -> bool: return town.quarter.cells().size() > camp},
 		{"pictures": [&"tile_wheat", &"card_farm", &"card_hunter"], "text": "ทุกคนต้องกิน กดวงกลมรูปทุ่งข้าว (4) สร้างไร่ หรือกระท่อมพรานใกล้ป่า", "point": [BuildController.Tool.BUILDING, BuildingTypes.FARM],
 			"done": has.bind([BuildingTypes.FARM, BuildingTypes.HUNTER])},
 		{"pictures": [&"people", &"welcome"], "text": "มีบ้านว่างและอาหารพอ จะมีคนมาขออยู่ด้วย อ่านนิสัยแล้วกดรับ หรือเปิด “รับคนเอง” ในโหมดดูแลเมือง",

@@ -22,6 +22,8 @@ const RENT: Array[float] = [0.25, 0.45, 0.7]
 const MATERIAL_PRICE := 0.5
 ## เงินที่แต่ละคนเก็บไว้กินข้าว ไม่เอามาจ่ายค่าบ้าน
 const KEEP := 0
+## ค่ายวันแรกกางทีละแถวขนาดเท่านี้
+const CAMP := Vector2i(4, 2)
 ## ทุกเย็นคนในเต็นท์หยอดเงินที่เหลือส่วนนี้เข้ากระปุกค่าบ้าน เงินจึงไม่หมดไปกับค่าข้าว
 const SAVE := 0.6
 
@@ -77,6 +79,39 @@ static func price_of(goods: Dictionary[int, int]) -> int:
 ## ที่ว่างที่คนมากางเต็นท์เพิ่มได้ ใช้บอกว่ามีที่ให้คนย้ายเข้าไหม
 func room() -> int:
 	return _town.quarter.vacant().reduce(func(sum: int, lot: HomePlan.Lot) -> int: return sum + Housing.tent_places(lot.area()), 0) if enabled else 0
+
+
+## วันแรกทุกคนนอนเต็นท์ข้างศาลากลาง บ้านถาวรต้องเก็บเงินสร้างเอง
+func start_camp() -> void:
+	var hall: Building = null
+	for building: Building in _town.buildings.values():
+		if building.type == BuildingTypes.TOWN_HALL:
+			hall = building
+	if hall == null:
+		return
+	var around := hall.footprint().grow(1)
+	var spots: Array[Rect2i] = []
+	for x in range(-CAMP.x, around.size.x + 1):
+		for side: Rect2i in [Rect2i(around.position + Vector2i(x, -CAMP.y), CAMP), Rect2i(around.position + Vector2i(x, around.size.y), CAMP),
+				Rect2i(around.position + Vector2i(-CAMP.y, x), Vector2i(CAMP.y, CAMP.x)), Rect2i(around.position + Vector2i(around.size.x, x), Vector2i(CAMP.y, CAMP.x))]:
+			spots.append(side)
+	# ด้านหน้าศาลาเก็บไว้เป็นลาน เลือกที่โล่งที่สุดก่อน
+	var open_of := func(spot: Rect2i) -> int: return Town.cells_in(spot).filter(func(cell: Vector2i) -> bool:
+		return _town.check_cell(cell) == Town.BuildError.OK).size() - 6 * int(spot.intersects(Rect2i(around.position + Vector2i(0, around.size.y), Vector2i(around.size.x, 3))))
+	var scores: Dictionary[Rect2i, int] = {}
+	for spot in spots:
+		scores[spot] = open_of.call(spot)
+	spots.sort_custom(func(a: Rect2i, b: Rect2i) -> bool: return scores[a] > scores[b] if scores[a] != scores[b] else a.position < b.position)
+	for spot in spots:
+		if _homeless() == null:
+			return
+		if _town.quarter.vacant().is_empty():
+			_town.paint_homes(Town.cells_in(spot).filter(func(cell: Vector2i) -> bool: return _town.check_cell(cell) == Town.BuildError.OK))
+			# เต็นท์เดิมเปลี่ยนตามผังที่กว้างขึ้นก่อน
+			_town.grow_homes()
+			Housing.settle(_town, _sim.residents())
+		while settle_in():
+			Housing.settle(_town, _sim.residents())
 
 
 func tick(ticks: int) -> void:

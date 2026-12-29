@@ -157,7 +157,7 @@ func update(delta: float, footprints: Footprints) -> void:
 
 
 func _first_place(kind: StringName, index: int) -> Vector3:
-	var middle := _sim.world.size / 2
+	var middle := _sim.world.heart
 	var way := WAYS[kind]
 	if way == Way.WALK or way == Way.SWIM or (way == Way.SAIL and index < 2):
 		var reach := HOME_RANGE if way == Way.WALK else 24

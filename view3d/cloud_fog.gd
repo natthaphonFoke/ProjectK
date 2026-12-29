@@ -88,6 +88,14 @@ func refresh() -> void:
 	_update_fog_texture()
 	# ป้ายเครื่องหมายคำถาม '?' ลอยเหนือทะเลหมอกในจุดที่ได้ยินเสียงแต่ยังไม่เห็นด้วยตา
 	var fog := _sim.fog
+	for s: Dictionary in fog.sightings:
+		if s.kind == &"camp":
+			# ค่ายที่คณะหลงทางพักรอคนมาช่วย
+			var camp := MeshInstance3D.new()
+			camp.mesh = BuildingModels.single(&"p_scout_camp")
+			camp.material_override = BuildingModels.thing_material()
+			camp.position = Grid3D.stand(Vector2(s.cell))
+			_markers.add_child(camp)
 	for r: Dictionary in fog.rumors:
 		var cell: Vector2i = r.cell
 		if fog.is_explored(cell):

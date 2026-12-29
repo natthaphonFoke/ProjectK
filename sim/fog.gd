@@ -9,6 +9,12 @@ signal mission_started(mission: Dictionary)
 signal mission_returned(report: Dictionary)
 ## ไม่มีใครออกเดินทางได้ คืนมัดจำแล้ว
 signal mission_cancelled(mission: Dictionary)
+## เลยกำหนดกลับแล้วยังเงียบ แผนที่ที่ไปเห็นมายังอยู่กับพวกเขา
+signal contact_lost(mission: Dictionary)
+## ชุดกู้ภัยเจอคณะที่หาย names คือคนที่ช่วยได้
+signal rescued(names: Array, mission: Dictionary)
+## ไม่มีใครไปช่วยทัน home คือชื่อคนที่ซมซานกลับมาเอง dead คือคนที่ไม่ได้กลับ
+signal given_up(home: Array, dead: Array, mission: Dictionary)
 
 enum State { UNSEEN, HEARD, EXPLORED }
 
@@ -21,6 +27,24 @@ const DEFAULT_BOUNTY := 10
 ## เวลาเดินทางไป-กลับต่อช่อง (วินาทีเกม) เพื่อให้รอลุ้นได้สนุกในรอบการเล่นจริง
 const SECONDS_PER_CELL := 1.4
 const CHECK_TICKS := 5
+## โอกาสเกิดเหตุกลางทางของคนธรรมดาคนเดียว ยิ่งไกลยิ่งมาก ไปหลายคนหรือคนกล้าไปด้วยเสี่ยงน้อยลง
+const BASE_RISK := 0.20
+const RISK_PER_STEP := 0.010
+const PACK_RISK := 0.25
+const WINTER_RISK := 0.10
+const RISK_LIMITS := Vector2(0.04, 0.65)
+## ชุดกู้ภัยเดินตามรอยเดิม เสี่ยงน้อยกว่า
+const TRAIL_RISK := 0.5
+## เหตุกลางทางที่ถึงขั้นขาดการติดต่อ ที่เหลือแค่มีคนเจ็บและกลับช้า
+const LOST_SHARE := 0.4
+const HURT_HEALTH := 0.45
+const HURT_SLOW := 1.4
+## เสบียงของคณะที่หายพอเท่านี้วัน และโอกาสที่แต่ละคนซมซานกลับมาเองเมื่อเสบียงหมด
+const SUPPLIES_DAYS := 3
+const CRAWL_HOME := 0.5
+## หมุดของสิ่งที่เคลื่อนที่ได้เชื่อไม่ค่อยได้หลังเท่านี้วัน และลบทิ้งหลังเท่านี้วัน
+const STALE_DAYS := 2
+const FORGET_DAYS := 7
 ## เดินออกจากเมืองนานเกินนี้ (วินาที) ให้ถือว่าออกเดินทางแล้ว
 const LEAVE_TIME := 30.0
 ## อาคารและถนนที่สร้างใหม่เปิดหมอกรอบตัวเท่านี้ช่อง
@@ -40,6 +64,8 @@ const DIRS: Array[Dictionary] = [
 
 ## ปิดไว้ใน Simulation.new() เพื่อให้ชุดทดสอบเดิมนิ่ง เปิดอัตโนมัติใน Main ตอนเล่นจริง
 var enabled := false
+## การสำรวจมีอันตรายจริง เปิดใน Main
+var is_risky := false
 ## สถานะแต่ละช่องตามขนาดแผนที่ (0=UNSEEN, 1=HEARD, 2=EXPLORED)
 var _grid := PackedByteArray()
 var _size := Vector2i.ZERO
@@ -288,6 +314,11 @@ func dispatch(dir_idx: int, member_ids: Array[int], bounty: int) -> Dictionary:
 		"journal_seen": {},
 		"journal_sightings": [],
 		"journal_rumors": [],
+		"risk": risk_of(route, valid_ids),
+		"lost": false,
+		"told": false,
+		"lost_tick": 0,
+		"rescues": 0,
 	}
 	_next_id += 1
 	missions.append(mission)
@@ -308,6 +339,13 @@ func tick(now: int, delta: float) -> void:
 		if not m.waiting.is_empty():
 			_leave_town(m, delta)
 			continue
+		if bool(m.get("is_over", false)):
+			finished.append(i)
+			continue
+		if bool(m.get("lost", false)):
+			if _wait_for_help(m, now, delta):
+				finished.append(i)
+			continue
 		if m.people.is_empty():
 			finished.append(i)
 			continue
@@ -322,12 +360,15 @@ func tick(now: int, delta: float) -> void:
 			m.step_index = target_step
 		if not bool(m.returning) and float(m.elapsed) >= half:
 			m.returning = true
+			_meet_fate(m, now)
 			changed.emit()
 		if float(m.elapsed) >= float(m.duration):
 			finished.append(i)
 	for j in range(finished.size() - 1, -1, -1):
 		var m: Dictionary = missions.pop_at(finished[j])
-		if m.people.is_empty():
+		if m.get("is_over", false):
+			changed.emit()
+		elif m.people.is_empty():
 			_sim.trade.earn(int(m.deposit_paid))
 			mission_cancelled.emit(m)
 			changed.emit()
@@ -502,6 +543,8 @@ func _complete_mission(mission: Dictionary) -> void:
 		if _grid[idx] != State.EXPLORED:
 			_grid[idx] = State.EXPLORED
 			newly_explored += 1
+	if int(mission.get("rescues", 0)) != 0:
+		_sightings_of_camp(mission)
 	_come_home(mission)
 	var added_sightings: Array[Dictionary] = []
 	for s_item: Dictionary in mission.journal_sightings:
@@ -509,6 +552,9 @@ func _complete_mission(mission: Dictionary) -> void:
 		# ฝูงศัตรูในหมอกรู้ได้จากรายงานนี้เท่านั้น
 		if s_item.has("pack"):
 			_sim.packs.report(int(s_item.pack), mission.people[0])
+		if s_item.kind == &"pack":
+			# ข่าวใหม่แทนข่าวเก่าของฝูงแถวนั้น
+			sightings = sightings.filter(func(old: Dictionary) -> bool: return old.kind != &"pack" or Vector2(old.cell).distance_to(Vector2(sc)) >= HEARING_RADIUS)
 		if not sightings.any(func(old: Dictionary) -> bool: return Vector2(old.cell).distance_to(Vector2(sc)) < 4.5 and old.kind == s_item.kind):
 			sightings.append(s_item)
 			added_sightings.append(s_item)
@@ -543,6 +589,8 @@ func _complete_mission(mission: Dictionary) -> void:
 		"rumors": added_rumors,
 		"paid_total": int(mission.deposit_paid) + pay_actual,
 		"day": _sim.day(),
+		"hurt": str(mission.get("hurt", "")),
+		"found": mission.get("found", []),
 	}
 	last_report = report
 	mission_returned.emit(report)
@@ -595,7 +643,7 @@ func _home_cell() -> Vector2i:
 	for b: Building in _sim.town.buildings.values():
 		if b.type == BuildingTypes.TOWN_HALL:
 			return Vector2i(b.middle().round())
-	return _size / 2
+	return _sim.world.heart
 
 
 func _busy_scout_ids() -> Dictionary[int, bool]:
@@ -613,13 +661,172 @@ func _find_villager(id: int) -> Villager:
 	return null
 
 
+## โอกาสเกิดเหตุกลางทาง 0 ถึง 1
+func risk_of(route: Array[Vector2i], ids: Array[int], on_trail := false) -> float:
+	if not is_risky or ids.is_empty():
+		return 0.0
+	var courage := 0.0
+	for id in ids:
+		var who := _find_villager(id)
+		if who:
+			courage += 2.2 if Heroes.is_hero(who) else 1.4 if Traits.Kind.BRAVE in who.traits else 0.7 if Traits.Kind.TIMID in who.traits else 1.0
+	var risk := BASE_RISK + route.size() * RISK_PER_STEP + WINTER_RISK * int(_sim.season() == Seasons.Kind.WINTER)
+	# ผู้เล่นเห็นตัวเลขนี้ จึงนับเฉพาะฝูงที่รู้แล้ว ไม่บอกใบ้สิ่งที่อยู่ในหมอก
+	for pack: Pack in _sim.packs.packs:
+		if pack.seen and route.any(func(cell: Vector2i) -> bool: return Vector2(cell).distance_to(pack.spot) < HEARING_RADIUS):
+			risk += PACK_RISK
+			break
+	return clampf(risk / sqrt(maxf(courage, 0.5)) * (TRAIL_RISK if on_trail else 1.0), RISK_LIMITS.x, RISK_LIMITS.y)
+
+
+func risk_towards(dir_idx: int, ids: Array[int]) -> float:
+	var state := _rng.state
+	var risk := risk_of(_plan_route(dir_idx), ids)
+	_rng.state = state
+	return risk
+
+
+## ถึงจุดไกลสุดแล้ว ทอยว่าเกิดเหตุไหม
+func _meet_fate(mission: Dictionary, now: int) -> void:
+	if int(mission.get("rescues", 0)) != 0:
+		_find_lost(mission)
+	if not is_risky or _rng.randf() >= float(mission.get("risk", 0.0)):
+		return
+	var victim: Villager = mission.people[_rng.randi_range(0, mission.people.size() - 1)]
+	victim.health = minf(victim.health, HURT_HEALTH)
+	mission["hurt"] = victim.name
+	# ชุดกู้ภัยที่เจอคนหายแล้วไม่หายซ้ำ อย่างแย่คือบาดเจ็บ
+	if int(mission.get("rescues", 0)) == 0 and _rng.randf() < LOST_SHARE:
+		mission.lost = true
+		mission.lost_tick = now
+	else:
+		var half := float(mission.duration) * 0.5
+		mission.duration = half + half * HURT_SLOW
+		# ช่วงกลับคิดจากครึ่งทาง จึงเลื่อนเวลาที่ผ่านไปให้ตรงกัน
+		mission.elapsed = float(mission.duration) * 0.5
+
+
+## คณะที่หายรอคนมาช่วย คืน true เมื่อหมดหวังแล้ว
+func _wait_for_help(mission: Dictionary, now: int, delta: float) -> bool:
+	mission.elapsed = float(mission.elapsed) + delta
+	if not bool(mission.told) and float(mission.elapsed) >= float(mission.duration) * 1.1:
+		mission.told = true
+		contact_lost.emit(mission)
+		changed.emit()
+	if missions.any(func(other: Dictionary) -> bool: return int(other.get("rescues", 0)) == int(mission.id)):
+		return false
+	if days_left(mission, now) > 0.0:
+		return false
+	var home: Array[Villager] = []
+	var dead: Array[Villager] = []
+	for who: Villager in mission.people:
+		var odds := CRAWL_HOME + (0.25 if Heroes.is_hero(who) or Traits.Kind.BRAVE in who.traits else 0.0)
+		(home if _rng.randf() < odds else dead).append(who)
+	mission.people = home
+	for who in home:
+		who.health = minf(who.health, HURT_HEALTH)
+	_come_home(mission)
+	mission.people = [] as Array[Villager]
+	mission["is_over"] = true
+	for who in dead:
+		_sim.bury_far(who)
+	given_up.emit(home.map(func(who: Villager) -> String: return who.name), dead.map(func(who: Villager) -> String: return who.name), mission)
+	return true
+
+
+## เสบียงของคณะที่หายเหลืออีกกี่วัน
+func days_left(mission: Dictionary, now := -1) -> float:
+	var at := now if now >= 0 else _sim.ticks
+	return SUPPLIES_DAYS - (at - int(mission.lost_tick)) * Simulation.STEP / Simulation.DAY_SECONDS
+
+
+## คณะที่ขาดการติดต่อและเมืองรู้แล้ว
+func lost_missions() -> Array[Dictionary]:
+	return missions.filter(func(m: Dictionary) -> bool: return bool(m.get("lost", false)) and bool(m.told))
+
+
+func is_being_rescued(mission: Dictionary) -> bool:
+	return missions.any(func(other: Dictionary) -> bool: return int(other.get("rescues", 0)) == int(mission.id))
+
+
+## ส่งชุดกู้ภัยเดินตามรอยคณะที่หาย
+func send_rescue(mission_id: int, member_ids: Array[int], bounty: int) -> Dictionary:
+	var gone: Dictionary = {}
+	for m in missions:
+		if int(m.id) == mission_id and bool(m.get("lost", false)):
+			gone = m
+	if gone.is_empty() or is_being_rescued(gone):
+		return {"ok": false, "reason": "มีคนไปช่วยแล้ว" if gone else "ไม่มีคณะที่ต้องช่วย"}
+	var result := dispatch(int(gone.dir_idx), member_ids, bounty)
+	if not result.ok:
+		return result
+	var mission: Dictionary = result.mission
+	mission.rescues = mission_id
+	mission.route = (gone.route as Array[Vector2i]).duplicate()
+	mission.duration = maxf(18.0, mission.route.size() * SECONDS_PER_CELL * 2.0)
+	mission.risk = risk_of(mission.route, mission.member_ids, true)
+	changed.emit()
+	return result
+
+
+## ชุดกู้ภัยถึงค่ายของคณะที่หาย รับคนและสมุดแผนที่กลับมาด้วยกัน
+func _find_lost(mission: Dictionary) -> void:
+	for i in missions.size():
+		var gone: Dictionary = missions[i]
+		if int(gone.id) != int(mission.rescues) or not bool(gone.lost):
+			continue
+		for who: Villager in gone.people:
+			mission.people.append(who)
+		mission["found"] = gone.people.map(func(who: Villager) -> String: return who.name)
+		mission["found_bounty"] = int(gone.bounty_each)
+		mission.journal_seen.merge(gone.journal_seen)
+		mission.journal_sightings.append_array(gone.journal_sightings)
+		mission.journal_rumors.append_array(gone.journal_rumors)
+		mission["camp"] = gone.route[-1]
+		gone.people = [] as Array[Villager]
+		gone["is_over"] = true
+		return
+
+
+func _sightings_of_camp(mission: Dictionary) -> void:
+	if not mission.has("camp"):
+		return
+	sightings.append({"cell": mission.camp, "kind": &"camp", "label": "ค่ายพักของคณะที่หลงทาง", "day": _sim.day()})
+	# คนที่ช่วยกลับมาได้ค่าจ้างที่ค้างด้วย
+	for who: Villager in mission.people:
+		if who.name in mission.found:
+			var owed := mini(int(mission.found_bounty), maxi(_sim.trade.coins, 0))
+			_sim.trade.earn(-owed)
+			who.purse += owed
+			_sim.memories.record(who, Memories.Kind.RESCUED, mission.people[0].name)
+	rescued.emit(mission.found, mission)
+
+
+## สิ่งที่เดินได้เป็นข่าวเก่าเร็ว บอกว่าเห็นเมื่อไร
+func age_text(sighting: Dictionary) -> String:
+	var days := _sim.day() - int(sighting.day)
+	var words := "วันนี้" if days <= 0 else "เมื่อวาน" if days == 1 else "เมื่อ %d วันก่อน" % days
+	return "%s (%s%s)" % [sighting.label, words, " อาจย้ายไปแล้ว" if is_stale(sighting) else ""]
+
+
+func is_stale(sighting: Dictionary) -> bool:
+	return sighting.kind == &"pack" and _sim.day() - int(sighting.day) >= STALE_DAYS
+
+
+func start_day() -> void:
+	var before := sightings.size()
+	sightings = sightings.filter(func(s: Dictionary) -> bool: return s.kind != &"pack" or _sim.day() - int(s.day) < FORGET_DAYS)
+	if sightings.size() != before:
+		changed.emit()
+
+
 static func _cell_key(c: Vector2i) -> int:
 	return c.y * 10000 + c.x
 
 
 func to_data() -> Dictionary:
 	return {
-		"enabled": enabled,
+		"enabled": enabled, "is_risky": is_risky,
 		"grid": Array(_grid),
 		"sightings": sightings.map(func(s: Dictionary) -> Dictionary: return {"x": s.cell.x, "y": s.cell.y, "kind": String(s.kind), "label": s.label, "day": s.day}),
 		"rumors": rumors.map(func(r: Dictionary) -> Dictionary: return {"x": r.cell.x, "y": r.cell.y, "guess": String(r.guess), "label": r.label, "day": r.day}),
@@ -652,6 +859,7 @@ func load_data(data: Dictionary) -> void:
 		mission.people = people
 		missions.append(mission)
 	enabled = bool(data.get("enabled", false))
+	is_risky = bool(data.get("is_risky", false))
 	var saved_grid: Array = data.get("grid", [])
 	if saved_grid.size() == _grid.size():
 		for i in saved_grid.size():

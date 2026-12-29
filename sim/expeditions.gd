@@ -214,7 +214,7 @@ func hunt(pack: Pack, people: Array[Villager]) -> Trip:
 	trip.foe_kind = pack.kind
 	trip.foe_count = pack.count
 	trip.goal = 0.0
-	var from := _pathfinder.in_town(_town.world.size / 2 + Vector2i(3, 3))
+	var from := _pathfinder.in_town(_town.world.heart + Vector2i(3, 3))
 	var way := _pathfinder.find_path(from, pack.spot)
 	trip.exit = from
 	for cell in way:
@@ -612,8 +612,8 @@ func _come_home(trip: Trip, _now: int) -> void:
 	_trade.coins += trip.coins
 	var is_near := trip.kind == Trip.Kind.HUNT
 	var gate := trip.exit
-	if not _pathfinder.is_reachable(_pathfinder.in_town(_town.world.size / 2 + Vector2i(3, 3)), gate):
-		gate = _pathfinder.in_town(_town.world.size / 2 + Vector2i(3, 3))
+	if not _pathfinder.is_reachable(_pathfinder.in_town(_town.world.heart + Vector2i(3, 3)), gate):
+		gate = _pathfinder.in_town(_town.world.heart + Vector2i(3, 3))
 	var helpers := trip.able()
 	var spots: Array[Vector2i] = [gate]
 	if is_near:

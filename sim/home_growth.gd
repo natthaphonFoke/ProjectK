@@ -70,7 +70,7 @@ func end_day(lived_in: Dictionary[int, bool]) -> void:
 		homes += 1
 		if home.grown < MOST and not home.is_tent and home.is_done() and home.connected and lived_in.has(home.id) and home.grown < limit_of(_town, home):
 			ready.append(home)
-	var middle := Vector2(_town.world.size) / 2.0
+	var middle := Vector2(_town.world.heart)
 	ready.sort_custom(func(a: Building, b: Building) -> bool:
 		if a.grown != b.grown:
 			return a.grown < b.grown

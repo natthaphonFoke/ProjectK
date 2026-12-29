@@ -154,7 +154,7 @@ func _is_edge(cell: Vector2i) -> bool:
 
 
 func _settle(beast: Beast) -> void:
-	var middle := _sim.world.size / 2
+	var middle := _sim.world.heart
 	var spot := Town.NOWHERE
 	for attempt in 260:
 		var cell := middle + Vector2i(_rng.randi_range(-RANGE, RANGE), _rng.randi_range(-RANGE, RANGE))

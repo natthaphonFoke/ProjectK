@@ -94,7 +94,7 @@ func _ready() -> void:
 		data = _latest_town()
 	var is_new := data.is_empty()
 	if is_new:
-		sim = Simulation.new(MAP_SIZE, _next_seed, true)
+		sim = Simulation.new(MAP_SIZE, _next_seed, true, true)
 		sim.raids.level = _next_level
 		_town_id = _new_id()
 	else:
@@ -313,7 +313,7 @@ func _show_title(has_town: bool) -> void:
 	if _world is World3DView:
 		_world.camera.pitch = 24.0
 		_world.camera.distance = 46.0
-		_world.camera.focus = Vector3(_world.camera.limit.x, 0, _world.camera.limit.y) / 2.0
+		_world.camera.focus = _world.camera.home
 		# เมืองอยู่ขวาของปุ่ม
 		_world.camera.h_offset = -7.0
 		_world.camera.snap()
@@ -449,8 +449,12 @@ func _watch_stories() -> void:
 		_messages.post("เจ้าเมืองระงับข้อเสนอของ %s (%s)" % [str(item.get("who_name", "ชาวบ้าน")), str(item.get("title", ""))], Kit.SOFT))
 	# หมอกเมฆหนาปกคลุมแผนที่ + ระบบจ้างคณะสำรวจ (รอกลับมาก่อนเปิดแผนที่)
 	sim.fog.set_enabled(true)
+	sim.fog.is_risky = true
 	sim.market.spot_pay_enabled = true
 	sim.leases.enabled = true
+	if sim.ticks == 0 and sim.town.quarter.is_empty():
+		sim.leases.start_camp()
+		_messages.post("ชาวบ้านเดินทางมาไกล หยุดตั้งค่ายที่%s" % sim.world.place_name(), Kit.TITLE)
 	sim.leases.pitched.connect(func(_home: Building, by: Villager) -> void:
 		_messages.post("%s เช่าที่ดินและกางเต็นท์แล้ว" % by.name, Kit.SOFT))
 	sim.leases.bought.connect(func(home: Building, by: Villager, coins: int) -> void:
@@ -475,8 +479,23 @@ func _watch_stories() -> void:
 		_messages.post("ส่งคณะสำรวจ (%s) มุ่งหน้า%s — ต้องรอกลับมาก่อนจึงจะเปิดแผนที่" % [", ".join(m.member_names), str(m.dir_name)], Kit.TITLE))
 	sim.fog.mission_cancelled.connect(func(m: Dictionary) -> void:
 		_messages.post("คณะสำรวจ%sออกเดินทางไม่ได้ คืนค่ามัดจำแล้ว" % str(m.dir_name), Kit.WARN))
+	sim.fog.contact_lost.connect(func(m: Dictionary) -> void:
+		_speed_bar.slow_down()
+		_news.announce(Announcer.Kind.DANGER, "คณะสำรวจยังไม่กลับ", "ขาดการติดต่อทาง%s" % m.dir_name)
+		_messages.post("คณะของ %s ขาดการติดต่อ แผนที่อยู่กับพวกเขา ส่งคนไปช่วยได้ภายใน %d วัน" % [", ".join(m.member_names), ceili(sim.fog.days_left(m))], Kit.BAD)
+		scout_panel.open_rescue(int(m.id)))
+	sim.fog.rescued.connect(func(names: Array, _m: Dictionary) -> void:
+		_news.announce(Announcer.Kind.SUCCESS, "ช่วยกลับมาได้แล้ว", ", ".join(names))
+		_messages.post("★ ชุดกู้ภัยพา %s กลับบ้านพร้อมแผนที่ที่ทำไว้" % ", ".join(names), Kit.GOOD))
+	sim.fog.given_up.connect(func(home: Array, dead: Array, _m: Dictionary) -> void:
+		if home:
+			_messages.post("%s ซมซานกลับมาถึงเมืองเอง แผนที่หายไปแล้ว" % ", ".join(home), Kit.WARN)
+		if dead:
+			_messages.post("%s ไม่ได้กลับมาจากการสำรวจ" % ", ".join(dead), Kit.BAD))
 	sim.fog.mission_returned.connect(func(r: Dictionary) -> void:
 		var extra := ""
+		if str(r.hurt):
+			extra += " | %s บาดเจ็บ" % r.hurt
 		if not r.sightings.is_empty():
 			extra += " | เห็น: %s" % str(r.sightings[0].label)
 		if not r.rumors.is_empty():
@@ -627,7 +646,7 @@ func _watch_raids() -> void:
 
 ## ทิศบนแผนที่ แถวบนสุดคือทิศเหนือ
 func _direction(cell: Vector2i) -> String:
-	var way := Vector2(cell) - Vector2(sim.world.size) / 2.0
+	var way := Vector2(cell) - Vector2(sim.world.heart)
 	if absf(way.x) > absf(way.y):
 		return "ทิศตะวันออก" if way.x > 0.0 else "ทิศตะวันตก"
 	return "ทิศใต้" if way.y > 0.0 else "ทิศเหนือ"

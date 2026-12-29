@@ -4,7 +4,8 @@ extends RefCounted
 
 
 static func capacity_of(building: Building) -> int:
-	return places_of(building) if building.connected else 0
+	# เต็นท์กางที่ไหนก็นอนได้ ไม่ต้องมีถนน
+	return places_of(building) if building.connected or building.is_tent else 0
 
 
 ## ที่อยู่ในอาคารนี้ถ้าติดถนนแล้ว ใส่ at เพื่อถามว่าถ้าเป็นขั้นนั้นจะอยู่ได้กี่คน

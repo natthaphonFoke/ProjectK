@@ -15,7 +15,13 @@ const YIELDS: Dictionary[int, int] = {
 	Terrain.ROCK: 40,
 }
 
+## จุดตั้งหมู่บ้านห่างขอบแผนที่และห่างกลางแผนที่อย่างน้อยเท่านี้ส่วน
+const HEART_MARGIN := 0.30
+const HEART_OFF := 0.10
+
 var size: Vector2i
+## จุดที่ชาวบ้านมาหยุดตั้งหมู่บ้าน เกมจริงสุ่มจากหมายเลขแผนที่ (heart_of) ผู้เล่นเลือกไม่ได้
+var heart: Vector2i
 var _cells: PackedByteArray
 var _remaining: PackedInt32Array
 ## พื้นแต่ละช่องอยู่ชั้นที่เท่าไร 0 คือที่ราบเดิม
@@ -26,14 +32,41 @@ var old_bridges: Array[Array] = []
 var old_ruins: Array[Vector2i] = []
 
 
-func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
+func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := false) -> void:
 	size = map_size
+	heart = heart_of(size, map_seed) if wanders else size / 2
 	_cells.resize(size.x * size.y)
 	_remaining.resize(size.x * size.y)
 	_levels.resize(size.x * size.y)
 	_generate(map_seed)
 	if is_hilly:
 		Land.shape(self, map_seed)
+
+
+static func heart_of(map_size: Vector2i, map_seed: int) -> Vector2i:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([map_seed, 0xCA3B])
+	var spot := map_size / 2
+	while Vector2(spot - map_size / 2).length() < map_size.x * HEART_OFF:
+		spot = Vector2i((Vector2(rng.randf_range(HEART_MARGIN, 1.0 - HEART_MARGIN), rng.randf_range(HEART_MARGIN, 1.0 - HEART_MARGIN)) * Vector2(map_size)).round())
+	return spot
+
+
+## รอบหมู่บ้านเป็นที่แบบไหน ใช้บอกผู้เล่นตอนเริ่มเกม
+func place_name() -> String:
+	var near: Array[int] = []
+	near.resize(Terrain.size())
+	near.fill(0)
+	for cell in Town.cells_in(Rect2i(heart, Vector2i.ONE).grow(14)):
+		if in_bounds(cell):
+			near[terrain_at(cell)] += 1
+	var choices: Dictionary[String, float] = {"ริมน้ำ": near[Terrain.WATER] * 1.6, "ชายป่า": near[Terrain.FOREST] * 0.95,
+		"เชิงเขา": (near[Terrain.CLIFF] + near[Terrain.SLOPE]) * 1.2 + near[Terrain.PEAK] * 2.0 + near[Terrain.ROCK] * 0.6}
+	var best := "ชายป่า"
+	for name in choices:
+		if choices[name] > choices[best]:
+			best = name
+	return best
 
 
 func in_bounds(cell: Vector2i) -> bool:
@@ -146,11 +179,12 @@ func grow(cell: Vector2i, wood := YIELDS[Terrain.FOREST]) -> void:
 
 
 func to_data() -> Dictionary:
-	return {"size": size, "cells": _cells.duplicate(), "remaining": _remaining.duplicate(), "levels": _levels.duplicate()}
+	return {"size": size, "cells": _cells.duplicate(), "remaining": _remaining.duplicate(), "levels": _levels.duplicate(), "heart": heart}
 
 
 func load_data(data: Dictionary) -> void:
 	_cells = data.cells.duplicate()
+	heart = data.get("heart", size / 2)
 	_remaining = data.remaining.duplicate()
 	_levels = PackedByteArray()
 	if data.has("levels"):
@@ -166,7 +200,7 @@ func _generate(map_seed: int) -> void:
 	var growth := FastNoiseLite.new()
 	growth.seed = map_seed + 1
 	growth.frequency = 0.09
-	var center := Vector2(size - Vector2i.ONE) / 2.0
+	var center := middle()
 	var clearing := minf(size.x, size.y) * 0.12
 	for y in size.y:
 		for x in size.x:
@@ -181,6 +215,11 @@ func _generate(map_seed: int) -> void:
 					terrain = Terrain.FOREST
 			_cells[y * size.x + x] = terrain
 			_remaining[y * size.x + x] = YIELDS.get(terrain, 0)
+
+
+## กลางหมู่บ้านเป็นทศนิยม
+func middle() -> Vector2:
+	return Vector2(heart) - Vector2.ONE / 2.0
 
 
 ## ช่องขอบแผนที่ ทางเข้าออกของคน

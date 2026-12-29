@@ -5872,3 +5872,95 @@ func test_tents_look_like_tents() -> void:
 			var box := tent.mesh.get_aabb()
 			check(tent.height < house.height and tent.height > 0.5 and tent.smokes.is_empty(), "%s %s is a tent" % [look, size])
 			check(maxf(-box.position.x, box.end.x) < size.x + 0.4 and maxf(-box.position.z, box.end.z) < size.y + 0.6, "%s %s stays on its lot %s" % [look, size, box])
+
+
+## เกมจริงสุ่มจุดตั้งหมู่บ้านจากหมายเลขแผนที่ และเริ่มด้วยค่ายเต็นท์
+func test_the_village_starts_where_it_happens_to_stop() -> void:
+	var size := Vector2i(64, 64)
+	var hearts: Dictionary[Vector2i, bool] = {}
+	for map_seed in 30:
+		var heart := WorldMap.heart_of(size, map_seed)
+		hearts[heart] = true
+		check(heart == WorldMap.heart_of(size, map_seed) and heart != size / 2, "the same map has the same place, never the middle")
+		check(heart.x > 16 and heart.y > 16 and heart.x < 48 and heart.y < 48, "room around the village %s" % heart)
+	check(hearts.size() > 20, "places differ: %d" % hearts.size())
+	check(WorldMap.new(size, 3, true).heart == size / 2, "plain maps keep the middle")
+	for first in [1, 5000]:
+		var map_seed := MapFinder.find(size, first, true, true)
+		var sim := Simulation.new(size, map_seed, true, true)
+		var hall: Building = sim.town.buildings.values()[0]
+		check(hall.type == BuildingTypes.TOWN_HALL and hall.footprint().grow(1).has_point(sim.world.heart), "the hall stands at the heart")
+		check(sim.villagers.all(func(v: Villager) -> bool: return Vector2(v.cell() - sim.world.heart).length() < 14.0), "people start beside it")
+		sim.leases.enabled = true
+		sim.leases.start_camp()
+		check(sim.villagers.all(func(v: Villager) -> bool: return sim.town.buildings[v.home].is_tent), "everyone sleeps in a tent on day one")
+		check(sim.town.buildings.values().filter(func(b: Building) -> bool: return b.in_quarter and not b.is_tent).is_empty(), "and nobody owns a house")
+		sim.fog.set_enabled(true)
+		check(not sim.town.is_hidden(sim.world.heart) and sim.town.is_hidden(Vector2i.ZERO), "fog opens around the village")
+		var copy := Simulation.from_data(sim.to_data())
+		check(copy.world.heart == sim.world.heart and copy.world.place_name() == sim.world.place_name(), "the heart is saved")
+
+
+func _lose_scouts(sim: Simulation) -> Dictionary:
+	sim.fog.is_risky = true
+	var ids: Array[int] = [sim.villagers[0].id, sim.villagers[1].id]
+	check(bool(sim.fog.dispatch(0, ids, 10).ok), "scouts set out")
+	var mission: Dictionary = sim.fog.missions[0]
+	check(float(mission.risk) > 0.0 and float(mission.risk) < 1.0, "the trip has a real risk")
+	mission.risk = 0.0
+	for i in 2000:
+		sim.tick()
+		if bool(mission.returning):
+			break
+	mission.lost = true
+	mission.lost_tick = sim.ticks
+	return mission
+
+
+func test_lost_scouts_can_be_rescued() -> void:
+	var sim := _new_foggy_town()
+	var many := sim.villagers.size()
+	var told: Array[int] = []
+	sim.fog.contact_lost.connect(func(m: Dictionary) -> void: told.append(int(m.id)))
+	var seen := sim.fog.total_explored_ratio()
+	var gone := _lose_scouts(sim)
+	for i in 2000:
+		sim.tick()
+		if not told.is_empty():
+			break
+	check(told == [int(gone.id)] and sim.fog.lost_missions().size() == 1, "the town hears nothing and worries once")
+	check(sim.fog.total_explored_ratio() == seen and sim.villagers.size() == many - 2, "their map is lost with them")
+	sim = Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(sim.fog.is_risky and sim.fog.lost_missions().size() == 1, "lost scouts survive save/load")
+	var saved: Array[String] = []
+	sim.fog.rescued.connect(func(names: Array, _m: Dictionary) -> void: saved.assign(names))
+	var ids: Array[int] = [sim.villagers[0].id, sim.villagers[1].id]
+	var alone: Array[int] = [sim.villagers[0].id]
+	check(sim.fog.risk_towards(0, ids) < sim.fog.risk_towards(0, alone), "more people, less risk")
+	check(bool(sim.fog.send_rescue(int(gone.id), ids, 10).ok), "help sets out")
+	check(not bool(sim.fog.send_rescue(int(gone.id), [sim.villagers[3].id] as Array[int], 10).ok), "only one rescue at a time")
+	for i in 3000:
+		sim.tick()
+		if sim.fog.missions.is_empty():
+			break
+	check(sim.fog.missions.is_empty() and sim.villagers.size() == many, "everyone is home")
+	check(saved.size() == 2 and sim.fog.total_explored_ratio() > seen, "with the map they made")
+	check(sim.fog.sightings.any(func(s: Dictionary) -> bool: return s.kind == &"camp"), "their camp is on the map")
+
+
+func test_forgotten_scouts_do_not_all_return() -> void:
+	var sim := _new_foggy_town()
+	var many := sim.villagers.size()
+	var gone := _lose_scouts(sim)
+	gone.lost_tick = sim.ticks - ceili(FogOfWar.SUPPLIES_DAYS * Simulation.DAY_SECONDS / Simulation.STEP)
+	var counts: Array[int] = []
+	sim.fog.given_up.connect(func(home: Array, dead: Array, _m: Dictionary) -> void: counts.assign([home.size(), dead.size()]))
+	sim.tick()
+	check(counts.size() == 2 and counts[0] + counts[1] == 2, "nobody is forgotten in between")
+	check(sim.fog.missions.is_empty() and sim.villagers.size() == many - counts[1], "only the living are counted")
+	sim.fog.sightings.append({"cell": Vector2i(5, 5), "kind": &"pack", "label": "x", "day": sim.day() - FogOfWar.STALE_DAYS})
+	check("อาจย้าย" in sim.fog.age_text(sim.fog.sightings[-1]), "old news says so")
+	sim.fog.sightings[-1].day = sim.day() - FogOfWar.FORGET_DAYS
+	sim.fog.start_day()
+	check(sim.fog.sightings.all(func(s: Dictionary) -> bool: return s.kind != &"pack"), "and very old news is dropped")
+

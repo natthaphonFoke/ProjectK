@@ -317,6 +317,15 @@ static func thing(kind: StringName) -> Mesh:
 	return house(StringName("q_" + kind))
 
 
+## โมเดลที่แยกไฟล์ของตัวเองใน assets/models ชื่อไฟล์คือชื่อโมเดล
+static func single(kind: StringName) -> Mesh:
+	if not _houses.has(kind):
+		var scene := (load("res://assets/models/%s.glb" % kind) as PackedScene).instantiate()
+		_houses[kind] = (scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+		scene.free()
+	return _houses[kind]
+
+
 ## วัสดุของอาคารหลังเดิม ใช้เทียบกับโมเดลที่กำลังลอง
 static func paint_of(type: StringName) -> ShaderMaterial:
 	return _paint(WORK_COLORS[type][0], WORK_COLORS[type][1])

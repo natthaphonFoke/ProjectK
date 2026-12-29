@@ -17,6 +17,8 @@ const HEADROOM := 2.0
 
 ## จุดบนพื้นที่กล้องมอง
 var focus := Vector3.ZERO
+## กลางหมู่บ้าน กด Home แล้วกลับมาที่นี่
+var home := Vector3.ZERO
 var yaw := HOME_YAW
 var pitch := HOME_PITCH
 var distance := HOME_DISTANCE
@@ -75,7 +77,7 @@ func go_home() -> void:
 	yaw = HOME_YAW
 	pitch = HOME_PITCH
 	distance = HOME_DISTANCE
-	focus = Vector3(limit.x, 0, limit.y) / 2.0
+	focus = home
 	following = false
 
 

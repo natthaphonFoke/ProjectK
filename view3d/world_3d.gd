@@ -147,7 +147,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_ghost_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	camera.limit = Vector2(sim.world.size) * Grid3D.CELL
 	var view: Dictionary = info.get("camera3d", {})
-	camera.focus = view.get("focus", Vector3(camera.limit.x, 0, camera.limit.y) / 2.0)
+	camera.home = Vector3(sim.world.heart.x, 0, sim.world.heart.y) * Grid3D.CELL
+	camera.focus = view.get("focus", camera.home)
 	camera.yaw = view.get("yaw", GameCamera3D.HOME_YAW)
 	camera.pitch = view.get("pitch", GameCamera3D.HOME_PITCH)
 	camera.distance = view.get("distance", GameCamera3D.HOME_DISTANCE)
@@ -331,7 +332,7 @@ func _shoot(who: Villager, target: Vector3, is_skill := false) -> ShotView:
 
 func _celebrate(count: int) -> void:
 	_sounds.event(&"glory")
-	add_child(Fireworks.new(Grid3D.to_world(Vector2(_sim.world.size) / 2.0), count))
+	add_child(Fireworks.new(Grid3D.to_world(Vector2(_sim.world.heart)), count))
 
 
 func _show_posts() -> void:

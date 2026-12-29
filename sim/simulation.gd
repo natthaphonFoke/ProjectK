@@ -86,15 +86,15 @@ var _rng := RandomNumberGenerator.new()
 
 
 ## is_hilly คือแผนที่แบบใหม่ที่มีเนิน ภูเขา และแม่น้ำ
-func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
+func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := false) -> void:
 	_rng.seed = map_seed
-	world = WorldMap.new(map_size, map_seed, is_hilly)
+	world = WorldMap.new(map_size, map_seed, is_hilly, wanders)
 	town = Town.new(world)
 	for bridge: Array[Vector2i] in world.old_bridges:
 		town.lay_old_road(bridge)
 	for cell in world.old_ruins:
 		town.raise_ruin(cell)
-	town.place_building(BuildingTypes.TOWN_HALL, map_size / 2 - Vector2i.ONE)
+	town.place_building(BuildingTypes.TOWN_HALL, world.heart - Vector2i.ONE)
 	pathfinder = Pathfinder.new(town)
 	zones = WorkZones.new(world)
 	surroundings = Surroundings.new(town)
@@ -178,7 +178,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	town.decor_removed.connect(func(type: StringName) -> void: trade.earn(Decor.COINS.get(type, 0) / 2))
 	world.terrain_changed.connect(_on_terrain_changed)
 	zones.changed.connect(_work.drop_cancelled)
-	var start_cells := pathfinder.nearest_walkable(map_size / 2 + Vector2i(3, 3), START_VILLAGERS)
+	var start_cells := pathfinder.nearest_walkable(world.heart + Vector2i(3, 3), START_VILLAGERS)
 	for i in START_VILLAGERS:
 		# ทุกคนถนัดมาหนึ่งอย่าง สลับกันไปเพื่อให้เริ่มเกมมีครบทุกทักษะ
 		var practice: Dictionary[int, int] = {
@@ -353,6 +353,11 @@ func _free_if_trapped(villager: Villager) -> void:
 	villager.path = way
 
 
+## คนที่ไม่ได้กลับจากการสำรวจ
+func bury_far(villager: Villager) -> void:
+	_bury(villager, Chronicle.Kind.LOST_FAR)
+
+
 func _bury(villager: Villager, how: Chronicle.Kind) -> void:
 	_mourn(villager)
 	bonds.forget(villager)
@@ -385,6 +390,7 @@ func _end_work_day(homes: int) -> void:
 			break
 	wages.start_day()
 	market.start_day()
+	fog.start_day()
 
 
 ## ชั่วโมงของวัน 0-24 คิดจากเวลาที่เล่น จึงไม่ต้องบันทึกเพิ่ม
@@ -610,7 +616,7 @@ func work_land(cells: Array[Vector2i], work: Earthworks.Work, base: int) -> Eart
 
 
 func _has_way_in() -> bool:
-	var home := pathfinder.in_town(world.size / 2 + Vector2i(3, 3))
+	var home := pathfinder.in_town(world.heart + Vector2i(3, 3))
 	return world.edge_cells().any(func(cell: Vector2i) -> bool: return pathfinder.is_reachable(home, cell))
 
 
@@ -657,7 +663,7 @@ func take_in() -> Villager:
 
 ## คนใหม่เดินเข้ามาจากขอบแผนที่
 func _welcome(person: Migration.Applicant) -> Villager:
-	var home := pathfinder.in_town(world.size / 2 + Vector2i(3, 3))
+	var home := pathfinder.in_town(world.heart + Vector2i(3, 3))
 	var entrances: Array[Vector2i] = world.edge_cells().filter(
 		func(cell: Vector2i) -> bool: return pathfinder.is_reachable(home, cell))
 	var start := home if entrances.is_empty() else entrances[_rng.randi_range(0, entrances.size() - 1)]
@@ -750,7 +756,7 @@ func _wander(villager: Villager) -> void:
 		_rng.randi_range(-WANDER_RADIUS, WANDER_RADIUS),
 		_rng.randi_range(-WANDER_RADIUS, WANDER_RADIUS))
 	# คนมีบ้านเดินเล่นแถวบ้านตัวเอง
-	var middle: Vector2i = town.buildings[villager.home].origin if _rng.randf() < 0.6 else world.size / 2
+	var middle: Vector2i = town.buildings[villager.home].origin if _rng.randf() < 0.6 else world.heart
 	# ไม่ไปยืนเหยียบแปลงดอกไม้
 	if town.decor_at(middle + offset) or not villager.walk_to(middle + offset, pathfinder) or not villager.is_walking():
 		villager.rest_time = REST_MIN

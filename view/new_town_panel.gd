@@ -1,6 +1,6 @@
 class_name NewTownPanel
 extends PanelContainer
-## เลือกแผนที่ก่อนตั้งเมืองใหม่ เห็นป่า หิน และน้ำทั้งแผนที่
+## เริ่มเมืองใหม่ ชาวบ้านหยุดตั้งค่ายที่ไหนเลือกไม่ได้ เห็นแค่รอบค่าย ที่เหลืออยู่ในหมอก
 
 signal chosen(map_seed: int, level: Raids.Level)
 
@@ -13,11 +13,15 @@ const BRIDGE := Color("b98a57")
 ## เนินสูงขึ้นหนึ่งชั้นสีสว่างขึ้นเท่านี้
 const LIGHTER := 0.11
 const PICTURE := 288.0
+const FOG := Color("c9d2dc")
+## เห็นรอบค่ายแค่นี้ เท่ากับหมอกที่เปิดตอนเริ่มเกม
+const SEEN := float(FogOfWar.START_RADIUS)
 
 var map_seed := 0
 var _size: Vector2i
 var _picture := TextureRect.new()
 var _facts := HBoxContainer.new()
+var _place := Kit.title("", 18)
 var _level := LevelPicker.new()
 
 
@@ -26,7 +30,7 @@ func setup(map_size: Vector2i) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", 10)
 	add_child(column)
-	column.add_child(Kit.header("เลือกที่ตั้งเมือง", hide, "ปิด", Kit.picture(&"tile_land"), Kit.LINE_GREEN))
+	column.add_child(Kit.header("ชาวบ้านมาถึงที่นี่", hide, "ปิด", Kit.picture(&"tile_land"), Kit.LINE_GREEN))
 	var frame := PanelContainer.new()
 	frame.theme_type_variation = &"CardPanel"
 	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -34,16 +38,17 @@ func setup(map_size: Vector2i) -> void:
 	_picture.custom_minimum_size = Vector2(PICTURE, PICTURE)
 	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_picture.tooltip_text = "จุดแดงคือศาลากลาง สีน้ำตาลคือสะพานเก่า"
+	_picture.tooltip_text = "จุดแดงคือที่ตั้งค่าย ที่เหลือยังอยู่ในหมอก ต้องส่งคนไปสำรวจ"
 	frame.add_child(_picture)
+	_place.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_place)
 	_facts.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_child(_facts)
 	column.add_child(_level)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 8)
 	column.add_child(row)
-	row.add_child(Kit.button("แผนที่อื่น", Kit.glyph(&"map"), another))
-	var start := Kit.button("ตั้งเมืองที่นี่", Kit.glyph(&"flag_red"), func() -> void: chosen.emit(map_seed, _level.level), 17)
+	var start := Kit.button("เริ่มตั้งค่าย", Kit.glyph(&"flag_red"), func() -> void: chosen.emit(map_seed, _level.level), 17)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(start)
 	for button: Button in row.get_children():
@@ -54,18 +59,24 @@ func setup(map_size: Vector2i) -> void:
 
 
 func another() -> void:
-	show_map(MapFinder.find(_size, randi_range(1, 1000000), true))
+	show_map(MapFinder.find(_size, randi_range(1, 1000000), true, true))
 
 
 func show_map(new_seed: int) -> void:
 	map_seed = new_seed
-	var world := WorldMap.new(_size, map_seed, true)
+	var world := WorldMap.new(_size, map_seed, true, true)
 	var picture := Image.create_empty(_size.x, _size.y, false, Image.FORMAT_RGB8)
 	var counts: Array[int] = []
 	counts.resize(WorldMap.Terrain.size())
 	counts.fill(0)
 	var high := 0
+	var seen := 0
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+		var far := Vector2(cell).distance_to(world.middle())
+		if far > SEEN:
+			picture.set_pixelv(cell, FOG.darkened(fposmod(sin(cell.x * 12.9 + cell.y * 78.2) * 437.5, 1.0) * 0.05))
+			continue
+		seen += 1
 		var terrain := world.terrain_at(cell)
 		counts[terrain] += 1
 		# สีไม่เท่ากันเล็กน้อยให้เหมือนระบายด้วยพู่กัน
@@ -79,10 +90,12 @@ func show_map(new_seed: int) -> void:
 		picture.set_pixelv(cell, color.darkened(fposmod(sin(cell.x * 12.9 + cell.y * 78.2) * 437.5, 1.0) * 0.12))
 	for bridge in world.old_bridges:
 		for cell: Vector2i in bridge:
-			picture.set_pixelv(cell, BRIDGE)
-	picture.fill_rect(Rect2i(_size / 2 - Vector2i.ONE, Vector2i(3, 3)), Color("d8593f"))
+			if Vector2(cell).distance_to(world.middle()) <= SEEN:
+				picture.set_pixelv(cell, BRIDGE)
+	picture.fill_rect(Rect2i(world.heart - Vector2i.ONE, Vector2i(3, 3)), Color("d8593f"))
 	_picture.texture = ImageTexture.create_from_image(picture)
-	var cells := _size.x * _size.y / 100.0
+	_place.text = "ที่ราบ%s" % world.place_name()
+	var cells := seen / 100.0
 	for child in _facts.get_children():
 		_facts.remove_child(child)
 		child.queue_free()

@@ -178,7 +178,7 @@ func _find_waiting() -> void:
 			home.facing = lot.facing
 		else:
 			_waiting.append(lot)
-	var middle := _town.world.size / 2
+	var middle := _town.world.heart
 	_waiting.sort_custom(func(a: HomePlan.Lot, b: HomePlan.Lot) -> bool:
 		var far_a := (a.rect.get_center() - middle).length_squared()
 		var far_b := (b.rect.get_center() - middle).length_squared()

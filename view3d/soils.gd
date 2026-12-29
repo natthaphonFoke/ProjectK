@@ -193,7 +193,7 @@ func _find_soils(area: Rect2i) -> void:
 	var world := _town.world
 	Brooks.measure(_to_water, _size, area, func(cell: Vector2i) -> bool: return world.is_water(cell) and world.level_at(cell) == 0, true)
 	Brooks.measure(_to_cliff, _size, area, func(cell: Vector2i) -> bool: return world.terrain_at(cell) in [WorldMap.Terrain.CLIFF, WorldMap.Terrain.PEAK], false)
-	var center := Vector2(_size - Vector2i.ONE) / 2.0
+	var center := world.middle()
 	for cell in Town.cells_in(area):
 		var index := cell.y * _size.x + cell.x
 		_sand[index] = 0.0
@@ -270,7 +270,7 @@ func _paint() -> void:
 func _find_knolls() -> void:
 	knolls.clear()
 	var world := _town.world
-	var center := Vector2(_size - Vector2i.ONE) / 2.0
+	var center := world.middle()
 	var rng := RandomNumberGenerator.new()
 	# ที่ว่างรอบช่อง จนถึงน้ำ ผา ขอบแผนที่ หรือที่ต่างระดับ
 	var room := PackedFloat32Array()

@@ -19,7 +19,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	$Preview.controller = build
 	_danger.sim = sim
 	add_child(_danger)
-	_camera.position = info.get("camera", Iso.cell_to_world(sim.world.size / 2))
+	_camera.position = info.get("camera", Iso.cell_to_world(sim.world.heart))
 	_camera.zoom = info.get("zoom", Vector2.ONE)
 
 
@@ -55,7 +55,7 @@ func choose(_building: Building) -> void:
 
 
 func go_home() -> void:
-	look_at_cell(_sim.world.size / 2)
+	look_at_cell(_sim.world.heart)
 
 
 func look_at_cell(cell: Vector2i) -> void:

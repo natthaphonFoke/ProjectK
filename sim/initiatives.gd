@@ -416,7 +416,7 @@ func _propose_festival() -> Dictionary:
 	var who := _speaker()
 	if who == null:
 		return {}
-	var hall_pos := _sim.world.size / 2
+	var hall_pos := _sim.world.heart
 	var cost := _sim.festival.cost()
 	var reason := "ทุกคนทำงานหนักกันมาหลายวันแล้ว แถมในคลังมีเอลกับอาหารเหลือเฟือ ขอจัดงานเทศกาลเย็นนี้ที่ลานกลางเมืองให้ทุกคนได้มารวมตัวเฮฮากันนะ!"
 	return {
@@ -492,7 +492,7 @@ func _find_building_spot(type: StringName) -> Vector2i:
 			var touches_road := Town.cells_in(fp.grow(1)).any(func(c: Vector2i) -> bool: return not fp.has_point(c) and town.has_road(c))
 			if not touches_road:
 				continue
-			var score := -Vector2(cell - _sim.world.size / 2).length() * 0.15
+			var score := -Vector2(cell - _sim.world.heart).length() * 0.15
 			var far_same := _nearest_of_type(type, cell)
 			if far_same < INF:
 				score += minf(far_same, 16.0) * 0.25

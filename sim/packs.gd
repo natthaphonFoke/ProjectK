@@ -147,7 +147,7 @@ func _arrive(now: int) -> void:
 ## ที่โล่งนอกหมู่บ้านซึ่งเดินถึงกันได้ ใกล้ต้นไม้ยิ่งดี
 func _choose_spot(rng: RandomNumberGenerator) -> Vector2i:
 	var size := _sim.world.size
-	var middle := _sim.pathfinder.in_town(size / 2 + Vector2i(3, 3))
+	var middle := _sim.pathfinder.in_town(_sim.world.heart + Vector2i(3, 3))
 	var homes: Array[Vector2] = []
 	for building: Building in _sim.town.buildings.values():
 		homes.append(building.middle())

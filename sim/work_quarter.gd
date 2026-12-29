@@ -177,7 +177,7 @@ func _wish(villager: Villager, type: StringName) -> float:
 func _place_for(type: StringName) -> Vector2i:
 	var town := _sim.town
 	var size := BuildingTypes.SIZES[type]
-	var middle := Vector2(town.world.size) / 2.0
+	var middle := Vector2(town.world.heart)
 	var best := Town.NOWHERE
 	var best_score := -INF
 	for origin in _cells:

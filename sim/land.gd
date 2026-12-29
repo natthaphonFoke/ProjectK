@@ -54,7 +54,7 @@ func _shape(world: WorldMap, map_seed: int) -> void:
 	_rng.seed = map_seed * 31 + 7
 	_wander.seed = map_seed + 9
 	_wander.frequency = 0.055
-	_center = Vector2(_size - Vector2i.ONE) / 2.0
+	_center = world.middle()
 	_dry_puddles()
 	_pick_mountain()
 	_plan_levels()

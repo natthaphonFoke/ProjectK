@@ -16,16 +16,16 @@ const TRIES := 200
 
 
 ## หมายเลขแผนที่ดีแผ่นแรกนับจาก first
-static func find(size: Vector2i, first: int, is_hilly := false) -> int:
+static func find(size: Vector2i, first: int, is_hilly := false, wanders := false) -> int:
 	for i in TRIES:
-		if is_good(WorldMap.new(size, first + i, is_hilly)):
+		if is_good(WorldMap.new(size, first + i, is_hilly, wanders)):
 			return first + i
 	return first
 
 
 static func is_good(world: WorldMap) -> bool:
 	var cells := world.size.x * world.size.y
-	var center := world.size / 2
+	var center := world.heart
 	var counts: Array[int] = []
 	counts.resize(WorldMap.Terrain.size())
 	counts.fill(0)

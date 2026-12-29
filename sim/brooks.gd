@@ -84,7 +84,7 @@ func find(on: WorldMap) -> void:
 	var to_water := PackedFloat32Array()
 	to_water.resize(size.x * size.y)
 	measure(to_water, size, Rect2i(Vector2i.ZERO, size), func(cell: Vector2i) -> bool: return world.is_water(cell) and world.level_at(cell) == 0, true)
-	var center := Vector2(size - Vector2i.ONE) / 2.0
+	var center := world.middle()
 	var grid := AStarGrid2D.new()
 	grid.region = Rect2i(Vector2i.ZERO, size)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER

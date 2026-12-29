@@ -332,7 +332,7 @@ func _start_patrol(villager: Villager) -> bool:
 
 ## ธงเฝ้าย่านที่มีฮีโร่ดูแลน้อยที่สุด ไม่มีธงใช้ศาลากลาง
 func _least_watched(villager: Villager) -> Vector2i:
-	var best := _town.world.size / 2
+	var best := _town.world.heart
 	var fewest := INF
 	for post in posts:
 		var guards := _villagers.filter(func(other: Villager) -> bool:
