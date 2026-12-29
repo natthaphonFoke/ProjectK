@@ -18,7 +18,7 @@ const YARDS: Dictionary[StringName, Array] = {
 }
 ## แนวภาพวาด: ของรอบอาคารบอกว่าฝั่งนี้เป็นที่อยู่หรือโรงงาน
 const PAINTED_YARDS: Dictionary[StringName, Array] = {
-	BuildingTypes.TOWN_HALL: [&"well", &"seat", &"urn", &"planter", &"seat", &"urn"],
+	BuildingTypes.TOWN_HALL: [Decor.NOTICE_BOARD, &"well", &"seat", Decor.PLANTER, &"seat", &"urn"],
 	BuildingTypes.STOREHOUSE: [&"cart", &"barrels"],
 	BuildingTypes.WOODCUTTER: [&"story_firewood", &"logs", &"sawbuck", &"logs", &"stump", &"logs"],
 	BuildingTypes.QUARRY: [&"rubble", &"blocks", &"cart", &"blocks", &"rubble", &"crate"],
@@ -28,13 +28,13 @@ const PAINTED_YARDS: Dictionary[StringName, Array] = {
 	BuildingTypes.ORCHARD: [&"crate", &"barrel", &"sacks", &"beehive"],
 	BuildingTypes.SMITHY: [&"story_anvil", &"crate", &"barrel"],
 	BuildingTypes.TAVERN: [&"story_barrels", &"seat", &"barrel"],
-	BuildingTypes.THEATER: [&"seat", &"planter", &"urn", &"seat"],
+	BuildingTypes.THEATER: [&"seat", Decor.PLANTER, &"urn", &"seat"],
 }
 const PAINTED_HOME_THINGS: Array[StringName] = [Decor.VEGETABLES, Decor.PLANTER, Decor.WATTLE_GARDEN, &"seat", &"laundry",
 	Decor.PLANTER, Decor.VEGETABLES, &"beehive", &"seat", Decor.WATTLE_GARDEN, &"firewood", &"barrel"]
 const PAINTED_PER_HOME := 3
 ## ของชิ้นใหญ่อยู่กลางช่อง ไม่ชิดผนัง
-const WIDE: Array[StringName] = [&"well", &"laundry", &"vegetables", Decor.VEGETABLES, Decor.PLANTER, Decor.WATTLE_GARDEN, &"haystack", &"rack", &"sawbuck", &"story_anvil"]
+const WIDE: Array[StringName] = [&"well", &"laundry", &"vegetables", Decor.VEGETABLES, Decor.PLANTER, Decor.WATTLE_GARDEN, Decor.NOTICE_BOARD, &"haystack", &"rack", &"sawbuck", &"story_anvil"]
 const HOME_THINGS: Array[StringName] = [&"pots", &"planter", &"barrel", &"firewood", &"crate", &"pots", &"sacks", &"planter"]
 const THINGS_PER_HOME := 2
 ## ของตั้งชิดบ้านแค่ไหน วัดจากกลางช่อง
@@ -58,6 +58,8 @@ const PROP_FILES: Dictionary[StringName, String] = {
 	Decor.ROSE_ARCH: "p_rose_arch", Decor.SIGNPOST: "p_signpost", Decor.BARRELS: "p_barrels_cluster",
 	Decor.VEGETABLES: "p_vegetable_patch", Decor.WATTLE_GARDEN: "p_wattle_garden", Decor.BEEHIVE: "p_beehive_garden", Decor.LAUNDRY: "p_laundry_line",
 	Decor.FIREWOOD: "p_firewood_stump", Decor.CRATES: "p_crates_sacks", Decor.WAGON: "p_wagon",
+	Decor.NOTICE_BOARD: "p_notice_board", Decor.MARKET_STALL: "p_market_stall", Decor.FESTIVAL_ARCH: "p_festival_arch",
+	Decor.CAMPFIRE: "p_campfire_camp", Decor.HERO_STATUE: "p_hero_statue",
 	&"story_anvil": "p_blacksmith_anvil", &"story_firewood": "p_firewood_stump",
 	&"story_barrels": "p_barrels_cluster", &"story_crates": "p_crates_sacks"}
 static var _prop_meshes: Dictionary[StringName, Mesh] = {}

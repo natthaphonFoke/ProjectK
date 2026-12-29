@@ -76,6 +76,7 @@ var ruins: Ruins
 var skies: Skies
 var water: Water
 var initiatives: Initiatives
+var fog: FogOfWar
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -145,6 +146,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	works = WorkQuarter.new(self)
 	jobs.keeps_shop = works.shop_of
 	initiatives = Initiatives.new(self, _rng)
+	fog = FogOfWar.new(self, map_seed)
 	expeditions.left_map.connect(func(who: Villager) -> void: villager_set_out.emit(who))
 	expeditions.came_back.connect(func(who: Villager) -> void: villager_returned.emit(who))
 	expeditions.lost.connect(_bury.bind(Chronicle.Kind.LOST_FAR))
@@ -220,6 +222,7 @@ func tick() -> void:
 	expeditions.tick(ticks, STEP)
 	stories.tick(ticks, STEP)
 	initiatives.tick(ticks, STEP)
+	fog.tick(ticks, STEP)
 	siege.tick(ticks)
 	requests.tick(ticks, STEP)
 	ruins.tick(ticks)
@@ -404,7 +407,7 @@ func to_data() -> Dictionary:
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
-		"packs": packs.to_data(), "initiatives": initiatives.to_data(),
+		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -451,6 +454,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.works.load_data(data.get("works", {}))
 	sim.packs.load_data(data.get("packs", {}))
 	sim.initiatives.load_data(data.get("initiatives", {}), sim.ticks)
+	sim.fog.load_data(data.get("fog", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):

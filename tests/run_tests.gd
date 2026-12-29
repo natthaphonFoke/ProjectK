@@ -5435,6 +5435,64 @@ func test_redesigned_stone_roads_and_cottage_gardens() -> void:
 	check(Kit.picture(&"card_road_7") != null and Kit.picture(&"card_road_8") != null, "redesigned road icons load")
 
 
+func test_fog_of_war_scouts_and_community_plaza() -> void:
+	var sim := Simulation.new(Vector2i(48, 48), 7, false)
+	var town := sim.town
+	for cell in Town.cells_in(Rect2i(8, 28, 20, 10)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	town.stock.capacity = 9000
+	town.stock.add(Goods.Kind.WOOD, 500)
+	town.stock.add(Goods.Kind.STONE, 500)
+	town.stock.add(Goods.Kind.CLOTH, 50)
+	sim.trade.earn(200)
+	# 1) ตรวจ Fog of War: นอกเขตเริ่มต้นถูกเมฆบัง และแผนที่ต้องยังไม่เปิดระหว่างคณะเดินทางจนกว่าจะกลับมา!
+	sim.fog.set_enabled(true)
+	check(sim.fog.is_explored(Vector2i(24, 24)), "starting village clearing is explored")
+	check(sim.fog.is_unseen(Vector2i(24, 4)), "distant wilderness starts shrouded in thick clouds")
+	var ratio_before := sim.fog.total_explored_ratio()
+	# ปรับนิสัยเพื่อยืนยันว่าคนกล้าหาญยอมไปง่ายกว่าคนขี้กลัว
+	sim.villagers[0].traits.assign([Traits.Kind.BRAVE, Traits.Kind.DILIGENT])
+	sim.villagers[1].traits.assign([Traits.Kind.TIMID, Traits.Kind.LAZY])
+	var cands_low := sim.fog.candidates(6)
+	var brave_entry: Dictionary = cands_low.filter(func(d: Dictionary) -> bool: return int(d.id) == sim.villagers[0].id)[0]
+	var timid_entry: Dictionary = cands_low.filter(func(d: Dictionary) -> bool: return int(d.id) == sim.villagers[1].id)[0]
+	check(bool(brave_entry.willing), "brave villager volunteers at low bounty")
+	check(not bool(timid_entry.willing), "timid villager refuses dangerous scouting at low bounty")
+	var purse_before := sim.villagers[0].purse
+	var coins_before := sim.trade.coins
+	var res := sim.fog.dispatch(0, [sim.villagers[0].id] as Array[int], 12)
+	check(bool(res.ok), "scout expedition dispatches north cleanly")
+	check(sim.trade.coins < coins_before, "30% upfront deposit deducted on dispatch")
+	# เดินไปกลางทาง: แผนที่ต้องยังไม่เปิดจนกว่าคณะจะกลับถึงหมู่บ้าน!
+	for i in 10:
+		sim.fog.tick(i * 5, 0.5)
+	check(not sim.fog.missions.is_empty(), "mission still in transit midway")
+	check(is_equal_approx(sim.fog.total_explored_ratio(), ratio_before), "map does NOT open before scouts return home")
+	# รอจนคณะสำรวจกลับมาถึงบ้าน
+	for i in 600:
+		sim.fog.tick(50 + i * 5, 0.25)
+		if sim.fog.missions.is_empty():
+			break
+	check(sim.fog.missions.is_empty(), "scout mission returned safely")
+	check(sim.fog.total_explored_ratio() > ratio_before, "map opens AFTER scouts return with field journal")
+	check(sim.villagers[0].purse > purse_before, "scout receives bounty into personal purse on return")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.fog.enabled and is_equal_approx(copy.fog.total_explored_ratio(), sim.fog.total_explored_ratio()), "fog of war survives save/load")
+	# 2) ตรวจพร็อพตกแต่งลานชุมชน 5 ชิ้นใหม่ (กระดานประกาศอาชีพ แผงตลาด ซุ้มธง กองไฟ อนุสาวรีย์ผู้กล้า)
+	var plaza_props: Array[StringName] = [Decor.NOTICE_BOARD, Decor.MARKET_STALL, Decor.FESTIVAL_ARCH, Decor.CAMPFIRE, Decor.HERO_STATUE]
+	for i in plaza_props.size():
+		var kind := plaza_props[i]
+		var cell := Vector2i(10 + i * 2, 33)
+		check(town.place_decor(kind, cell), "plaza prop placed: %s" % kind)
+		check(sim.pathfinder.is_walkable(cell), "villagers walk past plaza prop: %s" % kind)
+		var mesh := PropsView.decor_mesh(kind)
+		check(mesh != null, "plaza prop 3D mesh loads: %s" % kind)
+		if mesh:
+			check(mesh.get_aabb().position.y < -0.10, "plaza prop grounded for slopes: %s (min_y=%.2f)" % [kind, mesh.get_aabb().position.y])
+		check(Kit.picture("card_" + String(kind)) != null, "plaza prop card icon loads: %s" % kind)
+
+
+
 
 
 

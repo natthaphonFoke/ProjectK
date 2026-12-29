@@ -130,6 +130,9 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	nature.setup(sim)
 	if Look.painted:
 		_paint_scene()
+	var cloud_fog := CloudFog3D.new()
+	add_child(cloud_fog)
+	cloud_fog.setup(sim)
 	add_child(_sounds)
 	for marks: Node3D in [_zones, _cursor, _chosen, _preview]:
 		add_child(marks)

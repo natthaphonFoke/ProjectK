@@ -60,6 +60,7 @@ func setup(controller: BuildController, build_bar: BuildBar) -> void:
 	_add(Mode.ADVENTURE, 1, &"post", Kit.glyph(&"flag_gold"), "ธงเฝ้าย่าน", "", "V")
 	_add(Mode.ADVENTURE, 1, &"map", Kit.glyph(&"map"), "แผนที่โลก", "แผนที่โลก (M)", "M")
 	_add(Mode.ADVENTURE, 1, &"team", Kit.glyph(&"swords"), "จัดทีม", "")
+	_add(Mode.ADVENTURE, 1, &"scout", Kit.glyph(&"map"), "ส่งสำรวจ", "ประกาศรับสมัครและจ้างคณะสำรวจฝ่าหมอก\nต้องรอคณะรอดกลับมาก่อนจึงจะเปิดแผนที่")
 	_add(Mode.CARE, 0, &"work", Kit.glyph(&"hammer"), "งานและเงิน", "งานและเงิน (J)\nใครทำอะไร ค่าจ้างและภาษี", "J")
 	_add(Mode.CARE, 0, &"targets", Kit.glyph(&"sack"), "เป้าคลัง", "จะให้หาของแต่ละอย่างไว้เท่าไร")
 	_add(Mode.CARE, 1, &"accept", Kit.glyph(&"welcome"), "รับคนเอง", "รับทุกคนที่มาขออยู่โดยไม่ต้องถาม").toggle_mode = true

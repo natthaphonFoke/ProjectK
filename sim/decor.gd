@@ -23,6 +23,11 @@ const LAUNDRY := &"laundry_line"
 const FIREWOOD := &"firewood_stump"
 const CRATES := &"crates_sacks"
 const WAGON := &"wagon"
+const NOTICE_BOARD := &"notice_board"
+const MARKET_STALL := &"market_stall"
+const FESTIVAL_ARCH := &"festival_arch"
+const CAMPFIRE := &"campfire_camp"
+const HERO_STATUE := &"hero_statue"
 ## รั้วที่ลากต่อกันเป็นแนวและหันตามทิศที่ลากได้
 const FENCES: Array[StringName] = [FENCE_WOOD, FENCE_STONE]
 ## ของขวัญจากเมืองเพื่อนบ้าน สั่งมาวางได้เมื่อสนิทกัน จ่ายเป็นเหรียญ
@@ -39,6 +44,7 @@ const NAMES: Dictionary[StringName, String] = {
 	FENCE_WOOD: "รั้วไม้", FENCE_STONE: "รั้วหิน", PLANTER: "สวนดอกไม้ขอบหิน", ROSE_ARCH: "ซุ้มกุหลาบ",
 	SIGNPOST: "ป้ายบอกทาง", BARRELS: "ถังไม้",
 	VEGETABLES: "แปลงผักสวนครัว", WATTLE_GARDEN: "สวนดอกไม้รั้วกิ่งไม้", BEEHIVE: "รังผึ้ง", LAUNDRY: "ราวตากผ้า", FIREWOOD: "กองฟืน", CRATES: "ลังกับกระสอบ", WAGON: "เกวียน",
+	NOTICE_BOARD: "กระดานประกาศอาชีพ", MARKET_STALL: "แผงตลาดชุมชน", FESTIVAL_ARCH: "ซุ้มธงเทศกาล", CAMPFIRE: "กองไฟลานชุมชน", HERO_STATUE: "อนุสาวรีย์ผู้กล้า",
 	LIGHTHOUSE: "ประภาคารน้อย", SILK_ARCH: "ซุ้มผ้าไหม", CRYSTAL: "ผลึกเหมืองเทา", WINDMILL: "กังหันน้อย",
 	RUIN: "ซากโบราณ",
 }
@@ -50,6 +56,9 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	ROSE_ARCH: {Goods.Kind.WOOD: 4}, SIGNPOST: {Goods.Kind.WOOD: 2}, BARRELS: {Goods.Kind.WOOD: 3},
 	VEGETABLES: {Goods.Kind.WOOD: 3}, WATTLE_GARDEN: {Goods.Kind.WOOD: 3}, BEEHIVE: {Goods.Kind.WOOD: 3}, LAUNDRY: {Goods.Kind.WOOD: 3},
 	FIREWOOD: {Goods.Kind.WOOD: 3}, CRATES: {Goods.Kind.WOOD: 3}, WAGON: {Goods.Kind.WOOD: 6},
+	NOTICE_BOARD: {Goods.Kind.WOOD: 4, Goods.Kind.STONE: 2}, MARKET_STALL: {Goods.Kind.WOOD: 5, Goods.Kind.CLOTH: 1},
+	FESTIVAL_ARCH: {Goods.Kind.WOOD: 6, Goods.Kind.CLOTH: 1}, CAMPFIRE: {Goods.Kind.WOOD: 4, Goods.Kind.STONE: 3},
+	HERO_STATUE: {Goods.Kind.STONE: 18},
 	LIGHTHOUSE: {}, SILK_ARCH: {}, CRYSTAL: {}, WINDMILL: {},
 	RUIN: {Goods.Kind.STONE: 40},
 }
@@ -66,6 +75,11 @@ const HINTS: Dictionary[StringName, String] = {
 	BEEHIVE: "รังผึ้งในสวน แต่งข้างสวนผลไม้และทุ่งดอกไม้",
 	LAUNDRY: "ราวตากผ้าหลากสี ทำให้ซอกซอยบ้านมีชีวิตชีวา", FIREWOOD: "กองฟืนกับตอไม้ปักขวาน เหมาะกับข้างบ้านและโรงตัดไม้",
 	CRATES: "ลังสินค้าและกระสอบ แต่งหน้าคลังและย่านการค้า", WAGON: "เกวียนไม้จอดข้างถนนหรือลานคลังสินค้า",
+	NOTICE_BOARD: "กระดานติดใบประกาศรับสมัครอาชีพและคณะสำรวจกลางหมู่บ้าน",
+	MARKET_STALL: "แผงผ้าใบขายผักผลไม้และขนมปังประจำลานชุมชน",
+	FESTIVAL_ARCH: "ซุ้มธงราวและโคมไฟสำหรับทางเข้าลานกลางเมืองและเทศกาล",
+	CAMPFIRE: "กองไฟวงหินพร้อมหม้อต้มและขอนไม้นั่งคุยกันยามเย็น",
+	HERO_STATUE: "อนุสาวรีย์ผู้กล้าหินสกัดกลางลานชุมชน สร้างแรงบันดาลใจให้ชาวบ้าน",
 	LIGHTHOUSE: "ส่องไฟตอนกลางคืน ของขวัญจากท่าเกลือ", SILK_ARCH: "ผ้าไหมหลากสีปลิวตามลม ของขวัญจากเนินไหม",
 	CRYSTAL: "เรืองแสงตอนกลางคืน ของขวัญจากเหมืองเทา", WINDMILL: "ใบพัดหมุนตามลม ของขวัญจากทุ่งรวง",
 	RUIN: "ไม่มีใครรู้ว่าใครสร้างไว้ คนที่เดินผ่านอาจเจอหีบเก่า",
@@ -79,6 +93,7 @@ const BEAUTY: Dictionary[StringName, float] = {
 	FLOWERS: 0.015, SEAT: 0.012, LAMP: 0.010, TREE: 0.015, TOPIARY: 0.012, BANNER: 0.010, WELL: 0.015, STATUE: 0.03,
 	FENCE_WOOD: 0.010, FENCE_STONE: 0.012, PLANTER: 0.015, ROSE_ARCH: 0.015, SIGNPOST: 0.010, BARRELS: 0.010,
 	VEGETABLES: 0.014, WATTLE_GARDEN: 0.015, BEEHIVE: 0.012, LAUNDRY: 0.011, FIREWOOD: 0.010, CRATES: 0.010, WAGON: 0.014,
+	NOTICE_BOARD: 0.014, MARKET_STALL: 0.018, FESTIVAL_ARCH: 0.020, CAMPFIRE: 0.016, HERO_STATUE: 0.026,
 	LIGHTHOUSE: 0.03, SILK_ARCH: 0.03, CRYSTAL: 0.03, WINDMILL: 0.03, RUIN: 0.03}
 const MOST := 0.08
 

@@ -125,17 +125,17 @@ def build_p_signpost(h, s):
     h.block((.46, .05, 1.28), (.13, .13, .18), 'gold', 0, 1.44)
     h.shrub(-.24, -.18, .15, 6, 'gold')
 
-@prop('p_notice_board', '9e4c3e', '4d7672')
+@prop('p_notice_board', '9e5846', '4d7672')
 def build_p_notice_board(h, s):
-    """Covered medieval village notice & hero quest board with pinned parchment posters."""
+    """Covered medieval village notice & job/expedition board with pinned parchment flyers."""
     for sx in (-.64, .64):
-        h.block((sx, 0, 0), (.24, .24, .18), 'stone', 0, .96)
+        h.block((sx, 0, -.20), (.24, .24, .38), 'stone', 0, .96)
         h.bar((sx, 0, .16), (sx, 0, 1.64), .054, 'timber', .90, 6)
     h.block((0, 0, .44), (1.28, .09, 1.02), 'plank', 0, .92)
     h.block((0, 0, .40), (1.36, .13, .08), 'timber', 0, .86)
     h.block((0, 0, 1.46), (1.36, .13, .08), 'timber', 0, .86)
     h.gable(-.76, .76, -.30, .30, 1.62, 2.02, 'x', .14, .12, .03, 'roof', 'plank')
-    # 6 pinned parchment quests & bounty notices on front & back!
+    # 6 pinned parchment job postings & scout expedition notices!
     for px, pz, col in ((-.42, 1.12, 'plaster'), (-.12, 1.16, 'sand'), (.20, 1.10, 'plaster'),
                         (.46, 1.14, 'gold'), (-.30, .72, 'plaster'), (.16, .70, 'cloth')):
         h.block((px, -.062, pz), (.22, .02, .25), col, s['R'].uniform(-.06, .06), 1.12)
@@ -163,16 +163,16 @@ def build_p_well(h, s):
     h.limb([(.46, -.46, .03), (.46, -.46, .28)], [.11, .14], 'plank', 8, .94)
     h.shrub(-.64, -.36, .18, 8, 'gold')
 
-@prop('p_festival_arch', '9e4842', '487872')
+@prop('p_festival_arch', 'a85848', '528276')
 def build_p_festival_arch(h, s):
     """Festive medieval street arch with colorful pennant bunting flags & twin warm lanterns."""
     for sx in (-.92, .92):
-        h.block((sx, 0, 0), (.32, .32, .22), 'stone', 0, .96)
+        h.block((sx, 0, -.20), (.32, .32, .42), 'stone', 0, .96)
         h.bar((sx, 0, .20), (sx, 0, 2.38), .066, 'timber', .90, 6)
         h.solid((sx, 0, 2.46), .090, 'gold', lambda d: 1.30)
         # Hanging vertical banners on the outside of both posts
         h.cloth((sx + (0.08 if sx > 0 else -0.34), -.04, 2.18),
-                (sx + (0.34 if sx > 0 else -0.08), -.04, 2.18), .88, 'cloth' if sx < 0 else 'shutter', .14)
+                (sx + (0.34 if sx > 0 else -0.08), -.04, 2.18), .88, 'roof' if sx < 0 else 'shutter', .14)
         # Warm glowing lanterns hanging inside the arch!
         h.bar((sx, 0, 1.98), (sx * .74, 0, 1.98), .018, 'iron', .82, 4)
         h.block((sx * .76, 0, 1.74), (.16, .16, .22), 'gold', 0, 1.44)
@@ -180,7 +180,7 @@ def build_p_festival_arch(h, s):
     pts = [Vector((-.92 + 1.84 * i / 14, 0, 2.24 - .34 * 4 * (i / 14) * (1 - i / 14))) for i in range(15)]
     for i in range(14):
         h.bar(pts[i], pts[i + 1], .014, 'plaster', 1.04, 4)
-    cols = ('cloth', 'gold', 'shutter', 'bloom', 'gold', 'cloth', 'shutter')
+    cols = ('roof', 'gold', 'shutter', 'bloom', 'gold', 'roof', 'shutter')
     for i in range(7):
         a, b = pts[i * 2], pts[i * 2 + 2]
         tip = (a + b) * .5 - Vector((0, .03, .30))
@@ -191,24 +191,24 @@ def build_p_festival_arch(h, s):
 # SET 2: MARKET, TRADE & WORKSHOP CLUTTER (8 props)
 # =============================================================================
 
-@prop('p_market_stall', 'b26440', '487872')
+@prop('p_market_stall', 'c8964e', '587e64')
 def build_p_market_stall(h, s):
-    """Mini standalone striped crimson-cream merchant stall overflowing with goods."""
+    """Storybook European village plaza canopy stall (warm ochre-cream stripes, produce crates & barrel)."""
     for sx in (-.76, .76):
-        h.bar((sx, -.36, 0), (sx, -.36, 1.62), .045, 'timber', .88, 5)
-        h.bar((sx, .36, 0), (sx, .36, 1.94), .048, 'timber', .88, 5)
-    # Striped canvas sloped roof with scalloped front valance!
+        h.bar((sx, -.36, -.20), (sx, -.36, 1.62), .045, 'timber', .88, 5)
+        h.bar((sx, .36, -.20), (sx, .36, 1.94), .048, 'timber', .88, 5)
+    # Striped sunlit ochre & cream canvas sloped roof with scalloped front valance!
     for i in range(6):
         x0, x1 = -.84 + .28 * i, -.84 + .28 * (i + 1)
-        col = 'cloth' if i % 2 == 0 else 'plaster'
+        col = 'roof' if i % 2 == 0 else 'plaster'
         h.quad([Vector((x0, .44, 1.98)), Vector((x1, .44, 1.98)),
                 Vector((x1, -.48, 1.56)), Vector((x0, -.48, 1.56))], col, 1.06, Vector((0, -.40, .91)))
         h.quad([Vector((x0, -.48, 1.56)), Vector((x1, -.48, 1.56)),
                 Vector((x1, -.48, 1.40)), Vector((x0, -.48, 1.40))], col, .94, Vector((0, -1, 0)))
-    # Wooden counter table + front apron + overflowing fruit crates & golden loaves!
+    # Wooden counter table + grounded skirt + overflowing fruit crates & golden loaves!
     h.block((0, 0, .62), (1.50, .64, .07), 'plank', 0, .96)
-    h.block((0, -.28, .12), (1.44, .06, .50), 'plank', 0, .90)
-    for cx, col in ((-.46, 'cloth'), (0.0, 'leaf'), (.46, 'gold')):
+    h.block((0, -.28, -.16), (1.44, .06, .78), 'plank', 0, .90)
+    for cx, col in ((-.46, 'bloom'), (0.0, 'shutter'), (.46, 'gold')):
         h.block((cx, 0, .69), (.38, .36, .13), 'plank', .05, .90)
         for _ in range(8):
             h.solid((cx + s['R'].uniform(-.13, .13), s['R'].uniform(-.12, .12), .85), (.055, .055, .05), col, lambda d: .90 + .24 * d.z)
@@ -616,6 +616,7 @@ def build_p_beehive_garden(h, s):
 @prop('p_campfire_camp', '8e5842', '58765c')
 def build_p_campfire_camp(h, s):
     """Adventurer's stone-ringed campfire burning bright in daylight + cooking tripod & 2 log seats."""
+    h.limb([(0, 0, -.20), (0, 0, .03)], [.42, .40], 'timber', 10, .46)
     for k in range(10):
         a = s['TAU'] * k / 10
         h.solid((.36 * math.cos(a), .36 * math.sin(a), .06), (.11, .09, .08), 'stone', lambda d: .86 + .20 * d.z)
@@ -628,18 +629,20 @@ def build_p_campfire_camp(h, s):
     # Timber cooking tripod & hanging black-iron stew cauldron!
     for k in range(3):
         a = s['TAU'] * k / 3 + .35
-        h.bar((.46 * math.cos(a), .46 * math.sin(a), 0), (0, 0, 1.12), .028, 'timber', .84, 5)
+        h.bar((.46 * math.cos(a), .46 * math.sin(a), -.18), (0, 0, 1.12), .028, 'timber', .84, 5)
     h.bar((0, 0, 1.10), (0, 0, .68), .012, 'iron', .80, 4)
     h.solid((0, 0, .54), (.18, .18, .15), 'iron', lambda d: .74 + .22 * d.z)
-    # 2 cozy split-log adventurer seats flanking the campfire
+    # 2 cozy split-log adventurer seats flanking the campfire (grounded log supports)
     h.limb([(-.76, -.46, .16), (-.24, -.76, .16)], [.13, .13], 'plank', 8, .92)
     h.limb([(.76, -.46, .16), (.24, -.76, .16)], [.13, .13], 'plank', 8, .92)
+    for sx, sy in ((-.66, -.52), (-.34, -.70), (.66, -.52), (.34, -.70)):
+        h.bar((sx, sy, -.18), (sx, sy, .14), .06, 'timber', .82, 5)
 
 @prop('p_hero_statue', '487872', 'c8a44e')
 def build_p_hero_statue(h, s):
-    """Monumental town square Hero Memorial: stepped pedestal + stone knight with golden greatsword."""
-    # Stepped carved marble-and-stone pedestal with golden memorial plaque
-    h.block((0, 0, 0), (1.16, 1.16, .18), 'stone', 0, .96)
+    """Monumental town square Hero Memorial: stepped pedestal + weathered stone knight with golden greatsword."""
+    # Grounded stepped carved stone pedestal with golden memorial plaque (down to z=-0.20)
+    h.block((0, 0, -.20), (1.16, 1.16, .38), 'stone', 0, .96)
     h.block((0, 0, .18), (.92, .92, .18), 'sand', 0, 1.00)
     h.block((0, 0, .36), (.68, .68, .76), 'plaster', 0, 1.03)
     h.block((0, 0, 1.12), (.78, .78, .10), 'gold', 0, 1.20)

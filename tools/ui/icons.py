@@ -539,6 +539,11 @@ PROP_CARDS = {
     'firewood_stump': ('p_firewood_stump', 1.54, 1.48, math.radians(15), (142, 88, 66), (88, 118, 92)),
     'crates_sacks': ('p_crates_sacks', 1.55, 1.48, math.radians(12), (142, 88, 66), (88, 118, 92)),
     'wagon': ('p_wagon', 1.76, 1.55, math.radians(18), (142, 88, 66), (88, 118, 92)),
+    'notice_board': ('p_notice_board', 1.62, 1.85, math.radians(10), (158, 88, 70), (77, 118, 114)),
+    'market_stall': ('p_market_stall', 1.72, 1.85, math.radians(14), (200, 150, 78), (88, 126, 100)),
+    'festival_arch': ('p_festival_arch', 1.76, 2.15, math.radians(8), (168, 88, 72), (82, 130, 118)),
+    'campfire_camp': ('p_campfire_camp', 1.66, 1.45, math.radians(12), (142, 88, 66), (88, 118, 92)),
+    'hero_statue': ('p_hero_statue', 1.48, 2.20, math.radians(12), (72, 120, 114), (200, 164, 78)),
 }
 
 

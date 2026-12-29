@@ -436,6 +436,7 @@ func _watch_stories() -> void:
 	sim.stories.ended.connect(func(_kind: Stories.Kind, _choice: int, result: String) -> void:
 		_messages.post(result, Kit.TITLE))
 	sim.initiatives.enabled = true
+	sim.initiatives.auto_act = true
 	var initiative_panel := InitiativePanel.new()
 	$UI/Side.add_child(initiative_panel)
 	initiative_panel.setup(sim)
@@ -445,6 +446,22 @@ func _watch_stories() -> void:
 		_messages.post("★ %s%s: %s" % [str(item.get("who_name", "ชาวบ้าน")), how, str(item.get("title", ""))], Kit.GOOD))
 	sim.initiatives.vetoed.connect(func(item: Dictionary) -> void:
 		_messages.post("เจ้าเมืองระงับข้อเสนอของ %s (%s)" % [str(item.get("who_name", "ชาวบ้าน")), str(item.get("title", ""))], Kit.SOFT))
+	# หมอกเมฆหนาปกคลุมแผนที่ + ระบบจ้างคณะสำรวจ (รอกลับมาก่อนเปิดแผนที่)
+	sim.fog.set_enabled(true)
+	var scout_panel := ScoutPanel.new()
+	$UI/Side.add_child(scout_panel)
+	scout_panel.setup(sim)
+	scout_panel.look_requested.connect(_world.look_at_cell)
+	_modes.cards[&"scout"].pressed.connect(scout_panel.toggle)
+	sim.fog.mission_started.connect(func(m: Dictionary) -> void:
+		_messages.post("ส่งคณะสำรวจ (%s) มุ่งหน้า%s — ต้องรอกลับมาก่อนจึงจะเปิดแผนที่" % [", ".join(m.member_names), str(m.dir_name)], Kit.TITLE))
+	sim.fog.mission_returned.connect(func(r: Dictionary) -> void:
+		var extra := ""
+		if not r.sightings.is_empty():
+			extra += " | เห็น: %s" % str(r.sightings[0].label)
+		if not r.rumors.is_empty():
+			extra += " | ?: %s" % str(r.rumors[0].label)
+		_messages.post("★ คณะสำรวจ%sกลับมาแล้ว! เปิดแผนที่ +%d ช่อง%s" % [str(r.dir_name), int(r.cells_revealed), extra], Kit.GOOD))
 	_modes.cards[&"festival"].pressed.connect(func() -> void: sim.festival.hold(sim.day(), sim.hour(), sim.raids.is_calm()))
 	sim.festival.planned.connect(func() -> void:
 		_messages.post("%sนี้มีงานเทศกาลที่ลานกลางเมือง" % ("เย็น" if sim.festival.on_day == sim.day() else "เย็นวันพรุ่ง"), Kit.TITLE))
