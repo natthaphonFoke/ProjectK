@@ -8,14 +8,14 @@ global uniform vec3 clouds;
 
 // ใต้เมฆยังเหลือแดดเท่านี้ น้ำสว่างกว่าพื้นเพราะสะท้อนฟ้า
 #ifndef UNDER_CLOUD
-#define UNDER_CLOUD 0.30
+#define UNDER_CLOUD 0.16
 #endif
 
 // 1 แดดเต็ม 0 ใต้เมฆ
 float open_sky(vec3 at) {
 	vec2 spot = at.xz - sun_way.xz * at.y / max(sun_way.y, 0.2) - clouds.xy;
 	float cloud = textureLod(cloud_map, spot * 0.0052, 0.0).r * 0.78 + textureLod(cloud_map, spot.yx * 0.017 + 0.3, 0.0).r * 0.22;
-	float edge = mix(0.72, 0.40, clouds.z);
+	float edge = mix(0.66, 0.40, clouds.z);
 	return 1.0 - smoothstep(edge - 0.045, edge + 0.055, cloud);
 }
 
