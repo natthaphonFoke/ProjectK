@@ -128,6 +128,7 @@ const OPEN_YARDS: Array[StringName] = [BuildingTypes.PASTURE, BuildingTypes.TRAI
 static var _glow := 0.0
 static var _materials: Dictionary[BaseMaterial3D, bool] = {}
 static var _houses: Dictionary[StringName, Mesh] = {}
+static var _singles: Dictionary[StringName, Mesh] = {}
 ## โมเดลที่กำลังลอง ไฟล์ละหลัง ชื่อเดียวกับหลังเดิม ใช้แทนหลังเดิมทันที ลบไฟล์แล้วหลังเดิมกลับมา (tools/blender/try_model.py)
 const TRIAL := "res://assets/models/trial/"
 ## ปากปล่องไฟและคู่สีที่มากับโมเดลที่กำลังลอง
@@ -310,10 +311,7 @@ static func _try_on(kind: StringName, file: PackedScene) -> void:
 	if body and (_houses.has(kind) or kind in PAINTED_MODELS.values()):
 		_houses[kind] = body.mesh
 		_trial_smokes[kind] = scene.find_children("smoke_*", "", true, false).map(func(top: Node3D) -> Vector3: return top.position)
-		var roof := scene.find_children("roof_*", "", true, false)
-		var shutter := scene.find_children("shutter_*", "", true, false)
-		if roof and shutter:
-			_trial_colors[kind] = [Color(String(roof[0].name).get_slice("_", 1)), Color(String(shutter[0].name).get_slice("_", 1))]
+		_read_colors(kind, scene)
 	else:
 		push_warning("ข้ามโมเดลทดลอง %s ชื่อไม่ตรงกับอาคารในเกม" % kind)
 	if scene:
@@ -327,11 +325,29 @@ static func thing(kind: StringName) -> Mesh:
 
 ## โมเดลที่แยกไฟล์ของตัวเองใน assets/models ชื่อไฟล์คือชื่อโมเดล
 static func single(kind: StringName) -> Mesh:
-	if not _houses.has(kind):
+	if not _singles.has(kind):
 		var scene := (load("res://assets/models/%s.glb" % kind) as PackedScene).instantiate()
-		_houses[kind] = (scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+		_singles[kind] = (scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+		_read_colors(kind, scene)
 		scene.free()
-	return _houses[kind]
+	return _singles[kind]
+
+
+## สีหลังคาและบานหน้าต่างที่มากับไฟล์โมเดล อยู่ในชื่อของจุดว่าง
+static func _read_colors(kind: StringName, scene: Node) -> void:
+	var roof := scene.find_children("roof_*", "", true, false)
+	var shutter := scene.find_children("shutter_*", "", true, false)
+	if roof and shutter:
+		_trial_colors[kind] = [Color(String(roof[0].name).get_slice("_", 1)), Color(String(shutter[0].name).get_slice("_", 1))]
+
+
+## อาคารหนึ่งหลังพร้อมสีของมันเอง ใช้ในฉากเล็กนอกเมือง
+static func stand(kind: StringName) -> MeshInstance3D:
+	var body := MeshInstance3D.new()
+	body.mesh = house(kind) if kind in PAINTED_MODELS.values() else single(kind)
+	var colors: Array = _trial_colors.get(kind, HOME_COLORS[0])
+	body.material_override = _paint(colors[0], colors[1])
+	return body
 
 
 ## วัสดุของอาคารหลังเดิม ใช้เทียบกับโมเดลที่กำลังลอง

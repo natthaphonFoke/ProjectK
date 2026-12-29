@@ -17,6 +17,9 @@ const FOV := 50.0
 const MARK_SIZE := 1.0
 const CLOUD := 62.0
 const FLAG_HEIGHT := 0.62
+const MANOR_SIZE := 0.24
+const CASTLE_SIZE := 0.17
+const HALL_AT := Vector2(-0.1, -1.5)
 const TOWN_COLORS: Array[Color] = [Color("4f8fb8"), Color("a8588c"), Color("7a7f8c"), Color("d79a3c")]
 const TRIP_COLORS: Array[Color] = [Color("f4d06a"), Color("d8483c"), Color("f3ead2")]
 
@@ -50,6 +53,12 @@ func setup(sim: Simulation) -> void:
 	_sails.position = WHEEL
 	for place in Region.TOWNS:
 		_flag(Realm.SITES[place] + Vector2(0.95, -0.35), TOWN_COLORS[place])
+		# คฤหาสน์หรือปราสาทตามวัฒนธรรมของเมืองนั้น
+		var is_capital := place == Region.CAPITAL
+		var hall := BuildingModels.stand(&"h_castle" if is_capital else StringName("rival_%s_manor" % TownPictures.STYLES[Region.CULTURES[place]]))
+		hall.scale = Vector3.ONE * (CASTLE_SIZE if is_capital else MANOR_SIZE)
+		hall.position = Vector3(Realm.SITES[place].x + HALL_AT.x, 0.1, Realm.SITES[place].y + HALL_AT.y)
+		_screen.add_child(hall)
 	_flag(Realm.HOME + Vector2(0.55, -0.25), Color("d8483c"))
 	for site in range(-1, Region.Place.size()):
 		_add_sign(site)

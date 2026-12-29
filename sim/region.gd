@@ -19,6 +19,12 @@ const HINTS: Array[String] = [
 	"ฝูงหมาป่าอาศัยอยู่ในโตรกหินทางเหนือ", "พวกโจรซ่อนของที่ปล้นมาไว้ที่นี่",
 	"ก็อบลินขุดโพรงใต้เนิน ออกมาขโมยของเป็นฝูง", "ครอบครัวยักษ์เฝ้าสมบัติเก่า ชาวบ้านธรรมดาสู้ไม่ไหว ต้องมีฮีโร่ไปด้วยหลายคน",
 ]
+## วัฒนธรรมของแต่ละเมือง บ้านจึงหน้าตาไม่เหมือนกัน และเมืองใหญ่ที่สุดที่มีปราสาท
+enum Culture { STONE, TIMBER, SNOW }
+const CULTURES: Dictionary[int, Culture] = {
+	Place.SALT_BAY: Culture.STONE, Place.SILK_HILL: Culture.TIMBER, Place.GREY_MINE: Culture.SNOW, Place.GRAIN_PLAIN: Culture.STONE}
+const CULTURE_NAMES: Array[String] = ["บ้านหินลานอบอุ่น", "บ้านไม้หลังคาชัน", "บ้านหินคลุมหิมะ"]
+const CAPITAL := Place.SALT_BAY
 ## วินาทีที่เดินไปถึงหนึ่งเที่ยว
 const TRAVEL: Array[float] = [150.0, 110.0, 180.0, 130.0, 70.0, 130.0, 95.0, 200.0]
 ## ของที่เมืองนั้นรับซื้อ

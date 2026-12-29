@@ -85,6 +85,7 @@ func _init() -> void:
 func _ready() -> void:
 	add_child(Portraits.new())
 	add_child(HomePictures.new())
+	add_child(TownPictures.new())
 	var data := _next_data
 	_next_data = {}
 	var on_title := shows_title and not _started

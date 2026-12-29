@@ -213,6 +213,16 @@ func _show_site(place: Region.Place) -> void:
 	var back := Kit.round_button(&"undo", "กลับไปดูทุกที่", choose.bind(-1), 28.0)
 	back.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	head.add_child(back)
+	if not Region.is_lair(place):
+		var scene := TextureRect.new()
+		scene.texture = TownPictures.of(place)
+		scene.custom_minimum_size = Vector2(SIDE_WIDTH, SIDE_WIDTH * TownPictures.SIZE.y / TownPictures.SIZE.x)
+		scene.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		scene.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		scene.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_side.add_child(scene)
+		var style := _label(_side, Region.CULTURE_NAMES[Region.CULTURES[place]] + (" มีปราสาทของเจ้าเมืองใหญ่" if place == Region.CAPITAL else ""), 12, 0.8)
+		style.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_side.add_child(Kit.divider(SIDE_WIDTH, true))
 	var kind := _kind()
 	if kind == Trip.Kind.RESCUE:

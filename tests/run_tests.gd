@@ -6183,3 +6183,15 @@ func test_the_world_has_no_end() -> void:
 			sim.town.place_building(BuildingTypes.CASTLE, cell)
 	_run(sim, 60)
 	check(sim.eras.won_day == 0 and sim.siege.state == Siege.State.NONE, "a castle ends nothing")
+
+
+func test_every_neighbour_town_has_its_own_look() -> void:
+	var seen: Dictionary[int, bool] = {}
+	for place in Region.TOWNS:
+		check(Region.CULTURES.has(place), "%s has a culture" % Region.NAMES[place])
+		seen[Region.CULTURES[place]] = true
+	check(seen.size() == Region.Culture.size() and Region.CULTURE_NAMES.size() == Region.Culture.size(), "all three cultures are out there")
+	check(Region.CAPITAL in Region.TOWNS, "the castle stands in a town")
+	for style in TownPictures.STYLES:
+		for kind: String in ["house", "manor"]:
+			check(ResourceLoader.exists("res://assets/models/rival_%s_%s.glb" % [style, kind]), "%s %s model" % [style, kind])
