@@ -22,11 +22,11 @@ const GROUPS: Array[Array] = [
 	["อาหารและงานช่าง", &"wheat", [BuildController.Tool.WORKS, BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
 	["เมืองใหญ่", &"city", [BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.THEATER, BuildingTypes.WATCHTOWER, BuildingTypes.CASTLE]],
 	["ปรับที่ดิน", &"land", [BuildController.Tool.RAISE, BuildController.Tool.LOWER, BuildController.Tool.DIG, BuildController.Tool.FILL]],
-	["ตกแต่ง", &"decor", [Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.STATUE, Decor.FENCE_WOOD, Decor.FENCE_STONE, Decor.PLANTER, Decor.ROSE_ARCH, Decor.SIGNPOST, Decor.BARRELS, Decor.VEGETABLES, Decor.BEEHIVE, Decor.LAUNDRY, Decor.FIREWOOD, Decor.CRATES, Decor.WAGON]],
+	["ตกแต่ง", &"decor", [Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.STATUE, Decor.FENCE_WOOD, Decor.FENCE_STONE, Decor.PLANTER, Decor.VEGETABLES, Decor.WATTLE_GARDEN, Decor.ROSE_ARCH, Decor.SIGNPOST, Decor.BARRELS, Decor.BEEHIVE, Decor.LAUNDRY, Decor.FIREWOOD, Decor.CRATES, Decor.WAGON]],
 	["ของขวัญจากเมืองพี่เมืองน้อง", &"gift", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
 ]
 ## ชื่อสั้นใต้วงของแต่ละทาง
-const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางขอบไม้", "ทางกรวด", "ถนนหิน", "ถนนใหญ่", "ลานหิน", "ทางเดินไม้", "ทางแผ่นหิน", "ถนนอิฐ"]
+const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางขอบไม้", "ทางกรวด", "ถนนหิน", "ถนนใหญ่", "ลานหิน", "ทางเดินไม้", "ทางแผ่นหิน", "หินแผ่น"]
 const TOOL_NAMES: Dictionary[int, String] = {
 	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ระบายบ้าน", BuildController.Tool.WORKS: "ระบายย่านงาน",
 	BuildController.Tool.RAISE: "ยกเนิน", BuildController.Tool.LOWER: "ลดเนิน", BuildController.Tool.DIG: "ขุดน้ำ", BuildController.Tool.FILL: "ถมน้ำ",

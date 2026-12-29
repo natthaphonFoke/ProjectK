@@ -5389,5 +5389,52 @@ func test_theater_evening_venue() -> void:
 	check(copy.town.count_of(BuildingTypes.THEATER) == 1, "theater survives save/load")
 
 
+func test_redesigned_stone_roads_and_cottage_gardens() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 7, false)
+	var town := sim.town
+	for cell in Town.cells_in(Rect2i(8, 25, 20, 12)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	town.stock.capacity = 9000
+	town.stock.add(Goods.Kind.WOOD, 500)
+	town.stock.add(Goods.Kind.STONE, 500)
+	var steps_line := town.plan_line(PackedVector2Array([Vector2(10, 27), Vector2(14, 28), Vector2(18, 27)]), Streets.Way.STEPS, 0.72)
+	check(town.lay_line(steps_line), "curved 3D stepping stones line lays cleanly")
+	var flag_line := town.plan_line(PackedVector2Array([Vector2(10, 31), Vector2(19, 31)]), Streets.Way.BRICK, 0.85)
+	check(town.lay_line(flag_line), "European flagstone road line lays cleanly")
+	check(town.place_road([Vector2i(22, 27), Vector2i(23, 27), Vector2i(24, 27)] as Array[Vector2i], Streets.Way.STEPS), "grid stepping stones lay cleanly")
+	var relief := Relief.new(town)
+	var old_relief := Grid3D.relief
+	Grid3D.relief = relief
+	var bridges := BridgesView.new()
+	bridges.setup(sim)
+	var steps_span: MeshInstance3D = bridges._spans.get(steps_line)
+	var flag_span: MeshInstance3D = bridges._spans.get(flag_line)
+	check(steps_span != null and steps_span.mesh != null, "BridgesView builds 3D irregular stepping stones")
+	check(flag_span != null and flag_span.mesh != null, "BridgesView builds 3D weathered stone curbs for flagstone road")
+	check(bridges._grid_planks != null and bridges._grid_planks.mesh != null, "BridgesView builds 3D stepping stones on grid cells")
+	if steps_span and steps_span.mesh:
+		var s_verts: PackedVector3Array = steps_span.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		check(s_verts.size() > 120, "stepping stones mesh has multi-size irregular slabs: %d verts" % s_verts.size())
+	if flag_span and flag_span.mesh:
+		var f_verts: PackedVector3Array = flag_span.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		check(f_verts.size() > 80, "flagstone road has 3D stone curbs: %d verts" % f_verts.size())
+	bridges.free()
+	Grid3D.relief = old_relief
+	# ตรวจสวนข้างบ้านทั้ง 3 แบบ (A ขอบหินมอสส์, B แปลงผักท่อนไม้, C สวนรั้วกิ่งไม้สาน)
+	for i in 3:
+		var kind: StringName = [Decor.PLANTER, Decor.VEGETABLES, Decor.WATTLE_GARDEN][i]
+		var cell := Vector2i(12 + i * 2, 34)
+		check(town.place_decor(kind, cell), "cottage garden placed: %s" % kind)
+		check(sim.pathfinder.is_walkable(cell), "villagers walk cleanly around cottage garden: %s" % kind)
+		var mesh := PropsView.decor_mesh(kind)
+		check(mesh != null, "cottage garden 3D mesh loads: %s" % kind)
+		if mesh:
+			check(mesh.get_aabb().position.y < -0.15, "cottage garden has buried slope skirt: %s (min_y=%.2f)" % [kind, mesh.get_aabb().position.y])
+		check(PropsView.decor_material(kind) != null, "cottage garden custom shader material loads: %s" % kind)
+		check(Kit.picture("card_" + String(kind)) != null, "cottage garden card icon loads: %s" % kind)
+	check(Kit.picture(&"card_road_7") != null and Kit.picture(&"card_road_8") != null, "redesigned road icons load")
+
+
+
 
 

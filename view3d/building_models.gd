@@ -126,7 +126,7 @@ const TRIAL := "res://assets/models/trial/"
 static var _trial_smokes: Dictionary[StringName, Array] = {}
 static var _trial_colors: Dictionary[StringName, Array] = {}
 ## วัสดุแนวภาพวาด แยกตามคู่สี
-static var _painted: Dictionary[Color, ShaderMaterial] = {}
+static var _painted: Dictionary[String, ShaderMaterial] = {}
 
 
 ## หน้าบ้านหันไปทาง +Z จุดศูนย์กลางอยู่กลางที่ดิน
@@ -326,16 +326,21 @@ static func thing_material() -> ShaderMaterial:
 	return _paint(HOME_COLORS[0][0], HOME_COLORS[0][1])
 
 
+static func painted_material(roof: Color, shutter: Color) -> ShaderMaterial:
+	return _paint(roof, shutter)
+
+
 static func _paint(roof: Color, shutter: Color) -> ShaderMaterial:
-	if not _painted.has(roof):
+	var key := "%s_%s" % [roof.to_html(false), shutter.to_html(false)]
+	if not _painted.has(key):
 		var made := ShaderMaterial.new()
 		made.shader = preload("res://view3d/painted/house.gdshader")
 		made.set_shader_parameter(&"roof", roof)
 		made.set_shader_parameter(&"shutter", shutter)
 		made.set_shader_parameter(&"noise", GroundView.create_noise())
 		made.set_shader_parameter(&"glow", _glow)
-		_painted[roof] = made
-	return _painted[roof]
+		_painted[key] = made
+	return _painted[key]
 
 
 ## ลมพัดเถาวัลย์และผืนธงบนผนัง

@@ -7,7 +7,7 @@ enum Kind { STREET, PLAZA, QUAY, BRIDGE, STONE_BRIDGE, PIER }
 enum Thing { FOUNTAIN, STALL, BENCH, TREE, STATUE }
 ## ผิวทางที่ผู้เล่นเลือก: ทางดินแคบพอดีตัวคน ทางกรวด และถนนปูหิน เพิ่มแบบใหม่ต่อท้ายเท่านั้น
 enum Way { PATH, GRAVEL, COBBLE, LOGS, PLANKS, STEPS, BRICK }
-const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดินเล็ก", Way.GRAVEL: "ทางกรวด", Way.COBBLE: "ถนนหิน", Way.LOGS: "ทางดินขอบไม้", Way.PLANKS: "ทางเดินไม้", Way.STEPS: "ทางแผ่นหิน", Way.BRICK: "ถนนอิฐ"}
+const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดินเล็ก", Way.GRAVEL: "ทางกรวด", Way.COBBLE: "ถนนหิน", Way.LOGS: "ทางดินขอบไม้", Way.PLANKS: "ทางเดินไม้", Way.STEPS: "ทางแผ่นหิน", Way.BRICK: "ถนนหินแผ่น"}
 
 ## สะพานหินต้องข้ามน้ำไม่เกินกี่ช่อง และมีบ้านหรืออาคารใกล้ๆ กี่หลัง
 const STONE_SPAN := 3

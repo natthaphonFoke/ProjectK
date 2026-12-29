@@ -56,11 +56,12 @@ const DECOR_MODELS: Dictionary[StringName, StringName] = {
 const PROP_FILES: Dictionary[StringName, String] = {
 	Decor.FENCE_WOOD: "p_fence_wood", Decor.FENCE_STONE: "p_fence_stone", Decor.PLANTER: "p_flower_planter",
 	Decor.ROSE_ARCH: "p_rose_arch", Decor.SIGNPOST: "p_signpost", Decor.BARRELS: "p_barrels_cluster",
-	Decor.VEGETABLES: "p_vegetable_patch", Decor.BEEHIVE: "p_beehive_garden", Decor.LAUNDRY: "p_laundry_line",
+	Decor.VEGETABLES: "p_vegetable_patch", Decor.WATTLE_GARDEN: "p_wattle_garden", Decor.BEEHIVE: "p_beehive_garden", Decor.LAUNDRY: "p_laundry_line",
 	Decor.FIREWOOD: "p_firewood_stump", Decor.CRATES: "p_crates_sacks", Decor.WAGON: "p_wagon",
 	&"story_anvil": "p_blacksmith_anvil", &"story_firewood": "p_firewood_stump",
 	&"story_barrels": "p_barrels_cluster", &"story_crates": "p_crates_sacks"}
 static var _prop_meshes: Dictionary[StringName, Mesh] = {}
+static var _prop_colors: Dictionary[StringName, Array] = {}
 ## ดุมใบพัดของกังหันน้อย
 const HUB := Vector3(0, 1.62, 0.62)
 const SAIL_SPEED := 0.9
@@ -235,7 +236,7 @@ func _decorate(standing: Dictionary[String, bool]) -> void:
 			colors.append(tree_color(Grid3D.to_cell(spot.origin)) if type == Decor.TREE else Color.WHITE)
 			if type not in [Decor.TREE, Decor.BANNER, Decor.SILK_ARCH]:
 				_feet.append(Footings.under(decor_mesh(type), spot))
-		Look.scatter_mesh(self, decor_mesh(type), spots, colors, Look.leaf() if type == Decor.TREE else BuildingModels.thing_material(),
+		Look.scatter_mesh(self, decor_mesh(type), spots, colors, decor_material(type),
 			_births(type, spots, standing)).visibility_range_end = 160.0
 		if SHINING.has(type):
 			var disc := PlaneMesh.new()
@@ -302,12 +303,27 @@ static func decor_mesh(type: StringName) -> Mesh:
 	return BuildingModels.thing(&"lamp" if type == Decor.LAMP else DECOR_MODELS[type])
 
 
+static func decor_material(type: StringName) -> Material:
+	if type == Decor.TREE:
+		return Look.leaf()
+	if PROP_FILES.has(type):
+		_prop_mesh(type)
+		if _prop_colors.has(type):
+			var cols: Array = _prop_colors[type]
+			return BuildingModels.painted_material(cols[0], cols[1])
+	return BuildingModels.thing_material()
+
+
 static func _prop_mesh(type: StringName) -> Mesh:
 	if not _prop_meshes.has(type):
 		var scene: Node3D = (load("res://assets/models/props/%s.glb" % PROP_FILES[type]) as PackedScene).instantiate()
 		var body := scene.find_children("*", "MeshInstance3D", true, false)
 		if not body.is_empty():
 			_prop_meshes[type] = (body[0] as MeshInstance3D).mesh
+		var roof := scene.find_children("roof_*", "", true, false)
+		var shutter := scene.find_children("shutter_*", "", true, false)
+		if roof and shutter:
+			_prop_colors[type] = [Color(String(roof[0].name).get_slice("_", 1)), Color(String(shutter[0].name).get_slice("_", 1))]
 		scene.free()
 	return _prop_meshes[type]
 

@@ -273,7 +273,7 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 					add.call(&"p_poppies", _spot(rng) * 0.9, rng.randf_range(0.9, 1.2), RIM_REDS[rng.randi() % RIM_REDS.size()])
 		WorldMap.Terrain.GRASS when _sides.get(cell, -1) == Surroundings.Ground.DECOR:
 			# หญ้าไม่แทงทะลุแปลงดอกไม้และฐานหิน
-			if _sim.town.decor_at(cell) not in [Decor.FLOWERS, Decor.PLANTER, Decor.VEGETABLES, Decor.BEEHIVE, Decor.FIREWOOD, Decor.CRATES, Decor.WAGON, Decor.WELL, Decor.STATUE, Decor.LIGHTHOUSE, Decor.CRYSTAL, Decor.WINDMILL]:
+			if _sim.town.decor_at(cell) not in [Decor.FLOWERS, Decor.PLANTER, Decor.VEGETABLES, Decor.WATTLE_GARDEN, Decor.BEEHIVE, Decor.FIREWOOD, Decor.CRATES, Decor.WAGON, Decor.WELL, Decor.STATUE, Decor.LIGHTHOUSE, Decor.CRYSTAL, Decor.WINDMILL]:
 				tuft.call(&"p_grass")
 		WorldMap.Terrain.GRASS when _sim.town.courts().is_field(cell):
 			# ทุ่งที่สัตว์เล็มแล้ว หญ้าสั้นกับดอกประปราย

@@ -483,59 +483,71 @@ def _(c, name):
 
 @icon('card_road_7', lift=FLAT)
 def _(c, name):
-    lawn(c, lambda x, y: True, 210)
-    spots = [(-0.72, -0.14, 0.23, 0.19), (-0.34, 0.18, 0.25, 0.21), (0.04, -0.12, 0.24, 0.20),
-             (0.40, 0.16, 0.22, 0.18), (0.76, -0.10, 0.23, 0.19)]
-    for x, y, rx, ry in spots:
-        c.cone((x, y, 0.0), (rx + ry) * 0.52, (rx + ry) * 0.47, 0.055, R.choice(PAVING), sides=9, smooth=False, turn=R.uniform(0, 3.14))
+    lawn(c, lambda x, y: abs(y) > 0.34, 240)
+    # Soft garden earth & moss trail beneath multi-size hand-hewn irregular flagstones
+    bed(c, 0.34, (132, 118, 96), (104, 116, 82), (148, 134, 110))
+    flag_tones = [(194, 184, 166), (178, 174, 166), (162, 168, 176), (198, 182, 158)]
+    spots = [(-0.74, -0.10, 0.24, 0.17, 0.25), (-0.42, 0.16, 0.11, 0.09, -0.4),
+             (-0.20, 0.12, 0.26, 0.19, -0.18), (0.10, -0.22, 0.10, 0.08, 0.5),
+             (0.24, -0.06, 0.25, 0.18, 0.14), (0.56, 0.18, 0.11, 0.09, -0.3),
+             (0.72, 0.04, 0.23, 0.17, -0.22)]
+    for x, y, rx, ry, turn in spots:
+        tone = R.choice(flag_tones)
+        c.cone((x, y, 0.0), (rx + ry) * 0.56, (rx + ry) * 0.48, R.uniform(0.055, 0.075),
+               tone, sides=7, smooth=False, turn=turn, top=mixed(tone, (238, 232, 220), 0.16))
 
 
-BRICKS = [(196, 114, 84), (176, 98, 76), (212, 134, 98), (166, 94, 80)]
+FLAGSTONES = [(202, 188, 166), (186, 174, 156), (168, 168, 166), (146, 156, 166), (194, 178, 154)]
 
 
 @icon('card_road_8', lift=FLAT)
 def _(c, name):
-    lawn(c, lambda x, y: abs(y) > 0.48)
-    c.box((0, 0, 0), (2.0, 0.92, 0.012), (144, 134, 122))
-    step = 0.22
-    for ix in range(-6, 7):
-        for iy in range(-6, 7):
-            m = (ix + iy) % 4
-            if m not in (0, 2):
-                continue
-            ang = math.pi / 4
-            if m == 0:
-                u, v, w, d = ix + 1.0, iy + 0.5, step * 1.88, step * 0.88
-            else:
-                u, v, w, d = ix + 0.5, iy + 1.0, step * 0.88, step * 1.88
-            rx = (u * math.cos(ang) - v * math.sin(ang)) * step
-            ry = (u * math.sin(ang) + v * math.cos(ang)) * step
-            if abs(rx) < 0.95 and abs(ry) < 0.42:
-                c.box((rx, ry, 0.0), (w, d, R.uniform(0.036, 0.052)), R.choice(BRICKS), turn=ang, jitter=0.06)
+    lawn(c, lambda x, y: abs(y) > 0.52, 220)
+    # Mossy mortar bed + European warm-cool irregular flagstone paving + low 3D weathered stone curbs
+    c.box((0, 0, 0), (2.0, 1.00, 0.015), (124, 128, 108))
+    rows = [(-0.30, 0.24, 0.0), (-0.02, 0.28, 0.19), (0.28, 0.25, 0.08)]
+    for ry, rh, phase in rows:
+        x = -0.96 + phase
+        while x < 0.96:
+            w = R.uniform(0.26, 0.44)
+            cx = x + w * 0.5
+            if abs(cx) < 0.94:
+                tone = R.choice(FLAGSTONES)
+                c.box((cx, ry + R.uniform(-0.01, 0.01), 0.0), (min(w - 0.03, 0.42), rh - 0.03, R.uniform(0.038, 0.056)),
+                      tone, turn=R.uniform(-0.04, 0.04), top=mixed(tone, (238, 234, 224), 0.14), jitter=0.05)
+            x += w
+    # Low 3D stone curbs hugging both sides
+    for sy in (-0.49, 0.49):
+        for i in range(5):
+            cx = -0.80 + i * 0.40
+            tone = R.choice(FLAGSTONES)
+            c.box((cx, sy, 0.0), (0.37, 0.12, R.uniform(0.075, 0.095)),
+                  mixed(tone, (132, 136, 120), 0.20), turn=R.uniform(-0.03, 0.03), top=tone, jitter=0.04)
 
 
 PROP_CARDS = {
-    'fence_wood': ('p_fence_wood', 1.72, 1.35, 0.0),
-    'fence_stone': ('p_fence_stone', 1.74, 1.35, 0.0),
-    'flower_planter': ('p_flower_planter', 1.48, 1.45, math.radians(15)),
-    'rose_arch': ('p_rose_arch', 1.56, 2.05, math.radians(10)),
-    'signpost': ('p_signpost', 1.25, 2.05, math.radians(-15)),
-    'barrels_cluster': ('p_barrels_cluster', 1.45, 1.45, math.radians(10)),
-    'vegetable_patch': ('p_vegetable_patch', 1.70, 1.25, math.radians(10)),
-    'beehive_garden': ('p_beehive_garden', 1.52, 1.48, math.radians(12)),
-    'laundry_line': ('p_laundry_line', 1.70, 1.85, math.radians(12)),
-    'firewood_stump': ('p_firewood_stump', 1.54, 1.48, math.radians(15)),
-    'crates_sacks': ('p_crates_sacks', 1.55, 1.48, math.radians(12)),
-    'wagon': ('p_wagon', 1.76, 1.55, math.radians(18)),
+    'fence_wood': ('p_fence_wood', 1.72, 1.35, 0.0, (142, 88, 66), (88, 118, 92)),
+    'fence_stone': ('p_fence_stone', 1.74, 1.35, 0.0, (142, 88, 66), (88, 118, 92)),
+    'flower_planter': ('p_flower_planter', 1.74, 1.25, math.radians(14), (139, 123, 180), (201, 124, 136)),
+    'rose_arch': ('p_rose_arch', 1.56, 2.05, math.radians(10), (142, 88, 66), (88, 118, 92)),
+    'signpost': ('p_signpost', 1.25, 2.05, math.radians(-15), (142, 88, 66), (88, 118, 92)),
+    'barrels_cluster': ('p_barrels_cluster', 1.45, 1.45, math.radians(10), (142, 88, 66), (88, 118, 92)),
+    'vegetable_patch': ('p_vegetable_patch', 1.76, 1.45, math.radians(12), (198, 108, 58), (104, 139, 82)),
+    'wattle_garden': ('p_wattle_garden', 1.74, 1.28, math.radians(12), (144, 124, 178), (184, 116, 74)),
+    'beehive_garden': ('p_beehive_garden', 1.52, 1.48, math.radians(12), (142, 88, 66), (88, 118, 92)),
+    'laundry_line': ('p_laundry_line', 1.70, 1.85, math.radians(12), (142, 88, 66), (88, 118, 92)),
+    'firewood_stump': ('p_firewood_stump', 1.54, 1.48, math.radians(15), (142, 88, 66), (88, 118, 92)),
+    'crates_sacks': ('p_crates_sacks', 1.55, 1.48, math.radians(12), (142, 88, 66), (88, 118, 92)),
+    'wagon': ('p_wagon', 1.76, 1.55, math.radians(18), (142, 88, 66), (88, 118, 92)),
 }
 
 
 @icon(*('card_' + n for n in PROP_CARDS))
 def _(c, name):
     kind = name[5:]
-    file, size, high, turn = PROP_CARDS[kind]
+    file, size, high, turn, roof, shutter = PROP_CARDS[kind]
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.72, 240)
-    model(file, (0, 0, 0), size, high, turn=turn, roof=(186, 108, 86), shutter=(74, 138, 112), file='props/' + file)
+    model(file, (0, 0, 0), size, high, turn=turn, roof=roof, shutter=shutter, file='props/' + file)
 
 
 # ===== อาคาร

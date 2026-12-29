@@ -17,6 +17,7 @@ const ROSE_ARCH := &"rose_arch"
 const SIGNPOST := &"signpost"
 const BARRELS := &"barrels_cluster"
 const VEGETABLES := &"vegetable_patch"
+const WATTLE_GARDEN := &"wattle_garden"
 const BEEHIVE := &"beehive_garden"
 const LAUNDRY := &"laundry_line"
 const FIREWOOD := &"firewood_stump"
@@ -35,9 +36,9 @@ const RUIN := &"ruin"
 const NAMES: Dictionary[StringName, String] = {
 	FLOWERS: "แปลงดอกไม้", SEAT: "ม้านั่ง", LAMP: "โคมไฟ", TREE: "ต้นไม้ดอก",
 	TOPIARY: "ไม้ตัดแต่ง", BANNER: "ธงเมือง", WELL: "บ่อน้ำ", STATUE: "รูปปั้นผู้เฝ้าเมือง",
-	FENCE_WOOD: "รั้วไม้", FENCE_STONE: "รั้วหิน", PLANTER: "กระบะดอกไม้", ROSE_ARCH: "ซุ้มกุหลาบ",
+	FENCE_WOOD: "รั้วไม้", FENCE_STONE: "รั้วหิน", PLANTER: "สวนดอกไม้ขอบหิน", ROSE_ARCH: "ซุ้มกุหลาบ",
 	SIGNPOST: "ป้ายบอกทาง", BARRELS: "ถังไม้",
-	VEGETABLES: "แปลงผัก", BEEHIVE: "รังผึ้ง", LAUNDRY: "ราวตากผ้า", FIREWOOD: "กองฟืน", CRATES: "ลังกับกระสอบ", WAGON: "เกวียน",
+	VEGETABLES: "แปลงผักสวนครัว", WATTLE_GARDEN: "สวนดอกไม้รั้วกิ่งไม้", BEEHIVE: "รังผึ้ง", LAUNDRY: "ราวตากผ้า", FIREWOOD: "กองฟืน", CRATES: "ลังกับกระสอบ", WAGON: "เกวียน",
 	LIGHTHOUSE: "ประภาคารน้อย", SILK_ARCH: "ซุ้มผ้าไหม", CRYSTAL: "ผลึกเหมืองเทา", WINDMILL: "กังหันน้อย",
 	RUIN: "ซากโบราณ",
 }
@@ -47,7 +48,7 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	STATUE: {Goods.Kind.STONE: 40, Goods.Kind.TOOLS: 2},
 	FENCE_WOOD: {Goods.Kind.WOOD: 2}, FENCE_STONE: {Goods.Kind.STONE: 3}, PLANTER: {Goods.Kind.WOOD: 2, Goods.Kind.STONE: 1},
 	ROSE_ARCH: {Goods.Kind.WOOD: 4}, SIGNPOST: {Goods.Kind.WOOD: 2}, BARRELS: {Goods.Kind.WOOD: 3},
-	VEGETABLES: {Goods.Kind.WOOD: 3}, BEEHIVE: {Goods.Kind.WOOD: 3}, LAUNDRY: {Goods.Kind.WOOD: 3},
+	VEGETABLES: {Goods.Kind.WOOD: 3}, WATTLE_GARDEN: {Goods.Kind.WOOD: 3}, BEEHIVE: {Goods.Kind.WOOD: 3}, LAUNDRY: {Goods.Kind.WOOD: 3},
 	FIREWOOD: {Goods.Kind.WOOD: 3}, CRATES: {Goods.Kind.WOOD: 3}, WAGON: {Goods.Kind.WOOD: 6},
 	LIGHTHOUSE: {}, SILK_ARCH: {}, CRYSTAL: {}, WINDMILL: {},
 	RUIN: {Goods.Kind.STONE: 40},
@@ -59,9 +60,10 @@ const HINTS: Dictionary[StringName, String] = {
 	FLOWERS: "บ้านใกล้ๆ ชอบ ลากเพื่อปลูกหลายแปลง", SEAT: "คนว่างมานั่งเล่นได้หนึ่งคน", LAMP: "สว่างตอนกลางคืน", TREE: "ออกดอกในฤดูใบไม้ผลิ",
 	TOPIARY: "พุ่มไม้ในกระถางหิน", BANNER: "ผ้าสีของเมืองโบกตามลม", WELL: "บ้านในแปดช่องมาตักน้ำไปใช้ได้", STATUE: "ผู้เฝ้าเมืองถือตะเกียง บ้านใกล้ๆ ชอบมาก",
 	FENCE_WOOD: "ลากต่อเป็นแนวรั้วรอบสวนหรือคอก คนเดินข้ามได้ไม่ติด", FENCE_STONE: "แนวกำแพงหินเตี้ย ลากต่อกันได้ คนเดินข้ามได้ไม่ติด",
-	PLANTER: "กระบะดอกไม้แต่งริมถนนและลานบ้าน", ROSE_ARCH: "ซุ้มดอกกุหลาบสำหรับทางเข้าสวนและลาน",
+	PLANTER: "สวนดอกไม้ขอบหินมอสส์และเถาวัลย์ แต่งข้างบ้านและริมทางเดิน", ROSE_ARCH: "ซุ้มดอกกุหลาบสำหรับทางเข้าสวนและลาน",
 	SIGNPOST: "ป้ายบอกทางไม้ตรงทางแยก", BARRELS: "กลุ่มถังไม้แต่งข้างร้านและโรงเตี๊ยม",
-	VEGETABLES: "แปลงผักสวนครัวหลังบ้าน แต่งย่านที่อยู่อาศัยให้อบอุ่น", BEEHIVE: "รังผึ้งในสวน แต่งข้างสวนผลไม้และทุ่งดอกไม้",
+	VEGETABLES: "แปลงผักสวนครัวขอบท่อนไม้พร้อมค้างผัก แต่งย่านบ้านให้อบอุ่น", WATTLE_GARDEN: "สวนดอกไม้และสมุนไพรในรั้วกิ่งไม้สาน พร้อมตะกร้าและบัวรดน้ำ",
+	BEEHIVE: "รังผึ้งในสวน แต่งข้างสวนผลไม้และทุ่งดอกไม้",
 	LAUNDRY: "ราวตากผ้าหลากสี ทำให้ซอกซอยบ้านมีชีวิตชีวา", FIREWOOD: "กองฟืนกับตอไม้ปักขวาน เหมาะกับข้างบ้านและโรงตัดไม้",
 	CRATES: "ลังสินค้าและกระสอบ แต่งหน้าคลังและย่านการค้า", WAGON: "เกวียนไม้จอดข้างถนนหรือลานคลังสินค้า",
 	LIGHTHOUSE: "ส่องไฟตอนกลางคืน ของขวัญจากท่าเกลือ", SILK_ARCH: "ผ้าไหมหลากสีปลิวตามลม ของขวัญจากเนินไหม",
@@ -76,7 +78,7 @@ const RANGE := 5
 const BEAUTY: Dictionary[StringName, float] = {
 	FLOWERS: 0.015, SEAT: 0.012, LAMP: 0.010, TREE: 0.015, TOPIARY: 0.012, BANNER: 0.010, WELL: 0.015, STATUE: 0.03,
 	FENCE_WOOD: 0.010, FENCE_STONE: 0.012, PLANTER: 0.015, ROSE_ARCH: 0.015, SIGNPOST: 0.010, BARRELS: 0.010,
-	VEGETABLES: 0.014, BEEHIVE: 0.012, LAUNDRY: 0.011, FIREWOOD: 0.010, CRATES: 0.010, WAGON: 0.014,
+	VEGETABLES: 0.014, WATTLE_GARDEN: 0.015, BEEHIVE: 0.012, LAUNDRY: 0.011, FIREWOOD: 0.010, CRATES: 0.010, WAGON: 0.014,
 	LIGHTHOUSE: 0.03, SILK_ARCH: 0.03, CRYSTAL: 0.03, WINDMILL: 0.03, RUIN: 0.03}
 const MOST := 0.08
 

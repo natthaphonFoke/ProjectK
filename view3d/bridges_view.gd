@@ -33,6 +33,8 @@ const BOATS := 4
 const CARGO: Array[Color] = [Color(0.72, 0.50, 0.12), Color(0.16, 0.42, 0.18), Color(0.12, 0.20, 0.36), Color(0.42, 0.28, 0.58), Color(0.62, 0.55, 0.42)]
 const WOOD := Color(0.84, 0.84, 0.86)
 const OLD := Color(0.88, 0.96, 0.96)
+const STONE_TINTS: Array[Color] = [Color(1.06, 1.01, 0.92), Color(1.00, 0.93, 0.83), Color(0.92, 0.93, 0.94), Color(0.85, 0.90, 0.96)]
+const STONE_MOSS := Color(0.60, 0.68, 0.54)
 
 var _sim: Simulation
 var _spans: Dictionary[RoadLine, MeshInstance3D] = {}
@@ -158,6 +160,10 @@ func _build(line: RoadLine, decks: Array[Deck]) -> MeshInstance3D:
 		_edge(work, line)
 	elif line.way == Streets.Way.PLANKS:
 		_boardwalk(work, line, decks)
+	elif line.way == Streets.Way.STEPS:
+		_stepping_stones(work, line, decks)
+	elif line.way == Streets.Way.BRICK:
+		_stone_curbs(work, line, decks)
 	for deck in decks:
 		if deck.is_pier:
 			_moor(work, deck)
@@ -426,12 +432,147 @@ func _boardwalk_run(work: Carpentry, points: PackedVector2Array, half: float, de
 			work.pole(foot, head, thick, Carpentry.Tone.WOOD, rng.randf_range(0.88, 1.08), WOOD.lerp(OLD, 0.18), thick * 0.88)
 
 
-## ทางเดินไม้ที่วางแบบตามช่อง (ไม่ได้ลากเป็นเส้น)
+## แผ่นหิน 3 มิติหลายขนาดรูปทรงไม่เท่ากันเรียงตามทางเดินในหญ้า (ก้อนใหญ่สลับก้อนลูกเล็กๆ มีดินและหญ้าแทรก)
+func _stepping_stones(work: Carpentry, line: RoadLine, decks: Array[Deck]) -> void:
+	var half := maxf(line.width * Grid3D.CELL / 2.0 - 0.18, 0.58)
+	_stepping_run(work, line.points, half, decks)
+
+
+func _stepping_run(work: Carpentry, points: PackedVector2Array, half: float, decks: Array[Deck]) -> void:
+	var rng := work.rng
+	var long_cells := RoadLine.length_of(points)
+	var long := long_cells * Grid3D.CELL
+	if long < 0.15:
+		return
+	var is_blocked := func(spot: Vector2) -> bool:
+		var cell := Vector2i(spot.round())
+		if _sim.town.is_water(cell) or _sim.town.is_stairs(cell) or _sim.town.building_at(cell) != null:
+			return true
+		var world_xz := spot * Grid3D.CELL
+		for deck in decks:
+			for pt in deck.points:
+				if Vector2(pt.x, pt.z).distance_squared_to(world_xz) < 0.08:
+					return true
+		return false
+	var place_stone := func(spot: Vector2, radius: float, high: float, fwd2: Vector2, across2: Vector2) -> void:
+		if is_blocked.call(spot):
+			return
+		var probe := maxf(radius / Grid3D.CELL, 0.12)
+		var h_mid := Grid3D.height_at(spot)
+		var h_l := Grid3D.height_at(spot - across2 * probe)
+		var h_r := Grid3D.height_at(spot + across2 * probe)
+		var h_b := Grid3D.height_at(spot - fwd2 * probe)
+		var h_f := Grid3D.height_at(spot + fwd2 * probe)
+		var p_l := Vector3((spot.x - across2.x * probe) * Grid3D.CELL, h_l, (spot.y - across2.y * probe) * Grid3D.CELL)
+		var p_r := Vector3((spot.x + across2.x * probe) * Grid3D.CELL, h_r, (spot.y + across2.y * probe) * Grid3D.CELL)
+		var p_b := Vector3((spot.x - fwd2.x * probe) * Grid3D.CELL, h_b, (spot.y - fwd2.y * probe) * Grid3D.CELL)
+		var p_f := Vector3((spot.x + fwd2.x * probe) * Grid3D.CELL, h_f, (spot.y + fwd2.y * probe) * Grid3D.CELL)
+		var dir_fwd := (p_f - p_b).normalized()
+		var dir_across := (p_r - p_l).normalized()
+		var up := dir_across.cross(dir_fwd).normalized()
+		if up.y < 0.0:
+			up = -up
+		var across := dir_fwd.cross(up).normalized()
+		var fwd := up.cross(across).normalized()
+		var basis := Basis(across, up, -fwd).rotated(up, rng.randf_range(0.0, TAU))
+		basis = basis.rotated(across, rng.randf_range(-0.025, 0.025))
+		basis = basis.rotated(fwd, rng.randf_range(-0.025, 0.025))
+		var sides := rng.randi_range(5, 7)
+		var ax := rng.randf_range(0.76, 1.32)
+		var az := rng.randf_range(0.74, 1.24)
+		var radii := PackedFloat32Array()
+		for s in sides:
+			var ang := TAU * float(s) / float(sides)
+			var ell := Vector2(cos(ang) * ax, sin(ang) * az).length()
+			radii.append(radius * ell * rng.randf_range(0.76, 1.16))
+		var base_y := maxf(h_mid, (h_l + h_r + h_b + h_f) * 0.25)
+		var center := Vector3(spot.x * Grid3D.CELL, base_y, spot.y * Grid3D.CELL)
+		var tint: Color = STONE_TINTS[rng.randi() % STONE_TINTS.size()]
+		var tone := Carpentry.Tone.SLATE if rng.randf() < 0.22 else Carpentry.Tone.STONE
+		work.slab(center, basis, radii, high, 0.16, tone, rng.randf_range(0.88, 1.08), tint, STONE_MOSS)
+	var far_m := rng.randf_range(0.18, 0.36)
+	var stagger := 1.0 if rng.randf() < 0.5 else -1.0
+	while far_m < long - 0.14:
+		var sample := _sample(points, far_m / Grid3D.CELL)
+		var spot: Vector2 = sample[0]
+		var fwd2: Vector2 = sample[1]
+		var across2 := Vector2(-fwd2.y, fwd2.x)
+		# ก้อนหลักขนาดใหญ่สลับซ้ายขวาเบาๆ ตามธรรมชาติ
+		var main_r := rng.randf_range(0.24, 0.37)
+		var side_off := stagger * rng.randf_range(0.06, minf(half * 0.42, 0.26)) / Grid3D.CELL
+		var main_spot := spot + across2 * side_off + fwd2 * (rng.randf_range(-0.05, 0.05) / Grid3D.CELL)
+		place_stone.call(main_spot, main_r, rng.randf_range(0.052, 0.082), fwd2, across2)
+		# ก้อนลูกเล็ก-กลาง 1 ถึง 3 ก้อนแทรกข้างๆ และในช่องว่าง
+		var companions := rng.randi_range(1, 3)
+		for k in companions:
+			var comp_side := -stagger if k == 0 else (1.0 if rng.randf() < 0.5 else -1.0)
+			var comp_lat := comp_side * rng.randf_range(0.22, half * 0.85) / Grid3D.CELL
+			var comp_fwd := rng.randf_range(-0.28, 0.32) / Grid3D.CELL
+			var comp_r := rng.randf_range(0.09, 0.185)
+			place_stone.call(spot + across2 * comp_lat + fwd2 * comp_fwd, comp_r, rng.randf_range(0.032, 0.058), fwd2, across2)
+		stagger = -stagger
+		far_m += rng.randf_range(0.56, 0.82)
+
+
+## ขอบหินก้อนเตี้ย 3 มิติขนาบสองฝั่งถนนหินแผ่นยุโรป (Way.BRICK) เว้นทางแยก น้ำ และหน้าประตูอาคาร
+func _stone_curbs(work: Carpentry, line: RoadLine, decks: Array[Deck]) -> void:
+	var rng := work.rng
+	var long_cells := RoadLine.length_of(line.points)
+	var long := long_cells * Grid3D.CELL
+	if long < 0.3:
+		return
+	var curb_off := maxf(line.width * 0.5 - 0.11, 0.36)
+	for side: float in [-1.0, 1.0]:
+		var far_m := rng.randf_range(0.05, 0.20)
+		while far_m < long - 0.25:
+			var block_len := rng.randf_range(0.46, 0.82)
+			var mid_far := minf(far_m + block_len * 0.5, long - 0.12) / Grid3D.CELL
+			var sample := _sample(line.points, mid_far)
+			var spot: Vector2 = sample[0]
+			var fwd2: Vector2 = sample[1]
+			var across2 := Vector2(-fwd2.y, fwd2.x)
+			var edge_spot := spot + across2 * (side * curb_off + rng.randf_range(-0.02, 0.02))
+			var cell := Vector2i(edge_spot.round())
+			var on_deck := false
+			var world_xz := edge_spot * Grid3D.CELL
+			for deck in decks:
+				for pt in deck.points:
+					if Vector2(pt.x, pt.z).distance_squared_to(world_xz) < 0.20:
+						on_deck = true
+						break
+				if on_deck:
+					break
+			var is_open := on_deck or _sim.town.is_water(cell) or _sim.town.is_stairs(cell) or _sim.town.building_at(cell) != null or _others.any(func(other: RoadLine) -> bool:
+				return other != line and other.box.has_point(edge_spot) and other.nearest(edge_spot).distance_to(edge_spot) < other.width / 2.0 + 0.02)
+			if not is_open:
+				var probe := block_len * 0.45 / Grid3D.CELL
+				var h_mid := Grid3D.height_at(edge_spot)
+				var h_b := Grid3D.height_at(edge_spot - fwd2 * probe)
+				var h_f := Grid3D.height_at(edge_spot + fwd2 * probe)
+				var p_b := Vector3((edge_spot.x - fwd2.x * probe) * Grid3D.CELL, h_b, (edge_spot.y - fwd2.y * probe) * Grid3D.CELL)
+				var p_f := Vector3((edge_spot.x + fwd2.x * probe) * Grid3D.CELL, h_f, (edge_spot.y + fwd2.y * probe) * Grid3D.CELL)
+				var dir_fwd := (p_f - p_b).normalized()
+				var across := dir_fwd.cross(Vector3.UP).normalized()
+				var up := across.cross(dir_fwd).normalized()
+				var basis := Basis(across, up, -dir_fwd).rotated(up, rng.randf_range(-0.04, 0.04))
+				var thick := rng.randf_range(0.16, 0.21)
+				var high := rng.randf_range(0.09, 0.13)
+				var total_h := high + 0.14
+				var top_y := maxf(h_mid, (h_b + h_f) * 0.5) + high
+				var center := Vector3(edge_spot.x * Grid3D.CELL, top_y - total_h * 0.5, edge_spot.y * Grid3D.CELL)
+				var tint: Color = STONE_TINTS[rng.randi() % STONE_TINTS.size()]
+				var tone := Carpentry.Tone.SLATE if rng.randf() < 0.25 else Carpentry.Tone.STONE
+				work.box(center, basis, Vector3(thick, total_h, block_len * 0.92), tone, rng.randf_range(0.86, 1.04), tint, STONE_MOSS)
+			far_m += block_len + rng.randf_range(0.03, 0.09)
+
+
+## ทางเดินไม้และทางแผ่นหินที่วางแบบตามช่อง (ไม่ได้ลากเป็นเส้น)
 func _refresh_grid_planks() -> void:
 	var town := _sim.town
 	var cells: Array[Vector2i] = []
 	for cell in town.road_cells():
-		if town.way_of(cell) == Streets.Way.PLANKS and not town.is_drawn(cell) and not town.is_water(cell) and not town.is_stairs(cell):
+		var w := town.way_of(cell)
+		if (w == Streets.Way.PLANKS or w == Streets.Way.STEPS) and not town.is_drawn(cell) and not town.is_water(cell) and not town.is_stairs(cell):
 			cells.append(cell)
 	cells.sort()
 	if cells == _grid_cells:
@@ -442,22 +583,36 @@ func _refresh_grid_planks() -> void:
 		_grid_planks = null
 	if cells.is_empty():
 		return
-	var have: Dictionary[Vector2i, bool] = {}
+	var have_planks: Dictionary[Vector2i, bool] = {}
+	var have_steps: Dictionary[Vector2i, bool] = {}
 	for cell in cells:
-		have[cell] = true
+		if town.way_of(cell) == Streets.Way.PLANKS:
+			have_planks[cell] = true
+		else:
+			have_steps[cell] = true
 	var shape := town.road_shape()
 	var work := Carpentry.new()
 	work.rng.seed = hash(cells[0])
 	var empty_decks: Array[Deck] = []
 	for cell in cells:
 		var spot := shape.spot(cell)
+		var is_plank := have_planks.has(cell)
+		var group := have_planks if is_plank else have_steps
 		var joined := false
 		for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
-			if have.has(cell + step):
+			if group.has(cell + step):
 				joined = true
-				_boardwalk_run(work, PackedVector2Array([spot, shape.spot(cell + step)]), BOARDWALK_HALF, empty_decks, null)
-		if not joined and not have.has(cell + Vector2i.LEFT) and not have.has(cell + Vector2i.UP):
-			_boardwalk_run(work, PackedVector2Array([spot - Vector2(0.45, 0.0), spot + Vector2(0.45, 0.0)]), BOARDWALK_HALF, empty_decks, null)
+				var seg := PackedVector2Array([spot, shape.spot(cell + step)])
+				if is_plank:
+					_boardwalk_run(work, seg, BOARDWALK_HALF, empty_decks, null)
+				else:
+					_stepping_run(work, seg, 0.62, empty_decks)
+		if not joined and not group.has(cell + Vector2i.LEFT) and not group.has(cell + Vector2i.UP):
+			var seg := PackedVector2Array([spot - Vector2(0.45, 0.0), spot + Vector2(0.45, 0.0)])
+			if is_plank:
+				_boardwalk_run(work, seg, BOARDWALK_HALF, empty_decks, null)
+			else:
+				_stepping_run(work, seg, 0.62, empty_decks)
 	if work.is_empty():
 		return
 	_grid_planks = MeshInstance3D.new()

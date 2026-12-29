@@ -356,20 +356,72 @@ def build_p_herb_alchemist_table(h, s):
 # SET 3: GARDEN, NATURE & ISEKAI FANTASY DECOR (8 props)
 # =============================================================================
 
-@prop('p_flower_planter', '8e5842', '4d7672')
+@prop('p_flower_planter', '8b7bb4', 'c97c88')
 def build_p_flower_planter(h, s):
-    """Sculpted hexagonal marble-and-stone town square planter overflowing with vivid blossoms."""
-    s['tower'](h, 0, 0, .62, 0, .42, 6, 'plaster', 3)
-    s['band'](h, 0, 0, .62, 0, .10, .06, 6, 'stone')
-    s['band'](h, 0, 0, .62, .42, .08, .08, 6, 'sand')
-    s['disc'](h, 0, 0, .42, .54, 'timber', .60, 6)
-    h.solid((0, 0, .52), (.44, .44, .26), 'leaf', lambda d: .66 + .32 * d.z, s['ICO2'], .14)
-    cols = ('bloom', 'gold', 'cloth', 'plaster')
-    for k in range(24):
-        a = s['TAU'] * k / 24 + s['R'].uniform(-.1, .1)
-        r = s['R'].uniform(.06, .42)
-        z = .80 - r * .36 + s['R'].uniform(-.02, .06)
-        h.solid((r * math.cos(a), r * math.sin(a), z), (.082, .082, .068), cols[k % 4], lambda d: .96 + .22 * d.z, s['ICO1'])
+    """Option A: Low mossy cobblestone-edged cottage flowerbed hugging the ground with lavender, roses & ivy."""
+    R = s['R']
+    # Recessed buried foundation + dark soil mound (extends down to z=-0.22 so it never floats on slopes)
+    h.block((0, 0, -.22), (1.18, .78, .36), 'timber', 0, .46)
+    h.solid((0, 0, .12), (.60, .41, .14), 'timber', lambda d: .44 + .12 * d.z, s['ICO2'], .08)
+    # Organic rounded mossy fieldstones & river cobbles hugging the ground in a low dry-stone ring
+    rx, ry = .66, .46
+    n_stones = 22
+    for i in range(n_stones):
+        a = s['TAU'] * i / n_stones + R.uniform(-.03, .03)
+        ca, sa = math.cos(a), math.sin(a)
+        px = math.copysign(abs(ca) ** .82, ca) * rx
+        py = math.copysign(abs(sa) ** .82, sa) * ry
+        col = ('stone', 'sand', 'stone', 'slate')[i % 4]
+        rad_xy = R.uniform(.115, .155)
+        rad_z = R.uniform(.095, .130)
+        # Buried base cobble for slopes + rounded exposed stone top
+        h.limb([(px, py, -.22), (px, py, .05)], [rad_xy * .92, rad_xy * .86], col, 7, R.uniform(.76, .88))
+        h.solid((px, py, .09 + R.uniform(-.015, .025)), (rad_xy, rad_xy * R.uniform(.82, 1.05), rad_z),
+                col, lambda n: .82 + .24 * n.z, s['ICO2'], .10)
+        # Soft mossy cushions tucked between stones
+        if i % 2 == 0:
+            am = a + s['TAU'] / (n_stones * 2)
+            mx = math.copysign(abs(math.cos(am)) ** .82, math.cos(am)) * (rx + .01)
+            my = math.copysign(abs(math.sin(am)) ** .82, math.sin(am)) * (ry + .01)
+            h.solid((mx, my, .14), (.075, .072, .048), 'leaf', lambda n: .62 + .28 * n.z, s['ICO1'])
+    # Layered varied cottage foliage tufts (organic clusters instead of uniform domes)
+    foliage_pts = [
+        (-.40, -.12, .22, .18, .15, .12), (-.20, -.20, .20, .17, .14, .11),
+        (.02, -.16, .22, .18, .15, .12), (.26, -.16, .21, .17, .14, .11),
+        (.42, -.04, .21, .16, .14, .11), (-.36, .10, .24, .19, .16, .13),
+        (-.12, .12, .26, .20, .17, .14), (.14, .14, .25, .19, .16, .13),
+        (.34, .12, .23, .17, .14, .12), (0.0, .0, .25, .19, .16, .13),
+        (-.24, .0, .23, .16, .14, .12), (.22, -.02, .23, .16, .14, .12),
+    ]
+    for fx, fy, fz, sx, sy, sz in foliage_pts:
+        h.solid((fx, fy, fz), (sx, sy, sz), 'leaf', lambda n: .64 + .32 * n.z, s['ICO1'], .14)
+    # Creeping ivy sprigs spilling gently over the front cobblestones
+    for ix, iy, iz in ((-.50, -.38, .12), (-.42, -.45, .05), (.44, -.40, .12), (.52, -.34, .05), (-.60, .08, .11), (.12, -.46, .08)):
+        h.solid((ix, iy, iz), (.095, .088, .058), 'leaf', lambda n: .64 + .28 * n.z, s['ICO1'])
+    # Tall storybook lavender / periwinkle spires at back & center ('roof' = soft lavender)
+    for lx, ly, lh in ((-.36, .14, .24), (-.22, .22, .28), (-.04, .22, .29), (.14, .20, .27), (.28, .14, .24), (-.10, .06, .25), (.08, .08, .24)):
+        h.bar((lx, ly, .22), (lx + R.uniform(-.03, .03), ly + R.uniform(-.02, .02), .22 + lh), .016, 'leaf', .74, 4)
+        for j in range(3):
+            hz = .31 + j * (lh * .27)
+            rad = .048 - j * .007
+            h.solid((lx + R.uniform(-.015, .015), ly + R.uniform(-.015, .015), hz), (rad, rad, rad * 1.18), 'roof', lambda n: .88 + .22 * n.z, s['ICO1'])
+    # Rich cottage bloom clusters: dusty roses ('shutter'), warm pinks ('bloom'), creamy daisies ('plaster') & marigolds ('gold')
+    blooms = [
+        (-.44, -.12, .30, 'shutter', .066), (-.35, -.18, .29, 'bloom', .058),
+        (-.24, -.24, .27, 'plaster', .054), (-.14, -.14, .32, 'shutter', .066),
+        (-.04, -.22, .28, 'gold', .052), (.08, -.16, .31, 'bloom', .064),
+        (.20, -.22, .28, 'shutter', .062), (.32, -.16, .30, 'plaster', .054),
+        (.42, -.08, .29, 'bloom', .060), (.36, .06, .32, 'shutter', .062),
+        (-.42, .04, .31, 'gold', .054), (-.28, .04, .34, 'plaster', .056),
+        (-.16, .02, .35, 'bloom', .062), (.02, -.02, .35, 'shutter', .064),
+        (.18, .02, .34, 'gold', .054), (.28, -.04, .32, 'bloom', .058),
+        (-.36, .18, .32, 'bloom', .056), (.22, .18, .32, 'plaster', .052),
+        (-.06, -.28, .24, 'plaster', .048), (.14, -.28, .25, 'bloom', .050),
+    ]
+    for bx, by, bz, col, rad in blooms:
+        h.solid((bx, by, bz), (rad, rad, rad * .82), col, lambda n: .94 + .22 * n.z, s['ICO1'])
+        if col == 'plaster':
+            h.solid((bx, by, bz + rad * .60), (.022, .022, .016), 'gold', lambda n: 1.12, s['ICO1'])
 
 @prop('p_rose_arch', '8e5842', '58765c')
 def build_p_rose_arch(h, s):
@@ -404,27 +456,143 @@ def build_p_rose_arch(h, s):
         if i % 2 == 0:
             h.solid(p + Vector((0, -.08, .05)), .055, 'bloom' if i % 4 == 0 else 'gold', lambda d: 1.08)
 
-@prop('p_vegetable_patch', '8e5842', '58765c')
+@prop('p_vegetable_patch', 'c66c3a', '688b52')
 def build_p_vegetable_patch(h, s):
-    """Raised timber kitchen garden bed sprouting leafy cabbages, golden pumpkins & carrots."""
-    # Sturdy timber sleeper frame & rich dark tilled earth
-    for sy in (-.68, .68):
-        h.block((0, sy, 0), (1.64, .10, .24), 'timber', 0, .88)
-    for sx in (-.77, .77):
-        h.block((sx, 0, 0), (.10, 1.36, .24), 'timber', 0, .86)
-    h.block((0, 0, 0), (1.46, 1.26, .20), 'timber', 0, .58)
-    # Row 1: Leafy green cabbages
-    for cx in (-.46, -.10, .26, .54):
-        h.solid((cx, -.36, .28), (.14, .14, .11), 'leaf', lambda d: .74 + .28 * d.z, s['ICO2'], .12)
-        h.solid((cx, -.36, .35), (.08, .08, .06), 'plaster', lambda d: 1.02)
-    # Row 2: Plump golden-orange pumpkins!
-    for px, r in ((-.42, .17), (.08, .20), (.52, .15)):
-        h.solid((px, .04, .20 + r * .72), (r, r, r * .76), 'gold', lambda d: .86 + .28 * d.z, s['ICO2'], .08)
-        h.bar((px, .04, .20 + r * 1.38), (px + .03, .04, .20 + r * 1.72), .020, 'leaf', .76, 4)
-    # Row 3: Bright orange carrots peeking out with lush leafy tops!
-    for cx in (-.52, -.26, 0.0, .26, .52):
-        h.solid((cx, .42, .22), (.055, .055, .06), 'cloth', lambda d: 1.10)
-        h.solid((cx, .42, .32), (.10, .10, .10), 'leaf', lambda d: .78 + .24 * d.z, s['ICO1'])
+    """Option B: Rustic low timber-log cottage kitchen garden with cabbages, pumpkins, carrots, herbs & climbing trellis."""
+    R = s['R']
+    # Grounded foundation skirt + rich dark tilled soil bed (recessed cleanly inside logs, down to z=-0.22)
+    h.block((0, 0, -.22), (1.44, 1.10, .40), 'timber', 0, .46)
+    # 3 subtle tilled soil furrow rows
+    for fy in (-.34, .0, .34):
+        h.block((0, fy, .16), (1.34, .24, .06), 'timber', 0, .52)
+    # Rustic low notched timber logs framing all 4 sides (2 stacked log courses, grounded skirt)
+    for sy in (-.58, .58):
+        h.block((0, sy, -.22), (1.50, .10, .28), 'timber', 0, .78)
+        h.limb([(-.83, sy, .13), (.83, sy, .13)], [.072, .068], 'plank', 7, .90)
+        h.limb([(-.80, sy, .23), (.80, sy, .23)], [.058, .056], 'timber', 7, .88)
+    for sx in (-.75, .75):
+        h.block((sx, 0, -.22), (.10, 1.12, .28), 'timber', 0, .76)
+        h.limb([(sx, -.64, .17), (sx, .64, .17)], [.066, .064], 'plank', 7, .86)
+    # Corner peg stakes locking the logs
+    for sx in (-.75, .75):
+        for sy in (-.58, .58):
+            h.bar((sx, sy, -.18), (sx, sy, .32), .046, 'timber', .82, 6)
+    # Rustic wooden A-frame climbing bean/tomato trellis at back-right corner!
+    for tx in (.18, .44, .64):
+        h.bar((tx, .16, .16), (tx - .02, .36, .98), .024, 'plank', .92, 5)
+        h.bar((tx, .52, .16), (tx - .02, .36, .98), .024, 'plank', .88, 5)
+    for hz in (.42, .68, .94):
+        frac = (hz - .16) / .82
+        h.bar((.14, .16 + frac * .20, hz), (.68, .16 + frac * .20, hz), .018, 'timber', .90, 4)
+        if hz < .90:
+            h.bar((.14, .52 - frac * .16, hz), (.68, .52 - frac * .16, hz), .018, 'timber', .86, 4)
+    # Climbing vine leaves & tiny ripe tomatoes on the trellis
+    for i in range(16):
+        vx = R.uniform(.18, .64)
+        vz = R.uniform(.30, .94)
+        vy = .34 + R.uniform(-.14, .12) * (1.0 - (vz - .20) / .85)
+        h.solid((vx, vy, vz), (.085, .075, .075), 'leaf' if i % 3 else 'shutter', lambda n: .68 + .28 * n.z, s['ICO1'])
+        if i % 3 == 1:
+            h.solid((vx, vy - .05, vz - .02), .036, 'roof', lambda n: 1.06, s['ICO1'])
+    # Row 1 (front-left): 3 plump leafy cottage cabbages ('shutter' sage green + crinkled outer leaves)
+    for cx in (-.52, -.20, .12):
+        h.solid((cx, -.34, .27), (.145, .145, .105), 'shutter', lambda n: .74 + .28 * n.z, s['ICO2'], .12)
+        for k in range(4):
+            a = s['TAU'] * k / 4 + .4
+            h.solid((cx + .09 * math.cos(a), -.34 + .09 * math.sin(a), .25), (.08, .08, .055), 'leaf', lambda n: .68 + .26 * n.z, s['ICO1'])
+        h.solid((cx, -.34, .34), (.068, .068, .052), 'plaster', lambda n: .96 + .12 * n.z, s['ICO1'])
+    # Row 2 (middle-left): 2 warm cottage pumpkins ('roof' orange-terracotta & 'gold') + leafy runner
+    for px, py, r, col in ((-.46, .04, .165, 'roof'), (-.08, .02, .145, 'gold')):
+        h.solid((px, py, .20 + r * .68), (r, r * .94, r * .74), col, lambda n: .86 + .28 * n.z, s['ICO2'], .08)
+        h.bar((px, py, .20 + r * 1.32), (px + .03, py, .20 + r * 1.62), .018, 'leaf', .74, 4)
+        h.solid((px + r * .85, py - .08, .23), (.10, .09, .05), 'leaf', lambda n: .68 + .24 * n.z, s['ICO1'])
+    # Row 3 (back-left): bushy herbs & leafy greens
+    for hx, hy in ((-.52, .36), (-.24, .36), (-.02, .34)):
+        h.solid((hx, hy, .29), (.12, .11, .11), 'leaf', lambda n: .66 + .30 * n.z, s['ICO1'])
+        h.solid((hx + .03, hy - .02, .36), (.07, .07, .06), 'shutter', lambda n: .80 + .22 * n.z, s['ICO1'])
+    # Front-right corner: neat carrots ('roof') with feathery tops & sunny border marigolds ('gold')
+    for cx, cy in ((.36, -.34), (.54, -.30), (.46, -.14), (.60, -.12)):
+        h.solid((cx, cy, .22), (.042, .042, .052), 'roof', lambda n: 1.04, s['ICO1'])
+        h.solid((cx, cy, .30), (.082, .082, .088), 'leaf', lambda n: .74 + .26 * n.z, s['ICO1'])
+    for mx, my in ((-.62, -.44), (.62, -.42)):
+        h.solid((mx, my, .28), (.075, .075, .06), 'leaf', lambda n: .68 + .26 * n.z, s['ICO1'])
+        h.solid((mx, my, .33), (.044, .044, .036), 'gold', lambda n: 1.08, s['ICO1'])
+    # Tiny storytelling detail: wooden-handled garden trowel resting on the front-right log
+    h.bar((.20, -.56, .29), (.32, -.52, .30), .018, 'plank', .95, 5)
+    h.block((.38, -.50, .28), (.11, .06, .016), 'iron', .28, .85)
+
+@prop('p_wattle_garden', '907cb2', 'b8744a')
+def build_p_wattle_garden(h, s):
+    """Option C: Medieval woven wattle-twig cottage wildflower & herb patch with wicker basket & copper watering can."""
+    R = s['R']
+    cx_bed, cy_bed = -.10, .04
+    rx, ry = .62, .45
+    # Recessed rounded earth fill & buried slope skirt (tucked cleanly inside the woven wattle perimeter!)
+    h.block((cx_bed, cy_bed, -.22), (.98, .66, .42), 'timber', 0, .44)
+    h.solid((cx_bed, cy_bed, .16), (.56, .40, .14), 'timber', lambda n: .44 + .14 * n.z, s['ICO2'], .08)
+    # 16 vertical hazel stakes around rounded-rectangle garden bed
+    n_stakes = 16
+    ring = []
+    for i in range(n_stakes):
+        a = s['TAU'] * i / n_stakes
+        ca, sa = math.cos(a), math.sin(a)
+        px = cx_bed + math.copysign(abs(ca) ** .78, ca) * rx
+        py = cy_bed + math.copysign(abs(sa) ** .78, sa) * ry
+        ring.append((px, py, ca, sa))
+        h.bar((px, py, -.22), (px + R.uniform(-.01, .01), py + R.uniform(-.01, .01), .38 + R.uniform(-.02, .03)), .027, 'timber', R.uniform(.78, .92), 5)
+    # 5 horizontal interwoven willow/wattle bands (lowest at -0.05 so slopes stay fully woven)
+    for row, wz in enumerate((-.05, .04, .13, .22, .31)):
+        pts = []
+        col = 'plank' if row % 2 == 0 else 'hay'
+        li = .88 if row % 2 == 0 else .80
+        for i in range(n_stakes + 1):
+            px, py, ca, sa = ring[i % n_stakes]
+            weave = .026 if (i + row) % 2 == 0 else -.020
+            pts.append((px + ca * weave, py + sa * weave, wz + R.uniform(-.006, .006)))
+        h.limb(pts, [.024] * len(pts), col, 5, li)
+    # Layered organic herb & wildflower foliage clusters inside the wattle fence
+    for fx, fy, fz, sx, sy, sz in (
+        (-.44, .10, .27, .19, .16, .13), (-.24, .18, .29, .20, .17, .14),
+        (-.04, .16, .30, .20, .17, .15), (.18, .14, .28, .19, .16, .13),
+        (.26, -.02, .26, .17, .15, .12), (-.38, -.08, .26, .18, .15, .12),
+        (-.16, -.12, .27, .19, .16, .13), (.08, -.12, .26, .18, .15, .12),
+        (-.10, .02, .29, .19, .16, .14),
+    ):
+        h.solid((fx, fy, fz), (sx, sy, sz), 'leaf', lambda n: .66 + .30 * n.z, s['ICO1'], .14)
+    # Pastel wildflowers: lavender ('roof'), soft rose ('bloom'), buttercup ('gold') & chamomile ('plaster')
+    flowers = [
+        (-.48, .16, .40, 'roof', .062), (-.34, .24, .43, 'bloom', .060),
+        (-.18, .26, .45, 'roof', .064), (.00, .22, .44, 'plaster', .054),
+        (.16, .20, .41, 'gold', .054), (.28, .08, .39, 'bloom', .058),
+        (-.44, -.04, .38, 'gold', .054), (-.28, -.10, .39, 'plaster', .054),
+        (-.10, -.04, .42, 'bloom', .062), (.08, -.08, .39, 'roof', .058),
+        (.22, -.14, .36, 'plaster', .052), (-.34, .06, .42, 'roof', .058),
+        (-.04, .10, .44, 'gold', .052), (.12, .06, .41, 'bloom', .058),
+        (-.20, -.20, .34, 'roof', .052), (.02, -.20, .35, 'bloom', .052),
+        (-.38, .20, .38, 'plaster', .048), (.22, .14, .40, 'roof', .052),
+    ]
+    for fx, fy, fz, col, rad in flowers:
+        h.solid((fx, fy, fz), (rad, rad, rad * .86), col, lambda n: .94 + .22 * n.z, s['ICO1'])
+        if col == 'plaster':
+            h.solid((fx, fy, fz + rad * .58), (.022, .022, .016), 'gold', lambda n: 1.12, s['ICO1'])
+    # Storytelling prop 1: Cute woven wicker garden basket tucked beside front-right corner
+    bx, by = .66, -.14
+    h.limb([(bx, by, -.14), (bx, by, .02), (bx, by, .14), (bx, by, .24)], [.11, .12, .145, .16], 'hay', 10, .92)
+    h.limb([(bx, by, .22), (bx, by, .26)], [.165, .155], 'plank', 10, .86)
+    # Arched wicker handle + cut blooms peeking out of the basket
+    h.limb([(bx - .14, by, .24), (bx - .09, by, .37), (bx, by, .41), (bx + .09, by, .37), (bx + .14, by, .24)], [.016] * 5, 'plank', 5, .88)
+    h.solid((bx, by, .25), (.12, .11, .06), 'leaf', lambda n: .68 + .26 * n.z, s['ICO1'])
+    for ox, oy, col in ((-.05, -.02, 'bloom'), (.04, .03, 'roof'), (.01, -.04, 'gold')):
+        h.solid((bx + ox, by + oy, .30), (.048, .048, .042), col, lambda n: 1.02, s['ICO1'])
+    # Storytelling prop 2: Classic hammered copper watering can ('shutter') sitting at front-right
+    wx, wy = .44, -.46
+    h.limb([(wx, wy, -.12), (wx, wy, .02), (wx, wy, .22), (wx, wy, .25)], [.095, .105, .092, .082], 'shutter', 10, 1.04)
+    # Long spout + golden rose head
+    h.limb([(wx - .08, wy - .02, .07), (wx - .22, wy - .08, .21), (wx - .26, wy - .10, .24)], [.024, .016, .014], 'shutter', 6, 1.00)
+    h.solid((wx - .28, wy - .11, .25), (.038, .038, .032), 'gold', lambda n: 1.14, s['ICO1'])
+    # Curved rear & top carrying handle
+    h.limb([(wx + .08, wy + .02, .08), (wx + .16, wy + .05, .16), (wx + .11, wy + .03, .28), (wx - .02, wy - .01, .29), (wx - .06, wy - .02, .23)], [.015] * 5, 'shutter', 5, .94)
+
 
 @prop('p_beehive_garden', '8e5842', '58765c')
 def build_p_beehive_garden(h, s):

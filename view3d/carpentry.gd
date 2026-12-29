@@ -175,3 +175,43 @@ func pole(a: Vector3, b: Vector3, thick: float, tone: Tone, light := 1.0, tint :
 		var crest := dome + way * tip * 0.10
 		_quad([dome + from * tip * 0.62, crest, crest, dome + to * tip * 0.62], [lean, way, way, lean_to], [light * 1.06, light * 1.12, light * 1.12, light * 1.06], tone, mark, tint)
 		_quad([a + to * thick, a, a, a + from * thick], [-way, -way, -way, -way], [light, light * 1.05, light * 1.05, light], tone, mark, tint)
+
+
+## แผ่นหินหลายเหลี่ยมขอบมนไม่เท่ากันสำหรับทางเดินหินในสวน (radii คือรัศมีแต่ละมุม ฝังโคนลงดิน sink เพื่อไม่ให้ลอยบนเนิน)
+func slab(middle: Vector3, basis: Basis, radii: PackedFloat32Array, high: float, sink: float, tone: Tone, light := 1.0, tint := Color.WHITE, foot := Color(0, 0, 0, 0)) -> void:
+	var n := radii.size()
+	if n < 3:
+		return
+	var mark := rng.randf()
+	var up := basis.y.normalized()
+	var top_ring: Array[Vector3] = []
+	var rim_ring: Array[Vector3] = []
+	var bot_ring: Array[Vector3] = []
+	var side_norms: Array[Vector3] = []
+	var bevel := minf(high * 0.48, 0.032)
+	for i in n:
+		var ang := TAU * float(i) / float(n)
+		var dir2 := Vector2(cos(ang), sin(ang))
+		var r := radii[i]
+		var out := (basis.x * dir2.x + basis.z * dir2.y).normalized()
+		side_norms.append(out)
+		top_ring.append(middle + basis * Vector3(dir2.x * r * 0.80, high, dir2.y * r * 0.80))
+		rim_ring.append(middle + basis * Vector3(dir2.x * r, high - bevel, dir2.y * r))
+		bot_ring.append(middle + basis * Vector3(dir2.x * r * 1.06, -sink, dir2.y * r * 1.06))
+	var center_top := middle + up * (high + 0.008)
+	for i in n:
+		var nxt := (i + 1) % n
+		for pt_idx in 3:
+			var p := center_top if pt_idx == 0 else top_ring[i] if pt_idx == 1 else top_ring[nxt]
+			_points.append(p)
+			_normals.append(up)
+			_uvs.append(Vector2((tone + 0.5) / 16.0, light * (1.06 if pt_idx == 0 else 1.02)))
+			_marks.append(Vector2(mark, 0.0))
+			_tints.append(tint)
+		var bnorm := (side_norms[i] * 0.65 + up * 0.76).normalized()
+		var bnorm2 := (side_norms[nxt] * 0.65 + up * 0.76).normalized()
+		_quad([rim_ring[i], top_ring[i], top_ring[nxt], rim_ring[nxt]], [bnorm, bnorm, bnorm2, bnorm2],
+			[light * 0.90, light * 1.02, light * 1.02, light * 0.90], tone, mark, tint)
+		_quad([bot_ring[i], rim_ring[i], rim_ring[nxt], bot_ring[nxt]], [side_norms[i], side_norms[i], side_norms[nxt], side_norms[nxt]],
+			[light * 0.70, light * 0.88, light * 0.88, light * 0.70], tone, mark, tint, foot)
+
