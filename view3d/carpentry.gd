@@ -3,7 +3,7 @@ extends RefCounted
 ## ต่อของไม้และหินที่รูปร่างตามเส้นที่ผู้เล่นลาก (สะพาน แนวไม้กั้นน้ำ) เป็น mesh เดียว ใช้วัสดุเดียวกับบ้าน (house.gdshader)
 
 ## ช่องสีใน house.gdshader
-enum Tone { STONE = 3, SLATE = 4, WOOD = 17, DARK = 18, CLOTH = 1 }
+enum Tone { STONE = 3, SLATE = 4, SAND = 12, WOOD = 17, DARK = 18, CLOTH = 1 }
 const SIDES := 10
 const RAIL_SIDES := 10
 ## ขอบกล่องมนแค่ไหน เทียบกับครึ่งของด้านที่แคบสุด

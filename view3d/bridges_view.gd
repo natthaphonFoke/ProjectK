@@ -33,8 +33,9 @@ const BOATS := 4
 const CARGO: Array[Color] = [Color(0.72, 0.50, 0.12), Color(0.16, 0.42, 0.18), Color(0.12, 0.20, 0.36), Color(0.42, 0.28, 0.58), Color(0.62, 0.55, 0.42)]
 const WOOD := Color(0.84, 0.84, 0.86)
 const OLD := Color(0.88, 0.96, 0.96)
-const STONE_TINTS: Array[Color] = [Color(1.06, 1.01, 0.92), Color(1.00, 0.93, 0.83), Color(0.92, 0.93, 0.94), Color(0.85, 0.90, 0.96)]
-const STONE_MOSS := Color(0.60, 0.68, 0.54)
+const STONE_TINTS: Array[Color] = [Color(1.14, 1.11, 1.03), Color(1.10, 1.06, 0.96), Color(1.06, 1.07, 1.05), Color(1.01, 1.05, 1.10)]
+const STONE_MOSS := Color(0.74, 0.80, 0.66)
+const STONE_POST_EVERY := 3.4
 
 var _sim: Simulation
 var _spans: Dictionary[RoadLine, MeshInstance3D] = {}
@@ -488,10 +489,11 @@ func _stepping_run(work: Carpentry, points: PackedVector2Array, half: float, dec
 		var base_y := maxf(h_mid, (h_l + h_r + h_b + h_f) * 0.25)
 		var center := Vector3(spot.x * Grid3D.CELL, base_y, spot.y * Grid3D.CELL)
 		var tint: Color = STONE_TINTS[rng.randi() % STONE_TINTS.size()]
-		var tone := Carpentry.Tone.SLATE if rng.randf() < 0.22 else Carpentry.Tone.STONE
-		work.slab(center, basis, radii, high, 0.16, tone, rng.randf_range(0.88, 1.08), tint, STONE_MOSS)
+		var tone := Carpentry.Tone.SAND if rng.randf() < 0.52 else Carpentry.Tone.STONE
+		work.slab(center, basis, radii, high, 0.16, tone, rng.randf_range(0.96, 1.10), tint, STONE_MOSS)
 	var far_m := rng.randf_range(0.18, 0.36)
 	var stagger := 1.0 if rng.randf() < 0.5 else -1.0
+	var next_marker := rng.randf_range(1.4, 2.2)
 	while far_m < long - 0.14:
 		var sample := _sample(points, far_m / Grid3D.CELL)
 		var spot: Vector2 = sample[0]
@@ -510,41 +512,59 @@ func _stepping_run(work: Carpentry, points: PackedVector2Array, half: float, dec
 			var comp_fwd := rng.randf_range(-0.28, 0.32) / Grid3D.CELL
 			var comp_r := rng.randf_range(0.09, 0.185)
 			place_stone.call(spot + across2 * comp_lat + fwd2 * comp_fwd, comp_r, rng.randf_range(0.032, 0.058), fwd2, across2)
+		# เสาหินเตี้ยบอกแนวทางเดินสลับฝั่งเป็นระยะ
+		if far_m >= next_marker and far_m < long - 0.5:
+			var m_spot := spot + across2 * (stagger * (half + 0.14) / Grid3D.CELL)
+			var m_cell := Vector2i(m_spot.round())
+			var m_open: bool = bool(is_blocked.call(m_spot)) or _others.any(func(other: RoadLine) -> bool:
+				return other.box.has_point(m_spot) and other.nearest(m_spot).distance_to(m_spot) < other.width / 2.0 + 0.08)
+			if not m_open and not _sim.town.is_water(m_cell):
+				var mg := Grid3D.height_at(m_spot)
+				var mb := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+				var mh := rng.randf_range(0.26, 0.36)
+				var mw := rng.randf_range(0.16, 0.21)
+				var mc := Vector3(m_spot.x * Grid3D.CELL, mg + mh * 0.5 - 0.08, m_spot.y * Grid3D.CELL)
+				var mtint: Color = STONE_TINTS[rng.randi() % STONE_TINTS.size()]
+				work.box(mc, mb, Vector3(mw, mh + 0.16, mw), Carpentry.Tone.SAND if rng.randf() < 0.55 else Carpentry.Tone.STONE, rng.randf_range(0.95, 1.06), mtint, STONE_MOSS)
+				work.box(Vector3(mc.x, mg + mh + 0.025, mc.z), mb, Vector3(mw + 0.04, 0.055, mw + 0.04), Carpentry.Tone.STONE, rng.randf_range(1.04, 1.12), mtint)
+			next_marker = far_m + rng.randf_range(3.4, 4.6)
 		stagger = -stagger
 		far_m += rng.randf_range(0.56, 0.82)
 
 
-## ขอบหินก้อนเตี้ย 3 มิติขนาบสองฝั่งถนนหินแผ่นยุโรป (Way.BRICK) เว้นทางแยก น้ำ และหน้าประตูอาคาร
+## ขอบรั้วหินเตี้ยและเสาหินมีหัวเสาเป็นระยะ ขนาบสองฝั่งถนนหินแผ่นยุโรป (Way.BRICK) เว้นทางแยก น้ำ และหน้าประตูอาคาร
 func _stone_curbs(work: Carpentry, line: RoadLine, decks: Array[Deck]) -> void:
 	var rng := work.rng
 	var long_cells := RoadLine.length_of(line.points)
 	var long := long_cells * Grid3D.CELL
 	if long < 0.3:
 		return
-	var curb_off := maxf(line.width * 0.5 - 0.11, 0.36)
+	var curb_off := maxf(line.width * 0.5 - 0.10, 0.36)
+	var own_cells: Dictionary[Vector2i, bool] = {}
+	for cell in line.cells():
+		own_cells[cell] = true
+	var is_edge_open := func(edge_spot: Vector2, mid_cell: Vector2i) -> bool:
+		var cell := Vector2i(edge_spot.round())
+		var world_xz := edge_spot * Grid3D.CELL
+		for deck in decks:
+			for pt in deck.points:
+				if Vector2(pt.x, pt.z).distance_squared_to(world_xz) < 0.20:
+					return true
+		var hits_other_grid := cell != mid_cell and _sim.town.has_road(cell) and not own_cells.has(cell) and not _sim.town.is_drawn(cell)
+		return hits_other_grid or _sim.town.is_water(cell) or _sim.town.is_stairs(cell) or _sim.town.building_at(cell) != null or _others.any(func(other: RoadLine) -> bool:
+			return other != line and other.box.has_point(edge_spot) and other.nearest(edge_spot).distance_to(edge_spot) < other.width / 2.0 + 0.04)
+	# 1) แนวขอบหินและรั้วหินเตี้ยสีสว่างอุ่นตามแนวถนน
 	for side: float in [-1.0, 1.0]:
-		var far_m := rng.randf_range(0.05, 0.20)
-		while far_m < long - 0.25:
-			var block_len := rng.randf_range(0.46, 0.82)
+		var far_m := rng.randf_range(0.05, 0.18)
+		while far_m < long - 0.24:
+			var block_len := rng.randf_range(0.46, 0.78)
 			var mid_far := minf(far_m + block_len * 0.5, long - 0.12) / Grid3D.CELL
 			var sample := _sample(line.points, mid_far)
 			var spot: Vector2 = sample[0]
 			var fwd2: Vector2 = sample[1]
 			var across2 := Vector2(-fwd2.y, fwd2.x)
-			var edge_spot := spot + across2 * (side * curb_off + rng.randf_range(-0.02, 0.02))
-			var cell := Vector2i(edge_spot.round())
-			var on_deck := false
-			var world_xz := edge_spot * Grid3D.CELL
-			for deck in decks:
-				for pt in deck.points:
-					if Vector2(pt.x, pt.z).distance_squared_to(world_xz) < 0.20:
-						on_deck = true
-						break
-				if on_deck:
-					break
-			var is_open := on_deck or _sim.town.is_water(cell) or _sim.town.is_stairs(cell) or _sim.town.building_at(cell) != null or _others.any(func(other: RoadLine) -> bool:
-				return other != line and other.box.has_point(edge_spot) and other.nearest(edge_spot).distance_to(edge_spot) < other.width / 2.0 + 0.02)
-			if not is_open:
+			var edge_spot := spot + across2 * (side * curb_off + rng.randf_range(-0.018, 0.018))
+			if not is_edge_open.call(edge_spot, Vector2i(spot.round())):
 				var probe := block_len * 0.45 / Grid3D.CELL
 				var h_mid := Grid3D.height_at(edge_spot)
 				var h_b := Grid3D.height_at(edge_spot - fwd2 * probe)
@@ -554,16 +574,42 @@ func _stone_curbs(work: Carpentry, line: RoadLine, decks: Array[Deck]) -> void:
 				var dir_fwd := (p_f - p_b).normalized()
 				var across := dir_fwd.cross(Vector3.UP).normalized()
 				var up := across.cross(dir_fwd).normalized()
-				var basis := Basis(across, up, -dir_fwd).rotated(up, rng.randf_range(-0.04, 0.04))
-				var thick := rng.randf_range(0.16, 0.21)
-				var high := rng.randf_range(0.09, 0.13)
-				var total_h := high + 0.14
+				var basis := Basis(across, up, -dir_fwd).rotated(up, rng.randf_range(-0.035, 0.035))
+				var thick := rng.randf_range(0.18, 0.23)
+				var high := rng.randf_range(0.16, 0.24)
+				var total_h := high + 0.16
 				var top_y := maxf(h_mid, (h_b + h_f) * 0.5) + high
 				var center := Vector3(edge_spot.x * Grid3D.CELL, top_y - total_h * 0.5, edge_spot.y * Grid3D.CELL)
 				var tint: Color = STONE_TINTS[rng.randi() % STONE_TINTS.size()]
-				var tone := Carpentry.Tone.SLATE if rng.randf() < 0.25 else Carpentry.Tone.STONE
-				work.box(center, basis, Vector3(thick, total_h, block_len * 0.92), tone, rng.randf_range(0.86, 1.04), tint, STONE_MOSS)
-			far_m += block_len + rng.randf_range(0.03, 0.09)
+				var tone := Carpentry.Tone.SAND if rng.randf() < 0.55 else Carpentry.Tone.STONE
+				work.box(center, basis, Vector3(thick, total_h, block_len * 0.94), tone, rng.randf_range(0.95, 1.09), tint, STONE_MOSS)
+			far_m += block_len + rng.randf_range(0.03, 0.07)
+	# 2) เสาหินสกัดพร้อมหัวเสาเป็นระยะสองข้างถนน ให้ดูเป็นถนนจริงของหมู่บ้านยุโรป
+	var post_count := maxi(1, roundi(long / STONE_POST_EVERY))
+	for k in post_count + 1:
+		var far := clampf(long_cells * float(k) / float(post_count), 0.12, maxf(long_cells - 0.12, 0.12))
+		var sample := _sample(line.points, far)
+		var spot: Vector2 = sample[0]
+		var fwd2: Vector2 = sample[1]
+		var across2 := Vector2(-fwd2.y, fwd2.x)
+		var mid_cell := Vector2i(spot.round())
+		for side: float in [-1.0, 1.0]:
+			var post_spot := spot + across2 * (side * (curb_off + 0.02)) + fwd2 * (rng.randf_range(-0.04, 0.04) / Grid3D.CELL)
+			if is_edge_open.call(post_spot, mid_cell):
+				continue
+			var ground := Grid3D.height_at(post_spot)
+			var across := Vector3(-fwd2.y, 0.0, fwd2.x).normalized()
+			var fwd := Vector3(fwd2.x, 0.0, fwd2.y).normalized()
+			var basis := Basis(across, Vector3.UP, -fwd).rotated(Vector3.UP, rng.randf_range(-0.04, 0.04))
+			var ph := rng.randf_range(0.46, 0.54)
+			var pw := rng.randf_range(0.23, 0.27)
+			var tint: Color = STONE_TINTS[rng.randi() % STONE_TINTS.size()]
+			var shaft_h := ph + 0.22
+			var shaft_center := Vector3(post_spot.x * Grid3D.CELL, ground + ph - shaft_h * 0.5, post_spot.y * Grid3D.CELL)
+			work.box(shaft_center, basis, Vector3(pw, shaft_h, pw), Carpentry.Tone.SAND if k % 2 == 0 else Carpentry.Tone.STONE, rng.randf_range(0.94, 1.06), tint, STONE_MOSS)
+			# แผ่นหัวเสาหินปูนสว่างยื่นขอบเล็กน้อย
+			var cap_center := Vector3(shaft_center.x, ground + ph + 0.04, shaft_center.z)
+			work.box(cap_center, basis, Vector3(pw + 0.07, 0.085, pw + 0.07), Carpentry.Tone.STONE, rng.randf_range(1.06, 1.14), tint)
 
 
 ## ทางเดินไม้และทางแผ่นหินที่วางแบบตามช่อง (ไม่ได้ลากเป็นเส้น)

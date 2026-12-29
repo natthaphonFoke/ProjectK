@@ -30,11 +30,11 @@ const PAINTED_YARDS: Dictionary[StringName, Array] = {
 	BuildingTypes.TAVERN: [&"story_barrels", &"seat", &"barrel"],
 	BuildingTypes.THEATER: [&"seat", &"planter", &"urn", &"seat"],
 }
-const PAINTED_HOME_THINGS: Array[StringName] = [&"laundry", &"vegetables", &"seat", &"planter", &"beehive", &"pots",
-	&"vegetables", &"seat", &"urn", &"barrel", &"laundry", &"firewood"]
+const PAINTED_HOME_THINGS: Array[StringName] = [Decor.VEGETABLES, Decor.PLANTER, Decor.WATTLE_GARDEN, &"seat", &"laundry",
+	Decor.PLANTER, Decor.VEGETABLES, &"beehive", &"seat", Decor.WATTLE_GARDEN, &"firewood", &"barrel"]
 const PAINTED_PER_HOME := 3
 ## ของชิ้นใหญ่อยู่กลางช่อง ไม่ชิดผนัง
-const WIDE: Array[StringName] = [&"well", &"laundry", &"vegetables", &"haystack", &"rack", &"sawbuck", &"story_anvil"]
+const WIDE: Array[StringName] = [&"well", &"laundry", &"vegetables", Decor.VEGETABLES, Decor.PLANTER, Decor.WATTLE_GARDEN, &"haystack", &"rack", &"sawbuck", &"story_anvil"]
 const HOME_THINGS: Array[StringName] = [&"pots", &"planter", &"barrel", &"firewood", &"crate", &"pots", &"sacks", &"planter"]
 const THINGS_PER_HOME := 2
 ## ของตั้งชิดบ้านแค่ไหน วัดจากกลางช่อง
@@ -200,7 +200,8 @@ func refresh() -> void:
 		colors.fill(Color.WHITE)
 		var many: MultiMeshInstance3D
 		if Look.painted:
-			many = Look.scatter_mesh(self, mesh, spots, colors, BuildingModels.thing_material(), _births(kind, spots, standing))
+			var mat := decor_material(kind) if PROP_FILES.has(kind) else BuildingModels.thing_material()
+			many = Look.scatter_mesh(self, mesh, spots, colors, mat, _births(kind, spots, standing))
 		else:
 			many = NatureView.scatter(self, kind, spots, colors)
 		many.visibility_range_end = 130.0

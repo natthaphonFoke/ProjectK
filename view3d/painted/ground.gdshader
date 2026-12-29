@@ -293,14 +293,14 @@ void fragment() {
 			color = mix(color, stones, step(0.44, laid));
 		}
 		if (steps_w > 0.05 && way.r > 0.15) {
-			// พื้นดินย่ำนุ่มๆ ปนมอสและหญ้าใต้แผ่นหิน 3 มิติ (ตัวก้อนหินหลายขนาดอยู่ใน BridgesView)
+			// พื้นดินสว่างปนมอสและหญ้าใต้แผ่นหิน 3 มิติ (ตัวก้อนหินหลายขนาดอยู่ใน BridgesView)
 			float moss_trail = smoothstep(0.32, 0.68, tuft * 0.6 + middle * 0.4);
-			vec3 garden_earth = mix(dirt * vec3(0.92, 0.89, 0.84), grass * 0.86, moss_trail * 0.68);
+			vec3 garden_earth = mix(dirt * vec3(1.06, 1.02, 0.95), grass * 0.96, moss_trail * 0.68);
 			float trail_mask = smoothstep(0.24, 0.54, way.r + (tuft - 0.5) * 0.35);
-			color = mix(color, garden_earth, trail_mask * steps_w * 0.72);
+			color = mix(color, garden_earth, trail_mask * steps_w * 0.68);
 		}
 		if (brick_w > 0.05 && road > 0.28) {
-			// แบบ B: ลานแผ่นหินยุโรปโทนอุ่นสลับเทาอมฟ้า (เข้ากับฐานหินบ้านและภาพอ้างอิงพื้นหิน)
+			// แบบ B (โทนสว่างสดใส): ลานแผ่นหินยุโรปต้องแดด ครีมอุ่น ทรายทอง หินปูนขาวเทา และหินชนวนฟ้าอ่อน
 			vec2 fwarp = (vec2(middle, fine) - 0.5) * 0.075;
 			vec2 fp = (place + fwarp) / vec2(0.56, 0.42);
 			float row_id = floor(fp.y);
@@ -329,20 +329,20 @@ void fragment() {
 			float corner_round = length(max(vec2(0.0), vec2(0.11 - seam_u, 0.11 - seam_v)));
 			float seam = min(seam_u, seam_v) - corner_round * 0.35;
 			float fcrisp = 1.0 - smoothstep(0.28, 0.85, fwidth(fp.x) + fwidth(fp.y));
-			// จานสีหินยุโรปโทนพาสเทลหม่น: ครีมอุ่น ทรายเบจ เทากลาง และหินชนวนฟ้าเทา
-			vec3 warm_cream = vec3(0.79, 0.76, 0.69);
-			vec3 warm_sand = vec3(0.74, 0.68, 0.60);
-			vec3 soft_grey = vec3(0.65, 0.655, 0.65);
-			vec3 cool_slate = vec3(0.57, 0.61, 0.66);
+			// จานสีหินยุโรปสดใสรับแสงแดด: ครีมอุ่น ทรายน้ำผึ้ง หินปูนเทาอ่อน และฟ้าอมเทาจางๆ
+			vec3 warm_cream = vec3(0.92, 0.88, 0.79);
+			vec3 warm_sand = vec3(0.87, 0.81, 0.71);
+			vec3 soft_grey = vec3(0.81, 0.81, 0.78);
+			vec3 cool_slate = vec3(0.73, 0.77, 0.82);
 			vec3 stone_col = mix(warm_sand, warm_cream, smoothstep(0.15, 0.85, sh));
-			stone_col = mix(stone_col, soft_grey, smoothstep(0.35, 0.68, sh2) * 0.72);
-			stone_col = mix(stone_col, cool_slate, step(0.74, fract(sh * 9.3 + sh2)) * 0.78);
-			stone_col = mix(stone_col, vec3(0.66, 0.68, 0.59), step(0.86, fract(sh2 * 11.7)) * 0.45);
+			stone_col = mix(stone_col, soft_grey, smoothstep(0.40, 0.74, sh2) * 0.62);
+			stone_col = mix(stone_col, cool_slate, step(0.78, fract(sh * 9.3 + sh2)) * 0.68);
+			stone_col = mix(stone_col, vec3(0.84, 0.84, 0.72), step(0.86, fract(sh2 * 11.7)) * 0.45);
 			// รอยพู่กันและแสงนุ่มเฉียงบนแต่ละแผ่น
-			stone_col *= 0.93 + 0.13 * smoothstep(0.38, 0.62, patches);
-			float fbevel = ((0.5 - fv) * 0.075 + (0.5 - fu) * 0.045) * fcrisp;
-			vec3 grout = mix(paint(vec3(0.45, 0.44, 0.42)), grass * 0.68, smoothstep(0.46, 0.64, middle + (0.58 - way.r) * 0.55));
-			vec3 flagstone = mix(grout, paint(stone_col + fbevel), mix(0.80, smoothstep(0.045, 0.115, seam), fcrisp));
+			stone_col *= 0.95 + 0.11 * smoothstep(0.38, 0.62, patches);
+			float fbevel = ((0.5 - fv) * 0.065 + (0.5 - fu) * 0.040) * fcrisp;
+			vec3 grout = mix(paint(vec3(0.65, 0.62, 0.56)), grass * 0.84, smoothstep(0.46, 0.64, middle + (0.58 - way.r) * 0.55));
+			vec3 flagstone = mix(grout, paint(stone_col + fbevel), mix(0.82, smoothstep(0.042, 0.108, seam), fcrisp));
 			float flag_edge = smoothstep(0.32, 0.46, road + (sh - 0.5) * 0.10);
 			color = mix(color, flagstone, flag_edge * brick_w);
 		}
