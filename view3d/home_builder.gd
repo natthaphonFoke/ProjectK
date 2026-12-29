@@ -8,6 +8,8 @@ const FILE := preload("res://assets/models/home_parts.glb")
 const TENT := preload("res://assets/models/h_tent.glb")
 const TENT_SIZE := 3.5
 const MOST_TENTS := 3
+## ช่องสีของผ้าใบใน house.gdshader: ครีม ฟาง แดงอิฐ
+const CANVAS: Array[int] = [12, 12, 15, 14]
 ## ขนาดของชิ้นส่วน ต้องตรงกับ home_parts.py
 const GROUND := 1.30
 const UPPER := 1.15
@@ -316,7 +318,14 @@ func _plan_tents() -> void:
 	for i in count:
 		var spare := maxf(deep - TENT_SIZE * size, 0.0) / 2.0
 		var at := Vector3(-wide / 2.0 + room * (i + 0.5), DECK if _site.is_afloat() else 0.0, _between(-spare, spare) * 0.6)
+		var from := _colors.size()
 		_put(&"h_tent", at, _between(-0.35, 0.35), Vector3.ONE * size * _between(0.92, 1.0))
+		# ผ้าใบไม่ใช่กระเบื้อง เปลี่ยนช่องสีหลังคาเป็นสีผ้า
+		var canvas := CANVAS[_rng.randi() % CANVAS.size()] / 16.0 + 0.5 / 16.0
+		for k in range(from, _colors.size()):
+			if _colors[k].x < 1.0 / 16.0:
+				_colors[k] = Vector2(canvas, _colors[k].y)
+				_marks[k] = Vector2(0.4, 0.0)
 		_things.append(Vector3(at.x, at.z, TENT_SIZE * size / 2.0))
 
 

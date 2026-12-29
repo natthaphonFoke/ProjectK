@@ -68,7 +68,7 @@ func go()->void:
 	sm.town.brooks.find(w)
 	M._next_data={"sim":sm.to_data(),"info":{"town_id":"1"}}
 	m=load("res://view3d/main.tscn").instantiate(); root.add_child(m); await fr(3); m._save_menu.hide(); m._guide.hide(); m.get_node("UI").hide()
-	var s:Simulation=m.sim; var t:=s.town; t.stock.capacity=9000; s.fog.set_enabled(false) # ฉากนี้สร้างเองนอกเมือง หมอกจะห้ามวาง
+	var s:Simulation=m.sim; s.leases.enabled=false; var t:=s.town; t.stock.capacity=9000; s.fog.set_enabled(false) # ฉากนี้สร้างเองนอกเมือง หมอกจะห้ามวาง
 	for k in [0,1]: t.stock.add(k,8000)
 	s.raids.next_tick=1<<40; s.stories.enabled=false; s.trade.next_tick=1<<40
 	m._speed_bar._select(1); IdleFade.wait=INF
