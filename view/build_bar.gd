@@ -135,6 +135,9 @@ func _add_choices(index: int) -> void:
 				row.add_child(_more)
 	for item: Variant in GROUPS[index][2]:
 		var is_type := item is StringName
+		# ปราสาทเป็นของเมืองใหญ่เมืองอื่น เมืองเก่าที่เริ่มสร้างไว้แล้วยังเห็นอยู่
+		if is_type and item == BuildingTypes.CASTLE and _controller.sim.eras.is_endless and _controller.sim.eras.castle() == null:
+			continue
 		var title: String = _name_of(item) if is_type else TOOL_NAMES[item]
 		var card := ToolCard.new(Kit.tile("card_" + (item if is_type else TOOL_PICTURES[item])), CHOICE, "", title)
 		card.tool = item if not is_type else BuildController.Tool.DECOR if Decor.NAMES.has(item) else BuildController.Tool.BUILDING

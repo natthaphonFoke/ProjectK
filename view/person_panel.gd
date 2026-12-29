@@ -203,7 +203,7 @@ func _refresh() -> void:
 		_show_life()
 	var lines := PackedStringArray()
 	for event in person.history:
-		lines.append("วันที่ %d  %s" % [Simulation.day_at(event.tick), Memories.text(event)])
+		lines.append("%s  %s" % [Chronicle.day_name(event.tick), Memories.text(event)])
 	lines.reverse()
 	_history.text = "\n".join(lines) if lines else "ยังไม่มีเรื่องสำคัญ"
 	_scroll.custom_minimum_size.y = 0.0

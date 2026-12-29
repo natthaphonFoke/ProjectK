@@ -24,6 +24,8 @@ const CHECK_TICKS := 10
 
 ## วันที่ปราสาทเสร็จ 0 คือยัง
 var won_day := 0
+## โลกไม่มีจุดจบ ปราสาทไม่ใช่เงื่อนไขชนะ เป็นของเมืองใหญ่เมืองอื่น
+var is_endless := false
 var _sim: Simulation
 
 
@@ -35,6 +37,8 @@ func _init(sim: Simulation) -> void:
 func goals() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var town := _sim.town
+	if town.era >= LAST and is_endless:
+		return found
 	if town.era >= LAST:
 		var keep := castle()
 		if won_day == 0:
@@ -73,7 +77,7 @@ func advance() -> bool:
 
 
 func tick(now: int) -> void:
-	if won_day > 0 or now % CHECK_TICKS != 0 or _sim.town.era < LAST:
+	if is_endless or won_day > 0 or now % CHECK_TICKS != 0 or _sim.town.era < LAST:
 		return
 	var keep := castle()
 	if keep == null or not keep.connected or not _sim.siege.is_over():

@@ -6133,3 +6133,53 @@ func test_people_lay_the_first_road_themselves() -> void:
 				home = null
 	check(home != null and sim.initiatives.propose_now() and int(sim.initiatives.pending.kind) == Initiatives.Kind.ROAD, "they ask for a road")
 	check(sim.initiatives._execute(true) and sim.town.buildings[home.id].on_road, "and lay it up to the hall")
+
+
+func test_survivors_found_a_new_town() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	sim.exodus.enabled = true
+	sim.trade.coins = 500
+	for i in 300:
+		sim.tick()
+	var falls: Array[int] = []
+	sim.exodus.fallen.connect(func(left: int) -> void: falls.append(left))
+	var most := sim.villagers.size()
+	var a := sim.villagers[0]
+	var b := sim.villagers[1]
+	sim.bonds.bring_closer(a, b, 1.0)
+	a.practice[Skills.Kind.BOW] = 77
+	sim.villagers.assign(sim.villagers.slice(0, 2))
+	for i in Exodus.CHECK_TICKS + 1:
+		sim.tick()
+	check(falls == [2] and most >= Exodus.ONCE, "the town has fallen: %s" % [falls])
+	var fresh := sim.exodus.found(Vector2i(48, 48), 5)
+	check(fresh.villagers.size() == Exodus.LEAST and fresh.villagers[0].name == a.name and fresh.villagers[0].practice[Skills.Kind.BOW] == 77, "they arrive with new friends")
+	check(fresh.bonds.between(fresh.villagers[0], fresh.villagers[1]) > 0.5, "still friends")
+	check(fresh.trade.coins == 300 and fresh.town.stock.amount(Goods.Kind.CROPS) >= Stockpile.START[Goods.Kind.CROPS], "goods on the wagon")
+	check(fresh.day() == 1 and fresh.town.era == 0 and fresh.exodus.past.size() == 1, "day one again")
+	check(fresh.chronicle.entries.size() > 1 and Chronicle.day_name(fresh.chronicle.entries[0].tick) == "เมืองเดิม", "they remember")
+	var ids := {}
+	for who in fresh.villagers:
+		ids[who.id] = true
+	check(ids.size() == fresh.villagers.size() and fresh._next_villager_id > ids.keys().max(), "no two alike")
+	fresh.leases.enabled = true
+	fresh.leases.start_camp()
+	fresh.exodus.park_wagon()
+	check(fresh.exodus.has_wagon(), "the wagon stands by the camp")
+	for i in 3000:
+		fresh.tick()
+	check(fresh.villagers.size() >= Exodus.LEAST, "life goes on")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(fresh.to_data())))
+	check(copy.exodus.past == fresh.exodus.past and copy.exodus.wagon == fresh.exodus.wagon, "saved")
+
+
+func test_the_world_has_no_end() -> void:
+	var sim := _open_town(Eras.Era.CITY)
+	sim.eras.is_endless = true
+	sim.raids.peaceful = false
+	check(sim.eras.goals().is_empty() and not sim.eras.can_advance(), "no last goal")
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		if sim.eras.castle() == null and sim.town.check_building(BuildingTypes.CASTLE, cell) == Town.BuildError.OK:
+			sim.town.place_building(BuildingTypes.CASTLE, cell)
+	_run(sim, 60)
+	check(sim.eras.won_day == 0 and sim.siege.state == Siege.State.NONE, "a castle ends nothing")

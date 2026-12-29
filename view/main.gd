@@ -100,6 +100,7 @@ func _ready() -> void:
 	else:
 		sim = Simulation.from_data(data.sim)
 		_town_id = data.info.town_id
+	sim.eras.is_endless = true
 	_saved_hash = _state_hash()
 	get_tree().auto_accept_quit = false
 	_build.sim = sim
@@ -169,6 +170,17 @@ func _ready() -> void:
 			_started = false
 			get_tree().reload_current_scene())
 	_save_menu.quit_requested.connect(_quit)
+	var exodus := ExodusPanel.new()
+	$UI.add_child(exodus)
+	exodus.setup(sim)
+	exodus.departed.connect(_leave_for_new_home)
+	_save_menu.exodus_requested.connect(func() -> void:
+		_save_menu.hide()
+		exodus.open())
+	sim.exodus.fallen.connect(func(left: int) -> void:
+		_speed_bar.pause()
+		_news.announce(Announcer.Kind.LOSS, "เมืองเหลือคนไม่พอแล้ว", "เหลือ %d คน" % left)
+		exodus.open())
 	var new_town: NewTownPanel = $UI/NewTownPanel
 	new_town.setup(MAP_SIZE)
 	new_town.chosen.connect(_start_new_town)
@@ -185,6 +197,9 @@ func _ready() -> void:
 	add_child(_music)
 	if on_title:
 		_show_title(not is_new)
+	elif data.get("info", {}).get("exodus", false):
+		_speed_bar.pause()
+		_news.announce(Announcer.Kind.ERA, "เริ่มต้นใหม่ด้วยกัน", "ที่ราบ%s" % sim.world.place_name())
 	elif not is_new:
 		_speed_bar.pause()
 		_messages.post("โหลดแล้ว กดเว้นวรรคเพื่อเล่นต่อ", Kit.GOOD)
@@ -342,6 +357,12 @@ func _start_new_town(map_seed: int, level: Raids.Level) -> void:
 	_switch_to({})
 
 
+## พาคนที่เหลือไปเริ่มเมืองใหม่ เมืองเก่าบันทึกไว้ก่อนเสมอ
+func _leave_for_new_home() -> void:
+	var fresh := sim.exodus.found(MAP_SIZE, MapFinder.find(MAP_SIZE, randi_range(1, 1000000), true, true))
+	_switch_to({"sim": fresh.to_data(), "info": {"town_id": _new_id(), "exodus": true}})
+
+
 func _watch_help() -> void:
 	var help: HelpPanel = $UI/HelpPanel
 	help.setup()
@@ -456,8 +477,10 @@ func _watch_stories() -> void:
 	sim.shops.enabled = true
 	sim.obsession.enabled = true
 	sim.minds.is_freelance = true
+	sim.exodus.enabled = true
 	if sim.ticks == 0 and sim.town.quarter.is_empty():
 		sim.leases.start_camp()
+		sim.exodus.park_wagon()
 		_messages.post("ชาวบ้านเดินทางมาไกล หยุดตั้งค่ายที่%s" % sim.world.place_name(), Kit.TITLE)
 	sim.leases.pitched.connect(func(_home: Building, by: Villager) -> void:
 		_messages.post("%s เช่าที่ดินและกางเต็นท์แล้ว" % by.name, Kit.SOFT))

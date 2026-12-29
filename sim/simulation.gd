@@ -74,6 +74,7 @@ var growth: HomeGrowth
 var leases: Leases
 var shops: Shops
 var obsession: Obsession
+var exodus: Exodus
 var groves: Groves
 var siege: Siege
 var requests: Requests
@@ -167,6 +168,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	_work.market = market
 	shops = Shops.new(self)
 	obsession = Obsession.new(self)
+	exodus = Exodus.new(self)
 	wages.shops = shops
 	tavern.shops = shops
 	expeditions.left_map.connect(func(who: Villager) -> void: villager_set_out.emit(who))
@@ -242,6 +244,7 @@ func tick() -> void:
 	leases.tick(ticks)
 	shops.tick(ticks)
 	obsession.tick(ticks)
+	exodus.tick(ticks)
 	minds.is_calm = raids.is_calm()
 	if ticks % Regrowth.CHECK_TICKS == 0:
 		regrowth.update(ticks)
@@ -457,7 +460,7 @@ func to_data() -> Dictionary:
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
-		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance,
+		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -511,6 +514,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.shops.load_data(data.get("shops", {}))
 	sim.obsession.enabled = data.get("obsession", false)
 	sim.minds.is_freelance = data.get("freelance", false)
+	sim.exodus.load_data(data.get("exodus", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):

@@ -5,6 +5,7 @@ extends PanelContainer
 signal save_requested
 signal load_requested(path: String)
 signal new_town_requested
+signal exodus_requested
 signal level_chosen(level: Raids.Level)
 signal title_requested
 signal quit_requested
@@ -67,6 +68,7 @@ func setup(in_town := true) -> void:
 	column.add_child(row)
 	row.add_child(Kit.button("บันทึก (F5)", Kit.glyph(&"save"), save_requested.emit))
 	row.add_child(Kit.button("เมืองใหม่", Kit.glyph(&"flag"), new_town_requested.emit))
+	row.add_child(Kit.button("อพยพ", Kit.glyph(&"retreat"), exodus_requested.emit))
 	row.add_child(Kit.button("หน้าแรก", Kit.glyph(&"home"), title_requested.emit))
 	row.add_child(Kit.button("ออกจากเกม", Kit.glyph(&"leave"), quit_requested.emit))
 	level_picker.visible = in_town

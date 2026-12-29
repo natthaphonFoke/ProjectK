@@ -92,6 +92,7 @@ var _ghost_kind: Array = []
 var _watched: Villager
 var _ring := MeshInstance3D.new()
 var _arrow := MeshInstance3D.new()
+var _wagon: MeshInstance3D
 var _ghost_overlay := StandardMaterial3D.new()
 
 
@@ -134,6 +135,9 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_cloud_fog = CloudFog3D.new()
 	add_child(_cloud_fog)
 	_cloud_fog.setup(sim)
+	_show_wagon()
+	sim.town.changed.connect(_show_wagon)
+	sim.exodus.parked.connect(_show_wagon)
 	add_child(_sounds)
 	for marks: Node3D in [_zones, _cursor, _chosen, _preview]:
 		add_child(marks)
@@ -809,3 +813,19 @@ func _show_preview() -> void:
 		_ghost_overlay.albedo_color = GHOST_OK if _build.can_place() else GHOST_BAD
 		_ghost.transform = PropsView.decor_place(_build.building_type, _build.decor_spot(), _build.decor_yaw())
 		_ghost.visible = _sim.world.in_bounds(_build.hovered())
+
+
+## เกวียนที่พาคนอพยพมาถึงที่นี่ จอดข้างค่ายจนกว่าจะสร้างอะไรทับ
+func _show_wagon() -> void:
+	if not _sim.exodus.has_wagon():
+		if _wagon:
+			_wagon.hide()
+		return
+	if _wagon == null:
+		_wagon = MeshInstance3D.new()
+		_wagon.mesh = BuildingModels.single(&"p_evac_wagon")
+		_wagon.material_override = BuildingModels.thing_material()
+		_wagon.rotation.y = 0.6
+		add_child(_wagon)
+	_wagon.position = Grid3D.stand(Vector2(_sim.exodus.wagon))
+	_wagon.show()

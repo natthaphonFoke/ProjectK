@@ -30,7 +30,7 @@ func _init(sim: Simulation) -> void:
 
 
 func tick(now: int) -> void:
-	if now % CHECK_TICKS != 0 or state in [State.FIGHTING, State.OVER]:
+	if now % CHECK_TICKS != 0 or (_sim.eras.is_endless and state == State.NONE) or state in [State.FIGHTING, State.OVER]:
 		return
 	if state == State.NONE:
 		if _sim.town.era >= Eras.LAST and _sim.eras.won_day == 0 and _sim.eras.castle() != null and not _sim.raids.peaceful:

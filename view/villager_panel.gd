@@ -124,7 +124,7 @@ func _create_row() -> void:
 func _write(entry: Dictionary) -> void:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override(&"separation", 10)
-	var day := Kit.label("วันที่ %d" % Simulation.day_at(entry.tick), 14, Kit.TITLE)
+	var day := Kit.label(Chronicle.day_name(entry.tick), 14, Kit.TITLE)
 	day.custom_minimum_size.x = 74.0
 	line.add_child(day)
 	line.add_child(Kit.label(Chronicle.text(entry), 14))
