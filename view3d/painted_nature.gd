@@ -59,7 +59,7 @@ func setup(sim: Simulation) -> void:
 		if chunk != cell / chunk_size:
 			for corner: Vector2i in [chunk, Vector2i(chunk.x, cell.y / chunk_size), Vector2i(cell.x / chunk_size, chunk.y)]:
 				if corner != cell / chunk_size:
-					_refresh_chunk(corner))
+					_refresh_later(corner))
 
 
 ## หญ้ารอบตัวบ้านขึ้นชิดผนังและชิดริมทาง shader ตัดส่วนที่อยู่ใต้ฐาน บนทาง และบนลานหินออกเอง (Footings)

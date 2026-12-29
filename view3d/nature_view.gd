@@ -26,6 +26,7 @@ static var _materials: Dictionary[int, ShaderMaterial] = {}
 ## ผืนหนึ่งกว้างกี่ช่อง
 var chunk_size := 16
 var _sim: Simulation
+var _dirty: Dictionary[Vector2i, bool] = {}
 var _chunks: Dictionary[Vector2i, Node3D] = {}
 var _occupied: Dictionary[Vector2i, bool] = {}
 ## ช่องในเขตงาน
@@ -91,7 +92,7 @@ func setup(sim: Simulation) -> void:
 	for y in ceili(sim.world.size.y / float(chunk_size)):
 		for x in ceili(sim.world.size.x / float(chunk_size)):
 			_refresh_chunk(Vector2i(x, y))
-	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void: _refresh_chunk(cell / chunk_size))
+	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void: _refresh_later(cell / chunk_size))
 	sim.zones.changed.connect(func() -> void:
 		var before := _marked
 		_marked = {}
@@ -152,6 +153,20 @@ func _refresh_changed(before: Dictionary[Vector2i, bool], after: Dictionary[Vect
 		if not before.has(cell):
 			dirty[cell / chunk_size] = true
 	for chunk in dirty:
+		_refresh_chunk(chunk)
+
+
+## หลายช่องเปลี่ยนพร้อมกันตอนระบายต้นไม้ วาดแต่ละผืนใหม่ครั้งเดียวต่อเฟรม
+func _refresh_later(chunk: Vector2i) -> void:
+	if _dirty.is_empty():
+		_refresh_dirty.call_deferred()
+	_dirty[chunk] = true
+
+
+func _refresh_dirty() -> void:
+	var chunks := _dirty.keys()
+	_dirty.clear()
+	for chunk: Vector2i in chunks:
 		_refresh_chunk(chunk)
 
 

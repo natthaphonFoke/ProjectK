@@ -6,7 +6,7 @@ extends Node
 signal tool_changed
 signal preview_changed
 
-enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL, WORKS }
+enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL, WORKS, TREES }
 
 const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
 const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
@@ -58,6 +58,9 @@ const BRUSH_COLOR := Color(1.0, 0.98, 0.90, 0.42)
 const WORKS_COLOR := Color(0.30, 0.62, 1.0, 0.40)
 const WORKS_BRUSH_COLOR := Color(0.62, 0.84, 1.0, 0.45)
 const MAX_BRUSH := 3
+## เครื่องมือที่ระบายเป็นช่องสี่เหลี่ยมใต้เมาส์ กด R เปลี่ยนขนาด Shift ค้างคือลบ
+const BRUSHES: Array[Tool] = [Tool.HOMES, Tool.WORKS, Tool.TREES]
+const TREES_COLOR := Color(0.62, 0.95, 0.55, 0.42)
 const LAND_COLORS: Dictionary[int, Color] = {
 	Tool.RAISE: Color(0.98, 0.90, 0.62, 0.55), Tool.LOWER: Color(0.80, 0.62, 0.42, 0.55),
 	Tool.DIG: Color(0.42, 0.78, 1.0, 0.55), Tool.FILL: Color(0.72, 0.86, 0.46, 0.55),
@@ -117,9 +120,19 @@ const ROADS: Array[Array] = [["ทางดินเล็ก", Streets.Way.PATH
 const TRAIL_STEP := 0.15
 const TRAIL_BACK := 0.4
 var road_choice := 0
+## ขนาดของทาง 1 เล็ก 2 กลาง 3 ใหญ่ เปลี่ยนด้วย R
+var road_size := 1
+const MAX_ROAD_SIZE := 3
+const SIZE_NAMES: Array[String] = ["เล็ก", "กลาง", "ใหญ่"]
+## ถนนหินขนาดเล็ก กลาง และลานใหญ่ คือลำดับนี้ใน ROADS ทางแบบอื่นกว้างขึ้นตามขนาดเอง
+const STONE_SIZES: Array[int] = [3, 4, 5]
 var road_width: int:
 	get:
-		return ROADS[road_choice][2]
+		return ROADS[STONE_SIZES[road_size - 1]][2] if road_choice in STONE_SIZES else road_size
+## ความกว้างของเส้นที่ลากอิสระ 0 คือวางตามช่อง
+var line_width: float:
+	get:
+		return ROADS[STONE_SIZES[road_size - 1]][3] if road_choice in STONE_SIZES else ROADS[road_choice][3] * road_size
 var _hover := NO_CELL
 var _point := Vector2(NO_CELL)
 var _plan: Building
@@ -179,6 +192,9 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 ## เลือกทางตามลำดับใน ROADS
 func select_road(index: int) -> void:
 	road_choice = index
+	if index in STONE_SIZES:
+		road_choice = STONE_SIZES[0]
+		road_size = maxi(STONE_SIZES.find(index) + 1, road_size)
 	select_tool(Tool.ROAD)
 
 
@@ -227,6 +243,12 @@ func problem_text() -> String:
 		Tool.WORKS:
 			if not is_erasing() and not _brush_cells().any(func(cell: Vector2i) -> bool: return sim.works.has(cell) or sim.works.can_paint(cell)):
 				return "ระบายย่านงานได้บนทุ่งหญ้าหรือป่าที่ไม่ใช่ย่านบ้าน"
+		Tool.TREES:
+			if is_erasing():
+				if not _brush_cells().any(sim.groves.can_lift):
+					return "ถอนได้เฉพาะต้นไม้ที่ปลูกเอง ป่าเดิมใช้เขตตัดไม้"
+			elif not _brush_cells().any(func(cell: Vector2i) -> bool: return sim.groves.can_plant(cell) or sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST):
+				return "ปลูกต้นไม้ได้บนทุ่งหญ้าที่ว่าง"
 		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL:
 			return _land_problem_text()
 	return ""
@@ -321,7 +343,7 @@ func _road_hint() -> String:
 	var cost := town.path_cost(_road_cells())
 	if not cost.is_empty():
 		lines.append("ข้ามน้ำใช้ %s ถึงอีกฝั่งเป็นสะพาน ไม่ถึงเป็นท่าเรือ" % Goods.describe(cost))
-	elif road_width == 3:
+	elif road_width == 3 and road_choice in STONE_SIZES:
 		lines.append("ลานกว้างที่มีอาคารล้อมจะมีน้ำพุ แผงขายของ และม้านั่ง")
 	elif not _stroke.is_empty():
 		lines.append("ลากย้อนกลับเพื่อลบปลาย")
@@ -329,7 +351,7 @@ func _road_hint() -> String:
 		lines.append("ลากเป็นเส้นเหมือนวาดรูป กด Shift ค้างให้ตรง, G วางตามช่อง")
 	else:
 		lines.append("ลากโค้งตามมือได้ กด Shift ค้างให้ตรง" + (", G ลากเป็นเส้นอิสระ" if on_grid and pick_point.is_valid() else ""))
-	lines.append("%s กด R เปลี่ยนเป็น%s" % [ROADS[road_choice][0], ROADS[(road_choice + 1) % ROADS.size()][0]])
+	lines.append("ขนาด%s กด R เปลี่ยนขนาด" % SIZE_NAMES[road_size - 1])
 	return "\n".join(lines)
 
 
@@ -344,6 +366,8 @@ func hint_text() -> String:
 		return _homes_hint()
 	if tool == Tool.WORKS:
 		return _works_hint()
+	if tool == Tool.TREES:
+		return "%s\nพู่กัน %dx%d กด R เปลี่ยนขนาด, Shift ค้างเพื่อลบ" % ["ลากเพื่อถอนต้นไม้ที่ปลูกเอง" if is_erasing() else "กดค้างแล้วลากเพื่อปลูกต้นไม้", brush, brush]
 	if tool == Tool.ROAD:
 		return _road_hint()
 	if LAND_WORKS.has(tool):
@@ -433,17 +457,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		# เริ่มหมุนต่อจากทิศที่เห็นอยู่
 		turned = ((planned_building().facing if tool == Tool.BUILDING else town.planned_facing(_hover, turned)) + 1) % 4
 		preview_changed.emit()
-	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in [Tool.HOMES, Tool.WORKS]:
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in BRUSHES:
 		brush = brush % MAX_BRUSH + 1
 		preview_changed.emit()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and LAND_WORKS.has(tool) and _land_cells.is_empty():
 		land_brush = land_brush % MAX_LAND_BRUSH + 1
 		preview_changed.emit()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.ROAD:
-		road_choice = posmod(road_choice + (-1 if event.shift_pressed else 1), ROADS.size())
+		road_size = road_size % MAX_ROAD_SIZE + 1
 		preview_changed.emit()
 		tool_changed.emit()
-	elif event is InputEventKey and event.keycode == KEY_SHIFT and tool in [Tool.HOMES, Tool.WORKS, Tool.ROAD]:
+	elif event is InputEventKey and event.keycode == KEY_SHIFT and (tool == Tool.ROAD or tool in BRUSHES):
 		if not _stroke.is_empty():
 			_draw_to(_hover)
 		if not _trail.is_empty():
@@ -472,7 +496,7 @@ func _press() -> void:
 				sim.build_free(building_type, plan.middle(), plan.yaw())
 			else:
 				sim.build(building_type, _building_origin(), turned)
-		Tool.HOMES, Tool.WORKS:
+		Tool.HOMES, Tool.WORKS, Tool.TREES:
 			_erasing = Input.is_key_pressed(KEY_SHIFT)
 			_brushing = true
 			_brushed = _hover
@@ -597,7 +621,7 @@ func _draw_to(cell: Vector2i) -> void:
 
 ## ทางที่กำลังลากเป็นเส้นอิสระตามมือ ไม่ได้ตามช่อง
 func draws_lines() -> bool:
-	return tool == Tool.ROAD and is_free() and ROADS[road_choice][3] > 0.0
+	return tool == Tool.ROAD and is_free() and line_width > 0.0
 
 
 ## ต่อเส้นอิสระไปถึงจุดนี้ ลากย้อนตามเส้นเดิมคือลบปลาย กด Shift ค้างเป็นเส้นตรงจากจุดเริ่ม
@@ -623,10 +647,10 @@ func _trail_to(point: Vector2) -> void:
 func planned_line() -> RoadLine:
 	if not draws_lines():
 		return null
-	var wanted := [_trail.duplicate(), _point if _trail.is_empty() else _trail[-1], road_choice, town.version]
+	var wanted := [_trail.duplicate(), _point if _trail.is_empty() else _trail[-1], road_choice, road_size, town.version]
 	if wanted != _line_for:
 		_line_for = wanted
-		_line = town.fit_line(_trail if not _trail.is_empty() else PackedVector2Array([_point]), ROADS[road_choice][1], ROADS[road_choice][3])
+		_line = town.fit_line(_trail if not _trail.is_empty() else PackedVector2Array([_point]), ROADS[road_choice][1], line_width)
 	return _line
 
 
@@ -643,6 +667,11 @@ func _brush_to(cell: Vector2i) -> void:
 			sim.works.erase(cells.keys())
 		else:
 			sim.works.paint(cells.keys())
+	elif tool == Tool.TREES:
+		if _erasing:
+			sim.groves.lift(cells.keys())
+		else:
+			sim.groves.plant(cells.keys())
 	elif _erasing:
 		town.erase_homes(cells.keys())
 	else:
@@ -663,7 +692,7 @@ func _lift_brush() -> void:
 		return
 	_brushing = false
 	_brushed = NO_CELL
-	if tool == Tool.WORKS:
+	if tool != Tool.HOMES:
 		return
 	sim.settle_homes()
 	town.quarter.planned.emit()
@@ -731,6 +760,11 @@ func marks() -> Array[Dictionary]:
 			for cell in _brush_cells():
 				if erasing or sim.works.can_paint(cell):
 					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BAD_COLOR if erasing else WORKS_BRUSH_COLOR, "filled": true})
+		Tool.TREES:
+			var erasing := is_erasing()
+			for cell in _brush_cells():
+				if sim.groves.can_lift(cell) if erasing else sim.groves.can_plant(cell):
+					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BAD_COLOR if erasing else TREES_COLOR, "filled": true})
 		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL:
 			var base := land_base()
 			var is_paid := sim.check_land(land_cells(), LAND_WORKS[tool], base, _hover) == Earthworks.Problem.OK

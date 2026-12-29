@@ -70,6 +70,7 @@ var jobs: Jobs
 var minds: Minds
 var talks: Talks
 var works: WorkQuarter
+var groves: Groves
 var siege: Siege
 var requests: Requests
 var ruins: Ruins
@@ -145,6 +146,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	jobs = Jobs.new(town, zones, villagers, _work)
 	jobs.minds = minds
 	works = WorkQuarter.new(self)
+	groves = Groves.new(self)
 	jobs.keeps_shop = works.shop_of
 	initiatives = Initiatives.new(self, _rng)
 	fog = FogOfWar.new(self, map_seed)

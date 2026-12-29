@@ -14,9 +14,9 @@ const SHELF := 134.0
 ## ตัวเลือกย่อยลอยพ้นปุ่มโหมดที่สูงกว่าหมวดข้างๆ
 const LIFT := 26.0
 const EDGE_GAP := 12.0
-## ชื่อหมวด ภาพ และสิ่งที่อยู่ในหมวด ตัวเลขคือเครื่องมือ ชื่อคืออาคารหรือของตกแต่ง หมวดทางมีทุกทางใน BuildController.ROADS
+## ชื่อหมวด ภาพ และสิ่งที่อยู่ในหมวด ตัวเลขคือเครื่องมือ ชื่อคืออาคารหรือของตกแต่ง หมวดแรกมีทางเดินนำหน้า (MAIN_ROADS)
 const GROUPS: Array[Array] = [
-	["ทางเดินและถนน", &"road", []],
+	["ทางเดินและต้นไม้", &"road", [BuildController.Tool.TREES]],
 	["บ้านเมือง", &"homes", [BuildController.Tool.HOMES, BuildController.Tool.UPGRADE, Decor.WELL, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.TRAINING_YARD]],
 	["ไม้และหิน", &"wood", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.MINE]],
 	["อาหารและงานช่าง", &"wheat", [BuildController.Tool.WORKS, BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
@@ -27,13 +27,18 @@ const GROUPS: Array[Array] = [
 ]
 ## ชื่อสั้นใต้วงของแต่ละทาง
 const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางขอบไม้", "ทางกรวด", "ถนนหิน", "ถนนใหญ่", "ลานหิน", "ทางเดินไม้", "ทางแผ่นหิน", "หินแผ่น"]
+## ทางที่เห็นทันที ทางที่เหลืออยู่ใต้ปุ่มแบบอื่น ถนนใหญ่กับลานหินไม่มีวงของตัวเอง เพราะเป็นขนาดของถนนหิน (R)
+const MAIN_ROADS: Array[int] = [0, 6, 3]
+const MORE_ROADS: Array[int] = [1, 2, 7, 8]
+const TREES_HINT := "กดค้างแล้วลากเพื่อปลูกต้นไม้ ไม่เสียของ แต่ตัดแล้วได้ไม้น้อยกว่าป่าเดิม\nกด R เปลี่ยนขนาด, Shift ค้างเพื่อถอน"
+const ROAD_HINT := "กดค้างแล้วลากเหมือนระบายสี\nกด R เปลี่ยนขนาด เล็ก กลาง ใหญ่"
 const TOOL_NAMES: Dictionary[int, String] = {
-	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ระบายบ้าน", BuildController.Tool.WORKS: "ระบายย่านงาน",
+	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ระบายบ้าน", BuildController.Tool.WORKS: "ระบายย่านงาน", BuildController.Tool.TREES: "ระบายต้นไม้",
 	BuildController.Tool.RAISE: "ยกเนิน", BuildController.Tool.LOWER: "ลดเนิน", BuildController.Tool.DIG: "ขุดน้ำ", BuildController.Tool.FILL: "ถมน้ำ",
 	BuildController.Tool.ZONE_WOOD: "เขตตัดไม้", BuildController.Tool.ZONE_STONE: "เขตขุดหิน", BuildController.Tool.ZONE_CLEAR: "ยกเลิกเขต",
 }
 const TOOL_PICTURES: Dictionary[int, StringName] = {
-	BuildController.Tool.DEMOLISH: &"demolish", BuildController.Tool.UPGRADE: &"upgrade", BuildController.Tool.HOMES: &"homes", BuildController.Tool.WORKS: &"works",
+	BuildController.Tool.DEMOLISH: &"demolish", BuildController.Tool.UPGRADE: &"upgrade", BuildController.Tool.HOMES: &"homes", BuildController.Tool.WORKS: &"works", BuildController.Tool.TREES: &"trees",
 	BuildController.Tool.RAISE: &"raise", BuildController.Tool.LOWER: &"lower", BuildController.Tool.DIG: &"dig", BuildController.Tool.FILL: &"fill",
 	BuildController.Tool.ZONE_WOOD: &"zone_wood", BuildController.Tool.ZONE_STONE: &"zone_stone", BuildController.Tool.ZONE_CLEAR: &"zone_clear",
 }
@@ -56,6 +61,9 @@ var _members: Array[Array] = []
 var _rows: Array[HBoxContainer] = []
 var _shelf := Control.new()
 var _grid: ToolCard
+## ปุ่มแบบอื่นของทางเดิน และทางที่ซ่อนอยู่ใต้ปุ่มนี้
+var _more: ToolCard
+var _more_roads: Array[ToolCard] = []
 ## การ์ดที่กำลังชี้ให้ผู้เล่นใหม่เห็น
 var _pointed: ToolCard
 
@@ -109,11 +117,22 @@ func _add_choices(index: int) -> void:
 	_rows.append(row)
 	var members: Array[ToolCard] = []
 	if index == 0:
-		for i in BuildController.ROADS.size():
+		for i: int in MAIN_ROADS + MORE_ROADS:
 			var road := ToolCard.new(Kit.tile("card_road_%d" % i), CHOICE, "", ROAD_NAMES[i])
 			road.tool = BuildController.Tool.ROAD
 			road.choice = i
 			members.append(_add_card(row, road))
+			if i in MORE_ROADS:
+				road.hide()
+				_more_roads.append(road)
+			if i == MAIN_ROADS[-1]:
+				_more = ToolCard.new(Kit.tile(&"card_road_7"), CHOICE, "", "แบบอื่น")
+				_more.toggle_mode = false
+				_more.size_flags_vertical = Control.SIZE_SHRINK_END
+				_more.tooltip_text = "ทางขอบไม้ ทางกรวด ทางแผ่นหิน และหินแผ่น"
+				_more.pressed.connect(_show_more_roads.bind(true))
+				_more.fit()
+				row.add_child(_more)
 	for item: Variant in GROUPS[index][2]:
 		var is_type := item is StringName
 		var title: String = _name_of(item) if is_type else TOOL_NAMES[item]
@@ -161,7 +180,15 @@ func toggle_group(index: int) -> void:
 		show_group(index)
 
 
+## กางทางแบบอื่นแทนปุ่ม เปิดหมวดใหม่แล้วพับกลับ เว้นแต่กำลังใช้แบบนั้นอยู่
+func _show_more_roads(is_open: bool) -> void:
+	_more.visible = not is_open
+	for card in _more_roads:
+		card.visible = is_open
+
+
 func show_group(index: int) -> void:
+	_show_more_roads(_more_roads.any(_is_active))
 	group = index
 	if index >= 0:
 		opened.emit()
@@ -229,6 +256,10 @@ static func _hint(tool: BuildController.Tool, type: StringName) -> String:
 		return HOMES_HINT
 	if tool == BuildController.Tool.WORKS:
 		return WORKS_HINT
+	if tool == BuildController.Tool.TREES:
+		return TREES_HINT
+	if tool == BuildController.Tool.ROAD:
+		return ROAD_HINT
 	if BuildController.LAND_WORKS.has(tool):
 		return BuildController.LAND_HINTS[tool]
 	if tool == BuildController.Tool.DECOR:

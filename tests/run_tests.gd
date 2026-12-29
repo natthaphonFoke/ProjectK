@@ -5642,3 +5642,59 @@ func test_initiative_switch_is_remembered() -> void:
 func test_every_trade_has_a_hero_path() -> void:
 	for trade: int in Goods.Kind.values():
 		check(Heroes.FROM_TRADE.has(trade), "a master of trade %d can become a hero" % trade)
+
+
+## ระบายต้นไม้ด้วยพู่กัน ถอนได้เฉพาะที่ปลูกเอง และไม่ทับสิ่งที่ผู้เล่นวางไว้
+func test_player_paints_trees() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 3)
+	var world := sim.world
+	for cell in Town.cells_in(Rect2i(2, 2, 34, 12)):
+		world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	world.set_terrain(Vector2i(10, 5), WorldMap.Terrain.FOREST)
+	check(sim.town.place_road([Vector2i(7, 5)] as Array[Vector2i]), "a road to paint around")
+	var build := BuildController.new()
+	var mouse := [Vector2i(5, 5)]
+	build.sim = sim
+	build.pick = func() -> Vector2i: return mouse[0]
+	build.select_tool(BuildController.Tool.TREES)
+	build.brush = 1
+	build._process(0.1)
+	check(build.problem_text() == "" and build.marks().size() == 1, "open meadow can be planted")
+	var stock := sim.town.stock.amount(Goods.Kind.WOOD)
+	build._press()
+	mouse[0] = Vector2i(12, 5)
+	build._process(0.1)
+	build._release()
+	check(range(5, 13).all(func(x: int) -> bool: return x == 7 or world.terrain_at(Vector2i(x, 5)) == WorldMap.Terrain.FOREST), "trees follow a fast brush")
+	check(sim.town.has_road(Vector2i(7, 5)) and world.terrain_at(Vector2i(7, 5)) == WorldMap.Terrain.GRASS, "the road stays clear")
+	check(sim.town.stock.amount(Goods.Kind.WOOD) == stock, "planting is free")
+	check(world.remaining_at(Vector2i(5, 5)) == Groves.YIELD and world.remaining_at(Vector2i(10, 5)) == WorldMap.YIELDS[WorldMap.Terrain.FOREST], "planted trees give little wood, the old forest is untouched")
+	sim.groves.lift(Town.cells_in(Rect2i(5, 5, 8, 1)))
+	check(world.terrain_at(Vector2i(5, 5)) == WorldMap.Terrain.GRASS and world.terrain_at(Vector2i(10, 5)) == WorldMap.Terrain.FOREST, "only planted trees are lifted")
+	check(sim.regrowth.count() == 0, "lifted trees do not come back")
+	build.free()
+
+
+## หมวดทางเดินมีให้เลือกไม่กี่อย่าง ขนาดเปลี่ยนด้วย R ทางแบบอื่นยังอยู่ใต้ปุ่มเดียว
+func test_the_road_menu_is_short() -> void:
+	check(BuildBar.MAIN_ROADS.map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.PLANKS, Streets.Way.COBBLE], "dirt, wood and stone come first")
+	var reached := BuildBar.MAIN_ROADS + BuildBar.MORE_ROADS + BuildController.STONE_SIZES
+	check(range(BuildController.ROADS.size()).all(func(i: int) -> bool: return i in reached), "every road can still be reached")
+	var build := BuildController.new()
+	build.sim = Simulation.new(Vector2i(40, 40), 3)
+	build.pick = func() -> Vector2i: return Vector2i(5, 5)
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.physical_keycode = KEY_R
+	for wanted: Array in [[0, 1.0, 1], [6, 0.9, 1], [3, 1.0, 1]]:
+		build.road_size = 1
+		build.select_road(wanted[0])
+		check(is_equal_approx(build.line_width, wanted[1]) and build.road_width == wanted[2], "road %d starts narrow" % wanted[0])
+		build._unhandled_input(key)
+		check(build.road_choice == wanted[0] and build.road_width == 2 and build.line_width > 1.5, "R makes road %d wider" % wanted[0])
+		build._unhandled_input(key)
+		check(build.road_width == 3, "and wider")
+	check(build.line_width == 0.0, "the widest stone is a plaza laid on the grid")
+	build._unhandled_input(key)
+	check(build.road_width == 1, "then back to narrow")
+	build.free()

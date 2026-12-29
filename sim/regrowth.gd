@@ -22,6 +22,11 @@ func note_cut(cell: Vector2i, now: int) -> void:
 	_cut[cell] = now
 
 
+## ช่องนี้ไม่ต้องรอป่ากลับมาแล้ว
+func forget(cell: Vector2i) -> void:
+	_cut.erase(cell)
+
+
 ## เรียกทุก CHECK_TICKS
 func update(now: int) -> void:
 	var wait := roundi(DAYS * Simulation.DAY_SECONDS / Simulation.STEP)

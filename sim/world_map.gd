@@ -137,11 +137,11 @@ func take(cell: Vector2i, count: int) -> int:
 	return taken
 
 
-## ต้นไม้งอกบนทุ่งหญ้า
-func grow(cell: Vector2i) -> void:
+## ต้นไม้งอกบนทุ่งหญ้า wood คือไม้ที่จะได้เมื่อตัด
+func grow(cell: Vector2i, wood := YIELDS[Terrain.FOREST]) -> void:
 	var index := cell.y * size.x + cell.x
 	_cells[index] = Terrain.FOREST
-	_remaining[index] = YIELDS[Terrain.FOREST]
+	_remaining[index] = wood
 	terrain_changed.emit(cell)
 
 
