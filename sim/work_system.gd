@@ -29,6 +29,7 @@ var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
 var _memories: Memories
 var crafts: Crafts
+var market: Market
 ## ช่องที่คนงานของแต่ละอาคารยืนได้ จำไว้จนกว่าเมืองหรือป่าจะเปลี่ยน
 var _cells_of: Dictionary[int, Array] = {}
 
@@ -101,9 +102,10 @@ static func effort(villager: Villager) -> float:
 	return villager.pace() * Traits.factor(villager.traits, Traits.WORK_SPEED) * Memories.work_factor(villager) * Minds.speed_of(villager)
 
 
-## คะแนนงาน = ความขาดแคลน x ความถนัด / ระยะทาง
+## คะแนนงาน = ความขาดแคลน x ความถนัด / ระยะทาง (รวมแรงจูงใจจากราคาตลาดดีมานด์-ซัพพลายเมื่อเปิดตลาดสด)
 func score_of(villager: Villager, kind: Goods.Kind, expected: int, distance: float) -> float:
-	return need_of(kind, expected) * skill_factor(villager, kind) * _distance_factor(villager, distance) * _trade_factor(villager, kind)
+	var market_pull := clampf(market.price_multiplier(kind), 0.72, 1.38) if market != null and market.spot_pay_enabled else 1.0
+	return need_of(kind, expected) * skill_factor(villager, kind) * _distance_factor(villager, distance) * _trade_factor(villager, kind) * market_pull
 
 
 ## งานประจำของตัวเองมาก่อน
@@ -251,7 +253,11 @@ func _pick_up(villager: Villager) -> void:
 func _haul(villager: Villager) -> void:
 	var spot := _town.nearest_drop_spot(villager, villager.carried_kind, _pathfinder)
 	if spot == villager.cell():
-		villager.carried -= _town.stock.deliver(villager.carried_kind, villager.carried)
+		var delivered := _town.stock.deliver(villager.carried_kind, villager.carried)
+		if delivered > 0:
+			villager.carried -= delivered
+			if market != null:
+				market.record_delivery(villager, villager.carried_kind, delivered)
 		if villager.carried == 0:
 			villager.drop_task()
 			return

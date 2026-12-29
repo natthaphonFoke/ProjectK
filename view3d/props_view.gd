@@ -34,9 +34,25 @@ const PAINTED_HOME_THINGS: Array[StringName] = [Decor.VEGETABLES, Decor.PLANTER,
 	Decor.PLANTER, Decor.VEGETABLES, &"beehive", &"seat", Decor.WATTLE_GARDEN, &"firewood", &"barrel"]
 const PAINTED_PER_HOME := 3
 ## ของชิ้นใหญ่อยู่กลางช่อง ไม่ชิดผนัง
-const WIDE: Array[StringName] = [&"well", &"laundry", &"vegetables", Decor.VEGETABLES, Decor.PLANTER, Decor.WATTLE_GARDEN, Decor.NOTICE_BOARD, &"haystack", &"rack", &"sawbuck", &"story_anvil"]
+const WIDE: Array[StringName] = [&"well", &"laundry", &"vegetables", Decor.VEGETABLES, Decor.PLANTER, Decor.WATTLE_GARDEN, Decor.NOTICE_BOARD, &"haystack", &"rack", &"sawbuck", &"story_anvil",
+	&"ovf_wood", &"ovf_stone", &"ovf_crops", &"ovf_meat", &"ovf_bread", &"ovf_wool", &"ovf_cloth", &"ovf_ale", &"ovf_ore", &"ovf_tools", &"ovf_fish", &"ovf_fruit"]
 const HOME_THINGS: Array[StringName] = [&"pots", &"planter", &"barrel", &"firewood", &"crate", &"pots", &"sacks", &"planter"]
 const THINGS_PER_HOME := 2
+## กองของล้นคลังสำหรับทรัพยากรทั้ง 12 ชนิด (ล้นชนิดไหนขึ้นโมเดลชนิดนั้น ล้นหลายอย่างขึ้นทุกอย่าง!)
+const OVERFLOW_PROPS: Dictionary[int, StringName] = {
+	Goods.Kind.WOOD: &"ovf_wood",
+	Goods.Kind.STONE: &"ovf_stone",
+	Goods.Kind.CROPS: &"ovf_crops",
+	Goods.Kind.MEAT: &"ovf_meat",
+	Goods.Kind.BREAD: &"ovf_bread",
+	Goods.Kind.WOOL: &"ovf_wool",
+	Goods.Kind.CLOTH: &"ovf_cloth",
+	Goods.Kind.ALE: &"ovf_ale",
+	Goods.Kind.ORE: &"ovf_ore",
+	Goods.Kind.TOOLS: &"ovf_tools",
+	Goods.Kind.FISH: &"ovf_fish",
+	Goods.Kind.FRUIT: &"ovf_fruit",
+}
 ## ของตั้งชิดบ้านแค่ไหน วัดจากกลางช่อง
 const TO_WALL := 0.22
 ## ของชิดผนังที่เอียงห่างผนังเท่านี้ช่อง
@@ -61,7 +77,11 @@ const PROP_FILES: Dictionary[StringName, String] = {
 	Decor.NOTICE_BOARD: "p_notice_board", Decor.MARKET_STALL: "p_market_stall", Decor.FESTIVAL_ARCH: "p_festival_arch",
 	Decor.CAMPFIRE: "p_campfire_camp", Decor.HERO_STATUE: "p_hero_statue",
 	&"story_anvil": "p_blacksmith_anvil", &"story_firewood": "p_firewood_stump",
-	&"story_barrels": "p_barrels_cluster", &"story_crates": "p_crates_sacks"}
+	&"story_barrels": "p_barrels_cluster", &"story_crates": "p_crates_sacks",
+	&"ovf_wood": "p_ovf_wood", &"ovf_stone": "p_ovf_stone", &"ovf_crops": "p_ovf_crops",
+	&"ovf_meat": "p_ovf_meat", &"ovf_bread": "p_ovf_bread", &"ovf_wool": "p_ovf_wool",
+	&"ovf_cloth": "p_ovf_cloth", &"ovf_ale": "p_ovf_ale", &"ovf_ore": "p_ovf_ore",
+	&"ovf_tools": "p_ovf_tools", &"ovf_fish": "p_ovf_fish", &"ovf_fruit": "p_ovf_fruit"}
 static var _prop_meshes: Dictionary[StringName, Mesh] = {}
 static var _prop_colors: Dictionary[StringName, Array] = {}
 ## ดุมใบพัดของกังหันน้อย
@@ -98,6 +118,7 @@ var _ray := StandardMaterial3D.new()
 var _sails: Array[MeshInstance3D] = []
 var _beams: Array[Node3D] = []
 var _stock_crate_tier := -1
+var _overflow_sig := 0
 var _crate_check := 0.0
 
 
@@ -112,6 +133,19 @@ static func stock_crate_count(stock: Stockpile) -> int:
 		return 0
 	var ratio := clampf(float(total) / float(stock.capacity * 4), 0.0, 1.0)
 	return clampi(ceili(ratio * 5.0), 1, 5)
+
+
+## ลายนิ้วมือของของที่ล้นคลังแต่ละชนิด (0 = ไม่ล้น, 1 = ล้น 1 กอง, 2 = ล้นหนัก 2 กอง)
+static func overflow_signature(stock: Stockpile) -> int:
+	if stock == null or stock.capacity <= 0:
+		return 0
+	var parts: Array[int] = []
+	for k: int in Goods.Kind.values():
+		if stock.is_overflowing(k):
+			parts.append(2 if stock.overflow_ratio(k) >= 0.65 else 1)
+		else:
+			parts.append(0)
+	return hash(parts)
 
 
 func setup(sim: Simulation) -> void:
@@ -165,10 +199,11 @@ func _process(delta: float) -> void:
 		beam.rotate_y(delta * BEAM_SPEED)
 	if _sim != null:
 		_crate_check += delta
-		if _crate_check >= 2.0:
+		if _crate_check >= 0.75:
 			_crate_check = 0.0
 			var tier := stock_crate_count(_sim.town.stock)
-			if tier != _stock_crate_tier and _sim.town.has_any(BuildingTypes.STOREHOUSE):
+			var ovf := overflow_signature(_sim.town.stock)
+			if ovf != _overflow_sig or (tier != _stock_crate_tier and _sim.town.has_any(BuildingTypes.STOREHOUSE)):
 				refresh()
 
 
@@ -179,8 +214,11 @@ func refresh() -> void:
 	for child in get_children():
 		child.queue_free()
 	_stock_crate_tier = stock_crate_count(_sim.town.stock)
+	_overflow_sig = overflow_signature(_sim.town.stock)
 	var places: Dictionary[StringName, Array] = {}
 	var taken := reserved.duplicate()
+	# วางกองของล้นคลังก่อนของประดับทั่วไป เพื่อให้ทุกชนิดที่ล้นเห็นชัดรอบคลัง/ศาลากลาง
+	_place_overflow_piles(places, taken)
 	for building: Building in _sim.town.buildings.values():
 		_furnish(building, places, taken)
 	_line_shore(places)
@@ -354,6 +392,104 @@ func open_sides(building: Building) -> Dictionary[Vector2i, Vector2i]:
 					and not _sim.town.yards.any(func(yard: Yard) -> bool: return yard.cell == next or next in yard.seats()):
 				found[next] = -side
 	return found
+
+
+## ช่องหญ้าว่างรอบคลัง (วงในติดผนัง + วงนอก 1 ช่องเผื่อของล้นพร้อมกันหลายชนิด)
+func _overflow_ring_cells(building: Building, taken: Dictionary[Vector2i, bool]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var seen: Dictionary[Vector2i, bool] = {}
+	var well_cell := _sim.water.hall_well
+	var sides := open_sides(building)
+	for cell: Vector2i in sides:
+		if taken.has(cell) or cell == well_cell:
+			continue
+		seen[cell] = true
+		out.append({"cell": cell, "to_wall": Vector2(sides[cell]), "ring": 1})
+	# วงนอกระยะ 2 ช่อง เผื่อล้นพร้อมกัน 8-12 ชนิดจะได้วางครบทุกชนิด
+	var mid := building.middle()
+	var box := building.footprint().grow(2)
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			var cell := Vector2i(x, y)
+			if seen.has(cell) or taken.has(cell) or cell == well_cell:
+				continue
+			if not _sim.world.in_bounds(cell) or building.footprint().has_point(cell):
+				continue
+			if _sim.town.check_cell(cell) != Town.BuildError.OK or _sim.town.quarter.has(cell):
+				continue
+			if _sim.world.terrain_at(cell) != WorldMap.Terrain.GRASS:
+				continue
+			if _sim.town.yards.any(func(yard: Yard) -> bool: return yard.cell == cell or cell in yard.seats()):
+				continue
+			seen[cell] = true
+			var dir := (mid - Vector2(cell)).normalized()
+			out.append({"cell": cell, "to_wall": dir, "ring": 2})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a.ring) != int(b.ring):
+			return int(a.ring) < int(b.ring)
+		return Vector2(a.cell).distance_squared_to(mid) < Vector2(b.cell).distance_squared_to(mid))
+	return out
+
+
+## วางกองของล้นคลัง 3D ตามชนิดที่ล้นจริง: ล้นชนิดไหนขึ้นโมเดลชนิดนั้น ล้นหลายชนิดขึ้นครบทุกชนิด!
+func _place_overflow_piles(places: Dictionary[StringName, Array], taken: Dictionary[Vector2i, bool]) -> void:
+	if not Look.painted or _sim == null:
+		return
+	var overflowing := _sim.town.stock.overflowing_kinds()
+	if overflowing.is_empty():
+		return
+	var depots: Array[Building] = []
+	for b: Building in _sim.town.buildings.values():
+		if b.is_done() and b.type == BuildingTypes.STOREHOUSE:
+			depots.append(b)
+	for b: Building in _sim.town.buildings.values():
+		if b.is_done() and b.type == BuildingTypes.TOWN_HALL:
+			depots.append(b)
+	if depots.is_empty():
+		return
+	# รอบแรกวางครบทุกชนิดที่ล้นอย่างน้อยชนิดละ 1 กอง รอบสองเพิ่มอีก 1 กองสำหรับชนิดที่ล้นหนัก (>=65%)
+	var queue: Array[Goods.Kind] = []
+	for k in overflowing:
+		queue.append(k)
+	for k in overflowing:
+		if _sim.town.stock.overflow_ratio(k) >= 0.65:
+			queue.append(k)
+	var slots_by_depot: Array[Array] = []
+	for d in depots:
+		slots_by_depot.append(_overflow_ring_cells(d, taken))
+	var cursor: Array[int] = []
+	cursor.resize(depots.size())
+	cursor.fill(0)
+	var depot_idx := 0
+	for i in queue.size():
+		var kind := queue[i]
+		var prop_id: StringName = OVERFLOW_PROPS.get(kind, &"story_crates")
+		var placed := false
+		for tries in depots.size():
+			var di := (depot_idx + tries) % depots.size()
+			var list: Array = slots_by_depot[di]
+			while cursor[di] < list.size() and taken.has(list[cursor[di]].cell):
+				cursor[di] += 1
+			if cursor[di] < list.size():
+				var slot: Dictionary = list[cursor[di]]
+				cursor[di] += 1
+				var cell: Vector2i = slot.cell
+				taken[cell] = true
+				var to_wall: Vector2 = slot.to_wall
+				var rng := RandomNumberGenerator.new()
+				rng.seed = hash([cell, int(kind), i])
+				var turn := atan2(to_wall.x, to_wall.y) + PI + rng.randf_range(-0.32, 0.32)
+				var jitter := Vector2(rng.randf_range(-0.10, 0.10), rng.randf_range(-0.10, 0.10))
+				var scale_v := lerpf(0.92, 1.12, _sim.town.stock.overflow_ratio(kind))
+				var spot := Vector2(cell) + jitter
+				if not places.has(prop_id):
+					places[prop_id] = []
+				places[prop_id].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * scale_v), Grid3D.to_world(spot)))
+				depot_idx = (di + 1) % depots.size()
+				placed = true
+				break
+		if not placed:
+			break
 
 
 func _furnish(building: Building, places: Dictionary[StringName, Array], taken: Dictionary[Vector2i, bool]) -> void:

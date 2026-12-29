@@ -51,6 +51,7 @@ var deals: Array[Dictionary] = []
 ## ขายของที่มีเกินครึ่งของเป้าคลังให้เอง
 var auto_sell := false
 var next_tick := 0
+var market: Market
 var _entrance := Vector2i.ZERO
 var _region: Region
 var _town: Town
@@ -143,9 +144,13 @@ func deal_with(index: int) -> bool:
 	if deal.is_sale:
 		_town.stock.spend({deal.kind: LOT})
 		coins += deal.price
+		if market != null:
+			market.record_outflow(deal.kind, LOT)
 	else:
 		coins -= deal.price
 		_town.stock.add(deal.kind, LOT)
+		if market != null:
+			market.record_delivery(null, deal.kind, LOT)
 	deal.lots -= 1
 	_region.befriend(place, FRIENDSHIP_PER_DEAL)
 	dealt.emit(deal.is_sale, deal.kind, LOT, deal.price)
@@ -217,8 +222,9 @@ func _fill_cart() -> void:
 
 
 func _add_deal(kind: Goods.Kind, is_sale: bool, factor: float) -> void:
+	var base: float = float(market.lot_price(kind)) if market != null else float(PRICES[kind])
 	deals.append({"kind": kind, "is_sale": is_sale, "lots": _rng.randi_range(LOTS.x, LOTS.y),
-		"price": maxi(1, roundi(PRICES[kind] * factor * _rng.randf_range(1.0 - SWING, 1.0 + SWING)))})
+		"price": maxi(1, roundi(base * factor * _rng.randf_range(1.0 - SWING, 1.0 + SWING)))})
 
 
 func _sell_spare() -> void:

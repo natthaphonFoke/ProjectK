@@ -24,6 +24,7 @@ const CHECK_TICKS := 50
 const MORNING := 7.0
 
 var minds: Minds
+var market: Market
 ## ร้านของคนนี้ เจ้าของร้านไม่เปลี่ยนงาน ตั้งโดย Simulation
 var keeps_shop: Callable
 var _town: Town
@@ -109,7 +110,8 @@ func _take(villager: Villager, free: Dictionary[int, int]) -> void:
 		if free[kind] <= 0:
 			continue
 		var skill := Skills.FOR_GOODS[kind]
-		var score := _work.need_of(kind, _town.stock.amount(kind)) * _work.skill_factor(villager, kind) \
+		var wage_pull := market.job_wage_multiplier(kind as Goods.Kind) if market != null else 1.0
+		var score := _work.need_of(kind, _town.stock.amount(kind)) * _work.skill_factor(villager, kind) * wage_pull \
 			* (GIFT if skill == villager.gift else 1.0) * (HABIT if kind == villager.trade else 1.0) / (1.0 + 0.35 * workers_of(kind).size())
 		if score > best_score:
 			best = kind

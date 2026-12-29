@@ -41,6 +41,7 @@ var wage := Level.FAIR
 var tax := Level.FAIR
 ## สมุดบัญชีของเย็นล่าสุด: day wages tax meals goods drinks homes workers idle unpaid
 var book: Dictionary = {}
+var market: Market
 var _drinks := 0
 var _town: Town
 var _trade: Trade
@@ -65,11 +66,12 @@ func set_tax(level: Level) -> void:
 	changed.emit()
 
 
-## ค่าจ้างของงานที่ทำวันนี้ก่อนหักภาษี
+## ค่าจ้างของงานที่ทำวันนี้ก่อนหักภาษี (รวมตัวคูณดีมานด์-ซัพพลายของตลาดแรงงานในอาชีพนั้น)
 func due_of(villager: Villager) -> float:
 	var labor := HERO_LABOR if Heroes.is_hero(villager) else villager.labor + (DAY_LABOR if villager.trade != -1 and villager.labor > 0.0 else 0.0)
 	var skill := villager.best_skill()
-	return labor * RATE[wage] * (1.0 + SKILL_PAY * (villager.skill_level(skill as Skills.Kind) if skill != -1 else 0))
+	var market_mult := market.job_wage_multiplier(villager.trade as Goods.Kind) if market != null and villager.trade != -1 and not Heroes.is_hero(villager) else 1.0
+	return labor * RATE[wage] * market_mult * (1.0 + SKILL_PAY * (villager.skill_level(skill as Skills.Kind) if skill != -1 else 0))
 
 
 ## เรียกทุกเย็น homes คือภาษีจากบ้านหลังงามที่เพิ่งเก็บได้
@@ -105,8 +107,9 @@ func pay_day(day: int, homes: int) -> void:
 		meals += bill
 	_trade.earn(meals - given)
 	var bought := _go_shopping()
+	var purchases := market.daily_purchases if market != null else 0
 	book = {"day": day, "wages": given + roundi(taxed * share), "tax": roundi(taxed * share), "meals": meals, "goods": bought, "drinks": _drinks, "homes": homes,
-		"workers": workers, "idle": _villagers.size() - workers, "unpaid": unpaid}
+		"purchases": purchases, "workers": workers, "idle": _villagers.size() - workers, "unpaid": unpaid}
 	_drinks = 0
 	paid.emit(book)
 
@@ -120,10 +123,12 @@ func _go_shopping() -> int:
 		if villager.purse < COMFORTABLE * (3 if is_saving else 1):
 			continue
 		for kind in TREATS:
-			var price := price_of(kind)
+			var price := market.retail_unit_price(kind) if market != null else price_of(kind)
 			if villager.purse - price < COMFORTABLE / 2 or _town.stock.amount(kind) <= _town.stock.low_target(kind) / 2:
 				continue
 			_town.stock.spend({kind: 1})
+			if market != null:
+				market.record_outflow(kind, 1)
 			villager.purse -= price
 			total += price
 			_memories.record(villager, Memories.Kind.BOUGHT, Goods.NAMES[kind])

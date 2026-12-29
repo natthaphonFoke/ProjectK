@@ -20,6 +20,7 @@ var _report_label := Kit.label("", 12)
 var _status := Kit.label("", 12, Kit.SOFT)
 var _send_btn: Button
 var _summary := Kit.label("", 12, Kit.TITLE)
+var _market_quote := Kit.label("", 11, Kit.SOFT)
 
 
 func setup(sim: Simulation) -> void:
@@ -48,6 +49,7 @@ func setup(sim: Simulation) -> void:
 	_dir_box.add_theme_constant_override(&"v_separation", 4)
 	body.add_child(_dir_box)
 	body.add_child(Kit.label("2. ตั้งค่าจ้างต่อคน (มัดจำ 30% + จ่ายที่เหลือเมื่อกลับมา):", 12, Kit.SOFT))
+	body.add_child(_market_quote)
 	_bounty_box.add_theme_constant_override(&"separation", 4)
 	body.add_child(_bounty_box)
 	body.add_child(Kit.label("3. อาสาสมัคร (ขึ้นกับนิสัย ความกลัว และเพื่อนสนิท):", 12, Kit.SOFT))
@@ -92,6 +94,10 @@ func _refresh() -> void:
 		btn.toggle_mode = true
 		btn.button_pressed = (i == _dir_idx)
 		_dir_box.add_child(btn)
+	var quote := _sim.market.scout_bounty_quote(_dir_idx)
+	var rec := int(quote.recommended)
+	_market_quote.text = "ตลาดภารกิจ: แนะนำ %d เหรียญ/คน (×%.2f — %s)" % [rec, float(quote.multiplier), str(quote.tag)]
+	Kit.tint(_market_quote, Kit.WARN if float(quote.multiplier) >= 1.25 else Kit.GOOD if float(quote.multiplier) <= 0.85 else Kit.SOFT)
 	for c in _bounty_box.get_children():
 		c.queue_free()
 	for amt in BOUNTIES:
@@ -101,6 +107,12 @@ func _refresh() -> void:
 		b.toggle_mode = true
 		b.button_pressed = (amt == _bounty)
 		_bounty_box.add_child(b)
+	var rec_btn := Kit.button("ตลาด (%d)" % rec, null, func() -> void:
+		_bounty = rec
+		_refresh(), 11)
+	rec_btn.toggle_mode = true
+	rec_btn.button_pressed = (_bounty == rec and rec not in BOUNTIES)
+	_bounty_box.add_child(rec_btn)
 	# กรองคนที่ไม่สมัครแล้วหรือออกไปสำรวจแล้วออกจาก _chosen
 	var cands := fog.candidates(_bounty, _chosen)
 	var valid_chosen: Array[int] = []

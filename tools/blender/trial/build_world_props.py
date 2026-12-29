@@ -720,6 +720,278 @@ def build_p_ancient_ruin_arch(h, s):
 
 
 # =============================================================================
+# SET 4: WAREHOUSE OVERFLOW PILES — ALL 12 GOODS KINDS (12 props)
+# =============================================================================
+
+@prop('p_ovf_wood', '8e5842', '58765c')
+def build_p_ovf_wood(h, s):
+    """Overflowing pyramid stack of timber logs & cut planks bound by wooden stakes."""
+    # Grounded timber skid base
+    for sy in (-.42, .42):
+        h.block((0, sy, -.16), (1.36, .16, .24), 'timber', 0, .86)
+    # 4 side restraining stakes
+    for sx in (-.62, .62):
+        for sy in (-.38, .38):
+            h.bar((sx, sy, -.16), (sx * 1.06, sy, .86), .045, 'timber', .88, 6)
+    # Stacked log pyramid (4 + 3 + 2 logs along Y)
+    rows = [
+        (0.16, [-.42, -.14, .14, .42]),
+        (0.40, [-.28, 0.0, .28]),
+        (0.64, [-.14, .14]),
+    ]
+    for zc, xs in rows:
+        for i, lx in enumerate(xs):
+            jit = s['R'].uniform(-.04, .04)
+            h.limb([(lx, -.58 + jit, zc), (lx, .58 + jit, zc)], [.12, .115], 'timber' if i % 2 else 'plank', 8, .92 + .06 * (i % 2))
+            # Bright cut log end caps
+            for ey in (-.59 + jit, .59 + jit):
+                h.solid((lx, ey, zc), (.095, .025, .095), 'sand', lambda d: 1.06)
+    # Spilled sawn planks leaning in front
+    h.block((.48, -.54, -.04), (.46, .18, .08), 'plank', .32, 1.02)
+    h.block((-.42, -.56, -.02), (.42, .16, .07), 'sand', -.24, 1.04)
+
+@prop('p_ovf_stone', '7e7872', '58765c')
+def build_p_ovf_stone(h, s):
+    """Overflowing mound of dressed limestone & warm sandstone quarry blocks on a timber pallet."""
+    # Grounded heavy timber pallet
+    h.block((0, 0, -.16), (1.30, 1.12, .22), 'timber', 0, .86)
+    # Bottom layer of big cut masonry blocks
+    bottom = [
+        (-.36, -.26, .48, .44, .32, 'stone', .06),
+        (.24, -.24, .52, .44, .30, 'sand', -.05),
+        (-.30, .26, .52, .42, .34, 'plaster', -.04),
+        (.32, .24, .48, .44, .32, 'stone', .08),
+    ]
+    for x, y, w, d, ht, col, yaw in bottom:
+        h.block((x, y, .05), (w, d, ht), col, yaw, s['R'].uniform(.94, 1.06))
+    # Upper stacked blocks + keystone cap
+    h.block((-.18, -.06, .36), (.48, .42, .28), 'sand', .18, 1.04)
+    h.block((.24, .08, .35), (.44, .38, .26), 'plaster', -.14, 1.06)
+    h.block((.02, .0, .62), (.40, .36, .24), 'stone', .28, 1.02)
+    # Spilled cobble rocks around the pallet
+    for ox, oy, r, col in ((-.68, -.32, .14, 'stone'), (.66, -.26, .13, 'sand'), (.18, -.64, .12, 'plaster'), (-.28, .62, .13, 'stone')):
+        h.solid((ox, oy, .06), (r * 1.2, r, r * .8), col, lambda d: .86 + .20 * d.z, s['ICO1'])
+
+@prop('p_ovf_crops', 'c28a38', '58765c')
+def build_p_ovf_crops(h, s):
+    """Overflowing tied golden wheat sheaves & bursting burlap grain sacks."""
+    # Grounded wooden base planks
+    h.block((0, 0, -.16), (1.30, 1.12, .20), 'plank', 0, .88)
+    # 4 plump bulging burlap grain sacks (stacked 3 bottom + 1 top)
+    sacks = [(-.34, -.16, .22, .30), (.18, -.24, .22, .28), (-.08, .24, .22, .30), (-.06, -.04, .50, .28)]
+    for sx, sy, sz, sr in sacks:
+        h.solid((sx, sy, sz), (sr * 1.15, sr * .95, sr * 1.12), 'plaster', lambda d: .86 + .18 * d.z, s['ICO2'])
+        h.limb([(sx, sy, sz + sr * .78), (sx, sy, sz + sr * .98)], [.11, .06], 'sand', 7, .96)
+        h.limb([(sx, sy, sz + sr * .80), (sx, sy, sz + sr * .85)], [.115, .115], 'timber', 7, .88)
+    # 3 golden tied wheat sheaves leaning against the sacks
+    for wx, wy, lean_x in ((.46, .12, -.14), (.34, .34, -.10), (-.48, .24, .12)):
+        h.limb([(wx, wy, .02), (wx + lean_x * .5, wy, .44), (wx + lean_x, wy, .92)], [.20, .11, .24], 'gold', 8, 1.06)
+        h.limb([(wx + lean_x * .45, wy, .40), (wx + lean_x * .55, wy, .48)], [.125, .125], 'roof', 8, .96)
+    # Spilled golden grain mound at the front
+    h.solid((.22, -.52, .06), (.28, .22, .12), 'gold', lambda d: .90 + .20 * d.z, s['ICO1'])
+
+@prop('p_ovf_meat', '9c463c', '58765c')
+def build_p_ovf_meat(h, s):
+    """Overflowing butcher crates & salt-pork barrels heaped with smoked ham roasts."""
+    h.block((0, 0, -.16), (1.28, 1.08, .20), 'timber', 0, .86)
+    # Two rustic wooden salt-curing barrels + butcher crate
+    for bx, by in ((-.38, .18), (.40, .20)):
+        h.limb([(bx, by, .0), (bx, by, .30), (bx, by, .60)], [.21, .25, .21], 'plank', 9, .92)
+        for rz in (.14, .46):
+            h.limb([(bx, by, rz), (bx, by, rz + .04)], [.245, .245], 'iron', 9, .80)
+    h.block((.0, -.20, .02), (.68, .50, .38), 'plank', .06, .95)
+    h.block((.0, -.20, .38), (.72, .54, .05), 'timber', .06, .90)
+    # Draped white butcher linen & smoked ham roasts heaped on top!
+    h.block((-.04, -.20, .42), (.56, .42, .05), 'plaster', .08, 1.04)
+    hams = [(-.16, -.22, .52, .18), (.14, -.18, .54, .19), (.0, -.04, .64, .17), (-.36, .18, .66, .16)]
+    for hx, hy, hz, hr in hams:
+        h.solid((hx, hy, hz), (hr * 1.25, hr * .85, hr * .78), 'roof', lambda d: .86 + .20 * d.z, s['ICO2'])
+        h.solid((hx + hr * .95, hy, hz), (.06, .05, .05), 'plaster', lambda d: 1.08)
+    # Small spice/salt sack beside crate
+    h.solid((.48, -.34, .16), (.18, .16, .20), 'plaster', lambda d: .94, s['ICO1'])
+
+@prop('p_ovf_bread', 'b87834', '6c8266')
+def build_p_ovf_bread(h, s):
+    """Overflowing bakery wicker baskets & wooden trays heaped with golden loaves."""
+    h.block((0, 0, -.16), (1.28, 1.08, .20), 'plank', 0, .90)
+    # Low baker's wooden table-crate + 3 overflowing woven bread baskets
+    h.block((-.18, .08, .02), (.74, .62, .36), 'plank', -.05, .94)
+    baskets = [(-.22, .08, .38, .26), (.38, -.12, .04, .26), (.24, .30, .04, .24), (-.42, -.34, .04, .22)]
+    for bx, by, bz, br in baskets:
+        h.limb([(bx, by, bz), (bx, by, bz + .26)], [br * .82, br], 'sand', 10, .92)
+        h.limb([(bx, by, bz + .24), (bx, by, bz + .28)], [br * 1.04, br * 1.04], 'plank', 10, .90)
+        # Plump golden boule loaves heaped inside
+        for lx, ly, lz in ((-.07, -.04, .28), (.08, .03, .29), (0, .0, .38)):
+            h.solid((bx + lx, by + ly, bz + lz), (.14, .11, .085), 'gold', lambda d: .88 + .24 * d.z, s['ICO2'])
+            h.block((bx + lx, by + ly, bz + lz + .06), (.09, .025, .025), 'plaster', .4, 1.08)
+    # Long crusty baguettes poking up out of the main basket
+    for ang, ox in ((.22, -.30), (-.18, -.14)):
+        h.limb([(ox, .08, .54), (ox + ang * .4, .02, .94)], [.055, .045], 'gold', 7, 1.04)
+
+@prop('p_ovf_wool', 'c8b8a4', '58765c')
+def build_p_ovf_wool(h, s):
+    """Overflowing tied bales of fluffy cream & ivory raw wool strapped with leather bands."""
+    h.block((0, 0, -.16), (1.30, 1.12, .20), 'timber', 0, .86)
+    # 5 plump fluffy wool bales stacked in a cozy mound
+    bales = [
+        (-.32, -.20, .20, .36, .28, .24, .08, 'plaster'),
+        (.28, -.18, .20, .36, .28, .24, -.10, 'sand'),
+        (-.26, .28, .20, .36, .28, .24, -.06, 'plaster'),
+        (.28, .26, .20, .34, .26, .24, .12, 'plaster'),
+        (.0, .02, .52, .38, .30, .26, .22, 'plaster'),
+    ]
+    for bx, by, bz, rx, ry, rz, yaw, col in bales:
+        h.solid((bx, by, bz), (rx, ry, rz), col, lambda d: .92 + .14 * d.z, s['ICO2'])
+        # Soft fluffy puff tufts on sides
+        for dx in (-.16, .16):
+            h.solid((bx + dx, by, bz + .04), (rx * .55, ry * .78, rz * .78), col, lambda d: .96 + .10 * d.z, s['ICO1'])
+        # Dark leather tie straps around each bale
+        h.block((bx, by, bz - rz * .92), (.05, ry * 2.04, rz * 1.88), 'timber', yaw, .86)
+    # Loose fluffy wool basket spilled in front
+    h.limb([(.04, -.54, .0), (.04, -.54, .22)], [.16, .20], 'plank', 8, .90)
+    h.solid((.04, -.54, .26), (.22, .20, .14), 'plaster', lambda d: 1.04, s['ICO2'])
+
+@prop('p_ovf_cloth', 'b25c4c', '4f7c78')
+def build_p_ovf_cloth(h, s):
+    """Overflowing draper's crate & colorful hand-dyed pastel fabric bolts."""
+    h.block((0, 0, -.16), (1.30, 1.12, .20), 'timber', 0, .86)
+    # Open wooden draper crate base
+    h.block((0, .06, .02), (1.06, .76, .34), 'plank', .04, .92)
+    h.block((0, .06, .34), (1.10, .80, .05), 'timber', .04, .88)
+    # Horizontal stacked bolts of hand-dyed cloth (sage-teal, dusty terracotta, warm ochre, cream)
+    bolts = [
+        (-.30, .08, .48, 'shutter', 1.06),
+        (.02, .08, .48, 'roof', 1.04),
+        (.32, .08, .48, 'gold', 1.06),
+        (-.16, .08, .70, 'plaster', 1.06),
+        (.16, .08, .70, 'shutter', 1.02),
+        (.0, .08, .90, 'roof', 1.08),
+    ]
+    for bx, by, bz, col, li in bolts:
+        h.limb([(bx, by - .36, bz), (bx, by + .36, bz)], [.125, .125], col, 9, li)
+        # Rolled inner fabric spiral end cap
+        for ey in (by - .37, by + .37):
+            h.solid((bx, ey, bz), (.08, .02, .08), 'plaster', lambda d: 1.04)
+    # Upright leaning fabric bolts & draped cloth edge in front!
+    for ox, col in ((-.46, 'gold'), (.46, 'shutter')):
+        h.limb([(ox, -.42, .02), (ox * .88, -.32, .78)], [.105, .10], col, 8, 1.04)
+    h.block((.02, -.34, .06), (.34, .08, .36), 'roof', .08, 1.02)
+
+@prop('p_ovf_ale', '9a5a38', '58765c')
+def build_p_ovf_ale(h, s):
+    """Overflowing pyramid of iron-hooped oak ale kegs, upright barrels & frothy crate."""
+    h.block((0, 0, -.16), (1.32, 1.12, .20), 'timber', 0, .86)
+    # 3 lying oak kegs on bottom + 2 on second row + 1 crowning keg
+    kegs = [
+        (-.36, .0, .24), (.0, .0, .24), (.36, .0, .24),
+        (-.18, .0, .54), (.18, .0, .54),
+        (.0, .0, .84),
+    ]
+    for kx, ky, kz in kegs:
+        h.limb([(kx, ky - .34, kz), (kx, ky, kz), (kx, ky + .34, kz)], [.15, .185, .15], 'plank', 9, .94)
+        for hy in (-.20, .20):
+            h.limb([(kx, ky + hy - .02, kz), (kx, ky + hy + .02, kz)], [.18, .18], 'iron', 9, .78)
+        # Brass tap spigot on front face
+        h.limb([(kx, ky - .34, kz - .04), (kx, ky - .42, kz - .06)], [.028, .022], 'gold', 6, 1.15)
+    # Upright overflow ale barrel & wooden mug crate beside the stack
+    h.limb([(.56, -.36, .0), (.56, -.36, .28), (.56, -.36, .56)], [.16, .20, .16], 'timber', 9, .90)
+    h.block((-.48, -.42, .02), (.38, .30, .26), 'plank', .22, .96)
+    for mx in (-.55, -.41):
+        h.limb([(mx, -.42, .26), (mx, -.42, .40)], [.055, .05], 'gold', 7, 1.12)
+
+@prop('p_ovf_ore', '8c503c', '4a5864')
+def build_p_ovf_ore(h, s):
+    """Overflowing timber ore bin heaped with dark iron-ore boulders & glinting copper-iron veins."""
+    h.block((0, 0, -.16), (1.30, 1.12, .20), 'timber', 0, .84)
+    # Heavy mine-timber ore crib walls
+    h.block((0, 0, .02), (1.06, .92, .36), 'timber', 0, .86)
+    # Heaped jagged dark iron-ore boulders overflowing the crib!
+    rocks = [
+        (-.26, -.16, .34, .28, 'iron'), (.24, -.18, .36, .27, 'stone'),
+        (-.22, .22, .38, .29, 'iron'), (.26, .20, .35, .26, 'iron'),
+        (.0, .02, .56, .32, 'iron'), (-.14, -.04, .70, .22, 'stone'), (.16, .08, .66, .22, 'iron'),
+    ]
+    for rx, ry, rz, rad, col in rocks:
+        h.solid((rx, ry, rz), (rad * 1.15, rad * .95, rad * .88), col, lambda d: .74 + .28 * d.z, s['ICO1'])
+        # Gleaming metallic ore flecks (rust-copper & gold glint)
+        h.solid((rx + rad * .42, ry - rad * .28, rz + rad * .22), (.07, .06, .06), 'roof' if col == 'iron' else 'gold', lambda d: 1.18)
+    # Spilled ore chunks outside the crib
+    for ox, oy, r in ((-.62, -.34, .14), (.62, -.28, .15), (.08, -.60, .13), (-.52, .44, .12)):
+        h.solid((ox, oy, .06), (r * 1.2, r, r * .85), 'iron', lambda d: .78 + .22 * d.z, s['ICO1'])
+
+@prop('p_ovf_tools', '8e5842', '4d7672')
+def build_p_ovf_tools(h, s):
+    """Overflowing smithy tool crates & barrel packed with pickaxes, hammers, saws & shovels."""
+    h.block((0, 0, -.16), (1.28, 1.08, .20), 'timber', 0, .86)
+    # Main open wooden tool crate + upright tool barrel
+    h.block((-.16, .04, .02), (.78, .64, .42), 'plank', .05, .92)
+    h.block((-.16, .04, .42), (.82, .68, .05), 'timber', .05, .88)
+    h.limb([(.42, .12, .0), (.42, .12, .26), (.42, .12, .52)], [.18, .21, .18], 'plank', 9, .92)
+    h.limb([(.42, .12, .14), (.42, .12, .18)], [.205, .205], 'iron', 9, .80)
+    # Pickaxes & sledgehammers poking up out of crate & barrel!
+    for tx, ty, lean in ((.38, .10, .18), (.48, .16, -.16), (-.32, .06, -.22), (-.04, .14, .16)):
+        h.bar((tx, ty, .36), (tx + lean, ty - .06, 1.04), .030, 'timber', .92, 6)
+        # Curved steel pickaxe / hammer head
+        h.block((tx + lean, ty - .06, 1.00), (.34, .07, .09), 'iron', lean * 2.0, .86)
+        h.block((tx + lean, ty - .06, 1.02), (.10, .09, .11), 'gold', lean * 2.0, 1.12)
+    # Leaning saw & shovel in front of crate
+    h.bar((-.28, -.42, .04), (.12, -.30, .78), .028, 'timber', .94, 5)
+    h.block((-.32, -.44, .04), (.22, .04, .26), 'iron', .25, .88)
+    # Coiled iron chains / spare metal ingots beside crate
+    for ix in (.10, .28):
+        h.block((ix, -.40, .02), (.14, .28, .09), 'iron', .18, .86)
+
+@prop('p_ovf_fish', '7e5a44', '6c98a6')
+def build_p_ovf_fish(h, s):
+    """Overflowing fishmonger crates & brine barrels heaped with plump silver-teal fish & nets."""
+    h.block((0, 0, -.16), (1.28, 1.08, .20), 'timber', 0, .86)
+    # Two tilted fish crates + salt-brine barrel
+    h.block((-.22, -.12, .02), (.72, .54, .34), 'plank', .14, .92)
+    h.block((.34, .14, .02), (.62, .50, .30), 'plank', -.18, .90)
+    h.limb([(-.38, .34, .0), (-.38, .34, .26), (-.38, .34, .52)], [.18, .21, .18], 'timber', 9, .88)
+    # Plump painted silver-teal fish overflowing both crates and the barrel!
+    fish_spots = [
+        (-.36, -.16, .38, .20), (-.16, -.08, .42, -.35), (-.04, -.22, .40, .55), (-.22, .02, .48, .10),
+        (.24, .12, .36, -.20), (.42, .18, .38, .42), (.32, .04, .44, -.55),
+        (-.38, .34, .56, .30), (-.30, .38, .58, -.40),
+    ]
+    for fx, fy, fz, fyaw in fish_spots:
+        dx, dy = math.cos(fyaw) * .16, math.sin(fyaw) * .16
+        h.limb([(fx - dx, fy - dy, fz), (fx, fy, fz + .03), (fx + dx, fy + dy, fz)], [.03, .085, .05], 'shutter', 7, 1.08)
+        # Silvery belly highlight
+        h.solid((fx, fy, fz - .01), (.09, .05, .04), 'plaster', lambda d: 1.08)
+    # Coiled cream fishing net rope draped in front
+    h.solid((.28, -.44, .10), (.24, .20, .14), 'sand', lambda d: .94 + .12 * d.z, s['ICO1'])
+
+@prop('p_ovf_fruit', 'b84c44', '58765c')
+def build_p_ovf_fruit(h, s):
+    """Overflowing orchard crates & wicker bushel baskets heaped with rosy apples & golden pears."""
+    h.block((0, 0, -.16), (1.30, 1.10, .20), 'plank', 0, .88)
+    # Two rustic orchard crates + two woven bushel baskets
+    h.block((-.26, .10, .02), (.66, .56, .34), 'plank', -.08, .94)
+    h.block((.34, -.12, .02), (.60, .52, .30), 'plank', .16, .92)
+    for bx, by, br in ((-.36, -.36, .22), (.34, .34, .24)):
+        h.limb([(bx, by, .02), (bx, by, .30)], [br * .80, br], 'sand', 9, .94)
+    # Heaped mounds of rosy apples (roof), golden pears (gold) & sweet berries (bloom) + fresh leaves!
+    piles = [
+        (-.26, .10, .38, 'roof', 'gold'),
+        (.34, -.12, .34, 'gold', 'roof'),
+        (-.36, -.36, .32, 'bloom', 'roof'),
+        (.34, .34, .32, 'roof', 'bloom'),
+    ]
+    for px, py, pz, c1, c2 in piles:
+        for i in range(7):
+            a = s['TAU'] * i / 6.0
+            r = 0.0 if i == 6 else .13
+            zh = .10 if i == 6 else .02 + (i % 2) * .04
+            h.solid((px + r * math.cos(a), py + r * math.sin(a), pz + zh), .082, c1 if i % 2 == 0 else c2, lambda d: .90 + .22 * d.z)
+        h.solid((px + .10, py - .08, pz + .11), (.08, .05, .04), 'leaf', lambda d: .96)
+    # Spilled apples rolling on the ground
+    for sx, sy, col in ((.02, -.52, 'roof'), (.16, -.46, 'gold'), (-.12, -.56, 'roof')):
+        h.solid((sx, sy, .06), .068, col, lambda d: 1.04)
+
+
+# =============================================================================
 # MAIN EXPORT LOOP
 # =============================================================================
 if __name__ == '__main__':

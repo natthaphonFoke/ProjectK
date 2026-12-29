@@ -91,6 +91,8 @@ func send(index: int) -> bool:
 	var request := open[index]
 	open.remove_at(index)
 	_sim.town.stock.spend({request.kind: request.amount})
+	if _sim.market != null:
+		_sim.market.record_outflow(request.kind, request.amount)
 	# หาของมาเติมคลังต่อเลย
 	_sim.town.stock.request(request.kind)
 	_sim.trade.earn(request.coins)
@@ -151,8 +153,9 @@ func _ask(now: int) -> void:
 	var wish := _sim.residents().size() * SHARE[request.kind] * fame * _rng.randf_range(1.0 - SWING, 1.0 + SWING)
 	var most := _sim.town.stock.stop_amount(request.kind) * MOST_OF_STORE
 	request.amount = maxi(roundi(minf(wish, most) / LOT) * LOT, LOT)
-	var price: float = Trade.PRICES[request.kind] / float(Trade.LOT) * BONUS * (1.0 + Region.FRIENDLY_PRICE * _sim.region.friendship[request.place])
-	request.coins = roundi(request.amount * price)
+	var market_mult := _sim.market.request_reward_multiplier(request.kind) if _sim.market != null else 1.0
+	var price: float = Trade.PRICES[request.kind] / float(Trade.LOT) * BONUS * market_mult * (1.0 + Region.FRIENDLY_PRICE * _sim.region.friendship[request.place])
+	request.coins = maxi(1, roundi(request.amount * price))
 	request.until = Raids.tick_of(Simulation.day_at(now) + _rng.randi_range(DAYS.x, DAYS.y), LAST_HOUR)
 	open.append(request)
 	arrived.emit(request)

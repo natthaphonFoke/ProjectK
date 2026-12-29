@@ -16,7 +16,7 @@ const WAGE_HINTS: Array[String] = [
 const TAX_HINTS: Array[String] = ["เก็บน้อย คนพอใจ", "เก็บหนึ่งในสี่ของค่าจ้าง", "เก็บเกือบครึ่ง เมืองได้มากแต่คนบ่น"]
 ## บรรทัดในบัญชี: ชื่อ ช่องใน Wages.book และเงินเข้าหรือออก
 const LINES: Array[Array] = [
-	["ค่าจ้าง", [&"wages"], -1], ["ภาษีจากค่าจ้าง", [&"tax"], 1], ["ภาษีบ้านหลังงาม", [&"homes"], 1],
+	["ค่าจ้าง", [&"wages"], -1], ["รับซื้อจากชาวบ้าน", [&"purchases"], -1], ["ภาษีจากค่าจ้าง", [&"tax"], 1], ["ภาษีบ้านหลังงาม", [&"homes"], 1],
 	["ค่าข้าว", [&"meals"], 1], ["ร้านและโรงเตี๊ยม", [&"goods", &"drinks"], 1]]
 
 var _sim: Simulation
@@ -27,10 +27,12 @@ var _sum := Kit.title("", 18)
 var _note := Kit.label("", 12, Kit.SOFT)
 var _trades := VBoxContainer.new()
 var _others := VBoxContainer.new()
+var _market_box := VBoxContainer.new()
 var _wage: Array[Button] = []
 var _tax: Array[Button] = []
 ## รายชื่อที่วาดอยู่ เปลี่ยนเมื่อไรจึงวาดใหม่
 var _shown := 0
+var _market_shown := 0
 var _until_refresh := 0.0
 
 
@@ -60,8 +62,12 @@ func setup(sim: Simulation) -> void:
 	right.add_child(list)
 	_trades.add_theme_constant_override(&"separation", 3)
 	_others.add_theme_constant_override(&"separation", 3)
+	_market_box.add_theme_constant_override(&"separation", 2)
 	list.add_child(_trades)
 	list.add_child(_others)
+	list.add_child(Kit.divider(RIGHT - 16.0, true))
+	list.add_child(Kit.label("ตลาดดีมานด์-ซัพพลาย (ราคากลาง & คลังล้น)", 12, Kit.TITLE))
+	list.add_child(_market_box)
 	visibility_changed.connect(_refresh)
 	sim.wages.changed.connect(_refresh)
 	sim.wages.paid.connect(func(_book: Dictionary) -> void: _refresh())
@@ -146,10 +152,18 @@ func _refresh() -> void:
 	_show_ledger(wages.book)
 	var posts := _sim.jobs.posts()
 	var who := _sim.villagers.map(func(villager: Villager) -> Array: return [villager.id, villager.trade, villager.hero, _is_slack(villager)])
-	var now := hash([posts, who])
+	var job_tags: Array[String] = []
+	for trade: int in Jobs.TITLES:
+		if posts.has(trade):
+			job_tags.append(_sim.market.job_market_label(trade as Goods.Kind))
+	var now := hash([posts, who, job_tags])
 	if now != _shown:
 		_shown = now
 		_show_people(posts)
+	var m_sig := _market_signature()
+	if m_sig != _market_shown:
+		_market_shown = m_sig
+		_show_market()
 	reset_size.call_deferred()
 
 
@@ -192,7 +206,8 @@ func _show_people(posts: Dictionary[int, int]) -> void:
 	for trade: int in Jobs.TITLES:
 		if posts.has(trade):
 			var workers := _sim.jobs.workers_of(trade)
-			_add_row(_trades, Kit.picture(Kit.GOODS[trade]), Jobs.TITLES[trade], workers, maxi(posts[trade] - workers.size(), 0), "%d/%d" % [workers.size(), posts[trade]])
+			var m_tag := _sim.market.job_market_label(trade as Goods.Kind)
+			_add_row(_trades, Kit.picture(Kit.GOODS[trade]), Jobs.TITLES[trade], workers, maxi(posts[trade] - workers.size(), 0), "%d/%d %s" % [workers.size(), posts[trade], m_tag])
 	if _trades.get_child_count() == 0:
 		_trades.add_child(Kit.label("ตีเขตตัดไม้ หรือวางไร่ แล้วชาวบ้านจะมาสมัครงานเอง", 13, Kit.SOFT))
 	var heroes: Array[Villager] = _sim.villagers.filter(Heroes.is_hero)
@@ -204,6 +219,43 @@ func _show_people(posts: Dictionary[int, int]) -> void:
 	var slack: Array[Villager] = _sim.villagers.filter(_is_slack)
 	if slack:
 		_add_row(_others, Kit.glyph(&"rest"), "ไม่ค่อยช่วยงาน", slack, 0, str(slack.size()))
+
+
+func _market_signature() -> int:
+	var parts: Array = []
+	for k: int in Goods.Kind.values():
+		var kind := k as Goods.Kind
+		if _sim.town.can_get(kind) or _sim.town.stock.amount(kind) > 0:
+			parts.append([k, _sim.town.stock.amount(kind), _sim.town.stock.overflow_amount(kind), roundi(_sim.market.price_multiplier(kind) * 20.0)])
+	return hash(parts)
+
+
+func _show_market() -> void:
+	for child in _market_box.get_children():
+		_market_box.remove_child(child)
+		child.queue_free()
+	var stock := _sim.town.stock
+	var mkt := _sim.market
+	for k: int in Goods.Kind.values():
+		var kind := k as Goods.Kind
+		if not _sim.town.can_get(kind) and stock.amount(kind) <= 0:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override(&"separation", 5)
+		_market_box.add_child(row)
+		row.add_child(Kit.image(Kit.picture(Kit.GOODS[kind]), 18.0))
+		var gname := Kit.label(Goods.NAMES[kind], 12)
+		gname.custom_minimum_size.x = 62.0
+		row.add_child(gname)
+		var mult := mkt.price_multiplier(kind)
+		var price_lbl := Kit.label("รับ %.1f (×%.2f)" % [mkt.buy_unit_price(kind), mult], 11, Kit.GOOD if mult >= 1.15 else (Kit.WARN if mult <= 0.78 else Kit.INK))
+		price_lbl.custom_minimum_size.x = 104.0
+		row.add_child(price_lbl)
+		var ovf := stock.overflow_amount(kind)
+		var status_text: String = "ล้น +%d!" % ovf if ovf > 0 else Market.QUADRANT_NAMES[mkt.quadrant_of(kind)]
+		var status_lbl := Kit.label(status_text, 11, Kit.BAD if ovf > 0 else Kit.SOFT)
+		status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(status_lbl)
 
 
 ## ภาพ ชื่ออาชีพ หน้าคนที่ทำ วงว่างของที่ที่เหลือ และจำนวน

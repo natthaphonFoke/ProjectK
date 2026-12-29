@@ -5492,7 +5492,58 @@ func test_fog_of_war_scouts_and_community_plaza() -> void:
 		check(Kit.picture("card_" + String(kind)) != null, "plaza prop card icon loads: %s" % kind)
 
 
-
-
-
-
+func test_supply_demand_market_and_warehouse_overflow() -> void:
+	# 1) กฎ 4 จตุภาคของ Supply × Demand (อิงเศรษฐศาสตร์จริง)
+	var m_scarce_hot := Market.multiplier_from(2.0, 0.12, 1.1)
+	var m_boom_high := Market.multiplier_from(2.0, 1.45, 1.1)
+	var m_scarce_cold := Market.multiplier_from(0.22, 0.12, 1.0)
+	var m_glut := Market.multiplier_from(0.22, 1.80, 1.0)
+	check(m_scarce_hot > m_boom_high, "scarce+high-demand beats high-supply+high-demand (%.2f > %.2f)" % [m_scarce_hot, m_boom_high])
+	check(m_boom_high > 1.15, "high-supply + high-demand still stays expensive (%.2f)" % m_boom_high)
+	check(m_scarce_cold < 0.85, "scarce + low-demand stays cheap (%.2f)" % m_scarce_cold)
+	check(m_glut < m_scarce_cold, "glut is cheaper than scarce+low-demand (%.2f < %.2f)" % [m_glut, m_scarce_cold])
+	# 2) ระบบรับของล้นคลังแบบมีเพดาน (ไม่รับไม่จำกัด) และแรงกดดันราคาเมื่อคนแห่ขาย
+	var sim := Simulation.new(Vector2i(40, 40), 17)
+	sim.market.spot_pay_enabled = true
+	var stock := sim.town.stock
+	stock.allow_overflow = true
+	var cap := stock.capacity
+	var ovf_cap := stock.overflow_cap()
+	check(ovf_cap > cap and ovf_cap < cap * 2, "overflow cap is strictly above capacity yet bounded (%d -> %d)" % [cap, ovf_cap])
+	var price_before := sim.market.buy_unit_price(Goods.Kind.WOOD)
+	# เติมไม้จนเต็มความจุปกติ แล้วให้ชาวบ้านส่งของเพิ่มจนล้นคลัง
+	stock.add(Goods.Kind.WOOD, cap)
+	check(stock.amount(Goods.Kind.WOOD) == cap and not stock.is_overflowing(Goods.Kind.WOOD), "normal add stops at capacity")
+	var v := sim.villagers[0]
+	var purse0 := v.purse
+	var accepted1 := stock.deliver(Goods.Kind.WOOD, 12)
+	check(accepted1 == 12 and stock.is_overflowing(Goods.Kind.WOOD) and stock.overflow_amount(Goods.Kind.WOOD) == 12, "deliver accepts overflow above capacity")
+	var paid1 := sim.market.record_delivery(v, Goods.Kind.WOOD, accepted1)
+	check(paid1 > 0 and v.purse == purse0 + paid1, "spot pay credits villager purse on delivery")
+	var price_after_flood := sim.market.buy_unit_price(Goods.Kind.WOOD)
+	check(price_after_flood < price_before, "repeated selling + overflow lowers spot buy price (%.2f -> %.2f)" % [price_before, price_after_flood])
+	# รับจนเต็มเพดานล้นแล้วต้องไม่รับต่อ (ไม่ล้นไม่จำกัด!)
+	stock.deliver(Goods.Kind.WOOD, 999)
+	check(stock.amount(Goods.Kind.WOOD) == ovf_cap, "overflow stops cleanly at bounded overflow_cap")
+	check(stock.deliver(Goods.Kind.WOOD, 5) == 0, "no more accepted once overflow_cap is reached")
+	# 3) ทดสอบล้นหลายชนิดพร้อมกันครบทั้ง 12 ชนิด และตรวจโหลดโมเดล 3D กองล้นครบทั้ง 12 ชนิด!
+	for k: int in Goods.Kind.values():
+		var kind := k as Goods.Kind
+		stock.deliver(kind, ovf_cap)
+		var prop_id: StringName = PropsView.OVERFLOW_PROPS[kind]
+		var mesh := PropsView.decor_mesh(prop_id)
+		check(mesh != null, "overflow 3D mesh loads for %s" % Goods.NAMES[kind])
+		if mesh:
+			check(mesh.get_aabb().position.y < -0.10, "overflow mesh grounded for slopes: %s" % Goods.NAMES[kind])
+	check(stock.overflowing_kinds().size() == Goods.Kind.size(), "all 12 goods kinds tracked as overflowing simultaneously")
+	check(PropsView.overflow_signature(stock) != 0, "PropsView detects active multi-goods overflow signature")
+	# 4) ดีมานด์-ซัพพลายของอาชีพและภารกิจสำรวจ
+	sim.zones.mark(Rect2i(14, 14, 4, 4), Goods.Kind.WOOD)
+	var job_mult := sim.market.job_wage_multiplier(Goods.Kind.WOOD)
+	check(job_mult >= Market.MIN_JOB_MULT and job_mult <= Market.MAX_JOB_MULT, "job wage multiplier stays in economic bounds (%.2f)" % job_mult)
+	sim.fog.set_enabled(true)
+	var q := sim.market.scout_bounty_quote(0)
+	check(int(q.recommended) >= 4 and float(q.multiplier) >= Market.MIN_QUEST_MULT, "scout quest bounty quote computes cleanly")
+	# 5) บันทึก/โหลดสถานะตลาดได้ครบโดยไม่มี error
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.market.spot_pay_enabled and copy.market.daily_purchases == sim.market.daily_purchases, "market state survives save/load")

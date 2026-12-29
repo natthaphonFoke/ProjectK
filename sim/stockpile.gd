@@ -12,7 +12,12 @@ const START: Dictionary[int, int] = {
 }
 const DEFAULT_LOW := 50
 const DEFAULT_HIGH := 100
+## รับของล้นคลังได้เพิ่มอีก 35% ของความจุปกติ (ไม่ล้นไม่จำกัด) เพื่อให้คนยืนรอขายส่งของได้และเกิดกองล้นหน้าคลัง
+const OVERFLOW_RATIO := 0.35
+const MIN_OVERFLOW := 16
 
+## เปิดรับของล้นคลังแบบจำกัดเพดานเมื่อชาวบ้านขนมาส่ง (ปิดใน Simulation.new() เพื่อไม่กระทบเทสต์เก่า เปิดอัตโนมัติใน Main)
+var allow_overflow := false
 var capacity := 0:
 	set(value):
 		# เป้าหมายโตตามคลัง คลังใหม่จึงมีคนหาของมาเติมเอง
@@ -53,7 +58,45 @@ func free_space(kind: Goods.Kind) -> int:
 	return maxi(capacity - _amounts[kind], 0)
 
 
-## คืนจำนวนที่รับเข้าได้จริง ส่วนที่เกินผู้เรียกต้องจัดการเอง
+## เพดานรับของล้นคลังสูงสุด (รับเกินความจุปกติได้จำกัด ไม่ใช่รับไม่จำกัด)
+func overflow_cap() -> int:
+	if capacity <= 0:
+		return 0
+	return capacity + maxi(MIN_OVERFLOW, roundi(float(capacity) * OVERFLOW_RATIO))
+
+
+## จำนวนของชนิดนี้ที่ล้นเกินความจุปกติออกมาวางข้างคลัง
+func overflow_amount(kind: Goods.Kind) -> int:
+	return maxi(_amounts[kind] - capacity, 0)
+
+
+## สัดส่วนความล้น 0.0 (ไม่ล้น) ถึง 1.0 (ล้นเต็มเพดานแล้ว)
+func overflow_ratio(kind: Goods.Kind) -> float:
+	var extra := overflow_cap() - capacity
+	if extra <= 0:
+		return 0.0
+	return clampf(float(overflow_amount(kind)) / float(extra), 0.0, 1.0)
+
+
+## ที่ว่างรวมส่วนรับล้นที่ยังพอรับเพิ่มได้
+func overflow_free_space(kind: Goods.Kind) -> int:
+	return maxi(overflow_cap() - _amounts[kind], 0)
+
+
+func is_overflowing(kind: Goods.Kind) -> bool:
+	return _amounts[kind] > capacity
+
+
+## ชนิดของทุกอย่างที่กำลังล้นคลังอยู่ตอนนี้
+func overflowing_kinds() -> Array[Goods.Kind]:
+	var out: Array[Goods.Kind] = []
+	for kind: int in Goods.Kind.values():
+		if _amounts[kind] > capacity:
+			out.append(kind as Goods.Kind)
+	return out
+
+
+## คืนจำนวนที่รับเข้าได้จริง (ไม่เกินความจุปกติ) ส่วนที่เกินผู้เรียกต้องจัดการเอง
 func add(kind: Goods.Kind, count: int) -> int:
 	assert(count >= 0)
 	var accepted := mini(count, free_space(kind))
@@ -62,13 +105,34 @@ func add(kind: Goods.Kind, count: int) -> int:
 	return accepted
 
 
-## คนที่ขนมาถึงตอนยังมีที่ว่างวางได้หมดทั้งรอบแม้เกินไปนิด ไม่ต้องยืนถือเศษที่เหลือ
-func deliver(kind: Goods.Kind, count: int) -> int:
-	if free_space(kind) == 0:
+## รับของเข้าคลังรวมส่วนล้นได้ไม่เกิน overflow_cap() (ใช้ตอนชาวบ้านขนของมาขาย/ส่งหน้าคลัง)
+func add_with_overflow(kind: Goods.Kind, count: int) -> int:
+	assert(count >= 0)
+	var accepted := mini(count, overflow_free_space(kind))
+	if accepted <= 0:
 		return 0
-	_amounts[kind] += count
+	_amounts[kind] += accepted
 	_after_change()
-	return count
+	return accepted
+
+
+## คนที่ขนมาส่งหน้าคลัง: เมื่อ allow_overflow เปิดอยู่จะรับล้นได้จนถึงเพดานล้น (overflow_cap) แต่ไม่รับไม่จำกัด
+func deliver(kind: Goods.Kind, count: int) -> int:
+	if count <= 0:
+		return 0
+	if not allow_overflow:
+		if free_space(kind) == 0:
+			return 0
+		_amounts[kind] += count
+		_after_change()
+		return count
+	var room := overflow_free_space(kind)
+	if room <= 0:
+		return 0
+	var accepted := mini(count, room)
+	_amounts[kind] += accepted
+	_after_change()
+	return accepted
 
 
 ## ส่วนที่ยังขาด ว่างเปล่าถ้าของพอ
@@ -126,6 +190,7 @@ func to_data() -> Dictionary:
 	return {
 		"amounts": _amounts.duplicate(), "low": _low.duplicate(),
 		"high": _high.duplicate(), "wanted": _wanted.duplicate(),
+		"allow_overflow": allow_overflow,
 	}
 
 
@@ -136,6 +201,7 @@ func load_data(data: Dictionary) -> void:
 	_low.merge(data.low, true)
 	_high.merge(data.high, true)
 	_wanted.merge(data.wanted, true)
+	allow_overflow = data.get("allow_overflow", false)
 	changed.emit()
 
 

@@ -448,6 +448,18 @@ func _watch_stories() -> void:
 		_messages.post("เจ้าเมืองระงับข้อเสนอของ %s (%s)" % [str(item.get("who_name", "ชาวบ้าน")), str(item.get("title", ""))], Kit.SOFT))
 	# หมอกเมฆหนาปกคลุมแผนที่ + ระบบจ้างคณะสำรวจ (รอกลับมาก่อนเปิดแผนที่)
 	sim.fog.set_enabled(true)
+	sim.market.spot_pay_enabled = true
+	sim.town.stock.allow_overflow = true
+	var warned_overflow: Dictionary[int, bool] = {}
+	sim.town.stock.changed.connect(func() -> void:
+		for k: int in Goods.Kind.values():
+			var kind := k as Goods.Kind
+			if sim.town.stock.is_overflowing(kind):
+				if not warned_overflow.get(k, false):
+					warned_overflow[k] = true
+					_messages.post("%sล้นคลังแล้ว! ของเริ่มกองล้นหน้าคลังและราคารับซื้อลดลง (สร้างคลังเพิ่มเพื่อขยายที่เก็บ)" % Goods.NAMES[kind], Kit.WARN)
+			else:
+				warned_overflow[k] = false)
 	var scout_panel := ScoutPanel.new()
 	$UI/Side.add_child(scout_panel)
 	scout_panel.setup(sim)

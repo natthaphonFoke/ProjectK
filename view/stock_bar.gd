@@ -111,14 +111,28 @@ func _process(_delta: float) -> void:
 	_people_cell.tooltip_text = "คนในเมือง %d คน มีที่อยู่ %d คน%s" % [population, housing, "\n" + hint if hint else ""]
 	_put(_coins, str(_sim.trade.coins))
 	var stock := _sim.town.stock
+	var mkt := _sim.market
 	var has_made := false
 	for kind in _labels:
 		_cells[kind].visible = _used[kind] or stock.amount(kind) > 0
 		has_made = has_made or (kind > Goods.Kind.MEAT and _cells[kind].visible)
-		_put(_labels[kind], str(stock.amount(kind)))
+		var amt := stock.amount(kind)
+		var ovf := stock.overflow_amount(kind)
+		_put(_labels[kind], "%d+%d" % [stock.capacity, ovf] if ovf > 0 else str(amt))
 		var is_full := stock.free_space(kind) == 0
-		Kit.tint(_labels[kind], Kit.WARN if is_full else Kit.INK)
-		_cells[kind].tooltip_text = "%s %d เก็บได้ %d%s" % [Goods.NAMES[kind], stock.amount(kind), stock.capacity, "\nเต็มแล้ว สร้างโกดังเพิ่มเพื่อเก็บได้มากขึ้น" if is_full else ""]
+		var is_burst := stock.overflow_free_space(kind) == 0
+		Kit.tint(_labels[kind], Kit.BAD if is_burst else (Kit.WARN if is_full else Kit.INK))
+		var tip := "%s %d/%d" % [Goods.NAMES[kind], amt, stock.capacity]
+		if ovf > 0:
+			tip += " (ล้นคลัง +%d / รับได้สูงสุด %d)" % [ovf, stock.overflow_cap()]
+		if mkt != null:
+			var qname: String = Market.QUADRANT_NAMES[mkt.quadrant_of(kind)]
+			tip += "\nตลาด: รับซื้อ %.1f เหรียญ/ชิ้น (×%.2f) — %s" % [mkt.buy_unit_price(kind), mkt.price_multiplier(kind), qname]
+		if is_burst:
+			tip += "\nล้นเต็มเพดานแล้ว! สร้างคลังเพิ่มหรือขายออกเพื่อรับต่อ"
+		elif is_full:
+			tip += "\nเต็มความจุแล้ว ของส่วนเกินจะกองล้นหน้าคลังและราคารับซื้อลดลง"
+		_cells[kind].tooltip_text = tip
 	_made.visible = has_made
 	reset_size()
 
