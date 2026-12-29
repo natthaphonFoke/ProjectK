@@ -143,6 +143,7 @@ func _refresh() -> void:
 	_fill(2, "%d" % roundi(Memories.joy_of_tier(home.tier) * 100.0), "%d" % roundi(Memories.joy_of_tier(next) * 100.0))
 	var uses := Taxes.uses_of(home, next)
 	(_cells.get_child(1) as Control).tooltip_text = "จ่ายทุกเย็นถ้าได้ใช้ %s จากคลัง" % Goods.describe(uses) if uses else "ขั้นนี้ยังไม่จ่ายภาษี"
+	(_cells.get_child(0) as Control).tooltip_text = _growth_text()
 	_show_people()
 	var error := town.check_upgrade(home.origin)
 	_price.visible = not is_top
@@ -155,6 +156,16 @@ func _refresh() -> void:
 	_reason.text = "กำลังสร้างอยู่" if not home.is_done() else "ต้องติดถนนก่อน" if error == Town.UpgradeError.NOT_HOME \
 		else "ในคลังขาด %s" % Goods.describe(town.stock.missing(town.upgrade_cost_of(home))) if error == Town.UpgradeError.CANT_AFFORD else BuildController.UPGRADE_TEXT[error]
 	reset_size()
+
+
+## บ้านโตเองได้อีกไหม และต้องทำอะไร
+func _growth_text() -> String:
+	var most := HomeGrowth.limit_of(_sim.town, home)
+	if home.grown < most:
+		return "บ้านติดถนน จะต่อเติมสูงขึ้นเองเมื่อมีคนอยู่และในคลังมีของเหลือ"
+	if most == 1 and HomeGrowth.LIMITS.get(_sim.town.look_of(home), 0) > 1:
+		return "ถนนหน้าบ้านกว้างขึ้นหรือมีถนนสองด้าน บ้านจะต่อเติมได้อีกขั้น"
+	return "หน้าบ้านติดถนนแล้วบ้านจะต่อเติมสูงขึ้นเอง" if home.in_quarter and home.grown == 0 and HomeGrowth.LIMITS.has(_sim.town.look_of(home)) else ""
 
 
 ## เลขตอนนี้สีหม่น ถ้าหลังยกระดับดีขึ้นมีเลขใหม่สีเขียวต่อท้าย

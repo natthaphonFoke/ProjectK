@@ -12,7 +12,7 @@ static func places_of(building: Building, at := -1) -> int:
 	var tier := building.tier if at < 0 else at
 	if building.in_quarter:
 		var area := building.area()
-		return BuildingTypes.HOME_PLACES[area] + BuildingTypes.home_bonus(area) * tier if building.is_done() else building.kept
+		return BuildingTypes.HOME_PLACES[area] + BuildingTypes.home_bonus(area) * tier + HomeGrowth.places(area) * building.grown if building.is_done() else building.kept
 	if not building.is_done():
 		return 0
 	return BuildingTypes.HOUSING.get(building.type, 0) + (BuildingTypes.BLOCK_HOUSING_BONUS if building.is_merged() else 0) \

@@ -716,6 +716,11 @@ func grow_homes() -> void:
 		_after_change()
 
 
+## บ้านริมถนนต่อเติมแล้ว ใช้กับ HomeGrowth เท่านั้น
+func homes_grew() -> void:
+	_after_change()
+
+
 ## ยกบ้านออกจากแผนที่โดยยังไม่คืนของ ใช้กับ Quarter เท่านั้น
 func lift_home(home: Building) -> void:
 	_release(home)
@@ -936,7 +941,7 @@ func to_data() -> Dictionary:
 		saved.append({
 			"id": building.id, "type": building.type, "origin": building.origin,
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
-			"labor_left": building.labor_left, "tier": building.tier,
+			"labor_left": building.labor_left, "tier": building.tier, "grown": building.grown,
 			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "style": building.style, "keeper": building.keeper, "water": building.water,
 		})
 		if building.is_free:
@@ -965,6 +970,7 @@ func load_data(data: Dictionary) -> void:
 		building.turned = saved.get("turned", -1)
 		building.labor_left = saved.get("labor_left", 0.0)
 		building.tier = saved.get("tier", 0)
+		building.grown = saved.get("grown", 0)
 		building.extent = saved.get("extent", Vector2i.ZERO)
 		building.in_quarter = saved.get("in_quarter", false)
 		building.kept = saved.get("kept", 0)

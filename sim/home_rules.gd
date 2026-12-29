@@ -94,6 +94,8 @@ static func sites(town: Town) -> Dictionary[Rect2i, HomeSite]:
 				site.look = rule.look
 				var home := town.building_at(lot.core())
 				site.style = home.style if home and home.in_quarter and home.style else style_of(town, lot)
+				if home and home.in_quarter and lot.is_same(home):
+					site.grown = mini(home.grown, HomeGrowth.LIMITS.get(site.look, 0))
 				found[lot.key()] = site
 				frames[lot.rect] = rule.look
 				break

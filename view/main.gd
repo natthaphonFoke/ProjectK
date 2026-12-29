@@ -374,6 +374,8 @@ func _watch_work() -> void:
 			_messages.post("จ่ายค่าจ้าง %d คน %d เหรียญ เก็บภาษีได้ %d" % [book.workers, book.wages, book.tax + book.homes], Kit.SOFT))
 	sim.wages.home_improved.connect(func(_home: Building, by: Villager) -> void:
 		_messages.post("%s เก็บเงินแต่งบ้านเองจนงามขึ้น" % by.name, Kit.GOOD))
+	sim.growth.grew.connect(func(homes: Array[Building]) -> void:
+		_messages.post("บ้านริมถนน %d หลังต่อเติมสูงขึ้น อยู่ได้เพิ่ม %d คน" % [homes.size(), homes.reduce(func(sum: int, home: Building) -> int: return sum + HomeGrowth.places(home.area()), 0)], Kit.GOOD))
 	sim.minds.scolded.connect(func(idler: Villager, by: Villager) -> void:
 		_messages.post("%s ว่า%s เรื่องไม่ช่วยงาน" % [by.name, idler.name], Kit.WARN))
 	sim.minds.reformed.connect(func(who: Villager) -> void:

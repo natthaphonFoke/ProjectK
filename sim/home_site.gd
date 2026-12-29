@@ -15,6 +15,8 @@ var joined := 0
 var water := 0
 var ways := 0
 var trees := 0
+## ต่อเติมสูงขึ้นแล้วกี่ขั้น (HomeGrowth)
+var grown := 0
 ## บิตละช่องของที่ดินที่อยู่เหนือน้ำ ช่องที่ i จากซ้าย j จากหลังบ้านคือบิต j * MOST + i
 var stands := 0
 
@@ -92,4 +94,9 @@ func is_wet(side: int) -> bool:
 
 ## สองที่ตั้งที่ชื่อเหมือนกันต่อบ้านแบบเดียวกันได้
 func key() -> String:
+	return "%s +%d" % [ground_key(), grown]
+
+
+## ชื่อของที่ตั้งโดยไม่นับการต่อเติม บ้านที่โตขึ้นจึงยังเป็นหลังเดิม
+func ground_key() -> String:
 	return "%s %s %dx%d %x %x %x %x" % [look, style, front.x, front.y, joined, water, ways, stands]

@@ -46,6 +46,8 @@ const STOREYS: Dictionary[StringName, Array] = {
 	HomeRules.SHORE: [Vector2(1, 0.25), Vector2(1, 0.6), Vector2(2, 0.12)],
 	HomeRules.WHEEL: [Vector2(1, 0.25), Vector2(1, 0.6), Vector2(2, 0.12)]}
 const TALLEST := 3
+## ช่องว่างริมถนนที่แคบกว่านี้ไม่แทรกเรือน
+const NARROW := 0.85
 ## โอกาสที่เรือนในย่านร้านค้ามีหน้าร้าน ป้ายมีกี่ตรา และแขวนสูงจากพื้นเท่าไร
 const SHOPS := 0.62
 const TRADES := 6
@@ -88,6 +90,8 @@ class Body:
 	var is_shed := false
 	## มุขของเรือนใหญ่ ไม่มีปล่องไฟหรือปีกของตัวเอง
 	var is_part := false
+	## เรือนที่มุขหรือปีกนี้ต่อออกมา
+	var parent: Body
 	## ป้อมมุมบ้านของคฤหาสน์
 	var is_turret := false
 	var form := Form.PLAIN
@@ -162,6 +166,9 @@ var _tints := PackedColorArray()
 var _is_loose := false
 ## ของในสวนที่วางแล้ว: x z รัศมี
 var _things: Array[Vector3] = []
+## เรือนแถวหน้า และช่องสวนที่เว้นไว้ในแถวนั้น (x เริ่ม y จบ)
+var _fronts: Array[Body] = []
+var _gap := Vector2.ZERO
 ## ประตูหน้าของบ้านงาม ไว้ใส่หลังคาคลุมประตูหรือมุขเสา
 var _doors: Array[Transform3D] = []
 
@@ -171,7 +178,7 @@ static func build(site: HomeSite, tier: int, number: int) -> Home:
 	var key := "%s %d %d" % [site.key(), tier, number]
 	if not _homes.has(key):
 		# ทุกขั้นใช้เลขสุ่มเดียวกัน ยกระดับแล้วจึงยังเป็นบ้านหลังเดิมที่งามขึ้น
-		_homes[key] = HomeBuilder.new()._build(site, tier, hash("%s 0 %d" % [site.key(), number]))
+		_homes[key] = HomeBuilder.new()._build(site, tier, hash("%s 0 %d" % [site.ground_key(), number]))
 	return _homes[key]
 
 
@@ -232,6 +239,9 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 			_plan_inn()
 		_:
 			_plan_row()
+	if site.grown > 0:
+		_rng.seed = hash([number, 96])
+		_grow_taller()
 	if tier >= GRAND and site.look in [HomeRules.HUT, HomeRules.HOME, HomeRules.TOWN, HomeRules.SHORE, HomeRules.WHEEL]:
 		_rng.seed = hash([number, 99])
 		_plan_turret()
@@ -394,6 +404,43 @@ func _plan_row() -> void:
 			_add_bay(body)
 	if deep > 1.0:
 		_plan_wings(fronts, back)
+	if garden >= 0:
+		_gap = Vector2(left if garden == 0 else fronts[garden - 1].x1, right if garden == count else fronts[garden].x0)
+	_fronts = fronts
+
+
+## บ้านริมถนนที่โตขึ้น: ขั้นแรกบางเรือนสูงขึ้นหนึ่งชั้น ขั้นสองสูงขึ้นทุกเรือนและมีเรือนผอมแทรกเต็มช่องว่างริมถนน
+func _grow_taller() -> void:
+	var first := _rng.randi() % maxi(_fronts.size(), 1)
+	for i in _fronts.size():
+		var body := _fronts[i]
+		var more := int(_site.grown >= 2 or i % 2 == first % 2)
+		if _site.grown >= 2 and body.form in [Form.TOWER, Form.HALL]:
+			more += 1
+		body.floors = mini(body.floors + more, TALLEST - int(body.form == Form.STOUT))
+		if body.hips == 3 and body.form == Form.TOWER:
+			body.z0 = body.front_of(body.floors - 1) - (body.x1 - body.x0)
+	for body in _bodies:
+		if body.parent:
+			body.floors = body.parent.floors if body.is_part else maxi(body.floors, body.parent.floors - 1)
+	var wide := _gap.y - _gap.x
+	if _site.grown < 2 or wide < NARROW or _fronts.is_empty():
+		return
+	wide = minf(wide, WIDTHS[Form.TOWER].y)
+	var is_right := _gap.y > 0.0 and _fronts[0].x0 < _gap.x
+	var from := _gap.x if is_right else _gap.y - wide
+	var beside := _fronts[-1] if is_right else _fronts[0]
+	var slim := Body.at(from - 0.03, from + wide + 0.03, beside.z1 - minf(DEPTHS[Form.TOWER].y, beside.z1 - beside.z0), beside.z1 - _between(0.0, 0.12))
+	# สวนข้างบ้านมีเพิงหรือปีกอยู่แล้วไม่แทรก
+	if _bodies.any(func(other: Body) -> bool: return other not in _fronts and other.x0 < slim.x1 - 0.1 and other.x1 > slim.x0 + 0.1 and other.z0 < slim.z1 and other.z1 > slim.z0):
+		return
+	slim.form = Form.TOWER
+	slim.along_x = false
+	slim.floors = 2 + int(_chance(0.4))
+	slim.steep = _between(1.3, 1.6)
+	_finish(slim, 5)
+	slim.door = HomeSite.Face.FRONT
+	_bodies.append(slim)
 
 
 ## ทรงของเรือนแต่ละหลังในแถวและความกว้าง หลังที่ติดกันไม่ซ้ำทรง
@@ -442,6 +489,7 @@ func _add_bay(hall: Body) -> void:
 	bay.jetty = hall.jetty
 	bay.roof = hall.roof
 	bay.is_part = true
+	bay.parent = hall
 	_bodies.append(bay)
 
 
@@ -462,6 +510,7 @@ func _plan_wings(fronts: Array[Body], back: float) -> void:
 		var length := room if room < 1.9 or is_court or _site.is_joined(HomeSite.Face.BACK) else _between(1.3, room)
 		var wing := Body.at(from, from + wide, body.z0 - length, body.z0 + 0.05)
 		wing.along_x = false
+		wing.parent = body
 		wing.floors = maxi(body.floors - 1, 1)
 		_finish(wing, i + 7)
 		if not _site.is_joined(HomeSite.Face.LEFT if is_left else HomeSite.Face.RIGHT) or is_court:

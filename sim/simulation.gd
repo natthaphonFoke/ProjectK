@@ -70,6 +70,7 @@ var jobs: Jobs
 var minds: Minds
 var talks: Talks
 var works: WorkQuarter
+var growth: HomeGrowth
 var groves: Groves
 var siege: Siege
 var requests: Requests
@@ -147,6 +148,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false) -> void:
 	jobs.minds = minds
 	works = WorkQuarter.new(self)
 	groves = Groves.new(self)
+	growth = HomeGrowth.new(town)
 	jobs.keeps_shop = works.shop_of
 	initiatives = Initiatives.new(self, _rng)
 	fog = FogOfWar.new(self, map_seed)
@@ -215,6 +217,7 @@ func tick() -> void:
 		for villager in residents():
 			lived_in[villager.home] = true
 		_end_work_day(taxes.collect(lived_in))
+		growth.end_day(lived_in)
 	if ticks % Jobs.CHECK_TICKS == 0:
 		jobs.update()
 	if ticks % roundi(DAY_SECONDS / STEP) == roundi(fposmod(Jobs.MORNING - START_HOUR, 24.0) / 24.0 * DAY_SECONDS / STEP):

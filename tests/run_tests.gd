@@ -5698,3 +5698,82 @@ func test_the_road_menu_is_short() -> void:
 	build._unhandled_input(key)
 	check(build.road_width == 1, "then back to narrow")
 	build.free()
+
+
+## บ้านริมถนนต่อเติมสูงขึ้นเอง ถนนกว้างได้สูงกว่า บ้านที่ไม่ติดถนน ไม่มีคน หรือของไม่เหลือไม่โต
+func test_homes_beside_a_road_grow() -> void:
+	var town := _quarter_town()
+	var road: Array[Vector2i] = []
+	for x in range(20, 32):
+		road.append(Vector2i(x, 41))
+	for cell in road:
+		if not town.has_road(cell):
+			town.place_road([cell] as Array[Vector2i])
+	town.paint_homes(Town.cells_in(Rect2i(21, 39, 8, 2)))
+	for i in 10:
+		town.grow_homes()
+		for site in town.sites().duplicate():
+			town.finish(site)
+	var homes: Array[Building] = []
+	homes.assign(town.buildings.values().filter(func(b: Building) -> bool: return b.in_quarter))
+	var able := homes.filter(func(b: Building) -> bool: return HomeGrowth.limit_of(town, b) > 0)
+	check(able.size() >= 2, "homes along the road can grow: %d of %d" % [able.size(), homes.size()])
+	for home in homes:
+		home.connected = true
+	var lived: Dictionary[int, bool] = {}
+	var growth := HomeGrowth.new(town)
+	growth.end_day(lived)
+	check(homes.all(func(b: Building) -> bool: return b.grown == 0), "empty homes stay as they are")
+	for home in homes:
+		lived[home.id] = true
+	var wood := town.stock.amount(Goods.Kind.WOOD)
+	town.stock.spend({Goods.Kind.WOOD: wood} as Dictionary[int, int])
+	growth.end_day(lived)
+	check(homes.all(func(b: Building) -> bool: return b.grown == 0), "nothing grows without spare goods")
+	town.stock.add(Goods.Kind.WOOD, wood)
+	var shapes: Dictionary[int, String] = {}
+	var places: Dictionary[int, int] = {}
+	for home in homes:
+		shapes[home.id] = town.site_of(home).ground_key()
+		places[home.id] = Housing.places_of(home)
+	growth.end_day(lived)
+	var taller := homes.filter(func(b: Building) -> bool: return b.grown == 1)
+	check(taller.size() == 1 and town.stock.amount(Goods.Kind.WOOD) < wood, "one home a day, and it costs wood: %d" % taller.size())
+	if taller.is_empty():
+		return
+	var home: Building = taller[0]
+	check(Housing.places_of(home) == places[home.id] + HomeGrowth.places(home.area()), "room for more people")
+	check(town.site_of(home).grown == 1 and town.site_of(home).ground_key() == shapes[home.id], "the same home, only taller")
+	for i in 30:
+		town.stock.add(Goods.Kind.WOOD, 200)
+		town.stock.add(Goods.Kind.STONE, 200)
+		for b in homes:
+			b.connected = true
+		growth.end_day(lived)
+	check(homes.all(func(b: Building) -> bool: return b.grown == HomeGrowth.limit_of(town, b)), "each grows as far as its road allows")
+	var again := Town.new(town.world)
+	again.load_data(town.to_data())
+	check(again.building_at(home.origin).grown == home.grown, "growth is saved")
+
+
+## บ้านที่โตแล้วยังเป็นหลังเดิม สูงขึ้นจริง ไม่ล้นที่ดิน และไม่สูงเป็นตึก
+func test_a_grown_home_is_taller_and_fuller() -> void:
+	var slim := 0
+	var taller := 0
+	for look: StringName in [HomeRules.HOME, HomeRules.TOWN, HomeRules.SHORE]:
+		for size: Vector2i in [Vector2i(1, 1), Vector2i(2, 1), Vector2i(2, 2), Vector2i(2, 3), Vector2i(3, 3), Vector2i(4, 4)]:
+			for number in 4:
+				var site := HomeSite.new()
+				site.look = look
+				site.style = HomeRules.STREET
+				site.front = size
+				var plain := HomeBuilder.build(site, 0, number)
+				site.grown = 2
+				var grown := HomeBuilder.build(site, 0, number)
+				var box := grown.mesh.get_aabb()
+				check(grown.walls.size() - plain.walls.size() in [0, 1], "%s %s keeps its houses" % [look, size])
+				slim += grown.walls.size() - plain.walls.size()
+				taller += int(grown.height > plain.height + 0.3)
+				check(box.end.y < 11.0 and maxf(-box.position.x, box.end.x) < size.x + 0.85 and maxf(-box.position.z, box.end.z) < size.y + 1.0, "%s %s stays on its lot %s" % [look, size, box])
+	check(slim >= 12, "slim houses fill the gaps: %d" % slim)
+	check(taller >= 60, "nearly every grown home is taller: %d of 72" % taller)
