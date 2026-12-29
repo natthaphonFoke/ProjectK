@@ -56,6 +56,13 @@ func posts() -> Dictionary[int, int]:
 		elif Crafts.RECIPES.has(building.type):
 			var made: int = Crafts.RECIPES[building.type].makes
 			found[made] = found.get(made, 0) + Crafts.MAX_WORKERS
+	if _town.forages:
+		for kind in WorkSystem.WILD:
+			if not _work.wild_cells(kind).is_empty():
+				found[kind] = found.get(kind, 0) + WorkSystem.WILD_WORKERS
+	for kind: int in found.keys():
+		if not _town.stock.is_buying(kind):
+			found.erase(kind)
 	return found
 
 

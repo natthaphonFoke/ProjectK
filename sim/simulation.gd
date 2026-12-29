@@ -156,6 +156,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	initiatives = Initiatives.new(self, _rng)
 	fog = FogOfWar.new(self, map_seed)
 	town.hidden_at = fog.is_hidden
+	fog.changed.connect(_work.forget_cells)
 	town.changed.connect(fog.follow_town)
 	market = Market.new(self)
 	trade.market = market

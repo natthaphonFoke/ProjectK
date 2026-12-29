@@ -21,6 +21,14 @@ const MIN_NEED := 0.2
 ## ระยะกี่ช่องที่ทำให้คะแนนเหลือครึ่งหนึ่ง
 const DISTANCE_SCALE := 20.0
 const RETRY_TIME := 1.0
+## หาของป่าโดยไม่ต้องมีอาคาร ได้น้อยและช้ากว่าไปทำที่อาคาร
+const WILD: Array[Goods.Kind] = [Goods.Kind.MEAT, Goods.Kind.FISH, Goods.Kind.FRUIT]
+const WILD_LOAD := 2
+const WILD_SLOW := 1.4
+const WILD_WORKERS := 2
+const WILD_REACH := 22.0
+## หมายเลขอาคารของงานหาของป่า
+const WILD_PLACE := -1
 
 var _world: WorldMap
 var _town: Town
@@ -32,6 +40,7 @@ var crafts: Crafts
 var market: Market
 ## ช่องที่คนงานของแต่ละอาคารยืนได้ จำไว้จนกว่าเมืองหรือป่าจะเปลี่ยน
 var _cells_of: Dictionary[int, Array] = {}
+var _wild_cells: Dictionary[int, Array] = {}
 
 
 func _init(world: WorldMap, town: Town, zones: WorkZones, pathfinder: Pathfinder, villagers: Array[Villager],
@@ -66,6 +75,7 @@ func assign(villager: Villager) -> bool:
 				expected[other.work_kind] += LOAD
 	var jobs := _nearest_zone_jobs(villager, claimed)
 	_add_building_jobs(jobs, villager, claimed, workers_at)
+	_add_wild_jobs(jobs, villager, claimed)
 	var best: Job = null
 	var best_score := 0.0
 	var second: Job = null
@@ -86,7 +96,7 @@ func assign(villager: Villager) -> bool:
 		villager.reason = Villager.Reason.NO_JOBS if jobs.is_empty() else Villager.Reason.STOCK_FULL
 		return false
 	villager.reason = _reason_for(villager, best, second, expected)
-	if best.building_id and Crafts.RECIPES.has(_town.buildings[best.building_id].type):
+	if best.building_id > 0 and Crafts.RECIPES.has(_town.buildings[best.building_id].type):
 		return crafts.start(villager, _town.buildings[best.building_id], best.cell)
 	villager.task = Villager.Task.GO_TO_WORK
 	villager.work_kind = best.kind
@@ -194,6 +204,45 @@ func _add_building_jobs(jobs: Dictionary[int, Job], villager: Villager,
 			jobs[kind] = Job.new(kind, best, nearest, building.id)
 
 
+## ล่าสัตว์ ตกปลา และเก็บของป่าได้เลยถ้าไม่มีงานที่อาคารให้ทำ
+func _add_wild_jobs(jobs: Dictionary[int, Job], villager: Villager, claimed: Dictionary[Vector2i, bool]) -> void:
+	if not _town.forages:
+		return
+	var busy: Dictionary[int, int] = {}
+	for other in _villagers:
+		if other != villager and other.work_building == WILD_PLACE and other.task in [Villager.Task.GO_TO_WORK, Villager.Task.GATHER]:
+			busy[other.work_kind] = busy.get(other.work_kind, 0) + 1
+	for kind in WILD:
+		if jobs.has(kind) or busy.get(kind, 0) >= WILD_WORKERS or not _town.stock.wants(kind):
+			continue
+		var best := Town.NOWHERE
+		var nearest := INF
+		for cell: Vector2i in wild_cells(kind):
+			var distance := villager.position.distance_squared_to(cell)
+			if distance < nearest and not claimed.has(cell) and _pathfinder.is_reachable(villager.cell(), cell):
+				nearest = distance
+				best = cell
+		if best != Town.NOWHERE:
+			jobs[kind] = Job.new(kind, best, sqrt(nearest), WILD_PLACE)
+
+
+## ที่หาของป่าแต่ละชนิดรอบเมือง เฉพาะที่ไม่อยู่ในหมอก
+func wild_cells(kind: Goods.Kind) -> Array:
+	if _wild_cells.is_empty():
+		for each in WILD:
+			_wild_cells[each] = []
+		for cell in Town.cells_in(Rect2i(_world.heart, Vector2i.ONE).grow(int(WILD_REACH))):
+			if not _world.in_bounds(cell) or Vector2(cell - _world.heart).length() > WILD_REACH or _town.is_hidden(cell):
+				continue
+			if _world.terrain_at(cell) == WorldMap.Terrain.FOREST:
+				var is_edge := Town.NEIGHBORS.any(func(step: Vector2i) -> bool:
+					return _world.in_bounds(cell + step) and _world.terrain_at(cell + step) == WorldMap.Terrain.GRASS)
+				_wild_cells[Goods.Kind.FRUIT if is_edge else Goods.Kind.MEAT].append(cell)
+			elif _world.is_plain(cell) and _town.building_at(cell) == null and _town.decor_at(cell) == &"" and Leisure.water_beside(_town, cell) != Vector2i.ZERO:
+				_wild_cells[Goods.Kind.FISH].append(cell)
+	return _wild_cells[kind]
+
+
 ## ชาวไร่ยืนข้างไร่ พรานเข้าไปในป่ารอบกระท่อม ชาวประมงเดินไปตกปลาริมน้ำใกล้กระท่อม
 func _work_cells(building: Building) -> Array[Vector2i]:
 	if building.type == BuildingTypes.HUNTER:
@@ -206,6 +255,7 @@ func _work_cells(building: Building) -> Array[Vector2i]:
 
 ## เรียกเมื่อเมืองหรือป่าเปลี่ยน
 func forget_cells() -> void:
+	_wild_cells.clear()
 	_cells_of.clear()
 
 
@@ -219,7 +269,7 @@ func advance(villager: Villager, delta: float) -> void:
 			if villager.cell() == villager.work_cell:
 				villager.task = Villager.Task.GATHER
 				var skill := Skills.FOR_GOODS[villager.work_kind]
-				villager.work_left = GATHER_TIME[villager.work_kind] / (1.0 + SPEED_PER_LEVEL * villager.skill_level(skill))
+				villager.work_left = GATHER_TIME[villager.work_kind] * (WILD_SLOW if villager.work_building == WILD_PLACE else 1.0) / (1.0 + SPEED_PER_LEVEL * villager.skill_level(skill))
 			elif not villager.walk_to(villager.work_cell, _pathfinder):
 				villager.drop_task()
 		Villager.Task.GATHER:
@@ -243,6 +293,8 @@ func _pick_up(villager: Villager) -> void:
 	villager.carried_kind = villager.work_kind
 	if villager.work_building == 0:
 		villager.carried = _world.take(villager.work_cell, LOAD)
+	elif villager.work_building == WILD_PLACE:
+		villager.carried = WILD_LOAD
 	else:
 		_town.buildings[villager.work_building].ready -= LOAD
 		villager.carried = LOAD
@@ -269,6 +321,8 @@ func _haul(villager: Villager) -> void:
 func _is_cancelled(villager: Villager) -> bool:
 	if villager.work_building == 0:
 		return not _zones.has(villager.work_cell)
+	if villager.work_building == WILD_PLACE:
+		return villager.work_cell not in wild_cells(villager.work_kind)
 	var building: Building = _town.buildings.get(villager.work_building)
 	return building == null or not building.connected
 

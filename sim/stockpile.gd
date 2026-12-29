@@ -32,6 +32,8 @@ var _amounts: Dictionary[int, int] = {}
 var _low: Dictionary[int, int] = {}
 var _high: Dictionary[int, int] = {}
 var _wanted: Dictionary[int, bool] = {}
+## ของที่เจ้าเมืองปิดรับซื้อ ไม่มีใครออกไปหาจนกว่าจะเปิด
+var _closed: Dictionary[int, bool] = {}
 
 
 func _init(start_capacity: int, start: Dictionary[int, int] = START) -> void:
@@ -183,14 +185,26 @@ func stop_amount(kind: Goods.Kind) -> int:
 ## ควรหาของชนิดนี้เพิ่มหรือไม่ ถึงเป้าสูงแล้วหยุด และเริ่มใหม่เมื่อต่ำกว่าเป้าต่ำ
 ## ระหว่างสองเป้าจะคงคำตอบเดิม คนงานจึงไม่สลับงานไปมา
 func wants(kind: Goods.Kind) -> bool:
-	return _wanted[kind]
+	return _wanted[kind] and not _closed.has(kind)
+
+
+func is_buying(kind: Goods.Kind) -> bool:
+	return not _closed.has(kind)
+
+
+func set_buying(kind: Goods.Kind, on: bool) -> void:
+	if on:
+		_closed.erase(kind)
+	else:
+		_closed[kind] = true
+	changed.emit()
 
 
 func to_data() -> Dictionary:
 	return {
 		"amounts": _amounts.duplicate(), "low": _low.duplicate(),
 		"high": _high.duplicate(), "wanted": _wanted.duplicate(),
-		"allow_overflow": allow_overflow,
+		"allow_overflow": allow_overflow, "closed": _closed.duplicate(),
 	}
 
 
@@ -202,6 +216,7 @@ func load_data(data: Dictionary) -> void:
 	_high.merge(data.high, true)
 	_wanted.merge(data.wanted, true)
 	allow_overflow = data.get("allow_overflow", false)
+	_closed.assign(data.get("closed", {}))
 	changed.emit()
 
 

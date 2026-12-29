@@ -27,6 +27,8 @@ var stock := Stockpile.new(BuildingTypes.STORAGE[BuildingTypes.TOWN_HALL])
 var buildings: Dictionary[int, Building] = {}
 ## ยุคของเมือง (Eras.Era) เป็นตัวกำหนดว่าสร้างอะไรได้
 var era := 0
+## ล่าสัตว์ ตกปลา เก็บของป่าได้โดยไม่ต้องมีอาคาร เปิดใน Main
+var forages := false
 ## มีโรงเรียนที่ใช้งานได้ ทุกคนจึงเก่งขึ้นเร็ว
 var has_school := false
 ## ลานกองไฟของกลุ่มเพื่อนบ้าน
@@ -879,6 +881,8 @@ func nearest_drop_spot(villager: Villager, kind: Goods.Kind, pathfinder: Pathfin
 
 ## เมืองนี้มีทางได้ของชนิดนี้ไหม ของบางอย่างต้องมีอาคารก่อน
 func can_get(kind: Goods.Kind) -> bool:
+	if forages and WorkSystem.WILD.has(kind):
+		return true
 	return not Goods.CRAFTED.has(kind) or buildings.values().any(func(b: Building) -> bool: return b.type == Goods.CRAFTED[kind])
 
 

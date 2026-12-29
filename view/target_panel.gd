@@ -21,13 +21,14 @@ func setup(town: Town) -> void:
 	var heads := HBoxContainer.new()
 	heads.add_theme_constant_override(&"separation", 6)
 	column.add_child(heads)
-	for part: Array in [[&"", "", 104.0], [&"search", "เริ่มหาเมื่อต่ำกว่า", 104.0], [&"", "", 124.0], [&"check", "หยุดเมื่อถึง", 104.0]]:
+	for part: Array in [[&"", "", 104.0], [&"search", "เริ่มหาเมื่อต่ำกว่า", 104.0], [&"", "", 124.0], [&"check", "หยุดเมื่อถึง", 104.0], [&"coin", "รับซื้อ", 74.0]]:
 		var head := HBoxContainer.new()
 		head.alignment = BoxContainer.ALIGNMENT_CENTER
 		head.custom_minimum_size.x = part[2]
 		heads.add_child(head)
 		if part[0]:
-			head.add_child(Kit.image(Kit.glyph(part[0]), 16.0))
+			if part[0] != &"coin":
+				head.add_child(Kit.image(Kit.glyph(part[0]), 16.0))
 			head.add_child(Kit.label(part[1], 13, Kit.SOFT))
 	for kind: int in Skills.FOR_GOODS:
 		_rows[kind] = _create_row(kind)
@@ -56,6 +57,14 @@ func _create_row(kind: Goods.Kind) -> HBoxContainer:
 	middle.add_child(bar)
 	middle.add_child(Kit.image(null, 18.0))
 	row.add_child(_create_stepper(kind, 0, 1))
+	var switch := CheckButton.new()
+	switch.focus_mode = Control.FOCUS_NONE
+	switch.tooltip_text = "เปิดหรือปิดรับซื้อ\nปิดแล้วไม่มีใครออกไปหาของชนิดนี้"
+	switch.button_pressed = _stock.is_buying(kind)
+	switch.toggled.connect(func(on: bool) -> void:
+		if on != _stock.is_buying(kind):
+			_stock.set_buying(kind, on))
+	row.add_child(switch)
 	return row
 
 
@@ -92,9 +101,13 @@ func _refresh() -> void:
 		bar.max_value = _stock.high_target(kind)
 		bar.value = _stock.amount(kind)
 		var is_wanted := _stock.wants(kind)
+		var is_buying := _stock.is_buying(kind)
+		(row.get_child(4) as CheckButton).set_pressed_no_signal(is_buying)
+		for part in 4:
+			(row.get_child(part) as Control).modulate = Color.WHITE if is_buying else Color(1, 1, 1, 0.45)
 		Kit.paint_bar(bar, &"brass" if is_wanted else &"green")
 		bar.tooltip_text = "มี %d" % _stock.amount(kind)
 		var state: TextureRect = row.get_child(2).get_child(1)
 		state.texture = Kit.glyph(&"search" if is_wanted else &"check")
-		state.tooltip_text = "กำลังหา" if is_wanted else "พอแล้ว"
+		state.tooltip_text = "กำลังหา" if is_wanted else "พอแล้ว" if is_buying else "ปิดรับซื้อ"
 	reset_size.call_deferred()

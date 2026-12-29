@@ -5964,3 +5964,47 @@ func test_forgotten_scouts_do_not_all_return() -> void:
 	sim.fog.start_day()
 	check(sim.fog.sightings.all(func(s: Dictionary) -> bool: return s.kind != &"pack"), "and very old news is dropped")
 
+
+func test_town_can_stop_buying_a_good() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 3)
+	var stock := sim.town.stock
+	stock.set_targets(Goods.Kind.WOOD, 95, 100)
+	sim.zones.mark(Rect2i(0, 0, 40, 40), Goods.Kind.WOOD)
+	check(stock.wants(Goods.Kind.WOOD) and sim.jobs.posts().has(Goods.Kind.WOOD), "the town wants wood")
+	stock.set_buying(Goods.Kind.WOOD, false)
+	check(not stock.wants(Goods.Kind.WOOD) and not sim.jobs.posts().has(Goods.Kind.WOOD), "nobody is asked for wood")
+	stock.request(Goods.Kind.WOOD)
+	check(not stock.wants(Goods.Kind.WOOD), "closed means closed")
+	var before := stock.amount(Goods.Kind.WOOD)
+	for i in 1500:
+		sim.tick()
+	check(stock.amount(Goods.Kind.WOOD) <= before, "no wood comes in")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(not copy.town.stock.is_buying(Goods.Kind.WOOD), "the choice is saved")
+	stock.set_buying(Goods.Kind.WOOD, true)
+	check(stock.wants(Goods.Kind.WOOD), "and opened again")
+
+
+func test_people_hunt_and_fish_without_a_building() -> void:
+	var size := Vector2i(64, 64)
+	var sim := Simulation.new(size, MapFinder.find(size, 7000, true, true), true, true)
+	check(not sim.town.can_get(Goods.Kind.FISH), "plain towns need a hut")
+	sim.town.forages = true
+	sim.town.stock.set_buying(Goods.Kind.CROPS, false)
+	var got: Dictionary[int, bool] = {}
+	for i in 4000:
+		sim.tick()
+		for kind in WorkSystem.WILD:
+			if sim.town.stock.amount(kind) > 0:
+				got[kind] = true
+		if got.size() == WorkSystem.WILD.size():
+			break
+	for kind in WorkSystem.WILD:
+		check(got.has(kind) or sim._work.wild_cells(kind).is_empty(), "people bring %s from the wild" % Goods.NAMES[kind])
+	check(sim.town.can_get(Goods.Kind.FISH), "fish shows in the lists")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	copy.town.forages = true
+	for i in 200:
+		copy.tick()
+	check(copy.villagers.size() == sim.villagers.size(), "wild work survives save/load")
+

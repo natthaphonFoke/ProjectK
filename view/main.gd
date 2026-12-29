@@ -450,6 +450,7 @@ func _watch_stories() -> void:
 	# หมอกเมฆหนาปกคลุมแผนที่ + ระบบจ้างคณะสำรวจ (รอกลับมาก่อนเปิดแผนที่)
 	sim.fog.set_enabled(true)
 	sim.fog.is_risky = true
+	sim.town.forages = true
 	sim.market.spot_pay_enabled = true
 	sim.leases.enabled = true
 	if sim.ticks == 0 and sim.town.quarter.is_empty():
