@@ -27,6 +27,22 @@ varying vec3 seen_normal;
 varying vec3 facing;
 varying flat int slot;
 
+// ความกว้างของจุดสีบนพุ่มไม้และเถาวัลย์ เท่ากับ DOT ใน leaf.gdshader
+const float LEAF_DOT = 0.085;
+
+// จุดสีกลมที่ใกล้สุดในเนื้อพุ่ม x ระยะถึงกลางจุด y เลขสุ่มของจุด
+vec2 speckle(vec3 spot) {
+	vec3 home = floor(spot - 0.5);
+	vec2 best = vec2(9.0, 0.0);
+	for (int i = 0; i < 8; i++) {
+		vec3 cell = home + vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
+		vec3 pick = fract(sin(vec3(dot(cell, vec3(127.1, 311.7, 74.7)), dot(cell, vec3(269.5, 183.3, 246.1)), dot(cell, vec3(113.5, 271.9, 124.6)))) * 437.585);
+		float away = distance(spot, cell + 0.5 + (pick - 0.5) * 0.5);
+		best = away < best.x ? vec2(away, pick.x) : best;
+	}
+	return best;
+}
+
 void vertex() {
 	VERTEX *= grown(INSTANCE_CUSTOM.y);
 	vec3 root = MODEL_MATRIX[3].xyz;
@@ -95,9 +111,18 @@ void fragment() {
 	vec3 bright = min(base * vec3(1.08, 1.05, 0.98), vec3(1.0));
 	vec3 color = mix(dim, bright, clamp(light, 0.0, 1.12));
 	if (slot == 9 || slot == 10) {
-		// พุ่มไม้และเถาวัลย์แบ่งสามชั้นเหมือนต้นไม้ (leaf.gdshader) ลายจุดเล็กๆ คือใบในแต้มเดียวกัน
-		float leaves = smoothstep(0.42, 0.58, texture(noise, vec2(at.x + at.y * 0.6, at.z - at.y * 0.8) * 1.15).r);
-		float light_of = UV.y * 0.76 + dot(facing, sun_way) * 0.42 - 0.06 + (fract(mark * 7.31) - 0.5) * 0.20 + (leaves - 0.5) * 0.34;
+		// พุ่มไม้และเถาวัลย์แบ่งสามชั้นและเป็นจุดสีกลมเล็กๆ เหมือนต้นไม้ (leaf.gdshader) ไกลจนจุดเล็กกว่าพิกเซลแล้วเรียบ
+		vec3 spot = at / LEAF_DOT;
+		vec3 wide = fwidth(spot);
+		float crisp = 1.0 - smoothstep(0.30, 0.80, max(wide.x, max(wide.y, wide.z)));
+		vec2 dots = crisp > 0.05 ? speckle(spot) : vec2(0.0, 0.5);
+		// ดอกไม้เล็กอยู่แล้ว ไม่เจาะขอบ
+		if (slot == 9 && dots.x > 0.60 + 0.12 * dots.y) {
+			discard;
+		}
+		float leaves = mix(0.5, dots.y, crisp);
+		base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.80);
+		float light_of = UV.y * 0.76 + dot(facing, sun_way) * 0.42 - 0.06 + (fract(mark * 7.31) - 0.5) * 0.10 + (leaves - 0.5) * 0.34;
 		color = mix(base * (slot == 9 ? vec3(0.42, 0.58, 0.68) : vec3(0.66, 0.54, 0.72)), base * vec3(0.90, 0.95, 0.95), smoothstep(0.02, 0.46, light_of));
 		color = mix(color, min(base * vec3(1.12, 1.09, 0.97) + 0.03, vec3(1.0)), smoothstep(0.56, 0.98, light_of));
 	}

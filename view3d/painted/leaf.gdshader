@@ -43,6 +43,24 @@ vec3 turned(vec3 base, vec3 root, float mark) {
 	return mix(base, warm, season.z * (1.0 - needle) * 0.92 * turns);
 }
 
+// ความกว้างของจุดสีหนึ่งจุดในโลก เท่ากันทุกต้น
+const float DOT = 0.085;
+// จำนวนจุดจากกลางแต้มถึงขอบตามกว้างและสูง
+varying flat vec2 dots_out;
+
+// จุดกลมที่ใกล้สุด xy กลางจุด z ระยะถึงกลางจุด
+vec3 speckle(vec2 spot) {
+	vec2 home = floor(spot - 0.5);
+	vec3 best = vec3(0.0, 0.0, 9.0);
+	for (int i = 0; i < 4; i++) {
+		vec2 cell = home + vec2(float(i & 1), float(i >> 1));
+		vec2 middle = cell + 0.5 + (fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 437.585) - 0.5) * 0.5;
+		float away = distance(spot, middle);
+		best = away < best.z ? vec3(middle, away) : best;
+	}
+	return best;
+}
+
 void vertex() {
 	VERTEX *= grown(INSTANCE_CUSTOM.y) * (1.0 - flower * min(1.0, season.w * 1.6 + season.z * 0.25));
 	if (field > 0.5) {
@@ -85,6 +103,7 @@ void vertex() {
 	// CUSTOM0 คือ UV ชุดที่สาม แต้มกลมอยู่ที่ x 1 ถึง 2 ส่วนอื่นเป็น 0
 	dab = CUSTOM0.x > 0.5 ? vec3(CUSTOM0.x * 2.0 - 3.0, CUSTOM0.y * 2.0 - 1.0, UV2.x) : vec3(0.0);
 	mat3 turn = mat3(MODEL_MATRIX);
+	dots_out = max(vec2(abs(CUSTOM0.z), CUSTOM0.w) * length(turn[0]) / DOT, vec2(1.5));
 	if (CUSTOM0.w > 0.001) {
 		// แต้มใบไม้หันหาคนมองเสมอ ขอบจึงกลมทุกมุมกล้องและไม่ตัดกันเป็นเหลี่ยม (facing_dab ใน tools/blender/dabs.py)
 		// ขนาดติดลบคือแต้มที่ตั้งตรง ใบสนห้อยลง
@@ -113,10 +132,12 @@ void vertex() {
 	tone = paint(mix(dim, min(base * vec3(1.12, 1.09, 0.98), vec3(1.0)), UV.y));
 	depth_of = 0.0;
 	if (grows && flower + field < 0.5) {
+		// สีใบหม่นลงให้เข้าชุดกับทุ่งและหลังคา
+		base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.80);
 		// พุ่มใบสามชั้น: ซอกและใต้พุ่มเข้มอมน้ำเงิน เนื้อพุ่ม และใบฝั่งแดดสว่างอมทอง
 		vec3 faces = normalize(mat3(MODEL_MATRIX) * NORMAL);
 		float sunny = dot(faces, sun_way);
-		float light_of = UV.y * 0.76 + sunny * 0.42 - 0.06 + (fract(UV2.x * 7.31) - 0.5) * 0.20;
+		float light_of = UV.y * 0.76 + sunny * 0.42 - 0.06 + (fract(UV2.x * 7.31) - 0.5) * 0.13;
 		vec3 deep = base * vec3(0.38, 0.55, 0.68);
 		vec3 body = base * vec3(0.86, 0.93, 0.94);
 		// ดอกสีชมพูโดนแดดแล้วอ่อนลงเฉยๆ ไม่กลายเป็นสีส้ม
@@ -139,17 +160,21 @@ void fragment() {
 	float angle = atan(dab.y, dab.x);
 	float leaf_tone = 1.0;
 	if (depth_of > 0.5) {
-		// แต้มของพุ่มใบเป็นกระจุกใบเล็กหกใบ กว้างยาวและสว่างไม่เท่ากัน ระหว่างใบเห็นเงาข้างใน
-		float turn = (angle + 0.42 * sin(angle * 2.0 + dab.z * 23.0) + 0.25 * sin(angle * 3.0 + dab.z * 51.0)) * 0.9549 + dab.z * 6.0;
-		float leaf = floor(turn);
-		float across = abs(fract(turn) - 0.5) * 2.0;
-		float pick = fract(sin(mod(leaf, 6.0) * 12.99 + dab.z * 78.2) * 437.5);
-		float tip = mix(1.0, 0.62 - 0.10 * pick, pow(across, 1.6)) - 0.30 * pick * pick;
+		// แต้มของพุ่มใบกลางทึบ ขอบแตกเป็นจุดสีกลมเล็กๆ เหมือนแตะด้วยปลายพู่กัน
+		vec2 spot = dab.xy * dots_out + dab.z * 37.0;
+		// ไกลจนจุดเล็กกว่าพิกเซลแล้วเหลือแต้มกลมเรียบ ไม่ระยิบ
+		float crisp = 1.0 - smoothstep(0.30, 0.80, max(fwidth(spot.x), fwidth(spot.y)));
+		vec3 dots = crisp > 0.05 ? speckle(spot) : vec3(spot, 0.0);
 		float out_by = length(dab.xy);
-		if (out_by > tip) {
+		float luck = fract(sin(dot(dots.xy, vec2(12.99, 78.23))) * 437.5);
+		// จุดนับจากกลางของมันเอง จึงอยู่ครบทั้งจุดหรือหายทั้งจุด ยิ่งไกลกลางแต้มยิ่งเหลือน้อย
+		float dot_out = length((dots.xy - dab.z * 37.0) / dots_out);
+		bool kept = dots.z < 0.40 + 0.16 * luck && dot_out + 0.42 * luck < 1.0;
+		if (crisp > 0.05 ? out_by > mix(0.78, 0.48, crisp) && !kept : out_by > 0.78) {
 			discard;
 		}
-		leaf_tone = (0.90 + 0.20 * pick) * (1.0 - 0.16 * smoothstep(0.70, 1.0, across) * smoothstep(0.15, 0.5, out_by));
+		// แต่ละจุดสว่างไม่เท่ากัน แต้มใหญ่จึงกลืนเป็นพุ่มเดียว ไม่เห็นเป็นแผ่นๆ
+		leaf_tone = 1.0 + (luck - 0.5) * 0.28 * crisp * smoothstep(0.62, 0.40, dots.z);
 	} else if (length(dab.xy) > 0.92 + 0.035 * sin(angle * 5.0 + dab.z * 30.0) + 0.045 * sin(angle * 2.0 + dab.z * 17.0)) {
 		discard;
 	}
