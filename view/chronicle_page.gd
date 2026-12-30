@@ -14,7 +14,7 @@ const MARKS: Dictionary[Chronicle.Kind, Array] = {
 	Chronicle.Kind.CONQUERED: [&"swords", Kit.GOOD], Chronicle.Kind.SIEGE: [&"swords", Kit.GOOD], Chronicle.Kind.SAVED: [&"heart", Kit.GOOD],
 	Chronicle.Kind.STARVED: [&"heart", Kit.BAD], Chronicle.Kind.KILLED: [&"heart", Kit.BAD], Chronicle.Kind.LOST_FAR: [&"heart", Kit.BAD],
 	Chronicle.Kind.DIED_ILL: [&"heart", Kit.BAD], Chronicle.Kind.FIRE: [&"alert", Kit.BAD], Chronicle.Kind.FESTIVAL: [&"festival", Kit.INK],
-	Chronicle.Kind.SHOP: [&"hammer", Kit.INK], Chronicle.Kind.STORY: [&"letter", Kit.INK], Chronicle.Kind.HELPED_TOWN: [&"sack", Kit.INK],
+	Chronicle.Kind.DISCOVERY: [&"potion_heal", Kit.TITLE], Chronicle.Kind.SHOP: [&"hammer", Kit.INK], Chronicle.Kind.STORY: [&"letter", Kit.INK], Chronicle.Kind.HELPED_TOWN: [&"sack", Kit.INK],
 	Chronicle.Kind.ARRIVED: [&"people", Kit.SOFT], Chronicle.Kind.MOVED_OUT: [&"leave", Kit.SOFT]}
 
 var _sim: Simulation

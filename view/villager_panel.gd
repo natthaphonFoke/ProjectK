@@ -296,6 +296,8 @@ static func activity(villager: Villager) -> String:
 		Villager.Task.PERFORM:
 			if Shifts.is_keeping(villager):
 				return "กำลังไปเปิดโรงเตี๊ยมกะดึก" if villager.is_walking() else "เฝ้าโรงเตี๊ยมกะดึก เล่นพิณให้แขก"
+			if Potions.is_alchemist(villager) and villager.shift == Villager.Shift.NIGHT and not villager.is_walking():
+				return "กำลังเคี่ยวยาหน้าเรือนสมุนไพร"
 			return "กำลังแสดงที่โรงละคร" if villager.post == BuildingTypes.THEATER else "ประจำอยู่ที่" + BuildingTypes.NAMES.get(villager.post, "งาน")
 		Villager.Task.GO_TO_CARE:
 			return "กำลังไปหาหมอ" if villager.ill > 0.0 else "กำลังไปเรือนฟื้นฟู"

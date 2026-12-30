@@ -90,6 +90,7 @@ var water: Water
 var initiatives: Initiatives
 var notices: Notices
 var fitness: Fitness
+var potions: Potions
 var fog: FogOfWar
 var market: Market
 var _next_villager_id := 1
@@ -169,6 +170,9 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	jobs.keeps_shop = works.shop_of
 	notices = Notices.new(self)
 	fitness = Fitness.new(self)
+	potions = Potions.new(self)
+	battle.potions = potions
+	expeditions.skirmish.potions = potions
 	heroes.fitness = fitness
 	battle.fitness = fitness
 	tavern.fitness = fitness
@@ -295,6 +299,7 @@ func tick() -> void:
 	stories.tick(ticks, STEP)
 	notices.tick(ticks)
 	fitness.tick(ticks)
+	potions.tick(ticks)
 	initiatives.tick(ticks, STEP)
 	fog.tick(ticks, STEP)
 	market.tick(ticks, STEP)
@@ -430,7 +435,7 @@ func _bury(villager: Villager, how: Chronicle.Kind) -> void:
 func _decide(villager: Villager) -> bool:
 	var now_hour := hour()
 	return departures.seek_exit(villager, now_hour) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or shifts.seek_night_out(villager, now_hour) or rest.seek_sleep(villager, now_hour) \
-		or sickness.seek(villager, now_hour) or fitness.seek(villager, now_hour) or shifts.seek_duty(villager, now_hour) or water.seek(villager, now_hour) \
+		or sickness.seek(villager, now_hour) or fitness.seek(villager, now_hour) or potions.seek(villager, now_hour) or shifts.seek_duty(villager, now_hour) or water.seek(villager, now_hour) \
 		or (minds.works_late(villager, now_hour) and _work.assign(villager)) \
 		or minds.seek_practice(villager, now_hour) or obsession.seek(villager, now_hour) \
 		or neighbors.seek_company(villager, now_hour < EVENING) \
@@ -447,7 +452,7 @@ func _end_work_day(homes: int) -> void:
 	wages.book.wages += odd
 	wages.improve_a_home()
 	jobs.end_day()
-	for villager in villagers:
+	for villager in Heroes.by_merit(villagers) if fitness.enabled else villagers:
 		if heroes.spark(villager):
 			break
 	wages.start_day()
@@ -506,7 +511,7 @@ func to_data() -> Dictionary:
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
-		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "notices": notices.to_data(), "fitness": fitness.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(), "sagas": sagas.to_data(),
+		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "notices": notices.to_data(), "fitness": fitness.to_data(), "potions": potions.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(), "sagas": sagas.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -557,6 +562,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.initiatives.load_data(data.get("initiatives", {}), sim.ticks)
 	sim.notices.load_data(data.get("notices", {}))
 	sim.fitness.load_data(data.get("fitness", {}))
+	sim.potions.load_data(data.get("potions", {}))
 	sim.market.load_data(data.get("market", {}))
 	sim.leases.load_data(data.get("leases", {}))
 	sim.shops.load_data(data.get("shops", {}))

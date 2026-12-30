@@ -32,6 +32,7 @@ const TAUNT_SECONDS := 3.0
 ## ศัตรูไม่ได้อยู่ครบทุกตัวตลอดการสู้ ใช้ตอนคิดโอกาสชนะ
 const CROWD_SHARE := 0.6
 
+var potions: Potions
 var _rng: RandomNumberGenerator
 var _memories: Memories
 
@@ -57,6 +58,8 @@ func begin(trip: Trip, kind: Foe.Kind, count: int) -> void:
 	trip.round_left = ROUND
 	for who in trip.members:
 		who.skill_wait = 0.0
+		if potions:
+			potions.brace(who)
 		trip.before[who.id] = who.health
 		who.deeds[Battle.Deed.FOUGHT] = who.deeds.get(Battle.Deed.FOUGHT, 0) + 1
 		_memories.record(who, Memories.Kind.FOUGHT, Foe.NAMES[kind])
@@ -99,6 +102,8 @@ func play(trip: Trip) -> Result:
 		victim.health = maxf(victim.health - power, 0.0)
 		_memories.record(victim, Memories.Kind.WOUNDED if victim.health > 0.0 else Memories.Kind.FELL, Foe.NAMES[trip.foe_kind])
 		bitten.emit(trip, id, victim, power)
+		if potions:
+			potions.heal(victim)
 	trip.taunt_left = maxf(trip.taunt_left - ROUND, 0.0)
 	return Result.LOST if standing(trip).is_empty() else Result.GOING
 
@@ -123,7 +128,7 @@ static func odds(people: Array[Villager], kind: Foe.Kind, many: int) -> float:
 	var daze := 0.0
 	for who in people:
 		force += _force_of(who, crowd)
-		toughness += maxf(who.health - _give_up(who), 0.0) / Heroes.soften(who, 1.0)
+		toughness += (maxf(who.health - _give_up(who), 0.0) + Potions.reserve(who)) / Heroes.soften(who, 1.0)
 		if who.hero == Heroes.Kind.HEALER:
 			healing += Heroes.HEAL * Heroes.power_of(who) / _skill_time(who) * minf(people.size(), 4.0) * 0.5
 		elif who.hero == Heroes.Kind.HAMMER:

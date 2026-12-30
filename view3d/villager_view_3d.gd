@@ -510,7 +510,7 @@ func _carry_gear() -> void:
 		_lantern.visible = is_lit
 		# คนที่แค่เดินผ่านไม่ใช้ดวงไฟจริง เก็บไว้ให้ยามกับคนกะดึก
 		_lantern.get_child(-1).visible = villager.task == Villager.Task.WATCH or villager.shift != Villager.Shift.DAY
-	var is_open := Shifts.is_keeping(villager) and not villager.is_walking()
+	var is_open := Shifts.is_keeping(villager) and not villager.is_walking() or Potions.is_brewing(villager)
 	var glows := (is_lit or is_open) and Rest.is_late(_sim.hour())
 	if glows and _glow == null:
 		_glow = NightGlow.new()
@@ -654,11 +654,11 @@ func tag_height() -> float:
 
 
 ## ชื่อท่าลอยขึ้นจากหัว
-func shout(text: String) -> void:
+func shout(text: String, color := Color.TRANSPARENT) -> void:
 	var label := _create_call()
 	label.text = text
 	label.font_size = 24
-	label.modulate = SkillEffect.COLORS[villager.hero].lightened(0.35)
+	label.modulate = color if color.a > 0.0 else SkillEffect.COLORS[villager.hero].lightened(0.35)
 	label.position.y = HERO_HEIGHT + 0.25
 	add_child(label)
 	label.show()

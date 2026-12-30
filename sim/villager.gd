@@ -28,7 +28,7 @@ const SAVED_FIELDS: Array[String] = [
 	"talent", "gift", "ambition", "dream", "lesson", "trade", "trade_days",
 	"labor", "sold", "idle", "meals", "purse", "unpaid", "shame", "post", "post_days", "served", "craze", "mastery", "mentor", "is_master",
 	"ill", "cure", "care", "well_until", "helped", "shift", "owed",
-	"strength", "agility", "vigor", "gear", "boost", "boost_left", "course",
+	"strength", "agility", "vigor", "gear", "boost", "boost_left", "course", "potions", "tonic_left", "life",
 ]
 
 var id: int
@@ -120,6 +120,11 @@ var gear := 0
 ## อย่างที่เก่งขึ้นชั่วคราวจากจานพิเศษ -1 คือไม่มี และฤทธิ์เหลือกี่วินาที
 var boost := -1
 var boost_left := 0.0
+## ขวดยาที่พก (Potions.Kind -> จำนวน) และยาเพิ่มแรงยังมีฤทธิ์กี่วินาที
+var potions: Dictionary[int, int] = {}
+var tonic_left := 0.0
+## คุณภาพชีวิตช่วงหลัง 0 ถึง 1 ระบบ Fitness คิดให้ใหม่เรื่อยๆ
+var life := 0.0
 ## อย่างที่กำลังจ่ายเงินฝึกอยู่ -1 คือซ้อมเองตามปกติ
 var course := -1
 ## จำนวนวันที่ทำงานแล้วไม่ได้ค่าจ้าง
@@ -176,9 +181,9 @@ func trained(stat: int) -> float:
 	return strength if stat == Fitness.Stat.STRENGTH else agility if stat == Fitness.Stat.AGILITY else vigor
 
 
-## รวมฤทธิ์ของจานพิเศษที่เพิ่งกิน
+## รวมฤทธิ์ของจานพิเศษและยาที่เพิ่งกิน
 func stat(kind: int) -> float:
-	return trained(kind) + (Fitness.BOOST if boost == kind else 0.0)
+	return trained(kind) + (Fitness.BOOST if boost == kind else 0.0) + (Potions.TONIC if tonic_left > 0.0 and kind == Fitness.Stat.STRENGTH else 0.0)
 
 
 func train(kind: int, gain: float) -> void:
@@ -239,5 +244,7 @@ func load_data(data: Dictionary) -> void:
 			practice.assign(data.practice)
 		elif field == "deeds":
 			deeds.assign(data.deeds)
+		elif field == "potions":
+			potions.assign(data.potions)
 		else:
 			set(field, data[field])

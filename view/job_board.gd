@@ -22,6 +22,7 @@ func setup(sim: Simulation) -> void:
 	column.add_child(_rows)
 	sim.shops.changed.connect(_fill)
 	sim.town.changed.connect(_fill)
+	sim.potions.changed.connect(_fill)
 
 
 func open() -> void:
@@ -73,6 +74,8 @@ func _card(type: StringName, has_line: bool) -> Control:
 	words.add_child(line)
 	if type in Shops.SERVICES:
 		words.add_child(Kit.label(Shops.DUTIES[type], 12, Kit.SOFT))
+		if type == BuildingTypes.HERBALIST and _sim.potions.enabled:
+			_add_potions(words)
 	elif Shops.RECIPES.has(type):
 		var stock := 0
 		for building: Building in _sim.town.buildings.values():
@@ -91,6 +94,36 @@ func _card(type: StringName, has_line: bool) -> Control:
 	if shops.wanted(type) > staff.size() and shops.offer(type) < shops.recommended(type):
 		words.add_child(Kit.button("ตั้งตามราคาตลาด (%d)" % shops.recommended(type), null, func() -> void: shops.set_offer(type, shops.recommended(type)), 11))
 	return cell
+
+
+## ขวดยาสามชนิด: กดขวดที่ยังไม่รู้สูตรเพื่อคิดค้นอันนั้นก่อน
+func _add_potions(words: VBoxContainer) -> void:
+	var potions := _sim.potions
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 4)
+	words.add_child(row)
+	for kind: Potions.Kind in Potions.Kind.values():
+		var text := "%d ขวด" % potions.shelf[kind] if potions.is_known(kind) else "%d%%" % floori(potions.known[kind] * 100.0)
+		var bottle := Kit.button(text, Kit.potion(kind), potions.choose.bind(kind), 12)
+		bottle.add_theme_constant_override(&"icon_max_width", 20)
+		bottle.disabled = potions.is_known(kind)
+		var hint := "%s\n%s\nปรุงหนึ่งขวดใช้%s 1 ขายขวดละ %d เหรียญ" % [Potions.NAMES[kind], Potions.HINTS[kind], Goods.NAMES[Potions.USES[kind]], Potions.PRICES[kind]]
+		if not potions.is_known(kind):
+			hint += "\n" + ("กำลังคิดค้นอยู่" if potions.project == kind else "คลิกเพื่อคิดค้นอันนี้ก่อน")
+			bottle.modulate = Color.WHITE if potions.project == kind else Color(1, 1, 1, 0.6)
+		bottle.tooltip_text = hint
+		row.add_child(bottle)
+	var lack := potions.lacking()
+	if lack != -1:
+		words.add_child(Kit.label("ต้องมี%sในคลังมากกว่านี้จึงจะทำต่อได้" % Goods.NAMES[lack], 12, Kit.WARN))
+	var free := CheckButton.new()
+	free.text = "ให้ยานักสู้ของเมืองฟรี"
+	free.focus_mode = Control.FOCUS_NONE
+	free.add_theme_font_size_override(&"font_size", 12)
+	free.button_pressed = potions.is_free_for_fighters
+	free.tooltip_text = "ฮีโร่ ยามเมือง คนกล้า และคนที่อยากเป็นฮีโร่ รับยาได้โดยไม่ต้องจ่าย\nเมืองเสียรายได้จากยา แต่ทุกคนมียาติดตัวตอนมีภัย"
+	free.toggled.connect(func(on: bool) -> void: potions.is_free_for_fighters = on)
+	words.add_child(free)
 
 
 func _stepper(symbol: StringName, hint: String, text: String, change: Callable) -> Control:

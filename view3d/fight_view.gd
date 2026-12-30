@@ -51,6 +51,7 @@ func setup(sim: Simulation) -> void:
 	fights.bitten.connect(_on_bitten)
 	fights.felled.connect(_on_felled)
 	fights.used_skill.connect(_on_skill)
+	sim.potions.drunk.connect(_on_drunk)
 
 
 ## เริ่มดูการสู้นี้ เปิดกลางคันก็ได้
@@ -256,6 +257,18 @@ func _on_skill(trip: Trip, who: Villager) -> void:
 				if not other.is_down and other.shown < other.villager.health:
 					other.be_hit(other.villager.health)
 		_shake = 0.5)
+
+
+func _on_drunk(who: Villager, kind: Potions.Kind) -> void:
+	if _trip == null or not _ours.has(who.id):
+		return
+	_later(SPREAD, func() -> void:
+		if not _ours.has(who.id):
+			return
+		var fighter := _ours[who.id]
+		_say(Potions.NAMES[kind], fighter.position + Vector3(0, 1.35, 0), World3DView.POTION_COLORS[kind], 0.8)
+		if not fighter.is_down and fighter.shown < who.health:
+			fighter.be_hit(who.health))
 
 
 ## ตัวเลขและคำที่ลอยขึ้นแล้วหาย

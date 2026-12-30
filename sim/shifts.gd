@@ -1,6 +1,6 @@
 class_name Shifts
 extends RefCounted
-## กะทำงาน: ยามเมืองกับคนเฝ้าโรงเตี๊ยมตื่นกลางคืนและนอนกลางวัน คนทำขนมปังลุกมาอบตั้งแต่เช้ามืด
+## กะทำงาน: ยามเมือง คนเฝ้าโรงเตี๊ยม และนักปรุงยาตื่นกลางคืนและนอนกลางวัน คนทำขนมปังลุกมาอบตั้งแต่เช้ามืด
 ## โรงเตี๊ยมที่มีคนเฝ้ากะดึกเปิดถึงตีสอง คนที่ยังไม่อยากนอนแวะไปนั่งได้
 
 signal changed(villager: Villager)
@@ -18,6 +18,7 @@ const OUT_CHANCE := 0.25
 const OUT_LIKED := 0.35
 const TOO_TIRED := 0.9
 const NAMES: Array[String] = ["กะกลางวัน", "กะดึก", "กะเช้ามืด"]
+const BREWING := "คิดค้นและปรุงยาตอนกลางคืนที่เงียบ"
 const WORK_NAMES: Dictionary[int, String] = {Villager.Shift.NIGHT: "เปิดโรงเตี๊ยมถึงตีสอง", Villager.Shift.DAWN: "อบขนมปังตั้งแต่เช้ามืด"}
 
 var enabled := false
@@ -38,6 +39,11 @@ static func is_guard(villager: Villager) -> bool:
 	return villager.post == BuildingTypes.GUARD_HALL
 
 
+## กะนี้ของคนนี้ทำอะไร ว่างถ้าเป็นกะกลางวัน
+static func work_of(villager: Villager) -> String:
+	return BREWING if villager.shift == Villager.Shift.NIGHT and Potions.is_alchemist(villager) else WORK_NAMES.get(villager.shift, "")
+
+
 func tick(now: int) -> void:
 	if enabled and now % CHECK_TICKS == 0:
 		update()
@@ -51,8 +57,9 @@ func update() -> void:
 			if is_guard(villager) and _is_fit(villager):
 				on_shift[villager.id] = Villager.Shift.NIGHT
 		if not _open(BuildingTypes.TAVERN).is_empty():
-			_pick(on_shift, Goods.Kind.ALE, 1, Villager.Shift.NIGHT, Traits.Kind.NIGHT_OWL, Traits.Kind.EARLY_BIRD)
-		_pick(on_shift, Goods.Kind.BREAD, _open(BuildingTypes.BAKERY).size(), Villager.Shift.DAWN, Traits.Kind.EARLY_BIRD, Traits.Kind.NIGHT_OWL)
+			_pick(on_shift, _sim.jobs.workers_of(Goods.Kind.ALE), 1, Villager.Shift.NIGHT, Traits.Kind.NIGHT_OWL, Traits.Kind.EARLY_BIRD)
+		_pick(on_shift, _sim.potions.night_staff(), 1, Villager.Shift.NIGHT, Traits.Kind.NIGHT_OWL, Traits.Kind.EARLY_BIRD)
+		_pick(on_shift, _sim.jobs.workers_of(Goods.Kind.BREAD), _open(BuildingTypes.BAKERY).size(), Villager.Shift.DAWN, Traits.Kind.EARLY_BIRD, Traits.Kind.NIGHT_OWL)
 	for villager in _sim.villagers:
 		var shift: int = on_shift.get(villager.id, Villager.Shift.DAY)
 		if villager.shift != shift:
@@ -79,7 +86,7 @@ func seek_duty(villager: Villager, hour: float) -> bool:
 		return false
 	match villager.shift:
 		Villager.Shift.NIGHT:
-			return is_within(hour, TAVERN_HOURS) and _sim.shops.go_near(villager, BuildingTypes.TAVERN, Villager.Task.PERFORM, TURN_SECONDS)
+			return is_within(hour, TAVERN_HOURS) and _sim.shops.go_near(villager, BuildingTypes.HERBALIST if Potions.is_alchemist(villager) else BuildingTypes.TAVERN, Villager.Task.PERFORM, TURN_SECONDS)
 		Villager.Shift.DAWN:
 			return is_within(hour, BAKERY_HOURS) and _bake(villager)
 	return false
@@ -94,7 +101,7 @@ func late_tavern() -> Building:
 
 
 static func is_keeping(villager: Villager) -> bool:
-	return villager.shift == Villager.Shift.NIGHT and villager.task == Villager.Task.PERFORM and not is_guard(villager)
+	return villager.shift == Villager.Shift.NIGHT and villager.task == Villager.Task.PERFORM and not is_guard(villager) and not Potions.is_alchemist(villager)
 
 
 ## คนกะดึกและกะเช้ามืดที่ลุกมาทำงานอยู่ ไม่นับคนที่เฝ้ายาม
@@ -111,9 +118,9 @@ func load_data(data: Dictionary) -> void:
 	enabled = data.get("enabled", false)
 
 
-## คนที่มีงานประจำนี้ เลือกคนที่ทำกะนี้อยู่แล้วก่อน แล้วจึงดูนิสัย
-func _pick(on_shift: Dictionary[int, int], trade: Goods.Kind, count: int, shift: Villager.Shift, likes: Traits.Kind, hates: Traits.Kind) -> void:
-	var able := _sim.jobs.workers_of(trade).filter(func(who: Villager) -> bool: return _is_fit(who) and not on_shift.has(who.id))
+## เลือกจากคนที่ทำงานนี้ได้ เอาคนที่ทำกะนี้อยู่แล้วก่อน แล้วจึงดูนิสัย
+func _pick(on_shift: Dictionary[int, int], people: Array[Villager], count: int, shift: Villager.Shift, likes: Traits.Kind, hates: Traits.Kind) -> void:
+	var able := people.filter(func(who: Villager) -> bool: return _is_fit(who) and not on_shift.has(who.id))
 	var rank := func(who: Villager) -> int:
 		return who.id + (0 if who.shift == shift else 1000000) + (0 if likes in who.traits else 200000 if hates in who.traits else 100000)
 	able.sort_custom(func(a: Villager, b: Villager) -> bool: return rank.call(a) < rank.call(b))

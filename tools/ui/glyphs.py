@@ -408,6 +408,35 @@ def vigor(p):
     p.slab(WHITE, 29, 42, 71, 56, 4)
 
 
+def bottle(p, color, light):
+    """ขวดยาก้นกลม"""
+    p.slab(PALE, 40, 18, 60, 48, 4)
+    p.disc(PALE, 50, 62, 33, 30)
+    p.disc(color, 50, 65, 27, 23)
+    p.disc(light, 38, 58, 7, 6)
+    p.slab(WOOD, 38, 6, 62, 21, 4)
+    p.slab(GOLD, 35, 26, 65, 34, 3)
+
+
+@glyph
+def potion_heal(p):
+    bottle(p, RED, (255, 170, 160))
+    p.slab(WHITE, 47, 56, 54, 80, 2)
+    p.slab(WHITE, 38, 64, 63, 71, 2)
+
+
+@glyph
+def potion_strength(p):
+    bottle(p, ORANGE, (255, 214, 150))
+    p.poly(WHITE, (50, 52), (64, 67), (56, 67), (56, 82), (44, 82), (44, 67), (36, 67))
+
+
+@glyph
+def potion_stamina(p):
+    bottle(p, BLUE, (176, 214, 250))
+    p.poly(WHITE, (56, 50), (38, 70), (49, 70), (44, 86), (63, 64), (52, 64))
+
+
 @glyph
 def armor(p):
     """เกราะอก"""

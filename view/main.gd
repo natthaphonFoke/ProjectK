@@ -63,6 +63,7 @@ var _town_view: Dictionary = {}
 @onready var _villager_panel: VillagerPanel = $UI/VillagerPanel
 @onready var _work_panel: WorkPanel = $UI/WorkPanel
 @onready var _person_panel: PersonPanel = $UI/Side/PersonPanel
+var _job_board: JobBoard
 @onready var _home_panel: HomePanel = $UI/Side/HomePanel
 @onready var _modes: ModeBar = $UI/ModeBar
 @onready var _talk_panel: TalkPanel = $UI/TalkPanel
@@ -474,6 +475,7 @@ func _watch_stories() -> void:
 	sim.initiatives.enabled = true
 	sim.notices.enabled = true
 	sim.fitness.enabled = true
+	sim.potions.enabled = true
 	var initiative_panel := InitiativePanel.new()
 	$UI/Side.add_child(initiative_panel)
 	initiative_panel.setup(sim)
@@ -501,8 +503,8 @@ func _watch_stories() -> void:
 	sim.sagas.enabled = true
 	sim.town.quarter.makes_room = true
 	sim.shifts.changed.connect(func(who: Villager) -> void:
-		if Shifts.WORK_NAMES.has(who.shift) and not Shifts.is_guard(who):
-			_messages.post("%s รับ%s %s" % [who.name, Shifts.NAMES[who.shift], Shifts.WORK_NAMES[who.shift]], Kit.BLUE))
+		if Shifts.work_of(who) and not Shifts.is_guard(who):
+			_messages.post("%s รับ%s %s" % [who.name, Shifts.NAMES[who.shift], Shifts.work_of(who)], Kit.BLUE))
 	sim.sickness.caught.connect(func(who: Villager) -> void:
 		_messages.post("%s ไม่สบาย" % who.name + ("" if sim.sickness.staff() else " เรือนสมุนไพรช่วยให้หายเร็วขึ้น"), Kit.WARN))
 	sim.sickness.worsened.connect(func(who: Villager) -> void:
@@ -538,6 +540,7 @@ func _watch_stories() -> void:
 	var scout_panel := ScoutPanel.new()
 	$UI/Side.add_child(scout_panel)
 	var board := JobBoard.new()
+	_job_board = board
 	$UI/Side.add_child(board)
 	board.setup(sim)
 	_work_panel.board_requested.connect(func() -> void:
@@ -551,6 +554,9 @@ func _watch_stories() -> void:
 	sim.obsession.perfected.connect(func(who: Villager) -> void:
 		if not Heroes.is_hero(who):
 			_news.announce(Announcer.Kind.HERO, "ปรมาจารย์คนใหม่ของเมือง", "%s %s" % [Obsession.MASTER_NAMES[who.craze], who.name], who))
+	sim.potions.discovered.connect(func(kind: Potions.Kind, by: Villager) -> void:
+		_news.announce(Announcer.Kind.HERO, "คิดค้น%sได้แล้ว" % Potions.NAMES[kind], "ฝีมือของ %s" % by.name, by)
+		_messages.post("%s: %s" % [Potions.NAMES[kind], Potions.HINTS[kind]], Kit.GOOD))
 	sim.fitness.geared.connect(func(who: Villager) -> void:
 		if Heroes.is_hero(who):
 			_messages.post("%s เก็บเงินซื้อ%sได้แล้ว" % [who.name, Fitness.GEAR_NAMES[who.gear]], Kit.GOOD))
@@ -699,7 +705,8 @@ func _watch_raids() -> void:
 	_hero_bar.hero_chosen.connect(_person_panel.open.bind(true))
 	sim.heroes.risen.connect(func(villager: Villager) -> void:
 		_news.announce(Announcer.Kind.HERO, "ฮีโร่คนใหม่ของหมู่บ้าน", "%s %s" % [Heroes.NAMES[villager.hero], villager.name], villager)
-		_messages.post("★ %s กลายเป็น%sของหมู่บ้าน!" % [villager.name, Heroes.NAMES[villager.hero]], Kit.TITLE))
+		var how := " ด้วยการฝึกและดูแลตัวเอง" if Heroes.by_investment(villager) >= 1.0 else ""
+		_messages.post("★ %s กลายเป็น%sของหมู่บ้าน%s!" % [villager.name, Heroes.NAMES[villager.hero], how], Kit.TITLE))
 	sim.heroes.leveled.connect(func(villager: Villager) -> void:
 		_messages.post("★ %s เก่งขึ้นเป็นระดับ %d" % [villager.name, Heroes.level_of(villager)], Kit.TITLE))
 	_save_menu.level_picker.level = sim.raids.level
@@ -812,6 +819,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_close_windows(null)
 
 
+func _potions_text() -> String:
+	var lines := PackedStringArray()
+	for kind: Potions.Kind in Potions.Kind.values():
+		if sim.potions.is_known(kind):
+			lines.append("%s %d ขวด" % [Potions.NAMES[kind], sim.potions.shelf[kind]])
+		elif sim.potions.project == kind:
+			lines.append("กำลังคิดค้น%s %d%%" % [Potions.NAMES[kind], floori(sim.potions.known[kind] * 100.0)])
+	return "\n" + "\n".join(lines) + "\nคลิกเพื่อเลือกสูตร"
+
+
 ## คลิกคนเพื่อดูประวัติ คลิกที่ว่างเพื่อปิด
 func _unhandled_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
@@ -838,6 +855,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif building and building.type == BuildingTypes.COTTAGE:
 		_person_panel.close()
 		_home_panel.open(building)
+	elif building and building.is_done() and building.type == BuildingTypes.HERBALIST:
+		_person_panel.close()
+		_home_panel.close()
+		_job_board.open()
 	else:
 		_person_panel.close()
 		_home_panel.close()
@@ -945,6 +966,8 @@ func _update_info() -> void:
 		info += "\nบนชั้นมี%s %d ชิ้น ชิ้นละ %d เหรียญ" % [Shops.WARES[building.type], int(building.ready), sim.shops.price_of(building.type)]
 		var staff: Array = sim.shops.staff_of(building.type).map(func(who: Villager) -> String: return who.name)
 		info += "\n%s: %s" % [Shops.TITLES[building.type], ", ".join(staff) if staff else "ยังไม่มีคนทำ"]
+	if building and building.type == BuildingTypes.HERBALIST and sim.potions.enabled:
+		info += _potions_text()
 	if building and building.type == BuildingTypes.COTTAGE:
 		if building.tier > 0:
 			var uses := Taxes.uses_of(building)

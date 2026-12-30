@@ -88,6 +88,7 @@ const FOOD_LIFE := 0.15
 const CARE_LIFE := 0.15
 const MOST_CARE := 0.3
 const LIFE_DAYS := 3.0
+const LIFE_TICKS := 400
 
 var enabled := false
 var _sim: Simulation
@@ -104,6 +105,9 @@ func _init(sim: Simulation) -> void:
 func tick(now: int) -> void:
 	if now % CHECK_TICKS:
 		return
+	if enabled and now % LIFE_TICKS == 0:
+		for villager in _sim.residents():
+			villager.life = quality_of(villager)
 	for villager in _sim.residents():
 		if villager.boost != -1:
 			villager.boost_left -= CHECK_TICKS * Simulation.STEP
@@ -176,6 +180,7 @@ func begin_course(villager: Villager) -> void:
 		return
 	villager.purse -= fee
 	_trained[villager.id] = _sim.day()
+	_sim.potions.prime(villager)
 	var coach := _coach_of(villager)
 	if coach:
 		coach.purse += COACH_COINS
@@ -189,6 +194,8 @@ func finish_course(villager: Villager) -> void:
 	var gain := GAIN * Minds.LEARNING[villager.talent] * (1.0 - villager.trained(stat) / MOST)
 	if villager.boost == stat:
 		gain *= FED
+	if villager.tonic_left > 0.0:
+		gain *= Potions.TONIC_GAIN
 	if _coach_of(villager):
 		gain *= COACHED
 	var before := int(villager.trained(stat))

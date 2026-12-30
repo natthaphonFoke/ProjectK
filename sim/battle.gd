@@ -87,6 +87,7 @@ var _bonds: Bonds
 var _rest: Rest
 var heroes: Heroes
 var fitness: Fitness
+var potions: Potions
 
 
 func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: RandomNumberGenerator, memories: Memories,
@@ -297,6 +298,8 @@ func wound(who: Villager, damage: float, enemy: Foe) -> void:
 		sagas.took(who, damage)
 	_memories.record(who, Memories.Kind.WOUNDED, Foe.NAMES[enemy.kind])
 	if who.health > 0.0:
+		if potions:
+			potions.heal(who)
 		if who.task not in TASKS:
 			who.drop_task()
 		return

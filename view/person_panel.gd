@@ -275,7 +275,7 @@ func _show_life() -> void:
 	var path: Control = _bars[&"star"].get_parent()
 	path.visible = not Heroes.is_hero(person) and ready > 0.0
 	_bars[&"star"].value = ready
-	path.tooltip_text = "เส้นทางสู่ฮีโร่ %d%%" % floori(ready * 100.0)
+	path.tooltip_text = _path_text(ready)
 	for skill: int in Skills.Kind.values():
 		_skills[skill].text = str(person.skill_level(skill))
 		Kit.tint(_skills[skill], Kit.TITLE if person.best_skill() == skill else Kit.SOFT)
@@ -303,9 +303,11 @@ func _show_fitness() -> void:
 		return
 	for stat: int in Fitness.Stat.values():
 		var hint := "%s %.1f จาก %d\n%s" % [Fitness.NAMES[stat], person.trained(stat), int(Fitness.MOST), Fitness.HINTS[stat]]
+		if stat == Fitness.Stat.STRENGTH and person.tonic_left > 0.0:
+			hint += "\nดื่มยาเพิ่มแรง เพิ่มอีก %d แต้มชั่วคราว" % int(Potions.TONIC)
 		if person.boost == stat:
 			hint += "\nกิน%sมา เพิ่มอีก %d แต้มชั่วคราว" % [Fitness.DISHES[stat], int(Fitness.BOOST)]
-		_show_stat(stat, str(int(person.stat(stat))), hint, Kit.GOOD if person.boost == stat else Kit.TITLE if person.trained(stat) >= 1.0 else Kit.SOFT)
+		_show_stat(stat, str(int(person.stat(stat))), hint, Kit.GOOD if person.stat(stat) > person.trained(stat) else Kit.TITLE if person.trained(stat) >= 1.0 else Kit.SOFT)
 	var gear := Fitness.GEAR_NAMES[person.gear]
 	if person.gear > 0:
 		gear += "\nโดนตีเจ็บเหลือ %d%% ตีแรงขึ้น %d%%" % [roundi(Fitness.GEAR_TOUGH[person.gear] * 100.0), roundi(Fitness.GEAR_DAMAGE[person.gear] * 100.0 - 100.0)]
@@ -327,8 +329,22 @@ func _life_text() -> String:
 	return "คุณภาพชีวิต %d%%\nบ้าน %d  อาหาร %d  บริการ %d" % [roundi(_sim.fitness.quality_of(person) * 100.0), roundi(life.home * 100.0), roundi(life.food * 100.0), roundi(life.care * 100.0)]
 
 
+## ใกล้เป็นฮีโร่ทางไหนแค่ไหน
+func _path_text(ready: float) -> String:
+	if ready >= 1.0:
+		return "พร้อมเป็นฮีโร่แล้ว" + (" รอที่ว่าง (เมืองนี้มีได้ %d คน)" % _sim.heroes.limit() if _sim.heroes.count() >= _sim.heroes.limit() else "")
+	return "เส้นทางสู่ฮีโร่ %d%%\nสู้และช่วยคน %d%%\nงานประจำ %d%%\nฝึกและดูแลตัวเอง %d%%" % [floori(ready * 100.0), floori(Heroes.by_deeds(person) * 100.0),
+		floori(Heroes.by_work(person) * 100.0), floori(Heroes.by_investment(person) * 100.0)]
+
+
 func _show_deeds() -> void:
 	_clear(_deeds)
+	for kind: Potions.Kind in Potions.Kind.values():
+		if Potions.carried(person, kind) > 0:
+			var bottle := Kit.image(Kit.potion(kind), 20.0)
+			bottle.tooltip_text = "พก%s\n%s" % [Potions.NAMES[kind], Potions.HINTS[kind]]
+			_deeds.add_child(bottle)
+			_deeds.add_child(Kit.label(str(Potions.carried(person, kind)), 14))
 	for deed: int in DEED_NAMES:
 		if person.deeds.has(deed):
 			var icon := Kit.image(Kit.glyph(DEED_GLYPHS[deed]), 20.0)

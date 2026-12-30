@@ -13,7 +13,7 @@ const TYPES: Array[StringName] = [BuildingTypes.KITCHEN, BuildingTypes.CARVER, B
 ## งานบริการของเมือง ไม่มีของขาย เมืองจ่ายค่าจ้างให้มาประจำ
 const SERVICES: Array[StringName] = [BuildingTypes.HERBALIST, BuildingTypes.BELL_HALL, BuildingTypes.GUARD_HALL, BuildingTypes.INFIRMARY]
 const DUTIES: Dictionary[StringName, String] = {
-	BuildingTypes.HERBALIST: "ดูแลคนป่วยได้คนละ 2 คน", BuildingTypes.BELL_HALL: "เฝ้าไฟและตีระฆังเรียกคน", BuildingTypes.GUARD_HALL: "เดินตรวจเมืองทุกคืน",
+	BuildingTypes.HERBALIST: "ดูแลคนป่วยได้คนละ 2 คน และคิดค้นปรุงยา", BuildingTypes.BELL_HALL: "เฝ้าไฟและตีระฆังเรียกคน", BuildingTypes.GUARD_HALL: "เดินตรวจเมืองทุกคืน",
 	BuildingTypes.INFIRMARY: "ทำแผลและคลายเหนื่อยได้คนละ 2 คน"}
 ## นิสัยที่อยากทำงานนี้
 const DRAWN: Dictionary[StringName, Traits.Kind] = {
@@ -354,7 +354,7 @@ func advance(villager: Villager, delta: float) -> void:
 		villager.drop_task()
 		return
 	if villager.task == Villager.Task.GO_TO_SHOP:
-		villager.task = Villager.Task.SHOP if RECIPES.has(shop.type) else Villager.Task.PERFORM
+		villager.task = Villager.Task.SHOP if RECIPES.has(shop.type) or shop.type == BuildingTypes.HERBALIST and not Potions.is_alchemist(villager) else Villager.Task.PERFORM
 		return
 	villager.work_left -= delta
 	if villager.work_left > 0.0:
@@ -364,6 +364,10 @@ func advance(villager: Villager, delta: float) -> void:
 		villager.labor += Crafts.LABOR
 		# คนเฝ้าโรงเตี๊ยมกะดึกไม่มีใบประกาศ ได้ค่าจ้างตามงานเหมือนงานอื่น
 		villager.sold += Crafts.LABOR * float(villager.post != &"")
+		if Potions.is_alchemist(villager) and shop.type == BuildingTypes.HERBALIST:
+			_sim.potions.work(villager, SHOW_SECONDS)
+	elif shop.type == BuildingTypes.HERBALIST:
+		_sim.potions.sell(villager)
 	else:
 		_buy(villager, shop)
 	villager.drop_task()
@@ -401,6 +405,9 @@ func take_coins(type: StringName, buyer: Villager, coins: int) -> void:
 
 ## คนที่มากับพ่อค้าเดินดูร้าน จ่ายแพงกว่าคนในเมือง
 func _sell_to_visitor() -> void:
+	# สลับกันซื้อยากับของอื่น
+	if _sim.ticks / VISITOR_TICKS % 2 == 0 and _sim.potions.sell_to_visitor():
+		return
 	var open: Array[Building] = []
 	for type: StringName in AGAIN:
 		open.append_array(_shops(type).filter(func(shop: Building) -> bool: return shop.ready >= 1.0))

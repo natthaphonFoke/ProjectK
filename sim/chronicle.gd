@@ -5,7 +5,7 @@ extends RefCounted
 signal added(entry: Dictionary)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
-enum Kind { FOUNDED, ARRIVED, STARVED, MOVED_OUT, RAID_WON, RAIDED, ROBBED, KILLED, SAVED, HERO, WANDERER, CONQUERED, LOST_FAR, STORY, FESTIVAL, ERA, CASTLE, SIEGE, HELPED_TOWN, SHOP, HUNTED, EXODUS, DIED_ILL, FIRE, BATTLE }
+enum Kind { FOUNDED, ARRIVED, STARVED, MOVED_OUT, RAID_WON, RAIDED, ROBBED, KILLED, SAVED, HERO, WANDERER, CONQUERED, LOST_FAR, STORY, FESTIVAL, ERA, CASTLE, SIEGE, HELPED_TOWN, SHOP, HUNTED, EXODUS, DIED_ILL, FIRE, BATTLE, DISCOVERY }
 
 const TEXTS: Array[String] = [
 	"ก่อตั้งหมู่บ้าน", "%s ย้ายเข้ามาอยู่", "%s อดอาหารจนเสียชีวิต", "%s ย้ายออกจากหมู่บ้าน",
@@ -13,10 +13,10 @@ const TEXTS: Array[String] = [
 	"%s", "%s ฮีโร่พเนจรมาอยู่ด้วย",
 	"ปราบ%sได้สำเร็จ", "%s ไม่ได้กลับมาจากการเดินทาง", "%s", "จัดงานเทศกาล มีคนมา %s คน", "เติบโตเป็น%s", "สร้างปราสาทสำเร็จ", "ผ่านศึกใหญ่ ล้มผู้บุกรุกได้ %s ตัว",
 	"ส่ง%s", "%s", "ยกพวกไปไล่%sถึงที่พัก", "อพยพมาจากเมือง%s มาตั้งต้นใหม่ที่นี่",
-	"%s ป่วยหนักจนจากไป", "%s", "%s",
+	"%s ป่วยหนักจนจากไป", "%s", "%s", "%s",
 ]
 ## เรื่องที่ไม่ลบแม้บันทึกเต็ม
-const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.STARVED, Kind.KILLED, Kind.HERO, Kind.WANDERER, Kind.CONQUERED, Kind.LOST_FAR, Kind.ERA, Kind.CASTLE, Kind.SIEGE, Kind.EXODUS, Kind.DIED_ILL, Kind.BATTLE]
+const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.STARVED, Kind.KILLED, Kind.HERO, Kind.WANDERER, Kind.CONQUERED, Kind.LOST_FAR, Kind.ERA, Kind.CASTLE, Kind.SIEGE, Kind.EXODUS, Kind.DIED_ILL, Kind.BATTLE, Kind.DISCOVERY]
 ## ภัยเล็กที่หน้าพงศาวดารซ่อนไว้
 const SMALL: Array[Kind] = [Kind.RAID_WON, Kind.RAIDED, Kind.ROBBED, Kind.HUNTED]
 ## เรื่องที่เกิดทีละหลายคนในวันเดียว

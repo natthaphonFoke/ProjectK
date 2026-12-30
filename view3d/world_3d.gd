@@ -5,6 +5,8 @@ extends Node3D
 
 ## หัวของคนสูงจากพื้นเท่านี้
 ## ปรับที่ดินผืนใหญ่มีฝุ่นไม่เกินราวนี้จุด
+## สีคำที่ลอยขึ้นตอนดื่มยาแต่ละชนิด (Potions.Kind)
+const POTION_COLORS: Array[Color] = [Color("ff9c90"), Color("ffc27a"), Color("a9d2f7")]
 const MOST_DUST := 30
 const HEAD := Vector3(0, 1.6, 0)
 const ZONE_COLOR := Color(1.0, 0.85, 0.3)
@@ -321,6 +323,12 @@ func _watch_heroes() -> void:
 			add_child(SkillEffect.at_target(place, who.hero))
 		_sounds.strike([&"slash", &"horn_short", &"slash", &"bow", &"magic", &"heal", &"slash", &"horn_short"][who.hero], place)
 		_view_of(who).shout(Heroes.SKILL_NAMES[who.hero]))
+	_sim.potions.drunk.connect(func(who: Villager, kind: Potions.Kind) -> void:
+		var view := _view_of(who)
+		if view and view.visible:
+			view.shout(Potions.NAMES[kind], POTION_COLORS[kind])
+			if kind == Potions.Kind.HEAL:
+				_sounds.strike(&"heal", view.position))
 	for change: Signal in [_sim.heroes.risen, _sim.heroes.leveled]:
 		change.connect(func(who: Villager) -> void:
 			add_child(SkillEffect.glory(Grid3D.to_world(who.position))))

@@ -67,6 +67,11 @@ static func glyph(name: StringName) -> Texture2D:
 	return load("res://assets/ui/glyphs/%s.png" % name)
 
 
+## ขวดของยาแต่ละชนิด (Potions.Kind)
+static func potion(kind: int) -> Texture2D:
+	return glyph([&"potion_heal", &"potion_strength", &"potion_stamina"][kind])
+
+
 static func goods_icon(kind: int, size := 26.0) -> TextureRect:
 	var icon := image(picture(GOODS[kind]), size)
 	icon.tooltip_text = Goods.NAMES[kind]

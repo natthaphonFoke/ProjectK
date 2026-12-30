@@ -7236,3 +7236,176 @@ func test_saving_for_armor_skips_the_drink() -> void:
 	sim.fitness.enabled = false
 	sim.wages.buy_drink(hero)
 	check(hero.purse == had - Wages.DRINK_PRICE, "pays as before when it is off")
+
+
+## เมืองของ _fit_town ที่มีเรือนสมุนไพรและนักปรุงยาหนึ่งคน
+func _potion_town() -> Simulation:
+	var sim := _fit_town()
+	sim.potions.enabled = true
+	check(_place(sim, BuildingTypes.HERBALIST) != null, "room for the herb house")
+	for villager in sim.villagers:
+		villager.traits.assign([Traits.Kind.KIND])
+		villager.dream = Minds.Dream.FRIENDS
+		villager.purse = 30
+	sim.villagers[0].post = BuildingTypes.HERBALIST
+	return sim
+
+
+func _know_all(sim: Simulation) -> void:
+	sim.potions.known.assign([1.0, 1.0, 1.0])
+	sim.potions.project = -1
+
+
+func test_potions_are_discovered_one_by_one() -> void:
+	var sim := _potion_town()
+	var maker := sim.villagers[0]
+	sim.potions.choose(Potions.Kind.STAMINA)
+	var crops := sim.town.stock.amount(Goods.Kind.CROPS)
+	sim.potions.work(maker, 45.0)
+	var by_day := sim.potions.known[Potions.Kind.STAMINA]
+	check(by_day > 0.0 and by_day < 1.0 and sim.town.stock.amount(Goods.Kind.CROPS) == crops - 1, "each try takes time and a crop")
+	sim.potions.choose(Potions.Kind.HEAL)
+	sim.potions.choose(Potions.Kind.STAMINA)
+	check(sim.potions.known[Potions.Kind.STAMINA] == by_day, "switching loses nothing")
+	while Shifts.is_within(sim.hour(), Potions.NIGHT_HOURS) == false:
+		sim.ticks += 100
+	sim.potions.work(maker, 45.0)
+	check(is_equal_approx(sim.potions.known[Potions.Kind.STAMINA] - by_day, by_day / Potions.DAY_PACE), "nights are quiet and go faster")
+	var found: Array[int] = []
+	sim.potions.discovered.connect(func(kind: Potions.Kind, _by: Villager) -> void: found.append(kind))
+	for i in 60:
+		sim.potions.work(maker, 45.0)
+	check(found == [Potions.Kind.STAMINA, Potions.Kind.HEAL, Potions.Kind.STRENGTH] and sim.potions.project == -1, "the chosen one first, then the rest: %s" % [found])
+	check(sim.potions.shelf == [Potions.SHELF, Potions.SHELF, Potions.SHELF], "then bottles fill the shelf and stop: %s" % [sim.potions.shelf])
+	check(sim.chronicle.entries.any(func(entry: Dictionary) -> bool: return entry.kind == Chronicle.Kind.DISCOVERY and maker.name in Chronicle.text(entry)), "written in the chronicle")
+	sim.potions.shelf.assign([0, 0, 0])
+	sim.town.stock.spend({Goods.Kind.FRUIT: sim.town.stock.amount(Goods.Kind.FRUIT)})
+	sim.potions.work(maker, 45.0)
+	sim.potions.work(maker, 45.0)
+	check(sim.potions.shelf[Potions.Kind.HEAL] == 0 and sim.potions.shelf[Potions.Kind.STRENGTH] > 0 and sim.potions.lacking() == Goods.Kind.FRUIT, "no fruit, no healing potion")
+
+
+func test_potions_are_bought_and_drunk_in_time() -> void:
+	var sim := _potion_town()
+	_know_all(sim)
+	sim.potions.shelf.assign([3, 3, 3])
+	var hero := sim.villagers[1]
+	hero.hero = Heroes.Kind.SWORDSMAN
+	hero.gear = Fitness.HERO_GEAR
+	check(sim.potions.seek(hero, 12.0) and hero.task == Villager.Task.GO_TO_SHOP, "goes to the herb house")
+	_run_errand(sim, hero)
+	check(Potions.carried(hero, Potions.Kind.HEAL) == 1 and hero.purse == 30 - Potions.PRICES[Potions.Kind.HEAL] and sim.potions.shelf[Potions.Kind.HEAL] == 2, "pays and carries it")
+	check(not sim.potions.seek(hero, 23.0), "the shop is closed at night")
+	sim.potions.sell(hero)
+	sim.potions.sell(hero)
+	check(hero.potions == {Potions.Kind.HEAL: 2, Potions.Kind.STRENGTH: 1} and sim.potions.want_of(hero) == -1, "a hero carries this much: %s" % [hero.potions])
+	hero.health = 0.4
+	sim.potions.heal(hero)
+	check(is_equal_approx(hero.health, 0.4 + Potions.HEALS) and Potions.carried(hero, Potions.Kind.HEAL) == 1, "drinks when badly hurt")
+	sim.potions.heal(hero)
+	check(Potions.carried(hero, Potions.Kind.HEAL) == 1, "but not for a scratch")
+	check(not sim.potions.prime(hero), "a hero keeps the tonic for a fight")
+	var strike := Heroes.strike_of(hero)
+	sim.potions.brace(hero)
+	check(Heroes.strike_of(hero) > strike and hero.strength == 0.0, "stronger in the fight only")
+	for i in int(Potions.TONIC_DAYS * Simulation.DAY_SECONDS / Simulation.STEP / Potions.CHECK_TICKS) + 2:
+		sim.potions.tick(i * Potions.CHECK_TICKS)
+	check(hero.tonic_left == 0.0 and Heroes.strike_of(hero) == strike, "it wears off")
+	var worker := sim.villagers[2]
+	check(sim.potions.want_of(worker) == Potions.Kind.STRENGTH or sim.potions.want_of(worker) == -1, "a rested neighbor has no need to wake up")
+	worker.dream = Minds.Dream.RICH
+	worker.tiredness = 0.8
+	check(sim.potions.want_of(worker) == Potions.Kind.STAMINA, "a tired hard worker does")
+	sim.potions.sell(worker)
+	while Rest.is_night_for(worker, sim.hour()):
+		sim.ticks += 100
+	sim.potions.tick(0)
+	check(is_equal_approx(worker.tiredness, 0.8 - Potions.WAKES) and worker.potions.is_empty(), "and goes on working")
+
+
+func test_free_potions_and_the_poor() -> void:
+	var sim := _potion_town()
+	_know_all(sim)
+	sim.potions.shelf.assign([1, 0, 0])
+	var brave := sim.villagers[1]
+	brave.traits.assign([Traits.Kind.BRAVE])
+	brave.purse = 0
+	check(sim.potions.want_of(brave) == -1, "no coins, no potion")
+	sim.potions.is_free_for_fighters = true
+	check(sim.potions.want_of(brave) == Potions.Kind.HEAL, "unless the town gives it")
+	var coins := sim.trade.coins
+	sim.potions.sell(brave)
+	check(Potions.carried(brave, Potions.Kind.HEAL) == 1 and brave.purse == 0 and sim.trade.coins == coins, "for free")
+	check(sim.potions.shelf[Potions.Kind.HEAL] == 0 and sim.potions.want_of(brave) == -1, "the shelf is empty")
+	check(not sim.potions.sell_to_visitor(), "nothing left for visitors")
+	sim.potions.shelf.assign([0, Potions.SHELF, 0])
+	check(sim.potions.sell_to_visitor() and sim.trade.coins > coins, "visitors buy what is left over")
+
+
+func test_an_alchemist_works_nights_when_another_minds_the_sick() -> void:
+	var sim := _potion_town()
+	sim.shifts.enabled = true
+	sim.shifts.update()
+	check(sim.villagers[0].shift == Villager.Shift.DAY, "the only healer stays with the sick")
+	var second := sim.villagers[3]
+	second.post = BuildingTypes.HERBALIST
+	second.traits.assign([Traits.Kind.NIGHT_OWL])
+	sim.shifts.update()
+	check(second.shift == Villager.Shift.NIGHT and sim.villagers[0].shift == Villager.Shift.DAY, "the night owl brews")
+	check(Shifts.work_of(second) == Shifts.BREWING, "and says so")
+	check(sim.shifts.seek_duty(second, 23.0) and sim.town.buildings[second.work_building].type == BuildingTypes.HERBALIST, "at the herb house")
+	check(not Shifts.is_keeping(second), "not at the tavern")
+	var before := sim.potions.known[Potions.Kind.HEAL]
+	_run_errand(sim, second)
+	check(sim.potions.known[Potions.Kind.HEAL] > before, "a night of work brings it closer")
+	sim.potions.enabled = false
+	sim.shifts.update()
+	check(second.shift == Villager.Shift.DAY, "days only when it is off")
+
+
+func test_people_become_heroes_by_investing() -> void:
+	var sim := _potion_town()
+	var who := sim.villagers[1]
+	who.traits.assign([Traits.Kind.KIND])
+	who.agility = 5.0
+	who.vigor = 3.0
+	check(Heroes.by_investment(who) == 0.5, "strong but poorly kept is halfway")
+	who.life = Heroes.INVEST_LIFE
+	check(Heroes.readiness(who) == 1.0 and Heroes.by_deeds(who) < 1.0 and Heroes.by_work(who) < 1.0, "a good life and training are enough")
+	check(Heroes.kind_for(who) == Heroes.Kind.RANGER, "the quick take the bow")
+	var other := sim.villagers[2]
+	other.traits.assign([Traits.Kind.KIND])
+	other.life = 1.0
+	other.strength = 9.0
+	other.agility = 5.0
+	check(Heroes.by_merit(sim.villagers)[0] == other, "who did more goes first")
+	for i in range(3, 3 + sim.heroes.limit()):
+		sim.villagers[i].hero = Heroes.Kind.SWORDSMAN
+	check(not sim.heroes.spark(other), "no more heroes than before")
+	sim.villagers[3].hero = -1
+	check(sim.heroes.spark(other) and other.hero == Heroes.Kind.SWORDSMAN and not sim.heroes.spark(who), "one place, one hero")
+
+
+func test_potions_survive_a_save_and_old_saves_open() -> void:
+	var sim := _potion_town()
+	var who := sim.villagers[1]
+	who.potions = {Potions.Kind.HEAL: 1}
+	who.tonic_left = 50.0
+	who.life = 0.4
+	sim.potions.known.assign([1.0, 0.3, 0.0])
+	sim.potions.project = Potions.Kind.STRENGTH
+	sim.potions.shelf.assign([2, 0, 0])
+	sim.potions.is_free_for_fighters = true
+	var data: Dictionary = bytes_to_var(var_to_bytes(sim.to_data()))
+	var copy := Simulation.from_data(data)
+	check(copy.potions.to_data() == sim.potions.to_data() and copy.villagers[1].potions == who.potions and copy.villagers[1].tonic_left == 50.0, "kept")
+	data.erase("potions")
+	for person: Dictionary in data.villagers:
+		for field: String in ["potions", "tonic_left", "life"]:
+			person.erase(field)
+	var before := Simulation.from_data(data)
+	check(not before.potions.enabled and before.villagers[1].potions.is_empty() and not before.potions.seek(before.villagers[1], 12.0), "an old save opens without potions")
+	before.potions.enabled = true
+	for i in 300:
+		before.tick()
+	check(before.potions.project == Potions.Kind.HEAL, "and starts from the first recipe")

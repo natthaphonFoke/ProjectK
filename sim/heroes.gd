@@ -1,6 +1,6 @@
 class_name Heroes
 extends RefCounted
-## ฮีโร่เกิดได้สามทาง: ทำอาชีพเดิมวันแล้ววันเล่าจนเก่ง กล้าสู้ตอนภัยมา หรือเป็นฮีโร่พเนจรที่ได้ยินชื่อเสียงของเมือง
+## ฮีโร่เกิดได้สี่ทาง: ทำอาชีพเดิมวันแล้ววันเล่าจนเก่ง กล้าสู้ตอนภัยมา ลงทุนฝึกและดูแลตัวเองจนแข็งแรง หรือเป็นฮีโร่พเนจรที่ได้ยินชื่อเสียงของเมือง
 ## ยามสงบลาดตระเวน ฝึก และสอนชาวบ้าน เลือกเองจากคะแนนและนิสัย
 
 ## ชาวบ้านกลายเป็นฮีโร่
@@ -70,6 +70,10 @@ const WORK_DAYS := 6
 const WORK_AMBITION := 0.55
 ## ทุกคนที่กล้าสู้ถึงเท่านี้เป็นฮีโร่ได้ แม้ไม่ชำนาญอะไรเลย
 const COURAGE_DEEDS := 5.0
+## ลงทุนกับตัวเอง: แรง ไว อึด รวมกันถึงเท่านี้ และคุณภาพชีวิตดีถึงเท่านี้ จึงเป็นฮีโร่ สายมาจากอย่างที่ฝึกมากสุด
+const INVEST_STATS := 8.0
+const INVEST_LIFE := 0.55
+const FROM_STAT: Array[Kind] = [Kind.SWORDSMAN, Kind.RANGER, Kind.GUARDIAN]
 ## ซ้อมเองหนึ่งวินาทีได้แรงบันดาลใจเท่านี้
 const TRAIN_SPIRIT := 0.006
 const PEOPLE_PER_HERO := 14.0
@@ -163,7 +167,7 @@ func limit() -> int:
 
 ## ความพร้อมของคนธรรมดาที่จะเป็นฮีโร่ 1 คือพร้อมแล้ว ใช้ทางที่ใกล้ที่สุด
 static func readiness(villager: Villager) -> float:
-	return maxf(by_deeds(villager), by_work(villager))
+	return maxf(maxf(by_deeds(villager), by_work(villager)), by_investment(villager))
 
 
 ## ทางของความกล้า: คนชำนาญใช้วีรกรรมน้อยกว่าคนที่ไม่ชำนาญอะไร คนขี้กลัวไม่เลือกทางนี้
@@ -187,8 +191,32 @@ static func by_work(villager: Villager) -> float:
 	return (level + minf(villager.trade_days / float(WORK_DAYS), 1.0)) / 2.0
 
 
+## ทางของการลงทุน: จ่ายค่าฝึก กินดี ใช้ยา และอยู่ดี ไม่ต้องเคยสู้หรือทำงานเดิมมานาน
+static func by_investment(villager: Villager) -> float:
+	var body := minf((villager.strength + villager.agility + villager.vigor) / INVEST_STATS, 1.0)
+	return body * (0.5 + 0.5 * minf(villager.life / INVEST_LIFE, 1.0))
+
+
+## พร้อมแล้วหลายคนแต่ที่ว่างมีน้อย คนที่ทำมามากที่สุดได้ก่อน
+static func by_merit(people: Array[Villager]) -> Array[Villager]:
+	var merit := func(who: Villager) -> float:
+		return by_deeds(who) + by_work(who) + by_investment(who) + (who.strength + who.agility + who.vigor) / (Fitness.MOST * 3.0)
+	var found := people.filter(func(who: Villager) -> bool: return not is_hero(who) and readiness(who) >= 1.0)
+	found.sort_custom(func(a: Villager, b: Villager) -> bool:
+		var first: float = merit.call(a)
+		var second: float = merit.call(b)
+		return first > second if first != second else a.id < b.id)
+	return found
+
+
 ## สายฮีโร่ของคนนี้: เครื่องมือของงานประจำ ไม่มีก็ทักษะที่เก่ง ไม่เก่งอะไรเลยก็หยิบดาบ
 static func kind_for(villager: Villager) -> Kind:
+	if by_investment(villager) >= 1.0 and by_deeds(villager) < 1.0 and by_work(villager) < 1.0:
+		var best := Fitness.Stat.STRENGTH
+		for stat: Fitness.Stat in Fitness.Stat.values():
+			if villager.trained(stat) > villager.trained(best):
+				best = stat
+		return FROM_STAT[best]
 	if villager.trade != -1:
 		return FROM_TRADE[villager.trade]
 	var skill := villager.best_skill()
