@@ -5438,6 +5438,48 @@ func test_hunting_grounds_are_painted_and_shared() -> void:
 	check(sim.hunting.is_empty() and is_equal_approx(hut.efficiency, Production.hunting_efficiency(sim.world, hut.footprint())), "back to the wood around the hut")
 
 
+## รอยที่คนเดินบ่อยและยาวพอ ชาวบ้านขอปู กลางเมืองเป็นหิน ริมน้ำเป็นไม้ ไม่ถี่ และไม่ทับที่ระบายบ้าน
+func test_worn_trails_are_asked_to_be_paved() -> void:
+	var sim := _village()
+	var town := sim.town
+	var from := Town.NOWHERE
+	for road: Vector2i in town.main_roads():
+		for step in Town.NEIGHBORS:
+			var line := range(1, 13).map(func(i: int) -> Vector2i: return road + step * i)
+			if line.all(func(cell: Vector2i) -> bool: return sim.world.in_bounds(cell) and town.building_at(cell) == null and not town.has_road(cell)):
+				from = road
+				var cells: Array[Vector2i] = []
+				cells.assign(line)
+				for cell in Town.cells_in(Rect2i(cells[0], Vector2i.ONE).expand(cells[-1]).grow(3)):
+					if sim.world.in_bounds(cell) and town.building_at(cell) == null and not town.has_road(cell):
+						sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+				town.quarter.lift(cells)
+				check(sim.initiatives.worn_ways().is_empty(), "no trail, nothing to pave")
+				for i in 60:
+					for cell in cells:
+						town.trails.step(i, Vector2(cell), town.is_soft)
+						town.trails.step(i, Vector2(cell) + Vector2(step) * 0.4, town.is_soft)
+				break
+		if from != Town.NOWHERE:
+			break
+	check(from != Town.NOWHERE, "a place for a trail")
+	var ways := sim.initiatives.worn_ways()
+	check(ways.size() == 1 and ways[0].size() >= Initiatives.TRAIL_STEPS.x, "one long trail: %s" % [ways])
+	if ways.is_empty():
+		return
+	var item := sim.initiatives._propose_paving()
+	check(item.get("target") == Initiatives.TRAIL_TARGET and int(item.way) in [Streets.Way.STEPS, Streets.Way.COBBLE, Streets.Way.PLANKS, Streets.Way.LOGS], "wood or stone")
+	var far: Vector2i = ways[0][ways[0].size() / 2]
+	town.quarter.paint([far] as Array[Vector2i])
+	check(sim.initiatives.worn_ways().all(func(path: Array) -> bool: return far not in path), "not over the land painted for homes")
+	town.quarter.lift([far] as Array[Vector2i])
+	sim.initiatives.pending = sim.initiatives._propose_paving()
+	var path: Array = sim.initiatives.pending.path
+	check(sim.initiatives.approve(), "paved")
+	check(path.all(func(cell: Vector2i) -> bool: return town.has_road(cell)), "the trail is a road now")
+	check(sim.initiatives._propose_paving().is_empty(), "and nobody asks again the same day")
+
+
 ## บริเวณหนึ่งมีกองไฟกองเดียว กองเดิมที่ใกล้กันรวมกัน ที่นั่งเต็มก็ยืนล้อม
 func test_one_fire_for_the_whole_corner() -> void:
 	var sim := _village()

@@ -91,6 +91,16 @@ const DREAMERS: Dictionary[StringName, Minds.Dream] = {
 	BuildingTypes.INFIRMARY: Minds.Dream.HERO, BuildingTypes.GUILD_HALL: Minds.Dream.HERO,
 }
 
+## รอยเท้าที่ขอปูยาวกี่ช่องถึงกี่ช่อง และขอปูรอยได้กี่วันครั้ง
+const TRAIL_STEPS := Vector2i(6, 26)
+const TRAIL_DAYS := 2
+const TRAIL_TARGET := &"trail"
+## ใกล้น้ำไม่เกินกี่ช่องคือที่แฉะ และไกลศาลากลางไม่เกินกี่ช่องคือกลางเมือง
+const DAMP_REACH := 2
+const IN_TOWN := 14.0
+
+## ขอปูรอยเท้าที่คนเดินบ่อยเป็นทางจริง เปิดใน Simulation.go_live
+var paves_trails := false
 ## เปิดระบบในเกมจริง (Main เปิดให้อัตโนมัติ ส่วนการทดสอบแยกเปิดเองเพื่อไม่กวนชุดเทสต์เดิม)
 var enabled := false
 ## หยุดนับเวลาระหว่างที่เจ้าเมืองกำลังดูจุดหรือย้ายจุด
@@ -156,6 +166,8 @@ func propose_now() -> bool:
 	var builders: Array[Callable] = [_propose_road, _propose_well, _propose_trees, _propose_building, _propose_decor, _propose_festival]
 	if _sim.notices.enabled:
 		builders.insert(4 if _noticed_last else 2, _propose_noticed)
+	if paves_trails:
+		builders.insert(builders.find(_propose_decor), _propose_paving)
 	for builder in builders:
 		var item: Dictionary = builder.call()
 		if not item.is_empty():
@@ -216,6 +228,8 @@ func _execute(by_self: bool) -> bool:
 			var path: Array[Vector2i] = []
 			path.assign(item.path)
 			ok = _sim.town.place_road(path, int(item.way))
+			if item.target == TRAIL_TARGET:
+				_cooldowns[_key(Kind.ROAD, "every" + TRAIL_TARGET, Vector2i.ZERO)] = _sim.day() + TRAIL_DAYS
 		Kind.WELL:
 			ok = _put_decor(item, Decor.WELL)
 		Kind.DECOR:
@@ -343,6 +357,115 @@ func _propose_road() -> Dictionary:
 			"target": &"", "cost": cost, "is_near_existing": false,
 		}
 	return {}
+
+
+## รอยเท้าที่คนเดินจนเป็นดินยาวต่อกันเป็นเส้น: ขอปูเป็นทางไม้ตรงที่แฉะหรือชานเมือง ทางหินกลางเมือง
+func _propose_paving() -> Dictionary:
+	if _is_cooling(Kind.ROAD, "every" + TRAIL_TARGET, Vector2i.ZERO):
+		return {}
+	var town := _sim.town
+	for path: Array[Vector2i] in worn_ways():
+		if _is_cooling(Kind.ROAD, TRAIL_TARGET, path[path.size() / 2]):
+			continue
+		var cost := town.path_cost(path)
+		if not _can_spare(cost):
+			continue
+		var damp := path.filter(func(cell: Vector2i) -> bool:
+			return Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(DAMP_REACH)).any(town.is_open_water)).size()
+		var middle := path[path.size() / 2]
+		var way := Streets.Way.LOGS
+		var why := "ขอวางขอบไม้กันดินพัง"
+		if damp * 2 >= path.size():
+			way = Streets.Way.PLANKS
+			why = "ริมน้ำดินแฉะ ขอปูไม้ให้เดินไม่เปื้อนโคลน"
+		elif Vector2(middle - _sim.world.heart).length() <= IN_TOWN:
+			way = Streets.Way.COBBLE if town.era > 0 else Streets.Way.STEPS
+			why = "อยู่กลางเมืองคนผ่านทั้งวัน ขอปูหินให้ทนๆ"
+		var who := _walker_near(middle)
+		if who == null:
+			continue
+		var ends := [_place_name(path[0]), _place_name(path[-1])]
+		var where := "จาก%sไป%s" % ends if ends[0] and ends[1] and ends[0] != ends[1] else "แถว%s" % (ends[0] + ends[1] if ends[0] != ends[1] else ends[0]) if ends[0] or ends[1] else "เส้นนี้"
+		return {
+			"kind": Kind.ROAD, "who": who.id, "who_name": who.name,
+			"title": "ชาวบ้านขอปู%sบนรอยเดิน" % Streets.WAY_NAMES[way],
+			"reason": "ทาง%s คนเดินกันทุกวันจนหญ้าไม่ขึ้นแล้ว %s %d ช่องนะ" % [where, why, path.size()],
+			"cell": middle, "path": path, "way": int(way),
+			"target": TRAIL_TARGET, "cost": cost, "is_near_existing": false,
+		}
+	return {}
+
+
+## รอยที่ยาวพอจะปู ยาวสุดก่อน ปลายข้างหนึ่งต้องต่อกับถนนเดิม ไม่ปูขนานชิดถนนและไม่ทับที่ที่ระบายไว้
+func worn_ways() -> Array[Array]:
+	var town := _sim.town
+	var open: Dictionary[Vector2i, bool] = {}
+	for cell in town.trails.trodden():
+		if not town.has_road(cell) and town.check_road(cell) == Town.BuildError.OK and not town.is_hidden(cell) \
+				and not town.quarter.has(cell) and not _sim.works.has(cell) and not town.courts().is_set_aside(town, cell):
+			open[cell] = true
+	# เดินทแยงได้แต่ทางต้องต่อกันทางด้าน เติมช่องมุมที่ว่างให้
+	for cell: Vector2i in open.keys():
+		for step: Vector2i in [Vector2i(1, 1), Vector2i(1, -1)]:
+			var corners := [cell + Vector2i(step.x, 0), cell + Vector2i(0, step.y)]
+			if open.has(cell + step) and not corners.any(func(corner: Vector2i) -> bool: return open.has(corner)):
+				for corner: Vector2i in corners:
+					if not town.has_road(corner) and town.check_road(corner) == Town.BuildError.OK and not town.quarter.has(corner) and not _sim.works.has(corner):
+						open[corner] = true
+						break
+	var by_road := func(cell: Vector2i) -> bool: return Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return town.has_road(cell + step))
+	var found: Array[Array] = []
+	var used: Dictionary[Vector2i, bool] = {}
+	for start: Vector2i in open:
+		if used.has(start) or not by_road.call(start):
+			continue
+		var came: Dictionary[Vector2i, Vector2i] = {start: start}
+		var line: Array[Vector2i] = [start]
+		var at := 0
+		while at < line.size():
+			var cell := line[at]
+			at += 1
+			# ถึงถนนแล้วหยุด ไม่เลาะไปตามข้างถนน
+			if cell != start and by_road.call(cell):
+				continue
+			for step in Town.NEIGHBORS:
+				if open.has(cell + step) and not came.has(cell + step):
+					came[cell + step] = cell
+					line.append(cell + step)
+		var path: Array[Vector2i] = [line[-1]]
+		while path[-1] != start:
+			path.append(came[path[-1]])
+		path.reverse()
+		path = path.slice(0, TRAIL_STEPS.y)
+		if path.size() < TRAIL_STEPS.x or path.any(func(cell: Vector2i) -> bool: return used.has(cell)) or town.check_path(path) != Town.BuildError.OK:
+			continue
+		for cell in path:
+			used[cell] = true
+		found.append(path)
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a.size() > b.size())
+	return found
+
+
+## คนที่บ้านอยู่ใกล้ทางเส้นนี้ที่สุด
+func _walker_near(cell: Vector2i) -> Villager:
+	var best: Villager = null
+	var least := INF
+	for villager in _sim.residents():
+		var home := _sim.town.buildings.get(villager.home) as Building
+		var far := (home.middle() if home else villager.position).distance_to(cell) + (0.0 if home else 20.0)
+		if far < least:
+			least = far
+			best = villager
+	return best
+
+
+## ชื่ออาคารที่อยู่ติดปลายทาง ว่างถ้าไม่มี
+func _place_name(cell: Vector2i) -> String:
+	for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(2)):
+		var building := _sim.town.building_at(near)
+		if building and building.is_done():
+			return "บ้าน" if building.type == BuildingTypes.COTTAGE else BuildingTypes.NAMES[building.type]
+	return ""
 
 
 ## ถนนเดิม หรือหน้าศาลากลางถ้าเมืองยังไม่มีถนนสักช่อง

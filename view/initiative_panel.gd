@@ -130,4 +130,6 @@ static func size_of(sim: Simulation, item: Dictionary) -> String:
 	if plan:
 		return "ใช้ที่ %dx%d ช่อง" % [plan.front().x, plan.front().y]
 	var path: Array = item.get("path", [])
-	return "%d ช่อง" % path.size() if not path.is_empty() else ""
+	if path.is_empty():
+		return ""
+	return "%d ช่อง%s" % [path.size(), " ไม่เสียของ" if (item.get("cost", {}) as Dictionary).is_empty() else ""]

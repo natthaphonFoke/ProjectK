@@ -256,6 +256,9 @@ void fragment() {
 	float trod = trail + (fray * 0.75 + drift * 0.16) * smoothstep(0.05, 0.25, trail);
 	color = mix(color, thin, smoothstep(0.18, 0.42, trod) * 0.80);
 	color = mix(color, dirt * vec3(0.96, 0.94, 0.92), smoothstep(0.42, 0.66, trod) * 0.90);
+	// เดินกันเป็นประจำ: กลางรอยอัดแน่นสีอ่อนเรียบ ขอบเป็นดินเข้ม เห็นเป็นทางจากไกลๆ
+	color = mix(color, dirt * vec3(0.78, 0.72, 0.68), smoothstep(0.50, 0.60, trod) * (1.0 - smoothstep(0.62, 0.78, trod)) * 0.55);
+	color = mix(color, dirt * vec3(1.14, 1.10, 1.04), smoothstep(0.66, 0.90, trod) * 0.75);
 	// ริมผนังและฐานของทุกอย่างหญ้าบางลงเป็นดินย่ำ กว้างแคบไม่เท่ากัน
 	float foot = texture(feet, cell_uv(place)).r;
 	float rim = foot + drift * 0.30 + fray * 0.55;

@@ -308,6 +308,7 @@ func go_live() -> void:
 	counsel.enabled = true
 	spoils.enabled = true
 	virtues.enabled = true
+	initiatives.paves_trails = true
 	clamor.enabled = true
 	postings.enabled = true
 	sickness.mends = true

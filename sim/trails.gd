@@ -35,6 +35,11 @@ static func cell_of(spot: Vector2i) -> Vector2i:
 	return Vector2i((Vector2(spot) / PER_CELL).floor())
 
 
+## ช่องที่เดินจนเป็นทางดินแล้ว
+func trodden() -> Array[Vector2i]:
+	return _trodden.keys()
+
+
 func is_trodden(cell: Vector2i) -> bool:
 	return _trodden.has(cell)
 
