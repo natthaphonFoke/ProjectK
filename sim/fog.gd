@@ -16,6 +16,9 @@ signal rescued(names: Array, mission: Dictionary)
 ## ไม่มีใครไปช่วยทัน home คือชื่อคนที่ซมซานกลับมาเอง dead คือคนที่ไม่ได้กลับ
 signal given_up(home: Array, dead: Array, mission: Dictionary)
 
+## คนที่ไปทำงานนอกหมู่บ้านกลับมาเล่าว่าเห็นที่ใหม่ เรียกวันละครั้ง
+signal paths_told(cells: int)
+
 enum State { UNSEEN, HEARD, EXPLORED }
 
 const START_RADIUS := 11
@@ -50,6 +53,13 @@ const LEAVE_TIME := 30.0
 ## อาคารและถนนที่สร้างใหม่เปิดหมอกรอบตัวเท่านี้ช่อง
 const BUILDING_REVEAL := 5
 const ROAD_REVEAL := 3
+## ชาวบ้านเดินผ่านหมอกแล้วกลับมาถึง เปิดรอบทางเท่านี้ ไกลจากกลางเมืองเกินนี้ต้องใช้คณะสำรวจ
+const WALK_REVEAL := 3
+const WALK_REACH := 22.0
+## รวมเปิดเป็นรอบๆ เพราะเมฆวาดใหม่ทั้งผืน (tick)
+const WALK_TICKS := 60
+## เปิดใหม่ทั้งวันน้อยกว่านี้ไม่ต้องบอก
+const WORTH_TELLING := 40
 
 const DIRS: Array[Dictionary] = [
 	{"id": &"N", "name": "ทิศเหนือ", "vec": Vector2(0, -1)},
@@ -66,6 +76,8 @@ const DIRS: Array[Dictionary] = [
 var enabled := false
 ## การสำรวจมีอันตรายจริง เปิดใน Main
 var is_risky := false
+## หมอกเปิดตามทางที่ชาวบ้านเดินไปแล้วกลับมาได้ เปิดใน Main
+var opens_by_walking := false
 ## สถานะแต่ละช่องตามขนาดแผนที่ (0=UNSEEN, 1=HEARD, 2=EXPLORED)
 var _grid := PackedByteArray()
 var _size := Vector2i.ZERO
@@ -79,6 +91,10 @@ var missions: Array[Dictionary] = []
 var last_report: Dictionary = {}
 
 var _next_id := 1
+## หมายเลขคน -> ช่องในหมอกที่เดินผ่านแต่ยังไม่ได้กลับมาเล่า
+var _walked: Dictionary[int, Dictionary] = {}
+var _told: Dictionary[Vector2i, bool] = {}
+var _opened_today := 0
 ## อาคารและช่องถนนที่เปิดหมอกให้แล้ว
 var _known_buildings: Dictionary[int, bool] = {}
 var _known_roads: Dictionary[Vector2i, bool] = {}
@@ -329,7 +345,39 @@ func dispatch(dir_idx: int, member_ids: Array[int], bounty: int) -> Dictionary:
 	return {"ok": true, "mission": mission}
 
 
+## เปิดหลายจุดพร้อมกัน ค่าคือรัศมี คืนจำนวนช่องที่เปิดใหม่
+func open_at(places: Dictionary[Vector2i, int]) -> int:
+	var opened := 0
+	for cell in places:
+		opened += _reveal_circle(cell, places[cell])
+	if opened > 0 and enabled:
+		changed.emit()
+	return opened
+
+
+func _watch_walkers(now: int) -> void:
+	var home := Vector2(_home_cell())
+	for who in _sim.villagers:
+		if who.indoors:
+			continue
+		var cell := who.cell()
+		if is_hidden(cell):
+			if home.distance_to(cell) <= WALK_REACH:
+				_walked.get_or_add(who.id, {})[cell] = true
+		elif _walked.has(who.id):
+			_told.merge(_walked[who.id])
+			_walked.erase(who.id)
+	if now % WALK_TICKS == 0 and not _told.is_empty():
+		var places: Dictionary[Vector2i, int] = {}
+		for cell in _told:
+			places[cell] = WALK_REVEAL
+		_told.clear()
+		_opened_today += open_at(places)
+
+
 func tick(now: int, delta: float) -> void:
+	if enabled and opens_by_walking and now % CHECK_TICKS == 0:
+		_watch_walkers(now)
 	if not enabled or missions.is_empty():
 		return
 	var step_dt := delta
@@ -814,6 +862,9 @@ func is_stale(sighting: Dictionary) -> bool:
 
 
 func start_day() -> void:
+	if _opened_today >= WORTH_TELLING:
+		paths_told.emit(_opened_today)
+	_opened_today = 0
 	var before := sightings.size()
 	sightings = sightings.filter(func(s: Dictionary) -> bool: return s.kind != &"pack" or _sim.day() - int(s.day) < FORGET_DAYS)
 	if sightings.size() != before:
@@ -832,6 +883,7 @@ func to_data() -> Dictionary:
 		"rumors": rumors.map(func(r: Dictionary) -> Dictionary: return {"x": r.cell.x, "y": r.cell.y, "guess": String(r.guess), "label": r.label, "day": r.day}),
 		"missions": missions.map(_mission_data),
 		"next_id": _next_id,
+		"walked": _walked.duplicate(true), "opened_today": _opened_today,
 		"rng_seed": _rng.seed,
 		"rng_state": _rng.state,
 	}
@@ -876,6 +928,8 @@ func load_data(data: Dictionary) -> void:
 	for r: Dictionary in data.get("rumors", []):
 		rumors.append({"cell": Vector2i(int(r.x), int(r.y)), "guess": StringName(r.guess), "label": str(r.label), "day": int(r.day)})
 	_next_id = int(data.get("next_id", 1))
+	_walked.assign(data.get("walked", {}))
+	_opened_today = data.get("opened_today", 0)
 	if data.has("rng_seed"):
 		_rng.seed = int(data.rng_seed)
 		_rng.state = int(data.rng_state)

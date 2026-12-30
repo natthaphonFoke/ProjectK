@@ -78,9 +78,11 @@ func _process(delta: float) -> void:
 	reset_size()
 
 
-## หัวขโมยที่ยังไม่มีใครเห็นไม่ขึ้นเตือน
+## หัวขโมยที่ยังไม่มีใครเห็นและพวกที่ยังอยู่ในหมอกไม่ขึ้นเตือน ตัวที่ใกล้เมืองที่สุดมาก่อน
 func _known_foes() -> Array[Foe]:
-	return _sim.raids.foes.filter(func(enemy: Foe) -> bool: return enemy.spotted or enemy.kind != Foe.Kind.THIEF)
+	var found := _sim.raids.foes.filter(func(enemy: Foe) -> bool: return (enemy.spotted or enemy.kind != Foe.Kind.THIEF) and not _sim.fog.is_hidden(enemy.cell()))
+	found.sort_custom(func(a: Foe, b: Foe) -> bool: return a.position.distance_squared_to(_sim.world.heart) < b.position.distance_squared_to(_sim.world.heart))
+	return found
 
 
 ## คนที่เหลือเวลาน้อยที่สุดมาก่อน

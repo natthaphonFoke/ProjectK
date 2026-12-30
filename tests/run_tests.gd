@@ -4669,6 +4669,120 @@ func _newcomer(sim: Simulation, cell: Vector2i) -> Villager:
 	return who
 
 
+## คนที่คนอื่นสนิทด้วยมากที่สุดเป็นหัวหน้า เปลี่ยนตัวได้ จากไปแล้วเลือกใหม่
+func test_the_village_picks_its_elder() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	for i in 100:
+		sim.elder.tick(i)
+	check(sim.elder.head() == null, "off until the game turns it on")
+	sim.elder.enabled = true
+	var loved := sim.villagers[2]
+	for who in sim.villagers:
+		if who != loved:
+			sim.bonds.bring_closer(who, loved, 0.8)
+	sim.elder.tick(0)
+	check(sim.elder.head() == null, "strangers wait a night")
+	sim.ticks = Raids.tick_of(2, 9.0)
+	sim.elder.tick(0)
+	check(sim.elder.head() == loved, "the best loved leads")
+	check(sim.elder.name_head(sim.villagers[0]) and sim.elder.is_head(sim.villagers[0]) and not sim.elder.name_head(sim.villagers[0]), "the player may name another")
+	var again := Simulation.from_data(sim.to_data())
+	check(again.elder.head_id == sim.villagers[0].id and again.elder.is_named, "saved with the town")
+	sim.villagers.remove_at(0)
+	sim.elder.tick(0)
+	check(sim.elder.head() == loved, "a new one when the old is gone")
+
+
+## ฝูงในหมอก: มีคนเห็น วิ่งกลับมาบอก แล้วเมืองจึงรู้และแผนที่ตรงนั้นเปิด
+func test_news_of_a_pack_comes_on_foot() -> void:
+	var sim := Simulation.new(Vector2i(96, 96), 5)
+	sim.fog.set_enabled(true)
+	sim.lookouts.enabled = true
+	sim.elder.enabled = true
+	sim.packs.tick(0)
+	var pack := Pack.new()
+	pack.id = 77
+	pack.count = 3
+	pack.spot = sim.pathfinder.nearest_walkable(sim.world.heart + Vector2i(22, 0))[0]
+	pack.came = sim.ticks
+	sim.raids.next_tick = Raids.tick_of(3, 12.0)
+	sim.packs.packs.append(pack)
+	check(sim.fog.is_hidden(pack.spot), "the pack hides in the fog")
+	var heard: Array[Villager] = []
+	sim.lookouts.reported.connect(func(_pack: Pack, who: Villager) -> void: heard.append(who))
+	var witness: Villager = null
+	var tracker: Array[Villager] = []
+	sim.lookouts.followed.connect(func(who: Villager) -> void: tracker.append(who))
+	for i in 4800:
+		sim.tick()
+		if witness == null:
+			for who in sim.villagers:
+				if who.task == Villager.Task.REPORT:
+					witness = who
+					check(not pack.seen and sim.fog.is_hidden(pack.spot), "nobody at home knows yet")
+		if pack.seen:
+			break
+	check(witness != null and heard == [witness], "the one who saw it tells it")
+	check(tracker.is_empty() or tracker[0] == witness, "whoever followed the tracks came back")
+	check(pack.seen and pack.witness == witness.id and not sim.fog.is_hidden(pack.spot), "the map opens where the pack is")
+	check(sim.expeditions.check_hunt(pack, [witness] as Array[Villager]) != Expeditions.SendError.GONE, "now it can be hunted")
+
+
+## ผู้บุกรุกในหมอกยังไม่มีใครรู้ โผล่พ้นหมอกแล้วจึงเตือน
+func test_no_alarm_for_foes_in_the_fog() -> void:
+	var sim := Simulation.new(Vector2i(96, 96), 5)
+	sim.fog.set_enabled(true)
+	var seen: Array[Vector2i] = []
+	sim.raids.sighted.connect(func(_kind: Foe.Kind, _count: int, from: Vector2i) -> void: seen.append(from))
+	check(sim.raids.send(Foe.Kind.WOLF, 3), "wolves come")
+	sim.raids.tick(1, Simulation.STEP)
+	check(seen.is_empty(), "too far to see")
+	for i in 600:
+		sim.tick()
+		if not seen.is_empty():
+			break
+	check(seen.size() == 1 and not sim.fog.is_hidden(seen[0]), "the alarm rings where one steps out")
+	check(Simulation.from_data(sim.to_data()).raids.is_sighted, "and only once, even after loading")
+	var open := Simulation.new(Vector2i(64, 64), 3)
+	var at_once: Array[int] = []
+	open.raids.sighted.connect(func(_kind: Foe.Kind, count: int, _from: Vector2i) -> void: at_once.append(count))
+	open.raids.send(Foe.Kind.WOLF, 2)
+	open.raids.tick(1, Simulation.STEP)
+	check(at_once == [2], "without fog the town knows at once")
+
+
+## เดินผ่านหมอกแล้วกลับมา ทางนั้นเปิด ไม่กลับก็ไม่เปิด
+func test_walking_opens_the_fog() -> void:
+	var sim := Simulation.new(Vector2i(96, 96), 5)
+	sim.fog.set_enabled(true)
+	sim.fog.opens_by_walking = true
+	var who := sim.villagers[0]
+	sim.villagers.assign([who])
+	var out := sim.world.heart + Vector2i(17, 0)
+	check(sim.fog.is_hidden(out), "out there is fog")
+	who.position = out
+	sim.fog.tick(FogOfWar.CHECK_TICKS, Simulation.STEP)
+	sim.fog.tick(FogOfWar.WALK_TICKS, Simulation.STEP)
+	check(sim.fog.is_hidden(out), "nothing is known until they come back")
+	var again := Simulation.from_data(sim.to_data())
+	again.fog.opens_by_walking = true
+	for town: Simulation in [sim, again]:
+		town.villagers[0].position = town.world.heart + Vector2i(2, 2)
+		town.fog.tick(FogOfWar.WALK_TICKS, Simulation.STEP)
+		check(not town.fog.is_hidden(out) and not town.fog.is_hidden(out + Vector2i(2, 0)), "back home the way opens")
+	var told: Array[int] = []
+	sim.fog.paths_told.connect(func(cells: int) -> void: told.append(cells))
+	sim.fog._opened_today = FogOfWar.WORTH_TELLING
+	sim.fog.start_day()
+	sim.fog.start_day()
+	check(told.size() == 1, "told once a day")
+	who.position = sim.world.heart + Vector2i(30, 0)
+	sim.fog.tick(FogOfWar.CHECK_TICKS, Simulation.STEP)
+	who.position = sim.world.heart + Vector2i(2, 2)
+	sim.fog.tick(FogOfWar.WALK_TICKS, Simulation.STEP)
+	check(sim.fog.is_hidden(sim.world.heart + Vector2i(30, 0)), "far lands still need scouts")
+
+
 ## บริเวณหนึ่งมีกองไฟกองเดียว กองเดิมที่ใกล้กันรวมกัน ที่นั่งเต็มก็ยืนล้อม
 func test_one_fire_for_the_whole_corner() -> void:
 	var sim := _village()

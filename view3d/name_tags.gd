@@ -89,8 +89,10 @@ func _draw_tags() -> void:
 			continue
 		var far := camera.global_position.distance_to(view.global_position)
 		var is_hero := Heroes.is_hero(who)
-		var wants_talk := is_talking and _callers.has(who.id)
-		var alpha := 1.0 if who == pointed else strength(is_hero, far)
+		# คนที่มีข่าวด่วนเห็นชื่อเสมอ
+		var has_news := who.task == Villager.Task.REPORT
+		var wants_talk := is_talking and _callers.has(who.id) or has_news
+		var alpha := 1.0 if who == pointed or has_news else strength(is_hero, far)
 		if alpha < 0.03:
 			continue
 		var top := view.global_position + Vector3(0, view.tag_height(), 0)
@@ -99,7 +101,7 @@ func _draw_tags() -> void:
 		var tag := {"at": camera.unproject_position(top), "far": 0.0 if who == pointed else far, "alpha": alpha, "text": who.name,
 			"badge": "!" if wants_talk else str(Heroes.level_of(who)) if is_hero else "",
 			"tint": CALL if wants_talk else SkillEffect.COLORS[who.hero] if is_hero else NAME, "color": HERO_NAME if is_hero else NAME, "is_hero": is_hero,
-			"trade": VillagerPanel.trade_name(who), "trade_alpha": alpha * (1.0 if who == pointed else 1.0 - smoothstep(TRADE_REACH.x, TRADE_REACH.y, far))}
+			"trade": "มีข่าวมาแจ้ง" if has_news else "หัวหน้าหมู่บ้าน" if _sim.elder.is_head(who) else VillagerPanel.trade_name(who), "trade_alpha": alpha * (1.0 if who == pointed or has_news else 1.0 - smoothstep(TRADE_REACH.x, TRADE_REACH.y, far))}
 		if screen.has_point(tag.at):
 			tags.append(tag)
 	for view: FoeView3D in _foes.values():

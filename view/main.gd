@@ -105,7 +105,7 @@ func _ready() -> void:
 	else:
 		sim = Simulation.from_data(data.sim)
 		_town_id = data.info.town_id
-	sim.eras.is_endless = true
+	sim.go_live()
 	_saved_hash = _state_hash()
 	get_tree().auto_accept_quit = false
 	_build.sim = sim
@@ -470,8 +470,6 @@ func _watch_trips() -> void:
 
 ## กิลด์ คำท้าดวล และผลของการดวล
 func _watch_duels() -> void:
-	sim.guild.enabled = true
-	sim.duels.enabled = true
 	_duel_panel = DuelPanel.new()
 	$UI/StoryPanel.add_sibling(_duel_panel)
 	_duel_panel.setup(sim)
@@ -509,10 +507,6 @@ func _watch_stories() -> void:
 	sim.stories.came.connect(_speed_bar.slow_down)
 	sim.stories.ended.connect(func(_kind: Stories.Kind, _choice: int, result: String) -> void:
 		_messages.post(result, Kit.TITLE))
-	sim.initiatives.enabled = true
-	sim.notices.enabled = true
-	sim.fitness.enabled = true
-	sim.potions.enabled = true
 	_watch_duels()
 	var initiative_panel := InitiativePanel.new()
 	$UI/Side.add_child(initiative_panel)
@@ -523,29 +517,12 @@ func _watch_stories() -> void:
 		_messages.post("★ %s%s: %s" % [str(item.get("who_name", "ชาวบ้าน")), how, str(item.get("title", ""))], Kit.GOOD))
 	sim.initiatives.vetoed.connect(func(item: Dictionary) -> void:
 		_messages.post("เจ้าเมืองระงับข้อเสนอของ %s (%s)" % [str(item.get("who_name", "ชาวบ้าน")), str(item.get("title", ""))], Kit.SOFT))
-	# หมอกเมฆหนาปกคลุมแผนที่ + ระบบจ้างคณะสำรวจ (รอกลับมาก่อนเปิดแผนที่)
-	sim.fog.set_enabled(true)
-	sim.fog.is_risky = true
-	sim.town.forages = true
-	sim.market.spot_pay_enabled = true
-	sim.leases.enabled = true
-	sim.shops.enabled = true
-	sim.obsession.enabled = true
-	sim.minds.is_freelance = true
-	sim.exodus.enabled = true
-	sim.pollution.enabled = true
-	sim.sickness.enabled = true
-	sim.fires.enabled = true
-	sim.shifts.enabled = true
-	sim.discipline.enabled = true
-	sim.sagas.enabled = true
-	sim.town.quarter.makes_room = true
-	sim.town.builds_on_trees = true
-	sim.clearing.enabled = true
-	sim.town.big_yards = true
-	sim.bonds.is_social = true
-	sim.saplings.enabled = true
-	sim.regrowth.avoids_people = true
+	sim.elder.chosen.connect(func(who: Villager) -> void:
+		_messages.post("%s เป็นหัวหน้าหมู่บ้านคนใหม่%s" % [who.name, "" if sim.elder.is_named else " ชาวบ้านเลือกกันเอง"], Kit.TITLE))
+	sim.lookouts.followed.connect(func(who: Villager) -> void:
+		_messages.post("%s เจอรอยเท้าแปลกๆ เลยตามออกไปดู" % who.name, Kit.WARN))
+	sim.fog.paths_told.connect(func(_cells: int) -> void:
+		_messages.post("คนที่ออกไปทำงานนอกหมู่บ้านกลับมาเล่าทางใหม่ แผนที่กว้างขึ้น", Kit.GOOD))
 	sim.shifts.changed.connect(func(who: Villager) -> void:
 		if Shifts.work_of(who) and not Shifts.is_guard(who):
 			_messages.post("%s รับ%s %s" % [who.name, Shifts.NAMES[who.shift], Shifts.work_of(who)], Kit.BLUE))
@@ -570,7 +547,6 @@ func _watch_stories() -> void:
 		_messages.post("%s เช่าที่ดินและกางเต็นท์แล้ว" % by.name, Kit.SOFT))
 	sim.leases.bought.connect(func(home: Building, by: Villager, coins: int) -> void:
 		_messages.post("ครอบครัวของ %s เก็บเงินครบ ซื้อของ %d เหรียญ เริ่มสร้าง%s" % [by.name, coins, sim.town.name_of(home)], Kit.GOOD))
-	sim.town.stock.allow_overflow = true
 	var warned_overflow: Dictionary[int, bool] = {}
 	sim.town.stock.changed.connect(func() -> void:
 		for k: int in Goods.Kind.values():
@@ -720,7 +696,7 @@ func _watch_fights() -> void:
 			_messages.post("%sพักอยู่นอกหมู่บ้าน %sจะบุก" % [many, TeamPanel.time_left(sim)], Kit.WARN)
 			return
 		_speed_bar.slow_down()
-		_news.announce(Announcer.Kind.DANGER, "%sเห็นฝูงนอกหมู่บ้าน" % who.name if who else "พบรอยเท้านอกหมู่บ้าน", many, who)
+		_news.announce(Announcer.Kind.DANGER, "%s กลับมาแจ้งข่าว" % who.name if who else "พบรอยเท้านอกหมู่บ้าน", many, who)
 		_messages.post("%sพักอยู่นอกหมู่บ้าน %sจะบุก กดที่ป้ายหน้าของมันเพื่อจัดทีมไปไล่" % [many, TeamPanel.time_left(sim)], Kit.BAD))
 
 
@@ -759,7 +735,7 @@ func _watch_raids() -> void:
 		_speed_bar.slow_down()
 		_modes.call_to_arms(true)
 		_news.announce(Announcer.Kind.DANGER, "เรื่องบานปลายแล้ว", "%s ล้มลงแล้ว" % who.name, who))
-	sim.raids.started.connect(func(kind: Foe.Kind, count: int, from: Vector2i) -> void:
+	sim.raids.sighted.connect(func(kind: Foe.Kind, count: int, from: Vector2i) -> void:
 		if not sim.sagas.is_big:
 			_messages.post("%sมาทาง%s" % [Foe.many(kind, count), Sagas.side_of(from, sim.world.heart)], Kit.WARN)
 			return

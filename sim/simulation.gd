@@ -72,6 +72,8 @@ var minds: Minds
 var talks: Talks
 var works: WorkQuarter
 var clearing: Clearing
+var elder: Elder
+var lookouts: Lookouts
 var growth: HomeGrowth
 var leases: Leases
 var shops: Shops
@@ -171,6 +173,8 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	works = WorkQuarter.new(self)
 	clearing = Clearing.new(self)
 	_work.clearing = clearing
+	elder = Elder.new(self)
+	lookouts = Lookouts.new(self)
 	works.changed.connect(clearing.forget)
 	groves = Groves.new(self)
 	growth = HomeGrowth.new(town)
@@ -196,6 +200,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	initiatives = Initiatives.new(self, _rng)
 	fog = FogOfWar.new(self, map_seed)
 	town.hidden_at = fog.is_hidden
+	raids.is_hidden = fog.is_hidden
 	fog.changed.connect(_work.forget_cells)
 	town.changed.connect(fog.follow_town)
 	market = Market.new(self)
@@ -252,6 +257,43 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	migration.leases = leases
 
 
+## เปิดทุกระบบของเกมจริง เมืองทดสอบเปิดเฉพาะที่ใช้ เรียกครั้งเดียวหลังสร้างหรือโหลดเมือง
+func go_live() -> void:
+	eras.is_endless = true
+	guild.enabled = true
+	duels.enabled = true
+	initiatives.enabled = true
+	notices.enabled = true
+	fitness.enabled = true
+	potions.enabled = true
+	fog.set_enabled(true)
+	fog.is_risky = true
+	town.forages = true
+	market.spot_pay_enabled = true
+	leases.enabled = true
+	shops.enabled = true
+	obsession.enabled = true
+	minds.is_freelance = true
+	exodus.enabled = true
+	pollution.enabled = true
+	sickness.enabled = true
+	fires.enabled = true
+	shifts.enabled = true
+	discipline.enabled = true
+	sagas.enabled = true
+	town.quarter.makes_room = true
+	town.builds_on_trees = true
+	clearing.enabled = true
+	town.big_yards = true
+	bonds.is_social = true
+	saplings.enabled = true
+	elder.enabled = true
+	lookouts.enabled = true
+	fog.opens_by_walking = true
+	regrowth.avoids_people = true
+	town.stock.allow_overflow = true
+
+
 func tick() -> void:
 	ticks += 1
 	var now_hour := hour()
@@ -306,7 +348,9 @@ func tick() -> void:
 	saplings.tick(ticks)
 	if ticks % GROW_TICKS == 0:
 		_grow_homes()
+	elder.tick(ticks)
 	packs.tick(ticks)
+	lookouts.tick(ticks)
 	raids.tick(ticks, STEP)
 	trade.tick(ticks, STEP, raids.is_calm())
 	expeditions.tick(ticks, STEP)
@@ -376,6 +420,8 @@ func tick() -> void:
 			festival.advance(villager, STEP, now_hour)
 		elif villager.task in Battle.TASKS:
 			battle.advance(villager, STEP)
+		elif villager.task in Lookouts.TASKS:
+			lookouts.advance(villager)
 		elif villager.task in Guild.TASKS:
 			guild.advance(villager, STEP)
 		elif villager.task in Duels.TASKS:
@@ -453,7 +499,7 @@ func _bury(villager: Villager, how: Chronicle.Kind) -> void:
 ## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
 func _decide(villager: Villager) -> bool:
 	var now_hour := hour()
-	return departures.seek_exit(villager, now_hour) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or shifts.seek_night_out(villager, now_hour) or rest.seek_sleep(villager, now_hour) \
+	return departures.seek_exit(villager, now_hour) or lookouts.seek(villager) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or shifts.seek_night_out(villager, now_hour) or rest.seek_sleep(villager, now_hour) \
 		or sickness.seek(villager, now_hour) or fitness.seek(villager, now_hour) or potions.seek(villager, now_hour) or guild.seek(villager, now_hour) or shifts.seek_duty(villager, now_hour) or water.seek(villager, now_hour) \
 		or (minds.works_late(villager, now_hour) and _work.assign(villager)) \
 		or minds.seek_practice(villager, now_hour) or obsession.seek(villager, now_hour) \
@@ -525,7 +571,7 @@ func to_data() -> Dictionary:
 		"ticks": ticks, "world": world.to_data(), "town": town.to_data(), "zones": zones.cells(),
 		"villagers": villagers.map(func(v: Villager) -> Dictionary: return v.to_data()),
 		"next_villager_id": _next_villager_id, "migration": migration.to_data(), "bonds": bonds.to_data(),
-		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(), "saplings": saplings.to_data(),
+		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(), "saplings": saplings.to_data(), "elder": elder.to_data(), "lookouts": lookouts.to_data(),
 		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
@@ -564,6 +610,8 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.bonds.load_data(data.get("bonds", {}))
 	sim.regrowth.load_data(data.get("cut", {}))
 	sim.saplings.load_data(data.get("saplings", {}))
+	sim.elder.load_data(data.get("elder", {}))
+	sim.lookouts.load_data(data.get("lookouts", {}))
 	sim.ticks = data.ticks
 	sim.raids.load_data(data.get("raids", {}), sim.ticks)
 	sim.battle.load_data(data.get("battle", {}))

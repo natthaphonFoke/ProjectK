@@ -5,6 +5,8 @@ extends RefCounted
 
 ## from คือช่องที่เข้ามา หัวขโมยไม่ส่งสัญญาณนี้ เพราะไม่มีใครรู้ตัว
 signal started(kind: Foe.Kind, count: int, from: Vector2i)
+## ตัวแรกโผล่พ้นหมอก เมืองจึงรู้ตัว from คือช่องที่เห็น หัวขโมยไม่ส่งสัญญาณนี้
+signal sighted(kind: Foe.Kind, count: int, from: Vector2i)
 ## มีคนเห็นเป็นครั้งแรก
 signal spotted(foe: Foe)
 signal struck(foe: Foe, victim: Villager)
@@ -74,6 +76,10 @@ var region: Region
 ## ฝูงที่พักรออยู่นอกหมู่บ้านก่อนบุก
 var packs: Packs
 var fitness: Fitness
+## ช่องนี้ยังอยู่ในหมอกไหม
+var is_hidden := Callable()
+## เมืองรู้แล้วว่ามีคนบุก
+var is_sighted := false
 
 
 func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: RandomNumberGenerator, battle: Battle) -> void:
@@ -103,6 +109,8 @@ func tick(now: int, delta: float) -> void:
 			_start(now)
 		return
 	_age += delta
+	if not is_sighted:
+		_sight()
 	for enemy: Foe in foes.duplicate():
 		enemy.previous_position = enemy.position
 		enemy.is_struck = false
@@ -132,6 +140,7 @@ func send(kind: Foe.Kind, count: int, camp := Town.NOWHERE) -> bool:
 		_beaten = 0
 		_age = 0.0
 		_lost.clear()
+		is_sighted = false
 	_party += count
 	_party_kind = kind
 	for i in count:
@@ -147,6 +156,14 @@ func send(kind: Foe.Kind, count: int, camp := Town.NOWHERE) -> bool:
 	if kind != Foe.Kind.THIEF:
 		started.emit(kind, count, from)
 	return true
+
+
+func _sight() -> void:
+	for enemy in foes:
+		if enemy.kind != Foe.Kind.THIEF and not (is_hidden.is_valid() and is_hidden.call(enemy.cell())):
+			is_sighted = true
+			sighted.emit(enemy.kind, foes.size(), enemy.cell())
+			return
 
 
 ## เรียกโดย Battle เมื่อชาวบ้านโจมตีถูก
@@ -187,7 +204,7 @@ func to_data() -> Dictionary:
 	return {
 		"level": level, "foes": foes.map(func(f: Foe) -> Dictionary: return f.to_data()), "next_kind": next_kind,
 		"next_tick": next_tick, "next_id": _next_id, "party": _party, "beaten": _beaten, "party_kind": _party_kind,
-		"lost": _lost.duplicate(), "age": _age,
+		"lost": _lost.duplicate(), "age": _age, "is_sighted": is_sighted,
 	}
 
 
@@ -211,6 +228,7 @@ func load_data(data: Dictionary, now: int) -> void:
 	_party_kind = data.party_kind
 	_lost.assign(data.lost)
 	_age = data.age
+	is_sighted = data.get("is_sighted", true)
 
 
 ## tick ของเวลานั้นในวันที่ day

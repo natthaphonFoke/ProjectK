@@ -278,7 +278,7 @@ func _watch_battle() -> void:
 		_flag.refresh(_sim.battle)
 		if _sim.battle.order != Battle.Order.NONE:
 			_sounds.alarm(&"horn"))
-	_sim.raids.started.connect(func(kind: Foe.Kind, _count: int, _from: Vector2i) -> void:
+	_sim.raids.sighted.connect(func(kind: Foe.Kind, _count: int, _from: Vector2i) -> void:
 		_sounds.alarm(&"howl" if kind == Foe.Kind.WOLF else &"horn"))
 	_sim.raids.fell.connect(func(enemy: Foe) -> void:
 		if _foes.has(enemy.id):

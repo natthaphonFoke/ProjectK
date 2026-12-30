@@ -188,6 +188,9 @@ func _notice(pack: Pack, who: Villager) -> void:
 
 
 func _look(pack: Pack, has_tracks: bool) -> void:
+	# คนที่เห็นต้องกลับมาบอกหัวหน้าก่อน (Lookouts)
+	if _sim.lookouts.enabled:
+		return
 	# ฝูงที่อยู่ในหมอกต้องรอรายงานของคณะสำรวจ
 	if not _sim.fog.is_explored(pack.spot):
 		return

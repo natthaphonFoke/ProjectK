@@ -30,6 +30,7 @@ var _name := Kit.title("", 19)
 var _role := Kit.label("", 12, Color(1, 1, 1, 0.88))
 var _doing := Kit.label("", 13)
 var _mood := Kit.image(null, 32.0)
+var _name_head: BaseButton
 var _follow: Button
 var _traits := HFlowContainer.new()
 var _thought := Kit.label("", 13)
@@ -60,7 +61,10 @@ func setup(sim: Simulation) -> void:
 	_follow = Kit.round_button(&"look", "ให้กล้องตามดู", Callable(), 26.0)
 	_follow.toggle_mode = true
 	_follow.toggled.connect(func(on: bool) -> void: watched.emit(person, on))
-	_head = Kit.header("", close, "ปิด", null, Kit.LINE_GREEN, [_follow] as Array[Control])
+	_name_head = Kit.round_button(&"star", "แต่งตั้งเป็นหัวหน้าหมู่บ้าน", func() -> void:
+		_sim.elder.name_head(person)
+		_refresh(), 26.0)
+	_head = Kit.header("", close, "ปิด", null, Kit.LINE_GREEN, [_name_head, _follow] as Array[Control])
 	column.add_child(_head)
 	var top := _head.get_child(0)
 	var old := _head.find_child("Title", true, false)
@@ -221,6 +225,9 @@ func _refresh() -> void:
 	_role.tooltip_text = "%s\n%s" % [Heroes.SKILL_NAMES[person.hero], Heroes.HINTS[person.hero]] if Heroes.is_hero(person) else ""
 	if person.craze != -1 and not Heroes.is_hero(person):
 		_role.text = (_role.text + "\n" if person.trade != -1 or person.post != &"" else "") + _craze_text()
+	if _sim.elder.is_head(person):
+		_role.text = "หัวหน้าหมู่บ้าน  " + _role.text
+	_name_head.visible = _sim.elder.enabled and is_here and not _sim.elder.is_head(person)
 	if not is_here:
 		_role.text = (_role.text + " ไม่อยู่แล้ว").strip_edges()
 	else:
