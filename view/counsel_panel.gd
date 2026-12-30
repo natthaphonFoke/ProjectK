@@ -1,0 +1,244 @@
+class_name CounselPanel
+extends PanelContainer
+## ใบเรื่องจากหัวหน้าหมู่บ้าน ทีละเรื่อง: จะซื้อขายอะไรกับพ่อค้า เรื่องด่วนที่ต้องสร้าง และของที่ชาวบ้านขอ
+## หัวใบเป็นหน้าหัวหน้า แต่ละข้อบอกว่ามีกี่บ้านเห็นด้วยและเหตุผล
+
+signal look_requested(cell: Vector2i)
+
+const WIDTH := 320.0
+const REFRESH_SECONDS := 0.3
+const LINES: Array[Color] = [Kit.LINE_AMBER, Kit.LINE_RED, Kit.LINE_BROWN]
+
+var _sim: Simulation
+var _face := Kit.portrait(null, 40.0)
+var _head: PanelContainer
+var _head_slot := VBoxContainer.new()
+var _time := Kit.bar(&"brass", 5.0)
+var _body := VBoxContainer.new()
+var _until_refresh := 0.0
+var _shown: Dictionary = {}
+var _price: HBoxContainer
+var _yes: Button
+
+
+func setup(sim: Simulation) -> void:
+	_sim = sim
+	theme_type_variation = &"WindowPanel"
+	size_flags_horizontal = Control.SIZE_SHRINK_END
+	var column := VBoxContainer.new()
+	column.custom_minimum_size.x = WIDTH
+	column.add_theme_constant_override(&"separation", 0)
+	add_child(column)
+	_head_slot.add_theme_constant_override(&"separation", 0)
+	column.add_child(_head_slot)
+	column.add_child(_time)
+	_body.add_theme_constant_override(&"separation", 0)
+	column.add_child(_body)
+	sim.counsel.changed.connect(_fill)
+	sim.elder.chosen.connect(func(_who: Villager) -> void: _fill())
+	_fill()
+
+
+func _process(delta: float) -> void:
+	_until_refresh -= delta
+	if not visible or _until_refresh > 0.0:
+		return
+	_until_refresh = REFRESH_SECONDS
+	_refresh()
+
+
+## บอกผลในแถบข้อความ ว่างคือไม่ต้องบอก
+static func result_text(card: Dictionary, choice: Counsel.Choice, by_self: bool) -> String:
+	var who := "%s " % card.who_name if card.has("who_name") else "หัวหน้าหมู่บ้าน"
+	match card.kind as Counsel.Kind:
+		Counsel.Kind.TRADE:
+			if choice != Counsel.Choice.YES:
+				return ""
+			var parts := PackedStringArray()
+			for line: Dictionary in card.lines:
+				parts.append("%s%s %d" % ["ขาย" if line.is_sale else "ซื้อ", Goods.NAMES[line.kind], line.lots * Trade.LOT])
+			if card.order != -1:
+				parts.append("ฝากหา%s" % Goods.NAMES[card.order])
+			var profit := Counsel.profit_of(card)
+			return "%sจัดการกับพ่อค้าแล้ว: %s%s" % [who, " ".join(parts), " เหรียญ %+d" % profit if profit else ""] if parts else ""
+		Counsel.Kind.URGENT:
+			var place: String = BuildingTypes.NAMES[card.target]
+			if card.get("has_no_room", false):
+				return "ยังไม่มีที่ว่างติดถนนให้สร้าง%s วางเองได้จากเมนูสร้าง" % place
+			if choice == Counsel.Choice.SELF:
+				return "ของยังไม่พอสร้าง%s ชาวบ้านกำลังหามาให้ครบ" % place
+			return "%sสั่งสร้าง%sทันที ทุกคนมาช่วยหลังนี้ก่อน" % [who if by_self else "", place] if choice == Counsel.Choice.YES else ""
+	if choice != Counsel.Choice.YES:
+		return ""
+	if card.goods == -1:
+		return "ขึ้นค่าจ้างให้ชาวบ้านแล้ว"
+	return "สั่งทำ%sเพิ่มแล้ว" % Goods.NAMES[card.goods] if card.is_made else "ฝากพ่อค้าคนต่อไปหา%sมาขาย" % Goods.NAMES[card.goods]
+
+
+func _fill() -> void:
+	var card := _sim.counsel.top()
+	visible = not card.is_empty()
+	_shown = card
+	for box: Control in [_head_slot, _body]:
+		for child in box.get_children():
+			box.remove_child(child)
+			child.queue_free()
+	if not visible:
+		return
+	_price = null
+	_yes = null
+	var who := _sim.elder.head()
+	var face := Kit.portrait(who, 40.0)
+	_head = Kit.header("", Callable(), "", null, LINES[card.kind])
+	var top := _head.get_child(0)
+	var title: Label = _head.find_child("Title", true, false)
+	title.text = who.name if who else "ชาวบ้าน"
+	title.tooltip_text = "หัวหน้าหมู่บ้าน"
+	top.add_child(Kit.face_crest(face, 48.0))
+	top.move_child(top.get_child(-1), 0)
+	var tag := Kit.label("%s\n%s" % ["หัวหน้าหมู่บ้าน" if who else "ช่วยกันคิด", ["เรื่องค้าขาย", "เรื่องด่วน", "ชาวบ้านขอมา"][card.kind]], 12, Color.WHITE)
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(tag)
+	_head_slot.add_child(_head)
+	match card.kind as Counsel.Kind:
+		Counsel.Kind.TRADE:
+			_fill_trade(card)
+		Counsel.Kind.URGENT:
+			_fill_urgent(card)
+		Counsel.Kind.WISH:
+			_fill_wish(card)
+	_time.max_value = maxf(_time_left(), 1.0)
+	_refresh()
+	reset_size.call_deferred()
+
+
+func _time_left() -> float:
+	return _sim.trade.time_left if _shown.kind == Counsel.Kind.TRADE else float(_shown.get("time_left", 0.0))
+
+
+func _refresh() -> void:
+	_time.value = _time_left()
+	if _shown.get("kind", -1) == Counsel.Kind.URGENT and _yes:
+		Kit.fill_price(_price, BuildingTypes.cost_of(_shown.target), 15, 0, _sim.town.stock)
+		_yes.text = "สร้างเลย" if _sim.counsel.can_do(_shown) else "หาของแล้วสร้าง"
+
+
+func _say(text: String, size := 14, color := Kit.INK) -> Label:
+	var cell := Kit.cell(false, _body.get_child_count() > 0)
+	_body.add_child(cell)
+	var words := Kit.label(text, size, color)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.custom_minimum_size.x = WIDTH - 24.0
+	cell.add_child(words)
+	return words
+
+
+func _fill_trade(card: Dictionary) -> void:
+	var lines: Array = card.lines
+	_say("คุยกับพ่อค้าจาก%sแล้ว %s" % [Region.NAMES[card.place], "ชาวบ้านส่วนใหญ่อยากให้ทำตามนี้" if lines or card.order != -1 else "รอบนี้ชาวบ้านไม่เห็นว่าต้องซื้อขายอะไร"])
+	for line: Dictionary in lines:
+		var cell := Kit.cell(false)
+		_body.add_child(cell)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override(&"separation", 5)
+		cell.add_child(row)
+		row.add_child(Kit.goods_icon(line.kind, 32.0))
+		var words := VBoxContainer.new()
+		words.add_theme_constant_override(&"separation", -3)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(words)
+		var what := Kit.title("%s%s %d" % ["ขาย" if line.is_sale else "ซื้อ", Goods.NAMES[line.kind], line.lots * Trade.LOT], 15)
+		what.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		words.add_child(what)
+		words.add_child(Kit.label("%s เห็นด้วย %d จาก %d หลัง" % [line.reason, line.votes, card.homes], 12, Kit.SOFT))
+		var coins := Kit.title("%+d" % (line.lots * line.price * (1 if line.is_sale else -1)), 16)
+		Kit.tint(coins, Kit.GOOD if line.is_sale else Kit.WARN)
+		row.add_child(coins)
+		row.add_child(Kit.image(Kit.picture(&"coin"), 22.0))
+	if card.order != -1:
+		_say("พ่อค้าคนนี้ไม่มี%s ขอฝากคนต่อไปหามาขาย" % Goods.NAMES[card.order], 13, Kit.SOFT)
+	var is_useful: bool = lines or card.order != -1
+	_add_buttons([["ตามนี้เลย", Counsel.Choice.YES], ["เลือกเอง", Counsel.Choice.SELF], ["ไม่เอา", Counsel.Choice.NO]] if is_useful
+		else [["เลือกเอง", Counsel.Choice.SELF], ["ให้พ่อค้ากลับ", Counsel.Choice.NO]])
+	var cell := Kit.cell(false)
+	_body.add_child(cell)
+	var row := HBoxContainer.new()
+	cell.add_child(row)
+	var trust := CheckButton.new()
+	trust.text = "ให้หัวหน้าซื้อขายเองทุกครั้ง"
+	trust.add_theme_font_size_override(&"font_size", 12)
+	trust.focus_mode = Control.FOCUS_NONE
+	trust.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	trust.button_pressed = _sim.counsel.is_trusted
+	trust.tooltip_text = "ปิดได้ที่หน้าซื้อขายตอนพ่อค้ามา"
+	trust.toggled.connect(func(on: bool) -> void: _sim.counsel.is_trusted = on)
+	row.add_child(trust)
+	var most := Kit.button("", null, Callable(), 12)
+	most.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var tell := func() -> void: most.text = "ซื้อไม่เกิน %d" % _sim.counsel.limit
+	tell.call()
+	most.tooltip_text = "เหรียญที่หัวหน้าใช้ซื้อเองได้ต่อเที่ยว กดเพื่อเปลี่ยน"
+	most.pressed.connect(func() -> void:
+		_sim.counsel.limit = Counsel.LIMITS[(Counsel.LIMITS.find(_sim.counsel.limit) + 1) % Counsel.LIMITS.size()]
+		tell.call())
+	row.add_child(most)
+
+
+func _fill_urgent(card: Dictionary) -> void:
+	_say("%s %s" % [card.what, card.why])
+	var cell := Kit.cell(false)
+	_body.add_child(cell)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 8)
+	cell.add_child(row)
+	var name := Kit.title("ขอสร้าง%s" % BuildingTypes.NAMES[card.target], 16)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name)
+	_price = HBoxContainer.new()
+	_price.add_theme_constant_override(&"separation", 2)
+	row.add_child(_price)
+	var buttons := _add_buttons([["สร้างเลย", Counsel.Choice.YES], ["ยังก่อน", Counsel.Choice.NO]])
+	_yes = buttons.get_child(0)
+	_yes.tooltip_text = "คนมาช่วยหลังนี้ก่อนงานอื่น ไม่ตอบภายในเวลา หัวหน้าสั่งให้เอง"
+	if card.cell != Town.NOWHERE:
+		var look := Kit.button("ดูจุด", null, look_requested.emit.bind(card.cell), 13)
+		buttons.add_child(look)
+		buttons.move_child(look, 1)
+
+
+func _fill_wish(card: Dictionary) -> void:
+	var share := "%d จาก %d หลัง" % [card.votes, card.homes]
+	if card.goods == -1:
+		_say("ถามมาแล้ว %s มีเงินติดตัวแทบไม่พอซื้อข้าว ตอนนี้เงินเมืองพอ ขอขึ้นค่าจ้างได้ไหม" % share)
+		_add_buttons([["ขึ้นค่าจ้าง", Counsel.Choice.YES], ["ไว้ก่อน", Counsel.Choice.NO]])
+		return
+	var cell := Kit.cell(false, false)
+	_body.add_child(cell)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 8)
+	cell.add_child(row)
+	row.add_child(Kit.goods_icon(card.goods, 40.0))
+	var name: String = Goods.NAMES[card.goods]
+	var words := Kit.label("ถามมาแล้ว %s อยากได้%s ตอนนี้%s %s" % [share, name, "ไม่มีเลย" if _sim.town.stock.amount(card.goods) == 0 else "เหลือ %d" % _sim.town.stock.amount(card.goods),
+		"เมืองเราทำเองได้ แค่สั่งให้ทำเพิ่ม" if card.is_made else "เมืองเรายังทำเองไม่ได้ ต้องฝากพ่อค้าหามา"], 14)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(words)
+	_add_buttons([["สั่งทำเพิ่ม" if card.is_made else "ฝากพ่อค้า", Counsel.Choice.YES], ["ไว้ก่อน", Counsel.Choice.NO]])
+
+
+func _add_buttons(choices: Array) -> HBoxContainer:
+	var cell := Kit.cell(false)
+	_body.add_child(cell)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 5)
+	cell.add_child(row)
+	var card := _shown
+	for i in choices.size():
+		var button := Kit.button(choices[i][0], null, func() -> void: _sim.counsel.answer(card, choices[i][1]), 13)
+		if i == 0:
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(button)
+	return row

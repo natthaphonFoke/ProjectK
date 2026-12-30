@@ -61,6 +61,7 @@ func setup(sim: Simulation) -> void:
 	_auto.toggled.connect(func(on: bool) -> void: _sim.initiatives.set_auto_act(on))
 	body.add_child(_auto)
 	sim.initiatives.changed.connect(_fill)
+	sim.counsel.changed.connect(_fill)
 	_fill()
 
 
@@ -74,7 +75,8 @@ func _process(delta: float) -> void:
 
 func _fill() -> void:
 	var item := _sim.initiatives.pending
-	visible = not item.is_empty()
+	# เรื่องของหัวหน้าหมู่บ้านมาก่อน
+	visible = not item.is_empty() and _sim.counsel.top().is_empty()
 	if not visible:
 		return
 	_title.text = str(item.get("title", "ข้อเสนอชาวบ้าน"))

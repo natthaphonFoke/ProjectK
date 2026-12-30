@@ -134,7 +134,7 @@ func _refresh() -> void:
 	for foe in _trip.foes:
 		left += maxf(foe, 0.0)
 	_foe_bar.value = left / maxf(_trip.foe_count * Foe.HEALTH[_trip.foe_kind], 0.01)
-	_foe_text.text = "%s เหลือ %d จาก %d" % [Foe.NAMES[_trip.foe_kind], _trip.foes.size(), _trip.foe_count]
+	_foe_text.text = "%s เหลือ %d จาก %d%s" % [Foe.NAMES[_trip.foe_kind], _trip.foes.size(), _trip.foe_count, "  เสียงดังจนพวกมันใกล้ตามมา" if _sim.clamor.is_stirred(_trip.id) else ""]
 	_back.disabled = _trip.state != Trip.State.FIGHTING
 
 

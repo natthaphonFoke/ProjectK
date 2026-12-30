@@ -32,10 +32,16 @@ const WEAK_HEALTH := 0.45
 const CARE_SECONDS := 14.0
 const HOURS := Vector2(7.0, 20.0)
 const MOOD := -0.12
+## แผลดีขึ้นต่อครั้งที่หมอยาทำให้
+const MEND := 0.2
 ## รักษาหายกี่คนจึงมีสิทธิ์เป็นผู้รักษา
 const HERO_CURES := 15
 
 var enabled := false
+## หมอยาทำแผลเบื้องต้นได้เมื่อเมืองยังไม่มีเรือนฟื้นฟู
+var mends := false
+## หมายเลขคน -> วันที่หมอยาทำแผลให้ครั้งล่าสุด
+var _mended: Dictionary[int, int] = {}
 ## คนที่ป่วยตายใน tick นี้ Simulation เก็บไป
 var dying: Dictionary[int, bool] = {}
 var _sim: Simulation
@@ -69,7 +75,7 @@ func tick(now: int) -> void:
 ## โอกาสป่วยต่อวัน
 func risk_of(who: Villager, has_sick_home: bool) -> float:
 	var home: Building = _sim.town.buildings.get(who.home)
-	return CHANCE + (WINTER if _sim.season() == Seasons.Kind.WINTER else 0.0) \
+	return CHANCE + (WINTER * (Fitness.COAT_WARMTH if who.has_coat else 1.0) if _sim.season() == Seasons.Kind.WINTER else 0.0) \
 		+ (HARM * _sim.pollution.harm_of(who.home) if home else 0.0) + (HOUSEMATE if has_sick_home and home and home.type == BuildingTypes.COTTAGE else 0.0)
 
 
@@ -86,7 +92,8 @@ func staff() -> Array[Villager]:
 
 ## ไปหาหมอที่เรือนสมุนไพร คืน false ถ้าไม่ป่วย มีคนดูแลแล้ว หรือคิวเต็ม
 func seek(who: Villager, hour: float) -> bool:
-	if not enabled or who.ill <= 0.0 or who.care > 0.0 or hour < HOURS.x or hour >= HOURS.y:
+	var is_hurt: bool = mends and who.health < Battle.HEALED and _mended.get(who.id, -1) != _sim.day() and _sim.fitness.nurses() == 0
+	if not enabled or (who.ill <= 0.0 or who.care > 0.0) and not is_hurt or hour < HOURS.x or hour >= HOURS.y:
 		return false
 	var busy := _sim.villagers.filter(func(other: Villager) -> bool: return other != who and (other.task in TASKS and not _sim.fitness.is_infirmary(other.work_building) or other.care == STAFF_CARE)).size()
 	if busy >= staff().size() * STAFF_PATIENTS:
@@ -108,6 +115,10 @@ func advance(who: Villager, delta: float) -> void:
 	elif who.ill > 0.0 and not staff().is_empty():
 		who.care = maxf(who.care, STAFF_CARE)
 		_sim.memories.record(who, Memories.Kind.NURSED)
+	if mends and who.health < Battle.HEALED and not _sim.fitness.is_infirmary(who.work_building) and not staff().is_empty():
+		who.health = minf(who.health + MEND, 1.0)
+		_mended[who.id] = _sim.day()
+		_sim.memories.record(who, Memories.Kind.NURSED)
 	who.drop_task()
 
 
@@ -118,11 +129,12 @@ func drop_cancelled() -> void:
 
 
 func to_data() -> Dictionary:
-	return {"enabled": enabled}
+	return {"enabled": enabled, "mended": _mended.duplicate()}
 
 
 func load_data(data: Dictionary) -> void:
 	enabled = data.get("enabled", false)
+	_mended.assign(data.get("mended", {}))
 
 
 ## ผู้รักษาไปหาคนที่ป่วยนานที่สุดก่อน ไม่ต้องมีเรือนสมุนไพร

@@ -321,7 +321,10 @@ func _show_fitness() -> void:
 		gear += "\nโดนตีเจ็บเหลือ %d%% ตีแรงขึ้น %d%%" % [roundi(Fitness.GEAR_TOUGH[person.gear] * 100.0), roundi(Fitness.GEAR_DAMAGE[person.gear] * 100.0 - 100.0)]
 	if _sim.fitness.wants_gear(person):
 		gear += "\nขั้นต่อไป %s ราคา %d เหรียญ ซื้อที่ร้านดาบและเกราะ" % [Fitness.GEAR_NAMES[person.gear + 1], _sim.fitness.gear_price(person)]
-	_show_stat(Fitness.Stat.size(), str(person.gear), gear, Kit.TITLE if person.gear > 0 else Kit.SOFT)
+	if person.has_coat:
+		gear += "\nใส่%s เกราะ +1 เจ็บเหลือ %d%% และไม่หนาวหน้าหนาว" % [Fitness.COAT_NAME, roundi(Fitness.COAT_TOUGH * 100.0)]
+	var armor := Fitness.armor_of(person)
+	_show_stat(Fitness.Stat.size(), str(armor), gear, Kit.TITLE if armor > 0 else Kit.SOFT)
 	(_purse.get_parent() as Control).tooltip_text = "เงินเก็บของตัวเอง\n" + _life_text()
 
 

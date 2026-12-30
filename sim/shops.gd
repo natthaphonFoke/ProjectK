@@ -260,6 +260,10 @@ func seek(villager: Villager, hour: float) -> bool:
 		return false
 	# เก็บเงินซื้อเกราะอยู่ ยังไม่แวะร้านอื่น
 	var is_saving := _sim.fitness.is_saving(villager)
+	# มีหนังขนเข้าคลังแล้วรีบไปตัดเสื้อก่อนหมด
+	if not is_saving and _sim.fitness.wants_coat(villager) and villager.purse >= cost_for(villager, BuildingTypes.TAILOR) + KEEP \
+			and _go(villager, BuildingTypes.TAILOR, Villager.Task.SHOP):
+		return true
 	for type: StringName in AGAIN:
 		if is_saving and type != BuildingTypes.ARMORY:
 			continue
@@ -281,6 +285,8 @@ func has_ware(type: StringName) -> bool:
 
 ## ราคาสำหรับคนนี้ เกราะขั้นสูงแพงกว่า
 func cost_for(villager: Villager, type: StringName) -> int:
+	if type == BuildingTypes.TAILOR and _sim.fitness.wants_coat(villager):
+		return roundi(price_of(type) * Fitness.COAT_PRICE)
 	return _sim.fitness.gear_price(villager) if type == BuildingTypes.ARMORY and _sim.fitness.wants_gear(villager) else price_of(type)
 
 
@@ -384,8 +390,12 @@ func _buy(villager: Villager, shop: Building) -> void:
 	villager.purse -= price
 	(_bought.get_or_add(villager.id, {}) as Dictionary)[shop.type] = _sim.ticks
 	take_coins(shop.type, villager, price)
-	_sim.memories.record(villager, Memories.Kind.BOUGHT, WARES[shop.type])
+	var is_coat := shop.type == BuildingTypes.TAILOR and _sim.fitness.wants_coat(villager)
+	if not is_coat:
+		_sim.memories.record(villager, Memories.Kind.BOUGHT, WARES[shop.type])
 	match shop.type:
+		BuildingTypes.TAILOR when is_coat:
+			_sim.fitness.put_on_coat(villager)
 		BuildingTypes.KITCHEN:
 			villager.hunger = maxf(villager.hunger - 0.35, 0.0)
 			var dish := _sim.fitness.dish_for(villager)

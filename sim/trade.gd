@@ -17,9 +17,12 @@ const PRICES: Dictionary[int, int] = {
 	Goods.Kind.WOOD: 8, Goods.Kind.STONE: 10, Goods.Kind.CROPS: 8, Goods.Kind.MEAT: 10,
 	Goods.Kind.BREAD: 12, Goods.Kind.WOOL: 14, Goods.Kind.CLOTH: 50, Goods.Kind.ALE: 16,
 	Goods.Kind.ORE: 18, Goods.Kind.TOOLS: 75, Goods.Kind.FISH: 10, Goods.Kind.FRUIT: 11,
+	Goods.Kind.PELT: 45,
 }
 ## พ่อค้าขายแพงกว่าราคากลาง
 const MARKUP := 1.6
+## ของที่ฝากสั่งแพงขึ้นอีกนิด
+const ORDER_FEE := 1.1
 ## ราคาของแต่ละคนต่างจากราคากลางได้เท่านี้
 const SWING := 0.25
 const WISHES := 3
@@ -51,6 +54,10 @@ var deals: Array[Dictionary] = []
 ## ขายของที่มีเกินครึ่งของเป้าคลังให้เอง
 var auto_sell := false
 var next_tick := 0
+## รอหัวหน้าหมู่บ้านมาคุยก่อน ยังไม่นับเวลา (Counsel)
+var is_held := false
+## ของที่ฝากพ่อค้าคนต่อไปหามาขาย -1 ถ้าไม่มี
+var ordered := -1
 var market: Market
 var _entrance := Vector2i.ZERO
 var _region: Region
@@ -89,7 +96,8 @@ func tick(now: int, delta: float, is_calm: bool) -> void:
 				arrived.emit(place)
 				changed.emit()
 		State.STAYING:
-			time_left -= delta
+			if not is_held:
+				time_left -= delta
 			if auto_sell and now % AUTO_TICKS == 0:
 				_sell_spare()
 			if time_left <= 0.0:
@@ -158,6 +166,12 @@ func deal_with(index: int) -> bool:
 	return true
 
 
+## ไม่ซื้อขายแล้ว พ่อค้าเก็บของกลับ
+func send_home() -> void:
+	if state == State.STAYING:
+		_go()
+
+
 func map_changed() -> void:
 	if state != State.AWAY:
 		merchant.map_changed(_pathfinder)
@@ -165,7 +179,7 @@ func map_changed() -> void:
 
 func to_data() -> Dictionary:
 	return {"coins": coins, "state": state, "place": place, "time_left": time_left, "deals": deals.duplicate(true),
-		"auto_sell": auto_sell, "next_tick": next_tick, "entrance": _entrance,
+		"auto_sell": auto_sell, "ordered": ordered, "next_tick": next_tick, "entrance": _entrance,
 		"position": merchant.position, "path": merchant.path.duplicate()}
 
 
@@ -180,6 +194,7 @@ func load_data(data: Dictionary, now: int) -> void:
 	time_left = data.time_left
 	deals.assign(data.deals.duplicate(true))
 	auto_sell = data.auto_sell
+	ordered = data.get("ordered", -1)
 	next_tick = data.next_tick
 	_entrance = data.entrance
 	merchant.position = data.position
@@ -210,7 +225,7 @@ func _pick_place() -> Region.Place:
 func _fill_cart() -> void:
 	deals.clear()
 	var wants: Array = Region.WANTS[place].filter(func(k: Goods.Kind) -> bool:
-		return k < Goods.Kind.FISH or _town.can_get(k))
+		return k < Goods.Kind.FISH or _town.can_get(k) or k == Goods.Kind.PELT and _town.stock.amount(k) >= LOT)
 	while wants.size() > WISHES:
 		wants.remove_at(_rng.randi_range(0, wants.size() - 1))
 	for kind: Goods.Kind in wants:
@@ -219,6 +234,10 @@ func _fill_cart() -> void:
 		return k < Goods.Kind.FISH or _town.can_get(k) or _town.era >= 1)
 	for kind: Goods.Kind in offers:
 		_add_deal(kind, false, MARKUP * (1.0 - Region.FRIENDLY_PRICE * _region.friendship[place]))
+	if ordered != -1:
+		if ordered not in offers:
+			_add_deal(ordered as Goods.Kind, false, MARKUP * ORDER_FEE)
+		ordered = -1
 
 
 func _add_deal(kind: Goods.Kind, is_sale: bool, factor: float) -> void:

@@ -7,6 +7,7 @@ extends RefCounted
 signal improved(villager: Villager, stat: Stat)
 signal geared(villager: Villager)
 signal treated(villager: Villager)
+signal coated(villager: Villager)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
 enum Stat { STRENGTH, AGILITY, VIGOR }
@@ -28,6 +29,12 @@ const GEAR_NAMES: Array[String] = ["ยังไม่มีเกราะ", "�
 const GEAR_PRICE: Array[float] = [0.7, 1.3, 2.0]
 const GEAR_TOUGH: Array[float] = [1.0, 0.88, 0.78, 0.68]
 const GEAR_DAMAGE: Array[float] = [1.0, 1.06, 1.12, 1.18]
+## เสื้อขนสัตว์: ใส่ได้ทุกคน เกราะ +1 ใช้หนังขนกี่ชิ้น แพงกว่าเสื้อธรรมดากี่เท่า และป่วยหน้าหนาวน้อยลงเหลือเท่าใด
+const COAT_NAME := "เสื้อขนสัตว์"
+const COAT_TOUGH := 0.92
+const COAT_PELTS := 3
+const COAT_PRICE := 1.6
+const COAT_WARMTH := 0.5
 const HERO_GEAR := 3
 const FIGHTER_GEAR := 2
 ## มีเงินถึงสัดส่วนนี้ของราคาแล้วเลิกซื้ออย่างอื่นเพื่อเก็บให้ครบ
@@ -247,6 +254,23 @@ func put_on(villager: Villager) -> void:
 	geared.emit(villager)
 
 
+## ตัวเลขเกราะที่เห็นบนหน้าคน เสื้อขนนับเป็นหนึ่ง
+static func armor_of(villager: Villager) -> int:
+	return villager.gear + int(villager.has_coat)
+
+
+## คลังมีหนังขนพอทำเสื้อให้คนนี้ คนที่ต้องสู้ได้ก่อน
+func wants_coat(villager: Villager) -> bool:
+	return enabled and not villager.has_coat and _sim.town.stock.amount(Goods.Kind.PELT) >= COAT_PELTS * (1 if is_fighter(villager) else 2)
+
+
+func put_on_coat(villager: Villager) -> void:
+	_sim.town.stock.spend({Goods.Kind.PELT: COAT_PELTS})
+	villager.has_coat = true
+	_sim.memories.record(villager, Memories.Kind.GEARED, COAT_NAME)
+	coated.emit(villager)
+
+
 ## เมืองที่เก่งขึ้นเจอศัตรูมากขึ้นตามไปบางส่วน การลงทุนยังได้เปรียบเสมอ 1 คือเท่าเดิม
 func renown() -> float:
 	if not enabled:
@@ -263,7 +287,7 @@ func renown() -> float:
 
 ## โดนตีหนึ่งหน่วยเจ็บจริงเท่าใด จากเกราะ การหลบ และความอึด
 static func resist_of(villager: Villager) -> float:
-	return GEAR_TOUGH[villager.gear] * (1.0 - DODGE * villager.stat(Stat.AGILITY)) / (1.0 + TOUGH * villager.stat(Stat.VIGOR))
+	return GEAR_TOUGH[villager.gear] * (COAT_TOUGH if villager.has_coat else 1.0) * (1.0 - DODGE * villager.stat(Stat.AGILITY)) / (1.0 + TOUGH * villager.stat(Stat.VIGOR))
 
 
 # ===== จานพิเศษ

@@ -19,7 +19,7 @@ const COINS_KEPT := 0.6
 const LEAST := 6
 ## ของที่ขนก่อน อาหารมาก่อนเสมอ
 const ORDER: Array[Goods.Kind] = [Goods.Kind.BREAD, Goods.Kind.CROPS, Goods.Kind.MEAT, Goods.Kind.FISH, Goods.Kind.FRUIT,
-	Goods.Kind.TOOLS, Goods.Kind.WOOD, Goods.Kind.CLOTH, Goods.Kind.STONE, Goods.Kind.ALE, Goods.Kind.WOOL, Goods.Kind.ORE]
+	Goods.Kind.PELT, Goods.Kind.TOOLS, Goods.Kind.WOOD, Goods.Kind.CLOTH, Goods.Kind.STONE, Goods.Kind.ALE, Goods.Kind.WOOL, Goods.Kind.ORE]
 const WAGON_REACH := 9
 
 var enabled := false

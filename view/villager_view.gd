@@ -50,6 +50,7 @@ const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.TOOLS: Color("8f9aa8"),
 	Goods.Kind.FISH: Color("4f84a3"),
 	Goods.Kind.FRUIT: Color("cc5a4a"),
+	Goods.Kind.PELT: Color("8a6a4c"),
 }
 
 var villager: Villager

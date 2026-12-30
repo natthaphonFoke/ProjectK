@@ -510,6 +510,7 @@ func _start_fight(trip: Trip, kind: Foe.Kind, count: int) -> void:
 
 
 func _fight(trip: Trip, now: int) -> void:
+	_sim.clamor.hear_round(trip)
 	match skirmish.play(trip):
 		Skirmish.Result.WON:
 			_win(trip, now)

@@ -50,6 +50,7 @@ func setup(sim: Simulation) -> void:
 	fights.struck.connect(_on_struck)
 	fights.bitten.connect(_on_bitten)
 	fights.felled.connect(_on_felled)
+	fights.joined.connect(_on_joined)
 	fights.used_skill.connect(_on_skill)
 	sim.potions.drunk.connect(_on_drunk)
 
@@ -227,6 +228,20 @@ func _on_bitten(trip: Trip, foe: int, who: Villager, power: float) -> void:
 			_say(str(roundi(power * 100.0 / Skirmish.PACE)), target.middle(), Color("ff8a78"), 0.75)
 			if left <= 0.0:
 				target.fall()))
+
+
+func _on_joined(trip: Trip, ids: Array[int]) -> void:
+	if trip != _trip:
+		return
+	for id in ids:
+		var fighter := Fighter3D.of_foe(trip.foe_kind, id)
+		_screen.add_child(fighter)
+		fighter.shown = 1.0
+		_foes[id] = fighter
+	_line_up()
+	_near = _room_needed()
+	for id in ids:
+		_foes[id].position = _foes[id].home + Vector3(3.0, 0, 0)
 
 
 func _on_felled(trip: Trip, foe: int) -> void:

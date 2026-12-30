@@ -30,8 +30,8 @@ const TRAVEL: Array[float] = [150.0, 110.0, 180.0, 130.0, 70.0, 130.0, 95.0, 200
 ## ของที่เมืองนั้นรับซื้อ
 const WANTS: Array[Array] = [
 	[Goods.Kind.WOOD, Goods.Kind.BREAD, Goods.Kind.ALE, Goods.Kind.WOOL, Goods.Kind.FRUIT],
-	[Goods.Kind.WOOL, Goods.Kind.ALE, Goods.Kind.STONE, Goods.Kind.MEAT, Goods.Kind.TOOLS, Goods.Kind.FISH],
-	[Goods.Kind.BREAD, Goods.Kind.MEAT, Goods.Kind.ALE, Goods.Kind.WOOD, Goods.Kind.FISH, Goods.Kind.FRUIT],
+	[Goods.Kind.WOOL, Goods.Kind.ALE, Goods.Kind.STONE, Goods.Kind.MEAT, Goods.Kind.TOOLS, Goods.Kind.FISH, Goods.Kind.PELT],
+	[Goods.Kind.BREAD, Goods.Kind.MEAT, Goods.Kind.ALE, Goods.Kind.WOOD, Goods.Kind.FISH, Goods.Kind.FRUIT, Goods.Kind.PELT],
 	[Goods.Kind.STONE, Goods.Kind.CLOTH, Goods.Kind.WOOD, Goods.Kind.MEAT, Goods.Kind.TOOLS],
 ]
 ## ของที่เมืองนั้นมีขาย
@@ -45,8 +45,8 @@ const LAIR_FOES: Dictionary[int, Foe.Kind] = {
 const LAIR_COUNT: Dictionary[int, int] = {Place.WOLF_GORGE: 5, Place.RED_CAMP: 8, Place.GOBLIN_DEN: 12, Place.OGRE_CAVE: 5}
 const LAIR_COINS: Dictionary[int, int] = {Place.WOLF_GORGE: 30, Place.RED_CAMP: 150, Place.GOBLIN_DEN: 90, Place.OGRE_CAVE: 500}
 const LAIR_LOOT: Dictionary[int, Dictionary] = {
-	Place.WOLF_GORGE: {Goods.Kind.MEAT: 30}, Place.RED_CAMP: {Goods.Kind.ALE: 20, Goods.Kind.CLOTH: 10},
-	Place.GOBLIN_DEN: {Goods.Kind.WOOD: 30, Goods.Kind.STONE: 30}, Place.OGRE_CAVE: {Goods.Kind.STONE: 60, Goods.Kind.CLOTH: 30}}
+	Place.WOLF_GORGE: {Goods.Kind.MEAT: 20, Goods.Kind.PELT: 14}, Place.RED_CAMP: {Goods.Kind.ALE: 20, Goods.Kind.CLOTH: 10},
+	Place.GOBLIN_DEN: {Goods.Kind.PELT: 16, Goods.Kind.TOOLS: 6}, Place.OGRE_CAVE: {Goods.Kind.PELT: 40, Goods.Kind.CLOTH: 30}}
 ## ปราบครั้งหนึ่งแล้วกลับมาแข็งแรงขึ้นเท่านี้ ทั้งจำนวนและสมบัติ
 const GROWTH := 0.25
 const MAX_LEVEL := 6

@@ -65,10 +65,21 @@ func setup(sim: Simulation) -> void:
 	_auto.tooltip_text = "ขายของที่เกินครึ่งเป้าคลังให้เองทุกครั้งที่พ่อค้ามา"
 	_auto.focus_mode = Control.FOCUS_NONE
 	_auto.button_pressed = sim.trade.auto_sell
-	_auto.toggled.connect(func(on: bool) -> void: sim.trade.auto_sell = on)
+	_auto.toggled.connect(func(on: bool) -> void:
+		if sim.counsel.enabled:
+			sim.counsel.is_trusted = on
+		else:
+			sim.trade.auto_sell = on)
+	if sim.counsel.enabled:
+		_auto.text = "ให้หัวหน้าซื้อขายเอง"
+		_auto.tooltip_text = "หัวหน้าหมู่บ้านซื้อขายตามที่ชาวบ้านส่วนใหญ่เห็นด้วยทุกครั้งที่พ่อค้ามา"
+		_auto.button_pressed = sim.counsel.is_trusted
 	_body.add_child(_auto)
 	sim.trade.changed.connect(_fill)
-	sim.trade.arrived.connect(func(_from: Region.Place) -> void: _body.show())
+	sim.trade.arrived.connect(func(_from: Region.Place) -> void: _body.visible = not sim.counsel.is_trusted)
+	sim.counsel.settled.connect(func(_card: Dictionary, choice: Counsel.Choice, _by_self: bool) -> void:
+		if choice == Counsel.Choice.SELF:
+			_body.show())
 	_fill()
 
 
@@ -82,7 +93,8 @@ func _process(delta: float) -> void:
 
 func _fill() -> void:
 	var trade := _sim.trade
-	visible = trade.state == Trade.State.STAYING
+	# หัวหน้าหมู่บ้านคุยก่อน เลือกเองได้เมื่อขอ หรือดูย้อนได้เมื่อให้หัวหน้าจัดการ
+	visible = trade.state == Trade.State.STAYING and (not _sim.counsel.enabled or _sim.counsel.is_market_open or _sim.counsel.is_trusted and not _sim.counsel.is_talking())
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
@@ -116,6 +128,8 @@ func _fill() -> void:
 
 func _refresh() -> void:
 	var trade := _sim.trade
+	if _sim.counsel.enabled:
+		_auto.set_pressed_no_signal(_sim.counsel.is_trusted)
 	_place.icon = Kit.picture(Kit.PLACES[trade.place])
 	_place.tooltip_text = "%s\nกดเพื่อย่อหรือขยาย" % Region.HINTS[trade.place]
 	_title.text = Region.NAMES[trade.place]

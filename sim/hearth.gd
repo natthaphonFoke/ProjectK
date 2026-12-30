@@ -36,7 +36,7 @@ func light_all() -> void:
 	for home in homes:
 		if _town.stock.spend({Goods.Kind.WOOD: _logs(homes[home].size())}):
 			continue
-		for villager: Villager in homes[home]:
+		for villager: Villager in homes[home].filter(func(who: Villager) -> bool: return not who.has_coat):
 			_memories.record(villager, Memories.Kind.COLD_NIGHT)
 			cold += 1
 	if cold > 0:

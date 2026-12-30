@@ -52,6 +52,7 @@ const OVERFLOW_PROPS: Dictionary[int, StringName] = {
 	Goods.Kind.TOOLS: &"ovf_tools",
 	Goods.Kind.FISH: &"ovf_fish",
 	Goods.Kind.FRUIT: &"ovf_fruit",
+	Goods.Kind.PELT: &"ovf_wool",
 }
 ## ของตั้งชิดบ้านแค่ไหน วัดจากกลางช่อง
 const TO_WALL := 0.22

@@ -16,6 +16,7 @@ var _fallen_cell: PanelContainer
 var _face := Kit.portrait(null, 34.0)
 var _time := Kit.bar(&"red", 11.0)
 var _fallen_text := Kit.label("", 15, Kit.BAD)
+var _noise := Kit.bar(&"brass", 5.0)
 var _until_refresh := 0.0
 
 
@@ -31,7 +32,14 @@ func setup(sim: Simulation) -> void:
 	var foes := HBoxContainer.new()
 	foes.add_theme_constant_override(&"separation", 8)
 	_foe_cell.add_child(foes)
-	foes.add_child(_foe_text)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override(&"separation", 1)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	foes.add_child(words)
+	words.add_child(_foe_text)
+	_noise.max_value = 1.0
+	_noise.tooltip_text = "เสียงการต่อสู้ ดังเต็มแล้วพวกอื่นแถวนี้จะตามมา"
+	words.add_child(_noise)
 	foes.add_child(Kit.round_button(&"swords", "เลือกคนไปสู้", team_requested.emit, 30.0))
 	_fallen_cell = Kit.cell(true, false)
 	row.add_child(_fallen_cell)
@@ -65,6 +73,8 @@ func _process(delta: float) -> void:
 			lines.append("%s %d" % [Foe.NAMES[kind], count])
 	_foe_cell.visible = not foes.is_empty()
 	_foe_text.text = "  ".join(lines)
+	_noise.value = _sim.clamor.level_of(0)
+	_noise.visible = _noise.value > 0.05
 	var fallen := _fallen()
 	_fallen_cell.visible = not fallen.is_empty()
 	if not fallen.is_empty():

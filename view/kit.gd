@@ -23,7 +23,7 @@ const BARS: Dictionary[StringName, Color] = {&"brass": Color("f7b52c"), &"green"
 
 const GOODS: Dictionary[int, StringName] = {
 	Goods.Kind.WOOD: &"wood", Goods.Kind.STONE: &"stone", Goods.Kind.CROPS: &"wheat", Goods.Kind.MEAT: &"meat", Goods.Kind.BREAD: &"bread",
-	Goods.Kind.WOOL: &"wool", Goods.Kind.CLOTH: &"cloth", Goods.Kind.ALE: &"ale", Goods.Kind.ORE: &"ore", Goods.Kind.TOOLS: &"tools", Goods.Kind.FISH: &"fish", Goods.Kind.FRUIT: &"fruit"}
+	Goods.Kind.WOOL: &"wool", Goods.Kind.CLOTH: &"cloth", Goods.Kind.ALE: &"ale", Goods.Kind.ORE: &"ore", Goods.Kind.TOOLS: &"tools", Goods.Kind.FISH: &"fish", Goods.Kind.FRUIT: &"fruit", Goods.Kind.PELT: &"pelt"}
 ## ทักษะแสดงด้วยของที่ทักษะนั้นหามาได้
 const SKILLS: Dictionary[int, StringName] = {
 	Skills.Kind.AXE: &"wood", Skills.Kind.PICK: &"stone", Skills.Kind.SICKLE: &"wheat", Skills.Kind.BOW: &"meat", Skills.Kind.CRAFT: &"tools"}

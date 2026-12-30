@@ -111,7 +111,8 @@ func set_auto_act(on: bool) -> void:
 
 
 func tick(now: int, delta: float) -> void:
-	if not enabled:
+	# เรื่องของหัวหน้าหมู่บ้านมาก่อน ระหว่างนั้นไม่นับเวลา
+	if not enabled or not _sim.counsel.top().is_empty():
 		return
 	if not pending.is_empty():
 		pending.time_left = maxf(float(pending.time_left) - delta, 0.0)
@@ -746,6 +747,11 @@ func _nearest_of_type(type: StringName, origin: Vector2i) -> float:
 		if b.type == type:
 			best = minf(best, b.middle().distance_to(at))
 	return best
+
+
+## ที่ที่ชาวบ้านจะเลือกสร้างอาคารนี้
+func spot_for(type: StringName) -> Vector2i:
+	return _find_building_spot(type)
 
 
 func _find_building_spot(type: StringName) -> Vector2i:

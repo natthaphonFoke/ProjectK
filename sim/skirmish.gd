@@ -8,6 +8,8 @@ signal struck(trip: Trip, who: Villager, foe: int, power: float, by_skill: bool)
 signal bitten(trip: Trip, foe: int, who: Villager, power: float)
 signal felled(trip: Trip, foe: int)
 signal used_skill(trip: Trip, who: Villager)
+## มีพวกตามเสียงมาเพิ่ม (Clamor)
+signal joined(trip: Trip, ids: Array[int])
 
 enum Result { GOING, WON, LOST }
 
@@ -64,6 +66,17 @@ func begin(trip: Trip, kind: Foe.Kind, count: int) -> void:
 		trip.before[who.id] = who.health
 		who.deeds[Battle.Deed.FOUGHT] = who.deeds.get(Battle.Deed.FOUGHT, 0) + 1
 		_memories.record(who, Memories.Kind.FOUGHT, Foe.NAMES[kind])
+
+
+## พวกเดียวกันตามมาสมทบ
+func join(trip: Trip, count: int) -> void:
+	var ids: Array[int] = []
+	for i in count:
+		ids.append(trip.foe_count + i)
+		trip.foes.append(Foe.HEALTH[trip.foe_kind])
+	trip.foe_ids.append_array(ids)
+	trip.foe_count += count
+	joined.emit(trip, ids)
 
 
 ## สู้หนึ่งยก

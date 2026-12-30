@@ -44,10 +44,13 @@ const CLOTHS: Array[Color] = [Color("9c3f3f"), Color("5f7a45"), Color("e6d5a4"),
 const PANTS: Array[Color] = [Color("5d4c40"), Color("4c5a48"), Color("7a6248"), Color("4a4f66")]
 const HAIRS: Array[Color] = [Color("4a3226"), Color("7a4a2a"), Color("d9703a"), Color("e8c46c"), Color("2e2a30"), Color("d8d2c8")]
 const SCARVES: Array[Color] = [Color("e4b04a"), Color("f0e6d2"), Color("6aa7a0"), Color("d8706a")]
+## เสื้อขนสัตว์กับปกขนสีอ่อน
+const FUR := Color("8c6a4c")
+const FUR_COLLAR := Color("efe4cf")
 const SACK_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.WOOD: Color("a8743f"), Goods.Kind.STONE: Color("b4b4bb"), Goods.Kind.CROPS: Color("ecd27a"), Goods.Kind.MEAT: Color("c8786a"),
 	Goods.Kind.BREAD: Color("d99a4e"), Goods.Kind.WOOL: Color("f4efe4"), Goods.Kind.CLOTH: Color("6f86c4"), Goods.Kind.ALE: Color("9a6a3c"),
-	Goods.Kind.ORE: Color("a8593c"), Goods.Kind.TOOLS: Color("8f9aa8"), Goods.Kind.FISH: Color("5a92b0"), Goods.Kind.FRUIT: Color("d86e5c")}
+	Goods.Kind.ORE: Color("a8593c"), Goods.Kind.TOOLS: Color("8f9aa8"), Goods.Kind.FISH: Color("5a92b0"), Goods.Kind.FRUIT: Color("d86e5c"), Goods.Kind.PELT: Color("a07c58")}
 ## สปริงของตัว: แข็งและหน่วงแค่ไหน
 const SPRING := 170.0
 const DAMPING := 11.0
@@ -106,6 +109,7 @@ const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.TOOLS: Color("7f8a98"),
 	Goods.Kind.FISH: Color("4f84a3"),
 	Goods.Kind.FRUIT: Color("cc5a4a"),
+	Goods.Kind.PELT: Color("8a6a4c"),
 }
 
 var villager: Villager
@@ -140,6 +144,7 @@ var _shown_hurt := 0.0
 var _beat := 0.0
 var _look := -1
 var _hero := -1
+var _has_coat := false
 ## ชื่อและระดับเหนือหัวฮีโร่
 ## ตัวยืดหรือยุบอยู่เท่าใด และกำลังเปลี่ยนเร็วแค่ไหน
 var _stretch := 0.0
@@ -178,6 +183,7 @@ func _init(target: Villager, sim: Simulation) -> void:
 func _dress(skill: int) -> void:
 	_look = skill
 	_hero = villager.hero
+	_has_coat = villager.has_coat
 	if _load.get_parent():
 		_load.get_parent().remove_child(_load)
 	if _model:
@@ -229,10 +235,15 @@ static func dress(model: Node3D, villager: Villager, skill: int, keep: Node = nu
 		if &"cowl" in worn or &"helm" in worn:
 			worn.erase(hair)
 		material.set_shader_parameter(&"felt", HERO_FELT[villager.hero])
+	var is_furred := villager.has_coat and villager.hero == -1
+	if is_furred:
+		worn.erase(&"apron")
+		worn.append_array([&"robe", &"scarf"])
+		material.set_shader_parameter(&"felt", FUR)
 	material.set_shader_parameter(&"colors", PackedColorArray([
-		SKINS[dice.randi() % SKINS.size()], HERO_FELT[villager.hero] if &"robe" in worn else CLOTHS[dice.randi() % CLOTHS.size()], PANTS[dice.randi() % PANTS.size()],
+		SKINS[dice.randi() % SKINS.size()], FUR if is_furred else HERO_FELT[villager.hero] if &"robe" in worn else CLOTHS[dice.randi() % CLOTHS.size()], PANTS[dice.randi() % PANTS.size()],
 		HAIRS[dice.randi() % HAIRS.size()],
-		SCARVES[dice.randi() % SCARVES.size()] if villager.hero == -1 else HERO_ACCENT[villager.hero]]))
+		FUR_COLLAR if is_furred else SCARVES[dice.randi() % SCARVES.size()] if villager.hero == -1 else HERO_ACCENT[villager.hero]]))
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if part == keep:
 			continue
@@ -319,7 +330,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	var skill := villager.best_skill()
 	if skill == -1:
 		skill = posmod(villager.id, Skills.Kind.size())
-	if skill != _look or villager.hero != _hero:
+	if skill != _look or villager.hero != _hero or villager.has_coat != _has_coat:
 		_dress(skill)
 	if not Look.painted:
 		_model.rotation = Vector3.ZERO

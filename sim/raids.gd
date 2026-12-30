@@ -96,6 +96,15 @@ func is_calm() -> bool:
 	return foes.is_empty()
 
 
+## การบุกครั้งนี้มากันกี่ตัว และชนิดที่มาหลังสุด
+func party() -> int:
+	return _party if not foes.is_empty() else 0
+
+
+func party_kind() -> Foe.Kind:
+	return _party_kind
+
+
 func foe(id: int) -> Foe:
 	for found in foes:
 		if found.id == id:

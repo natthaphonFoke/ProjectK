@@ -22,9 +22,9 @@ const FARTHEST := 46.0
 const TRIES := 160
 ## บุกไม่ได้ระหว่างสู้กันอยู่ รออีกเท่านี้ (tick)
 const WAIT := 200
-## ของที่เก็บได้ต่อหนึ่งตัว
+## ของที่เก็บได้ต่อหนึ่งตัว หนังขนหาทางอื่นไม่ได้
 const COINS: Array[int] = [3, 12, 0, 6, 80]
-const LOOT: Array[Dictionary] = [{Goods.Kind.MEAT: 5}, {Goods.Kind.ALE: 2}, {}, {Goods.Kind.WOOD: 3}, {Goods.Kind.STONE: 15}]
+const LOOT: Array[Dictionary] = [{Goods.Kind.PELT: 2, Goods.Kind.MEAT: 3}, {Goods.Kind.ALE: 2, Goods.Kind.CLOTH: 1}, {}, {Goods.Kind.PELT: 1}, {Goods.Kind.PELT: 8}]
 
 var packs: Array[Pack] = []
 ## tick ของการบุกครั้งที่ฝูงล่าสุดมารอ

@@ -415,6 +415,23 @@ func _watch_work() -> void:
 		_messages.post("%s ลุกมาช่วยงานจนเพื่อนบ้านยอมรับแล้ว" % who.name, Kit.GOOD))
 
 
+## เรื่องที่หัวหน้าหมู่บ้านคัดกรองมาแล้ว
+func _watch_counsel() -> void:
+	var panel := CounselPanel.new()
+	$UI/Side.add_child(panel)
+	panel.setup(sim)
+	panel.look_requested.connect(_world.look_at_cell)
+	sim.counsel.met.connect(func(who: Villager) -> void:
+		_messages.post("%s ไปคุยกับพ่อค้าแทนทั้งหมู่บ้าน" % who.name, Kit.SOFT))
+	sim.counsel.raised.connect(func(card: Dictionary) -> void:
+		if card.kind == Counsel.Kind.URGENT:
+			_speed_bar.slow_down())
+	sim.counsel.settled.connect(func(card: Dictionary, choice: Counsel.Choice, by_self: bool) -> void:
+		var text := CounselPanel.result_text(card, choice, by_self)
+		if text:
+			_messages.post(text, Kit.GOOD if choice == Counsel.Choice.YES else Kit.WARN))
+
+
 func _watch_requests() -> void:
 	var panel: RequestPanel = $UI/Side/RequestPanel
 	panel.others = [$UI/Side/GuidePanel, $UI/Side/PersonPanel, _home_panel]
@@ -512,6 +529,8 @@ func _watch_stories() -> void:
 	$UI/Side.add_child(initiative_panel)
 	initiative_panel.setup(sim)
 	initiative_panel.look_requested.connect(_world.look_at_cell)
+	_watch_counsel()
+	_watch_spoils()
 	sim.initiatives.acted.connect(func(item: Dictionary, by_self: bool) -> void:
 		var how := "ลงมือเองแล้ว" if by_self else "เริ่มทำตามที่อนุมัติแล้ว"
 		_messages.post("★ %s%s: %s" % [str(item.get("who_name", "ชาวบ้าน")), how, str(item.get("title", ""))], Kit.GOOD))
@@ -580,6 +599,8 @@ func _watch_stories() -> void:
 	sim.fitness.geared.connect(func(who: Villager) -> void:
 		if Heroes.is_hero(who):
 			_messages.post("%s เก็บเงินซื้อ%sได้แล้ว" % [who.name, Fitness.GEAR_NAMES[who.gear]], Kit.GOOD))
+	sim.fitness.coated.connect(func(who: Villager) -> void:
+		_messages.post("%s ได้%sตัวใหม่ เกราะ +1" % [who.name, Fitness.COAT_NAME], Kit.GOOD))
 	sim.shops.hired.connect(func(who: Villager, type: StringName) -> void:
 		_messages.post("%s สมัครเป็น%sตามใบประกาศ" % [who.name, Shops.TITLES[type]], Kit.GOOD))
 	sim.shops.quit.connect(func(who: Villager, type: StringName) -> void:
@@ -771,6 +792,20 @@ func _watch_raids() -> void:
 			_messages.post("%sไปแล้ว" % Foe.NAMES[kind], Kit.GOOD)
 		if is_big:
 			_praise(story, sim.sagas.champion))
+
+
+## ของดรอปและเสียงการต่อสู้
+func _watch_spoils() -> void:
+	sim.spoils.gathered.connect(func(coins: int, loot: Dictionary) -> void:
+		var found := PackedStringArray(["เหรียญ %d" % coins] if coins else [])
+		for goods: int in loot:
+			found.append("%s %d" % [Goods.NAMES[goods], loot[goods]])
+		_messages.post("เก็บของจากสนามรบได้ %s" % " ".join(found), Kit.GOOD))
+	sim.clamor.stirred.connect(func(kind: Foe.Kind, trip: Trip) -> void:
+		_messages.post("สู้กันเสียงดัง %s%s รีบจบก่อนพวกมันจะตามมา" % [["ได้ยินเสียงหอนตอบมา", "มีคนเห็นเงาโจรแถวชายป่า", "", "ได้ยินเสียงก็อบลินร้องเรียกกัน", "พื้นสั่น มียักษ์อีกตัวใกล้ๆ"][kind], " ตรงที่คณะล่าสู้อยู่" if trip else ""], Kit.WARN))
+	sim.clamor.drawn.connect(func(kind: Foe.Kind, count: int, trip: Trip) -> void:
+		_speed_bar.slow_down()
+		_news.announce(Announcer.Kind.DANGER, "%s ตามเสียงมา" % Foe.many(kind, count), "คณะล่าเจอพวกมันเพิ่ม" if trip else "กำลังเข้าเมืองอีกทาง"))
 
 
 ## ยอดนักสู้ขึ้นป้ายพร้อมหน้า เฉพาะศึกใหญ่ที่ชนะ

@@ -23,7 +23,7 @@ const LAST_HOUR := 20.0
 const SHARE: Dictionary[int, float] = {
 	Goods.Kind.WOOD: 1.1, Goods.Kind.STONE: 0.6, Goods.Kind.CROPS: 1.2, Goods.Kind.MEAT: 1.2,
 	Goods.Kind.BREAD: 1.3, Goods.Kind.WOOL: 0.8, Goods.Kind.CLOTH: 0.4, Goods.Kind.ALE: 0.7,
-	Goods.Kind.ORE: 0.5, Goods.Kind.TOOLS: 0.25, Goods.Kind.FISH: 1.1, Goods.Kind.FRUIT: 1.1,
+	Goods.Kind.ORE: 0.5, Goods.Kind.TOOLS: 0.25, Goods.Kind.FISH: 1.1, Goods.Kind.FRUIT: 1.1, Goods.Kind.PELT: 0.2,
 }
 const SWING := 0.25
 ## ขอไม่เกินส่วนนี้ของที่คลังเก็บได้

@@ -4783,6 +4783,221 @@ func test_walking_opens_the_fog() -> void:
 	check(sim.fog.is_hidden(sim.world.heart + Vector2i(30, 0)), "far lands still need scouts")
 
 
+func _empty_store(sim: Simulation) -> void:
+	for kind: Goods.Kind in Goods.Kind.values():
+		sim.town.stock.spend({kind: sim.town.stock.amount(kind)})
+
+
+## เมืองที่มีหัวหน้าหมู่บ้านและพ่อค้าจอดรออยู่ ไม้ล้นคลังและไม่มีผ้า
+func _town_with_trader() -> Simulation:
+	var sim := _village()
+	sim.elder.enabled = true
+	sim.counsel.enabled = true
+	sim.elder.name_head(sim.villagers[0])
+	_empty_store(sim)
+	sim.town.stock.capacity = 300
+	sim.town.stock.add(Goods.Kind.WOOD, 300)
+	sim.trade.coins = 200
+	sim.trade.come(Region.Place.SALT_BAY)
+	sim.trade.deals.assign([{"kind": Goods.Kind.WOOD, "is_sale": true, "lots": 3, "price": 8}, {"kind": Goods.Kind.CLOTH, "is_sale": false, "lots": 2, "price": 40}])
+	return sim
+
+
+## พ่อค้ามาถึงแล้วคุยกับหัวหน้าก่อน หัวหน้าเอาเสียงของบ้านส่วนใหญ่มาเสนอ
+func test_the_elder_speaks_with_the_merchant() -> void:
+	var sim := _town_with_trader()
+	var met: Array[Villager] = []
+	sim.counsel.met.connect(func(who: Villager) -> void: met.append(who))
+	var stay := 0.0
+	for i in 3000:
+		sim.tick()
+		if sim.counsel.is_talking():
+			stay = sim.trade.time_left
+			check(sim.counsel.top().is_empty(), "no card before the talk ends")
+		if not sim.counsel.top().is_empty():
+			break
+	var card := sim.counsel.top()
+	check(met == [sim.villagers[0]], "the elder walked up to the merchant")
+	check(stay == Trade.STAY_SECONDS and card.get("kind", -1) == Counsel.Kind.TRADE, "the merchant's clock waits for the talk")
+	check(card.lines.size() == 2 and card.lines.any(func(line: Dictionary) -> bool: return line.kind == Goods.Kind.WOOD and line.is_sale), "sell the wood we have too much of, buy the cloth we lack")
+	for line: Dictionary in card.lines:
+		check(line.votes * 2 > card.homes and line.reason != "", "each line has most homes behind it and a reason")
+	var again := Simulation.from_data(sim.to_data())
+	check(again.counsel.top().hash() == card.hash(), "the card is saved")
+	var wood := sim.town.stock.amount(Goods.Kind.WOOD)
+	sim.counsel.answer(card, Counsel.Choice.YES)
+	check(sim.town.stock.amount(Goods.Kind.WOOD) == wood - 30 and sim.town.stock.amount(Goods.Kind.CLOTH) == 20 and sim.trade.coins == 200 + 24 - 80, "done as proposed")
+	check(sim.counsel.top().is_empty() and not sim.counsel.is_market_open, "and the card is gone")
+	again.counsel.answer(again.counsel.top(), Counsel.Choice.NO)
+	check(again.trade.state == Trade.State.LEAVING, "no deal sends the merchant home")
+
+
+func test_the_elder_does_not_sell_what_we_need() -> void:
+	var sim := _town_with_trader()
+	sim.town.stock.spend({Goods.Kind.WOOD: sim.town.stock.amount(Goods.Kind.WOOD) - 20})
+	check(sim.counsel.spare(Goods.Kind.WOOD) == 0, "keep wood for the fires")
+	sim.town.stock.add(Goods.Kind.CROPS, 40)
+	check(sim.counsel.food_days() < Counsel.FOOD_DAYS and sim.counsel.spare(Goods.Kind.CROPS) == 0, "keep food for three days")
+	sim.trade.deals.assign([{"kind": Goods.Kind.WOOD, "is_sale": true, "lots": 3, "price": 8}, {"kind": Goods.Kind.ORE, "is_sale": false, "lots": 2, "price": 5}])
+	check(sim.counsel._pick_lines(200).is_empty(), "nothing to sell and no use for ore")
+	sim.counsel.is_trusted = true
+	sim.trade.coins = 500
+	sim.trade.deals.assign([{"kind": Goods.Kind.CLOTH, "is_sale": false, "lots": 5, "price": 40}])
+	sim.trade.state = Trade.State.STAYING
+	sim.counsel.limit = 100
+	sim.counsel._advise()
+	check(sim.counsel.top().is_empty() and sim.trade.coins == 420, "trusted, but never above the limit")
+	sim.trade.ordered = Goods.Kind.TOOLS
+	sim.trade._fill_cart()
+	check(sim.trade.ordered == -1 and sim.trade.deals.any(func(deal: Dictionary) -> bool: return deal.kind == Goods.Kind.TOOLS and not deal.is_sale), "the next cart brings what was asked for")
+
+
+## คนเจ็บแต่ไม่มีหมอ หัวหน้าขอสร้างทันที ของไม่พอไปหามาก่อน
+func test_urgent_care_is_built_at_once() -> void:
+	var sim := _village()
+	sim.elder.enabled = true
+	sim.counsel.enabled = true
+	sim.elder.name_head(sim.villagers[0])
+	sim.villagers[1].health = 0.4
+	sim.town.stock.spend({Goods.Kind.STONE: sim.town.stock.amount(Goods.Kind.STONE)})
+	sim.counsel.tick(0, Simulation.STEP)
+	var card := sim.counsel.top()
+	check(card.get("kind", -1) == Counsel.Kind.URGENT and card.target == BuildingTypes.HERBALIST and sim.villagers[1].name in card.what, "someone is hurt and nobody can help")
+	check(not sim.counsel.can_do(card), "no stone yet")
+	sim.counsel.answer(card, Counsel.Choice.YES)
+	check(sim.counsel.top().is_empty() and sim.town.sites().is_empty() and sim.town.stock.wants(Goods.Kind.STONE), "the town gathers first")
+	sim.town.stock.add(Goods.Kind.STONE, 60)
+	sim.town.stock.add(Goods.Kind.WOOD, 100)
+	sim.counsel.tick(0, Simulation.STEP)
+	check(sim.town.sites().size() == 1 and sim.town.sites()[0].type == BuildingTypes.HERBALIST and sim.town.sites()[0].is_urgent, "then builds without asking again")
+	check(Simulation.from_data(sim.to_data()).town.sites()[0].is_urgent, "still urgent after loading")
+	sim.counsel.tick(0, Simulation.STEP)
+	check(sim.counsel.top().is_empty(), "asked once")
+	var late := _village()
+	late.counsel.enabled = true
+	late.elder.enabled = true
+	late.villagers[1].health = 0.4
+	late.counsel.tick(0, Simulation.STEP)
+	late.counsel.answer(late.counsel.top(), Counsel.Choice.NO)
+	late.counsel.tick(0, Simulation.STEP)
+	check(late.counsel.top().is_empty(), "a no is a no for a while")
+
+
+func test_the_elder_brings_what_homes_wish_for() -> void:
+	var sim := _village()
+	sim.elder.enabled = true
+	sim.counsel.enabled = true
+	sim.elder.name_head(sim.villagers[0])
+	sim.ticks = Raids.tick_of(3, 11.0)
+	sim.town.stock.spend({Goods.Kind.CLOTH: sim.town.stock.amount(Goods.Kind.CLOTH)})
+	sim.counsel.tick(0, Simulation.STEP)
+	var card := sim.counsel.top()
+	check(card.get("kind", -1) == Counsel.Kind.WISH and card.goods == Goods.Kind.CLOTH and card.votes * 2 > card.homes, "most homes want cloth")
+	sim.initiatives.enabled = true
+	sim.initiatives.pending = {"kind": Initiatives.Kind.DECOR, "time_left": 10.0}
+	sim.initiatives.tick(0, 5.0)
+	check(sim.initiatives.pending.time_left == 10.0, "other asks wait their turn")
+	sim.counsel.answer(card, Counsel.Choice.YES)
+	check(sim.trade.ordered == Goods.Kind.CLOTH, "nobody weaves here, so the next merchant brings it")
+	sim.counsel.tick(0, Simulation.STEP)
+	check(sim.counsel.top().is_empty(), "one wish a day")
+
+
+## ล้มสัตว์ร้ายได้หนังขนกับเงิน ช่างตัดเสื้อเอาไปทำเสื้อขน เกราะ +1
+func test_beasts_leave_pelts_for_coats() -> void:
+	var sim := _village()
+	_empty_store(sim)
+	sim.fitness.enabled = true
+	var coins := sim.trade.coins
+	check(sim.raids.send(Foe.Kind.WOLF, 4), "wolves come")
+	for enemy: Foe in sim.raids.foes.duplicate():
+		sim.raids.hurt(enemy, 99.0)
+	check(sim.town.stock.amount(Goods.Kind.PELT) == 0 and sim.trade.coins == coins, "off by default")
+	sim.spoils.enabled = true
+	sim.raids.send(Foe.Kind.WOLF, 4)
+	var got: Array = []
+	sim.spoils.gathered.connect(func(money: int, loot: Dictionary) -> void: got.append([money, loot]))
+	for enemy: Foe in sim.raids.foes.duplicate():
+		sim.raids.hurt(enemy, 99.0)
+	check(got.size() == 1 and sim.town.stock.amount(Goods.Kind.PELT) == 8 and sim.trade.coins == coins + 12, "two pelts and three coins each: %s" % [got])
+	check(not sim.town.can_get(Goods.Kind.PELT) and sim.counsel.spare(Goods.Kind.PELT) == 8, "nobody gathers pelts, and without a tailor they are for sale")
+	for kind: Foe.Kind in Foe.Kind.values():
+		check(not Packs.loot_of(kind, 1).has(Goods.Kind.WOOD) and not Packs.loot_of(kind, 1).has(Goods.Kind.STONE), "never plain wood or stone")
+	var who := sim.villagers[0]
+	who.traits.assign([Traits.Kind.BRAVE])
+	var before := Fitness.resist_of(who)
+	who.purse = 60
+	var shop := Building.new()
+	shop.type = BuildingTypes.TAILOR
+	shop.ready = 3.0
+	check(sim.fitness.wants_coat(who) and sim.shops.cost_for(who, BuildingTypes.TAILOR) > sim.shops.price_of(BuildingTypes.TAILOR), "a coat costs more than a shirt")
+	sim.shops._buy(who, shop)
+	check(who.has_coat and sim.town.stock.amount(Goods.Kind.PELT) == 8 - Fitness.COAT_PELTS and Fitness.armor_of(who) == who.gear + 1 and Fitness.resist_of(who) < before, "warm and one armor better")
+	check(not sim.fitness.wants_coat(who), "one is enough")
+	check(Simulation.from_data(sim.to_data()).villagers[0].has_coat, "saved")
+
+
+## สู้เสียงดังนานๆ พวกที่อยู่ใกล้ตามมาอีกกลุ่ม เตือนก่อน มาครั้งเดียว และไม่ซ้ำเติมตอนแพ้
+func test_a_loud_fight_draws_more_foes() -> void:
+	var sim := _village()
+	sim.clamor.enabled = true
+	sim.ticks = Raids.tick_of(6, 12.0)
+	var stirred: Array = []
+	var drawn: Array = []
+	sim.clamor.stirred.connect(func(kind: Foe.Kind, _trip: Trip) -> void: stirred.append(kind))
+	sim.clamor.drawn.connect(func(kind: Foe.Kind, count: int, _trip: Trip) -> void: drawn.append([kind, count]))
+	var people := sim.villagers.duplicate()
+	while sim.villagers.size() < 40:
+		_newcomer(sim, people[0].cell())
+	sim.raids.send(Foe.Kind.WOLF, 6)
+	sim.clamor._hear(0, Clamor.WARN - 1.0)
+	check(stirred.is_empty(), "a short fight wakes nobody")
+	sim.clamor._hear(0, 50.0)
+	check(stirred.size() == 1 and stirred[0] != Foe.Kind.WOLF and drawn.is_empty(), "a warning first: %s" % [stirred])
+	sim.clamor.tick(Clamor.LEAD - 1.0)
+	check(drawn.is_empty() and Simulation.from_data(sim.to_data()).clamor.is_stirred(0), "time to finish")
+	sim.clamor.tick(2.0)
+	check(drawn == [[stirred[0], 2]] and sim.raids.foes.size() == 8, "a smaller second party: %s" % [drawn])
+	sim.clamor._hear(0, 100.0)
+	sim.clamor.tick(20.0)
+	check(drawn.size() == 1 and sim.clamor.next_day == sim.day() + Clamor.REST_DAYS, "once")
+	sim.raids.foes.clear()
+	sim.clamor._fights.clear()
+	sim.clamor.next_day = 0
+	sim.raids.send(Foe.Kind.WOLF, 6)
+	sim.clamor._hear(0, 100.0)
+	for who in sim.villagers:
+		who.health = 0.4
+	sim.clamor.tick(20.0)
+	check(drawn.size() == 1, "never when we are already losing")
+
+
+func test_a_loud_hunt_is_joined_by_the_pack() -> void:
+	var sim := _village()
+	sim.clamor.enabled = true
+	sim.ticks = Raids.tick_of(6, 12.0)
+	var trip := Trip.new()
+	trip.id = 7
+	trip.kind = Trip.Kind.HUNT
+	trip.members.assign(sim.villagers.slice(0, 5))
+	for who in trip.members:
+		who.gear = 3
+		who.strength = 10.0
+	trip.state = Trip.State.FIGHTING
+	sim.expeditions.trips.append(trip)
+	sim.expeditions.skirmish.begin(trip, Foe.Kind.WOLF, 5)
+	sim.clamor._hear(7, 100.0)
+	sim.clamor.tick(10.0)
+	check(trip.foe_count == 7 and trip.foes.size() == 7 and trip.foe_ids == [0, 1, 2, 3, 4, 5, 6], "two more of the same kind: %s" % [trip.foe_ids])
+	for who in trip.members:
+		who.health = 0.35
+	sim.clamor.next_day = 0
+	sim.clamor._fights.clear()
+	sim.clamor._hear(7, 100.0)
+	sim.clamor.tick(10.0)
+	check(trip.foe_count == 7, "not against the weak")
+
+
 ## บริเวณหนึ่งมีกองไฟกองเดียว กองเดิมที่ใกล้กันรวมกัน ที่นั่งเต็มก็ยืนล้อม
 func test_one_fire_for_the_whole_corner() -> void:
 	var sim := _village()

@@ -12,6 +12,8 @@ const CELLS_PER_BUILDER := 3
 const MAX_SHARE := 0.5
 ## ก่อสร้างนานเท่านี้นับเป็นงานหนึ่งรอบ
 const LABOR_SECONDS := 30.0
+## เรื่องด่วนเหมือนอยู่ใกล้กว่าที่เป็นจริง คนจึงไปก่อน
+const URGENT := 0.02
 
 var _town: Town
 var _pathfinder: Pathfinder
@@ -47,7 +49,7 @@ func seek(villager: Villager) -> bool:
 		if builders.get(site.id, 0) >= crew_of(site) or _town.is_wooded(site):
 			continue
 		for cell in Town.adjacent_cells(site):
-			var distance := villager.position.distance_squared_to(cell)
+			var distance := villager.position.distance_squared_to(cell) * (URGENT if site.is_urgent else 1.0)
 			if distance < nearest and not taken.has(cell) and _pathfinder.is_reachable(villager.cell(), cell):
 				nearest = distance
 				best = site

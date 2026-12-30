@@ -39,6 +39,7 @@ const ELASTICITY: Dictionary[int, float] = {
 	Goods.Kind.TOOLS: 1.15,
 	Goods.Kind.FISH: 1.20,
 	Goods.Kind.FRUIT: 1.05,
+	Goods.Kind.PELT: 0.80,
 }
 
 ## เมืองรับซื้อเป็นสัดส่วนเท่านี้ของราคากลาง รายได้ของคนงานจึงใกล้เคียงค่าจ้างเดิม และเมืองมีกำไรเมื่อขายต่อ
