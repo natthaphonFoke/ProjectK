@@ -6,6 +6,7 @@ extends VBoxContainer
 signal watch_requested(trip: Trip)
 signal person_chosen(villager: Villager)
 signal look_requested(cell: Vector2i)
+signal posting_chosen(posting: Dictionary)
 
 const WIDTH := 262.0
 const REFRESH_SECONDS := 0.25
@@ -20,6 +21,9 @@ var _refreshers: Dictionary[int, Callable] = {}
 var _states: Dictionary[int, Trip.State] = {}
 var _reports: Array[PanelContainer] = []
 var _until_refresh := 0.0
+## ตั๋วของประกาศที่กำลังหาคน
+var _sheets: Dictionary[int, PanelContainer] = {}
+var _sheet_shown := 0
 
 
 func setup(sim: Simulation) -> void:
@@ -57,7 +61,8 @@ func refresh() -> void:
 		if not seen.has(id):
 			_cards[id].queue_free()
 			_cards.erase(id)
-	visible = not _cards.is_empty() or not _reports.is_empty()
+	_refresh_sheets()
+	visible = not _cards.is_empty() or not _reports.is_empty() or not _sheets.is_empty()
 
 
 func _place_card(trip: Trip) -> void:
@@ -82,7 +87,12 @@ func _ticket(line: Color, picture: Control) -> VBoxContainer:
 	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 8)
-	card.add_child(row)
+	var pad := MarginContainer.new()
+	for side: StringName in [&"margin_left", &"margin_right", &"margin_top", &"margin_bottom"]:
+		pad.add_theme_constant_override(side, 5)
+	card.add_child(pad)
+	pad.add_child(row)
+	card.set_meta(&"row", row)
 	row.add_child(picture)
 	var words := VBoxContainer.new()
 	words.add_theme_constant_override(&"separation", 2)
@@ -104,7 +114,7 @@ func _road_card(trip: Trip) -> PanelContainer:
 	words.add_child(bar)
 	var card: PanelContainer = words.get_meta(&"card")
 	if trip.state in [Trip.State.GATHERING, Trip.State.GOING]:
-		card.get_child(0).add_child(Kit.round_button(&"undo", "เรียกกลับ", func() -> void: _sim.expeditions.call_back(trip), 28.0))
+		card.get_meta(&"row").add_child(Kit.round_button(&"undo", "เรียกกลับ", func() -> void: _sim.expeditions.call_back(trip), 28.0))
 	var start := _gap_to(trip)
 	_refreshers[trip.id] = func() -> void:
 		line.text = WorldMapPanel.progress_text(trip)
@@ -117,6 +127,32 @@ func _road_card(trip: Trip) -> PanelContainer:
 			_:
 				bar.value = trip.far
 	return card
+
+
+## ประกาศที่ติดอยู่ ลงชื่อแล้วกี่คน กดเพื่อเปิดใบ
+func _refresh_sheets() -> void:
+	var now := hash(_sim.postings.open.map(func(posting: Dictionary) -> Array: return [posting.id, posting.signed.size(), posting.want, posting.pay, posting.held, posting.is_told]))
+	if now == _sheet_shown:
+		return
+	_sheet_shown = now
+	for id: int in _sheets.keys():
+		_sheets[id].queue_free()
+	_sheets.clear()
+	for posting in _sim.postings.open:
+		var picture := PostingPanel.picture_of(_sim, posting.kind, posting.target)
+		var face := Kit.portrait(null, 36.0) if Postings.is_fight(posting.kind) else Kit.image(null, 36.0)
+		face.texture = picture
+		var words := _ticket(Kit.LINE_BROWN, face)
+		words.add_child(_name(PostingPanel.title_of(_sim, posting.kind, posting.target)))
+		words.add_child(Kit.label(posting.held if posting.held else "ลงชื่อแล้ว %d จาก %d คน" % [posting.signed.size(), posting.want], 12, Kit.WARN if posting.held else Kit.SOFT))
+		var bar := Kit.bar(&"brass", 6.0)
+		bar.max_value = 1.0
+		bar.value = posting.signed.size() / float(posting.want)
+		words.add_child(bar)
+		var card: PanelContainer = words.get_meta(&"card")
+		card.get_meta(&"row").add_child(Kit.round_button(&"look", "ดูใบประกาศ", posting_chosen.emit.bind(posting), 28.0))
+		_sheets[posting.id] = card
+		add_child(card)
 
 
 ## คนที่ไกลที่สุดยังห่างจุดรวมพลเท่าไร
@@ -154,8 +190,8 @@ func _fight_card(trip: Trip) -> PanelContainer:
 		var click := event as InputEventMouseButton
 		if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
 			watch_requested.emit(trip))
-	card.get_child(0).add_child(Kit.round_button(&"look", "ดูฉากสู้", watch_requested.emit.bind(trip), 30.0))
-	for part: Control in words.find_children("*", "Control", true, false) + [words, card.get_child(0)]:
+	card.get_meta(&"row").add_child(Kit.round_button(&"look", "ดูฉากสู้", watch_requested.emit.bind(trip), 30.0))
+	for part: Control in words.find_children("*", "Control", true, false) + [words, card.get_meta(&"row"), card.get_child(0)]:
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_refreshers[trip.id] = func() -> void:
 		var health := 0.0

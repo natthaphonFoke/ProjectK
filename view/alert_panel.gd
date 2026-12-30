@@ -40,7 +40,7 @@ func setup(sim: Simulation) -> void:
 	_noise.max_value = 1.0
 	_noise.tooltip_text = "เสียงการต่อสู้ ดังเต็มแล้วพวกอื่นแถวนี้จะตามมา"
 	words.add_child(_noise)
-	foes.add_child(Kit.round_button(&"swords", "เลือกคนไปสู้", team_requested.emit, 30.0))
+	foes.add_child(Kit.round_button(&"alert", "ตีระฆัง เรียกคนกล้ามาช่วยกันสู้", team_requested.emit, 30.0))
 	_fallen_cell = Kit.cell(true, false)
 	row.add_child(_fallen_cell)
 	var fallen := HBoxContainer.new()

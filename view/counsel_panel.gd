@@ -7,7 +7,7 @@ signal look_requested(cell: Vector2i)
 
 const WIDTH := 320.0
 const REFRESH_SECONDS := 0.3
-const LINES: Array[Color] = [Kit.LINE_AMBER, Kit.LINE_RED, Kit.LINE_BROWN]
+const LINES: Array[Color] = [Kit.LINE_AMBER, Kit.LINE_RED, Kit.LINE_BROWN, Kit.LINE_RED, Kit.LINE_BLUE]
 
 var _sim: Simulation
 var _face := Kit.portrait(null, 40.0)
@@ -68,6 +68,10 @@ static func result_text(card: Dictionary, choice: Counsel.Choice, by_self: bool)
 			if choice == Counsel.Choice.SELF:
 				return "ของยังไม่พอสร้าง%s ชาวบ้านกำลังหามาให้ครบ" % place
 			return "%sสั่งสร้าง%sทันที ทุกคนมาช่วยหลังนี้ก่อน" % [who if by_self else "", place] if choice == Counsel.Choice.YES else ""
+		Counsel.Kind.FIGHT:
+			return "ติดประกาศล่า%sแล้ว ชนะแล้วได้ทั้งเงินและของ" % Foe.NAMES[card.foe] if choice == Counsel.Choice.YES else "ไม่ออกไปล่า ทุกคนระวังตัวรอรับมืออยู่ในหมู่บ้าน"
+		Counsel.Kind.CARAVAN:
+			return "ติดประกาศหาคนไป%sแล้ว" % Region.NAMES[card.target] if choice == Counsel.Choice.YES else ""
 	if choice != Counsel.Choice.YES:
 		return ""
 	if card.goods == -1:
@@ -96,7 +100,7 @@ func _fill() -> void:
 	title.tooltip_text = "หัวหน้าหมู่บ้าน"
 	top.add_child(Kit.face_crest(face, 48.0))
 	top.move_child(top.get_child(-1), 0)
-	var tag := Kit.label("%s\n%s" % ["หัวหน้าหมู่บ้าน" if who else "ช่วยกันคิด", ["เรื่องค้าขาย", "เรื่องด่วน", "ชาวบ้านขอมา"][card.kind]], 12, Color.WHITE)
+	var tag := Kit.label("%s\n%s" % ["หัวหน้าหมู่บ้าน" if who else "ช่วยกันคิด", ["เรื่องค้าขาย", "เรื่องด่วน", "ชาวบ้านขอมา", "เรื่องต่อสู้", "คาราวานค้าขาย"][card.kind]], 12, Color.WHITE)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(tag)
@@ -108,6 +112,10 @@ func _fill() -> void:
 			_fill_urgent(card)
 		Counsel.Kind.WISH:
 			_fill_wish(card)
+		Counsel.Kind.FIGHT:
+			_fill_fight(card)
+		Counsel.Kind.CARAVAN:
+			_fill_caravan(card)
 	_time.max_value = maxf(_time_left(), 1.0)
 	_refresh()
 	reset_size.call_deferred()
@@ -227,6 +235,71 @@ func _fill_wish(card: Dictionary) -> void:
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(words)
 	_add_buttons([["สั่งทำเพิ่ม" if card.is_made else "ฝากพ่อค้า", Counsel.Choice.YES], ["ไว้ก่อน", Counsel.Choice.NO]])
+
+
+func _fill_fight(card: Dictionary) -> void:
+	var pack := _sim.packs.find(card.target)
+	if pack == null:
+		return
+	var cell := Kit.cell(false, false)
+	_body.add_child(cell)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 10)
+	cell.add_child(row)
+	var face := Kit.portrait(null, 62.0)
+	face.texture = Portraits.of_foe(pack.kind)
+	row.add_child(face)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override(&"separation", 1)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(words)
+	var name := Kit.title(Foe.many(pack.kind, pack.count), 17)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	words.add_child(name)
+	words.add_child(Kit.label("พักอยู่นอกหมู่บ้าน %sจะบุก" % TeamPanel.time_left(_sim), 12, Kit.WARN))
+	var prize := HBoxContainer.new()
+	prize.add_theme_constant_override(&"separation", 3)
+	words.add_child(prize)
+	prize.add_child(Kit.label("ล่าได้", 12, Kit.SOFT))
+	prize.add_child(Kit.price(Packs.loot_of(pack.kind, pack.count), 14, Packs.coins_of(pack.kind, pack.count)))
+	var level := Expeditions.odds_level(card.odds)
+	var advice: String = "ออกไปจัดการก่อนดีกว่า รับ %d คน จ่ายคนละ %d" % [card.want, card.pay] if card.odds >= Postings.GOOD_ODDS \
+		else "คนที่น่าจะไปยังสู้ยาก รอตั้งรับในหมู่บ้านดีกว่า"
+	_say(advice)
+	var odds := _say("โอกาสชนะ: %s" % Expeditions.ODDS_NAMES[level], 13, TeamPanel.ODDS_COLORS[level].darkened(0.28))
+	odds.tooltip_text = "คิดจากคนที่น่าจะมาลงชื่อ %d คน" % card.likely
+	var buttons := _add_buttons([["ติดประกาศล่า", Counsel.Choice.YES], ["เฝ้าระวัง", Counsel.Choice.NO]])
+	var look := Kit.button("ดูจุด", null, look_requested.emit.bind(card.cell), 13)
+	buttons.add_child(look)
+	buttons.move_child(look, 1)
+
+
+func _fill_caravan(card: Dictionary) -> void:
+	_say("ของในคลังเหลือใช้ ขนไปขาย%sได้ราคา" % Region.NAMES[card.target])
+	for part: Array in [["ขนไป", card.cargo, card.worth], ["เอากลับ", {card.buy: 0} if card.buy != -1 else {}, 0]]:
+		if part[1].is_empty():
+			continue
+		var cell := Kit.cell(false)
+		_body.add_child(cell)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override(&"separation", 6)
+		cell.add_child(row)
+		var name := Kit.label(part[0], 14, Kit.SOFT)
+		name.custom_minimum_size.x = 52.0
+		row.add_child(name)
+		for goods: int in part[1]:
+			row.add_child(Kit.goods_icon(goods, 28.0))
+			row.add_child(Kit.title(str(part[1][goods]) if part[1][goods] else Goods.NAMES[goods], 15))
+		if part[2] > 0:
+			var gap := Control.new()
+			gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(gap)
+			var coins := Kit.title("%+d" % part[2], 16)
+			Kit.tint(coins, Kit.GOOD)
+			row.add_child(coins)
+			row.add_child(Kit.image(Kit.picture(&"coin"), 22.0))
+	_say("ใช้คน %d คน จ่ายคนละ %d น่าจะมีคนสนใจ %d คน" % [card.want, card.pay, card.likely], 13, Kit.SOFT)
+	_add_buttons([["ติดประกาศหาคน", Counsel.Choice.YES], ["ไว้ก่อน", Counsel.Choice.NO]])
 
 
 func _add_buttons(choices: Array) -> HBoxContainer:

@@ -264,6 +264,8 @@ func candidates(bounty: int, chosen_ids: Array[int] = []) -> Array[Dictionary]:
 			"name": v.name,
 			"willing": willing,
 			"ask_coins": ask,
+			# จ่ายเท่านี้จึงจะไปจริง
+			"least": ask + maxi(ceili((40.0 - score) / 3.0), 0),
 			"busy": is_busy,
 			"is_hero": is_hero,
 			"traits_text": ", ".join(trait_names),

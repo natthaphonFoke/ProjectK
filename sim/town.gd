@@ -1254,7 +1254,8 @@ func _refresh_capacity() -> void:
 		stock.capacity = total
 
 
-func _refresh_connections() -> void:
+## ถนนที่เดินต่อถึงศาลากลาง
+func main_roads() -> Dictionary[Vector2i, bool]:
 	var reached: Dictionary[Vector2i, bool] = {}
 	var frontier: Array[Vector2i] = []
 	for building: Building in buildings.values():
@@ -1270,6 +1271,11 @@ func _refresh_connections() -> void:
 			if _roads.has(next) and not reached.has(next):
 				reached[next] = true
 				frontier.append(next)
+	return reached
+
+
+func _refresh_connections() -> void:
+	var reached := main_roads()
 	var joined := _reached_quarter(reached)
 	for building: Building in buildings.values():
 		building.on_road = building.type == BuildingTypes.TOWN_HALL or joined.has(building.origin) \

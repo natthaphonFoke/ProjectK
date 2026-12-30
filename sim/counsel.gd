@@ -12,7 +12,7 @@ signal settled(card: Dictionary, choice: Choice, by_self: bool)
 signal met(who: Villager)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
-enum Kind { TRADE, URGENT, WISH }
+enum Kind { TRADE, URGENT, WISH, FIGHT, CARAVAN }
 enum Choice { YES, SELF, NO }
 
 const TASKS: Array[Villager.Task] = [Villager.Task.MEET_TRADER]
@@ -43,6 +43,13 @@ const WISH_SECONDS := 100.0
 const WISH_GAP := 1
 const WISH_REST := 4
 const WISH_LOTS := 2
+## เรื่องสู้: ถามเรื่องฝูงหนึ่งครั้งเดียว และไม่ถามถ้าฝูงจะมาถึงก่อนคนทันออกไป (วัน)
+const FIGHT_SECONDS := 90.0
+const TOO_LATE := 0.12
+## คาราวาน: เริ่มวันที่เท่านี้ ขนครั้งละเท่านี้ และต้องได้เงินอย่างน้อยเท่านี้
+const CARAVAN_DAY := 4
+const CARAVAN_LOAD := 40
+const CARAVAN_WORTH := 30
 ## ขอขึ้นค่าจ้างเมื่อคนมีเงินติดตัวเฉลี่ยไม่ถึงเท่านี้ และเมืองมีเงินพอจ่ายกี่วัน
 const POOR := 3.0
 const PAY_DAYS := 6
@@ -97,7 +104,8 @@ func tick(now: int, delta: float) -> void:
 	if now % CHECK_TICKS != 0:
 		return
 	_look_for_trouble()
-	if not cards.any(func(card: Dictionary) -> bool: return card.kind == Kind.WISH):
+	_look_for_packs()
+	if not cards.any(func(card: Dictionary) -> bool: return card.kind in [Kind.WISH, Kind.CARAVAN]):
 		_hear_wishes()
 
 
@@ -356,7 +364,7 @@ func _look_for_trouble() -> void:
 
 
 func _has(type: StringName) -> bool:
-	return _sim.town.count_of(type) > 0 or _sim.town.sites().any(func(site: Building) -> bool: return site.type == type)
+	return _sim.town.buildings.values().any(func(building: Building) -> bool: return building.type == type)
 
 
 static func _names(people: Array[Villager]) -> String:
@@ -404,9 +412,68 @@ func _hear_wishes() -> void:
 		if purses < POOR * 2.0 and poor.size() > homes.size() * MAJORITY and _sim.trade.coins > int(_sim.wages.book.get("wages", 0)) * PAY_DAYS and _sim.wages.book.get("wages", 0) > 0:
 			best = {"topic": "wish:pay", "goods": -1, "votes": poor.size()}
 	if best.is_empty():
+		_suggest_caravan(homes.size())
 		return
 	_next_wish = day + WISH_GAP
 	best.merge({"kind": Kind.WISH, "homes": homes.size(), "time_left": WISH_SECONDS})
+	_raise(best)
+
+
+# ===== เรื่องสู้
+
+## มีคนกลับมาแจ้งแล้วว่าเห็นฝูง หัวหน้าประเมินให้ว่าควรรับกี่คน จ่ายเท่าไร และจะชนะไหม
+func _look_for_packs() -> void:
+	for card: Dictionary in cards.duplicate():
+		if card.kind == Kind.FIGHT and _sim.packs.find(card.target) == null:
+			cards.erase(card)
+			changed.emit()
+	if not _sim.postings.enabled or not _sim.raids.is_calm():
+		return
+	for pack in _sim.packs.seen():
+		var topic := "fight:%d" % pack.id
+		if _is_resting(topic) or cards.any(func(card: Dictionary) -> bool: return card.topic == topic) or _sim.packs.days_left(_sim.ticks) < TOO_LATE \
+				or _sim.postings.about(Postings.Kind.HUNT, pack.id) or _sim.expeditions.hunters_of(pack):
+			continue
+		var plan := _sim.postings.plan(Postings.Kind.HUNT, pack.id)
+		_raise({"kind": Kind.FIGHT, "topic": topic, "target": pack.id, "foe": pack.kind, "count": pack.count, "cell": pack.spot,
+			"want": plan.want, "pay": plan.pay, "odds": plan.odds, "likely": plan.team.size(), "time_left": FIGHT_SECONDS})
+
+
+# ===== คาราวาน
+
+## ของเหลือใช้ที่เมืองเพื่อนบ้านรับซื้อ ขนไปขายที่ได้เงินมากที่สุด ขากลับเอาของที่บ้านส่วนใหญ่อยากได้
+func _suggest_caravan(homes: int) -> void:
+	if not _sim.postings.enabled or _sim.day() < CARAVAN_DAY or _is_resting("caravan") or _sim.trade.state != Trade.State.AWAY or _sim.postings.room_left() < 2 \
+			or _sim.expeditions.trips.any(func(trip: Trip) -> bool: return trip.kind == Trip.Kind.TRADE) \
+			or _sim.postings.open.any(func(posting: Dictionary) -> bool: return posting.kind == Postings.Kind.CARAVAN):
+		return
+	var best := {}
+	for place: int in Region.WANTS.size():
+		if _sim.expeditions.stranded_at(place):
+			continue
+		var cargo: Dictionary[int, int] = {}
+		var room := CARAVAN_LOAD
+		for kind: Goods.Kind in Region.WANTS[place]:
+			var lots := mini(spare(kind), room) / Trade.LOT
+			if lots > 0:
+				cargo[kind] = lots * Trade.LOT
+				room -= lots * Trade.LOT
+		var worth := _sim.expeditions.worth(place, cargo) if cargo else 0
+		if worth < CARAVAN_WORTH or worth <= int(best.get("worth", 0)):
+			continue
+		var buy := -1
+		var most := homes * MAJORITY
+		for kind: Goods.Kind in Region.OFFERS[place]:
+			var votes := votes_for(kind, false)
+			if is_useful(kind) and votes > most:
+				most = votes
+				buy = kind
+		best = {"target": place, "cargo": cargo, "worth": worth, "buy": buy}
+	if best.is_empty():
+		return
+	var plan := _sim.postings.plan(Postings.Kind.CARAVAN, best.target, 0, best.cargo)
+	_next_wish = _sim.day() + WISH_GAP
+	best.merge({"kind": Kind.CARAVAN, "topic": "caravan", "want": plan.want, "pay": plan.pay, "likely": plan.team.size(), "time_left": WISH_SECONDS})
 	_raise(best)
 
 
@@ -436,7 +503,7 @@ func _raise(card: Dictionary) -> void:
 	var head := _sim.elder.head()
 	card["who"] = head.id if head else 0
 	card["who_name"] = head.name if head else "ชาวบ้าน"
-	if card.kind == Kind.URGENT:
+	if card.kind in [Kind.URGENT, Kind.FIGHT]:
 		cards.push_front(card)
 	else:
 		cards.append(card)
@@ -470,6 +537,14 @@ func _settle(card: Dictionary, choice: Choice, by_self: bool) -> void:
 			if choice == Choice.YES:
 				_do_wish(card)
 			_rests[card.topic] = _sim.day() + WISH_REST
+		Kind.FIGHT:
+			_rests[card.topic] = _sim.day() + 99
+			if choice == Choice.YES:
+				_sim.postings.post(Postings.Kind.HUNT, card.target, card.want, card.pay)
+		Kind.CARAVAN:
+			_rests[card.topic] = _sim.day() + (2 if choice == Choice.YES else WISH_REST)
+			if choice == Choice.YES:
+				_sim.postings.post(Postings.Kind.CARAVAN, card.target, card.want, card.pay, card.cargo, card.buy)
 	settled.emit(card, choice, by_self)
 	_sim.trade.changed.emit()
 	changed.emit()

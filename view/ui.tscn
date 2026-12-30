@@ -28,7 +28,7 @@
 [ext_resource type="Script" path="res://view/home_panel.gd" id="35"]
 [ext_resource type="Script" path="res://view/work_panel.gd" id="36"]
 [ext_resource type="Script" path="res://view/trip_cards.gd" id="37"]
-[ext_resource type="Script" path="res://view/team_panel.gd" id="38"]
+[ext_resource type="Script" path="res://view/posting_panel.gd" id="38"]
 [ext_resource type="Script" path="res://view/fight_panel.gd" id="39"]
 [ext_resource type="Script" path="res://view/mode_bar.gd" id="40"]
 [ext_resource type="Script" path="res://view/talk_panel.gd" id="41"]
@@ -142,6 +142,12 @@ layout_mode = 2
 size_flags_horizontal = 0
 script = ExtResource("20")
 
+[node name="ApplicantPanel" type="VBoxContainer" parent="Left"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 0
+script = ExtResource("13")
+
 [node name="HeroBar" type="GridContainer" parent="Left"]
 layout_mode = 2
 size_flags_horizontal = 0
@@ -198,21 +204,6 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 8
 script = ExtResource("18")
-
-[node name="ApplicantPanel" type="PanelContainer" parent="."]
-visible = false
-anchors_preset = 7
-anchor_left = 0.5
-anchor_right = 0.5
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 0.0
-offset_top = -176.0
-offset_right = 0.0
-offset_bottom = -176.0
-grow_horizontal = 2
-grow_vertical = 0
-script = ExtResource("13")
 
 [node name="TalkPanel" type="PanelContainer" parent="."]
 visible = false
@@ -380,7 +371,7 @@ grow_vertical = 2
 theme_type_variation = &"WindowPanel"
 script = ExtResource("23")
 
-[node name="TeamPanel" type="PanelContainer" parent="."]
+[node name="PostingPanel" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 8
 anchor_left = 0.5

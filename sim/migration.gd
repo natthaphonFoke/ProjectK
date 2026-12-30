@@ -2,6 +2,8 @@ class_name Migration
 extends RefCounted
 ## คนที่อยากย้ายเข้าหมู่บ้าน มาทีละคนเมื่อมีบ้านว่างและอาหารพอ ผู้เล่นเลือกรับหรือปฏิเสธ
 
+signal newcomers_changed
+
 enum Blocker { NONE, NO_HOUSING, NO_FOOD, CROWDED }
 
 const INTERVAL_MIN := 40.0
@@ -20,6 +22,11 @@ const NAMES: Array[String] = [
 	"จำปา", "พลอย", "หยก", "เดือน", "ตะวัน", "น้ำผึ้ง", "ยอด", "ขวัญ", "สาย", "ธาร",
 ]
 
+## จำคนใหม่ที่เจ้าเมืองยังไม่ได้ดูไว้ไม่เกินเท่านี้
+const MOST_NEW := 8
+
+## หมายเลขคนใหม่ที่เจ้าเมืองยังไม่ได้ดู เก่าสุดก่อน
+var newcomers: Array[int] = []
 ## เปิดแล้วรับทุกคนทันทีโดยไม่ถาม
 var auto_accept := false
 ## null ถ้าไม่มีใครรออยู่
@@ -68,6 +75,19 @@ func refuse() -> void:
 	_schedule()
 
 
+func note_newcomer(id: int) -> void:
+	newcomers.append(id)
+	if newcomers.size() > MOST_NEW:
+		newcomers.pop_front()
+	newcomers_changed.emit()
+
+
+## เจ้าเมืองดูคนใหม่ครบแล้ว
+func greet_all() -> void:
+	newcomers.clear()
+	newcomers_changed.emit()
+
+
 func housing() -> int:
 	return Housing.total(_town) + (leases.room() if leases else 0)
 
@@ -87,12 +107,13 @@ func to_data() -> Dictionary:
 	var waiting := {}
 	if applicant:
 		waiting = {"name": applicant.name, "practice": applicant.practice.duplicate(), "traits": applicant.traits.duplicate(), "patience": applicant.patience, "hero": applicant.hero}
-	return {"auto_accept": auto_accept, "next_arrival": _next_arrival, "applicant": waiting}
+	return {"auto_accept": auto_accept, "next_arrival": _next_arrival, "applicant": waiting, "newcomers": newcomers.duplicate()}
 
 
 func load_data(data: Dictionary) -> void:
 	auto_accept = data.auto_accept
 	_next_arrival = data.next_arrival
+	newcomers.assign(data.get("newcomers", []))
 	applicant = null
 	if not data.applicant.is_empty():
 		applicant = Applicant.new()

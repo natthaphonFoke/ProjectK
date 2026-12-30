@@ -77,6 +77,7 @@ var lookouts: Lookouts
 var counsel: Counsel
 var spoils: Spoils
 var clamor: Clamor
+var postings: Postings
 var growth: HomeGrowth
 var leases: Leases
 var shops: Shops
@@ -204,6 +205,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	counsel = Counsel.new(self)
 	spoils = Spoils.new(self)
 	clamor = Clamor.new(self)
+	postings = Postings.new(self)
 	fog = FogOfWar.new(self, map_seed)
 	town.hidden_at = fog.is_hidden
 	raids.is_hidden = fog.is_hidden
@@ -298,6 +300,7 @@ func go_live() -> void:
 	counsel.enabled = true
 	spoils.enabled = true
 	clamor.enabled = true
+	postings.enabled = true
 	sickness.mends = true
 	fog.opens_by_walking = true
 	regrowth.avoids_people = true
@@ -371,6 +374,7 @@ func tick() -> void:
 	duels.tick(ticks, STEP)
 	counsel.tick(ticks, STEP)
 	clamor.tick(STEP)
+	postings.tick(ticks)
 	initiatives.tick(ticks, STEP)
 	fog.tick(ticks, STEP)
 	market.tick(ticks, STEP)
@@ -436,6 +440,8 @@ func tick() -> void:
 			lookouts.advance(villager)
 		elif villager.task in Counsel.TASKS:
 			counsel.advance(villager)
+		elif villager.task in Postings.TASKS:
+			postings.advance(villager, STEP)
 		elif villager.task in Guild.TASKS:
 			guild.advance(villager, STEP)
 		elif villager.task in Duels.TASKS:
@@ -513,7 +519,7 @@ func _bury(villager: Villager, how: Chronicle.Kind) -> void:
 ## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
 func _decide(villager: Villager) -> bool:
 	var now_hour := hour()
-	return departures.seek_exit(villager, now_hour) or lookouts.seek(villager) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or shifts.seek_night_out(villager, now_hour) or rest.seek_sleep(villager, now_hour) \
+	return departures.seek_exit(villager, now_hour) or lookouts.seek(villager) or postings.seek(villager) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or shifts.seek_night_out(villager, now_hour) or rest.seek_sleep(villager, now_hour) \
 		or sickness.seek(villager, now_hour) or fitness.seek(villager, now_hour) or potions.seek(villager, now_hour) or guild.seek(villager, now_hour) or shifts.seek_duty(villager, now_hour) or water.seek(villager, now_hour) \
 		or (minds.works_late(villager, now_hour) and _work.assign(villager)) \
 		or minds.seek_practice(villager, now_hour) or obsession.seek(villager, now_hour) \
@@ -585,7 +591,7 @@ func to_data() -> Dictionary:
 		"ticks": ticks, "world": world.to_data(), "town": town.to_data(), "zones": zones.cells(),
 		"villagers": villagers.map(func(v: Villager) -> Dictionary: return v.to_data()),
 		"next_villager_id": _next_villager_id, "migration": migration.to_data(), "bonds": bonds.to_data(),
-		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(), "saplings": saplings.to_data(), "elder": elder.to_data(), "lookouts": lookouts.to_data(), "counsel": counsel.to_data(), "spoils": spoils.to_data(), "clamor": clamor.to_data(),
+		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(), "saplings": saplings.to_data(), "elder": elder.to_data(), "lookouts": lookouts.to_data(), "counsel": counsel.to_data(), "spoils": spoils.to_data(), "clamor": clamor.to_data(), "postings": postings.to_data(),
 		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
@@ -636,6 +642,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.counsel.load_data(data.get("counsel", {}))
 	sim.spoils.load_data(data.get("spoils", {}))
 	sim.clamor.load_data(data.get("clamor", {}))
+	sim.postings.load_data(data.get("postings", {}))
 	sim.stories.load_data(data.get("stories", {}), sim.ticks)
 	sim.eras.load_data(data.get("eras", {}))
 	sim.siege.load_data(data.get("siege", {}))
@@ -847,6 +854,7 @@ func _welcome(person: Migration.Applicant) -> Villager:
 		chronicle.add(Chronicle.Kind.WANDERER, villager.name)
 	_settle()
 	villager.walk_to(home, pathfinder)
+	migration.note_newcomer(villager.id)
 	villager_joined.emit(villager)
 	return villager
 

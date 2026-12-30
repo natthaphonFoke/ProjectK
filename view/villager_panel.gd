@@ -261,6 +261,8 @@ static func activity(villager: Villager) -> String:
 			return "กำลังย้ายออกจากหมู่บ้าน"
 		Villager.Task.MEET_TRADER:
 			return "กำลังคุยกับพ่อค้าแทนทั้งหมู่บ้าน"
+		Villager.Task.SIGN_UP:
+			return "กำลังไปลงชื่อที่กระดานประกาศ"
 		Villager.Task.FOLLOW_TRACKS:
 			return "กำลังตามรอยเท้าออกไปดู"
 		Villager.Task.REPORT:

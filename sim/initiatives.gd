@@ -760,7 +760,9 @@ func _find_building_spot(type: StringName) -> Vector2i:
 	var best := Town.NOWHERE
 	var best_score := -INF
 	var seen: Dictionary[Vector2i, bool] = {}
-	for road in town.road_cells():
+	# ถนนที่ขาดจากเมืองไม่นับ อาคารข้างถนนแบบนั้นเปิดใช้ไม่ได้
+	var roads := town.main_roads()
+	for road in roads:
 		for cell in Town.cells_in(Rect2i(road - Vector2i(size, size), Vector2i(size * 2 + 1, size * 2 + 1))):
 			if seen.has(cell):
 				continue
@@ -770,7 +772,7 @@ func _find_building_spot(type: StringName) -> Vector2i:
 			var fp := Rect2i(cell, Vector2i(size, size))
 			if Town.cells_in(fp).any(func(c: Vector2i) -> bool: return town.quarter.has(c) or town.world.terrain_at(c) == WorldMap.Terrain.FOREST):
 				continue
-			var touches_road := Town.cells_in(fp.grow(1)).any(func(c: Vector2i) -> bool: return not fp.has_point(c) and town.has_road(c))
+			var touches_road := Town.cells_in(fp.grow(1)).any(func(c: Vector2i) -> bool: return not fp.has_point(c) and roads.has(c))
 			if not touches_road:
 				continue
 			var score := -Vector2(cell - _sim.world.heart).length() * 0.15

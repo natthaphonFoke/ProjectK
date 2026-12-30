@@ -97,7 +97,7 @@ func _build_question() -> void:
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override(&"separation", 5)
 	line.add_child(list)
-	list.add_child(_heading("ส่งใครไปดวล"))
+	list.add_child(_heading("ก้าวออกมาขอสู้แทนหมู่บ้าน"))
 	_people.add_theme_constant_override(&"separation", 6)
 	_people.alignment = BoxContainer.ALIGNMENT_CENTER
 	list.add_child(_people)
@@ -198,8 +198,8 @@ func _process(delta: float) -> void:
 	if duels.state == Duels.State.ASKING:
 		_time.value = duels.time_left
 		# ตัวแทนอาจเจ็บหรือออกจากเมืองระหว่างรอ
-		var ids := duels.candidates().map(func(who: Villager) -> int: return who.id)
-		if ids.size() != _people.get_child_count() or _champion not in ids:
+		var who := duels.volunteer()
+		if (who.id if who else 0) != _champion:
 			_fill_people()
 	else:
 		_show_fight()
@@ -267,7 +267,8 @@ func _fill_people() -> void:
 	for child in _people.get_children():
 		_people.remove_child(child)
 		child.queue_free()
-	var people := _sim.duels.candidates()
+	var first := _sim.duels.volunteer()
+	var people: Array[Villager] = [first] if first else [] as Array[Villager]
 	var odds: Dictionary[int, float] = {}
 	for who in people:
 		odds[who.id] = _sim.duels.chance_of(who, _stance)

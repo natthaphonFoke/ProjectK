@@ -1,9 +1,11 @@
 class_name WorldMapPanel
 extends PanelContainer
 ## หน้าต่างแผนที่โลก ซ้ายคือโต๊ะแผนที่ ขวาคือรายละเอียดของที่ที่เลือกและแบบฟอร์มส่งคน
-## ถิ่นของศัตรูกดแล้วไปจัดทีมต่อที่ TeamPanel
+## ทุกอย่างที่ต้องมีคนไปกดแล้วไปติดประกาศต่อที่ PostingPanel
 
 signal team_requested(place: Region.Place)
+signal rescue_requested(place: Region.Place)
+signal caravan_requested(place: Region.Place, cargo: Dictionary[int, int], buy: int)
 signal watch_requested(trip: Trip)
 
 const REFRESH_SECONDS := 0.4
@@ -26,8 +28,6 @@ var _side := VBoxContainer.new()
 ## ปุ่มส่งคนออกเดินทาง อยู่ใต้ส่วนที่เลื่อนได้จึงเห็นเสมอ
 var _foot := VBoxContainer.new()
 var _site := -1
-## คนที่เลือกไว้ (หมายเลข)
-var _chosen: Dictionary[int, bool] = {}
 var _cargo: Dictionary[int, int] = {}
 var _buy := -1
 var _until_refresh := 0.0
@@ -73,7 +73,6 @@ func choose(site: int) -> void:
 	_site = site
 	_cargo.clear()
 	_buy = -1
-	_pick_best()
 	_rebuild()
 
 
@@ -94,27 +93,6 @@ func _kind() -> Trip.Kind:
 
 static func trip_name(trip: Trip) -> String:
 	return KIND_TEXT[trip.kind] % (Foe.NAMES[trip.foe_kind] if trip.kind == Trip.Kind.HUNT else Region.NAMES[trip.place])
-
-
-## เลือกคนให้ก่อนตามความเหมาะสม ผู้เล่นเปลี่ยนเองได้ ทีมสู้เลือกที่ TeamPanel
-func _pick_best() -> void:
-	_chosen.clear()
-	if _site == -1:
-		return
-	if _kind() == Trip.Kind.FIGHT:
-		return
-	var trips := _sim.expeditions
-	var found := trips.candidates(_kind())
-	var most := clampi(_sim.villagers.size() - Expeditions.KEEP_HOME, 0, Expeditions.MAX_PARTY)
-	var count := 2
-	if _kind() == Trip.Kind.RESCUE:
-		count = trips.stranded_at(_site as Region.Place).hands_needed()
-	for who in found.slice(0, mini(count, most)):
-		_chosen[who.id] = true
-
-
-func _people() -> Array[Villager]:
-	return _sim.villagers.filter(func(who: Villager) -> bool: return _chosen.has(who.id))
 
 
 func _rebuild() -> void:
@@ -269,7 +247,6 @@ func _show_site(place: Region.Place) -> void:
 			go.disabled = is_there
 			go.text = ERROR_TEXT[Expeditions.SendError.ALREADY_THERE] if is_there else "จัดทีมไปสู้")
 		return
-	_show_people(kind)
 	_show_send(kind, place)
 
 
@@ -312,71 +289,33 @@ func _load_cart(goods: Goods.Kind, change: int) -> void:
 	_cargo[goods] = clampi(_cargo.get(goods, 0) + change, 0, most / Trade.LOT * Trade.LOT)
 	if _cargo[goods] == 0:
 		_cargo.erase(goods)
-	# เพิ่มคนให้พอขน
-	var weight: int = others + _cargo.get(goods, 0)
-	for who: Villager in _sim.expeditions.candidates(Trip.Kind.TRADE):
-		if _chosen.size() * Expeditions.CARRY_EACH >= weight:
-			break
-		_chosen[who.id] = true
 	_rebuild()
 
 
-func _show_people(kind: Trip.Kind) -> void:
-	var title := _label(_side, "", 15)
-	_refreshers.append(func() -> void: title.text = "ใครไป (%d คน)" % _people().size())
-	var flow := HFlowContainer.new()
-	flow.add_theme_constant_override(&"h_separation", 4)
-	flow.add_theme_constant_override(&"v_separation", 4)
-	_side.add_child(flow)
-	for who: Villager in _sim.expeditions.candidates(kind).slice(0, 18):
-		var button := Button.new()
-		button.toggle_mode = true
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(50.0, 50.0)
-		var face := Kit.portrait(who, 44.0)
-		face.position = Vector2(3.0, 3.0)
-		face.size = Vector2(44.0, 44.0)
-		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		(face.material as ShaderMaterial).set_shader_parameter(&"health", who.health if who.health < 0.995 or Heroes.is_hero(who) else -1.0)
-		button.add_child(face)
-		button.button_pressed = _chosen.has(who.id)
-		var best := who.best_skill()
-		button.tooltip_text = "%s\n%s  พลังชีวิต %d%%" % [who.name, Heroes.NAMES[who.hero] + " ระดับ %d" % Heroes.level_of(who) if Heroes.is_hero(who)
-			else "%s ระดับ %d" % [Skills.NAMES[best], who.skill_level(best as Skills.Kind)] if best != -1 else "ยังไม่ถนัดอะไร", roundi(who.health * 100.0)]
-		button.toggled.connect(func(on: bool) -> void:
-			if on:
-				_chosen[who.id] = true
-			else:
-				_chosen.erase(who.id)
-			_until_refresh = 0.0)
-		flow.add_child(button)
-
-
+## ปุ่มท้ายหน้า กดแล้วไปตั้งจำนวนคนกับค่าจ้างในใบประกาศ
 func _show_send(kind: Trip.Kind, place: Region.Place) -> void:
-	var trips := _sim.expeditions
 	_foot.show()
 	var info := _label(_foot, "", 14)
-	var odds := _label(_foot, "", 16)
-	odds.visible = kind == Trip.Kind.TRADE
-	var send := _button(_foot, "", _send.bind(kind, place))
+	var worth := _label(_foot, "", 16)
+	worth.visible = kind == Trip.Kind.TRADE
+	var send := _button(_foot, "", func() -> void:
+		if kind == Trip.Kind.TRADE:
+			caravan_requested.emit(place, _cargo, _buy)
+		else:
+			rescue_requested.emit(place))
 	send.custom_minimum_size.y = 36
 	_refreshers.append(func() -> void:
-		var people := _people()
-		var food := Expeditions.provisions(place, people.size())
-		info.text = "เดินทางเที่ยวละ %d วินาที  ใช้อาหาร %d" % [roundi(Region.TRAVEL[place]), food]
+		info.text = "เดินทางเที่ยวละ %d วินาที" % roundi(Region.TRAVEL[place])
+		var is_ready := true
 		if kind == Trip.Kind.TRADE:
-			odds.text = "ขายได้ %d เหรียญ" % trips.worth(place, _cargo)
-			Kit.tint(odds, Kit.TITLE)
+			var posting := _sim.postings.about(Postings.Kind.CARAVAN, place)
+			is_ready = not _cargo.is_empty() or not posting.is_empty()
+			worth.text = "ติดประกาศหาคนอยู่" if posting else "ขายได้ %d เหรียญ ใช้คน %d คน" % [_sim.expeditions.worth(place, _cargo), ceili(Postings.weight_of(_cargo) / float(Expeditions.CARRY_EACH))]
+			Kit.tint(worth, Kit.TITLE)
 			if _sim.region.sends(Foe.Kind.BANDIT, _sim.ticks):
 				info.text += "\nทางอาจมีโจรดัก ปราบค่ายโจรก่อนจะปลอดภัยกว่า"
-		var error := trips.check_send(kind, place, people, _cargo, _sim.ticks)
-		send.disabled = error != Expeditions.SendError.OK
-		send.text = ERROR_TEXT[error] if send.disabled else ["ส่งคาราวาน", "ส่งไปสู้", "ส่งไปช่วย"][kind])
-
-
-func _send(kind: Trip.Kind, place: Region.Place) -> void:
-	if _sim.expeditions.send(kind, place, _people(), _sim.ticks, _cargo, _buy):
-		choose(-1)
+		send.disabled = not is_ready
+		send.text = ["ส่งคาราวาน", "ส่งไปสู้", "ส่งไปช่วย"][kind] if is_ready else ERROR_TEXT[Expeditions.SendError.NO_GOODS])
 
 
 func _show_trips() -> void:

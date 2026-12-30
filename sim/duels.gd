@@ -204,6 +204,15 @@ func candidates() -> Array[Villager]:
 	return found.slice(0, MOST_CANDIDATES)
 
 
+## คนที่ก้าวออกมาเอง: เก่งที่สุดในคนที่ไม่กลัว null ถ้าไม่มีใคร
+func volunteer() -> Villager:
+	var able := candidates()
+	for who in able:
+		if Traits.Kind.TIMID not in who.traits or Heroes.is_hero(who):
+			return who
+	return able[0] if able else null
+
+
 ## โอกาสชนะที่เมืองรู้ ถ้ายังไม่รู้ท่าของผู้ท้าคิดแบบไม่มีใครชนะทางใคร
 func chance_of(who: Villager, with: Bout.Stance) -> float:
 	var edges := Bout.edges_of(with, known_stance() as Bout.Stance) if known_stance() != -1 else Vector2.ONE

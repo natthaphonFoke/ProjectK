@@ -1,11 +1,17 @@
 class_name JobBoard
 extends PanelContainer
-## ใบประกาศอาชีพ: ร้านไหนรับกี่คน วันละกี่เหรียญ ชาวบ้านมาสมัครเองถ้าถูกใจ
+## ใบประกาศ: งานนอกเมืองที่กำลังหาคน และร้านไหนรับกี่คน วันละกี่เหรียญ ชาวบ้านมาสมัครเองถ้าถูกใจ
+
+signal posting_chosen(posting: Dictionary)
+signal scouting_requested
 
 const WIDTH := 380.0
+## สูงกว่านี้ให้เลื่อนดู จะได้ไม่ล้นจอเล็ก
+const TALL := 470.0
 
 var _sim: Simulation
 var _rows := VBoxContainer.new()
+var _scroll := ScrollContainer.new()
 var _until_refresh := 0.0
 
 
@@ -17,12 +23,16 @@ func setup(sim: Simulation) -> void:
 	column.custom_minimum_size.x = WIDTH
 	column.add_theme_constant_override(&"separation", 0)
 	add_child(column)
-	column.add_child(Kit.header("ใบประกาศอาชีพ", hide, "ปิด", Kit.picture(&"card_notice_board"), Kit.LINE_BROWN))
+	column.add_child(Kit.header("ใบประกาศ", hide, "ปิด", Kit.picture(&"card_notice_board"), Kit.LINE_BROWN))
 	_rows.add_theme_constant_override(&"separation", 0)
-	column.add_child(_rows)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(_scroll)
+	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_rows)
 	sim.shops.changed.connect(_fill)
 	sim.town.changed.connect(_fill)
 	sim.potions.changed.connect(_fill)
+	sim.postings.changed.connect(_fill)
 
 
 func open() -> void:
@@ -45,9 +55,42 @@ func _fill() -> void:
 		child.queue_free()
 	var all := Shops.SERVICES + Shops.TYPES
 	all = all.filter(func(type: StringName) -> bool: return _sim.shops.most(type) > 0) + all.filter(func(type: StringName) -> bool: return _sim.shops.most(type) == 0)
+	_add_postings()
 	for i in all.size():
-		_rows.add_child(_card(all[i], i > 0))
+		_rows.add_child(_card(all[i], true))
+	_scroll.custom_minimum_size.y = minf(_rows.get_combined_minimum_size().y, TALL)
 	reset_size.call_deferred()
+
+
+## งานนอกเมืองที่กำลังหาคน กดเพื่อดูใบเต็ม
+func _add_postings() -> void:
+	if _sim.postings.open.is_empty():
+		var none := Kit.cell(false, false)
+		_rows.add_child(none)
+		none.add_child(Kit.button("ติดประกาศหาคนไปสำรวจ", Kit.glyph(&"flag"), scouting_requested.emit, 13))
+	for posting in _sim.postings.open:
+		var cell := Kit.cell(false, _rows.get_child_count() > 0)
+		_rows.add_child(cell)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override(&"separation", 8)
+		cell.add_child(row)
+		var picture := PostingPanel.picture_of(_sim, posting.kind, posting.target)
+		if Postings.is_fight(posting.kind):
+			var face := Kit.portrait(null, 40.0)
+			face.texture = picture
+			row.add_child(face)
+		else:
+			row.add_child(Kit.image(picture, 40.0))
+		var words := VBoxContainer.new()
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.add_theme_constant_override(&"separation", 0)
+		row.add_child(words)
+		var title := Kit.title(PostingPanel.title_of(_sim, posting.kind, posting.target), 16)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		words.add_child(title)
+		words.add_child(Kit.label("ลงชื่อ %d จาก %d คน คนละ %d เหรียญ" % [posting.signed.size(), posting.want, posting.pay], 12))
+		words.add_child(Kit.label(PostingPanel.status_of(_sim, posting), 12, Kit.SOFT))
+		row.add_child(Kit.round_button(&"look", "ดูใบประกาศ", posting_chosen.emit.bind(posting), 32.0))
 
 
 func _card(type: StringName, has_line: bool) -> Control:

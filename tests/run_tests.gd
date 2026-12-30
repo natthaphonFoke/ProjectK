@@ -4998,6 +4998,183 @@ func test_a_loud_hunt_is_joined_by_the_pack() -> void:
 	check(trip.foe_count == 7, "not against the weak")
 
 
+## ติดประกาศแล้วคนเดินมาลงชื่อที่กระดานเอง ครบแล้วออกเดินทาง จ่ายมัดจำก่อน ที่เหลือจ่ายตอนกลับ
+func test_people_sign_up_at_the_board() -> void:
+	var sim := _travel_town(20)
+	sim.postings.enabled = true
+	sim.trade.coins = 500
+	sim.ticks = Raids.tick_of(5, 8.0)
+	sim.raids.peaceful = false
+	sim.raids.next_tick = Raids.tick_of(7, 12.0)
+	var pack := Pack.new()
+	pack.id = 77
+	pack.kind = Foe.Kind.WOLF
+	pack.count = 2
+	pack.came = sim.ticks
+	pack.spot = sim.pathfinder.nearest_walkable(sim.villagers[0].cell(), 60)[-1]
+	pack.seen = true
+	sim.packs.packs.append(pack)
+	var plan := sim.postings.plan(Postings.Kind.HUNT, pack.id)
+	check(plan.want >= 1 and plan.pay >= 2 and plan.odds > 0.0 and plan.team.size() > 0, "the elder suggests: %s" % [[plan.want, plan.pay, plan.odds]])
+	var asked: Array[Villager] = []
+	sim.postings.signed.connect(func(_p: Dictionary, who: Villager, why: String) -> void:
+		asked.append(who)
+		check(why != "", "everyone has a reason"))
+	var gone: Array[Array] = [[]]
+	sim.postings.left.connect(func(_p: Dictionary, people: Array[Villager]) -> void: gone[0] = people)
+	var posting := sim.postings.post(Postings.Kind.HUNT, pack.id, 5, 12)
+	check(sim.postings.post(Postings.Kind.HUNT, pack.id, 5, 12).is_empty(), "one sheet per matter")
+	var walked := false
+	var was := sim.trade.coins
+	for i in 2400:
+		sim.tick()
+		walked = walked or sim.villagers.any(func(who: Villager) -> bool: return who.task == Villager.Task.SIGN_UP)
+		if gone[0]:
+			break
+	check(walked, "they walk to the board")
+	check(asked.size() >= 1, "somebody signs")
+	check(not gone[0].is_empty() and sim.expeditions.hunters_of(pack) != null, "and they set out: %s %s" % [posting.signed.size(), posting.held])
+	check(sim.trade.coins < was, "a deposit is paid")
+	check(sim.postings.open.is_empty(), "the sheet comes down")
+
+
+## ค่าจ้างต่ำไปไม่มีใครมา ระบบบอกค่าจ้างที่จะมีคนมา เพิ่มแล้วมีคนมาจริง
+func test_a_poor_offer_is_answered_with_silence() -> void:
+	var sim := _village()
+	sim.postings.enabled = true
+	sim.trade.coins = 500
+	sim.ticks = Raids.tick_of(5, 8.0)
+	for i in 8:
+		var who := _newcomer(sim, Vector2i(30, 30))
+		who.traits.assign([Traits.Kind.GREEDY])
+	for who in sim.villagers:
+		who.traits.assign([Traits.Kind.GREEDY])
+		who.dream = Minds.Dream.RICH
+		who.mood = 0.7
+	var said: Array[int] = []
+	sim.postings.quiet.connect(func(_p: Dictionary, pay: int) -> void: said.append(pay))
+	var posting := sim.postings.post(Postings.Kind.LAIR, Region.Place.WOLF_GORGE, 3, 1)
+	for i in 900:
+		sim.ticks += 1
+		sim.postings.tick(sim.ticks)
+	check(posting.signed.is_empty() and said.size() == 1 and said[0] > 1, "nobody comes, once told what would do: %s" % [said])
+	sim.postings.raise_pay(posting)
+	check(posting.pay >= said[0] and not sim.postings.interested(posting).is_empty(), "the raise brings somebody")
+
+
+## สู้ต้องรอจนได้เปรียบ เจ้าเมืองสั่งไปเลยได้ และเหลือคนเฝ้าบ้านเสมอ
+func test_a_weak_party_waits_for_more() -> void:
+	var sim := _village()
+	sim.postings.enabled = true
+	sim.trade.coins = 500
+	for i in 6:
+		_newcomer(sim, Vector2i(30, 30))
+	sim.ticks = Raids.tick_of(5, 10.0)
+	var posting := sim.postings.post(Postings.Kind.LAIR, Region.Place.WOLF_GORGE, 1, 20)
+	posting.signed = [sim.villagers[0].id]
+	sim.villagers[0].strength = 1.0
+	sim.postings._check_leaving(posting, sim.ticks, 10.0)
+	check(posting in sim.postings.open and posting.held != "", "one weak man does not go: %.2f" % sim.postings.odds_of(posting))
+	sim.postings.go_now(posting)
+	check(posting not in sim.postings.open and sim.expeditions.trips.size() == 1, "unless told to: %s" % posting.held)
+	check(sim.postings.room_left() <= sim.villagers.size() - Expeditions.KEEP_HOME, "some stay home")
+	# เก็บและเปิดใหม่ได้
+	sim.postings.post(Postings.Kind.SCOUT, 2, 2, 8)
+	var again := Simulation.from_data(sim.to_data())
+	check(again.postings.open.size() == 1 and again.postings.open[0].target == 2 and again.postings._owed.size() == 1, "kept in the save")
+
+
+## ตามหาคนหาย: เพื่อนและคนบ้านเดียวกันมาก่อน ไม่คิดเงิน
+func test_friends_go_for_the_lost_for_free() -> void:
+	var sim := _village()
+	sim.postings.enabled = true
+	for i in 6:
+		_newcomer(sim, Vector2i(30, 30))
+	var gone := sim.villagers[0]
+	var friend := sim.villagers[3]
+	sim.villagers.erase(gone)
+	sim.bonds.bring_closer(gone, friend, 0.6)
+	sim.fog.missions.append({"id": 9, "lost": true, "told": true, "dir_idx": 0, "people": [gone] as Array[Villager], "member_ids": [gone.id], "member_names": [gone.name],
+		"elapsed": 1.0, "duration": 10.0, "lost_tick": sim.ticks, "route": [] as Array[Vector2i]})
+	var posting := sim.postings.post(Postings.Kind.SEARCH, 9, 2, 0)
+	var first := sim.postings.interested(posting)
+	check(first.any(func(item: Dictionary) -> bool: return item.who == friend and item.least == 0), "the friend asks nothing")
+	check(first.all(func(item: Dictionary) -> bool: return item.least == 0), "without pay only those who care come")
+
+
+## หัวหน้ามาบอกเรื่องฝูงหลังมีคนรายงาน ตอบรับแล้วเป็นประกาศล่า และเสนอคาราวานจากของเหลือใช้
+func test_the_elder_advises_on_fights_and_caravans() -> void:
+	var sim := _travel_town(24)
+	sim.elder.enabled = true
+	sim.counsel.enabled = true
+	sim.postings.enabled = true
+	sim.trade.coins = 300
+	sim.ticks = Raids.tick_of(6, 10.0)
+	sim.raids.peaceful = false
+	sim.raids.next_tick = Raids.tick_of(8, 12.0)
+	var pack := Pack.new()
+	pack.id = 77
+	pack.kind = Foe.Kind.WOLF
+	pack.count = 2
+	pack.came = sim.ticks
+	pack.spot = sim.pathfinder.nearest_walkable(sim.villagers[0].cell(), 60)[-1]
+	sim.packs.packs.append(pack)
+	sim.counsel._look_for_packs()
+	check(sim.counsel.cards.is_empty(), "nobody has reported it yet")
+	pack.seen = true
+	sim.counsel._look_for_packs()
+	var card := sim.counsel.top()
+	check(card.get("kind", -1) == Counsel.Kind.FIGHT and card.want >= 1 and card.pay >= 2, "the elder brings it: %s" % [card])
+	sim.counsel.answer(card, Counsel.Choice.YES)
+	check(not sim.postings.about(Postings.Kind.HUNT, 77).is_empty(), "a sheet for hunters")
+	sim.counsel._look_for_packs()
+	check(sim.counsel.cards.is_empty(), "asked once")
+	sim.counsel._suggest_caravan(5)
+	card = sim.counsel.top()
+	check(card.get("kind", -1) == Counsel.Kind.CARAVAN and card.worth >= Counsel.CARAVAN_WORTH and Postings.weight_of(card.cargo) <= Counsel.CARAVAN_LOAD, "a caravan from the surplus: %s" % [card])
+	if card:
+		sim.counsel.answer(card, Counsel.Choice.YES)
+		check(sim.postings.about(Postings.Kind.CARAVAN, card.target).cargo == card.cargo, "with the goods it named")
+
+
+## ดวล: คนที่ก้าวออกมาเองคือคนเก่งที่ไม่กลัว ตีระฆัง: คนขี้กลัวไม่ถูกเรียก
+func test_the_brave_step_forward() -> void:
+	var sim := _travel_town(20)
+	sim.villagers[0].traits.assign([Traits.Kind.TIMID])
+	check(sim.duels.volunteer() == null or Heroes.is_hero(sim.duels.volunteer()) or Traits.Kind.TIMID not in sim.duels.volunteer().traits, "the volunteer is not afraid")
+	check(sim.postings.ring_bell().is_empty(), "no foe no bell")
+	var foe := Foe.new()
+	foe.kind = Foe.Kind.WOLF
+	foe.spotted = true
+	sim.raids.foes.append(foe)
+	var called := sim.postings.ring_bell()
+	check(not called.is_empty() and sim.villagers[0] not in called and sim.battle.called.has(called[0].id), "the brave run: %d" % called.size())
+
+
+## รับคนเองแล้วต้องบอกว่าใครเข้ามา นิสัยกับความถนัดอ่านได้ และจำไว้จนกว่าจะเปิดดู
+func test_newcomers_wait_to_be_met() -> void:
+	var sim := _village()
+	var panel := ApplicantPanel.new()
+	panel.setup(sim)
+	panel._process(0.1)
+	check(not panel.visible, "nothing to show")
+	sim.migration.applicant = sim.migration._create_applicant(sim.villagers)
+	panel._process(0.1)
+	check(panel._ask.visible and panel._ask.tooltip_text.contains(Traits.hint(sim.migration.applicant.traits)), "who asks to come")
+	sim.accept_applicant()
+	panel._process(0.1)
+	check(not panel._ask.visible and panel._news.visible and sim.migration.newcomers == [sim.villagers[-1].id], "one to meet")
+	var again := Simulation.from_data(sim.to_data())
+	check(again.migration.newcomers == sim.migration.newcomers, "kept in the save")
+	panel._open.button_pressed = true
+	panel._process(0.1)
+	check(panel._list.get_child_count() == 2, "a row for each and the switch")
+	panel._open.button_pressed = false
+	panel._process(0.1)
+	check(sim.migration.newcomers.is_empty() and not panel.visible, "all met")
+	panel.free()
+
+
 ## บริเวณหนึ่งมีกองไฟกองเดียว กองเดิมที่ใกล้กันรวมกัน ที่นั่งเต็มก็ยืนล้อม
 func test_one_fire_for_the_whole_corner() -> void:
 	var sim := _village()

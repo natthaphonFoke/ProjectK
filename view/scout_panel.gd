@@ -1,236 +1,175 @@
 class_name ScoutPanel
-extends PanelContainer
-## หน้าต่างประกาศรับสมัครและจ้างคณะสำรวจออกฝ่าหมอก
-## เลือกทิศทาง ปรับค่าจ้าง ดูว่าชาวบ้านคนไหนยอมเสี่ยงชีวิตเพราะนิสัย/อารมณ์/เพื่อนสนิท และอ่านรายงานเมื่อคณะกลับมา
+extends Control
+## วงแผนที่ 8 ทิศ เมืองอยู่ตรงกลาง ใช้เลือกทิศที่จะส่งคนไปสำรวจ
+## แต่ละทิศบอกว่าเปิดแผนที่แล้วเท่าไร มีประกาศหรือมีคณะออกไปแล้วกี่คน คณะที่หายขึ้นสีแดง
 
-signal look_requested(cell: Vector2i)
+signal chosen(dir_idx: int)
 
-const WIDTH := 380.0
-const BOUNTIES: Array[int] = [5, 10, 15, 25]
+enum Mark { FREE, POSTED, OUT, LOST }
 
+const ACROSS := 330.0
+const RADIUS := 152.0
+const CHIP := Vector2(66.0, 34.0)
+const SLICE := TAU / 8.0
+const FOG := Color("e3e8ee")
+const GROUND: Array[Color] = [Color("bcd694"), Color("86b066"), Color("bdb4aa"), Color("92c7de"), Color("a59d94"), Color("cfcaa0"), Color("f0f3f6")]
+const ROOF := Color("d9824f")
+const MARKS: Array[Color] = [Color("7d766f"), Color("b56a06"), Color("2c74b8"), Color("cf3a2c")]
+const SIDES: Dictionary[int, String] = {0: "เหนือ", 2: "ตะวันออก", 4: "ใต้", 6: "ตะวันตก"}
+
+var picked := 0
 var _sim: Simulation
-var _dir_idx := 0
-var _bounty := FogOfWar.DEFAULT_BOUNTY
-## คณะที่หายซึ่งกำลังจะส่งคนไปช่วย 0 คือสำรวจตามปกติ
-var _rescue := 0
-var _marks_box := VBoxContainer.new()
-var _chosen: Array[int] = []
-var _dir_box := GridContainer.new()
-var _dir_title := Kit.label("", 12, Kit.SOFT)
-var _bounty_box := HBoxContainer.new()
-var _list := VBoxContainer.new()
-var _missions_box := VBoxContainer.new()
-var _report_label := Kit.label("", 12)
-var _status := Kit.label("", 12, Kit.SOFT)
-var _send_btn: Button
-var _summary := Kit.label("", 12, Kit.TITLE)
-var _market_quote := Kit.label("", 11, Kit.SOFT)
+var _map: ImageTexture
+var _hovered := -1
+## สถานะของแต่ละทิศ {mark, people, part}
+var _states: Array[Dictionary] = []
 
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
-	theme_type_variation = &"WindowPanel"
-	hide()
-	var root := VBoxContainer.new()
-	root.custom_minimum_size = Vector2(WIDTH, 0)
-	root.add_theme_constant_override(&"separation", 6)
-	add_child(root)
-	var head := Kit.header("ส่งคณะสำรวจฝ่าหมอก", Callable(self, "hide"), "ปิดหน้าต่างสำรวจ", Kit.glyph(&"flag"), Kit.LINE_BROWN)
-	root.add_child(head)
-	var pad := MarginContainer.new()
-	pad.add_theme_constant_override(&"margin_top", 4)
-	pad.add_theme_constant_override(&"margin_bottom", 2)
-	root.add_child(pad)
-	var body := VBoxContainer.new()
-	body.add_theme_constant_override(&"separation", 6)
-	pad.add_child(body)
-	body.add_child(_summary)
-	body.add_child(_missions_box)
-	_dir_title.text = "1. เลือกทิศที่จะส่งคณะสำรวจ (แผนที่จะเปิดเมื่อคณะรอดกลับมา):"
-	body.add_child(_dir_title)
-	_dir_box.columns = 4
-	_dir_box.add_theme_constant_override(&"h_separation", 4)
-	_dir_box.add_theme_constant_override(&"v_separation", 4)
-	body.add_child(_dir_box)
-	body.add_child(Kit.label("2. ตั้งค่าจ้างต่อคน (มัดจำ 30% + จ่ายที่เหลือเมื่อกลับมา):", 12, Kit.SOFT))
-	body.add_child(_market_quote)
-	_bounty_box.add_theme_constant_override(&"separation", 4)
-	body.add_child(_bounty_box)
-	body.add_child(Kit.label("3. อาสาสมัคร (ขึ้นกับนิสัย ความกลัว และเพื่อนสนิท):", 12, Kit.SOFT))
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(WIDTH, 175.0)
-	scroll.add_child(_list)
-	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override(&"separation", 4)
-	body.add_child(scroll)
-	_send_btn = Kit.button("ส่งคณะสำรวจออกเดินทาง", null, _on_send, 13)
-	body.add_child(_send_btn)
-	body.add_child(_status)
-	body.add_child(_marks_box)
-	_report_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_report_label.custom_minimum_size.x = WIDTH
-	body.add_child(_report_label)
-	sim.fog.changed.connect(_refresh)
-	sim.fog.mission_returned.connect(func(_r: Dictionary) -> void: _refresh())
-	_refresh()
+	custom_minimum_size = Vector2(ACROSS, ACROSS)
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	mouse_exited.connect(func() -> void:
+		_hovered = -1
+		queue_redraw())
 
 
-## เปิดมาเพื่อส่งคนไปช่วยคณะที่ขาดการติดต่อ
-func open_rescue(mission_id: int) -> void:
-	_rescue = mission_id
-	_chosen.clear()
-	show()
-	_refresh()
+## วาดแผนที่ใหม่จากช่องที่เปิดแล้ว เรียกตอนเปิดหน้าต่างหรือแผนที่เปลี่ยน
+func draw_map() -> void:
+	var world := _sim.world
+	var reach := maxi(world.size.x, world.size.y) / 2
+	var image := Image.create(reach * 2, reach * 2, false, Image.FORMAT_RGB8)
+	image.fill(FOG)
+	var corner := world.heart - Vector2i(reach, reach)
+	for y in reach * 2:
+		for x in reach * 2:
+			var cell := corner + Vector2i(x, y)
+			if world.in_bounds(cell) and not _sim.fog.is_hidden(cell):
+				image.set_pixel(x, y, ROOF if _sim.town.building_at(cell) else GROUND[world.terrain_at(cell)])
+	image.resize(reach * 4, reach * 4, Image.INTERPOLATE_BILINEAR)
+	_map = ImageTexture.create_from_image(image)
+	refresh()
 
 
-func toggle() -> void:
-	visible = not visible
-	if visible:
-		_refresh()
-
-
-func _refresh() -> void:
-	if _sim == null:
-		return
-	var fog := _sim.fog
-	_summary.text = "เปิดแผนที่แล้ว %d%% | จุดที่เห็นจริง %d | ข่าวลือเสียงได้ยิน (?) %d" % [
-		roundi(fog.total_explored_ratio() * 100.0), fog.sightings.size(), fog.rumors.size()]
-	for c in _dir_box.get_children():
-		c.queue_free()
+func refresh() -> void:
+	_states.clear()
 	for i in FogOfWar.DIRS.size():
-		var pct := roundi(fog.explored_ratio(i) * 100.0)
-		var short_name: String = ["เหนือ", "ตอ.เฉียงเหนือ", "ตะวันออก", "ตอ.เฉียงใต้", "ใต้", "ตต.เฉียงใต้", "ตะวันตก", "ตต.เฉียงเหนือ"][i]
-		var btn := Kit.button("%s %d%%" % [short_name, pct], null, func() -> void:
-			_dir_idx = i
-			_refresh(), 11)
-		btn.toggle_mode = true
-		btn.button_pressed = (i == _dir_idx)
-		_dir_box.add_child(btn)
-	var lost: Array[Dictionary] = fog.lost_missions().filter(func(m: Dictionary) -> bool: return not fog.is_being_rescued(m))
-	var target: Dictionary = {}
-	for m in lost:
-		if int(m.id) == _rescue:
-			target = m
-			_dir_idx = int(m.dir_idx)
-	if target.is_empty():
-		_rescue = 0
-	_dir_box.visible = target.is_empty()
-	_dir_title.visible = target.is_empty()
-	var quote := _sim.market.scout_bounty_quote(_dir_idx)
-	var rec := int(quote.recommended)
-	_market_quote.text = "ตลาดภารกิจ: แนะนำ %d เหรียญ/คน (×%.2f — %s)" % [rec, float(quote.multiplier), str(quote.tag)]
-	Kit.tint(_market_quote, Kit.WARN if float(quote.multiplier) >= 1.25 else Kit.GOOD if float(quote.multiplier) <= 0.85 else Kit.SOFT)
-	for c in _bounty_box.get_children():
-		c.queue_free()
-	for amt in BOUNTIES:
-		var b := Kit.button("%d เหรียญ" % amt, null, func() -> void:
-			_bounty = amt
-			_refresh(), 11)
-		b.toggle_mode = true
-		b.button_pressed = (amt == _bounty)
-		_bounty_box.add_child(b)
-	var rec_btn := Kit.button("ตลาด (%d)" % rec, null, func() -> void:
-		_bounty = rec
-		_refresh(), 11)
-	rec_btn.toggle_mode = true
-	rec_btn.button_pressed = (_bounty == rec and rec not in BOUNTIES)
-	_bounty_box.add_child(rec_btn)
-	# กรองคนที่ไม่สมัครแล้วหรือออกไปสำรวจแล้วออกจาก _chosen
-	var cands := fog.candidates(_bounty, _chosen)
-	var valid_chosen: Array[int] = []
-	for cid in _chosen:
-		for item in cands:
-			if int(item.id) == cid and bool(item.willing):
-				valid_chosen.append(cid)
-				break
-	_chosen = valid_chosen
-	cands = fog.candidates(_bounty, _chosen)
-	for c in _list.get_children():
-		c.queue_free()
-	for item in cands:
-		var row := VBoxContainer.new()
-		row.add_theme_constant_override(&"separation", 1)
-		var top := HBoxContainer.new()
-		var cb := CheckBox.new()
-		var vid := int(item.id)
-		var tag := "★ " if bool(item.is_hero) else ""
-		cb.text = "%s%s (%s) — เรียก %d เหรียญ" % [tag, str(item.name), str(item.traits_text), int(item.ask_coins)]
-		cb.add_theme_font_size_override(&"font_size", 12)
-		cb.disabled = not bool(item.willing)
-		cb.button_pressed = vid in _chosen
-		cb.toggled.connect(func(on: bool) -> void:
-			if on and vid not in _chosen and _chosen.size() < FogOfWar.MAX_SCOUTS:
-				_chosen.append(vid)
-			elif not on:
-				_chosen.erase(vid)
-			_refresh())
-		top.add_child(cb)
-		row.add_child(top)
-		var q := Kit.label("   “%s”" % str(item.quote), 11, Kit.GOOD if bool(item.willing) else Kit.SOFT)
-		q.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		row.add_child(q)
-		_list.add_child(row)
-	var total := _bounty * _chosen.size()
-	var dep := maxi(1, ceili(float(total) * 0.30)) if not _chosen.is_empty() else 0
-	_send_btn.disabled = _chosen.is_empty()
-	var danger := ""
-	if fog.is_risky and not _chosen.is_empty():
-		var risk := fog.risk_of(target.route, _chosen, true) if target else fog.risk_towards(_dir_idx, _chosen)
-		danger = " | เสี่ยง%s" % ("น้อย" if risk < 0.18 else "ปานกลาง" if risk < 0.35 else "มาก")
-	_send_btn.tooltip_text = "ไปหลายคน มีฮีโร่หรือคนกล้าไปด้วย เสี่ยงน้อยลง\nอาจบาดเจ็บ กลับช้า หรือขาดการติดต่อ"
-	_send_btn.text = "%s%s (%d คน | มัดจำ %d%s)" % ["ช่วยคณะที่" if target else "ส่งไป", FogOfWar.DIRS[_dir_idx].name, _chosen.size(), dep, danger] if not _chosen.is_empty() else "เลือกอาสาสมัครที่ยินดีไป (1-%d คน)" % FogOfWar.MAX_SCOUTS
-	for c in _missions_box.get_children():
-		c.queue_free()
-	if not fog.missions.is_empty():
-		_missions_box.add_child(Kit.label("คณะที่กำลังเดินทาง (รอให้กลับมาก่อนจึงจะเปิดแผนที่):", 12, Kit.TITLE))
-		for m: Dictionary in fog.missions:
-			if bool(m.get("lost", false)) and bool(m.told):
-				var row := HBoxContainer.new()
-				var words := Kit.label("• %s (%s): ขาดการติดต่อ %s" % [str(m.dir_name), ", ".join(m.member_names),
-					"มีคนไปช่วยแล้ว" if fog.is_being_rescued(m) else "เสบียงเหลือราว %d วัน" % maxi(ceili(fog.days_left(m)), 0)], 11, Kit.BAD)
-				words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				row.add_child(words)
-				if not fog.is_being_rescued(m):
-					var is_target := int(m.id) == _rescue
-					row.add_child(Kit.button("ยกเลิก" if is_target else "ส่งคนไปช่วย", null, open_rescue.bind(0 if is_target else int(m.id)), 11))
-				_missions_box.add_child(row)
-				continue
-			var pct := clampi(roundi(float(m.elapsed) / maxf(float(m.duration), 0.1) * 100.0), 0, 100)
-			var phase := "กำลังเดินทางกลับ" if bool(m.returning) else "กำลังบุกฝ่าหมอก"
-			_missions_box.add_child(Kit.label("• %s (%s): %s (%d%%)" % [
-				str(m.dir_name), ", ".join(m.member_names), phase, pct], 11, Kit.SOFT))
-	for c in _marks_box.get_children():
-		c.queue_free()
-	var moving := fog.sightings.filter(func(s: Dictionary) -> bool: return s.kind == &"pack")
-	if not moving.is_empty():
-		_marks_box.add_child(Kit.label("ข่าวฝูงนอกเมือง (เดินย้ายที่ได้):", 12, Kit.TITLE))
-		for s: Dictionary in moving:
-			_marks_box.add_child(Kit.button(fog.age_text(s), null, look_requested.emit.bind(s.cell), 11))
-	if not fog.last_report.is_empty():
-		var rep := fog.last_report
-		var lines: PackedStringArray = [
-			"รายงานล่าสุด — %s (วันที่ %d): เปิดพื้นที่ +%d ช่อง" % [str(rep.dir_name), int(rep.day), int(rep.cells_revealed)]
-		]
-		if str(rep.hurt):
-			lines.append("  • %s บาดเจ็บกลับมา" % rep.hurt)
-		if rep.found:
-			lines.append("  • ช่วยกลับมาได้: %s" % ", ".join(rep.found))
-		for s_item: Dictionary in rep.sightings:
-			lines.append("  • เห็นจริง: %s" % str(s_item.label))
-		for r_item: Dictionary in rep.rumors:
-			lines.append("  • ? ได้ยิน: %s" % str(r_item.label))
-		_report_label.text = "\n".join(lines)
-	else:
-		_report_label.text = ""
+		_states.append(state_of(_sim, i))
+	queue_redraw()
 
 
-func _on_send() -> void:
-	var res := _sim.fog.send_rescue(_rescue, _chosen, _bounty) if _rescue else _sim.fog.dispatch(_dir_idx, _chosen, _bounty)
-	if bool(res.ok):
-		_chosen.clear()
-		_rescue = 0
-		_status.text = "ส่งคณะออกเดินทางแล้ว! ต้องรอคณะกลับมาถึงจะเปิดแผนที่ได้"
-	else:
-		_status.text = str(res.get("reason", "ส่งไม่ได้"))
-	_refresh()
+## ทิศนี้เป็นอย่างไรอยู่ คณะที่หายมาก่อน แล้วคณะที่ออกไป แล้วประกาศ
+static func state_of(sim: Simulation, dir_idx: int) -> Dictionary:
+	var state := {"mark": Mark.FREE, "people": 0, "part": sim.fog.explored_ratio(dir_idx), "mission": {}, "posting": {}}
+	var posting := sim.postings.about(Postings.Kind.SCOUT, dir_idx)
+	if posting:
+		state.merge({"mark": Mark.POSTED, "people": posting.signed.size(), "part": posting.signed.size() / float(posting.want), "posting": posting}, true)
+	for mission in sim.fog.missions:
+		if int(mission.dir_idx) != dir_idx or mission.get("is_over", false):
+			continue
+		var is_lost: bool = mission.get("lost", false) and mission.told
+		if is_lost or state.mark != Mark.LOST:
+			state.merge({"mark": Mark.LOST if is_lost else Mark.OUT, "people": mission.member_names.size(),
+				"part": clampf(float(mission.elapsed) / maxf(float(mission.duration), 0.1), 0.0, 1.0), "mission": mission}, true)
+	return state
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		var at := _slice_at((event as InputEventMouse).position)
+		if at != _hovered:
+			_hovered = at
+			tooltip_text = _hint(at) if at >= 0 else ""
+			queue_redraw()
+		var click := event as InputEventMouseButton
+		if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT and at >= 0:
+			picked = at
+			chosen.emit(at)
+			queue_redraw()
+			accept_event()
+
+
+func _slice_at(at: Vector2) -> int:
+	var way := at - size / 2.0
+	if way.length() < 22.0 or way.length() > ACROSS / 2.0 + 6.0:
+		return -1
+	return posmod(roundi((way.angle() + PI / 2.0) / SLICE), 8)
+
+
+func _hint(at: int) -> String:
+	var state := _states[at]
+	return "%s\n%s" % [FogOfWar.DIRS[at].name, ["เปิดแผนที่แล้ว %d%%" % roundi(state.part * 100.0), "ติดประกาศอยู่ ลงชื่อแล้ว %d คน" % state.people,
+		"ออกไปแล้ว %d คน" % state.people, "ขาดการติดต่อ %d คน" % state.people][state.mark]]
+
+
+static func _way(at: int) -> Vector2:
+	return Vector2.from_angle(at * SLICE - PI / 2.0)
+
+
+func _draw() -> void:
+	if _map == null or _states.is_empty():
+		return
+	var middle := size / 2.0
+	draw_circle(middle, RADIUS + 5.0, Kit.EDGE, true, -1.0, true)
+	draw_circle(middle, RADIUS + 3.0, Color.WHITE, true, -1.0, true)
+	var points := PackedVector2Array()
+	var places := PackedVector2Array()
+	for i in 72:
+		var way := Vector2.from_angle(i * TAU / 72.0)
+		points.append(middle + way * RADIUS)
+		places.append(Vector2(0.5, 0.5) + way * 0.5)
+	draw_colored_polygon(points, Color.WHITE, places, _map)
+	for i in 8:
+		var way := Vector2.from_angle((i + 0.5) * SLICE - PI / 2.0)
+		draw_line(middle + way * 24.0, middle + way * RADIUS, Color(1, 1, 1, 0.75), 1.6, true)
+		if _states[i].mark == Mark.LOST:
+			_paint_slice(i, Color(MARKS[Mark.LOST], 0.28))
+	if _hovered >= 0 and _hovered != picked:
+		_paint_slice(_hovered, Color(1, 1, 1, 0.35))
+	_paint_slice(picked, Color(Kit.RING, 0.32))
+	_ring_slice(picked)
+	draw_circle(middle, 17.0, Color.WHITE, true, -1.0, true)
+	draw_texture_rect(Kit.glyph(&"home"), Rect2(middle - Vector2.ONE * 11.0, Vector2.ONE * 22.0), false)
+	for i in 8:
+		_draw_chip(i, middle + _way(i) * (RADIUS - 44.0))
+
+
+func _slice_points(at: int) -> PackedVector2Array:
+	var middle := size / 2.0
+	var points := PackedVector2Array([middle])
+	for i in 13:
+		points.append(middle + Vector2.from_angle((at - 0.5 + i / 12.0) * SLICE - PI / 2.0) * RADIUS)
+	return points
+
+
+func _paint_slice(at: int, color: Color) -> void:
+	draw_colored_polygon(_slice_points(at), color)
+
+
+func _ring_slice(at: int) -> void:
+	var points := _slice_points(at)
+	points.append(points[0])
+	draw_polyline(points, Kit.RING, 3.0, true)
+
+
+## ป้ายขาวของทิศ บรรทัดบนคือชื่อหรือจำนวนคน ล่างคือแถบ
+func _draw_chip(at: int, middle: Vector2) -> void:
+	var state := _states[at]
+	var color := MARKS[state.mark]
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(1, 1, 1, 0.94)
+	box.set_corner_radius_all(8)
+	box.shadow_color = Color(0, 0, 0, 0.14)
+	box.shadow_size = 2
+	box.anti_aliasing_size = 0.7
+	if state.mark != Mark.FREE:
+		box.border_color = color
+		box.set_border_width_all(2)
+	var rect := Rect2(middle - CHIP / 2.0, CHIP)
+	draw_style_box(box, rect)
+	var font := get_theme_default_font()
+	var text: String = [SIDES.get(at, "%d%%" % roundi(state.part * 100.0)), "ลงชื่อ %d" % state.people, "ไป %d คน" % state.people, "หาย %d คน" % state.people][state.mark]
+	draw_string(font, Vector2(rect.position.x, rect.position.y + 17.0), text, HORIZONTAL_ALIGNMENT_CENTER, CHIP.x, 13, Kit.INK if state.mark == Mark.FREE else color)
+	var track := Rect2(rect.position + Vector2(9.0, 23.0), Vector2(CHIP.x - 18.0, 5.0))
+	draw_rect(track, Kit.EDGE)
+	draw_rect(Rect2(track.position, Vector2(track.size.x * clampf(state.part, 0.0, 1.0), track.size.y)), Kit.BARS[&"green"] if state.mark == Mark.FREE else color)
