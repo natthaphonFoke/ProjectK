@@ -6797,3 +6797,169 @@ func test_a_villager_can_open_a_kitchen() -> void:
 	var trade := who.trade
 	sim.works._on_finished(kitchen)
 	check(opened == [[who, kitchen]] and who.trade == trade, "the cook opened the kitchen")
+
+
+## ทุ่งโล่ง มีแม่น้ำกว้างสามช่องที่ x = 26 เปิดทางเดินข้ามไว้ปลายล่าง และมีคนพอให้เสนอ
+func _noticing_town() -> Simulation:
+	var sim := Simulation.new(Vector2i(40, 40), 1)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	for cell in Town.cells_in(Rect2i(26, 0, 3, 37)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.WATER)
+	sim.pathfinder.forget()
+	sim.pathfinder.rebuild(sim.town)
+	sim.town.stock.capacity = 5000
+	for kind: Goods.Kind in [Goods.Kind.WOOD, Goods.Kind.STONE]:
+		sim.town.stock.add(kind, 400)
+	for i in 12:
+		sim.take_in()
+	sim.initiatives.enabled = true
+	sim.notices.enabled = true
+	return sim
+
+
+## ทุกคนเจอเรื่องนี้คนละครั้ง
+func _all_notice(sim: Simulation, kind: Notices.Kind, at: Vector2i, to := Town.NOWHERE) -> void:
+	for villager in sim.villagers:
+		sim.notices.note(kind, villager, at, to)
+
+
+func _at_hour(sim: Simulation, hour: float) -> void:
+	while absf(sim.hour() - hour) > 0.05:
+		sim.ticks += 1
+
+
+func test_villagers_notice_what_bothers_them() -> void:
+	var sim := _noticing_town()
+	var who := sim.villagers[0]
+	var far := Vector2i(6, 6)
+	who.position = Vector2(far)
+	who.path = [Vector2i(7, 6), Vector2i(8, 6)] as Array[Vector2i]
+	who.tiredness = 0.0
+	_at_hour(sim, 12.0)
+	sim.notices.observe(who)
+	check(sim.notices._found.is_empty(), "nothing to say about a short walk at noon")
+	who.tiredness = 0.9
+	sim.notices.observe(who)
+	check(sim.notices._found.size() == 1 and sim.notices._found.values()[0].kind == Notices.Kind.TIRED, "tired with nowhere to sit")
+	sim.notices.observe(who)
+	check(sim.notices._found.values()[0].who[who.id] == 1, "the same place counts once a day")
+	who.tiredness = 0.0
+	_at_hour(sim, 23.0)
+	check(not sim.notices.is_lit(far), "no light out here")
+	sim.notices.observe(who)
+	check(sim.notices._found.size() == 2, "a dark road")
+	sim.notices._found.clear()
+	for cell in Town.cells_in(Rect2i(far, Vector2i.ONE).grow(1)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.FOREST)
+	sim.notices.observe(who)
+	check(sim.notices._found.is_empty(), "the woods are meant to be dark")
+	for cell in Town.cells_in(Rect2i(far, Vector2i.ONE).grow(1)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	check(sim.town.place_decor(Decor.LAMP, far + Vector2i(2, 2)) and sim.notices.is_lit(far), "a lamp lights the road")
+	check(sim.town.place_decor(Decor.SEAT, far + Vector2i(-2, 2)) and sim.notices.has_seat_near(far), "a bench to rest on")
+	var there := sim.pathfinder.find_path(Vector2i(23, 12), Vector2i(31, 12))
+	check(sim.notices.is_detour(Vector2i(23, 12), Vector2i(31, 12), there.size()), "around the river takes %d steps" % there.size())
+	check(not sim.notices.is_detour(Vector2i(6, 12), Vector2i(6, 32), 60), "a long way on dry land is not about water")
+	who.path = []
+	sim.notices.enabled = false
+	sim.notices._found.clear()
+	for i in 300:
+		sim.tick()
+	check(sim.notices._found.is_empty(), "switched off it notices nothing")
+
+
+func test_villagers_ask_for_a_lamp_where_it_is_dark() -> void:
+	var sim := _noticing_town()
+	var town := sim.town
+	town.place_road(_line(Vector2i(4, 8), Vector2i(12, 8)))
+	var dark := Vector2i(8, 8)
+	for villager in sim.villagers.slice(0, 2):
+		sim.notices.note(Notices.Kind.DARK, villager, dark)
+	check(sim.initiatives._propose_noticed().is_empty(), "two people are not enough")
+	_all_notice(sim, Notices.Kind.DARK, dark)
+	var item := sim.initiatives._propose_noticed()
+	check(not item.is_empty() and item.target == Decor.LAMP and Vector2(item.cell - dark).length() <= 5.0, "a lamp near the dark road")
+	check(not town.has_road(item.cell) and Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return town.has_road(item.cell + step)), "beside the road, not on it")
+	check(sim.villagers.any(func(who: Villager) -> bool: return who.id == item.who) and str(sim.notices.people(sim.notices.pressing()[0]).size() - 1) in item.reason, "from someone who walked there, with how many agree")
+	sim.initiatives.pending = item
+	sim.initiatives.approve()
+	check(town.decor_at(item.cell) == Decor.LAMP and sim.notices.is_lit(dark), "the lamp stands and lights it")
+	check(sim.notices.pressing().is_empty(), "nobody complains about it any more")
+	check(sim.villagers[-1].memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.HEARD), "those who walked in the dark are glad")
+	_all_notice(sim, Notices.Kind.DARK, dark)
+	check(sim.initiatives._propose_noticed().is_empty(), "no second lamp in the light")
+
+
+func test_a_no_only_quiets_that_part_of_town() -> void:
+	var sim := _noticing_town()
+	for turn in 2:
+		_all_notice(sim, Notices.Kind.TIRED, Vector2i(6, 6))
+		_all_notice(sim, Notices.Kind.TIRED, Vector2i(6, 32))
+		# คนละครั้งต่อวัน สองวันจึงพอ
+		sim.notices._day += 1
+	var first := sim.initiatives._propose_noticed()
+	check(not first.is_empty() and first.target == Decor.SEAT, "a bench")
+	sim.initiatives.pending = first
+	sim.initiatives.veto()
+	var second := sim.initiatives._propose_noticed()
+	check(not second.is_empty() and Vector2(second.cell - first.cell).length() > 15.0, "another part of town may still ask")
+	sim.initiatives.pending = second
+	sim.initiatives.veto()
+	check(sim.initiatives._propose_noticed().is_empty(), "both were told no")
+
+
+func test_villagers_ask_for_a_bridge() -> void:
+	var sim := _noticing_town()
+	var from := Vector2i(23, 12)
+	var to := Vector2i(31, 12)
+	var before := sim.pathfinder.find_path(from, to).size()
+	_all_notice(sim, Notices.Kind.DETOUR, from, to)
+	var item := sim.initiatives._propose_noticed()
+	check(not item.is_empty() and int(item.kind) == Initiatives.Kind.BRIDGE and int(item.kind) == 7, "a bridge")
+	if item.is_empty():
+		return
+	check(sim.town.is_water(item.cell) and not sim.town.is_water(item.path[0]) and not sim.town.is_water(item.path[-1]), "from bank to bank")
+	check(item.cost == sim.town.path_cost(item.path), "at the usual price")
+	sim.initiatives.pending = item
+	sim.initiatives.approve()
+	sim.pathfinder.rebuild(sim.town)
+	var after := sim.pathfinder.find_path(from, to).size()
+	check(after > 0 and after + Initiatives.BRIDGE_SAVES <= before, "walking across takes %d steps, not %d" % [after, before])
+	var near := Vector2i(23, 16)
+	_all_notice(sim, Notices.Kind.DETOUR, near, Vector2i(31, 16))
+	check(sim.initiatives._propose_noticed().is_empty(), "no second bridge next to it")
+
+
+func test_asked_for_things_do_not_block_the_way() -> void:
+	var sim := _noticing_town()
+	# ช่องแคบกว้างหนึ่งช่องระหว่างน้ำสองผืน
+	for cell in Town.cells_in(Rect2i(4, 20, 10, 1)):
+		if cell.x != 8:
+			sim.world.set_terrain(cell, WorldMap.Terrain.WATER)
+	sim.pathfinder.forget()
+	sim.pathfinder.rebuild(sim.town)
+	check(sim.initiatives._is_in_the_way(Vector2i(8, 20)), "the only gap stays open")
+	check(not sim.initiatives._is_in_the_way(Vector2i(8, 26)), "open ground is free")
+	var home := sim.town.place_building(BuildingTypes.COTTAGE, Vector2i(8, 30))
+	for cell: Vector2i in HomePlan.Lot.of(home).edges()[home.facing]:
+		check(sim.initiatives._is_in_the_way(cell), "the front door stays clear")
+
+
+func test_notices_survive_a_save() -> void:
+	var sim := _noticing_town()
+	_all_notice(sim, Notices.Kind.DARK, Vector2i(6, 6))
+	_all_notice(sim, Notices.Kind.DETOUR, Vector2i(23, 12), Vector2i(31, 12))
+	var data: Dictionary = bytes_to_var(var_to_bytes(sim.to_data()))
+	var copy := Simulation.from_data(data)
+	check(copy.notices.enabled and copy.notices.pressing().size() == 2, "what they noticed is saved")
+	check(copy.notices.to_data() == sim.notices.to_data(), "all of it")
+	var old: Dictionary = bytes_to_var(var_to_bytes(sim.to_data()))
+	old.erase("notices")
+	var older := Simulation.from_data(old)
+	check(not older.notices.enabled and older.notices.pressing().is_empty(), "an old save starts with nothing noticed")
+	sim.notices._day = 0
+	for i in Notices.KEEP_DAYS + 2:
+		sim.notices._day += 1
+		sim.notices._forget_old()
+	check(sim.notices.pressing().is_empty(), "forgotten when nobody meets it again")

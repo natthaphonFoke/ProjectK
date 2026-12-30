@@ -472,6 +472,7 @@ func _watch_stories() -> void:
 	sim.stories.ended.connect(func(_kind: Stories.Kind, _choice: int, result: String) -> void:
 		_messages.post(result, Kit.TITLE))
 	sim.initiatives.enabled = true
+	sim.notices.enabled = true
 	var initiative_panel := InitiativePanel.new()
 	$UI/Side.add_child(initiative_panel)
 	initiative_panel.setup(sim)

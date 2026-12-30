@@ -88,6 +88,7 @@ var ruins: Ruins
 var skies: Skies
 var water: Water
 var initiatives: Initiatives
+var notices: Notices
 var fog: FogOfWar
 var market: Market
 var _next_villager_id := 1
@@ -165,6 +166,8 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	leases = Leases.new(self)
 	growth.leases = leases
 	jobs.keeps_shop = works.shop_of
+	notices = Notices.new(self)
+	talks.notices = notices
 	initiatives = Initiatives.new(self, _rng)
 	fog = FogOfWar.new(self, map_seed)
 	town.hidden_at = fog.is_hidden
@@ -282,6 +285,7 @@ func tick() -> void:
 	trade.tick(ticks, STEP, raids.is_calm())
 	expeditions.tick(ticks, STEP)
 	stories.tick(ticks, STEP)
+	notices.tick(ticks)
 	initiatives.tick(ticks, STEP)
 	fog.tick(ticks, STEP)
 	market.tick(ticks, STEP)
@@ -493,7 +497,7 @@ func to_data() -> Dictionary:
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
-		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(), "sagas": sagas.to_data(),
+		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "notices": notices.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(), "sagas": sagas.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -542,6 +546,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.works.load_data(data.get("works", {}))
 	sim.packs.load_data(data.get("packs", {}))
 	sim.initiatives.load_data(data.get("initiatives", {}), sim.ticks)
+	sim.notices.load_data(data.get("notices", {}))
 	sim.market.load_data(data.get("market", {}))
 	sim.leases.load_data(data.get("leases", {}))
 	sim.shops.load_data(data.get("shops", {}))

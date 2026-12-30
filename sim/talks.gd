@@ -9,6 +9,8 @@ const THANKS: Array[String] = ["ขอบคุณที่แวะมาคุ
 ## เกินเท่านี้คือมีเรื่องอยากคุยจริงๆ
 const PRESSING := 1.0
 
+## สิ่งที่เจอระหว่างเดิน ตั้งโดย Simulation
+var notices: Notices
 var _town: Town
 var _memories: Memories
 var _bonds: Bonds
@@ -125,6 +127,8 @@ func _home(villager: Villager) -> String:
 		complaints.append(_surroundings.reason_of(home.id))
 	if _memories.water and _memories.water.is_short(home.id):
 		complaints.append("แถวนี้ไม่มีน้ำใช้ ต้องอดทนเอา")
+	if notices and notices.trouble_of(villager):
+		complaints.append(notices.trouble_of(villager))
 	if complaints:
 		return "มีเรื่องอยากบอก %s" % " แล้วก็".join(complaints)
 	var cheers := _surroundings.cheers_of(home.id)

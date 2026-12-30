@@ -29,6 +29,19 @@ const BENCH_CHANCE := 30
 const TREE_CHANCE := 22
 
 
+## โคมที่ขึ้นเองตามถนนในเมือง เรียงห่างกันกี่ช่อง และถนนที่ห่างอาคารเกินกี่ช่องไม่มีโคม
+const LAMP_EVERY := 5
+const LAMP_NEAR := 3
+
+
+## ช่องถนนที่มีโคมขึ้นเอง ภาพและตรรกะใช้รายการเดียวกัน
+static func lamp_cells(town: Town) -> Array[Vector2i]:
+	return town.road_cells().filter(func(cell: Vector2i) -> bool:
+		return posmod(cell.x + cell.y, LAMP_EVERY) == 0 and not town.street_things().has(cell) and not town.is_stairs(cell) \
+			and Town.NEIGHBORS.any(func(side: Vector2i) -> bool: return not town.has_road(cell + side)) \
+			and Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(LAMP_NEAR)).any(func(near: Vector2i) -> bool: return town.building_at(near) != null))
+
+
 static func kinds(town: Town) -> Dictionary[Vector2i, Kind]:
 	var found: Dictionary[Vector2i, Kind] = {}
 	for cell in town.road_cells():

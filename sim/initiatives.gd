@@ -9,7 +9,8 @@ signal acted(item: Dictionary, by_self: bool)
 signal vetoed(item: Dictionary)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
-enum Kind { ROAD, WELL, DECOR, BUILDING, FESTIVAL, TREES }
+## 6 จองไว้ให้บ้านที่เพื่อนบ้านลงขันกัน
+enum Kind { ROAD, WELL, DECOR, BUILDING, FESTIVAL, TREES, BRIDGE = 7 }
 
 ## เวลาที่รอให้เจ้าเมืองพิจารณา ก่อนชาวบ้านลงมือเองเมื่อเปิดโหมดอัตโนมัติ (วินาที)
 const PATIENCE := 45.0
@@ -17,6 +18,8 @@ const PATIENCE := 45.0
 const GAP_SECONDS := 130.0
 ## ระยะห่างเมื่อเจ้าเมืองห้ามข้อเสนอชนิดนั้น (วัน)
 const VETO_DAYS := 1
+## ห้ามเรื่องที่ชาวบ้านเจอกับตัว ที่เดิมเงียบไปนานกว่า
+const VETO_NOTICE_DAYS := 3
 ## เริ่มเสนอตั้งแต่ชั่วโมงนี้ถึงชั่วโมงนี้ (ไม่กวนตอนดึก)
 const HOURS := Vector2(8.5, 19.5)
 ## ความยาวถนนเชื่อมบ้านสูงสุดที่ชาวบ้านจะช่วยปูเอง (ช่อง)
@@ -51,6 +54,28 @@ const BUILDING_NEEDS: Dictionary[StringName, StringName] = {
 }
 ## ถ้าหลังเดิมอยู่ใกล้กว่านี้ ชาวบ้านจะอธิบายเหตุผลชัดๆ ว่าทำไมยังอยากสร้างเพิ่ม
 const NEAR_DUPLICATE := 12.0
+## สิ่งที่เสนอในโซนเดียวกันกว้างกี่ช่องนับคูลดาวน์ด้วยกัน โซนอื่นยังเสนอได้
+const ZONE := 8
+## ข้อเสนอที่มีที่ตั้ง ห้ามที่หนึ่งแล้วที่อื่นยังเสนอได้
+const PLACED: Array[Kind] = [Kind.ROAD, Kind.WELL, Kind.DECOR, Kind.TREES, Kind.BRIDGE]
+## โคมและม้านั่งอยู่ห่างจุดที่คนเจอไม่เกินกี่ช่อง และห่างของชนิดเดียวกันอย่างน้อยกี่ช่อง
+const NOTICE_REACH := 3
+const LAMPS_APART := 7
+const SEATS_APART := 7
+## สะพานที่ชาวบ้านขอยาวไม่เกินกี่ช่อง ห่างสะพานเดิมกี่ช่อง และต้องย่นทางได้เท่าใด
+const MOST_SPAN := 7
+const BRIDGES_APART := 10.0
+const BRIDGE_SAVES := 10
+const BRIDGE_SHARE := 0.65
+## คิดเส้นทางจริงของสะพานกี่แบบ และดูกี่เรื่องต่อครั้ง
+const BRIDGE_TRIES := 6
+const NOTICE_TRIES := 4
+## คนที่ฝันหรือนิสัยแบบนี้อยากได้อาคารนี้กว่าคนอื่น
+const DREAMERS: Dictionary[StringName, Minds.Dream] = {
+	BuildingTypes.TAVERN: Minds.Dream.FRIENDS, BuildingTypes.THEATER: Minds.Dream.FRIENDS, BuildingTypes.KITCHEN: Minds.Dream.EASY,
+	BuildingTypes.BAKERY: Minds.Dream.EASY, BuildingTypes.CARVER: Minds.Dream.MASTER, BuildingTypes.TAILOR: Minds.Dream.RICH,
+	BuildingTypes.ARMORY: Minds.Dream.HERO, BuildingTypes.GUARD_HALL: Minds.Dream.HERO, BuildingTypes.STOREHOUSE: Minds.Dream.RICH,
+}
 
 ## เปิดระบบในเกมจริง (Main เปิดให้อัตโนมัติ ส่วนการทดสอบแยกเปิดเองเพื่อไม่กวนชุดเทสต์เดิม)
 var enabled := false
@@ -59,7 +84,9 @@ var auto_act := true
 ## ข้อเสนอที่รออยู่ ว่างถ้าไม่มี
 var pending: Dictionary = {}
 var next_tick := 0
-## คูลดาวน์แยกตามคีย์ (เช่น "0" หรือ "3:bakery") -> วันที่จะกลับมาเสนอได้
+## ครั้งก่อนเสนอจากเรื่องที่เจอกับตัว ครั้งนี้ให้เรื่องอื่นก่อน
+var _noticed_last := false
+## คูลดาวน์แยกตามคีย์ (เช่น "3:bakery" หรือ "2:lamp@4,5" ที่มีโซนต่อท้าย) -> วันที่จะกลับมาเสนอได้
 var _cooldowns: Dictionary = {}
 var _sim: Simulation
 var _rng: RandomNumberGenerator
@@ -106,10 +133,13 @@ func propose_now() -> bool:
 	if not pending.is_empty() or _sim.villagers.is_empty():
 		return false
 	var builders: Array[Callable] = [_propose_road, _propose_well, _propose_trees, _propose_building, _propose_decor, _propose_festival]
+	if _sim.notices.enabled:
+		builders.insert(4 if _noticed_last else 2, _propose_noticed)
 	for builder in builders:
 		var item: Dictionary = builder.call()
 		if not item.is_empty():
 			item["time_left"] = PATIENCE
+			_noticed_last = item.has("notice")
 			pending = item
 			proposed.emit(pending)
 			changed.emit()
@@ -129,7 +159,7 @@ func veto() -> void:
 	if pending.is_empty():
 		return
 	var item := pending
-	_cooldowns[_key_of(item)] = _sim.day() + VETO_DAYS
+	_cooldowns[_key_of(item)] = _sim.day() + (VETO_NOTICE_DAYS if item.has("notice") else VETO_DAYS)
 	_clear_pending(_sim.ticks)
 	vetoed.emit(item)
 
@@ -141,13 +171,19 @@ func _clear_pending(now: int) -> void:
 
 
 func _key_of(item: Dictionary) -> String:
-	var target: String = str(item.get("target", ""))
-	return "%d:%s" % [int(item.kind), target]
+	return _key(int(item.kind), str(item.get("target", "")), item.get("cell", Town.NOWHERE))
 
 
-func _is_cooling(kind: Kind, target: StringName = &"") -> bool:
-	var key := "%d:%s" % [int(kind), str(target)]
-	return int(_cooldowns.get(key, 0)) > _sim.day()
+static func _key(kind: int, target: String, cell: Vector2i) -> String:
+	if kind not in PLACED:
+		return "%d:%s" % [kind, target]
+	var zone := Vector2i((Vector2(cell) / ZONE).floor())
+	return "%d:%s@%d,%d" % [kind, target, zone.x, zone.y]
+
+
+## cell ใช้กับข้อเสนอที่มีที่ตั้งเท่านั้น
+func _is_cooling(kind: Kind, target: StringName = &"", cell := Town.NOWHERE) -> bool:
+	return int(_cooldowns.get(_key(kind, str(target), cell), 0)) > _sim.day()
 
 
 func _execute(by_self: bool) -> bool:
@@ -167,6 +203,10 @@ func _execute(by_self: bool) -> bool:
 			ok = site != null
 			if site:
 				site.keeper = int(item.who)
+		Kind.BRIDGE:
+			var span: Array[Vector2i] = []
+			span.assign(item.path)
+			ok = _sim.town.place_road(span, int(item.way))
 		Kind.TREES:
 			var cells: Array[Vector2i] = []
 			cells.assign(item.path)
@@ -176,7 +216,12 @@ func _execute(by_self: bool) -> bool:
 	var proposer := _villager_by_id(int(item.who))
 	if ok and proposer:
 		_sim.memories.record(proposer, Memories.Kind.TALKED)
-	if not ok:
+	if ok and item.has("notice"):
+		var solved := int(item.notice) as Notices.Kind
+		var made: String = "สะพาน" if solved == Notices.Kind.DETOUR else Decor.NAMES[StringName(item.target)]
+		for who in _sim.notices.settle(solved, item.cell as Vector2i, BRIDGES_APART if solved == Notices.Kind.DETOUR else float(ZONE)):
+			_sim.memories.record(who, Memories.Kind.HEARD, made)
+	if not ok or item.has("notice"):
 		_cooldowns[_key_of(item)] = _sim.day() + 1
 	_clear_pending(_sim.ticks)
 	if ok:
@@ -203,15 +248,13 @@ func _speaker(near_home: int = 0) -> Villager:
 
 ## 1) บ้านหรืออาคารที่ยังไม่ติดถนน: ชาวบ้านหาแนวทางเชื่อมสั้นที่สุดไปหาถนนใกล้สุด
 func _propose_road() -> Dictionary:
-	if _is_cooling(Kind.ROAD):
-		return {}
 	var town := _sim.town
 	var is_first := town.road_cells().is_empty()
 	for building: Building in town.buildings.values():
 		if not building.is_done() or building.on_road or building.type == BuildingTypes.TOWN_HALL:
 			continue
 		var path := _shortest_road_to_network(building)
-		if path.is_empty():
+		if path.is_empty() or _is_cooling(Kind.ROAD, &"", path[0]):
 			continue
 		var cost := town.path_cost(path)
 		if not town.stock.missing(cost).is_empty():
@@ -292,8 +335,6 @@ static func _is_cardinal_adjacent(fp: Rect2i, cell: Vector2i) -> bool:
 
 ## 2) ย่านบ้านขาดน้ำ: ชาวบ้านขอขุดบ่อน้ำใกล้บ้าน
 func _propose_well() -> Dictionary:
-	if _is_cooling(Kind.WELL, Decor.WELL):
-		return {}
 	var town := _sim.town
 	var cost := Decor.cost_of(Decor.WELL)
 	if not _can_spare(cost):
@@ -302,11 +343,14 @@ func _propose_well() -> Dictionary:
 	for b: Building in town.buildings.values():
 		if b.is_done() and b.type == BuildingTypes.COTTAGE and _sim.water.is_short(b.id):
 			dry.append(b)
-	if dry.is_empty():
-		return {}
-	var target_home := dry[0]
-	var spot := _free_decor_near(target_home.origin, 4)
-	if spot == Town.NOWHERE:
+	var target_home: Building = null
+	var spot := Town.NOWHERE
+	for home in dry:
+		spot = _free_decor_near(home.origin, 4)
+		if spot != Town.NOWHERE and not _is_cooling(Kind.WELL, Decor.WELL, spot):
+			target_home = home
+			break
+	if target_home == null:
 		return {}
 	var who := _speaker(target_home.id)
 	if who == null:
@@ -323,14 +367,12 @@ func _propose_well() -> Dictionary:
 
 ## บ้านที่โดนควันหนัก: เพื่อนบ้านรวมตัวขอปลูกแนวต้นไม้คั่นโรงงาน
 func _propose_trees() -> Dictionary:
-	if _is_cooling(Kind.TREES):
-		return {}
 	var pair := _sim.pollution.worst()
 	if pair.is_empty():
 		return {}
 	var cells := _sim.pollution.screen_cells(pair[0], pair[1]).slice(0, MOST_TREES)
 	var who := _speaker(pair[0].id)
-	if cells.is_empty() or who == null:
+	if cells.is_empty() or who == null or _is_cooling(Kind.TREES, &"", cells[0]):
 		return {}
 	var factory: String = BuildingTypes.NAMES[pair[1].type]
 	return {
@@ -377,6 +419,8 @@ func _propose_building() -> Dictionary:
 		if spot == Town.NOWHERE:
 			continue
 		var who := _speaker()
+		if _sim.notices.enabled:
+			who = _dreamer(type, who)
 		if who == null:
 			continue
 		var nearest_dist := _nearest_of_type(type, spot)
@@ -425,7 +469,8 @@ func _propose_decor() -> Dictionary:
 	]
 	for entry: Array in picks:
 		var kind_name: StringName = entry[0]
-		if _is_cooling(Kind.DECOR, kind_name):
+		# โคมกับม้านั่งมาจากที่ที่คนเจอมืดหรือเหนื่อยจริง (_propose_noticed)
+		if _sim.notices.enabled and kind_name != Decor.PLANTER:
 			continue
 		var cost := Decor.cost_of(kind_name)
 		if not _can_spare(cost):
@@ -434,7 +479,7 @@ func _propose_decor() -> Dictionary:
 			if _has_decor_near(home.origin, kind_name, Decor.RANGE):
 				continue
 			var spot := _free_decor_near(home.origin, 3)
-			if spot == Town.NOWHERE:
+			if spot == Town.NOWHERE or _is_cooling(Kind.DECOR, kind_name, spot):
 				continue
 			var who := _speaker(home.id)
 			if who == null:
@@ -446,6 +491,181 @@ func _propose_decor() -> Dictionary:
 				"target": kind_name, "cost": cost, "is_near_existing": false,
 			}
 	return {}
+
+
+## เรื่องที่ชาวบ้านเจอกับตัวบ่อยๆ (Notices): ทางมืด ไม่มีที่นั่งพัก หรือต้องเดินอ้อมน้ำ
+func _propose_noticed() -> Dictionary:
+	for entry in _sim.notices.pressing().slice(0, NOTICE_TRIES):
+		var who := _sim.notices.most_bothered(entry)
+		var item := _bridge_for(entry, who) if entry.kind == Notices.Kind.DETOUR else _decor_for(entry, who)
+		if not item.is_empty():
+			item["notice"] = entry.kind
+			return item
+	return {}
+
+
+func _decor_for(entry: Dictionary, who: Villager) -> Dictionary:
+	var is_dark: bool = entry.kind == Notices.Kind.DARK
+	var type := Decor.LAMP if is_dark else Decor.SEAT
+	var cost := Decor.cost_of(type)
+	# มีคนทำให้แล้วระหว่างนี้
+	if _sim.notices.is_lit(entry.at) if is_dark else _sim.notices.has_seat_near(entry.at):
+		_sim.notices.drop(entry)
+		return {}
+	if not _can_spare(cost):
+		return {}
+	var spot := _roadside(entry.at, type)
+	if spot == Town.NOWHERE:
+		_sim.notices.drop(entry)
+		return {}
+	if _is_cooling(Kind.DECOR, type, spot):
+		return {}
+	var many := _sim.notices.people(entry).size()
+	var others := " เพื่อนบ้านอีก %d คนก็ว่าเหมือนกัน" % (many - 1) if many > 1 else ""
+	var times: int = entry.who[who.id]
+	var nights := "มาแล้ว %d คืน" % times if times > 1 else "เมื่อคืน"
+	var days := "มา %d วันแล้ว" % times if times > 1 else "เมื่อวันก่อน"
+	var said := ""
+	if is_dark:
+		said = "ฉันกลัวความมืดอยู่แล้ว ตรงนี้ไม่มีแสงสักดวง %s" % ("ต้องเดินผ่าน" + nights if times > 1 else "เมื่อคืนต้องเดินผ่านคนเดียว") if Traits.Kind.TIMID in who.traits else "เดินผ่านตรงนี้%s มืดจนมองไม่เห็นทางเลย" % nights
+	else:
+		said = "เดินผ่านตรงนี้เหนื่อยๆ %s ถ้ามีที่นั่งพักคุยกันคงดี" % days if who.dream == Minds.Dream.FRIENDS else "เดินถึงตรงนี้แล้วหมดแรง%s ไม่มีที่ให้นั่งพักเลย" % days
+	return {
+		"kind": Kind.DECOR, "who": who.id, "who_name": who.name,
+		"title": "ชาวบ้านขอตั้งโคมไฟตรงทางมืด" if is_dark else "ชาวบ้านขอวางม้านั่งพักเหนื่อย",
+		"reason": said + others, "cell": spot, "path": [], "way": 0,
+		"target": type, "cost": cost, "is_near_existing": false,
+	}
+
+
+## ที่ว่างริมทางใกล้จุดที่คนเจอ ไม่ขวางทางและไม่บังหน้าบ้านใคร
+func _roadside(at: Vector2i, type: StringName) -> Vector2i:
+	var town := _sim.town
+	if _has_decor_near(at, type, LAMPS_APART if type == Decor.LAMP else SEATS_APART):
+		return Town.NOWHERE
+	var best := Town.NOWHERE
+	var best_score := INF
+	for cell in Town.cells_in(Rect2i(at, Vector2i.ONE).grow(NOTICE_REACH)):
+		var is_beside := Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return town.has_road(cell + step) or town.trails.is_trodden(cell + step))
+		var score := Vector2(cell - at).length() - (2.0 if is_beside else 0.0)
+		if type == Decor.SEAT and Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)).any(func(near: Vector2i) -> bool:
+				return town.is_open_water(near) or town.decor_at(near) == Decor.TREE or (town.world.in_bounds(near) and town.world.terrain_at(near) == WorldMap.Terrain.FOREST)):
+			# ใต้ร่มไม้หรือริมน้ำน่านั่งกว่า
+			score -= 0.8
+		if score < best_score and not town.quarter.has(cell) and not _sim.notices.is_thick(cell) and not _is_in_the_way(cell) and _sim.check_decor(type, cell) in [Town.BuildError.OK, Town.BuildError.CANT_AFFORD]:
+			best_score = score
+			best = cell
+	return best
+
+
+## ทางที่คนเดินจนเป็นรอย หน้าประตูอาคาร ช่องแคบที่คนต้องผ่าน หรือที่ที่กันไว้ให้ร้าน
+func _is_in_the_way(cell: Vector2i) -> bool:
+	var town := _sim.town
+	if town.trails.is_trodden(cell) or _sim.works.has(cell) or town.courts().is_set_aside(town, cell):
+		return true
+	for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)):
+		var building := town.building_at(near)
+		if building:
+			var lot := HomePlan.Lot.of(building)
+			if cell in lot.edges()[0 if lot.is_free else building.facing]:
+				return true
+	return _is_narrow(cell)
+
+
+## เดินผ่านช่องนี้ไม่ได้แล้วช่องรอบๆ ขาดจากกัน
+func _is_narrow(cell: Vector2i) -> bool:
+	var ring: Dictionary[Vector2i, bool] = {}
+	for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)):
+		if near != cell and _sim.pathfinder.is_walkable(near):
+			ring[near] = true
+	var sides := Town.NEIGHBORS.map(func(step: Vector2i) -> Vector2i: return cell + step).filter(func(side: Vector2i) -> bool: return ring.has(side))
+	if sides.is_empty():
+		return false
+	var queue: Array[Vector2i] = [sides[0]]
+	ring.erase(sides[0])
+	while not queue.is_empty():
+		var from: Vector2i = queue.pop_back()
+		for step in Town.NEIGHBORS:
+			if ring.erase(from + step):
+				queue.append(from + step)
+	return sides.any(func(side: Vector2i) -> bool: return ring.has(side))
+
+
+func _bridge_for(entry: Dictionary, who: Villager) -> Dictionary:
+	var from: Vector2i = entry.at
+	var to: Vector2i = entry.to
+	var now := _sim.pathfinder.find_path(from, to).size()
+	if now == 0 or not _sim.notices.is_detour(from, to, now):
+		_sim.notices.drop(entry)
+		return {}
+	var spans := _spans(from, to)
+	var best: Array[Vector2i] = []
+	var best_steps := mini(now - BRIDGE_SAVES, floori(now * BRIDGE_SHARE)) + 1
+	for span in spans.slice(0, BRIDGE_TRIES):
+		var there := _sim.pathfinder.find_path(from, span[0])
+		var on := _sim.pathfinder.find_path(span[-1], to)
+		var steps: int = there.size() + span.size() - 2 + on.size()
+		if not there.is_empty() and not on.is_empty() and steps < best_steps:
+			best_steps = steps
+			best = span
+	if best.is_empty():
+		_sim.notices.drop(entry)
+		return {}
+	var cost := _sim.town.path_cost(best)
+	if not _can_spare(cost) or _is_cooling(Kind.BRIDGE, &"", best[best.size() / 2]):
+		return {}
+	var many := _sim.notices.people(entry).size()
+	return {
+		"kind": Kind.BRIDGE, "who": who.id, "who_name": who.name,
+		"title": "ชาวบ้านขอสร้างสะพานข้ามน้ำ",
+		"reason": "ไปอีกฝั่งต้องเดินอ้อมน้ำตั้ง %d ก้าว ถ้ามีสะพานตรงนี้เหลือแค่ %d ก้าว%s" % [now, best_steps, " มีคนเดินทางนี้ %d คน" % many if many > 1 else ""],
+		"cell": best[best.size() / 2], "path": best, "way": int(Streets.Way.PATH),
+		"target": &"", "cost": cost, "is_near_existing": false,
+	}
+
+
+## แนวสะพานตรงๆ ที่ข้ามน้ำระหว่างสองที่ รวมช่องฝั่งหัวท้าย ช่องแรกอยู่ฝั่ง from เรียงจากที่น่าจะใกล้สุด
+func _spans(from: Vector2i, to: Vector2i) -> Array[Array]:
+	var town := _sim.town
+	var area := Rect2i(from, Vector2i.ONE).expand(to).grow(MOST_SPAN).intersection(Rect2i(Vector2i.ZERO, town.world.size))
+	var old := town.road_cells().filter(town.is_water)
+	var found: Array[Array] = []
+	var rough: Dictionary[Array, float] = {}
+	for bank in Town.cells_in(area):
+		if not _is_bank(bank):
+			continue
+		for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+			var span: Array[Vector2i] = [bank]
+			while span.size() <= MOST_SPAN and town.is_open_water(span[-1] + step):
+				span.append(span[-1] + step)
+			var end := span[-1] + step
+			if span.size() < 2 or not _is_bank(end):
+				continue
+			span.append(end)
+			if old.any(func(cell: Vector2i) -> bool: return Vector2(cell - bank).length() < BRIDGES_APART) or town.check_path(span) not in [Town.BuildError.OK, Town.BuildError.CANT_AFFORD]:
+				continue
+			if Vector2(end - from).length() + Vector2(bank - to).length() < Vector2(bank - from).length() + Vector2(end - to).length():
+				span.reverse()
+			rough[span] = Vector2(span[0] - from).length() + span.size() + Vector2(span[-1] - to).length()
+			found.append(span)
+	found.sort_custom(func(a: Array, b: Array) -> bool: return rough[a] < rough[b] if rough[a] != rough[b] else a < b)
+	return found
+
+
+func _is_bank(cell: Vector2i) -> bool:
+	var town := _sim.town
+	return town.world.in_bounds(cell) and town.world.is_plain(cell) and town.building_at(cell) == null and not town.quarter.has(cell) and _sim.pathfinder.is_walkable(cell)
+
+
+## คนที่อยากได้อาคารนี้ที่สุดตามความฝัน usual คือคนที่พูดถ้าไม่มีใครอยากเป็นพิเศษ
+func _dreamer(type: StringName, usual: Villager) -> Villager:
+	if not DREAMERS.has(type) or (usual and usual.dream == DREAMERS[type]):
+		return usual
+	var keen: Villager = null
+	for villager in _sim.villagers:
+		if villager.dream == DREAMERS[type] and (keen == null or villager.ambition > keen.ambition):
+			keen = villager
+	return keen if keen else usual
 
 
 ## 5) ชวนจัดงานเทศกาลเมื่อทุกคนทำงานหนักมาหลายวันและของพร้อม
@@ -499,13 +719,12 @@ func _free_decor_near(center: Vector2i, radius: int) -> Vector2i:
 	var best := Town.NOWHERE
 	var best_score := INF
 	for cell in Town.cells_in(Rect2i(center - Vector2i(radius, radius), Vector2i(radius * 2 + 1, radius * 2 + 1))):
-		if _sim.check_decor(Decor.WELL, cell) != Town.BuildError.OK:
-			continue
-		if _sim.town.quarter.has(cell):
-			continue
 		var near_road := Town.NEIGHBORS.any(func(s: Vector2i) -> bool: return _sim.town.has_road(cell + s))
 		var score := Vector2(cell - center).length() - (1.5 if near_road else 0.0)
-		if score < best_score:
+		# check_decor แพงที่สุด ตรวจเฉพาะช่องที่จะชนะจริง
+		if score >= best_score or _sim.town.quarter.has(cell) or (_sim.notices.enabled and _is_in_the_way(cell)):
+			continue
+		if _sim.check_decor(Decor.WELL, cell) == Town.BuildError.OK:
 			best_score = score
 			best = cell
 	return best
@@ -557,6 +776,7 @@ func to_data() -> Dictionary:
 	return {
 		"enabled": enabled,
 		"auto_act": auto_act,
+		"noticed_last": _noticed_last,
 		"next_tick": next_tick,
 		"cooldowns": _cooldowns.duplicate(),
 		"pending": pending.duplicate(true),
@@ -566,6 +786,7 @@ func to_data() -> Dictionary:
 func load_data(data: Dictionary, now: int) -> void:
 	enabled = bool(data.get("enabled", enabled))
 	auto_act = bool(data.get("auto_act", true))
+	_noticed_last = data.get("noticed_last", false)
 	next_tick = int(data.get("next_tick", now + roundi(GAP_SECONDS / Simulation.STEP)))
 	_cooldowns = data.get("cooldowns", {}).duplicate()
 	pending = data.get("pending", {}).duplicate(true)

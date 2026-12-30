@@ -57,9 +57,6 @@ const OVERFLOW_PROPS: Dictionary[int, StringName] = {
 const TO_WALL := 0.22
 ## ของชิดผนังที่เอียงห่างผนังเท่านี้ช่อง
 const FROM_WALL := 0.24
-const LAMP_EVERY := 5
-## ถนนที่ห่างอาคารเกินนี้ไม่มีโคม
-const LAMP_NEAR := 3
 const LAMP_SIDE := 0.43
 const COURT_LAMP := 0.95
 const GLOW_SIZE := 5.0
@@ -618,9 +615,7 @@ func _lamp_places() -> Array[Transform3D]:
 				var out := Vector2(corner)
 				lamps.append(Transform3D(Basis(Vector3.UP, atan2(out.y, -out.x)), Grid3D.to_world(Vector2(court.heart) + out * COURT_LAMP)))
 				break
-	for cell in _sim.town.road_cells():
-		if posmod(cell.x + cell.y, LAMP_EVERY) != 0 or not _near_building(cell) or _sim.town.street_things().has(cell) or _sim.town.is_stairs(cell):
-			continue
+	for cell in Streets.lamp_cells(_sim.town):
 		for side: Vector2i in [Vector2i.LEFT, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN]:
 			if not _sim.town.has_road(cell + side):
 				var shape := _sim.town.road_shape()
@@ -632,11 +627,6 @@ func _lamp_places() -> Array[Transform3D]:
 				lamps.append(Transform3D(Basis(Vector3.UP, atan2(-into.y, into.x)), Grid3D.to_world(shape.spot(cell) - into * LAMP_SIDE)))
 				break
 	return lamps
-
-
-func _near_building(cell: Vector2i) -> bool:
-	return Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(LAMP_NEAR)).any(func(near: Vector2i) -> bool:
-		return _sim.town.building_at(near) != null)
 
 
 func _add_light(mesh: Mesh, places: Array[Transform3D], material: Material) -> void:
