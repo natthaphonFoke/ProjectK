@@ -6607,3 +6607,193 @@ func test_a_team_that_wins_far_away_has_a_story() -> void:
 	check(Sagas.title(story) != "" and "ที่พักนอกหมู่บ้าน" in Sagas.body(story), Sagas.body(story))
 	sim.expeditions.skirmish.begin(trip, Foe.Kind.GOBLIN, 3)
 	check(sim.sagas.of_trip(trip).is_empty(), "a few goblins are no story")
+
+
+## ย่านที่สร้างเสร็จและมีคนอยู่เต็มทุกหลัง is_wide คือมีหญ้าว่างรอบๆ ให้ขยาย
+func _lived_quarter(is_wide: bool) -> Town:
+	var town := _quarter_town()
+	town.paint_homes(Town.cells_in(Rect2i(22, 35, 8, 6)))
+	_raise_homes(town)
+	if not is_wide:
+		for cell in Town.cells_in(Rect2i(19, 33, 14, 11)):
+			if town.check_cell(cell) == Town.BuildError.OK and not town.quarter.has(cell):
+				town.world.set_terrain(cell, WorldMap.Terrain.WATER)
+	town.quarter.makes_room = true
+	town.era = 1
+	town.stock.add(Goods.Kind.TOOLS, 50)
+	return town
+
+
+func _homes_of(town: Town) -> Dictionary[int, Rect2i]:
+	var found: Dictionary[int, Rect2i] = {}
+	for building: Building in town.buildings.values():
+		if building.in_quarter:
+			found[building.id] = building.footprint()
+	return found
+
+
+## บ้านทุกหลังยังอยู่ อยู่ได้ครบคน มีทางเข้า และตรงกับผัง
+func _check_homes(town: Town, before: Dictionary[int, Rect2i], places: Dictionary[int, int], what: String) -> void:
+	check(before.keys().all(func(id: int) -> bool: return town.buildings.has(id)), "%s: every family keeps its home" % what)
+	for id: int in before:
+		var home: Building = town.buildings.get(id)
+		if home == null:
+			continue
+		check(home.is_done() and Housing.places_of(home) >= places[id], "%s: the home is ready and large enough" % what)
+		check(home.cells().all(func(cell: Vector2i) -> bool: return town.building_at(cell) == home and town.quarter.has(cell)), "%s: the home stands on its own cells" % what)
+		check(HomePlan.beside(home.footprint(), home.facing).any(func(cell: Vector2i) -> bool: return not town.world.is_barrier(cell) and town.building_at(cell) == null), "%s: the door is open" % what)
+
+
+func test_homes_move_aside_for_what_is_placed() -> void:
+	for type: StringName in [BuildingTypes.TAVERN, BuildingTypes.SMITHY, Decor.CAMPFIRE, Decor.STATUE]:
+		var tried := 0
+		for origin: Vector2i in [Vector2i(22, 35), Vector2i(24, 36), Vector2i(26, 37), Vector2i(28, 39)]:
+			var town := _lived_quarter(true)
+			var is_decor := type in [Decor.CAMPFIRE, Decor.STATUE]
+			var what := "%s at %s" % [type, origin]
+			if (town.check_decor(type, origin) if is_decor else town.check_building(type, origin)) != Town.BuildError.OK:
+				continue
+			var before := _homes_of(town)
+			var places: Dictionary[int, int] = {}
+			for id in before:
+				places[id] = Housing.places_of(town.buildings[id])
+			var size := town.quarter.cells().size()
+			var shift := town.room_for_decor(type, origin) if is_decor else town.room_for_building(town.plan_building(type, origin))
+			var wanted := shift.moves.map(func(move: HomeShift.Move) -> Rect2i: return move.lot.rect)
+			var ids := shift.moves.map(func(move: HomeShift.Move) -> int: return move.home.id)
+			var square := shift.square.duplicate()
+			var added := shift.added.size()
+			check(shift.added.all(func(cell: Vector2i) -> bool: return town.check_cell(cell) == Town.BuildError.OK), "%s: only open meadow is added" % what)
+			check(_homes_of(town) == before, "%s: looking changes nothing" % what)
+			check(town.place_decor(type, origin) if is_decor else town.place_building(type, origin) != null, "%s: placed" % what)
+			tried += 1
+			_check_homes(town, before, places, what)
+			for i in ids.size():
+				check(town.buildings[ids[i]].footprint() == wanted[i], "%s: the home went where the preview said" % what)
+			for id in before:
+				check(id in ids or town.buildings[id].footprint() == before[id], "%s: the others stay" % what)
+			var taken := 1 if is_decor else town.building_at(origin).cells().size()
+			check(added <= taken + square.size() and town.quarter.cells().size() == size + added, "%s: the quarter grows no more than it lost" % what)
+			for cell: Vector2i in square:
+				check(town.quarter.squares.has(cell) and town.building_at(cell) == null, "%s: the square is open" % what)
+			# เวลาผ่านไป บ้านไม่ถูกสร้างใหม่ตามมา
+			_raise_homes(town)
+			_check_homes(town, before, places, what + " later")
+		check(tried >= (1 if type == BuildingTypes.SMITHY else 2), "%s finds room in a wide meadow: %d" % [type, tried])
+
+
+func test_no_family_loses_its_home_when_there_is_no_room() -> void:
+	var town := _lived_quarter(false)
+	var before := _homes_of(town)
+	check(town.check_building(BuildingTypes.TAVERN, Vector2i(24, 36)) == Town.BuildError.NO_ROOM, "no room for a tavern")
+	check(town.place_building(BuildingTypes.TAVERN, Vector2i(24, 36)) == null and _homes_of(town) == before, "nothing happened")
+	check(BuildController.ERROR_TEXT.has(Town.BuildError.NO_ROOM), "the player is told why")
+	# บ้านว่างไม่ขวางใคร
+	town.quarter.lived = func(_home: int) -> int: return 0
+	town.quarter.forget_room()
+	check(town.place_building(BuildingTypes.TAVERN, Vector2i(24, 36)) != null, "empty homes make way")
+	# ปิดระบบอยู่ บ้านเปลี่ยนรูปตามที่เหลือแบบเดิม
+	town = _lived_quarter(false)
+	town.quarter.makes_room = false
+	check(town.check_building(BuildingTypes.TAVERN, Vector2i(24, 36)) == Town.BuildError.OK, "the old way still works")
+
+
+func test_the_quarter_does_not_spread_into_the_fog_or_shops() -> void:
+	var town := _lived_quarter(true)
+	var beside := Town.cells_in(Rect2i(21, 35, 10, 7)).filter(town.quarter.can_spread)
+	check(not beside.is_empty(), "open meadow beside the quarter")
+	var spot: Vector2i = beside[0]
+	town.quarter.is_taken = func(cell: Vector2i) -> bool: return cell == spot
+	check(not town.quarter.can_spread(spot), "kept for shops")
+	town.quarter.is_taken = Callable()
+	town.world.set_terrain(spot, WorldMap.Terrain.FOREST)
+	check(not town.quarter.can_spread(spot), "woods stay")
+	check(not town.quarter.can_spread(Vector2i(22, 34)) and not town.quarter.can_spread(Vector2i(22, 35)), "neither the road nor the quarter itself")
+
+
+func test_homes_face_the_square_of_a_landmark() -> void:
+	var town := _lived_quarter(true)
+	var shift: HomeShift = null
+	var spot := Vector2i.ZERO
+	for cell in Town.cells_in(Rect2i(23, 36, 6, 4)):
+		if town.check_decor(Decor.CAMPFIRE, cell) == Town.BuildError.OK and town.room_for_decor(Decor.CAMPFIRE, cell).square.size() >= 4:
+			spot = cell
+			shift = town.room_for_decor(Decor.CAMPFIRE, cell)
+			break
+	check(shift != null and town.place_decor(Decor.CAMPFIRE, spot), "a campfire with a square")
+	if shift == null:
+		return
+	var facing := 0
+	for building: Building in town.buildings.values():
+		if building.in_quarter and HomePlan.beside(building.footprint(), building.facing).any(func(cell: Vector2i) -> bool: return town.quarter.squares.has(cell)):
+			facing += 1
+	check(facing >= 1, "homes look at the fire: %d" % facing)
+	# เซฟแล้วเปิดใหม่ได้เหมือนเดิม
+	var again := Town.new(town.world)
+	again.load_data(town.to_data())
+	check(again.quarter.makes_room and again.quarter.squares == town.quarter.squares and _homes_of(again) == _homes_of(town), "the square is saved")
+	var held := func(from: Town) -> Array: return from.buildings.values().filter(func(b: Building) -> bool: return b.held).map(func(b: Building) -> int: return b.id)
+	check(held.call(again) == held.call(town) and not held.call(town).is_empty(), "so are the homes that moved")
+	check(again.quarter.waiting().size() == town.quarter.waiting().size(), "the plan is the same")
+	# เซฟก่อนมีระบบนี้
+	var data := town.to_data()
+	data.erase("makes_room")
+	data.erase("squares")
+	for saved: Dictionary in data.buildings:
+		saved.erase("held")
+	var old := Town.new(town.world)
+	old.load_data(data)
+	check(not old.quarter.makes_room and old.quarter.squares.is_empty() and _homes_of(old).keys() == _homes_of(town).keys(), "old saves open")
+	# เอากองไฟออก ลานหายไปด้วย
+	check(town.demolish(spot) and town.quarter.squares.is_empty(), "no fire, no square")
+
+
+func test_trees_grow_between_homes() -> void:
+	var sim := _village()
+	var town := sim.town
+	for cell in Town.cells_in(Rect2i(36, 36, 12, 12)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	town.stock.capacity = 9000
+	town.stock.add(Goods.Kind.WOOD, 5000)
+	town.stock.add(Goods.Kind.STONE, 5000)
+	sim.leases.enabled = false
+	sim.paint_homes(Town.cells_in(Rect2i(37, 37, 9, 8)))
+	var free := Vector2i(41, 41)
+	check(not sim.groves.can_plant(free), "the old way: no trees among homes")
+	town.quarter.makes_room = true
+	var spots := Town.cells_in(Rect2i(37, 37, 9, 8)).filter(func(cell: Vector2i) -> bool: return town.quarter.has(cell) and not town.quarter.is_way(cell) and town.building_at(cell) == null)
+	check(not spots.is_empty() and sim.groves.can_plant(spots[0]), "open ground in the quarter takes a tree")
+	for cell: Vector2i in town.quarter.plan.lanes:
+		check(not sim.groves.can_plant(cell), "lanes stay clear")
+	_raise_homes(town)
+	var before := _homes_of(town)
+	for id in before:
+		check(not sim.groves.can_plant(before[id].position), "no tree through a roof")
+	# ถางบ้านหนึ่งหลังแล้วปลูกแทน บ้านรอบๆ อยู่ที่เดิมทั้งตอนปลูกและตอนถอน
+	var gone: int = before.keys()[0]
+	var garden := before[gone].position
+	town.demolish(garden)
+	town.paint_homes([garden] as Array[Vector2i])
+	check(before.keys().all(func(id: int) -> bool: return id == gone or _homes_of(town).get(id) == before[id]), "taking one home down moves no other")
+	check(sim.groves.plant([garden] as Array[Vector2i]) == 1, "a tree where a home was")
+	before.erase(gone)
+	for turn in 2:
+		_raise_homes(town)
+		var after := _homes_of(town)
+		check(before.keys().all(func(id: int) -> bool: return after.get(id) == before[id]), "a tree moves no home")
+		if turn == 0:
+			check(sim.groves.lift([garden] as Array[Vector2i]) == 1, "and can be lifted")
+
+
+## ครัวที่ชาวบ้านขอสร้างเองไม่มีสินค้าเข้าคลัง เจ้าของก็ต้องได้เปิดร้านเหมือนกัน
+func test_a_villager_can_open_a_kitchen() -> void:
+	var sim := _village()
+	var who := sim.villagers[0]
+	var spots := Town.cells_in(Rect2i(24, 24, 20, 20)).filter(func(cell: Vector2i) -> bool: return sim.town.check_building(BuildingTypes.KITCHEN, cell) == Town.BuildError.OK)
+	var kitchen := sim.town.place_building(BuildingTypes.KITCHEN, spots[0])
+	kitchen.keeper = who.id
+	var opened := []
+	sim.works.opened.connect(func(owner: Villager, building: Building) -> void: opened.append([owner, building]))
+	var trade := who.trade
+	sim.works._on_finished(kitchen)
+	check(opened == [[who, kitchen]] and who.trade == trade, "the cook opened the kitchen")

@@ -83,6 +83,7 @@ var _shown_lamp := -1.0
 var _until_smoke := 0.0
 var _road_count := 0
 var _last_tool := BuildController.Tool.NONE
+var _last_shift: HomeShift
 ## บ้านตัวอย่างของแปลงที่ยังไม่ได้สร้าง ขึ้นและเปลี่ยนตามพู่กันทันที
 var _lots := LotsView.new()
 var _ghost: Node3D
@@ -790,8 +791,10 @@ func _show_lots() -> void:
 
 func _show_preview() -> void:
 	_lots.show_brush()
-	if _build.tool != _last_tool:
+	var shift := _build.planned_shift()
+	if _build.tool != _last_tool or shift != _last_shift:
 		_last_tool = _build.tool
+		_last_shift = shift
 		_show_lots()
 	_preview.show_marks(_build.marks())
 	_ground.show_grid(_build.tool != BuildController.Tool.NONE)

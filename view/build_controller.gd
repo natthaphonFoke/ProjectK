@@ -56,6 +56,11 @@ const AIR_COLORS: Array[Color] = [Color("8a3fc0"), Color("e09a14"), Color("6fae1
 const QUARTER_COLOR := Color(1.0, 0.93, 0.76, 0.17)
 const LOT_COLOR := Color(1.0, 0.97, 0.88, 0.75)
 const BRUSH_COLOR := Color(1.0, 0.98, 0.90, 0.42)
+## ที่เดิมและที่ใหม่ของบ้านที่ต้องขยับ หน้าบ้านใหม่ และลานที่จะได้
+const LEAVING_COLOR := Color(1.0, 0.62, 0.30, 0.85)
+const MOVED_COLOR := Color(0.42, 0.78, 1.0, 0.42)
+const DOOR_COLOR := Color(1.0, 0.98, 0.86, 0.95)
+const SQUARE_COLOR := Color(1.0, 0.86, 0.52, 0.5)
 ## ย่านงานที่ระบายแล้ว
 const WORKS_COLOR := Color(0.30, 0.62, 1.0, 0.40)
 const WORKS_BRUSH_COLOR := Color(0.62, 0.84, 1.0, 0.45)
@@ -87,6 +92,7 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.TOO_STEEP: "ชันเกินไป บันไดขึ้นหน้าผาได้ตรงที่หน้าผาเป็นแนวตรง",
 	Town.BuildError.NO_SHORE: "ต้องวางติดฝั่งน้ำ",
 	Town.BuildError.IN_FOG: "ยังไม่ได้สำรวจ ส่งคณะสำรวจไปก่อน",
+	Town.BuildError.NO_ROOM: "วางไม่ได้ แถวนี้ไม่มีที่พอให้ครอบครัวที่ต้องย้ายบ้าน",
 }
 const UPGRADE_TEXT: Dictionary[int, String] = {
 	Town.UpgradeError.OK: "",
@@ -396,9 +402,9 @@ func hint_text() -> String:
 	if tool == Tool.FLAG_DEFEND:
 		return "คลิกที่จะให้ป้องกัน คนจะยืนรอบธงและสู้ในกรอบ"
 	if tool == Tool.DECOR and building_type == Decor.WELL:
-		return "บ้านที่จะเริ่มมีน้ำใช้ %d หลัง\n%s" % [sim.water.homes_helped(_hover).size(), _turn_hint()]
+		return "%sบ้านที่จะเริ่มมีน้ำใช้ %d หลัง\n%s" % [_shift_text(), sim.water.homes_helped(_hover).size(), _turn_hint()]
 	if tool == Tool.DECOR:
-		return "บ้านที่จะได้ชื่นชม %d หลัง\nกดค้างแล้วลากเพื่อวางต่อ\n%s" % [Surroundings.homes_near_decor(town, _hover), _turn_hint()]
+		return "%sบ้านที่จะได้ชื่นชม %d หลัง\nกดค้างแล้วลากเพื่อวางต่อ\n%s" % [_shift_text(), Surroundings.homes_near_decor(town, _hover), _turn_hint()]
 	if tool != Tool.BUILDING:
 		return ""
 	var lines := PackedStringArray()
@@ -412,7 +418,10 @@ func hint_text() -> String:
 		lines.append("บ้านที่จะได้ชื่นชม %d หลัง" % Surroundings.homes_cheered(town, building_type, _building_rect()))
 	var near := _noise_partners()
 	var moved := town.homes_under(planned_building())
-	if not moved.is_empty():
+	if planned_shift():
+		if _shift_text():
+			lines.append(_shift_text().strip_edges())
+	elif not moved.is_empty():
 		lines.append("บ้าน %d หลังจะเปลี่ยนรูปตามที่ที่เหลือ" % moved.size())
 	if building_type == BuildingTypes.COTTAGE and not near.is_empty():
 		lines.append("ใกล้%s คนในบ้านจะไม่ค่อยพอใจ" % BuildingTypes.NAMES[near[0].type])
@@ -429,6 +438,55 @@ func hint_text() -> String:
 		lines.append("ยังไม่ติดถนน ต้องมีถนนมาถึงจึงใช้งานได้")
 	lines.append(_turn_hint())
 	return "\n".join(lines)
+
+
+## บ้านที่ต้องขยับถ้าวางตรงที่ชี้อยู่ null คือไม่มีบ้านต้องขยับหรือวางไม่ได้
+func planned_shift() -> HomeShift:
+	if not town.quarter.makes_room or not sim.world.in_bounds(_hover):
+		return null
+	var shift: HomeShift = null
+	if tool == Tool.BUILDING and town.room_for(planned_building()) == Town.BuildError.OK:
+		shift = town.room_for_building(planned_building())
+	elif tool == Tool.DECOR and town.quarter.has(_hover) and town.check_decor(building_type, _hover) in [Town.BuildError.OK, Town.BuildError.CANT_AFFORD]:
+		shift = town.room_for_decor(building_type, _hover)
+	return shift if shift and shift.is_ok else null
+
+
+func _shift_text() -> String:
+	var shift := planned_shift()
+	var parts := PackedStringArray()
+	if shift and not shift.moves.is_empty():
+		parts.append("บ้าน %d หลังจะขยับไปตรงบ้านสีฟ้า ทุกครอบครัวมีบ้านครบ" % shift.moves.size())
+		var small := shift.moves.filter(func(move: HomeShift.Move) -> bool: return move.lot.area() < move.home.area()).size()
+		if small:
+			parts.append("ในนั้น %d หลังจะเล็กลง" % small)
+	if shift and not shift.square.is_empty():
+		parts.append("มีลานทางเดิน บ้านรอบๆ หันหน้าเข้าหา")
+	return "\n".join(parts) + "\n" if not parts.is_empty() else ""
+
+
+## ลาน หญ้าที่ย่านขยายไป และแปลงใหม่ของบ้านที่ขยับ แถบหนาคือหน้าบ้าน
+func _shift_marks() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var shift := planned_shift()
+	if shift == null:
+		return result
+	for cell in shift.square:
+		result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": SQUARE_COLOR, "filled": true})
+	for cell in shift.added:
+		result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BRUSH_COLOR, "filled": true})
+	for move in shift.moves:
+		result.append(_fill_lot(move.home.footprint(), HomePlan.Lot.of(move.home), LEAVING_COLOR, false))
+		result.append(_fill_lot(move.lot.rect, move.lot, MOVED_COLOR, true))
+		result.append(_fill_lot(move.lot.rect, move.lot, MOVED_COLOR, false))
+		var front := Plot.front_of(move.lot.yaw())
+		var wide := Vector2(move.lot.front())
+		result.append({"rect": move.lot.rect, "plot": {"corners": Plot.corners(move.lot.middle() + front * (wide.y / 2.0 - 0.14), Vector2(wide.x * 0.6, 0.2), move.lot.yaw())}, "color": DOOR_COLOR, "filled": true})
+	return result
+
+
+func _fill_lot(rect: Rect2i, lot: HomePlan.Lot, color: Color, is_filled: bool) -> Dictionary:
+	return {"rect": rect, "plot": lot.outline(), "color": color, "filled": is_filled}
 
 
 func _process(_delta: float) -> void:
@@ -830,6 +888,7 @@ func marks() -> Array[Dictionary]:
 					result.append({"rect": home.footprint().grow(1), "color": NOISE_COLOR, "filled": true})
 			for other in _noise_partners():
 				result.append({"rect": other.footprint().grow(1), "color": NOISE_COLOR, "filled": true})
+			result.append_array(_shift_marks())
 			result.append(_fill_building(planned_building(), can_place()))
 		Tool.DECOR:
 			var is_well := building_type == Decor.WELL
@@ -837,6 +896,7 @@ func marks() -> Array[Dictionary]:
 			if is_well:
 				for home in sim.water.homes_helped(_hover):
 					result.append({"rect": home.footprint().grow(1), "color": WATER_COLOR, "filled": true})
+			result.append_array(_shift_marks())
 			result.append(_fill(Rect2i(_hover, Vector2i.ONE), can_place()))
 		Tool.UPGRADE:
 			var home := town.building_at(_hover)

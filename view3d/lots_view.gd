@@ -6,11 +6,16 @@ extends Node3D
 const PAPER := Color(1.0, 0.985, 0.94, 0.30)
 const ROPE := Color(0.93, 0.86, 0.70, 0.8)
 const PEG_INSET := 0.42
+## บ้านที่จะขยับหลบของที่กำลังวาง ยืนโปร่งแสงอยู่ที่ใหม่
+const MOVED := Color(0.38, 0.72, 1.0, 0.5)
 
 var _sim: Simulation
 var _build: BuildController
 ## ตัวอย่างที่ตั้งอยู่ คีย์คือที่ดิน แบบ และทิศ
 var _models: Dictionary[Array, Node3D] = {}
+## บ้านที่จะขยับ คีย์คือบ้าน ที่ดินใหม่ และทิศ
+var _moved: Dictionary[Array, Node3D] = {}
+var _blue := StandardMaterial3D.new()
 var _ropes := MarksView.new(0.16)
 var _pegs: MultiMeshInstance3D
 var _paper := StandardMaterial3D.new()
@@ -26,6 +31,8 @@ func setup(sim: Simulation, build: BuildController) -> void:
 	_paper.albedo_color = PAPER
 	_paper.grow = true
 	_paper.grow_amount = 0.015
+	_blue = _paper.duplicate()
+	_blue.albedo_color = MOVED
 	add_child(_ropes)
 	_chalk.shader = preload("res://view3d/painted/chalk.gdshader")
 	_chalk.set_shader_parameter(&"noise", GroundView.create_noise())
@@ -63,17 +70,47 @@ func refresh() -> Dictionary[int, bool]:
 			_models.erase(key)
 	for key in wanted:
 		if not _models.has(key):
-			_models[key] = _raise(lots[key[0]], sites[key[0]])
+			_models[key] = _raise(lots[key[0]], sites[key[0]], _paper)
+	hidden.merge(_show_moved())
 	if is_painting:
 		empty.clear()
 	_stake(empty)
 	return hidden
 
 
-func _raise(lot: HomePlan.Lot, site: HomeSite) -> Node3D:
+## บ้านที่ต้องขยับถ้าวางของตรงที่ชี้อยู่ คืนบ้านจริงที่ต้องซ่อน
+func _show_moved() -> Dictionary[int, bool]:
+	var hidden: Dictionary[int, bool] = {}
+	var wanted: Dictionary[Array, HomeShift.Move] = {}
+	var shift := _build.planned_shift()
+	if shift:
+		for move in shift.moves:
+			wanted[[move.home.id, move.lot.key(), move.lot.yaw()]] = move
+			hidden[move.home.id] = true
+		for home in shift.dropped:
+			hidden[home.id] = true
+	for key in _moved.keys():
+		if not wanted.has(key):
+			_drop(_moved[key])
+			_moved.erase(key)
+	for key in wanted:
+		if not _moved.has(key):
+			var move := wanted[key]
+			var old := _sim.town.site_of(move.home)
+			var site := HomeSite.of(_sim.town, move.lot)
+			# บ้านขนาดเดิมหน้าตาเดิม หลังที่เปลี่ยนรูปเห็นเป็นบ้านธรรมดาไปก่อน
+			site.look = old.look if old and old.front == site.front else HomeRules.HOME
+			site.style = move.home.style if move.home.style else HomeRules.style_of(_sim.town, move.lot)
+			site.joined = 0
+			site.tent = move.home.is_tent
+			_moved[key] = _raise(move.lot, site, _blue)
+	return hidden
+
+
+func _raise(lot: HomePlan.Lot, site: HomeSite, paper: Material) -> Node3D:
 	var model := BuildingModels.create_home(site, lot.core(), 0)
 	for mesh: MeshInstance3D in BuildingModels.meshes(model):
-		mesh.material_overlay = _paper
+		mesh.material_overlay = paper
 	model.position = Grid3D.to_world(lot.middle())
 	model.rotation.y = lot.yaw()
 	add_child(model)

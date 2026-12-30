@@ -16,7 +16,12 @@ func _init(sim: Simulation) -> void:
 func can_plant(cell: Vector2i) -> bool:
 	var town := _sim.town
 	return town.check_cell(cell) == Town.BuildError.OK and not town.is_hidden(cell) and not town.is_yard(cell) \
-		and not town.quarter.has(cell) and not _sim.works.has(cell)
+		and not _sim.works.has(cell) and (not town.quarter.has(cell) or _is_garden(cell))
+
+
+## ในย่านบ้านปลูกได้ตรงที่ไม่มีบ้านและไม่ใช่ซอยหรือลาน บ้านรอบๆ อยู่ที่เดิม
+func _is_garden(cell: Vector2i) -> bool:
+	return _sim.town.quarter.makes_room and not _sim.town.quarter.is_way(cell)
 
 
 ## ถอนได้เฉพาะต้นที่ปลูกเอง ป่าเดิมต้องให้คนไปตัด
@@ -31,6 +36,8 @@ func plant(cells: Array[Vector2i]) -> int:
 	for cell in cells:
 		if can_plant(cell):
 			_sim.regrowth.forget(cell)
+			if _sim.town.quarter.has(cell):
+				_sim.town.quarter.keep_homes()
 			_sim.world.grow(cell, YIELD)
 			planted += 1
 	return planted
@@ -41,6 +48,8 @@ func lift(cells: Array[Vector2i]) -> int:
 	var lifted := 0
 	for cell in cells:
 		if can_lift(cell):
+			if _sim.town.quarter.has(cell):
+				_sim.town.quarter.keep_homes()
 			_sim.world.take(cell, YIELD)
 			_sim.regrowth.forget(cell)
 			lifted += 1

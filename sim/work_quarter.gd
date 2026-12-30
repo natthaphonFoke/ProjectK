@@ -202,8 +202,10 @@ func _on_finished(building: Building) -> void:
 	var who := keeper_of(building)
 	if who == null or Heroes.is_hero(who):
 		return
-	who.trade = makes(building.type)
-	who.trade_days = 0
+	# ครัวกับร้านปลายน้ำขายของในร้านเอง ไม่มีสินค้าเข้าคลัง อาชีพเดิมจึงไม่เปลี่ยน
+	if Crafts.RECIPES.has(building.type) or BuildingTypes.PRODUCES.has(building.type):
+		who.trade = makes(building.type)
+		who.trade_days = 0
 	_sim.memories.record(who, Memories.Kind.OWN_SHOP, BuildingTypes.NAMES[building.type])
 	_sim.chronicle.add(Chronicle.Kind.SHOP, "%s เปิด%sในย่านงาน" % [who.name, BuildingTypes.NAMES[building.type]])
 	opened.emit(who, building)

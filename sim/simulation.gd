@@ -203,6 +203,8 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 		for villager in residents():
 			if villager.home == from:
 				villager.home = to)
+	town.quarter.lived = func(home: int) -> int: return residents().filter(func(who: Villager) -> bool: return who.home == home).size()
+	town.quarter.is_taken = works.has
 	# เหรียญคืนครึ่งหนึ่งเหมือนของอย่างอื่น
 	town.decor_removed.connect(func(type: StringName) -> void: trade.earn(Decor.COINS.get(type, 0) / 2))
 	world.terrain_changed.connect(_on_terrain_changed)

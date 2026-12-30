@@ -142,11 +142,23 @@ var _covered: Dictionary[Vector2i, bool] = {}
 var _tilted: Dictionary[Vector2i, Array] = {}
 
 
+## ช่องของแปลงที่อยู่กับที่ ไม่มีซอยผ่านและไม่แบ่งใหม่
+var _held: Dictionary[Vector2i, bool] = {}
+
+
 ## open คือช่องที่ระบายไว้และว่างให้สร้าง ways คือช่องรอบนอกที่ติดกัน 0 เดินผ่านไม่ได้ 1 ที่โล่ง 4 ถนน
-func _init(open: Dictionary[Vector2i, bool], ways: Dictionary[Vector2i, int]) -> void:
+## held คือแปลงของบ้านที่อยู่กับที่ squares คือลานหน้าอาคารสาธารณะที่บ้านหันหน้าเข้าหา
+func _init(open: Dictionary[Vector2i, bool], ways: Dictionary[Vector2i, int], held: Array[Lot] = [], squares: Dictionary[Vector2i, bool] = {}) -> void:
 	_open = open
 	_ways = ways.duplicate()
-	_carve()
+	for lot in held:
+		for cell in lot.cells():
+			_held[cell] = true
+	_carve(squares)
+	for lot in held:
+		if not lot.is_free:
+			lot.facing = _front_of(lot.rect, lot.facing)
+		_place(lot)
 	for rim in Rim.runs(_open):
 		_line_up(rim)
 	_divide()
@@ -156,12 +168,14 @@ func _init(open: Dictionary[Vector2i, bool], ways: Dictionary[Vector2i, int]) ->
 
 
 ## ซอยแนวนอนยาวตลอด ซอยแนวตั้งเหลื่อมกันทีละช่วง ย่านจึงไม่เป็นตาราง
-func _carve() -> void:
+func _carve(squares: Dictionary[Vector2i, bool]) -> void:
 	var across := _runs(Vector2i.RIGHT)
 	var down := _runs(Vector2i.DOWN)
 	var found: Dictionary[Vector2i, bool] = {}
 	var corners: Array[Vector2i] = []
 	for cell in _open:
+		if _held.has(cell) or squares.has(cell):
+			continue
 		var band := floori(cell.y / float(LANE_EVERY))
 		var line := band * LANE_EVERY + pick(Vector2i(band, 7), 2)
 		if cell.y < line:
@@ -187,7 +201,7 @@ func _carve() -> void:
 				queue.append(cell + side)
 	for corner in corners:
 		var around := Rect2i(corner - Vector2i.ONE, Vector2i(3, 3))
-		if lanes.has(corner) and Town.cells_in(around).all(func(cell: Vector2i) -> bool: return _open.has(cell)):
+		if lanes.has(corner) and Town.cells_in(around).all(func(cell: Vector2i) -> bool: return _open.has(cell) and not _held.has(cell) and not squares.has(cell)):
 			for cell in Town.cells_in(around):
 				greens[cell] = true
 				lanes.erase(cell)
@@ -195,6 +209,10 @@ func _carve() -> void:
 		_ways[cell] = 2
 	for cell in greens:
 		_ways[cell] = COURT
+	for cell in squares:
+		if _open.has(cell):
+			lanes[cell] = true
+			_ways[cell] = COURT
 
 
 ## แต่ละช่องอยู่ห่างจากปลายทั้งสองของแนวที่ระบายติดกันเท่าใด
@@ -250,7 +268,7 @@ func has_lot(cell: Vector2i) -> bool:
 
 func _is_free(lot: Lot) -> bool:
 	for cell in lot.cells():
-		if not _open.has(cell) or _ways.has(cell):
+		if not _open.has(cell) or _ways.has(cell) or _held.has(cell):
 			return false
 		for other: Lot in _tilted.get(cell, []):
 			if other.core() == lot.core():
@@ -321,8 +339,8 @@ func _edge(rect: Rect2i) -> Vector2i:
 	return found
 
 
-## หันไปทางถนนก่อน แล้วซอย แล้วที่โล่ง
-func _front_of(rect: Rect2i) -> int:
+## หันไปทางถนนก่อน แล้วซอย แล้วที่โล่ง usual คือด้านที่ใช้เมื่อไม่มีทางเข้าเลย
+func _front_of(rect: Rect2i, usual := -1) -> int:
 	var best := 0
 	var best_score := -1.0
 	for side in 4:
@@ -334,7 +352,7 @@ func _front_of(rect: Rect2i) -> int:
 		if score > best_score:
 			best_score = score
 			best = side
-	return best
+	return usual if usual >= 0 and best_score < 0.2 else best
 
 
 ## ช่องที่ติดด้านหนึ่งของแปลง

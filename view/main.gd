@@ -497,6 +497,7 @@ func _watch_stories() -> void:
 	sim.shifts.enabled = true
 	sim.discipline.enabled = true
 	sim.sagas.enabled = true
+	sim.town.quarter.makes_room = true
 	sim.shifts.changed.connect(func(who: Villager) -> void:
 		if Shifts.WORK_NAMES.has(who.shift) and not Shifts.is_guard(who):
 			_messages.post("%s รับ%s %s" % [who.name, Shifts.NAMES[who.shift], Shifts.WORK_NAMES[who.shift]], Kit.BLUE))

@@ -22,6 +22,13 @@ var reserve: Dictionary[int, int] = {}
 ## ที่ดินให้เช่า (Leases) แปลงว่างไม่ขึ้นบ้านเอง และการต่อเติมจ่ายด้วยเงินของคนในบ้านผ่าน pays(บ้าน, ของ) -> bool
 var is_leased := false
 var pays: Callable
+## วางของทับบ้านแล้วบ้านขยับไปที่ใกล้ๆ โดยไม่มีครอบครัวไหนเสียบ้าน (HomeShift) ปิดอยู่บ้านเปลี่ยนรูปตามที่เหลือแบบเดิม
+var makes_room := false
+## ลานทางเดินหน้าอาคารสาธารณะในย่าน
+var squares: Dictionary[Vector2i, bool] = {}
+## lived(เลขบ้าน) -> จำนวนคนที่อยู่จริง และ is_taken(ช่อง) -> bool คือที่ที่กันไว้ให้อย่างอื่น ย่านจึงไม่ขยายไปทับ
+var lived: Callable
+var is_taken: Callable
 var _town: Town
 var _cells: Dictionary[Vector2i, bool] = {}
 ## ช่องที่ว่างให้บ้านตอนคิดผังครั้งล่าสุด
@@ -31,6 +38,13 @@ var _lot_at: Dictionary[Vector2i, HomePlan.Lot] = {}
 var _waiting: Array[HomePlan.Lot] = []
 ## บ้านที่เพิ่งหลีกทางให้ของใหม่ ของและแรงที่ลงไปแล้วใช้ต่อกับบ้านหลังใหม่ได้
 var _lifted: Dictionary[Vector2i, Building] = {}
+var _was_held: Array[Rect2i] = []
+var _was_square: Dictionary[Vector2i, bool] = {}
+## ผังครั้งหน้าต้องไม่ทำให้บ้านที่ตรงผังอยู่แล้วต้องเปลี่ยน
+var _keeps := false
+## ผลที่คิดไว้ล่าสุดและคำถามของมัน ภาพตัวอย่างถามซ้ำทุกเฟรม
+var _shift: HomeShift
+var _shift_for := []
 
 
 func _init(town: Town) -> void:
@@ -120,8 +134,106 @@ func lift(wanted: Array) -> bool:
 	return not _lifted.is_empty()
 
 
+## จำนวนคนที่ต้องมีที่อยู่ต่อถ้าบ้านหลังนี้ขยับ
+func count_in(home: Building) -> int:
+	return lived.call(home.id) if lived.is_valid() else Housing.places_of(home)
+
+
+func is_way(cell: Vector2i) -> bool:
+	return squares.has(cell) or (plan != null and (plan.lanes.has(cell) or plan.greens.has(cell)))
+
+
+## หญ้าว่างที่สำรวจแล้วข้างย่าน ซึ่งไม่ได้กันไว้ให้อย่างอื่น (HomeShift ดูเองว่าไม่ปิดทางเข้าของอาคารข้างๆ)
+func can_spread(cell: Vector2i) -> bool:
+	if _town.check_cell(cell) != Town.BuildError.OK or _town.is_hidden(cell) or _cells.has(cell) or (is_taken.is_valid() and is_taken.call(cell)):
+		return false
+	return not _town.courts().is_set_aside(_town, cell) and not _town.yards.any(func(yard: Yard) -> bool: return yard.cell == cell or cell in yard.seats())
+
+
+## บ้านที่ต้องขยับถ้าวางของชนิดนี้ลงบน cells ยังไม่เปลี่ยนอะไร is_ok เป็นเท็จคือที่ไม่พอ
+func find_room(type: StringName, cells: Array[Vector2i], front: Array[Vector2i]) -> HomeShift:
+	var asked := [_town.version, type, cells.duplicate(), front.duplicate()]
+	if _shift == null or asked != _shift_for:
+		_shift = HomeShift.find(_town, type, cells, front)
+		_shift_for = asked
+	return _shift
+
+
+## คนอาจย้ายบ้านไปแล้วตั้งแต่คิดครั้งก่อน ตอนวางจริงจึงคิดใหม่
+func forget_room() -> void:
+	_shift = null
+
+
+## บ้านขยับจริงตามที่คิดไว้ บ้านขนาดเท่าเดิมไม่เสียของและไม่ต้องสร้างใหม่ เล็กลงได้ของส่วนต่างคืนครึ่งหนึ่ง
+func make_room(shift: HomeShift) -> void:
+	for cell in shift.added:
+		_cells[cell] = true
+	for cell in shift.square:
+		squares[cell] = true
+	for move in shift.moves:
+		_town.lift_home(move.home)
+	for home in shift.dropped:
+		_town.lift_home(home)
+		_refund(worth(home))
+	for move in shift.moves:
+		var home := move.home
+		var old_area := home.area()
+		var old := worth(home)
+		_town.put_home(home, move.lot, home.tier)
+		home.held = true
+		if home.area() != old_area:
+			home.labor_left *= BuildingTypes.HOME_LABOR[home.area()] / BuildingTypes.HOME_LABOR[old_area]
+			home.kept = mini(home.kept, BuildingTypes.HOME_PLACES[home.area()])
+			var now := worth(home)
+			for kind in old:
+				old[kind] -= now.get(kind, 0)
+			_refund(old)
+	keep_homes()
+
+
+## ของใหม่กำลังจะลงในย่าน บ้านข้างๆ ที่ตรงผังอยู่แล้วไม่ต้องเปลี่ยนตาม
+func keep_homes() -> void:
+	_keeps = makes_room
+
+
+## ลานที่อาคารข้างๆ ยังอยู่และไม่มีอะไรมาทับ
+func _is_square(cell: Vector2i) -> bool:
+	return _cells.has(cell) and _town.check_cell(cell) == Town.BuildError.OK and Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)).any(func(near: Vector2i) -> bool:
+		var building := _town.building_at(near)
+		return (building != null and (building.type in HomeShift.PUBLIC or building.type in HomeShift.LANDMARKS)) or _town.decor_at(near) in HomeShift.LANDMARKS)
+
+
 ## คิดผังใหม่ถ้าที่ว่างในย่านเปลี่ยนไป
 func replan() -> void:
+	var fits: Array[Building] = []
+	if _keeps:
+		fits = _fitting()
+	_keeps = false
+	_plan_out()
+	# ตรึงบ้านที่หลุดจากผังเพราะของใหม่ แล้วคิดอีกรอบ การตรึงหลังหนึ่งอาจทำให้อีกหลังหลุด
+	for turn in 3 if not fits.is_empty() else 0:
+		var now := _fitting()
+		var slipped := fits.filter(func(home: Building) -> bool: return home not in now and _town.buildings.has(home.id))
+		if slipped.is_empty():
+			break
+		for home: Building in slipped:
+			home.held = true
+		_plan_out()
+	_find_waiting()
+
+
+## บ้านที่ตรงผังอยู่ตอนนี้
+func _fitting() -> Array[Building]:
+	var found: Array[Building] = []
+	if plan:
+		for lot in plan.lots:
+			var home := _town.building_at(lot.core())
+			if home and home.in_quarter and lot.is_same(home):
+				found.append(home)
+	return found
+
+
+func _plan_out() -> void:
 	var open: Dictionary[Vector2i, bool] = {}
 	# กำแพงของอาคารที่วางเอียงล้ำเข้ามาในช่องที่ไม่ได้ใช้
 	var leant: Dictionary[Vector2i, bool] = {}
@@ -147,16 +259,26 @@ func replan() -> void:
 		for cell: Vector2i in court:
 			if ways.get(cell, 0) > 0:
 				ways[cell] = HomePlan.COURT
-	if plan == null or open != _open or ways != _ways:
+	for cell: Vector2i in squares.keys():
+		if not _is_square(cell):
+			squares.erase(cell)
+	var held: Array[HomePlan.Lot] = []
+	var marks: Array[Rect2i] = []
+	for home: Building in _town.buildings.values():
+		if home.held and home.in_quarter and home.cells().all(func(cell: Vector2i) -> bool: return open.has(cell)):
+			held.append(HomePlan.Lot.of(home))
+			marks.append(held[-1].key())
+	if plan == null or open != _open or ways != _ways or marks != _was_held or squares != _was_square:
 		_open = open
 		_ways = ways
-		plan = HomePlan.new(open, ways)
+		_was_held = marks
+		_was_square = squares.duplicate()
+		plan = HomePlan.new(open, ways, held, squares)
 		_lot_at.clear()
 		for lot in plan.lots:
 			for cell in lot.cells():
 				if not _lot_at.has(cell) or cell == lot.core():
 					_lot_at[cell] = lot
-	_find_waiting()
 
 
 func _way_at(cell: Vector2i, open: Dictionary[Vector2i, bool]) -> int:
@@ -209,7 +331,7 @@ func grow() -> bool:
 		var group := _group([lot] as Array[HomePlan.Lot], [] as Array[Building])
 		for other: HomePlan.Lot in group.lots:
 			seen[other] = true
-		if group.homes.any(func(home: Building) -> bool: return home.is_burning):
+		if group.homes.any(func(home: Building) -> bool: return home.is_burning) or (makes_room and not _holds_all(group)):
 			continue
 		if is_leased:
 			if group.homes.is_empty():
@@ -237,13 +359,23 @@ func grow() -> bool:
 		is_changed = true
 	for home: Building in _town.buildings.values():
 		# บ้านที่กลายเป็นซอยหรือลานทั้งหลัง
-		if home.in_quarter and _group([] as Array[HomePlan.Lot], [home] as Array[Building]).lots.is_empty():
+		if home.in_quarter and _group([] as Array[HomePlan.Lot], [home] as Array[Building]).lots.is_empty() and not (makes_room and count_in(home) > 0):
 			_town.lift_home(home)
 			_refund(worth(home))
 			is_changed = true
 	if is_changed:
 		_find_waiting()
 	return is_changed
+
+
+## เปลี่ยนตามผังแล้วบ้านกลุ่มนี้รวมกันยังอยู่ได้ครบทุกคน
+func _holds_all(group: Dictionary) -> bool:
+	var people := 0
+	for home: Building in group.homes:
+		people += count_in(home)
+	for lot: HomePlan.Lot in group.lots:
+		people -= Housing.tent_places(lot.area()) if _is_tent(lot, group.homes) else BuildingTypes.HOME_PLACES[lot.area()]
+	return people <= 0
 
 
 ## ของที่ต้องใช้อีกกว่าย่านจะครบตามผัง
@@ -481,6 +613,8 @@ func _overlap(lot: HomePlan.Lot, homes: Array[Building]) -> int:
 func load_cells(saved: Array) -> void:
 	_cells.clear()
 	_lifted.clear()
+	squares.clear()
+	_shift = null
 	plan = null
 	for cell: Vector2i in saved:
 		_cells[cell] = true
