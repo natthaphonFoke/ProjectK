@@ -125,9 +125,11 @@ const TRIAL := "res://assets/models/trial/"
 ## โมเดลบ้านที่อยู่อาศัยแยกตามระดับ เวล 1 (ไม้หลังเล็ก) / เวล 2 (หิน+ไม้ 2 ชั้น) / เวล 3 (คฤหาสน์ใหญ่)
 const HOMES_FOLDER := "res://assets/models/homes/"
 const TIER1_HOMES: Array[StringName] = [&"t1_wood_thatch", &"t1_wood_shingle", &"t1_log_cabin", &"t1_wood_lean"]
-const TIER2_HOMES: Array[StringName] = [&"t2_townhouse", &"t2_arcade", &"t2_harbour", &"t2_stone_timber"]
+const TIER2_HOMES: Array[StringName] = [&"t2_low_gable", &"t2_stone_timber", &"t2_arcade", &"t2_townhouse", &"t2_harbour"]
 const TIER3_VILLA := &"t3_noble_villa"
 const TIER3_ESTATE := &"t3_grand_estate"
+const TIER3_LOW_MANOR := &"t3_low_manor"
+const TIER3_ESTATES: Array[StringName] = [&"t3_low_manor", &"t3_grand_estate"]
 const TIER3_COURTYARD := &"t3_courtyard_manor"
 ## สีหลังคาและบานหน้าต่างของบ้านเวล 1 (โทนไม้/ฟาง/มอสอุ่นละมุน)
 const TIER1_COLORS: Array[Array] = [
@@ -415,14 +417,15 @@ static func _create_tiered_home(lot_cells: Vector2i, tier: int, seed_num: int, s
 			var fit := clampf(minf(wx, wy) / 2.0, 0.48, 1.0)
 			_add_tiered_piece(holder, kind, Vector3.ZERO, 0.0, fit, col)
 	else:
-		# เวล 3: คฤหาสน์ใหญ่ (4x4 คฤหาสน์ล้อมลาน / 3x3 คฤหาสน์ตัวแอลหอคอย+น้ำพุ / 2x2 วิลล่า 3 ชั้นหอคอย)
+		# เวล 3: คฤหาสน์ใหญ่ (4x4 คฤหาสน์ล้อมลาน / 3x3 สลับระหว่างคฤหาสน์หลังคาเตี้ยกับคฤหาสน์หอคอย / 2x2 วิลล่า 3 ชั้น)
 		var col: Array = GRAND_COLORS[seed_num % GRAND_COLORS.size()]
+		var estate_kind := TIER3_ESTATES[seed_num % TIER3_ESTATES.size()]
 		if wx >= 4 and wy >= 4:
 			_add_tiered_piece(holder, TIER3_COURTYARD, Vector3.ZERO, 0.0, 1.0, col)
 		elif wx >= 3 and wy >= 3:
-			_add_tiered_piece(holder, TIER3_ESTATE, Vector3.ZERO, 0.0, 1.0, col)
+			_add_tiered_piece(holder, estate_kind, Vector3.ZERO, 0.0, 1.0, col)
 		elif wx * wy >= 6:
-			_add_tiered_piece(holder, TIER3_ESTATE, Vector3.ZERO, 0.0, 0.72, col)
+			_add_tiered_piece(holder, estate_kind, Vector3.ZERO, 0.0, 0.72, col)
 		else:
 			var fit := clampf(minf(wx, wy) / 2.0, 0.50, 1.0)
 			_add_tiered_piece(holder, TIER3_VILLA, Vector3.ZERO, 0.0, fit, col)

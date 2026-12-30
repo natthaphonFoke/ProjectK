@@ -5639,3 +5639,19 @@ func test_tiered_homes_and_coop_plot_merging() -> void:
 	var loaded_home: Building = saved_copy.town.buildings.get(merged.id)
 	check(loaded_home != null and loaded_home.locked_plot and loaded_home.tier == 1 and loaded_home.area() == 4, "merged co-funded home survives save/load")
 
+
+func test_low_roof_house_variants() -> void:
+	for spec: Array in [[&"t2_low_gable", 2.15, 4.8], [&"t3_low_manor", 3.15, 6.2]]:
+		var kind: StringName = spec[0]
+		var half: float = spec[1]
+		var max_h: float = spec[2]
+		var mesh := BuildingModels.tiered_mesh(kind)
+		check(mesh != null, "low-roof house mesh loads: %s" % kind)
+		if mesh:
+			var box := mesh.get_aabb()
+			check(box.position.x > -half and box.end.x < half and box.position.z > -half and box.end.z < half, "%s fits lot %.2f: %s" % [kind, half, box])
+			check(box.end.y > 2.0 and box.end.y < max_h, "%s stays low and well-proportioned: %.2f" % [kind, box.end.y])
+			check(mesh.get_surface_count() == 1, "%s single surface" % kind)
+	check(BuildingModels.TIER2_HOMES.has(&"t2_low_gable") and BuildingModels.TIER3_ESTATES.has(&"t3_low_manor"), "low-roof variants registered in BuildingModels")
+
+
