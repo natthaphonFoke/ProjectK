@@ -19,7 +19,7 @@ var _until_refresh := 0.0
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
-	theme_type_variation = &"TicketPanel"
+	theme_type_variation = &"WindowPanel"
 	var column := VBoxContainer.new()
 	column.custom_minimum_size.x = WIDTH
 	column.add_theme_constant_override(&"separation", 4)
@@ -31,17 +31,15 @@ func setup(sim: Simulation) -> void:
 	_time.tooltip_text = "เวลาก่อนชาวบ้านลงมือเองเมื่อเปิดโหมดอัตโนมัติ"
 	column.add_child(_time)
 	var pad := MarginContainer.new()
-	pad.add_theme_constant_override(&"margin_left", 10)
-	pad.add_theme_constant_override(&"margin_right", 10)
 	pad.add_theme_constant_override(&"margin_top", 6)
-	pad.add_theme_constant_override(&"margin_bottom", 8)
+	pad.add_theme_constant_override(&"margin_bottom", 2)
 	column.add_child(pad)
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override(&"separation", 5)
 	pad.add_child(body)
 	body.add_child(_who)
 	_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_reason.custom_minimum_size.x = WIDTH - 20.0
+	_reason.custom_minimum_size.x = WIDTH
 	body.add_child(_reason)
 	_price.alignment = BoxContainer.ALIGNMENT_BEGIN
 	body.add_child(_price)

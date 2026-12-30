@@ -11,7 +11,7 @@ var _until_refresh := 0.0
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
-	theme_type_variation = &"TicketPanel"
+	theme_type_variation = &"WindowPanel"
 	hide()
 	var column := VBoxContainer.new()
 	column.custom_minimum_size.x = WIDTH

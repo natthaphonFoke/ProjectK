@@ -29,7 +29,7 @@ var _market_quote := Kit.label("", 11, Kit.SOFT)
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
-	theme_type_variation = &"TicketPanel"
+	theme_type_variation = &"WindowPanel"
 	hide()
 	var root := VBoxContainer.new()
 	root.custom_minimum_size = Vector2(WIDTH, 0)
@@ -38,10 +38,8 @@ func setup(sim: Simulation) -> void:
 	var head := Kit.header("ส่งคณะสำรวจฝ่าหมอก", Callable(self, "hide"), "ปิดหน้าต่างสำรวจ", Kit.glyph(&"flag"), Kit.LINE_BROWN)
 	root.add_child(head)
 	var pad := MarginContainer.new()
-	pad.add_theme_constant_override(&"margin_left", 10)
-	pad.add_theme_constant_override(&"margin_right", 10)
 	pad.add_theme_constant_override(&"margin_top", 4)
-	pad.add_theme_constant_override(&"margin_bottom", 10)
+	pad.add_theme_constant_override(&"margin_bottom", 2)
 	root.add_child(pad)
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override(&"separation", 6)
@@ -60,7 +58,7 @@ func setup(sim: Simulation) -> void:
 	body.add_child(_bounty_box)
 	body.add_child(Kit.label("3. อาสาสมัคร (ขึ้นกับนิสัย ความกลัว และเพื่อนสนิท):", 12, Kit.SOFT))
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(WIDTH - 20.0, 175.0)
+	scroll.custom_minimum_size = Vector2(WIDTH, 175.0)
 	scroll.add_child(_list)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override(&"separation", 4)
@@ -70,7 +68,7 @@ func setup(sim: Simulation) -> void:
 	body.add_child(_status)
 	body.add_child(_marks_box)
 	_report_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_report_label.custom_minimum_size.x = WIDTH - 20.0
+	_report_label.custom_minimum_size.x = WIDTH
 	body.add_child(_report_label)
 	sim.fog.changed.connect(_refresh)
 	sim.fog.mission_returned.connect(func(_r: Dictionary) -> void: _refresh())

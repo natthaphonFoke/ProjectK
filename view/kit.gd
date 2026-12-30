@@ -126,6 +126,7 @@ static func divider(width := 150.0, thin := false) -> ColorRect:
 
 
 ## หัวหน้าต่างแบบป้ายสถานี: แถบสีประจำหน้าต่างเต็มขอบบน ตราโผล่พ้นขอบ ชื่อขาวชิดซ้าย ของเสริม (beside) กับปุ่มปิดชิดขวา
+## ใช้ในแผ่น WindowPanel เท่านั้น แผ่น TicketPanel ไม่มีขอบ แถบหัวจะล้นออกข้าง
 static func header(text: String, on_close: Callable, tip := "ปิด", symbol: Texture2D = null, line := LINE_SLATE, beside: Array[Control] = []) -> PanelContainer:
 	var made := band(line, WINDOW_ACROSS, WINDOW_DOWN, WINDOW_ROUND)
 	var row := HBoxContainer.new()
