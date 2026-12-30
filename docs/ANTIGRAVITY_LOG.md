@@ -582,6 +582,75 @@
 - **อะไรยังไม่ดี/อยากถาม:** คงรุ่นหลังคาจั่วเดิมบางหลังไว้ (`t2_townhouse`, `t2_harbour`, `t3_courtyard_manor`) เพื่อให้เส้นขอบฟ้าของเมืองมีทั้งหลังคาเตี้ยและหลังคาจั่วปนกันเป็นธรรมชาติ ถ้าเจ้าของอยากให้ลดจั่วของ `t2_townhouse` / `t3_courtyard_manor` ลงด้วยแจ้งได้เลยครับ
 
 
+## [บันทึกฝาก Claude — แผนออกแบบและปรับปรุง 5 ระบบหลัก] เจ้าของสั่งให้จดเก็บไว้ให้ Claude ทำส่วนตรรกะและสถาปัตยกรรมซับซ้อน
+- **ที่มา:** เจ้าของให้ตรวจสอบโค้ดและวางแผนออกแบบ 5 ระบบหลัก แล้วสั่งให้บันทึกแผนฉบับเต็มไว้ใน LOG เพื่อให้ Claude รับช่วงออกแบบและลงมือทำระบบที่ซับซ้อนต่อ (**รอบนี้ยังไม่ได้แก้ไขโค้ดเกมใดๆ** บน `antigravity/models`)
+- **กติกา/ข้อควรระวังจากผลตรวจโค้ดจริง (เพื่อไม่ให้ชนเทสต์เดิมและเซฟเก่า `tests/saves/t095.town`):**
+  - ทุก `enum` ใน `sim/` (`Goods.Kind`, `Villager.Task`, `Memories.Kind`, `Chronicle.Kind`, `Foe.Kind`, `Initiatives.Kind`) ต้อง **เพิ่มต่อท้ายเท่านั้น** และทุกฟิลด์ใหม่ใน `Villager` ต้องใส่ใน `Villager.SAVED_FIELDS` + ใช้ `.get(key, default)` ใน `load_data()`
+  - ระวังเทสต์เดิมใน `tests/run_tests.gd`:
+    - `test_sleepers_wake_when_the_house_goes` (L3534): เช็ก `sim.rest.sleeping() + sim.watch.guards() == sim.villagers.size()` ตอน `ticks = 3700` → ชาวบ้านเริ่มต้นต้องเป็นกะกลางวัน (`DAY`) กะดึกจะถูกตั้งเมื่อมีอาคารกะดึกและรับตำแหน่งแล้วเท่านั้น
+    - `test_sleep_needs_a_home_and_a_full_stomach` (L3506): สร้าง `Simulation.new()` โดย `purse == 0` → กติกา `No Work, No Pay` แนะนำใช้ธง opt-in (แบบ `Market.spot_pay_enabled`) เป็น `false` ใน `Simulation.new()` และเปิด `true` ใน `Main` ตอนเล่นจริง
+    - `test_packs` (L3008–3024): เช็ก `Expeditions.hunt(pack, team)` เพิ่ม `sim.heroes.fame + 1` → แยกการกรอง Minor/Major อยู่ที่ `Raids` / `Simulation._on_raid_ended()` ไม่กระทบ `Expeditions.hunt()`
+    - โมเดล 3D พร้อมใช้ใน `assets/incoming/fantasy_buildings/` ที่เกี่ยวข้องกับระบบที่ 2 (`h_apothecary.glb`, `h_apothecary_2x2.glb`, `h_armory.glb`, `h_guild_hall.glb`, `h_hospital.glb`) เดิมติด 🔒 ไว้ในแผน T096/T097 ของ `docs/ANTIGRAVITY.md` ให้ Claude ตรวจและจัดผังให้ไม่ซ้ำซ้อน
+
+### ระบบที่ 1: ชีวิตประจำวัน, โลกกลางคืน และวินัยการทำงาน (Daily Life, Night Shift & Work Accountability)
+- **สภาพโค้ดเดิม:** `view/speed_bar.gd` เปิด `skips_nights := true` (`NIGHT_SPEED = 10.0x`, `LATE_SPEED = 3.0x`) ผ่าน `Main._game_speed()`; `view3d/daylight.gd` มีแสงหน้าต่าง/โคมไฟแล้วแต่ยังไม่มีหิ่งห้อย; มีกะดึกแค่ `sim/watch.gd`; `sim/needs.gd` ให้กินฟรีจากคลังแม้ `purse == 0`; `sim/minds.gd` (`judge()`) ตรวจคนอู้งานเฉพาะตอนจบวัน ยังไม่เช็กงานกลุ่มเรียลไทม์และยังไม่มี Bubble โกรธเหนือหัว
+- **สิ่งที่ต้องทำ:**
+  1. **Playable Night:** ปิด/ยกเลิกการเร่งข้ามคืนอัตโนมัติใน `view/speed_bar.gd` และ `view/main.gd`; เพิ่มหิ่งห้อยตอนกลางคืน (`view3d/fireflies.gd` เปิดตาม `Daylight.lamp_power`) และตะเกียงสำหรับคนทำงานกะดึกใน `view3d/villager_view_3d.gd`
+  2. **กะกลางวัน / กะดึก / เช้ามืด (`Villager.Shift { DAY, NIGHT, DAWN }`):** ปรับ `sim/rest.gd` และ `sim/simulation.gd` (`_decide()`) ให้แยกตารางเวลาตามอาชีพ:
+     - Night Watch (ยามถือตะเกียง): `20:00–05:30`
+     - Tavern Keeper / Bard (โรงเตี๊ยม/นักดนตรี): `16:00–01:30` (ชาวบ้านกะเช้าเลิกงานมาพักที่โรงเตี๊ยม/กองไฟก่อนกลับนอน)
+     - Alchemist / Researcher (นักปรุงยา/นักวิจัย): `19:00–03:30`
+     - Early-Morning Baker (คนอบขนมปังเช้ามืด): `03:00–11:00`
+  3. **No Work, No Pay (`sim/needs.gd`, `sim/wages.gd`, `sim/simulation.gd`):** เมื่อเปิดโหมดเศรษฐกิจจริง ชาวบ้านต้องจ่ายเงินจาก `purse` ซื้ออาหาร (มี grace period 1 วันให้คนมาใหม่และยกเว้นคนป่วย `health < 0.7`) ถ้าอู้งานจนไม่มีเงินซื้อข้าวจะเบิกฟรีไม่ได้ → ความหิวเพิ่ม, อารมณ์/QoL ตก, แรงผลักให้ไปทำงาน (`drive_of()`) พุ่งขึ้น
+  4. **งานกลุ่มและตำหนิคนอู้งานแบบเรียลไทม์ (`sim/construction.gd`, `sim/minds.gd`, `view3d/emote.gd`, `view3d/bubble.gd`):** ติดตามสมาชิกทีมก่อสร้าง/งานกลุ่ม หากมีคน `LOAF` ใกล้ไซต์หรืออู้งานขณะเพื่อนทำอยู่ ให้เพื่อนร่วมงานปล่อย Bubble โกรธ/บ่นเหนือหัว (`ANGRY`), ลดความสัมพันธ์ (`bonds.push_apart()`), เพิ่ม `shame` และลด `Villager.reputation` (`0.0–1.0`)
+
+### ระบบที่ 2: เศรษฐกิจและการใช้จ่ายเพื่อปั้นฮีโร่ (Deep Economy & Hero Progression)
+- **สภาพโค้ดเดิม:** `sim/goods.gd` มี 12 ชนิด (อาหารลดหิวเท่ากันหมด); ยังไม่มีระบบวิจัยยา (`Research`), ค่าสเตตัสส่วนตัว (`STR/AGI/VIT`), หรือคุณภาพชีวิต (`qol`); `sim/heroes.gd` เลื่อนขั้นเฉพาะ `by_deeds()` กับ `by_work()` และลานฝึกฟรี
+- **สิ่งที่ต้องทำ:**
+  1. **สเตตัสและคุณภาพชีวิต (`sim/villager.gd`, `sim/battle.gd`):** เพิ่ม `stat_str`, `stat_agi`, `stat_vit`, `qol`, `gear_tier`, `guild_member`, `potions` (บันทึกใน `SAVED_FIELDS` ครบ)
+  2. **อาหาร 2 ระดับ (`sim/goods.gd`, `sim/crafts.gd`, `sim/needs.gd`, `sim/wages.gd`):**
+     - *Basic Food:* (`CROPS`, `FISH`, `FRUIT`, `MEAT`, `BREAD`) ราคาถูก ลดความหิวเท่านั้น
+     - *Buff Food:* ต่อท้าย `Goods.Kind.FINE_MEAL` (ปรุงที่โรงครัว/โรงเตี๊ยม) ราคาแพงกว่า กินแล้วเพิ่ม `STR/AGI/VIT` + `qol` + ความสุข
+  3. **ระบบวิจัยและขายยาวิเศษ (`sim/research.gd` ใหม่ + `view/research_panel.gd` ใหม่ + `APOTHECARY`):** วิจัยปลดล็อกและปรุงขาย `POTION_HEAL` (รักษา), `POTION_STR` (เสริมกำลัง), `POTION_STAMINA` (ฟื้นความเหนื่อย) ให้ชาวบ้านและฮีโร่ซื้อไปใช้จริง (อัปเดต array ที่อิง `Goods.Kind` ทุกไฟล์: `trade.gd`, `market.gd`, `seasons.gd`, `props_view.gd`, `top_bar.gd`)
+  4. **Paid Services (`TRAINING_YARD`, `TAVERN`/โรงอาบน้ำ, `ARMORY`, `GUILD_HALL`):** จ่ายเงินเข้าโรงฝึกเพิ่ม Stat/EXP, จ่ายเงินโรงเตี๊ยม/โรงอาบน้ำฟื้น Stamina และลดความเครียด, จ่ายเงินซื้ออุปกรณ์เริ่มต้น (`gear_tier`) และค่าสมัครกิลด์ (`guild_member`)
+  5. **เส้นทางเลื่อนขั้นฮีโร่สายลงทุน (`Heroes.by_investment()` ใน `sim/heroes.gd`):** ชาวบ้านที่ลงทุนกิน Buff Food + ใช้ยา + จ่ายค่าฝึกจนผลรวม Stat และ `qol` ถึงเกณฑ์ สามารถเลื่อนขั้นเป็นฮีโร่ได้ (คู่ขนานกับ `by_deeds()` และ `by_work()` เดิม)
+
+### ระบบที่ 3: วางอาคารทับบ้านแบบจัดผังอัตโนมัติ & พู่กันระบายต้นไม้งอกทันที (Organic Overlay & Tree Brush)
+- **สภาพโค้ดเดิม:** `sim/town.gd` (`check_spot()`, `_raise()`) เรียก `quarter.lift()` ได้อยู่แล้ว แต่วางทับได้ทุกอาคารรวมโรงงานเสียงดัง และตัดช่องเดิมทิ้งโดยไม่ขยายขอบย่านออก; รอบกองไฟ/ร้านค้าไม่ตั้ง `HomePlan.COURT` ทำให้บ้านไม่หันเข้าหา; ต้นไม้มีแค่ `Decor.TREE` วางทีละจุด กับ `view3d/town_trees.gd` แบบอัตโนมัติ
+- **สิ่งที่ต้องทำ:**
+  1. **Civic Overlay & Auto-Relayout (`sim/building_types.gd`, `sim/quarter.gd`, `sim/town.gd`, `view/build_controller.gd`):**
+     - แยก `CIVIC_OVERLAY_TYPES` (ร้านอาหาร/โรงอบ, โรงเตี๊ยม, โรงละคร, กิลด์, ร้านค้า/เรือนปรุงยา/ร้านอุปกรณ์, น้ำพุ, วิหาร และ `Decor.CAMPFIRE`) ให้วางทับกลุ่มบ้านได้โดยตรง ส่วนอาคารอุตสาหกรรมไม่ให้วางทับย่านบ้านตรงๆ
+     - เพิ่ม `Quarter.expand_for(displaced, around)`: เมื่อวางทับบ้าน ให้กันลานว่างรอบจุดศูนย์กลาง (เช่น 3×3 รอบกองไฟ) + ตั้งค่า `ways = HomePlan.COURT` เพื่อให้บ้านรอบข้าง **หันหน้าเข้าหากองไฟ/ร้านค้าอัตโนมัติ** และขยายขอบ `_cells` ออกไปยังพื้นที่หญ้าว่างรอบข้างเพื่อรักษาบ้านไว้แทนการลบทิ้ง (พร้อม Preview แสดงบ้านที่จะขยับใน `BuildController`)
+  2. **Instant Tree Brush & Breathing Room (`sim/tree_brush.gd` ใหม่, `sim/quarter.gd`, `sim/town.gd`, `sim/surroundings.gd`, `view/build_controller.gd`, `view/build_bar.gd`, `view3d/town_trees.gd`):**
+     - เพิ่ม `BuildController.Tool.TREES` พู่กันระบายต้นไม้ (ปรับขนาดด้วย `R`, ลบด้วย `Shift`) ที่ **งอกทันที** ไม่ต้องรอก่อสร้าง บันทึกใน `Town.to_data()["tree_brush"]`
+     - เมื่อระบายทับโซนบ้านติดกัน ให้แทรกช่องต้นไม้ (`tree_pockets` เว้นระยะห่างเหมาะสม) ขยับขอบย่านบ้านออกเพื่อสร้าง Breathing Room / ทางเดิน และผนวกเข้า `view3d/town_trees.gd` + `Footings` + `fronts` เพื่อรับประกัน **ห้ามต้นไม้ทะลุกลางตัวบ้านหรือขวางประตู 100%** พร้อมให้โบนัสความสวยใน `Surroundings`
+
+### ระบบที่ 4: ชาวบ้านคิดเองอย่างมีเหตุผลเหมือนคนจริง (Context-Aware Villager Autonomy)
+- **สภาพโค้ดเดิม:** `sim/initiatives.gd` มีคำขอ 6 แบบ แต่ `_free_decor_near()` ใช้เช็กเดียวกับบ่อน้ำ ไม่เช็กจุดคอขวด/หน้าประตู/รอยเท้า; `_propose_decor()` สุ่มวนลูปตามบ้านไม่ได้อิงประสบการณ์จริง; ยังไม่มี `BRIDGE`; คูลดาวน์เป็นแบบรวมทั้งเมืองยังไม่แยกตามโซนพื้นที่
+- **สิ่งที่ต้องทำ:**
+  1. **Observation Memory (`sim/initiatives.gd`, `sim/simulation.gd`):** เก็บข้อมูลเบาๆ ระหว่างเดินของชาวบ้าน: `dark_walk_spots` (เดินผ่านตอนกลางคืนที่ไม่มีโคมไฟในระยะ 6 ช่อง), `tired_spots` (เหนื่อย ≥ 0.65 แล้วหาที่นั่งใกล้ๆ ไม่เจอ), `water_detours` (เส้นทางเดินจริงยาวกว่าระยะตรง > 2.2x เพราะมีน้ำขวาง)
+  2. **Spatial & Environmental Validator (`_validate_spot()`):**
+     - ห้ามวางบนถนน, หน้าประตูบ้าน, ช่องคอขวดที่ทำให้ทางขาด (`_is_chokepoint()`), หรือทับรอยเท้า (`town.trails`) หนาแน่น
+     - ม้านั่ง: เฉพาะเมื่อมาจาก `tired_spots` + อยู่ริมทาง/ขอบลาน/ใต้ร่มไม้
+     - โคมไฟ: เฉพาะเมื่อมาจาก `dark_walk_spots` ตอนกลางคืน + ริมทาง + ไม่มีโคมไฟในรัศมี 7 ช่อง
+     - สะพาน (`Initiatives.Kind.BRIDGE` ต่อท้าย): เฉพาะเมื่อมาจาก `water_detours` + ผ่าน `town.check_path()` + เชื่อมฝั่งสองด้านได้ + ไม่มีสะพานอื่นในระยะ 10 ช่อง
+  3. **Personality, Memory & Spatial Deduplication (`sim/initiatives.gd`, `sim/talks.gd`):** จับคู่ผู้เสนอกับ `dream`/`traits`/`trade` จริง (เช่น `Dream.HERO` สนใจโรงฝึก/เรือนปรุงยา, `Dream.FRIENDS` สนใจกองไฟ/ม้านั่ง/โรงเตี๊ยม) และใช้คูลดาวน์แยกตามโซน (`zone_key = cell / 8`) ป้องกันการเสนอซ้ำในบริเวณเดิมหรือซ้ำของที่มีอยู่แล้วใกล้ๆ
+
+### ระบบที่ 5: ป้องกันเมืองและการคัดกรองเหตุการณ์ลงพงศาวดาร (Defense & Chronicle Tiering)
+- **สภาพโค้ดเดิม:** `Simulation._on_raid_ended()` (L662–682) บันทึก `Chronicle.Kind.RAID_WON/RAIDED/ROBBED` และเพิ่ม `heroes.fame += 1` ให้ **ทุกการบุก** รวมถึงหมาป่า/หัวขโมยเล็กน้อย
+- **สิ่งที่ต้องทำ:**
+  1. **แยก 2 ระดับใน `sim/raids.gd` (`enum Severity { MINOR, MAJOR }`) และ `sim/foe.gd` (ต่อท้าย `BEAR`, `RIVAL_HERO`):**
+     - **`MINOR` (เหตุการณ์สุ่มขนาดเล็ก):** สัตว์ป่า (`WOLF`, `BEAR`), โจร/หัวขโมยกลุ่มเล็ก → ยาม/หอยาม/ฮีโร่ป้องกันตามปกติ **ห้ามบันทึกลง `Chronicle`** และ **ไม่เพิ่ม `heroes.fame` ระดับเมือง** แสดงแค่แจ้งเตือนสั้นๆ ใน `view/messages.gd`
+     - **`MAJOR` (เหตุการณ์ใหญ่ระดับประวัติศาสตร์):** กองกำลัง/ฮีโร่คู่แข่งจากเมืองอื่น (`RIVAL_HERO`), ฝูงมอนสเตอร์ขนาดใหญ่ (`GOBLIN` ฝูงใหญ่), บอสบุกเมือง (`OGRE`), ศึกปราสาท (`Siege`) → บันทึกลง `Chronicle` พร้อมเมตาดาตา (`day`, ประเภทภัย, ผลลัพธ์, ฮีโร่ที่โดดเด่น/MVP ที่ติดตามคะแนนต่อสู้ในศึกนั้น) และมอบ `heroes.fame` ระดับเมือง + `reputation` และ `valor` ให้ตัวละครที่มีส่วนร่วม
+  2. **หน้าต่างพงศาวดาร (`sim/chronicle.gd`, `view/chronicle_panel.gd`, `view3d/foe_view_3d.gd`):** คงคีย์เซฟเดิม `{"day", "kind", "who"}` และเพิ่ม `"meta"` แบบ optional เพื่อเข้ากันได้กับเซฟเก่า พร้อมปรับ UI พงศาวดารให้แสดงเหตุการณ์ประวัติศาสตร์ชัดเจน
+
+### ประเด็นที่เจ้าของยังไม่ได้เคาะ (ฝาก Claude ยืนยันก่อนเริ่มทำ)
+1. ยืนยันปลดล็อกและลำดับการต่ออาคารที่ติด 🔒 เดิม (`h_apothecary`, `h_guild_hall`, `h_armory`) ให้สอดคล้องกับแผน T096/T097
+2. ปุ่มข้ามคืนใน `SpeedBar`: เอาปุ่มออกถาวรเลย หรือเก็บปุ่มไว้แต่ปิด default เป็น `false`
+3. บริการฟื้น Stamina/ลดความเครียด: ทำโรงอาบน้ำแยกต่างหาก หรือใช้โรงเตี๊ยม + เรือนฟื้นฟู (`h_hospital`)
+- **ตรวจอะไรแล้ว:** ตรวจสอบโค้ดต้นฉบับครบทั้ง 5 ระบบใน `sim/`, `view/`, `view3d/` และชุดทดสอบ `tests/run_tests.gd` (ไม่มีการแก้ไฟล์โค้ดเกมใดๆ ในรอบนี้ บันทึกเฉพาะ LOG นี้ตามคำสั่งเจ้าของ)
+
+
 
 
 
