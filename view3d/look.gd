@@ -3,6 +3,10 @@ extends RefCounted
 ## แนวภาพของฉาก 3D และวัสดุที่ใช้ร่วมกันในแนวภาพวาด
 
 const MODELS := preload("res://assets/models/painted.glb")
+## วัวกับแกะตัวใหม่ ใช้แทนชื่อเดียวกันใน painted.glb
+const HERD := preload("res://assets/models/herd.glb")
+## จุดหมุนคอของสัตว์ที่ก้มกินหญ้า สูงและหน้า ตรงกับ neck ใน tools/blender
+const NECKS: Dictionary[StringName, Vector2] = {&"p_cow": Vector2(0.62, 0.34), &"p_sheep": Vector2(0.46, 0.22), &"p_deer": Vector2(0.64, 0.24), &"p_doe": Vector2(0.64, 0.24)}
 const WIND := Vector3(0.93, 0.0, 0.36)
 
 ## จริงคือภาพวาด เท็จคือภาพแบบเดิม
@@ -48,10 +52,11 @@ static func set_season(time: float) -> void:
 
 static func mesh(kind: StringName) -> Mesh:
 	if _meshes.is_empty():
-		var scene := MODELS.instantiate()
-		for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-			_meshes[StringName(node.name)] = node.mesh
-		scene.free()
+		for file: PackedScene in [MODELS, HERD]:
+			var scene := file.instantiate()
+			for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+				_meshes[StringName(node.name)] = node.mesh
+			scene.free()
 	return _meshes[kind]
 
 
@@ -65,6 +70,19 @@ static func body() -> ShaderMaterial:
 	var material := _material(&"body", preload("res://view3d/painted/leaf.gdshader"))
 	material.set_shader_parameter(&"sway", 0.0)
 	return material
+
+
+## สัตว์สี่ขา ขาก้าวและหัวก้มตามค่าจาก gait() ใน INSTANCE_CUSTOM
+static func beast(kind: StringName) -> ShaderMaterial:
+	var material := _material(StringName("beast_" + kind), preload("res://view3d/painted/leaf.gdshader"))
+	material.set_shader_parameter(&"sway", 0.0)
+	material.set_shader_parameter(&"neck", NECKS.get(kind, Vector2.ZERO))
+	return material
+
+
+## ท่าของสัตว์ตัวหนึ่ง: ก้าวถึงไหนแล้ว (หนึ่งรอบคือ TAU) ก้าวกว้างเท่าใด หรือก้มหัวแค่ไหน 0 ถึง 1 ตอนยืน
+static func gait(stride: float, reach: float, is_running := false, bow := 0.0) -> Color:
+	return Color(0, 0, fposmod(stride, TAU), reach + (2.0 if is_running else 0.0) if reach > 0.0 else -bow)
 
 
 ## พืชในไร่

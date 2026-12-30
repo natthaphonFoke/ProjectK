@@ -80,6 +80,18 @@ func nearest(point: Vector2) -> Vector2:
 	return best
 
 
+## ทิศของเส้นตรงที่ใกล้จุดนี้ที่สุด
+func direction_at(point: Vector2) -> Vector2:
+	var best := Vector2.RIGHT
+	var gap := INF
+	for i in range(1, points.size()):
+		var far := Geometry2D.get_closest_point_to_segment(point, points[i - 1], points[i]).distance_squared_to(point)
+		if far < gap:
+			gap = far
+			best = points[i] - points[i - 1]
+	return best.normalized()
+
+
 ## ช่องที่ทางนี้ใช้ เรียงตามเส้น แต่ละช่องตามแนวกลางติดกันทางด้านจึงเดินต่อกันได้
 func cells() -> Array[Vector2i]:
 	if _cells.is_empty():

@@ -11,7 +11,9 @@ const SIZES: Dictionary[StringName, float] = {
 	&"p_sheep": 0.86, &"p_cow": 0.92, &"p_hen": 0.85, &"p_duck": 0.85, &"p_gull": 0.85, &"p_boat": 0.95}
 const SPEEDS: Dictionary[StringName, float] = {&"p_sheep": 0.7, &"p_cow": 0.5, &"p_hen": 0.9, &"p_duck": 0.35}
 ## กระโดดกี่ครั้งต่อหนึ่งช่องและสูงเท่าใด
-const HOPS: Dictionary[StringName, Vector2] = {&"p_sheep": Vector2(3, 0.11), &"p_cow": Vector2(3, 0.06), &"p_hen": Vector2(6, 0.07)}
+const HOPS: Dictionary[StringName, Vector2] = {&"p_hen": Vector2(6, 0.07)}
+## สัตว์สี่ขาก้าวขาไปข้างหน้าได้ไกลเท่าใด หน่วยของโมเดล
+const REACH: Dictionary[StringName, float] = {&"p_sheep": 0.085, &"p_cow": 0.12}
 const HEN_COLORS: Array[Color] = [Color("fbf4e6"), Color("c9793f"), Color("8a5a3c"), Color("f1d9a8")]
 const DUCK_COLORS: Array[Color] = [Color("fbf6ea"), Color("b98a5c"), Color("f4dc94")]
 ## สัตว์บกอยู่ในระยะกี่ช่องจากกลางเมือง
@@ -40,6 +42,9 @@ class Critter:
 	var wait := 0.0
 	var heading := 0.0
 	var phase := 0.0
+	## ก้าวเดินสะสม หนึ่งรอบขาคือ TAU และก้มหัวอยู่แค่ไหน
+	var stride := 0.0
+	var bow := 0.0
 	var hurry := 1.0
 	var place := Vector3.ZERO
 	## คอกที่อยู่ คืน null ถ้าเป็นสัตว์ที่เดินอิสระ
@@ -80,7 +85,7 @@ func setup(sim: Simulation) -> void:
 			_critters.append(critter)
 			spots.append(Transform3D(Basis.IDENTITY, critter.place))
 			colors.append(HEN_COLORS[i % HEN_COLORS.size()] if kind == &"p_hen" else DUCK_COLORS[i % DUCK_COLORS.size()] if kind == &"p_duck" else Color.WHITE)
-		var node := Look.scatter(self, kind, spots, colors, Look.body())
+		var node := Look.scatter(self, kind, spots, colors, Look.beast(kind) if REACH.has(kind) else Look.body())
 		_many[kind] = node.multimesh
 		node.custom_aabb = AABB(Vector3(-60, -2, -60), Vector3(_sim.world.size.x * Grid3D.CELL + 120, 60, _sim.world.size.y * Grid3D.CELL + 120))
 	_fill_pens()
@@ -226,6 +231,15 @@ func _roam(critter: Critter, delta: float) -> void:
 		# จุ่มหัวหาอาหาร
 		var dip := smoothstep(0.92, 0.99, sin(Look.now * 0.5 + critter.phase * 3.0))
 		turn *= Basis(Vector3.RIGHT, dip * 1.1)
+	elif REACH.has(critter.kind):
+		at.y = Grid3D.floor_under(at)
+		_step_out(critter, moving, delta)
+		if moving:
+			# ตัวโยกเบาๆ ตามก้าว ไม่ลอยจากพื้น
+			at.y += absf(sin(critter.stride)) * 0.012
+			turn *= Basis(Vector3.BACK, sin(critter.stride) * 0.025)
+		else:
+			stretch = 1.0 + 0.012 * sin(Look.now * 2.2 + critter.phase)
 	elif moving:
 		var hop := HOPS[critter.kind]
 		var beat := critter.part * hop.x * PI
@@ -234,13 +248,19 @@ func _roam(critter: Critter, delta: float) -> void:
 		turn *= Basis(Vector3.BACK, sin(beat) * 0.07)
 	elif critter.kind == &"p_hen":
 		turn *= Basis(Vector3.RIGHT, 0.55 * smoothstep(0.2, 0.7, sin(Look.now * 7.0 + critter.phase)) * smoothstep(-0.2, 0.2, sin(Look.now * 0.9 + critter.phase)))
-	else:
-		# หายใจและก้มเล็มหญ้า
-		stretch = 1.0 + 0.018 * sin(Look.now * 2.2 + critter.phase)
-		turn *= Basis(Vector3.RIGHT, 0.10 + 0.07 * sin(Look.now * 0.8 + critter.phase))
 	# แกะในคอกขนฟูขึ้นจนถึงเวลาตัดขน
 	var wool := lerpf(0.86, 1.14, critter.pen.ready / Production.MAX_READY) if critter.pen else 1.0
 	_show(critter, at, turn, Vector3(2.0 - stretch, stretch, 2.0 - stretch) * wool)
+
+
+## ขาก้าวพอดีกับระยะที่ตัวเดินไป เท้าจึงไม่ไถลบนพื้น ยืนแล้วก้มเล็มหญ้าเป็นช่วงๆ
+func _step_out(critter: Critter, moving: bool, delta: float) -> void:
+	var reach := REACH[critter.kind]
+	if moving:
+		critter.stride += SPEEDS[critter.kind] * critter.hurry * delta / (4.0 * reach * SIZES[critter.kind]) * TAU
+	var goal := 0.0 if moving else smoothstep(-0.35, 0.1, sin(Look.now * 0.45 + critter.phase)) * (0.92 + 0.08 * sin(Look.now * 5.0 + critter.phase))
+	critter.bow = move_toward(critter.bow, goal, delta * 1.4)
+	_many[critter.kind].set_instance_custom_data(critter.index, Look.gait(critter.stride, reach if moving and critter.bow < 0.15 else 0.0, false, critter.bow))
 
 
 func _choose(critter: Critter) -> void:

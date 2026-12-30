@@ -17,6 +17,8 @@ const OGRE_SIZE := Vector3(1.85, 1.62, 1.85)
 ## วิ่งหนึ่งช่องกระโดดกี่ครั้งและสูงเท่าใด
 const LEAPS := 1.6
 const LEAP_HEIGHT := 0.20
+## ขาหมาป่าก้าวไปข้างหน้าได้ไกลเท่าใดตอนวิ่ง หน่วยของโมเดล
+const WOLF_REACH := 0.17
 const SPRING := 170.0
 const DAMPING := 11.0
 ## เยื้องจากกลางช่องเท่านี้ หลายตัวในช่องเดียวจะได้ไม่ซ้อนกัน
@@ -33,6 +35,7 @@ var _tool: Node3D
 var _loot := MeshInstance3D.new()
 var _bar: HealthBar
 var _pose: StringName
+var _fur: MultiMesh
 var _run := 0.0
 var _stretch := 0.0
 var _stretch_speed := 0.0
@@ -48,8 +51,8 @@ func _init(target: Foe) -> void:
 	_bar = HealthBar.new(HEIGHTS[foe.kind])
 	add_child(_bar)
 	if foe.kind == Foe.Kind.WOLF:
-		Look.scatter(_body, &"p_wolf", [Transform3D(Basis.from_scale(Vector3.ONE * WOLF_SIZE), Vector3.ZERO)] as Array[Transform3D],
-			[FURS[foe.id % FURS.size()]] as Array[Color], Look.body())
+		_fur = Look.scatter(_body, &"p_wolf", [Transform3D(Basis.from_scale(Vector3.ONE * WOLF_SIZE), Vector3.ZERO)] as Array[Transform3D],
+			[FURS[foe.id % FURS.size()]] as Array[Color], Look.beast(&"p_wolf")).multimesh
 	else:
 		_dress()
 	var ball := SphereMesh.new()
@@ -141,6 +144,7 @@ func _leap(moved: float, is_moving: bool) -> void:
 	var lift := 0.0
 	var pitch := 0.0
 	var squash := _stretch
+	_fur.set_instance_custom_data(0, Look.gait(_run * 2.0, WOLF_REACH if is_moving else 0.0, true))
 	if is_moving:
 		_run += moved * LEAPS * PI
 		lift = absf(sin(_run)) * LEAP_HEIGHT

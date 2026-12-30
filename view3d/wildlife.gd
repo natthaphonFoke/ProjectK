@@ -7,6 +7,8 @@ const KINDS: Array[StringName] = [&"p_deer", &"p_doe", &"p_doe", &"p_deer", &"p_
 const LEADERS: Array[int] = [0, 0, 0, 3, 3, 3, 6, 7]
 const COATS: Dictionary[StringName, Array] = {
 	&"p_deer": [Color("b98654"), Color("a8744a")], &"p_doe": [Color("c79a68"), Color("bb8a5a")], &"p_fox": [Color("d9793f"), Color("cf6a38")]}
+## ก้าวขาไปข้างหน้าได้ไกลเท่าใดตอนเดินและตอนวิ่ง หน่วยของโมเดล
+const REACH: Dictionary[StringName, Vector2] = {&"p_deer": Vector2(0.13, 0.24), &"p_doe": Vector2(0.13, 0.24), &"p_fox": Vector2(0.07, 0.13)}
 const SIZES: Dictionary[StringName, float] = {&"p_deer": 0.84, &"p_doe": 0.76, &"p_fox": 0.78}
 const SPEEDS: Dictionary[StringName, float] = {&"p_deer": 0.8, &"p_doe": 0.8, &"p_fox": 1.15}
 const HURRY := 4.2
@@ -39,6 +41,9 @@ class Beast:
 	var heading := 0.0
 	var hurry := 1.0
 	var phase := 0.0
+	## ก้าวสะสม และก้มหัวอยู่แค่ไหน
+	var stride := 0.0
+	var bow := 0.0
 
 
 class Fish:
@@ -106,7 +111,7 @@ func _flock(kind: StringName, colors: Array[Color]) -> MultiMesh:
 	var places: Array[Transform3D] = []
 	places.resize(colors.size())
 	places.fill(Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
-	var node := Look.scatter(self, kind, places, colors, Look.body())
+	var node := Look.scatter(self, kind, places, colors, Look.beast(kind) if REACH.has(kind) else Look.body())
 	node.custom_aabb = AABB(Vector3(-4, -2, -4), Vector3(_sim.world.size.x * Grid3D.CELL + 8, 40, _sim.world.size.y * Grid3D.CELL + 8))
 	return node.multimesh
 
@@ -204,11 +209,20 @@ func _roam(beast: Beast, delta: float) -> void:
 		beast.heading = lerp_angle(beast.heading, atan2(way.x, way.z), 1.0 - exp(-7.0 * delta))
 	var turn := Basis(Vector3.UP, beast.heading)
 	if is_moving:
-		var beat := beast.part * way.length() * (1.5 if beast.hurry > 1.0 else 2.0) * PI / 1.6
-		at.y += absf(sin(beat)) * (0.30 if beast.hurry > 1.0 else 0.06)
-		turn *= Basis(Vector3.RIGHT, cos(beat * 2.0) * (0.16 if beast.hurry > 1.0 else 0.035))
+		var runs := beast.hurry > 1.0
+		var reach := REACH[beast.kind].y if runs else REACH[beast.kind].x
+		beast.stride += SPEEDS[beast.kind] * beast.hurry * delta / ((9.0 if runs else 4.0) * reach * SIZES[beast.kind]) * TAU
+		if runs:
+			# วิ่งเผ่น ทั้งตัวลอยหนึ่งครั้งต่อหนึ่งรอบขา
+			at.y += maxf(0.0, sin(beast.stride)) * 0.22 * SIZES[beast.kind]
+			turn *= Basis(Vector3.RIGHT, -cos(beast.stride) * 0.13)
+		else:
+			at.y += absf(sin(beast.stride)) * 0.012
+		beast.bow = 0.0
+		beast.many.set_instance_custom_data(beast.index, Look.gait(beast.stride, reach, runs))
 	else:
-		turn *= Basis(Vector3.RIGHT, 0.10 * smoothstep(0.1, 0.7, sin(Look.now * 0.5 + beast.phase)))
+		beast.bow = move_toward(beast.bow, smoothstep(0.1, 0.5, sin(Look.now * 0.5 + beast.phase)), delta * 1.2)
+		beast.many.set_instance_custom_data(beast.index, Look.gait(0.0, 0.0, false, beast.bow))
 	beast.many.set_instance_transform(beast.index, Transform3D(turn.scaled_local(Vector3.ONE * SIZES[beast.kind]), at))
 
 

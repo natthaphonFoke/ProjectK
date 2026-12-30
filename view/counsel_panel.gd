@@ -4,6 +4,7 @@ extends PanelContainer
 ## หัวใบเป็นหน้าหัวหน้า แต่ละข้อบอกว่ามีกี่บ้านเห็นด้วยและเหตุผล
 
 signal look_requested(cell: Vector2i)
+signal move_requested(item: Dictionary)
 
 const WIDTH := 320.0
 const REFRESH_SECONDS := 0.3
@@ -214,6 +215,11 @@ func _fill_urgent(card: Dictionary) -> void:
 		var look := Kit.button("ดูจุด", null, look_requested.emit.bind(card.cell), 13)
 		buttons.add_child(look)
 		buttons.move_child(look, 1)
+	else:
+		_say("หาที่ติดถนนให้ไม่ได้ ช่วยเลือกที่ให้หน่อย")
+	var move := Kit.button("ย้ายที่" if card.cell != Town.NOWHERE else "เลือกที่", null, move_requested.emit.bind(card), 13)
+	buttons.add_child(move)
+	buttons.move_child(move, buttons.get_child_count() - 2)
 
 
 func _fill_wish(card: Dictionary) -> void:

@@ -12,11 +12,15 @@ const NOWHERE := Vector2i(-1, -1)
 ## ช่องที่กลางช่องห่างกำแพงของอาคารที่วางอิสระไม่เกินนี้คือช่องติดอาคาร
 const NEXT_TO := 1.1
 ## ปลายทางที่ลากดูดเข้าหาทางเดิมในระยะนี้ และทางหลบช่องที่วางไม่ได้เมื่อล้ำไม่เกิน SQUEEZE ให้พ้นขอบ CLEAR
-const JOIN := 0.7
+const JOIN := 0.42
 const SQUEEZE := 0.35
 const CLEAR := 0.12
 ## ทางเดิมที่ห่างเส้นใหม่ไม่เกินกี่ส่วนของความกว้างถือว่าถูกแทน
 const REPLACED := 0.22
+## เส้นที่ต้องเว้นช่วง ท่อนสั้นกว่านี้ไม่วาง
+const SHORTEST_PART := 0.6
+## สองเส้นไปทางเดียวกันเมื่อทำมุมกันไม่เกินราว 50 องศา
+const ALONGSIDE := 0.64
 const PLAZA_WIDTH := 3.0
 const NEIGHBORS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 
@@ -531,6 +535,50 @@ func finish(building: Building) -> void:
 	_after_change()
 
 
+## ไซต์ที่ยังไม่มีใครลงแรง ย้ายไปที่อื่นได้โดยไม่เสียของ
+func can_move_site(site: Building) -> bool:
+	return site != null and buildings.has(site.id) and not site.in_quarter and not site.is_done() and site.labor_left >= site.labor_total()
+
+
+## วางไซต์นี้ที่ใหม่ได้ไหม ไม่นับตัวไซต์เองว่าขวาง
+func check_move(site: Building, at: Vector2, heading: float) -> BuildError:
+	if not can_move_site(site):
+		return BuildError.OCCUPIED
+	_release(site)
+	quarter.forget_room()
+	var error := check_free(plan_free(site.type, at, heading))
+	buildings[site.id] = site
+	_claim(site)
+	quarter.forget_room()
+	return BuildError.OK if error == BuildError.CANT_AFFORD else error
+
+
+func move_site(site: Building, at: Vector2, heading: float) -> bool:
+	if check_move(site, at, heading) != BuildError.OK:
+		return false
+	_release(site)
+	var plan := plan_free(site.type, at, heading)
+	var moved := plan.cells().duplicate()
+	for other in homes_under(plan):
+		moved.append_array(other.cells())
+	site.set_plain()
+	if plan.is_free:
+		site.set_free(at, heading)
+	else:
+		site.origin = plan.origin
+		site.turned = plan.turned
+		site.facing = plan.facing
+	var shift := room_for_building(site)
+	if shift:
+		quarter.make_room(shift)
+	else:
+		quarter.lift(moved)
+	buildings[site.id] = site
+	_claim(site)
+	_after_change()
+	return true
+
+
 ## ไฟไหม้หมด เหลือซากที่ต้องซ่อมด้วยแรงงาน part ของทั้งหลัง และของครึ่งหนึ่งของค่าสร้างเท่าที่คลังมี
 func burn_down(building: Building, part: float) -> void:
 	building.labor_left = building.labor_total() * part
@@ -692,11 +740,12 @@ func place_road(path: Array[Vector2i], way := -1) -> bool:
 	return true
 
 
-## เส้นทางที่จะได้จริงจากเส้นที่ลากด้วยมือ: โค้งนุ่ม ปลายดูดเข้าหาทางเดิม และหลบอาคารที่เฉียดไป
-func plan_line(raw: PackedVector2Array, way: int, width: float) -> RoadLine:
+## เส้นทางที่จะได้จริงจากเส้นที่ลากด้วยมือ: โค้งนุ่ม ปลายดูดเข้าหาทางเดิม (joins) และหลบอาคารที่เฉียดไป
+func plan_line(raw: PackedVector2Array, way: int, width: float, joins := true) -> RoadLine:
 	var line := raw.duplicate()
-	line[0] = _joined(line[0])
-	if line.size() > 1:
+	if joins:
+		line[0] = _joined(line[0])
+	if joins and line.size() > 1:
 		line[-1] = _joined(line[-1])
 	line = RoadLine.smooth(line)
 	for turn in 3:
@@ -711,11 +760,31 @@ func is_soft(cell: Vector2i) -> bool:
 
 
 ## เหมือน plan_line แต่ทางกว้างแคบลงเองเมื่อข้างทางมีของขวาง
-func fit_line(raw: PackedVector2Array, way: int, width: float) -> RoadLine:
-	var line := plan_line(raw, way, width)
+func fit_line(raw: PackedVector2Array, way: int, width: float, joins := true) -> RoadLine:
+	var line := plan_line(raw, way, width, joins)
 	while line.width > 1.0 and check_path(line.cells()) not in [BuildError.OK, BuildError.CANT_AFFORD, BuildError.NO_SHORE]:
-		line = plan_line(raw, way, maxf(line.width - 0.5, 1.0))
+		line = plan_line(raw, way, maxf(line.width - 0.5, 1.0), joins)
 	return line
+
+
+## วางเส้นที่ลาก ช่วงที่มีของขวางเว้นไว้ ที่เหลือยังวางได้ คืน false ถ้าวางไม่ได้เลย
+func lay_open(line: RoadLine) -> bool:
+	if lay_line(line):
+		return true
+	if check_path(line.cells()) in [BuildError.CANT_AFFORD, BuildError.NO_SHORE]:
+		return false
+	var is_any := false
+	for part in open_parts(line):
+		is_any = lay_line(part) or is_any
+	return is_any
+
+
+## ท่อนที่เหลือเมื่อเว้นช่วงที่มีของขวาง เศษสั้นๆ ไม่นับ
+func open_parts(line: RoadLine) -> Array[RoadLine]:
+	var parts := line.cut(func(point: Vector2, _width: float) -> bool:
+		var cell := Vector2i(point.round())
+		return not is_water(cell) and (is_hidden(cell) or world.is_fall(cell) or check_road(cell) != BuildError.OK))
+	return parts.filter(func(part: RoadLine) -> bool: return RoadLine.length_of(part.points) >= SHORTEST_PART)
 
 
 ## ปลายทางที่ลากมาใกล้ทางเดิมต่อกันพอดี
@@ -753,8 +822,7 @@ func lay_line(line: RoadLine) -> bool:
 		return false
 	stock.spend(path_cost(path))
 	quarter.lift(path)
-	# ทางเดิมที่ทับกันเกือบสนิทถูกแทนด้วยเส้นใหม่
-	_cut_lines(line.box, func(point: Vector2, _width: float) -> bool: return line.nearest(point).distance_to(point) < line.width * REPLACED)
+	_drop_covered(line)
 	lines.append(line)
 	for cell in path:
 		_roads[cell] = true
@@ -762,6 +830,36 @@ func lay_line(line: RoadLine) -> bool:
 			_ways[cell] = line.way
 	_after_change()
 	return true
+
+
+## ทางเดิมช่วงที่ไปทางเดียวกับเส้นใหม่และเส้นใหม่ทับเกือบสนิทหายไป ตรงที่ตัดกันยังเป็นเส้นเดียวไม่ขาดตอน
+## ช่วงที่เส้นอื่นๆ รวมกันทับจนมิดแล้วก็หายไปด้วย ระบายซ้ำที่เดิมจึงไม่เพิ่มเส้น
+func _drop_covered(line: RoadLine) -> void:
+	var all: Array[RoadLine] = lines.duplicate()
+	for old in lines:
+		if not old.box.intersects(line.box):
+			continue
+		var near: Array[RoadLine] = [line]
+		for other in all:
+			if other != old and other.box.intersects(old.box):
+				near.append(other)
+		var left := old.cut(func(point: Vector2, width: float) -> bool:
+			var fwd := old.direction_at(point)
+			if absf(fwd.dot(line.direction_at(point))) < ALONGSIDE:
+				return false
+			if line.nearest(point).distance_to(point) < line.width * REPLACED:
+				return true
+			for side: float in [-0.42, 0.0, 0.42]:
+				var spot := point + fwd.orthogonal() * side * width
+				if not near.any(func(other: RoadLine) -> bool: return absf(fwd.dot(other.direction_at(spot))) >= ALONGSIDE and other.nearest(spot).distance_to(spot) <= other.width / 2.0):
+					return false
+			return true)
+		if left != [old]:
+			var at := all.find(old)
+			all.remove_at(at)
+			for part in left:
+				all.insert(at, part)
+	lines = all
 
 
 func _cut_lines(area: Rect2, is_gone: Callable) -> void:

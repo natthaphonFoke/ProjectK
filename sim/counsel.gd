@@ -381,11 +381,13 @@ func _call(type: StringName, about: Villager, what: String, why: String) -> bool
 
 
 func _do_urgent(card: Dictionary) -> bool:
-	var spot := _sim.initiatives.spot_for(card.target)
-	var site: Building = _sim.build(card.target, spot) if spot != Town.NOWHERE else null
+	# จุดเดิมถูกใช้ไปแล้ว ให้หาจุดใหม่
+	if card.cell == Town.NOWHERE or _sim.initiatives.problem_of(card) not in [Town.BuildError.OK, Town.BuildError.CANT_AFFORD]:
+		card.erase("at")
+		card.cell = _sim.initiatives.spot_for(card.target)
+	var site: Building = _sim.initiatives.build(card) if card.cell != Town.NOWHERE else null
 	if site == null:
 		return false
-	card.cell = spot
 	site.is_urgent = true
 	return true
 

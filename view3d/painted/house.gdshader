@@ -60,7 +60,7 @@ void vertex() {
 	vec3 push = vec3(0.0);
 	if (UV2.y > 0.75) {
 		float loose = UV2.x;
-		float wave = sin(now * (3.2 + 1.6 * power) - loose * 5.0 + at.x * 0.7 + at.z) * (0.25 + 0.75 * power);
+		float wave = sin(now * 2.3 - loose * 5.0 + at.x * 0.7 + at.z) * (0.25 + 0.75 * power);
 		push = NORMAL * (0.35 + wave) * loose * 0.14 + vec3(WIND.x, 0.0, WIND.y) * loose * power * 0.10;
 	} else if (UV2.y > 0.1) {
 		float phase = UV2.x * 40.0;

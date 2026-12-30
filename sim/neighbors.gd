@@ -187,6 +187,10 @@ func _sit(villager: Villager, yard: Yard, delta: float, hour: float) -> void:
 		elif villager.hunger >= TOO_HUNGRY or not _members(yard).any(func(v: Villager) -> bool: return v.task in COOKING):
 			villager.drop_task()
 		return
+	# อิ่มแล้วและดึกจนไม่มีใครมานั่งด้วย กลับไปนอนดีกว่านั่งคนเดียว
+	if Rest.is_night_for(villager, hour) and people_at(yard).size() <= 1:
+		villager.drop_task()
+		return
 	# มีที่นั่งว่างแล้ว คนยืนเข้าไปนั่ง
 	if yard.is_standing(villager.work_cell) and (_memories.now + villager.id) % SWAP_TICKS == 0:
 		var seat := _free_seat(villager, yard)

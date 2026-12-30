@@ -9,11 +9,15 @@ R=random.Random(1)
 def ball_of(level):
     bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=level,radius=1); r=([v.co.copy() for v in bm.verts],[[v.index for v in f.verts] for f in bm.faces]); bm.free(); return r
 ICO1,ICO2=ball_of(1),ball_of(2)
+LEG,HEAD=.22,.24   # what moves: leaf.gdshader swings the legs and lowers the head, by the weight kept in the random number
 class Shape:
     colors=[]; soft=False   # soft: small things seen close, with round edges and more sides
-    def __init__(s,name): s.name=name; s.v,s.f,s.uv,s.w,s.n=[],[],[],[],[]; s.q={}; s.z={}   # q: corners of round dabs, z: sizes of dabs that face the camera
+    def __init__(s,name): s.name=name; s.v,s.f,s.uv,s.w,s.n=[],[],[],[],[]; s.q={}; s.z={}; s.part=0; s.hip=.4; s.neck=((0,0,0),1)   # q: corners of round dabs, z: sizes of dabs that face the camera
     def face(s,pts,color,lights,norms,rnd=0.0,moves=0.0):
         # the winding follows the normal, so either side can be culled
+        moves=moves or s.part
+        if moves==LEG: rnd=[max(0,min(1,1-Vector(p).z/s.hip)) for p in pts]
+        if moves==HEAD: rnd=[max(0,min(1,(Vector(p)-Vector(s.neck[0])).length/s.neck[1])) for p in pts]
         k=len(pts); listed=lambda q:list(q) if isinstance(q,(list,tuple)) else [q]*k
         pts,lights,rnd=list(pts),listed(lights),listed(rnd); norms=list(norms) if isinstance(norms,list) else [norms]*k
         turn=sum((Vector(pts[i]).cross(Vector(pts[(i+1)%k])) for i in range(k)),Vector()); side=sum((Vector(n) for n in norms),Vector())

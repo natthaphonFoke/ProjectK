@@ -3,6 +3,8 @@ extends Node3D
 ## ภาพ 3D ของเมือง มีเมธอดชุดเดียวกับ view/world_2d.gd ให้ view/main.gd เรียก
 ## ปุ่ม T: เวลาเดินเอง > กลางวันตลอด > เย็นตลอด > กลางคืนตลอด (เปลี่ยนแค่ภาพและเสียง คนยังตื่นและนอนตามนาฬิกา)
 
+signal site_move_requested(site: Building)
+
 ## หัวของคนสูงจากพื้นเท่านี้
 ## ปรับที่ดินผืนใหญ่มีฝุ่นไม่เกินราวนี้จุด
 ## สีคำที่ลอยขึ้นตอนดื่มยาแต่ละชนิด (Potions.Kind)
@@ -98,6 +100,7 @@ var _watched: Villager
 var _ring := MeshInstance3D.new()
 var _arrow := MeshInstance3D.new()
 var _wagon: MeshInstance3D
+var _plans := PlanView.new()
 var _ghost_overlay := StandardMaterial3D.new()
 
 
@@ -226,6 +229,12 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.zones.changed.connect(_show_zones)
 	_show_zones()
 	add_child(ClearingMarks.new(sim))
+	add_child(_plans)
+	_plans.setup(sim)
+	var marks := PlanMarks.new(sim, func(site: Building) -> Vector3:
+		return _buildings[site.id].crown() if _buildings.has(site.id) else Grid3D.to_world(site.middle()), _plans)
+	marks.move_requested.connect(site_move_requested.emit)
+	add_child(marks)
 	build.preview_changed.connect(_show_preview)
 	var fire := FireView.new()
 	add_child(fire)
@@ -615,6 +624,7 @@ func show_villagers(fraction: float, delta: float) -> void:
 	for yard: YardView3D in _yards.values():
 		yard.show_at(real_delta)
 	_cursor.outline(_pointed_at())
+	_plans.pointed = _sim.town.building_at(hovered_cell()) if _build.tool == BuildController.Tool.NONE and get_viewport().gui_get_hovered_control() == null else null
 
 
 ## มุมของอาคารที่กำลังจะวาง หรืออาคารหรือช่องที่เมาส์ชี้
@@ -837,6 +847,9 @@ func _show_lots() -> void:
 
 func _show_preview() -> void:
 	_lots.show_brush()
+	if _plans.is_away != _build.is_moving():
+		_plans.is_away = _build.is_moving()
+		_plans.refresh()
 	var shift := _build.planned_shift()
 	if _build.tool != _last_tool or shift != _last_shift:
 		_last_tool = _build.tool

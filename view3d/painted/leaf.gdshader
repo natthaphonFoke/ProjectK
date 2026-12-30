@@ -1,13 +1,15 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 // ต้นไม้ ดอกไม้ สัตว์ เรือ และธง จาก painted.glb
-// UV.x ช่องสี (0 คือสีของแต่ละต้น) UV.y แสงที่วาดไว้ UV2.x เลขสุ่มของแต้ม UV2.y ส่วนที่ขยับ: 0 ใบหรือตัว 0.12 ผลไม้ 0.5 ปีก 1 ผ้า
-// INSTANCE_CUSTOM.x เวลาที่ถูกฟันล่าสุด
+// UV.x ช่องสี (0 คือสีของแต่ละต้น) UV.y แสงที่วาดไว้ UV2.x เลขสุ่มของแต้ม UV2.y ส่วนที่ขยับ: 0 ใบหรือตัว 0.12 ผลไม้ 0.22 ขาสัตว์ 0.24 คอกับหัว 0.5 ปีก 1 ผ้า
+// INSTANCE_CUSTOM.x เวลาที่ถูกฟันล่าสุด zw ท่าของสัตว์ (Look.gait)
 
 #include "painted.gdshaderinc"
 #include "sunlight.gdshaderinc"
 
 uniform float sway = 1.0;
+// จุดหมุนคอของสัตว์ สูงและหน้า
+uniform vec2 neck = vec2(0.0);
 // 1 คือดอกไม้ในทุ่ง เหี่ยวในฤดูใบไม้ร่วงและหายไปใต้หิมะ
 uniform float flower = 0.0;
 // 0 คือพืชในไร่ สีมาจากการโตของมันเอง ไม่ใช่ฤดู
@@ -73,6 +75,25 @@ void vertex() {
 	// ผลไม้ร่วงหมดก่อนหิมะลง
 	float fruit = step(0.06, UV2.y) * step(UV2.y, 0.20);
 	float ripe = 1.0 - fruit * smoothstep(0.3, 0.7, season.w);
+	if (sway == 0.0 && UV2.y > 0.205 && UV2.y < 0.245) {
+		// UV2.x คือน้ำหนัก: ขา 0 ที่สะโพก 1 ที่เท้า คอ 0 ที่ไหล่ 1 ที่หัว
+		if (UV2.y < 0.23 && INSTANCE_CUSTOM.w > 0.0) {
+			float runs = step(2.0, INSTANCE_CUSTOM.w);
+			float reach = INSTANCE_CUSTOM.w - 2.0 * runs;
+			float side = step(0.0, VERTEX.x);
+			float fore = step(0.0, VERTEX.z);
+			// เดิน: หลังซ้าย หน้าซ้าย หลังขวา หน้าขวา วิ่ง: คู่หน้าแล้วคู่หลัง
+			float beat = INSTANCE_CUSTOM.z + 6.2832 * mix(side * 0.5 + fore * 0.75, fore * 0.45 + side * 0.08, runs);
+			float lifted = max(cos(beat), 0.0);
+			VERTEX.z += (sin(beat) * UV2.x + lifted * UV2.x * (1.0 - UV2.x) * 1.2) * reach;
+			VERTEX.y += lifted * reach * mix(0.55, 0.8, runs) * UV2.x;
+		} else if (UV2.y >= 0.23 && INSTANCE_CUSTOM.w < 0.0) {
+			float bow = -INSTANCE_CUSTOM.w * 1.35 * UV2.x;
+			vec2 from = VERTEX.yz - neck;
+			VERTEX.yz = neck + vec2(from.x * cos(bow) - from.y * sin(bow), from.x * sin(bow) + from.y * cos(bow));
+			NORMAL.yz = vec2(NORMAL.y * cos(bow) - NORMAL.z * sin(bow), NORMAL.y * sin(bow) + NORMAL.z * cos(bow));
+		}
+	}
 	vec3 root = MODEL_MATRIX[3].xyz;
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float power = gust(root.xz);
@@ -81,7 +102,8 @@ void vertex() {
 	if (UV2.y > 0.75) {
 		// ผ้า ขอบที่ผูกไว้นิ่ง ปลายสะบัดมาก
 		float loose = UV2.x;
-		float wave = sin(now * (5.0 + 2.0 * power) - loose * 6.5 + root.x) * (0.35 + 0.65 * power);
+		// ความถี่คงที่ ลมแรงเปลี่ยนแค่ความกว้างของคลื่น ไม่อย่างนั้นยิ่งเปิดเกมนานยิ่งกระพือถี่
+		float wave = (sin(now * 2.6 - loose * 5.5 + root.x) + sin(now * 4.1 - loose * 9.0 + root.x * 2.0) * 0.28) * (0.30 + 0.65 * power);
 		push = vec3(-WIND.y, 0.0, WIND.x) * wave * loose * 0.20;
 		push.y -= loose * loose * (1.0 - min(power, 1.0)) * 0.35;
 	} else if (UV2.y > 0.25) {

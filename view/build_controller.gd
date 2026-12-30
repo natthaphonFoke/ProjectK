@@ -126,7 +126,7 @@ var brush := 2
 const ROADS: Array[Array] = [["ทางดินเล็ก", Streets.Way.PATH, 1, 1.0], ["ทางดินขอบไม้", Streets.Way.LOGS, 1, 0.8], ["ทางกรวด", Streets.Way.GRAVEL, 1, 1.0], ["ถนนหิน", Streets.Way.COBBLE, 1, 1.0], ["ถนนหินกว้าง 2 ช่อง", Streets.Way.COBBLE, 2, 2.0], ["ลานหินกว้าง 3 ช่อง", Streets.Way.COBBLE, 3, 0.0], ["ทางเดินไม้", Streets.Way.PLANKS, 1, 0.9], ["ทางแผ่นหิน", Streets.Way.STEPS, 1, 0.9], ["ถนนหินแผ่น", Streets.Way.BRICK, 1, 1.15]]
 ## จุดของเส้นที่ลากห่างกันอย่างน้อยเท่านี้ช่อง และเมาส์ที่ย้อนมาใกล้เส้นเดิมเท่านี้คือลบปลาย
 const TRAIL_STEP := 0.15
-const TRAIL_BACK := 0.4
+const TRAIL_BACK := 0.2
 var road_choice := 0
 ## ขนาดของทาง 1 เล็ก 2 กลาง 3 ใหญ่ เปลี่ยนด้วย R
 var road_size := 1
@@ -146,6 +146,9 @@ var shows_air := false:
 	set(on):
 		shows_air = on
 		preview_changed.emit()
+## กำลังย้ายจุดของข้อเสนอหรือไซต์ คลิกแล้วส่ง (จุด, มุมเอียง) ให้ on_drop แทนการสร้าง is_ok_at ตรวจจุดเดียวกัน คืน Town.BuildError
+var on_drop: Callable
+var is_ok_at: Callable
 var _hover := NO_CELL
 var _point := Vector2(NO_CELL)
 var _plan: Building
@@ -179,6 +182,8 @@ func is_free() -> bool:
 func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	tool = new_tool
 	building_type = type
+	on_drop = Callable()
+	is_ok_at = Callable()
 	# เลือกของที่ยังสร้างไม่ได้ คนจะไปหาของที่ขาดมาให้
 	if tool == Tool.BUILDING:
 		sim.gather_for(BuildingTypes.cost_of(type))
@@ -200,6 +205,32 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	aim = NAN
 	preview_changed.emit()
 	tool_changed.emit()
+
+
+## เลือกที่ใหม่ให้ของที่มีคนเสนอหรือไซต์ที่ยังไม่เริ่มสร้าง ตัวแบบตามเมาส์เหมือนตอนวางเอง
+func start_move(type: StringName, drop: Callable, check: Callable) -> void:
+	select_tool(Tool.BUILDING if BuildingTypes.SIZES.has(type) else Tool.DECOR, type)
+	on_drop = drop
+	is_ok_at = check
+	preview_changed.emit()
+
+
+func is_moving() -> bool:
+	return on_drop.is_valid()
+
+
+## จุดกลางและมุมเอียงที่ตัวแบบอยู่ตอนนี้
+func _drop_spot() -> Array:
+	if tool == Tool.BUILDING:
+		var plan := planned_building()
+		return [plan.middle(), plan.yaw()]
+	return [decor_spot(), decor_yaw()]
+
+
+func _problem() -> Town.BuildError:
+	if is_moving():
+		return is_ok_at.callv(_drop_spot())
+	return sim.check_decor(building_type, _hover) if tool == Tool.DECOR else town.check_free(planned_building())
 
 
 ## เลือกทางตามลำดับใน ROADS
@@ -226,7 +257,7 @@ func toggle_grid() -> void:
 func problem_text() -> String:
 	match tool:
 		Tool.BUILDING:
-			var error := town.check_free(planned_building())
+			var error := _problem()
 			if error == Town.BuildError.CANT_AFFORD:
 				var cost := BuildingTypes.cost_of(building_type)
 				var missing := town.stock.missing(cost)
@@ -235,7 +266,7 @@ func problem_text() -> String:
 				return "%s ขาด %s" % [ERROR_TEXT[error], Goods.describe(missing)]
 			return ERROR_TEXT[error]
 		Tool.DECOR:
-			var error := sim.check_decor(building_type, _hover)
+			var error := _problem()
 			if error == Town.BuildError.CANT_AFFORD:
 				return "%s ขาด %s" % [ERROR_TEXT[error], Goods.describe(town.stock.missing(Decor.cost_of(building_type)))]
 			return ERROR_TEXT[error]
@@ -249,6 +280,8 @@ func problem_text() -> String:
 			var error := town.check_path(path)
 			if error == Town.BuildError.CANT_AFFORD:
 				return "ข้ามน้ำต้องใช้ %s ขาด %s" % [Goods.describe(town.path_cost(path)), Goods.describe(town.stock.missing(town.path_cost(path)))]
+			if error not in [Town.BuildError.OK, Town.BuildError.NO_SHORE] and planned_line() and not town.open_parts(planned_line()).is_empty():
+				return "ช่วงสีแดงวางไม่ได้ จะเว้นไว้"
 			return ERROR_TEXT[error]
 		Tool.HOMES:
 			if not is_erasing() and not _brush_cells().any(func(cell: Vector2i) -> bool: return town.quarter.has(cell) or town.quarter.can_paint(cell)):
@@ -367,7 +400,7 @@ func _road_hint() -> String:
 	elif not _stroke.is_empty():
 		lines.append("ลากย้อนกลับเพื่อลบปลาย")
 	if draws_lines():
-		lines.append("ลากเป็นเส้นเหมือนวาดรูป กด Shift ค้างให้ตรง, G วางตามช่อง")
+		lines.append("ลากเป็นเส้นเหมือนวาดรูป กด Shift ค้างให้ตรง, Ctrl ค้างไม่ให้ปลายดูดเข้าทางเดิม, G วางตามช่อง")
 	else:
 		lines.append("ลากโค้งตามมือได้ กด Shift ค้างให้ตรง" + (", G ลากเป็นเส้นอิสระ" if on_grid and pick_point.is_valid() else ""))
 	lines.append("ขนาด%s กด R เปลี่ยนขนาด" % SIZE_NAMES[road_size - 1])
@@ -381,6 +414,8 @@ func _turn_hint() -> String:
 
 
 func hint_text() -> String:
+	if is_moving():
+		return "คลิกเพื่อย้ายมาตรงนี้ กด Esc เพื่อไม่ย้าย\n" + _turn_hint()
 	if tool == Tool.HOMES:
 		return _homes_hint()
 	if tool == Tool.WORKS:
@@ -546,7 +581,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		road_size = road_size % MAX_ROAD_SIZE + 1
 		preview_changed.emit()
 		tool_changed.emit()
-	elif event is InputEventKey and event.keycode == KEY_SHIFT and (tool == Tool.ROAD or tool in BRUSHES):
+	elif event is InputEventKey and event.keycode in [KEY_SHIFT, KEY_CTRL] and (tool == Tool.ROAD or tool in BRUSHES):
 		if not _stroke.is_empty():
 			_draw_to(_hover)
 		if not _trail.is_empty():
@@ -563,6 +598,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _press() -> void:
+	if is_moving():
+		if can_place():
+			var drop := on_drop
+			var spot := _drop_spot()
+			select_tool(Tool.NONE)
+			drop.callv(spot)
+		return
 	match tool:
 		Tool.ROAD:
 			_stroke = [_hover]
@@ -609,7 +651,7 @@ func _release() -> void:
 	if not _stroke.is_empty():
 		var line := planned_line()
 		if line and line.points.size() > 1:
-			town.lay_line(line)
+			town.lay_open(line)
 		elif line == null or not town.is_drawn(_hover):
 			town.place_road(_road_cells(), ROADS[road_choice][1])
 		_stroke.clear()
@@ -708,13 +750,20 @@ func _trail_to(point: Vector2) -> void:
 	if Input.is_key_pressed(KEY_SHIFT):
 		_trail = PackedVector2Array([_trail[0], point])
 		return
+	_trail_on(point)
+
+
+## ลบปลายเฉพาะตอนเมาส์ถอยทับเส้นเดิมจริงๆ โค้งแคบหรือวนมาใกล้เส้นเดิมยังเป็นเส้นตามมือ
+func _trail_on(point: Vector2) -> void:
 	var gone := 0.0
 	var keep := -1
+	var step := (point - _trail[-1]).normalized()
 	for i in range(_trail.size() - 2, -1, -1):
-		gone += _trail[i].distance_to(_trail[i + 1])
-		if gone > TAKE_BACK:
+		var back := _trail[i] - _trail[i + 1]
+		gone += back.length()
+		if gone > TAKE_BACK or step.dot(back.normalized()) < 0.7:
 			break
-		if point.distance_to(_trail[i]) < minf(gone * 0.5, TRAIL_BACK):
+		if point.distance_to(_trail[i]) < TRAIL_BACK:
 			keep = i
 	if keep >= 0:
 		_trail.resize(keep + 1)
@@ -726,11 +775,16 @@ func _trail_to(point: Vector2) -> void:
 func planned_line() -> RoadLine:
 	if not draws_lines():
 		return null
-	var wanted := [_trail.duplicate(), _point if _trail.is_empty() else _trail[-1], road_choice, road_size, town.version]
+	var wanted := [_trail.duplicate(), _point if _trail.is_empty() else _trail[-1], road_choice, road_size, town.version, _joins()]
 	if wanted != _line_for:
 		_line_for = wanted
-		_line = town.fit_line(_trail if not _trail.is_empty() else PackedVector2Array([_point]), ROADS[road_choice][1], line_width)
+		_line = town.fit_line(_trail if not _trail.is_empty() else PackedVector2Array([_point]), ROADS[road_choice][1], line_width, _joins())
 	return _line
+
+
+## ปลายเส้นดูดเข้าหาทางเดิมที่ใกล้มาก กด Ctrl ค้างไม่ให้ดูด
+func _joins() -> bool:
+	return not Input.is_key_pressed(KEY_CTRL)
 
 
 ## ระบายทุกช่องตั้งแต่จุดก่อนหน้า เมาส์ที่ลากเร็วจึงไม่ขาดตอน
@@ -973,9 +1027,7 @@ func hovered() -> Vector2i:
 
 
 func can_place() -> bool:
-	if tool == Tool.DECOR:
-		return sim.check_decor(building_type, _hover) == Town.BuildError.OK
-	return town.check_free(planned_building()) == Town.BuildError.OK
+	return _problem() == Town.BuildError.OK
 
 
 ## อาคารตัวอย่างที่เมาส์ชี้อยู่ คืน null ถ้าไม่ได้กำลังวางอาคาร

@@ -754,6 +754,17 @@ func _call_builders() -> void:
 			villager.drop_task()
 
 
+## ย้ายไซต์ที่ยังไม่มีใครลงแรง คนที่กำลังเดินไปที่เดิมเลือกงานใหม่
+func move_site(site: Building, at: Vector2, heading: float) -> bool:
+	if not town.move_site(site, at, heading):
+		return false
+	for villager in villagers:
+		if villager.task in Construction.TASKS and villager.work_building == site.id:
+			villager.drop_task()
+	_call_builders()
+	return true
+
+
 ## ช่องที่พู่กันปรับที่ดินทำได้ และเหตุผลถ้าทำไม่ได้เลย at คือช่องใต้เมาส์
 func check_land(cells: Array[Vector2i], work: Earthworks.Work, base: int, at: Vector2i) -> Earthworks.Problem:
 	var able := Earthworks.able(town, cells, work, base)

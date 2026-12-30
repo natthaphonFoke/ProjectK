@@ -12,6 +12,7 @@ const GROUNDED: Array[StringName] = [&"s_fountain", &"s_ring", &"c_board", &"c_h
 ## ชิ้นที่ลอยอยู่เหนือน้ำ มีแต่เงาแดด ไม่มีเงาสะท้อน (WaterMirror)
 const OVER_WATER: Array[StringName] = [&"s_deck_0", &"s_deck_1", &"s_stone_0", &"s_stone_1", &"s_rail", &"s_wall", &"s_moor", &"s_post", &"s_apron", &"s_sill"]
 const STATUE_SIZE := 1.22
+const BED_SIZE := 1.5
 ## ดอกแสงจันทร์รอบรูปปั้น: กี่กอ และห่างจากกลางกี่หน่วย
 const MOON_PATCHES := 9
 const MOON_FAR := 0.98
@@ -23,6 +24,8 @@ var _decks: Array[Vector2i] = []
 var _kinds: Dictionary[Vector2i, Streets.Kind] = {}
 var _things: Dictionary[Vector2i, Array] = {}
 var _places: Dictionary[StringName, Array] = {}
+## ช่องของต้นไม้บนลาน และกลางลานที่ใช้เลือกสี
+var _tree_of: Dictionary[Vector2i, Vector2i] = {}
 var _standing: Dictionary[String, bool] = {}
 var _is_first := true
 
@@ -58,6 +61,7 @@ func refresh() -> void:
 	_kinds = kinds.duplicate()
 	_things = things.duplicate(true)
 	_places.clear()
+	_tree_of.clear()
 	for child in get_children():
 		child.queue_free()
 	for cell in _kinds:
@@ -92,8 +96,8 @@ func _scatter(piece: StringName, standing: Dictionary[String, bool]) -> void:
 		var key := "%s %s" % [piece, spots[i].origin.snappedf(0.01)]
 		standing[key] = true
 		births.append(0.0 if _is_first or _standing.has(key) else Look.now + i % 12 * 0.05)
-		colors.append(PropsView.tree_color(Grid3D.to_cell(spots[i].origin)) if piece == &"p_round" else Color.WHITE)
-	var many := Look.scatter_mesh(self, _mesh_for(piece), spots, colors, Look.leaf() if piece == &"p_round" else BuildingModels.thing_material(), births)
+		colors.append(PropsView.tree_color(_tree_of.get(Grid3D.to_cell(spots[i].origin), Grid3D.to_cell(spots[i].origin))) if piece == &"p_round" else Color.WHITE)
+	var many := Look.scatter_mesh(self, _mesh_for(piece), spots, colors, Look.leaf() if piece == &"p_round" else PropsView.decor_material(piece) if piece == Decor.PLANTER else BuildingModels.thing_material(), births)
 	many.visibility_range_end = SEEN
 	if piece in OVER_WATER:
 		WaterMirror.hide_from(many)
@@ -101,7 +105,7 @@ func _scatter(piece: StringName, standing: Dictionary[String, bool]) -> void:
 
 ## สะพาน ราว ธง และเรือไม่มีฐานบนดิน
 static func _leaves_foot(piece: StringName) -> bool:
-	return piece in GROUNDED or (piece.begins_with("q_") and not piece.ends_with("boat"))
+	return piece in GROUNDED or piece == Decor.PLANTER or (piece.begins_with("q_") and not piece.ends_with("boat"))
 
 
 ## รอยฐานของของที่ตั้งอยู่ (Footings)
@@ -117,6 +121,8 @@ func feet() -> Array[Transform2D]:
 func _mesh_for(piece: StringName) -> Mesh:
 	if piece == &"p_round":
 		return Look.mesh(piece)
+	if piece == Decor.PLANTER:
+		return PropsView.decor_mesh(piece)
 	if piece.begins_with("g"):
 		return HomeBuilder.mesh_of(piece)
 	if piece.begins_with("q_"):
@@ -239,6 +245,10 @@ func _stand(cell: Vector2i, thing: Streets.Thing, facing: int) -> void:
 			_add(StringName("s_stall_%d" % (absi(hash(cell * 5)) % STALLS)), spot, yaw, 0.0)
 		Streets.Thing.BENCH:
 			_add(&"q_seat", spot, yaw, 0.0)
+		Streets.Thing.BED:
+			_add(Decor.PLANTER, spot, 0.0, 0.0, BED_SIZE)
 		Streets.Thing.TREE:
+			# ต้นไม้บนลานเดียวกันสีเดียวกัน
+			_tree_of[Grid3D.to_cell(Grid3D.to_world(spot))] = _things[cell][2]
 			_add(&"s_ring", spot, 0.0, 0.0)
 			_add(&"p_round", spot, absi(hash(cell)) % 6, 0.05, PropsView.TREE_SIZE)

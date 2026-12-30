@@ -14,6 +14,8 @@ enum Kind { ROAD, WELL, DECOR, BUILDING, FESTIVAL, TREES, BRIDGE = 7 }
 
 ## เวลาที่รอให้เจ้าเมืองพิจารณา ก่อนชาวบ้านลงมือเองเมื่อเปิดโหมดอัตโนมัติ (วินาที)
 const PATIENCE := 45.0
+## ข้อเสนอที่เจ้าเมืองย้ายจุดให้ได้
+const MOVABLE: Array[Kind] = [Kind.WELL, Kind.DECOR, Kind.BUILDING]
 ## ระยะห่างขั้นต่ำระหว่างข้อเสนอแต่ละครั้ง (วินาทีในเกม)
 const GAP_SECONDS := 130.0
 ## ระยะห่างเมื่อเจ้าเมืองห้ามข้อเสนอชนิดนั้น (วัน)
@@ -84,6 +86,8 @@ const DREAMERS: Dictionary[StringName, Minds.Dream] = {
 
 ## เปิดระบบในเกมจริง (Main เปิดให้อัตโนมัติ ส่วนการทดสอบแยกเปิดเองเพื่อไม่กวนชุดเทสต์เดิม)
 var enabled := false
+## หยุดนับเวลาระหว่างที่เจ้าเมืองกำลังดูจุดหรือย้ายจุด
+var is_held := false
 ## เมื่อครบเวลาโดยผู้เล่นไม่ห้าม ชาวบ้านลงมือทำเองทันที
 var auto_act := true
 ## ข้อเสนอที่รออยู่ ว่างถ้าไม่มี
@@ -111,10 +115,14 @@ func set_auto_act(on: bool) -> void:
 
 
 func tick(now: int, delta: float) -> void:
+	if pending.is_empty():
+		is_held = false
 	# เรื่องของหัวหน้าหมู่บ้านมาก่อน ระหว่างนั้นไม่นับเวลา
 	if not enabled or not _sim.counsel.top().is_empty():
 		return
 	if not pending.is_empty():
+		if is_held:
+			return
 		pending.time_left = maxf(float(pending.time_left) - delta, 0.0)
 		if float(pending.time_left) <= 0.0:
 			if auto_act:
@@ -172,6 +180,7 @@ func veto() -> void:
 
 func _clear_pending(now: int) -> void:
 	pending = {}
+	is_held = false
 	next_tick = now + roundi(GAP_SECONDS / Simulation.STEP)
 	changed.emit()
 
@@ -201,11 +210,11 @@ func _execute(by_self: bool) -> bool:
 			path.assign(item.path)
 			ok = _sim.town.place_road(path, int(item.way))
 		Kind.WELL:
-			ok = _sim.place_decor(Decor.WELL, item.cell as Vector2i)
+			ok = _put_decor(item, Decor.WELL)
 		Kind.DECOR:
-			ok = _sim.place_decor(StringName(item.target), item.cell as Vector2i)
+			ok = _put_decor(item, StringName(item.target))
 		Kind.BUILDING:
-			var site := _sim.build(StringName(item.target), item.cell as Vector2i)
+			var site := build(item)
 			ok = site != null
 			if site:
 				site.keeper = int(item.who)
@@ -233,6 +242,54 @@ func _execute(by_self: bool) -> bool:
 	if ok:
 		acted.emit(item, by_self)
 	return ok
+
+
+func _put_decor(item: Dictionary, type: StringName) -> bool:
+	return _sim.place_decor_free(type, item.at, item.yaw) if item.has("at") else _sim.place_decor(type, item.cell as Vector2i)
+
+
+## วางไซต์ของข้อเสนอตรงจุดที่เลือกไว้ คืน null ถ้าวางไม่ได้
+func build(item: Dictionary) -> Building:
+	var type := StringName(item.target)
+	return _sim.build_free(type, item.at, item.yaw) if item.has("at") else _sim.build(type, item.cell as Vector2i)
+
+
+## อาคารที่จะได้ตามข้อเสนอ null ถ้าไม่ใช่อาคารหรือยังไม่มีจุด
+func plan_of(item: Dictionary) -> Building:
+	if item.is_empty() or not BuildingTypes.SIZES.has(StringName(item.get("target", &""))) or item.get("cell", Town.NOWHERE) == Town.NOWHERE:
+		return null
+	var type := StringName(item.target)
+	return _sim.town.plan_free(type, item.at, item.yaw) if item.has("at") else _sim.town.plan_building(type, item.cell as Vector2i)
+
+
+## ตรงที่เลือกไว้ยังวางได้ไหม
+func problem_of(item: Dictionary) -> Town.BuildError:
+	var plan := plan_of(item)
+	if plan:
+		return _sim.town.check_free(plan)
+	if int(item.get("kind", -1)) in [Kind.WELL, Kind.DECOR]:
+		return _sim.check_decor(Decor.WELL if int(item.kind) == Kind.WELL else StringName(item.target), item.cell as Vector2i)
+	return Town.BuildError.OK
+
+
+## เจ้าเมืองย้ายจุดของข้อเสนอ จำจุดแรกไว้ให้กดคืนได้
+func move_to(item: Dictionary, at: Vector2, yaw: float) -> void:
+	if not item.has("first"):
+		item["first"] = item.cell
+	item["at"] = at
+	item["yaw"] = yaw
+	item["cell"] = Vector2i(at.round())
+	changed.emit()
+
+
+## กลับไปจุดที่ชาวบ้านเลือก
+func put_back(item: Dictionary) -> void:
+	if not item.has("first"):
+		return
+	item["cell"] = item.first
+	for key: String in ["first", "at", "yaw"]:
+		item.erase(key)
+	changed.emit()
 
 
 func _villager_by_id(id: int) -> Villager:
@@ -352,7 +409,7 @@ func _propose_well() -> Dictionary:
 	var target_home: Building = null
 	var spot := Town.NOWHERE
 	for home in dry:
-		spot = _free_decor_near(home.origin, 4)
+		spot = _free_decor_near(home.origin, 4, true)
 		if spot != Town.NOWHERE and not _is_cooling(Kind.WELL, Decor.WELL, spot):
 			target_home = home
 			break
@@ -725,12 +782,13 @@ func _has_decor_near(center: Vector2i, type: StringName, radius: int) -> bool:
 	return false
 
 
-func _free_decor_near(center: Vector2i, radius: int) -> Vector2i:
+## is_roomy คือเลือกที่ไม่เบียดผนังและของรอบๆ ด้วย ใช้กับบ่อน้ำ
+func _free_decor_near(center: Vector2i, radius: int, is_roomy := false) -> Vector2i:
 	var best := Town.NOWHERE
 	var best_score := INF
 	for cell in Town.cells_in(Rect2i(center - Vector2i(radius, radius), Vector2i(radius * 2 + 1, radius * 2 + 1))):
 		var near_road := Town.NEIGHBORS.any(func(s: Vector2i) -> bool: return _sim.town.has_road(cell + s))
-		var score := Vector2(cell - center).length() - (1.5 if near_road else 0.0)
+		var score := Vector2(cell - center).length() - (1.5 if near_road else 0.0) + (Water.crowding(_sim.town, cell) if is_roomy else 0.0)
 		# check_decor แพงที่สุด ตรวจเฉพาะช่องที่จะชนะจริง
 		if score >= best_score or _sim.town.quarter.has(cell) or (_sim.notices.enabled and _is_in_the_way(cell)):
 			continue

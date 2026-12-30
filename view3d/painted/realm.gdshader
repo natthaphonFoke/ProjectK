@@ -23,7 +23,7 @@ void vertex() {
 	}
 	float power = gust(VERTEX.xz * 5.0);
 	if (UV2.y > 0.75) {
-		VERTEX += vec3(0.0, 0.0, 1.0) * sin(now * 4.0 - UV2.x * 3.0 + VERTEX.x * 9.0) * 0.035 * (0.3 + power);
+		VERTEX += vec3(0.0, 0.0, 1.0) * sin(now * 2.6 - UV2.x * 3.0 + VERTEX.x * 9.0) * 0.035 * (0.3 + power);
 	} else if (UV2.y > 0.25) {
 		VERTEX.x += sin(now * 2.6 + VERTEX.x * 3.0 + VERTEX.y * 7.0) * 0.012 * (0.4 + power);
 	}

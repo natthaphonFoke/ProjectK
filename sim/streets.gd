@@ -4,7 +4,7 @@ extends RefCounted
 ## ถนนกว้างเป็นลาน ข้ามน้ำเป็นสะพาน ยื่นลงน้ำแล้วไม่ถึงอีกฝั่งเป็นท่าเรือ
 
 enum Kind { STREET, PLAZA, QUAY, BRIDGE, STONE_BRIDGE, PIER }
-enum Thing { FOUNTAIN, STALL, BENCH, TREE, STATUE }
+enum Thing { FOUNTAIN, STALL, BENCH, TREE, STATUE, BED }
 ## ผิวทางที่ผู้เล่นเลือก: ทางดินแคบพอดีตัวคน ทางกรวด และถนนปูหิน เพิ่มแบบใหม่ต่อท้ายเท่านั้น
 enum Way { PATH, GRAVEL, COBBLE, LOGS, PLANKS, STEPS, BRICK }
 const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดินเล็ก", Way.GRAVEL: "ทางกรวด", Way.COBBLE: "ถนนหิน", Way.LOGS: "ทางดินขอบไม้", Way.PLANKS: "ทางเดินไม้", Way.STEPS: "ทางแผ่นหิน", Way.BRICK: "ถนนหินแผ่น"}
@@ -15,20 +15,13 @@ const STONE_HOMES := 3
 const NEAR := 2
 ## น้ำพุต้องมีอาคารรอบลานกี่หลัง และห่างน้ำพุอื่นกี่ช่อง
 const FOUNTAIN_HOMES := 2
-const FOUNTAIN_NEAR := 3
+const FOUNTAIN_NEAR := 4
 const FOUNTAIN_APART := 7
 ## ลานใหญ่กลางเมืองได้รูปปั้นวีรชนแทนน้ำพุ: โล่งรอบตัวกี่ช่อง มีอาคารรอบๆ กี่หลัง และห่างรูปปั้นอื่นกี่ช่อง
 const STATUE_OPEN := 2
 const STATUE_HOMES := 5
 const STATUE_NEAR := 5
 const STATUES_APART := 12
-## โอกาสเป็นร้อยละของของริมลาน แผงขายของอยู่หน้าอาคารเท่านั้น
-const STALL_CHANCE := 40
-const STALL_APART := 2
-const BENCH_CHANCE := 30
-const TREE_CHANCE := 22
-
-
 ## โคมที่ขึ้นเองตามถนนในเมือง เรียงห่างกันกี่ช่อง และถนนที่ห่างอาคารเกินกี่ช่องไม่มีโคม
 const LAMP_EVERY := 5
 const LAMP_NEAR := 3
@@ -122,7 +115,7 @@ static func _crossing_kind(town: Town, part: Array) -> Kind:
 	return Kind.BRIDGE
 
 
-## ของบนลาน แต่ละชิ้นคือ [ชนิด, ทิศที่หันหน้า] ทิศเดียวกับ Building.facing
+## ของบนลาน แต่ละชิ้นคือ [ชนิด, ทิศที่หันหน้า, กลางลาน] ทิศเดียวกับ Building.facing น้ำพุกับรูปปั้นไม่มีกลางลาน
 static func things(town: Town, all: Dictionary[Vector2i, Kind]) -> Dictionary[Vector2i, Array]:
 	var found: Dictionary[Vector2i, Array] = {}
 	var plaza: Dictionary[Vector2i, bool] = {}
@@ -156,37 +149,67 @@ static func things(town: Town, all: Dictionary[Vector2i, Kind]) -> Dictionary[Ve
 				and not fountains.any(func(other: Vector2i) -> bool: return found[other][0] == Thing.STATUE and (other - cell).length() < STATUES_APART)
 			fountains.append(cell)
 			found[cell] = [Thing.STATUE if is_grand else Thing.FOUNTAIN, 0]
-	var is_inner: Dictionary[Vector2i, bool] = {}
+	# ลานที่ไม่มีน้ำพุจัดรอบกลางลานแบบเดียวกัน
+	var middles := fountains.duplicate()
 	for cell in inner:
-		is_inner[cell] = true
-	var stalls: Array[Vector2i] = []
-	var edge := plaza.keys()
-	edge.sort()
-	for cell: Vector2i in edge:
-		if is_inner.has(cell):
-			continue
-		# หันหน้าเข้ากลางลาน และไม่ขวางถนนที่ออกจากลาน
-		var inward := Vector2i.ZERO
-		var is_gate := false
-		var has_building := false
-		for step in Town.NEIGHBORS:
-			if is_inner.has(cell + step):
-				inward = step
-			is_gate = is_gate or (town.has_road(cell + step) and not plaza.has(cell + step))
-			has_building = has_building or town.building_at(cell + step) != null
-		if inward == Vector2i.ZERO or is_gate:
-			continue
-		var roll := absi(hash(cell)) % 100
-		var facing := Town.NEIGHBORS.find(inward)
-		facing = [1, 0, 3, 2][facing]
-		if has_building and roll < STALL_CHANCE and not stalls.any(func(other: Vector2i) -> bool: return (other - cell).length() < STALL_APART):
-			stalls.append(cell)
-			found[cell] = [Thing.STALL, facing]
-		elif roll >= STALL_CHANCE and roll < STALL_CHANCE + BENCH_CHANCE:
-			found[cell] = [Thing.BENCH, facing]
-		elif roll >= 100 - TREE_CHANCE:
-			found[cell] = [Thing.TREE, facing]
+		if not middles.any(func(other: Vector2i) -> bool: return (other - cell).length() < FOUNTAIN_APART):
+			middles.append(cell)
+	for middle in middles:
+		_furnish(town, plaza, middle, found)
 	return found
+
+
+## จัดของสมมาตรรอบกลางลาน: ม้านั่งซ้ายขวาหันเข้ากลาง ต้นไม้ที่มุมด้านโล่ง แปลงดอกไม้เตี้ยที่มุมด้านที่มีหน้าร้าน แนวกลางโล่งให้คนเดิน
+static func _furnish(town: Town, plaza: Dictionary[Vector2i, bool], middle: Vector2i, found: Dictionary[Vector2i, Array]) -> void:
+	var half := _half_of(middle, plaza)
+	# ลานยาวตามแนวตั้ง หมุนแบบไปตามด้านยาว
+	var is_tall := half.y > half.x
+	var wide := maxi(half.x, half.y)
+	var deep := mini(half.x, half.y)
+	var at := func(along: int, over: int) -> Vector2i: return middle + (Vector2i(over, along) if is_tall else Vector2i(along, over))
+	if wide < 2:
+		# ลานเล็กมีแค่ม้านั่งคู่ ด้านที่ไม่มีอาคาร
+		for side: int in [1, -1]:
+			if _put_pair(town, plaza, at.call(-1, side), at.call(1, side), Thing.BENCH, middle, found, Vector2i(0, -side) if not is_tall else Vector2i(-side, 0)):
+				return
+		return
+	var far := 2 if wide == 2 else clampi(wide - 1, 2, 4)
+	_put_pair(town, plaza, at.call(-far, 0), at.call(far, 0), Thing.BENCH, middle, found)
+	if deep < 2:
+		return
+	var out := 2 if deep == 2 else clampi(deep - 1, 2, 4)
+	for side: int in [-1, 1]:
+		var a: Vector2i = at.call(-far, side * out)
+		var b: Vector2i = at.call(far, side * out)
+		var is_front := [a, b].any(func(cell: Vector2i) -> bool: return _buildings_near(town, Rect2i(cell, Vector2i.ONE), 2) > 0)
+		_put_pair(town, plaza, a, b, Thing.BED if is_front else Thing.TREE, middle, found)
+
+
+## วางเป็นคู่หรือไม่วางเลย ไม่ชิดอาคาร ไม่ขวางปากทาง toward คือทิศที่ม้านั่งหัน ว่างคือหันเข้ากลางลาน
+static func _put_pair(town: Town, plaza: Dictionary[Vector2i, bool], a: Vector2i, b: Vector2i, thing: Thing, middle: Vector2i, found: Dictionary[Vector2i, Array], toward := Vector2i.ZERO) -> bool:
+	for cell: Vector2i in [a, b]:
+		if not plaza.has(cell) or found.has(cell):
+			return false
+		for step in Town.NEIGHBORS:
+			if town.building_at(cell + step) or (town.has_road(cell + step) and not plaza.has(cell + step)):
+				return false
+	for cell: Vector2i in [a, b]:
+		var inward := toward if toward != Vector2i.ZERO else (middle - cell).sign()
+		var facing: int = [1, 0, 3, 2][maxi(Town.NEIGHBORS.find(inward), 0)]
+		found[cell] = [thing, facing if thing == Thing.BENCH else 0, middle]
+	return true
+
+
+## ครึ่งกว้างและครึ่งลึกของสี่เหลี่ยมใหญ่สุดรอบ middle ที่เป็นลานทั้งหมด
+static func _half_of(middle: Vector2i, plaza: Dictionary[Vector2i, bool]) -> Vector2i:
+	var even := _open_around(middle, plaza)
+	var half := Vector2i(even, even)
+	var is_open := func(size: Vector2i) -> bool:
+		return Town.cells_in(Rect2i(middle - size, size * 2 + Vector2i.ONE)).all(func(cell: Vector2i) -> bool: return plaza.has(cell))
+	for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+		while maxi(half.x, half.y) < 6 and is_open.call(half + step):
+			half += step
+	return half
 
 
 ## ลานโล่งรอบช่องนี้กว้างแค่ไหน

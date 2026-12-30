@@ -22,8 +22,10 @@ const float BANK_TILE = 4.2;
 uniform sampler2D feet : filter_linear, repeat_disable;
 // แผ่นหินแต่ละแผ่นใน paving_paint: rg ทางไปกลางแผ่น b ระยะถึงขอบ a เลขประจำแผ่น (tools/ground/slabs.py)
 uniform sampler2D slabs : filter_nearest, repeat_enable;
-const float SLAB_TILE = 3.0;
-const float SLAB_REACH = 1.125;
+// ย่อให้ก้อนใหญ่สุดเล็กกว่าตัวคนชัดเจน สามค่านี้กับ PAVE_TILE ต้องย่อพร้อมกัน
+const float SLAB_TILE = 1.65;
+const float SLAB_REACH = 0.61875;
+const float PAVE_TILE = 3.3;
 const vec2 SLAB_SEAM = vec2(0.5789, 0.5651);
 uniform vec2 map_size;
 uniform float cell_size;
@@ -34,6 +36,8 @@ uniform sampler2D soils : filter_linear, repeat_disable;
 // 1 กลางลำธาร 0 ห่างหนึ่งช่อง
 uniform sampler2D brooks : filter_linear, repeat_disable;
 const float STONE = 0.40;
+// ก้อนของถนนหิน เล็กกว่ากรวด
+const float COBBLE = 0.24;
 const float GRIT = 0.15;
 uniform bool is_hilly = false;
 // r หน้าหินของผา g ลงมาจากขอบบนแค่ไหน (Relief.crags)
@@ -161,7 +165,7 @@ void fragment() {
 	float ticks = brush.y * mix(0.95, 0.45, smoothstep(0.36, 0.62, cloud));
 	vec3 mottle = LESS_YELLOW * vec3(1.03, 1.03, 1.11) * (1.0 + grain * 0.06 + brush.x * 0.80) * (1.0 + ticks * vec3(0.90, 1.0, 1.05));
 	vec3 dirt = paint(mix(vec3(0.640, 0.530, 0.455), vec3(0.740, 0.635, 0.550), smoothstep(0.32, 0.66, cloud))) * mottle;
-	vec3 stone = texture(paving_paint, place / 6.0).rgb;
+	vec3 stone = texture(paving_paint, place / PAVE_TILE).rgb;
 	stone = mix(vec3(dot(stone, vec3(0.3, 0.6, 0.1))), stone, 0.35) * vec3(1.02, 1.0, 1.02);
 	vec3 sand = paint(mix(vec3(0.755, 0.650, 0.545), vec3(0.860, 0.760, 0.640), smoothstep(0.32, 0.66, cloud))) * mottle;
 	vec3 loam = paint(mix(vec3(0.700, 0.590, 0.490), vec3(0.785, 0.680, 0.575), smoothstep(0.32, 0.66, cloud))) * mottle;
@@ -274,7 +278,8 @@ void fragment() {
 	color = mix(color, grass * 0.92, smoothstep(0.60, 0.68, tuft) * smoothstep(0.38, 0.42, bed_road) * (1.0 - smoothstep(0.50, 0.66, way.r)));
 	float open = max(sandy, earthy) - 0.12;
 	if (max(max(road, worn), max(open, rim - 0.45)) > 0.20) {
-		vec2 spot = place / STONE;
+		float block = paving > 0.0 ? COBBLE : STONE;
+		vec2 spot = place / block;
 		vec4 rock_at = nearest_stone(spot);
 		vec2 away = spot - rock_at.xy;
 		// ไกลจนก้อนเล็กกว่าจุดบนจอแล้วไม่ต้องวาดร่อง
@@ -282,7 +287,7 @@ void fragment() {
 		float slope = dot(away, vec2(-0.55, -0.83)) * 0.10;
 		if (paving > 0.0) {
 			// ปูหิน ก้อนริมทางหลุดบ้าง หญ้าแทรกร่อง
-			float laid = texture(roads, cell_uv(rock_at.xy * STONE + wobble * 0.2)).r + (rock_at.w - 0.5) * 0.36 + drift * 0.42;
+			float laid = texture(roads, cell_uv(rock_at.xy * block + wobble * 0.2)).r + (rock_at.w - 0.5) * 0.36 + drift * 0.42;
 			vec3 tone = mix(vec3(0.545, 0.560, 0.615), vec3(0.670, 0.670, 0.700), rock_at.w);
 			tone = mix(tone, vec3(0.650, 0.610, 0.600), step(0.80, fract(rock_at.w * 7.0)));
 			tone *= 0.96 + 0.10 * smoothstep(0.44, 0.56, patches);

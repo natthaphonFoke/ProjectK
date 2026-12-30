@@ -428,12 +428,35 @@ func _watch_work() -> void:
 		_messages.post("%s ลุกมาช่วยงานจนเพื่อนบ้านยอมรับแล้ว" % who.name, Kit.GOOD))
 
 
+## เลือกที่ใหม่ให้ของที่ชาวบ้านหรือหัวหน้าเสนอ เวลาหยุดรอจนกว่าจะตอบ
+func _move_proposal(item: Dictionary) -> void:
+	if item.is_empty():
+		return
+	sim.initiatives.is_held = true
+	if item.cell != Town.NOWHERE:
+		_world.look_at_cell(item.cell)
+	var type := Decor.WELL if not item.has("topic") and int(item.kind) == Initiatives.Kind.WELL else StringName(item.target)
+	_build.start_move(type, func(at: Vector2, yaw: float) -> void: sim.initiatives.move_to(item, at, yaw),
+		func(at: Vector2, yaw: float) -> Town.BuildError:
+			var error := sim.initiatives.problem_of(item.merged({"at": at, "yaw": yaw, "cell": Vector2i(at.round())}, true))
+			return Town.BuildError.OK if error == Town.BuildError.CANT_AFFORD else error)
+
+
+## ย้ายไซต์ที่ยังไม่มีใครลงแรง
+func _move_site(site: Building) -> void:
+	_build.start_move(site.type, func(at: Vector2, yaw: float) -> void:
+			if sim.move_site(site, at, yaw):
+				_messages.post("ย้ายที่สร้าง%sแล้ว" % BuildingTypes.NAMES[site.type], Kit.SOFT),
+		func(at: Vector2, yaw: float) -> Town.BuildError: return sim.town.check_move(site, at, yaw))
+
+
 ## เรื่องที่หัวหน้าหมู่บ้านคัดกรองมาแล้ว
 func _watch_counsel() -> void:
 	var panel := CounselPanel.new()
 	$UI/Side.add_child(panel)
 	panel.setup(sim)
 	panel.look_requested.connect(_world.look_at_cell)
+	panel.move_requested.connect(_move_proposal)
 	sim.counsel.met.connect(func(who: Villager) -> void:
 		_messages.post("%s ไปคุยกับพ่อค้าแทนทั้งหมู่บ้าน" % who.name, Kit.SOFT))
 	sim.counsel.raised.connect(func(card: Dictionary) -> void:
@@ -542,6 +565,9 @@ func _watch_stories() -> void:
 	$UI/Side.add_child(initiative_panel)
 	initiative_panel.setup(sim)
 	initiative_panel.look_requested.connect(_world.look_at_cell)
+	initiative_panel.move_requested.connect(_move_proposal)
+	if _world is World3DView:
+		_world.site_move_requested.connect(_move_site)
 	_watch_counsel()
 	_watch_spoils()
 	sim.initiatives.acted.connect(func(item: Dictionary, by_self: bool) -> void:

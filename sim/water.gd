@@ -7,6 +7,8 @@ const TASKS: Array[Villager.Task] = [Villager.Task.GO_TO_WATER, Villager.Task.DR
 ## บ้านห่างแม่น้ำ ลำธาร หรือบึงได้กี่ช่อง และห่างบ่อหรือน้ำพุได้กี่ช่อง
 const BANK_REACH := 6.0
 const WELL_REACH := 8.0
+## บ่อของศาลากลางอยู่ห่างผนังไม่เกินกี่ช่อง
+const WELL_OUT := 3
 ## หนึ่งคนใช้น้ำวันละกี่ส่วนของโอ่ง และหาบหนึ่งเที่ยวเติมได้กี่ส่วน
 const USED_A_DAY := 0.4
 const BUCKETS := 0.34
@@ -226,15 +228,42 @@ func _spots_of(home: Building) -> Array:
 	return _near[home.id]
 
 
+## บ่อของศาลากลาง เว้นจากผนังอย่างน้อยหนึ่งช่อง เลือกที่โล่งรอบตัวและใกล้ถนน ไม่มีที่แบบนั้นจึงอยู่ติดผนัง
 func _well_beside(hall: Building) -> Vector2i:
+	var beside := Town.adjacent_cells(hall)
 	var best := Town.NOWHERE
-	for cell in Town.adjacent_cells(hall):
-		if _town.check_cell(cell) == Town.BuildError.OK and not _town.quarter.has(cell) \
-				and not _town.yards.any(func(yard: Yard) -> bool: return yard.cell == cell or cell in yard.seats()) \
-				and not _town.courts().courts.any(func(court: Courts.Court) -> bool: return cell in court.cells) \
-				and (best == Town.NOWHERE or hash(cell) < hash(best)):
+	var least := INF
+	for cell in Town.cells_in(hall.footprint().grow(WELL_OUT)) + beside:
+		if hall.footprint().has_point(cell) or not _is_free_for_well(cell):
+			continue
+		# ใกล้ถนนคนเดินมาตักสะดวก แต่ไม่ชิดถนน
+		var by_road := Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(2)).any(_town.has_road)
+		var score := crowding(_town, cell) + (20.0 if cell in beside else 0.0) - (1.5 if by_road else 0.0) + Vector2(cell).distance_to(hall.middle()) * 0.4 + absi(hash(cell)) % 100 / 400.0
+		if score < least:
+			least = score
 			best = cell
 	return best
+
+
+func _is_free_for_well(cell: Vector2i) -> bool:
+	return _town.check_cell(cell) == Town.BuildError.OK and not _town.quarter.has(cell) \
+		and not _town.yards.any(func(yard: Yard) -> bool: return yard.cell == cell or cell in yard.seats()) \
+		and not _town.courts().courts.any(func(court: Courts.Court) -> bool: return cell in court.cells)
+
+
+## รอบช่องนี้อึดอัดแค่ไหน ผนังกับหน้าผานับมากกว่าของตกแต่ง 0 คือโล่งทุกด้าน
+static func crowding(town: Town, cell: Vector2i) -> float:
+	var total := 0.0
+	for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)):
+		if near == cell:
+			continue
+		if town.building_at(near) or not town.world.in_bounds(near) or town.world.terrain_at(near) in [WorldMap.Terrain.CLIFF, WorldMap.Terrain.ROCK]:
+			total += 3.0
+		elif town.decor_at(near) != &"" or town.is_bench(near):
+			total += 2.0
+		elif town.world.terrain_at(near) == WorldMap.Terrain.FOREST:
+			total += 0.5
+	return total
 
 
 func _is_taken(spot: Vector2i) -> bool:

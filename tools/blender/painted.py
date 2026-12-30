@@ -1,7 +1,7 @@
 """Plants, animals, boats and flags for the painted look, built from flat dabs of paint. No textures.
 usage (repo root): python tools/blender/painted.py
 Writes assets/models/painted.glb. UV x picks a colour (COLORS; 0 is the colour of the instance), UV y is painted light, 1 is full.
-Second UV map: x = random number of the dab, y = what moves (0 leaf or body, .5 wing, 1 cloth)."""
+Second UV map: x = random number of the dab, y = what moves (0 leaf or body, .22 leg, .24 head, .5 wing, 1 cloth)."""
 import bpy, bmesh, math, random, os
 from mathutils import Vector, Matrix, noise
 import sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); import dabs; from dabs import *
@@ -94,7 +94,8 @@ for i in range(9):
 t.done()
 # animals look towards -Y, and they are round
 Shape.soft=True
-def legs(t,xs,ys,h,r,color): [t.limb([(x,y,h),(x,y,0)],[r*1.15,r],color,6,.7) for x in xs for y in ys]
+def legs(t,xs,ys,h,r,color):
+    t.hip=h; t.part=dabs.LEG; [t.limb([(x,y,h),(x,y,0)],[r*1.15,r],color,6,.7) for x in xs for y in ys]; t.part=0
 belly=lambda d:.62+.38*max(0,min(1,d.z*.8+.6))
 t=Shape('p_sheep'); legs(t,(-.12,.12),(-.17,.17),.24,.036,'dark'); t.solid((0,.02,.40),(.23,.31,.21),'snow',belly,ICO2,.12)
 for k in range(46): z=1-1.7*(k+.5)/46; a=k*2.4; q=math.sqrt(1-z*z); d=Vector((q*math.cos(a),q*math.sin(a),z)); t.dab(Vector((0,.02,.40))+Vector((d.x*.235,d.y*.32,d.z*.215)),d,.075,.06,'snow',belly(d)*R.uniform(.9,1.04))
@@ -107,8 +108,8 @@ t.solid((0,-.56,.72),(.13,.19,.15),'brown',belly,ICO2); t.solid((0,-.71,.67),(.1
 for x in(-1,1): t.solid((x*.18,-.50,.80),(.085,.03,.045),'brown',belly); t.limb([(x*.08,-.52,.85),(x*.13,-.53,.93),(x*.11,-.55,.98)],[.022,.016,.004],'beak',5); t.solid((x*.105,-.68,.77),(.016,.016,.022),'dark')
 t.limb([(0,.47,.66),(0,.55,.50),(.02,.55,.34)],[.02,.014,.03],'dark',5); t.done()
 # wolf: long legs, pointed ears, a ruff and a bushy tail; its fur is the colour of the instance
-t=Shape('p_wolf'); [t.limb([(x,y,.36),(x*1.05,y+.03,.18),(x*1.05,y-.01,0)],[.062,.042,.036],'tint',6,.72) for x in(-.10,.10) for y in(-.24,.26)]
-[t.solid((x*1.05,y-.035,.022),(.042,.062,.026),'tint',lambda d:.6) for x in(-.10,.10) for y in(-.24,.26)]
+t=Shape('p_wolf'); t.hip=.38; t.part=dabs.LEG; [t.limb([(x,y,.36),(x*1.05,y+.03,.18),(x*1.05,y-.01,0)],[.062,.042,.036],'tint',6,.72) for x in(-.10,.10) for y in(-.24,.26)]
+[t.solid((x*1.05,y-.035,.022),(.042,.062,.026),'tint',lambda d:.6) for x in(-.10,.10) for y in(-.24,.26)]; t.part=0
 t.solid((0,.05,.47),(.155,.34,.165),'tint',belly,ICO2,.08); t.solid((0,-.20,.54),(.175,.19,.20),'tint',belly,ICO2,.08); t.solid((0,-.20,.42),(.115,.17,.12),'snow',belly,ICO1)
 for k in range(40): z=1-1.75*(k+.5)/40; a=k*2.4; q=math.sqrt(1-z*z); d=Vector((q*math.cos(a),q*math.sin(a),z)); t.dab(Vector((0,-.19,.555))+Vector((d.x*.185,d.y*.185,d.z*.205)),(d+Vector((0,.8,-.2))).normalized(),.055,.11,'tint',belly(d)*R.uniform(.88,1.05),d)
 for k in range(26): a=math.pi*(k/25-.5)*.9; y=R.uniform(-.05,.36); t.dab((.155*math.sin(a),y,.47+.17*math.cos(a)),(0,1,-.15),.05,.12,'tint',.82+.2*math.cos(a)*R.uniform(.7,1),(math.sin(a),0,math.cos(a)))
@@ -151,7 +152,7 @@ for i in range(A):
     for j in range(B): t.face([cloth(i,j),cloth(i+1,j),cloth(i+1,j+1),cloth(i,j+1)],'gold' if j in(0,B-1) else 'tint',.95,(0,-1,.4),[i/A,(i+1)/A,(i+1)/A,i/A],1)
 t.done()
 # donkey of the merchants: long ears, a pale muzzle, a saddle cloth and two sacks
-t=Shape('p_donkey'); legs(t,(-.10,.10),(-.23,.23),.36,.042,'tint'); [t.limb([(x,y,.05),(x,y,0)],[.046,.05],'dark',6,.9) for x in(-.10,.10) for y in(-.23,.23)]
+t=Shape('p_donkey'); legs(t,(-.10,.10),(-.23,.23),.36,.042,'tint'); t.part=dabs.LEG; [t.limb([(x,y,.05),(x,y,0)],[.046,.05],'dark',6,.9) for x in(-.10,.10) for y in(-.23,.23)]; t.part=0
 t.solid((0,.02,.54),(.185,.37,.19),'tint',belly,ICO2,.05); t.limb([(0,-.26,.60),(0,-.42,.84)],[.12,.085],'tint',8,.88); t.solid((0,-.50,.90),(.085,.15,.095),'tint',belly,ICO2); t.solid((0,-.61,.86),(.068,.07,.065),'snow',belly,ICO2)
 for x in(-1,1):
     t.limb([(x*.05,-.43,.97),(x*.10,-.41,1.12),(x*.085,-.42,1.26)],[.026,.036,.006],'tint',6,.95); t.face([(x*.075,-.447,1.02),(x*.125,-.440,1.10),(x*.088,-.445,1.21)],'face',.8,(0,-1,.2)); t.solid((x*.074,-.55,.925),(.014,.016,.02),'dark'); t.solid((x*.028,-.678,.868),(.010,.008,.012),'dark')
@@ -162,23 +163,24 @@ for x in(-1,1): t.solid((x*.255,.05,.50),(.085,.15,.13),'brown' if x>0 else 'woo
 t.done()
 # wild ones that keep to the woods: a stag, a doe and a fox; a fish that leaps, a butterfly (wings flap like a bird's)
 def deer(name,antlers):
-    t=Shape(name); t.soft=True
+    t=Shape(name); t.soft=True; t.hip=.50; t.neck=((0,-.24,.64),.36); t.part=dabs.LEG
     for x in(-.085,.085):
         for y,b in((-.22,-.02),(.24,.05)): t.limb([(x,y,.50),(x*1.05,y+b,.27),(x*1.02,y,.05)],[.058,.028,.021],'tint',8,.78); t.limb([(x*1.02,y,.05),(x*1.02,y-.012,0)],[.024,.030],'dark',7,.9)
-    t.solid((0,.03,.60),(.145,.34,.155),'tint',belly,ICO2,.05); t.solid((0,-.20,.63),(.135,.16,.160),'tint',belly,ICO2,.05); t.solid((0,.04,.50),(.105,.26,.08),'snow',lambda d:.8,ICO2)
-    t.limb([(0,-.26,.66),(0,-.35,.82),(0,-.41,.97)],[.105,.074,.060],'tint',10,.92); t.limb([(0,-.315,.70),(0,-.40,.84),(0,-.452,.95)],[.062,.045,.030],'snow',8,.95)
+    t.part=0; t.solid((0,.03,.60),(.145,.34,.155),'tint',belly,ICO2,.05); t.solid((0,-.20,.63),(.135,.16,.160),'tint',belly,ICO2,.05); t.solid((0,.04,.50),(.105,.26,.08),'snow',lambda d:.8,ICO2)
+    t.part=dabs.HEAD; t.limb([(0,-.26,.66),(0,-.35,.82),(0,-.41,.97)],[.105,.074,.060],'tint',10,.92); t.limb([(0,-.315,.70),(0,-.40,.84),(0,-.452,.95)],[.062,.045,.030],'snow',8,.95)
     t.solid((0,-.455,1.02),(.074,.105,.078),'tint',belly,ICO2); t.solid((0,-.555,.985),(.044,.078,.044),'tint',belly,ICO2); t.solid((0,-.545,.962),(.036,.066,.030),'snow',belly,ICO1); t.solid((0,-.630,.992),(.020,.016,.017),'dark')
     for x in(-1,1):
         t.dab((x*.100,-.418,1.078),(x*.25,-1,.25),.036,.085,'tint',.95,(0,-1,.4),x*-.95,8); t.dab((x*.099,-.427,1.074),(x*.25,-1,.25),.020,.058,'face',.9,(0,-1,.4),x*-.95,8); t.solid((x*.062,-.500,1.035),(.014,.018,.020),'dark')
         if antlers:
             path=[(x*.035,-.42,1.08),(x*.10,-.38,1.22),(x*.19,-.38,1.36),(x*.18,-.43,1.52)]; t.limb(path,[.022,.018,.014,.004],'beak',7,.95); t.limb([path[1],(x*.12,-.48,1.31)],[.015,.004],'beak',6,1); t.limb([path[2],(x*.27,-.34,1.46)],[.012,.004],'beak',6,1)
+    t.part=0
     for i in range(9): a=i*2.4; t.dab((.105*math.cos(a)*R.uniform(.8,1.2),.10+.055*(i%5),.60+.115+.02*math.sin(a)),(math.cos(a)*.4,0,1),.020,.017,'snow',1.0,(0,0,1),0,8)
     t.solid((0,.385,.665),(.045,.055,.070),'snow',belly,ICO2); t.solid((0,.375,.695),(.040,.045,.060),'tint',belly,ICO1); t.done()
 deer('p_deer',True); deer('p_doe',False)
-t=Shape('p_fox'); t.soft=True
+t=Shape('p_fox'); t.soft=True; t.hip=.21; t.part=dabs.LEG
 for x in(-.055,.055):
     for y in(-.15,.15): t.limb([(x,y,.20),(x*1.05,y+.012,.10),(x*1.05,y,0)],[.038,.022,.020],'dark',8,.8)
-t.solid((0,.01,.255),(.090,.225,.090),'tint',belly,ICO2,.05); t.solid((0,-.15,.265),(.088,.10,.095),'tint',belly,ICO2); t.solid((0,-.19,.235),(.060,.075,.070),'snow',belly,ICO2)
+t.part=0; t.solid((0,.01,.255),(.090,.225,.090),'tint',belly,ICO2,.05); t.solid((0,-.15,.265),(.088,.10,.095),'tint',belly,ICO2); t.solid((0,-.19,.235),(.060,.075,.070),'snow',belly,ICO2)
 t.solid((0,-.275,.360),(.082,.085,.074),'tint',belly,ICO2); t.solid((0,-.365,.335),(.032,.070,.028),'tint',belly,ICO2); t.solid((0,-.350,.318),(.034,.066,.022),'snow',belly,ICO1); t.solid((0,-.434,.340),(.015,.013,.013),'dark')
 for x in(-1,1):
     t.face([(x*.078,-.262,.400),(x*.018,-.268,.422),(x*.060,-.250,.505)],'tint',.95,(0,-1,.2)); t.face([(x*.078,-.262,.400),(x*.060,-.250,.505),(x*.060,-.215,.405)],'tint',.7,(x,0,.2)); t.face([(x*.018,-.268,.422),(x*.060,-.250,.505),(x*.060,-.215,.405)],'tint',.6,(-x,1,.2)); t.face([(x*.066,-.267,.412),(x*.032,-.271,.424),(x*.058,-.256,.478)],'dark',.9,(0,-1,.2))

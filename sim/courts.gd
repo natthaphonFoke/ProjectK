@@ -229,7 +229,7 @@ func _name(town: Town) -> void:
 		var widest := -INF
 		for k in choices.size():
 			var choice := choices[(k + turn) % choices.size()]
-			if choice == Feature.FOUNTAIN and not room:
+			if choice == Feature.FOUNTAIN and not room or choice == Feature.WELL and _is_boxed_in(town, court.heart):
 				continue
 			# แบบที่ยังไม่มีในเมืองก่อน แล้วจึงแบบที่อยู่ไกล
 			var used := courts.slice(0, i).filter(func(other: Court) -> bool: return other.feature == choice).size()
@@ -247,6 +247,11 @@ func _name(town: Town) -> void:
 				most = ahead
 				court.heading = side * PI / 2.0
 		_seat(court)
+
+
+## บ้านชิดสามด้านขึ้นไป บ่อน้ำลงแล้วเบียดผนัง
+static func _is_boxed_in(town: Town, cell: Vector2i) -> bool:
+	return Town.NEIGHBORS.filter(func(step: Vector2i) -> bool: return town.building_at(cell + step) != null).size() >= 3
 
 
 ## ลานที่ตั้งชื่อแล้วแบบเดียวกันอยู่ใกล้สุดแค่ไหน

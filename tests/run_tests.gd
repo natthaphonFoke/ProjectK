@@ -5175,6 +5175,176 @@ func test_newcomers_wait_to_be_met() -> void:
 	panel.free()
 
 
+## ข้อเสนอของชาวบ้านเห็นตัวแบบในที่จริง ย้ายและหมุนก่อนตอบได้ เวลาหยุดรอ
+func test_proposal_moves_before_the_answer() -> void:
+	var sim := _travel_town(4)
+	var plans := sim.initiatives
+	plans.enabled = true
+	plans.auto_act = true
+	for kind: int in BuildingTypes.cost_of(BuildingTypes.STOREHOUSE):
+		sim.town.stock.add(kind, 60)
+	var spot := plans.spot_for(BuildingTypes.STOREHOUSE)
+	check(spot != Town.NOWHERE, "somewhere to build")
+	var item := {"kind": Initiatives.Kind.BUILDING, "who": sim.villagers[0].id, "who_name": "ก", "title": "คลัง", "reason": "", "cell": spot, "path": [], "way": 0,
+		"target": BuildingTypes.STOREHOUSE, "cost": {}, "is_near_existing": false, "time_left": Initiatives.PATIENCE}
+	plans.pending = item
+	check(plans.plan_of(item).origin == spot and plans.problem_of(item) == Town.BuildError.OK, "the shown one is the real one")
+	check(InitiativePanel.size_of(sim, item).contains("ช่อง"), "says its size")
+	plans.is_held = true
+	plans.tick(0, 100.0)
+	check(plans.pending == item and item.time_left == Initiatives.PATIENCE, "waits while looking")
+	var at := Vector2.INF
+	for cell in Town.cells_in(Rect2i(spot, Vector2i.ONE).grow(12)):
+		if at == Vector2.INF and cell != spot and plans.problem_of(item.merged({"at": Vector2(cell) + Vector2(0.3, 0.2), "yaw": 0.4, "cell": cell}, true)) == Town.BuildError.OK:
+			at = Vector2(cell) + Vector2(0.3, 0.2)
+	plans.move_to(item, at, 0.4)
+	check(plans.plan_of(item).spot == at, "stands at the new place")
+	plans.put_back(item)
+	check(item.cell == spot and not item.has("at"), "back where they chose")
+	plans.move_to(item, at, 0.4)
+	check(plans.approve(), "agreed")
+	var site: Building = sim.town.sites()[-1]
+	check(site.is_free and site.spot == at and not plans.is_held, "built where the lord put it")
+
+
+## ไซต์ที่ยังไม่มีใครลงแรงย้ายได้ไม่เสียของ เริ่มสร้างแล้วย้ายไม่ได้
+func test_untouched_site_can_move() -> void:
+	var sim := _travel_town(4)
+	for kind: int in BuildingTypes.cost_of(BuildingTypes.STOREHOUSE):
+		sim.town.stock.add(kind, 60)
+	var spot := sim.initiatives.spot_for(BuildingTypes.STOREHOUSE)
+	var site := sim.build(BuildingTypes.STOREHOUSE, spot)
+	var before := str(sim.town.stock.to_data())
+	var middle := site.middle()
+	check(sim.town.check_move(site, middle, site.yaw()) == Town.BuildError.OK, "its own ground is not in its way")
+	check(sim.town.building_at(spot) == site and sim.town.buildings.has(site.id), "asking changes nothing")
+	check(sim.town.check_move(site, sim.town.buildings.values()[0].middle(), 0.0) != Town.BuildError.OK, "not onto another")
+	var old := site.cells().duplicate()
+	var moved := false
+	for cell in Town.cells_in(Rect2i(spot, Vector2i.ONE).grow(12)):
+		if not moved and Vector2(cell).distance_to(middle) > 4.0:
+			moved = sim.move_site(site, Vector2(cell) + Vector2.ONE * (site.size - 1) / 2.0, 0.0)
+	check(moved and old.all(func(cell: Vector2i) -> bool: return sim.town.building_at(cell) != site), "left the old ground")
+	check(site.cells().all(func(cell: Vector2i) -> bool: return sim.town.building_at(cell) == site) and str(sim.town.stock.to_data()) == before, "took the new for free")
+	site.labor_left -= 1.0
+	check(not sim.town.can_move_site(site) and not sim.move_site(site, middle, 0.0), "too late once work began")
+
+
+func _meadow() -> Town:
+	var land := WorldMap.new(Vector2i(32, 32), 1)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, land.size)):
+		land.set_terrain(cell, WorldMap.Terrain.GRASS)
+	return Town.new(land)
+
+
+## ระบายทางซ้ำที่เดิมไม่เพิ่มเส้น ทางที่ตัดกันยังเป็นเส้นเดียว
+func test_painting_a_road_again_adds_no_lines() -> void:
+	var town := _meadow()
+	var along := PackedVector2Array([Vector2(8, 12), Vector2(14, 12.4), Vector2(20, 12)])
+	for i in 4:
+		town.lay_line(town.plan_line(along, Streets.Way.PLANKS, 0.9))
+	check(town.lines.size() == 1, "still one line, not %d" % town.lines.size())
+	town.lay_line(town.plan_line(PackedVector2Array([Vector2(14, 8), Vector2(14.2, 17)]), Streets.Way.PLANKS, 0.9))
+	check(town.lines.size() == 2, "a crossing cuts nothing")
+	# ทางคนละแบบทับสนิท ของใหม่แทนของเดิม
+	town.lay_line(town.plan_line(along, Streets.Way.STEPS, 0.9))
+	check(town.lines.filter(func(line: RoadLine) -> bool: return line.way == Streets.Way.PLANKS).size() == 1, "the new kind replaces the old one under it")
+
+
+## ทางไม้สองเส้นชิดกันปูเป็นทางเดียวกว้างเต็ม แถวไม้ไม่ซ้อนกัน และขอบมีแต่รอบนอก
+func test_side_by_side_roads_become_one() -> void:
+	var town := _meadow()
+	for y: float in [12.0, 12.9]:
+		town.lay_line(RoadLine.of(PackedVector2Array([Vector2(8, y), Vector2(20, y)]), Streets.Way.PLANKS, 0.9))
+	var groups := PathArea.groups_of(town.lines)
+	check(groups.size() == 1, "one patch")
+	var area := PathArea.new(groups[0], [] as Array[RoadLine])
+	var rows := area.rows(0.15, 0.08)
+	check(rows.size() == 80 and rows.all(func(row: PathArea.Row) -> bool: return row.spans.size() == 1 and row.spans[0].y - row.spans[0].x > 1.5), "every row spans both, %d rows" % rows.size())
+	var rims := area.rims(0.0, func(_at: Vector2) -> bool: return false)
+	check(rims.size() == 2 and rims.all(func(rim: PackedVector2Array) -> bool: return Array(rim).all(func(at: Vector2) -> bool: return at.y < 11.7 or at.y > 13.2)), "an edge on each side and none in the middle")
+	# ทางแยก: เส้นที่มาชนเริ่มปูจากขอบของเส้นหลัก และขอบตรงปากทางเปิด
+	town = _meadow()
+	town.lay_line(RoadLine.of(PackedVector2Array([Vector2(8, 12), Vector2(20, 12)]), Streets.Way.PLANKS, 1.0))
+	town.lay_line(RoadLine.of(PackedVector2Array([Vector2(14, 12), Vector2(14, 18)]), Streets.Way.PLANKS, 1.0))
+	area = PathArea.new(PathArea.groups_of(town.lines)[0], [] as Array[RoadLine])
+	for row in area.rows(0.15, 0.08):
+		if absf(row.fwd.y) > 0.9:
+			check(row.at.y > 12.4, "the branch starts where the main road ends")
+	check(area.rims(0.0, func(_at: Vector2) -> bool: return false).all(func(rim: PackedVector2Array) -> bool:
+		return Array(rim).all(func(at: Vector2) -> bool: return absf(at.x - 14.0) > 0.3 or at.y < 12.0)), "the mouth is open")
+
+
+## ลากผ่านของขวาง เว้นช่วงนั้นแต่ที่เหลือยังวางได้ และลากโค้งแคบไม่ลบเส้นตัวเอง
+func test_a_road_drawn_by_hand_goes_where_the_hand_goes() -> void:
+	var town := _meadow()
+	for y in range(10, 15):
+		town.world.set_terrain(Vector2i(14, y), WorldMap.Terrain.ROCK)
+	var line := town.plan_line(PackedVector2Array([Vector2(8, 12), Vector2(20, 12)]), Streets.Way.GRAVEL, 1.0)
+	check(not town.lay_line(line) and town.lay_open(line), "laid around the rock")
+	check(town.has_road(Vector2i(9, 12)) and town.has_road(Vector2i(19, 12)) and not town.has_road(Vector2i(14, 12)), "both sides but not on it")
+	var hand := BuildController.new()
+	hand._trail = PackedVector2Array([Vector2(5, 5)])
+	var tight := PackedVector2Array()
+	for i in 40:
+		tight.append(Vector2(5, 5) + Vector2(sin(i * 0.16), 1.0 - cos(i * 0.16)) * 0.6)
+	for at in tight:
+		hand._trail_on(at)
+	check(RoadLine.length_of(hand._trail) > 3.0, "a tight loop stays, %.1f long" % RoadLine.length_of(hand._trail))
+	var long := RoadLine.length_of(hand._trail)
+	for i in 10:
+		hand._trail_on(tight[38 - i])
+	check(RoadLine.length_of(hand._trail) < long - 0.5, "going back over it takes it away")
+	hand.free()
+
+
+## ของบนลานเมืองจัดเป็นคู่สมมาตรรอบน้ำพุ ไม่มีแผงขายของ ไม่ขวางปากทาง
+func test_plaza_is_set_out_in_pairs() -> void:
+	for size: Vector2i in [Vector2i(9, 7), Vector2i(7, 9), Vector2i(5, 5), Vector2i(4, 4), Vector2i(3, 3)]:
+		var town := _meadow()
+		town.stock.capacity = 5000
+		town.stock.add(Goods.Kind.WOOD, 2000)
+		town.stock.add(Goods.Kind.STONE, 2000)
+		var plaza := Rect2i(Vector2i(10, 10), size)
+		check(town.place_road(Town.cells_in(plaza), Streets.Way.COBBLE), "a plaza")
+		for i in maxi(size.x / 2, 2):
+			town.place_building(BuildingTypes.COTTAGE, plaza.position + Vector2i(i * 2, -2))
+		var things := town.street_things()
+		var kinds: Array = things.values().map(func(thing: Array) -> int: return thing[0])
+		check(kinds.count(Streets.Thing.FOUNTAIN) == 1 and kinds.count(Streets.Thing.STALL) == 0, "a fountain and no stalls at %s" % size)
+		check(kinds.count(Streets.Thing.BENCH) == 2, "two benches at %s" % size)
+		if size.x >= 5 and size.y >= 5:
+			check(kinds.count(Streets.Thing.TREE) % 2 == 0 and kinds.count(Streets.Thing.BED) % 2 == 0 and kinds.count(Streets.Thing.TREE) >= 2, "trees and beds in pairs at %s" % size)
+		var middle: Vector2i = things.keys().filter(func(cell: Vector2i) -> bool: return things[cell][0] == Streets.Thing.FOUNTAIN)[0]
+		check(things.keys().all(func(cell: Vector2i) -> bool: return cell == middle or things.has(Vector2i(2 * middle.x - cell.x, cell.y)) or things.has(Vector2i(cell.x, 2 * middle.y - cell.y))), "every one has its mirror at %s" % size)
+
+
+## บ่อน้ำของศาลากลางเว้นจากผนัง ม้านั่ง และของตกแต่ง เมื่อมีที่โล่ง
+func test_the_hall_well_has_room() -> void:
+	var sim := Simulation.new(Vector2i(32, 32), 3)
+	for cell in Town.cells_in(Rect2i(0, 0, 32, 32)):
+		sim.world.set_level(cell, 0)
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	sim.town.stock.capacity = 9000
+	for kind: int in [0, 1]:
+		sim.town.stock.add(kind, 8000)
+	var hall: Building = sim.town.buildings.values().filter(func(building: Building) -> bool: return building.type == BuildingTypes.TOWN_HALL)[0]
+	for corner: Vector2i in [hall.footprint().position - Vector2i(2, 0), hall.footprint().end + Vector2i(1, 0)]:
+		check(sim.town.place_decor(Decor.SEAT, corner), "a bench by the hall")
+	sim.water.refresh()
+	var well := sim.water.hall_well
+	check(well != Town.NOWHERE and Water.crowding(sim.town, well) == 0.0, "nothing touches the well: %s" % Water.crowding(sim.town, well))
+	check(Vector2(well).distance_to(hall.middle()) <= Water.WELL_REACH, "still by the hall")
+
+
+## ลมแรงขึ้นต้องไม่เปลี่ยนความถี่ของผ้า ไม่อย่างนั้นยิ่งเปิดเกมนานธงยิ่งสะบัดถี่
+func test_cloth_keeps_its_pace() -> void:
+	var pattern := RegEx.create_from_string("now \\* \\([^)]*power")
+	for file: String in ["leaf", "house", "realm", "grass"]:
+		var code := FileAccess.get_file_as_string("res://view3d/painted/%s.gdshader" % file)
+		check(not code.is_empty() and pattern.search(code) == null, "%s sways at one pace" % file)
+
+
 ## บริเวณหนึ่งมีกองไฟกองเดียว กองเดิมที่ใกล้กันรวมกัน ที่นั่งเต็มก็ยืนล้อม
 func test_one_fire_for_the_whole_corner() -> void:
 	var sim := _village()

@@ -516,7 +516,13 @@ func _furnish(building: Building, places: Dictionary[StringName, Array], taken: 
 		if thing == &"well":
 			# คนมาตักน้ำที่บ่อนี้จริง ที่ตั้งจึงมาจากตัวเกม
 			cell = _sim.water.hall_well
+			if cell == Town.NOWHERE:
+				continue
 			if not sides.has(cell):
+				# ห่างผนัง ตั้งกลางช่องหันเข้าหาอาคาร
+				taken[cell] = true
+				var out := Vector2(cell) - building.middle()
+				places.get_or_add(thing, []).append(Transform3D(Basis(Vector3.UP, roundf(atan2(out.x, out.y) / (PI / 2.0)) * PI / 2.0), Grid3D.to_world(Vector2(cell))))
 				continue
 		taken[cell] = true
 		var to_wall := Vector2(sides[cell])
