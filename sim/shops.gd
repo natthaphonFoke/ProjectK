@@ -10,9 +10,19 @@ signal quit(villager: Villager, type: StringName)
 signal sold(type: StringName, buyer: Villager, coins: int)
 
 const TYPES: Array[StringName] = [BuildingTypes.KITCHEN, BuildingTypes.CARVER, BuildingTypes.TAILOR, BuildingTypes.ARMORY, BuildingTypes.THEATER]
+## งานบริการของเมือง ไม่มีของขาย เมืองจ่ายค่าจ้างให้มาประจำ
+const SERVICES: Array[StringName] = [BuildingTypes.HERBALIST, BuildingTypes.BELL_HALL, BuildingTypes.GUARD_HALL]
+const DUTIES: Dictionary[StringName, String] = {
+	BuildingTypes.HERBALIST: "ดูแลคนป่วยได้คนละ 2 คน", BuildingTypes.BELL_HALL: "เฝ้าไฟและตีระฆังเรียกคน", BuildingTypes.GUARD_HALL: "เดินตรวจเมืองทุกคืน"}
+## นิสัยที่อยากทำงานนี้
+const DRAWN: Dictionary[StringName, Traits.Kind] = {
+	BuildingTypes.HERBALIST: Traits.Kind.KIND, BuildingTypes.BELL_HALL: Traits.Kind.DILIGENT, BuildingTypes.GUARD_HALL: Traits.Kind.BRAVE}
+const DUTY_HOURS := Vector2(7.5, 18.5)
+const GUARD_HOURS := Vector2(15.0, 21.0)
 const TITLES: Dictionary[StringName, String] = {
 	BuildingTypes.KITCHEN: "เชฟ", BuildingTypes.CARVER: "ช่างแกะสลัก", BuildingTypes.TAILOR: "ช่างเย็บเสื้อผ้า",
-	BuildingTypes.ARMORY: "ช่างดาบและเกราะ", BuildingTypes.THEATER: "นักแสดง"}
+	BuildingTypes.ARMORY: "ช่างดาบและเกราะ", BuildingTypes.THEATER: "นักแสดง",
+	BuildingTypes.HERBALIST: "หมอยา", BuildingTypes.BELL_HALL: "คนดับไฟ", BuildingTypes.GUARD_HALL: "ยามเมือง"}
 const WARES: Dictionary[StringName, String] = {
 	BuildingTypes.KITCHEN: "ขนมและของอร่อย", BuildingTypes.CARVER: "งานแกะสลัก", BuildingTypes.TAILOR: "เสื้อผ้าชุดใหม่",
 	BuildingTypes.ARMORY: "ดาบและเกราะ", BuildingTypes.THEATER: "ตั๋วละคร"}
@@ -113,7 +123,11 @@ func _level() -> float:
 ## ค่าจ้างต่ำสุดที่คนนี้ยอมมาทำ
 func ask_of(villager: Villager, type: StringName) -> float:
 	var ask := PAY * _level()
-	if type == BuildingTypes.THEATER:
+	if type in SERVICES:
+		ask *= 0.7 if DRAWN[type] in villager.traits else 1.0
+		if type != BuildingTypes.HERBALIST and Traits.Kind.TIMID in villager.traits:
+			ask *= 2.0
+	elif type == BuildingTypes.THEATER:
 		ask *= 0.7 if Traits.Kind.SOCIABLE in villager.traits else 1.3 if Traits.Kind.LONER in villager.traits or Traits.Kind.TIMID in villager.traits else 1.0
 	elif villager.gift == Skills.Kind.CRAFT:
 		ask *= 0.7
@@ -145,7 +159,7 @@ func tick(now: int) -> void:
 
 ## ร้านเปิดใหม่ติดใบประกาศให้หนึ่งใบ เจ้าเมืองปรับหรือปลดทีหลังได้
 func _open_new_shops() -> void:
-	for type in TYPES:
+	for type in TYPES + SERVICES:
 		for shop in _shops(type):
 			if not _known.has(shop.id):
 				_known[shop.id] = true
@@ -158,7 +172,7 @@ func _check_staff() -> void:
 		if villager.post != &"" and (Heroes.is_hero(villager) or _shops(villager.post).is_empty()
 				or offer(villager.post) < ask_of(villager, villager.post) * 0.7 or villager.unpaid >= 2):
 			_let_go(villager)
-	for type in TYPES:
+	for type in TYPES + SERVICES:
 		if staff_of(type).size() < wanted(type):
 			var who := _applicant_for(type)
 			if who:
@@ -211,6 +225,9 @@ func seek_work(villager: Villager, hour: float) -> bool:
 		return false
 	if villager.post == BuildingTypes.THEATER:
 		return hour >= SHOW_HOURS.x and hour < SHOW_HOURS.y and _go(villager, BuildingTypes.THEATER, Villager.Task.PERFORM)
+	if villager.post in SERVICES:
+		var duty := GUARD_HOURS if villager.post == BuildingTypes.GUARD_HALL else DUTY_HOURS
+		return villager.ill <= 0.0 and hour >= duty.x and hour < duty.y and _go(villager, villager.post, Villager.Task.PERFORM)
 	if hour < WORK_HOURS.x or hour >= WORK_HOURS.y:
 		return false
 	var recipe := RECIPES[villager.post]
@@ -284,6 +301,15 @@ func _go(villager: Villager, type: StringName, task: Villager.Task) -> bool:
 	return false
 
 
+## เดินไปยืนข้างอาคารชนิดนี้ ใช้กับงานของระบบอื่น
+func go_near(villager: Villager, type: StringName, task: Villager.Task, seconds: float) -> bool:
+	if not _go(villager, type, Villager.Task.PERFORM):
+		return false
+	villager.task = task
+	villager.work_left = seconds
+	return true
+
+
 func _spot_at(shop: Building, villager: Villager) -> Vector2i:
 	var best := Town.NOWHERE
 	var nearest := INF
@@ -306,7 +332,7 @@ func advance(villager: Villager, delta: float) -> void:
 		villager.drop_task()
 		return
 	if villager.task == Villager.Task.GO_TO_SHOP:
-		villager.task = Villager.Task.PERFORM if shop.type == BuildingTypes.THEATER else Villager.Task.SHOP
+		villager.task = Villager.Task.SHOP if RECIPES.has(shop.type) else Villager.Task.PERFORM
 		return
 	villager.work_left -= delta
 	if villager.work_left > 0.0:

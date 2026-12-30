@@ -442,6 +442,19 @@ func finish(building: Building) -> void:
 	_after_change()
 
 
+## ไฟไหม้หมด เหลือซากที่ต้องซ่อมด้วยแรงงาน part ของทั้งหลัง และของครึ่งหนึ่งของค่าสร้างเท่าที่คลังมี
+func burn_down(building: Building, part: float) -> void:
+	building.labor_left = building.labor_total() * part
+	building.kept = 0
+	building.ready = 0.0
+	var cost: Dictionary = BuildingTypes.HOME_COSTS[building.area()] if building.in_quarter else BuildingTypes.COSTS[building.type]
+	var paid: Dictionary[int, int] = {}
+	for kind: int in cost:
+		paid[kind] = mini(roundi(cost[kind] * part), stock.amount(kind))
+	stock.spend(paid)
+	_after_change()
+
+
 ## อาคารที่เสร็จแล้วทันที หรือยังต้องใช้แรงงาน labor คืน null ถ้าวางไม่ได้
 func place_building(type: StringName, origin: Vector2i, turned := -1, labor := 0.0) -> Building:
 	if check_building(type, origin) != BuildError.OK:
@@ -941,7 +954,7 @@ func tier_of(home: Building) -> int:
 
 func check_upgrade(cell: Vector2i) -> UpgradeError:
 	var home := home_to_upgrade(cell)
-	if home == null or home.type != BuildingTypes.COTTAGE or not home.connected or home.is_tent:
+	if home == null or home.type != BuildingTypes.COTTAGE or not home.connected or home.is_tent or home.is_burning:
 		return UpgradeError.NOT_HOME
 	if home.tier >= BuildingTypes.MAX_TIER:
 		return UpgradeError.ALREADY_FINE

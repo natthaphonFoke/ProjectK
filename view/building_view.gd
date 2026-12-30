@@ -25,6 +25,9 @@ const COLORS: Dictionary[StringName, Color] = {
 	BuildingTypes.CARVER: Color("8a8f78"),
 	BuildingTypes.TAILOR: Color("a07898"),
 	BuildingTypes.ARMORY: Color("76727c"),
+	BuildingTypes.HERBALIST: Color("6a8f8a"),
+	BuildingTypes.BELL_HALL: Color("b0604a"),
+	BuildingTypes.GUARD_HALL: Color("66788f"),
 }
 const HEIGHTS: Dictionary[StringName, float] = {
 	BuildingTypes.TOWN_HALL: 110.0,
@@ -53,6 +56,9 @@ const HEIGHTS: Dictionary[StringName, float] = {
 	BuildingTypes.CARVER: 34.0,
 	BuildingTypes.TAILOR: 34.0,
 	BuildingTypes.ARMORY: 56.0,
+	BuildingTypes.HERBALIST: 44.0,
+	BuildingTypes.BELL_HALL: 60.0,
+	BuildingTypes.GUARD_HALL: 56.0,
 }
 
 ## ความละเอียดของภาพเทียบกับขนาดในเกมที่ซูม 1 เท่า เผื่อให้คมตอนซูมเข้า

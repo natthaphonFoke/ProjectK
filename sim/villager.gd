@@ -8,7 +8,7 @@ enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
 	FIGHT, MUSTER, FLEE, HIDE, DOWN, GO_TO_RESCUE, CARRY, RECOVER,
 	PATROL, GO_TO_TRAIN, TRAIN, TEACH, LEARN,
 	FETCH_INPUT, CARRY_INPUT, CRAFT, GO_TO_TAVERN, DRINK, SET_OUT, GO_TO_FESTIVAL, CELEBRATE, SIT, LOAF,
-	GO_TO_WATER, DRAW_WATER, BRING_WATER, GO_TO_SHOP, SHOP, PERFORM, GO_TO_STUDY, STUDY }
+	GO_TO_WATER, DRAW_WATER, BRING_WATER, GO_TO_SHOP, SHOP, PERFORM, GO_TO_STUDY, STUDY, GO_TO_CARE, CARE, GO_TO_FIRE, DOUSE }
 ## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
 enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL, BUILDING, TRADE }
 
@@ -25,6 +25,7 @@ const SAVED_FIELDS: Array[String] = [
 	"hero", "valor", "skill_wait", "spirit", "next_task",
 	"talent", "gift", "ambition", "dream", "lesson", "trade", "trade_days",
 	"labor", "sold", "idle", "meals", "purse", "unpaid", "shame", "post", "post_days", "served", "craze", "mastery", "mentor", "is_master",
+	"ill", "cure", "care", "well_until", "helped",
 ]
 
 var id: int
@@ -88,6 +89,13 @@ var craze := -1
 var mastery := 0.0
 var mentor := 0
 var is_master := false
+## ป่วยมากี่วัน 0 คือสบายดี (Sickness) หายไปกี่ส่วนแล้ว คนดูแลทำให้หายวันละกี่ส่วน และไม่ป่วยซ้ำจนถึง tick ไหน
+var ill := 0.0
+var cure := 0.0
+var care := 0.0
+var well_until := 0
+## รักษาหายหรือดับไฟมาแล้วกี่ครั้งในงานบริการ
+var helped := 0
 ## งานที่ทำวันนี้ นับเป็นรอบ และวินาทีที่นั่งเล่นในเวลางาน
 var labor := 0.0
 ## งานของวันนี้ที่ได้เงินจากการขายของหน้าคลังแล้ว ไม่ได้ค่าจ้างซ้ำตอนเย็น
@@ -148,7 +156,7 @@ func best_skill() -> int:
 
 ## หิวจัดแล้วเดินและทำงานช้าลงครึ่งหนึ่ง เหนื่อยจัดช้าลงหนึ่งในสี่ บาดเจ็บช้าลงได้ถึงสี่ในสิบ
 func pace() -> float:
-	return (0.5 if hunger >= 1.0 else 1.0) * (0.75 if tiredness >= 1.0 else 1.0) * lerpf(0.6, 1.0, health)
+	return (0.5 if hunger >= 1.0 else 1.0) * (0.75 if tiredness >= 1.0 else 1.0) * lerpf(0.6, 1.0, health) * (0.75 if ill > 0.0 else 1.0)
 
 
 func speed() -> float:
@@ -159,7 +167,7 @@ func _hurry() -> float:
 	match task:
 		Task.WATCH:
 			return Watch.PACE
-		Task.FIGHT, Task.MUSTER, Task.FLEE, Task.GO_TO_RESCUE:
+		Task.FIGHT, Task.MUSTER, Task.FLEE, Task.GO_TO_RESCUE, Task.GO_TO_FIRE:
 			return Battle.RUN
 		Task.CARRY:
 			return Battle.CARRY_PACE

@@ -75,6 +75,9 @@ var leases: Leases
 var shops: Shops
 var obsession: Obsession
 var exodus: Exodus
+var pollution: Pollution
+var sickness: Sickness
+var fires: Fires
 var groves: Groves
 var siege: Siege
 var requests: Requests
@@ -169,6 +172,11 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	shops = Shops.new(self)
 	obsession = Obsession.new(self)
 	exodus = Exodus.new(self)
+	pollution = Pollution.new(self)
+	sickness = Sickness.new(self)
+	fires = Fires.new(self)
+	water.pollution = pollution
+	memories.pollution = pollution
 	wages.shops = shops
 	tavern.shops = shops
 	expeditions.left_map.connect(func(who: Villager) -> void: villager_set_out.emit(who))
@@ -245,6 +253,9 @@ func tick() -> void:
 	shops.tick(ticks)
 	obsession.tick(ticks)
 	exodus.tick(ticks)
+	pollution.tick()
+	sickness.tick(ticks)
+	fires.tick(ticks)
 	minds.is_calm = raids.is_calm()
 	if ticks % Regrowth.CHECK_TICKS == 0:
 		regrowth.update(ticks)
@@ -306,6 +317,10 @@ func tick() -> void:
 			tavern.advance(villager, STEP)
 		elif villager.task in Obsession.TASKS:
 			obsession.advance(villager, STEP)
+		elif villager.task in Sickness.TASKS:
+			sickness.advance(villager, STEP)
+		elif villager.task in Fires.TASKS:
+			fires.advance(villager, STEP)
 		elif villager.task in Shops.TASKS:
 			shops.advance(villager, STEP)
 		elif villager.task in Festival.TASKS:
@@ -328,10 +343,11 @@ func tick() -> void:
 			villager.rest_time -= STEP
 			if villager.rest_time <= 0.0 and not _decide(villager):
 				_wander(villager)
-	var dead := villagers.filter(func(v: Villager) -> bool: return _needs.is_dead(v) or Battle.is_dead(v))
+	var dead := villagers.filter(func(v: Villager) -> bool: return _needs.is_dead(v) or Battle.is_dead(v) or sickness.dying.has(v.id))
 	for villager: Villager in dead:
 		villagers.erase(villager)
-		_bury(villager, Chronicle.Kind.KILLED if Battle.is_dead(villager) else Chronicle.Kind.STARVED)
+		_bury(villager, Chronicle.Kind.KILLED if Battle.is_dead(villager) else Chronicle.Kind.DIED_ILL if sickness.dying.has(villager.id) else Chronicle.Kind.STARVED)
+	sickness.dying.clear()
 	var gone := villagers.filter(departures.has_left)
 	for villager: Villager in gone:
 		villagers.erase(villager)
@@ -384,7 +400,7 @@ func _bury(villager: Villager, how: Chronicle.Kind) -> void:
 ## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
 func _decide(villager: Villager) -> bool:
 	var now_hour := hour()
-	return departures.seek_exit(villager, now_hour) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, now_hour) or water.seek(villager, now_hour) \
+	return departures.seek_exit(villager, now_hour) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, now_hour) or sickness.seek(villager, now_hour) or water.seek(villager, now_hour) \
 		or (minds.works_late(villager, now_hour) and _work.assign(villager)) \
 		or minds.seek_practice(villager, now_hour) or obsession.seek(villager, now_hour) \
 		or neighbors.seek_company(villager, now_hour < EVENING) \
@@ -460,7 +476,7 @@ func to_data() -> Dictionary:
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
-		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(),
+		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -515,6 +531,9 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.obsession.enabled = data.get("obsession", false)
 	sim.minds.is_freelance = data.get("freelance", false)
 	sim.exodus.load_data(data.get("exodus", {}))
+	sim.pollution.load_data(data.get("pollution", {}))
+	sim.sickness.load_data(data.get("sickness", {}))
+	sim.fires.load_data(data.get("fires", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):
@@ -815,6 +834,7 @@ func _on_town_changed() -> void:
 			villager.rest_time = 0.0
 	surroundings.refresh()
 	surroundings.refresh_beauty()
+	pollution.refresh()
 	_settle()
 	battle.map_changed()
 	raids.map_changed()
@@ -831,6 +851,8 @@ func _on_town_changed() -> void:
 	crafts.drop_cancelled()
 	tavern.drop_cancelled()
 	shops.drop_cancelled()
+	sickness.drop_cancelled()
+	fires.drop_cancelled()
 	obsession.drop_cancelled()
 	festival.drop_cancelled()
 	_production.refresh()

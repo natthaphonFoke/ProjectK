@@ -9,7 +9,7 @@ signal acted(item: Dictionary, by_self: bool)
 signal vetoed(item: Dictionary)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
-enum Kind { ROAD, WELL, DECOR, BUILDING, FESTIVAL }
+enum Kind { ROAD, WELL, DECOR, BUILDING, FESTIVAL, TREES }
 
 ## เวลาที่รอให้เจ้าเมืองพิจารณา ก่อนชาวบ้านลงมือเองเมื่อเปิดโหมดอัตโนมัติ (วินาที)
 const PATIENCE := 45.0
@@ -23,6 +23,7 @@ const HOURS := Vector2(8.5, 19.5)
 const MAX_ROAD_STEPS := 14
 ## ของที่ต้องเหลือสำรองในคลังหลังสร้างอาคารหรือของตกแต่ง
 const RESERVE := 12
+const MOST_TREES := 8
 ## อาคารที่ชาวบ้านเสนอสร้างเองได้ และอัตราส่วนคนต่อหนึ่งหลัง
 const BUILDING_PEOPLE: Dictionary[StringName, float] = {
 	BuildingTypes.FARM: 10.0,
@@ -37,6 +38,9 @@ const BUILDING_PEOPLE: Dictionary[StringName, float] = {
 	BuildingTypes.CARVER: 30.0,
 	BuildingTypes.TAILOR: 30.0,
 	BuildingTypes.ARMORY: 40.0,
+	BuildingTypes.HERBALIST: 30.0,
+	BuildingTypes.BELL_HALL: 32.0,
+	BuildingTypes.GUARD_HALL: 45.0,
 }
 const BUILDING_NEEDS: Dictionary[StringName, StringName] = {
 	BuildingTypes.BAKERY: BuildingTypes.FARM,
@@ -101,7 +105,7 @@ func tick(now: int, delta: float) -> void:
 func propose_now() -> bool:
 	if not pending.is_empty() or _sim.villagers.is_empty():
 		return false
-	var builders: Array[Callable] = [_propose_road, _propose_well, _propose_building, _propose_decor, _propose_festival]
+	var builders: Array[Callable] = [_propose_road, _propose_well, _propose_trees, _propose_building, _propose_decor, _propose_festival]
 	for builder in builders:
 		var item: Dictionary = builder.call()
 		if not item.is_empty():
@@ -163,6 +167,10 @@ func _execute(by_self: bool) -> bool:
 			ok = site != null
 			if site:
 				site.keeper = int(item.who)
+		Kind.TREES:
+			var cells: Array[Vector2i] = []
+			cells.assign(item.path)
+			ok = _sim.groves.plant(cells) > 0
 		Kind.FESTIVAL:
 			ok = _sim.festival.hold(_sim.day(), _sim.hour(), _sim.raids.is_calm())
 	var proposer := _villager_by_id(int(item.who))
@@ -313,6 +321,26 @@ func _propose_well() -> Dictionary:
 	}
 
 
+## บ้านที่โดนควันหนัก: เพื่อนบ้านรวมตัวขอปลูกแนวต้นไม้คั่นโรงงาน
+func _propose_trees() -> Dictionary:
+	if _is_cooling(Kind.TREES):
+		return {}
+	var pair := _sim.pollution.worst()
+	if pair.is_empty():
+		return {}
+	var cells := _sim.pollution.screen_cells(pair[0], pair[1]).slice(0, MOST_TREES)
+	var who := _speaker(pair[0].id)
+	if cells.is_empty() or who == null:
+		return {}
+	var factory: String = BuildingTypes.NAMES[pair[1].type]
+	return {
+		"kind": Kind.TREES, "who": who.id, "who_name": who.name,
+		"title": "ชาวบ้านขอปลูกต้นไม้กันควัน%s" % factory,
+		"reason": "ควันจาก%sลอยเข้าบ้านทุกวัน ไอกันทั้งบ้าน ขอปลูกแนวต้นไม้คั่นไว้ %d ต้นนะ" % [factory, cells.size()],
+		"cell": cells[0], "path": cells, "way": 0, "target": &"", "cost": {}, "is_near_existing": false,
+	}
+
+
 ## 3) เมืองขาดอาหาร / คลังใกล้เต็ม / คนแน่นเกินกำลังอาคารเดิม: เสนอสร้างอาคารพร้อมเหตุผล (แม้มีของเดิมใกล้ๆ)
 func _propose_building() -> Dictionary:
 	var town := _sim.town
@@ -325,6 +353,8 @@ func _propose_building() -> Dictionary:
 	var choices: Array[StringName] = [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.THEATER]
 	if _sim.shops.enabled:
 		choices.append_array([BuildingTypes.KITCHEN, BuildingTypes.CARVER, BuildingTypes.TAILOR, BuildingTypes.ARMORY])
+	if _sim.sickness.enabled:
+		choices.append_array([BuildingTypes.HERBALIST, BuildingTypes.BELL_HALL, BuildingTypes.GUARD_HALL])
 	for type in choices:
 		if _is_cooling(Kind.BUILDING, type):
 			continue

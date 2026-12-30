@@ -209,6 +209,8 @@ func grow() -> bool:
 		var group := _group([lot] as Array[HomePlan.Lot], [] as Array[Building])
 		for other: HomePlan.Lot in group.lots:
 			seen[other] = true
+		if group.homes.any(func(home: Building) -> bool: return home.is_burning):
+			continue
 		if is_leased:
 			if group.homes.is_empty():
 				continue

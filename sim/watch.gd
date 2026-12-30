@@ -40,7 +40,8 @@ func guards() -> int:
 func fill(hour: float) -> void:
 	if not Rest.is_late(hour) or _villagers.size() < MIN_PEOPLE:
 		return
-	for i in ceili(float(_villagers.size()) / PEOPLE_PER_GUARD) - guards():
+	var hired := _villagers.filter(func(v: Villager) -> bool: return v.post == BuildingTypes.GUARD_HALL).size()
+	for i in ceili(float(_villagers.size()) / PEOPLE_PER_GUARD) + hired - guards():
 		var best: Villager = null
 		for villager in _villagers:
 			if _can_guard(villager) and (best == null or _willingness(villager) > _willingness(best)):
@@ -55,6 +56,7 @@ func fill(hour: float) -> void:
 func advance(villager: Villager, delta: float, hour: float) -> void:
 	if not Rest.is_late(hour) or villager.tiredness >= 1.0 or villager.hunger >= Needs.HUNGRY:
 		_memories.record(villager, Memories.Kind.KEPT_WATCH)
+		villager.served += float(villager.post == BuildingTypes.GUARD_HALL)
 		villager.drop_task()
 		return
 	villager.rest_time -= delta
@@ -77,4 +79,4 @@ func _can_guard(villager: Villager) -> bool:
 
 
 func _willingness(villager: Villager) -> float:
-	return (1.0 if Traits.Kind.BRAVE in villager.traits else 0.0) - villager.tiredness
+	return (5.0 if villager.post == BuildingTypes.GUARD_HALL else 0.0) + (1.0 if Traits.Kind.BRAVE in villager.traits else 0.0) - villager.tiredness

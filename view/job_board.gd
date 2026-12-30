@@ -42,8 +42,10 @@ func _fill() -> void:
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
-	for i in Shops.TYPES.size():
-		_rows.add_child(_card(Shops.TYPES[i], i > 0))
+	var all := Shops.SERVICES + Shops.TYPES
+	all = all.filter(func(type: StringName) -> bool: return _sim.shops.most(type) > 0) + all.filter(func(type: StringName) -> bool: return _sim.shops.most(type) == 0)
+	for i in all.size():
+		_rows.add_child(_card(all[i], i > 0))
 	reset_size.call_deferred()
 
 
@@ -69,7 +71,9 @@ func _card(type: StringName, has_line: bool) -> Control:
 	var names: Array = staff.map(func(who: Villager) -> String: return who.name)
 	var line := Kit.label(", ".join(names) if staff else "ยังไม่มีคนสมัคร" if shops.wanted(type) > 0 else "ไม่ได้เปิดรับ", 12, Kit.INK if staff else Kit.SOFT)
 	words.add_child(line)
-	if Shops.RECIPES.has(type):
+	if type in Shops.SERVICES:
+		words.add_child(Kit.label(Shops.DUTIES[type], 12, Kit.SOFT))
+	elif Shops.RECIPES.has(type):
 		var stock := 0
 		for building: Building in _sim.town.buildings.values():
 			if building.type == type:

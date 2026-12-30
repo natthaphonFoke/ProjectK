@@ -217,7 +217,7 @@ func _show_people(posts: Dictionary[int, int]) -> void:
 	if heroes:
 		_add_row(_others, Kit.glyph(&"shield"), "ฮีโร่", heroes, 0, str(heroes.size()))
 	var free: Array[Villager] = _sim.villagers.filter(func(who: Villager) -> bool: return who.trade == -1 and who.post == &"" and not Heroes.is_hero(who))
-	for type in Shops.TYPES:
+	for type in Shops.SERVICES + Shops.TYPES:
 		var staff := _sim.shops.staff_of(type)
 		if _sim.shops.wanted(type) > 0:
 			_add_row(_others, Kit.picture(StringName("card_" + type)), Shops.TITLES[type], staff, _sim.shops.wanted(type) - staff.size(), "%d/%d" % [staff.size(), _sim.shops.wanted(type)])

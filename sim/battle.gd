@@ -28,6 +28,8 @@ const BOW_REACH := 5.0
 const SIGHT := 8.0
 const NIGHT_SIGHT := 4.5
 const GUARD_SIGHT := 10.0
+## ยามที่ฝึกจากหอพิทักษ์เห็นไกลขึ้นอีก
+const HALL_SIGHT := 3.0
 ## หอยามเห็นไกลเท่ากันทั้งกลางวันและกลางคืน และยิงถึงเท่านี้
 const TOWER_SIGHT := 17.0
 const TOWER_REACH := 9.0
@@ -338,7 +340,7 @@ func _look_out(is_night: bool) -> void:
 				continue
 			var sight := NIGHT_SIGHT if is_night else SIGHT
 			if who.task == Villager.Task.WATCH or who.task == Villager.Task.PATROL:
-				sight = GUARD_SIGHT
+				sight = GUARD_SIGHT + (HALL_SIGHT if who.post == BuildingTypes.GUARD_HALL else 0.0)
 			elif enemy.kind == Foe.Kind.THIEF:
 				sight *= SNEAK
 			if who.position.distance_to(enemy.position) <= sight:

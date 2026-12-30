@@ -173,8 +173,10 @@ func _decorate(turned: Basis, half: float) -> void:
 
 
 ## ควันจากปล่องไฟ on คือมีคนก่อไฟอยู่
-func set_smoking(on: bool) -> void:
+func set_smoking(on: bool, wind := Vector2.ZERO) -> void:
 	for smoke: CPUParticles3D in BuildingModels.smokes(_model):
+		if wind != Vector2.ZERO and smoke.is_inside_tree():
+			smoke.direction = smoke.global_basis.inverse() * Vector3(wind.x * 0.55, 1.0, wind.y * 0.55)
 		smoke.emitting = on and visible
 
 

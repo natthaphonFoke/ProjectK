@@ -81,7 +81,7 @@ func _fill(sim: Simulation) -> void:
 
 static func summary(sim: Simulation) -> String:
 	var fallen := sim.chronicle.entries.filter(func(entry: Dictionary) -> bool:
-		return entry.kind in [Chronicle.Kind.STARVED, Chronicle.Kind.KILLED, Chronicle.Kind.LOST_FAR])
+		return entry.kind in [Chronicle.Kind.STARVED, Chronicle.Kind.DIED_ILL, Chronicle.Kind.KILLED, Chronicle.Kind.LOST_FAR])
 	return "\n".join([
 		"จากคนสิบคนในทุ่งหญ้า สู่นครที่มีชาวเมือง %d คน ใน %d วัน" % [sim.residents().size(), sim.eras.won_day],
 		"ทุกคนอยู่กันครบ ไม่มีใครต้องจากไป" if fallen.is_empty() else "เราจะไม่ลืมผู้ที่จากไป %d คน" % fallen.size(),

@@ -226,6 +226,13 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.zones.changed.connect(_show_zones)
 	_show_zones()
 	build.preview_changed.connect(_show_preview)
+	var fire := FireView.new()
+	add_child(fire)
+	fire.top_of = func(id: int) -> Vector3: return _buildings[id].crown()
+	fire.setup(sim)
+	sim.town.changed.connect(func() -> void:
+		if build.shows_air:
+			_show_preview())
 
 
 ## เนินเตี้ยหรือลำธารตรงนี้เปลี่ยน ต้นไม้ หญ้า และน้ำวาดใหม่
@@ -684,7 +691,7 @@ func _refresh_smoke() -> void:
 			lit = _is_within(HOME_FIRE) and homes.any(func(b: Building) -> bool: return lived_in.has(b.id))
 		else:
 			lit = building.connected and _is_within(WORK_FIRE)
-		view.set_smoking(lit)
+		view.set_smoking(lit, _sim.pollution.wind() if _sim.pollution.enabled else Vector2.ZERO)
 
 
 func _is_within(spans: Array[Vector2]) -> bool:

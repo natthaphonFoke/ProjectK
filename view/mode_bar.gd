@@ -208,7 +208,20 @@ func _choose_flag(name: StringName) -> void:
 	_controller.select_tool(BuildController.Tool.NONE if _controller.tool == FLAGS[name] else FLAGS[name])
 
 
+## ปุ่มดูอากาศมีเฉพาะเมืองที่เปิดระบบมลพิษ
+func _add_air() -> void:
+	if cards.has(&"air") or not _controller.sim.pollution.enabled:
+		return
+	var card := _add(Mode.CARE, 0, &"air", Kit.picture(&"water"), "อากาศและน้ำ", "ดูว่าควัน กลิ่น และน้ำเสียไปถึงไหน\nม่วงควัน เหลืองกลิ่น เขียวน้ำเสีย")
+	card.toggle_mode = true
+	card.toggled.connect(func(on: bool) -> void: _controller.shows_air = on)
+	mode_changed.connect(func() -> void:
+		if mode != Mode.CARE:
+			card.button_pressed = false)
+
+
 func _refresh() -> void:
+	_add_air()
 	var order := _controller.sim.battle.order
 	for name in ORDERS:
 		cards[name].is_picked = order == ORDERS[name] or (FLAGS.has(name) and _controller.tool == FLAGS[name])

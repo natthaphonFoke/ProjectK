@@ -6195,3 +6195,145 @@ func test_every_neighbour_town_has_its_own_look() -> void:
 	for style in TownPictures.STYLES:
 		for kind: String in ["house", "manor"]:
 			check(ResourceLoader.exists("res://assets/models/rival_%s_%s.glb" % [style, kind]), "%s %s model" % [style, kind])
+
+
+func test_smoke_follows_the_wind_and_dirt_runs_downstream() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	var town := sim.town
+	var air := sim.pollution
+	check(air.map().is_empty() and air.feelings(1).is_empty(), "off until the game turns it on")
+	air.enabled = true
+	var wind := air.wind()
+	check(air.smoke_at(wind * 5.0, Vector2.ZERO, 1.0) > 0.4, "downwind")
+	check(air.smoke_at(-wind * 5.0, Vector2.ZERO, 1.0) == 0.0, "upwind stays clean")
+	check(air.smoke_at(wind * 11.0, Vector2.ZERO, 1.0) == 0.0, "too far")
+	# ลำธารทำมือ ไหลจากซ้ายไปขวา
+	town.brooks.all.clear()
+	var brook := Brooks.Brook.new()
+	for i in 20:
+		brook.points.append(Vector2(20 + i, 40))
+		brook.covered.append(false)
+	town.brooks.all.append(brook)
+	var spilled := air._spilled_by(Rect2i(28, 37, 2, 2))
+	check(Vector2i(35, 40) in spilled and Vector2i(22, 40) not in spilled, "only below the works")
+	var data := sim.to_data()
+	check(Simulation.from_data(data).pollution.enabled, "saved")
+
+
+func test_villagers_plant_trees_against_smoke() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	var air := sim.pollution
+	air.enabled = true
+	var found := false
+	for home: Building in sim.town.buildings.values():
+		if home.type != BuildingTypes.COTTAGE:
+			continue
+		for cell in Town.cells_in(home.footprint().grow(8)):
+			var plan := sim.town.plan_building(BuildingTypes.SMITHY, cell)
+			if not found and home in air.homes_hit(BuildingTypes.SMITHY, plan.footprint()) and sim.town.check_free(plan) == Town.BuildError.OK:
+				var smithy := sim.town.place_building(BuildingTypes.SMITHY, cell)
+				smithy.connected = true
+				air.refresh()
+				found = air.level_of(home.id, Pollution.Kind.SMOKE) >= Pollution.BAD and not air.screen_cells(home, smithy).is_empty()
+				if not found:
+					sim.town.demolish(cell)
+	check(found, "a smithy smokes a home")
+	if not found:
+		return
+	var pair := air.worst()
+	var before := air.level_of(pair[0].id, Pollution.Kind.SMOKE)
+	sim.initiatives.enabled = true
+	sim.initiatives.pending = sim.initiatives._propose_trees()
+	check(not sim.initiatives.pending.is_empty(), "they ask")
+	check(sim.initiatives.approve(), "planted")
+	pair[1].connected = true
+	air.refresh()
+	check(air.level_of(pair[0].id, Pollution.Kind.SMOKE) < before, "less smoke")
+
+
+func test_sick_people_are_looked_after() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	sim.shops.enabled = true
+	sim.sickness.enabled = true
+	var who := sim.villagers[0]
+	sim.sickness.infect(who)
+	check(who.pace() < 1.0 and sim.sickness.patients() == [who], "ill and slow")
+	var hut := _place(sim, BuildingTypes.HERBALIST)
+	check(hut != null, "a herb house")
+	var nurse := sim.villagers[1]
+	nurse.post = BuildingTypes.HERBALIST
+	who.drop_task()
+	check(sim.sickness.seek(who, 10.0) and who.task == Villager.Task.GO_TO_CARE, "walks to the herb house")
+	who.position = Vector2(who.work_cell)
+	who.path.clear()
+	for i in 200:
+		if who.task != Villager.Task.NONE:
+			sim.sickness.advance(who, 0.1)
+	check(who.care == Sickness.STAFF_CARE, "treated")
+	for i in 125:
+		sim.sickness._go_on(who, 1.0 / 60.0, sim.ticks)
+		if who.ill == 0.0:
+			break
+	check(who.ill == 0.0 and nurse.helped == 1 and who.well_until > sim.ticks, "well after two days")
+	nurse.helped = Sickness.HERO_CURES - 1
+	var room := sim.heroes.count() < sim.heroes.limit()
+	sim.sickness.infect(who)
+	who.care = Sickness.STAFF_CARE
+	sim.sickness._heal(who, sim.ticks)
+	check(not room or nurse.hero == Heroes.Kind.HEALER, "many cures wake a healer")
+	# ไม่มีใครดูแลนานเกินไป
+	var alone := sim.villagers[2]
+	sim.sickness.infect(alone)
+	alone.ill = Sickness.DEADLY_DAYS + 1.0
+	sim.sickness.dying[alone.id] = true
+	sim.tick()
+	check(alone not in sim.villagers and sim.chronicle.entries.any(func(e: Dictionary) -> bool: return e.kind == Chronicle.Kind.DIED_ILL), "remembered")
+
+
+func test_neighbors_put_out_a_fire() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	sim.fires.enabled = true
+	sim.shops.enabled = true
+	sim.raids.peaceful = false
+	var home: Building = null
+	for building: Building in sim.town.buildings.values():
+		if sim.fires.can_burn(building):
+			home = building
+	check(home != null, "a home that burns")
+	for i in 6:
+		sim.villagers[i].drop_task()
+		sim.villagers[i].traits.assign([])
+		sim.villagers[i].health = 1.0
+		sim.villagers[i].post = BuildingTypes.BELL_HALL
+	sim.fires.ignite(home)
+	check(sim.villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.GO_TO_FIRE).size() >= 4, "people run to help")
+	var copy := Simulation.from_data(sim.to_data())
+	check(copy.fires.burning.has(home.id), "still burning after loading")
+	check(home.is_burning and copy.town.buildings[home.id].is_burning, "a burning home is not joined or raised")
+	for i in 1500:
+		sim.tick()
+		if sim.fires.burning.is_empty():
+			break
+	check(sim.fires.burning.is_empty() and home.is_done(), "put out in time")
+	check(sim.villagers.any(func(v: Villager) -> bool: return v.helped > 0), "the crew remembers")
+	# ไม่มีใครมา
+	sim.fires.burning[home.id] = 0.999
+	for v in sim.villagers:
+		v.ill = 0.5
+		v.drop_task()
+	sim.fires._burn(1.0)
+	check(not home.is_done() and home.labor_left > 0.0, "a ruin to rebuild")
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.home != home.id), "nobody sleeps in a ruin")
+
+
+func test_the_guard_hall_adds_night_guards() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	var usual := ceili(float(sim.villagers.size()) / Watch.PEOPLE_PER_GUARD)
+	for v in sim.villagers:
+		v.drop_task()
+		v.tiredness = 0.1
+		v.hunger = 0.0
+		v.traits.assign([])
+	sim.villagers[3].post = BuildingTypes.GUARD_HALL
+	sim.watch.fill(23.0)
+	check(sim.watch.guards() == usual + 1 and sim.villagers[3].task == Villager.Task.WATCH, "the hired guard walks first")

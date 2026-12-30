@@ -479,6 +479,22 @@ func _watch_stories() -> void:
 	sim.obsession.enabled = true
 	sim.minds.is_freelance = true
 	sim.exodus.enabled = true
+	sim.pollution.enabled = true
+	sim.sickness.enabled = true
+	sim.fires.enabled = true
+	sim.sickness.caught.connect(func(who: Villager) -> void:
+		_messages.post("%s ไม่สบาย" % who.name + ("" if sim.sickness.staff() else " เรือนสมุนไพรช่วยให้หายเร็วขึ้น"), Kit.WARN))
+	sim.sickness.worsened.connect(func(who: Villager) -> void:
+		_messages.post("%s อาการทรุด ไม่มีใครดูแล" % who.name, Kit.BAD))
+	sim.fires.started.connect(func(building: Building) -> void:
+		_speed_bar.slow_down()
+		_world.look_at_cell(building.origin)
+		_news.announce(Announcer.Kind.DANGER, "ไฟไหม้!", BuildingTypes.NAMES[building.type]))
+	sim.fires.put_out.connect(func(building: Building, helpers: Array[Villager]) -> void:
+		_messages.post("ดับไฟที่%sได้แล้ว ช่วยกัน %d คน" % [BuildingTypes.NAMES[building.type], helpers.size()], Kit.GOOD))
+	sim.fires.burnt.connect(func(building: Building) -> void:
+		sim.chronicle.add(Chronicle.Kind.FIRE, "ไฟไหม้%sจนเหลือแต่ซาก" % BuildingTypes.NAMES[building.type])
+		_messages.post("%sไหม้หมดแล้ว ชาวบ้านจะช่วยกันซ่อม" % BuildingTypes.NAMES[building.type], Kit.BAD))
 	if sim.ticks == 0 and sim.town.quarter.is_empty():
 		sim.leases.start_camp()
 		sim.exodus.park_wagon()
@@ -943,4 +959,6 @@ func _neighbors_text(house: Building) -> String:
 	var noise := sim.surroundings.level_of(house.id)
 	if noise > 0.0:
 		text += "\n%s (%s)" % [sim.surroundings.reason_of(house.id), "รบกวนมาก" if noise >= 0.5 else "รบกวนเล็กน้อย"]
+	for feeling in sim.pollution.feelings(house.id):
+		text += "\n" + str(feeling.text)
 	return text

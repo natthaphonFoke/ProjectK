@@ -337,6 +337,13 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		pose = CRAFT_POSES.get(villager.work_kind, &"cook")
 		tool = CRAFT_TOOLS.get(villager.work_kind, &"ladle")
 		rate *= 0.8
+	elif villager.task == Villager.Task.DOUSE:
+		pose = &"work"
+		tool = &""
+		rate *= 1.4
+	elif villager.task == Villager.Task.CARE or villager.task == Villager.Task.PERFORM and villager.post in Shops.SERVICES:
+		pose = &"cook" if villager.post == BuildingTypes.HERBALIST and villager.task == Villager.Task.PERFORM else &"idle"
+		tool = &"ladle" if pose == &"cook" else &""
 	elif villager.task == Villager.Task.PERFORM:
 		pose = &"play"
 		tool = &"lute"

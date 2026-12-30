@@ -50,6 +50,8 @@ const POST_COLOR := Color(0.95, 0.72, 0.25, 0.55)
 ## ระยะรบกวนของโรงงาน และบ้านหรือโรงงานที่เกี่ยวข้อง
 const WATER_COLOR := Color(0.35, 0.75, 1.0, 0.34)
 const NOISE_COLOR := Color(1.0, 0.62, 0.2, 0.55)
+## ควัน กลิ่น น้ำเสีย ตาม Pollution.Kind
+const AIR_COLORS: Array[Color] = [Color("8a3fc0"), Color("e09a14"), Color("6fae10")]
 ## ย่านบ้านที่ระบายแล้ว และแปลงที่ยังรอของ
 const QUARTER_COLOR := Color(1.0, 0.93, 0.76, 0.17)
 const LOT_COLOR := Color(1.0, 0.97, 0.88, 0.75)
@@ -133,6 +135,11 @@ var road_width: int:
 var line_width: float:
 	get:
 		return ROADS[STONE_SIZES[road_size - 1]][3] if road_choice in STONE_SIZES else ROADS[road_choice][3] * road_size
+## เปิดดูอากาศและน้ำทั้งเมืองอยู่ไหม
+var shows_air := false:
+	set(on):
+		shows_air = on
+		preview_changed.emit()
 var _hover := NO_CELL
 var _point := Vector2(NO_CELL)
 var _plan: Building
@@ -411,6 +418,11 @@ func hint_text() -> String:
 		lines.append("ใกล้%s คนในบ้านจะไม่ค่อยพอใจ" % BuildingTypes.NAMES[near[0].type])
 	elif not near.is_empty():
 		lines.append("รบกวนบ้านใกล้ๆ %d หลัง วางห่างกว่านี้หรือให้มีป่าคั่นจะดีกว่า" % near.size())
+	var smoked := sim.pollution.homes_hit(building_type, _building_rect())
+	if not smoked.is_empty():
+		lines.append("ลมพัดไป%s บ้าน %d หลังจะโดนควันหรือกลิ่น" % [Pollution.WIND_NAMES[int(sim.season())], smoked.size()])
+	if sim.pollution.would_spill(building_type, _building_rect()):
+		lines.append("น้ำเสียจะไหลลงท้ายน้ำ คนที่ตักน้ำตรงนั้นป่วยง่าย")
 	if building_type == BuildingTypes.COTTAGE and sim.water.is_dry(_building_rect()):
 		lines.append(DRY_HINT)
 	if not town.is_by_road(planned_building()):
@@ -746,6 +758,8 @@ func _drag_rect() -> Rect2i:
 ## สิ่งที่ต้องวาดบนพื้นตอนนี้ แต่ละชิ้นคือ {rect, color, filled}
 func marks() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
+	if shows_air:
+		result = _air_marks()
 	match tool:
 		Tool.HOMES:
 			var erasing := is_erasing()
@@ -805,6 +819,15 @@ func marks() -> Array[Dictionary]:
 				result.append(_outline(_building_rect().grow(roundi(Battle.TOWER_REACH)), FLAG_COLORS[Tool.FLAG_DEFEND]))
 			if building_type in [BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.THEATER]:
 				result.append(_outline(_building_rect().grow(Surroundings.CHEER_RANGES[building_type] - 1), OK_COLOR))
+			if sim.pollution.enabled and (Pollution.SMOKE.has(building_type) or Pollution.SMELL.has(building_type)):
+				var middle := Vector2(_building_rect().position) + Vector2(_building_rect().size - Vector2i.ONE) / 2.0
+				if Pollution.SMOKE.has(building_type):
+					for cell in Town.cells_in(_building_rect().grow(ceili(Pollution.SMOKE_REACH))):
+						var level := sim.pollution.smoke_at(cell, middle, Pollution.SMOKE[building_type])
+						if level >= Pollution.FELT and town.world.in_bounds(cell):
+							result.append(_air_mark(cell, Pollution.Kind.SMOKE, level))
+				for home in sim.pollution.homes_hit(building_type, _building_rect()):
+					result.append({"rect": home.footprint().grow(1), "color": NOISE_COLOR, "filled": true})
 			for other in _noise_partners():
 				result.append({"rect": other.footprint().grow(1), "color": NOISE_COLOR, "filled": true})
 			result.append(_fill_building(planned_building(), can_place()))
@@ -838,6 +861,21 @@ func marks() -> Array[Dictionary]:
 		Tool.ZONE_CLEAR:
 			result.append(_outline(_drag_rect(), BAD_COLOR))
 	return result
+
+
+## ควัน กลิ่น และน้ำเสียทั้งเมืองเป็นสีบนพื้น
+func _air_marks() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	var all := sim.pollution.map()
+	for cell in all:
+		for kind: Pollution.Kind in all[cell]:
+			found.append(_air_mark(cell, kind, all[cell][kind]))
+	return found
+
+
+## ความเข้มมีสามขั้น ช่องขั้นเดียวกันจึงรวมเป็นผืนเดียว
+func _air_mark(cell: Vector2i, kind: Pollution.Kind, level: float) -> Dictionary:
+	return {"rect": Rect2i(cell, Vector2i.ONE), "color": Color(AIR_COLORS[kind], 0.26 + 0.14 * clampi(int(level * 3.0), 0, 2)), "filled": true}
 
 
 ## แถบตามเส้นที่ลาก ช่วงที่วางไม่ได้เป็นสีแดง

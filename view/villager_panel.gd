@@ -307,7 +307,15 @@ static func activity(villager: Villager) -> String:
 		Villager.Task.SHOP:
 			return "กำลังเลือกซื้อของ"
 		Villager.Task.PERFORM:
-			return "กำลังแสดงที่โรงละคร"
+			return "กำลังแสดงที่โรงละคร" if villager.post == BuildingTypes.THEATER else "ประจำอยู่ที่" + BuildingTypes.NAMES.get(villager.post, "งาน")
+		Villager.Task.GO_TO_CARE:
+			return "กำลังไปหาหมอ"
+		Villager.Task.CARE:
+			return "ให้หมอยาดูอาการ"
+		Villager.Task.GO_TO_FIRE:
+			return "กำลังวิ่งไปช่วยดับไฟ"
+		Villager.Task.DOUSE:
+			return "กำลังสาดน้ำดับไฟ"
 		Villager.Task.GO_TO_TAVERN:
 			return "กำลังไปโรงเตี๊ยม"
 		Villager.Task.DRINK:

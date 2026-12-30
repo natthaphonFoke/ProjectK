@@ -29,6 +29,9 @@ const KITCHEN := &"kitchen"
 const CARVER := &"carver"
 const TAILOR := &"tailor"
 const ARMORY := &"armory"
+const HERBALIST := &"herbalist"
+const BELL_HALL := &"bell_hall"
+const GUARD_HALL := &"guard_hall"
 
 const NAMES: Dictionary[StringName, String] = {
 	TOWN_HALL: "ศาลากลาง",
@@ -57,6 +60,9 @@ const NAMES: Dictionary[StringName, String] = {
 	CARVER: "ร้านแกะสลัก",
 	TAILOR: "ร้านตัดเสื้อ",
 	ARMORY: "ร้านดาบและเกราะ",
+	HERBALIST: "เรือนสมุนไพร",
+	BELL_HALL: "หอระฆังไฟ",
+	GUARD_HALL: "หอพิทักษ์",
 }
 
 const SIZES: Dictionary[StringName, int] = {
@@ -86,13 +92,16 @@ const SIZES: Dictionary[StringName, int] = {
 	CARVER: 2,
 	TAILOR: 2,
 	ARMORY: 3,
+	HERBALIST: 2,
+	BELL_HALL: 2,
+	GUARD_HALL: 3,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
 const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER, FISHERY, ORCHARD, TRAINING_YARD, BAKERY, PASTURE, WEAVER, TAVERN,
-	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, THEATER, WATCHTOWER, CASTLE, KITCHEN, CARVER, TAILOR, ARMORY]
+	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, THEATER, WATCHTOWER, CASTLE, KITCHEN, CARVER, TAILOR, ARMORY, HERBALIST, BELL_HALL, GUARD_HALL]
 ## สร้างได้ตั้งแต่ยุคไหน (Eras.Era) ที่ไม่มีในนี้สร้างได้ตั้งแต่เริ่ม
-const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, THEATER: 1, WATCHTOWER: 1, CASTLE: 2, ARMORY: 1}
+const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, THEATER: 1, WATCHTOWER: 1, CASTLE: 2, ARMORY: 1, GUARD_HALL: 1}
 ## สร้างได้หลังเดียว
 const SINGLE: Array[StringName] = [TOWN_HALL, CASTLE]
 
@@ -124,6 +133,9 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	CARVER: {Goods.Kind.WOOD: 35, Goods.Kind.STONE: 10},
 	TAILOR: {Goods.Kind.WOOD: 35, Goods.Kind.STONE: 15},
 	ARMORY: {Goods.Kind.WOOD: 50, Goods.Kind.STONE: 40},
+	HERBALIST: {Goods.Kind.WOOD: 30, Goods.Kind.STONE: 15},
+	BELL_HALL: {Goods.Kind.WOOD: 30, Goods.Kind.STONE: 25},
+	GUARD_HALL: {Goods.Kind.WOOD: 45, Goods.Kind.STONE: 50},
 }
 ## แรงงานก่อสร้าง หน่วยเป็นวินาทีของหนึ่งคน
 const LABOR: Dictionary[StringName, float] = {
@@ -152,6 +164,9 @@ const LABOR: Dictionary[StringName, float] = {
 	CARVER: 80.0,
 	TAILOR: 90.0,
 	ARMORY: 130.0,
+	HERBALIST: 85.0,
+	BELL_HALL: 90.0,
+	GUARD_HALL: 130.0,
 }
 
 ## ความจุต่อทรัพยากรหนึ่งชนิดที่อาคารเพิ่มให้คลังรวม
@@ -187,6 +202,9 @@ const HINTS: Dictionary[StringName, String] = {
 	CARVER: "เอาไม้มาแกะเป็นของแต่งบ้านขาย",
 	TAILOR: "เอาผ้ามาตัดเสื้อขาย ต้องมีโรงทอผ้าก่อน",
 	ARMORY: "เอาเครื่องมือมาทำดาบและเกราะ ฮีโร่และคนกล้าชอบซื้อ ต้องมีโรงตีเหล็กก่อน",
+	HERBALIST: "หมอยาดูแลคนป่วย หายเร็วขึ้นสองเท่า รับหมอได้ 2 คน",
+	BELL_HALL: "ตีระฆังเรียกคนทั้งเมืองมาดับไฟ คนประจำหอดับไฟเก่ง",
+	GUARD_HALL: "ยามเดินตรวจทุกคืน เห็นหัวขโมยก่อนถึงคลัง",
 	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",
 }
 ## จำนวนคนที่อยู่ได้

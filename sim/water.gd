@@ -23,9 +23,13 @@ const WIDE_OPEN := 0.5
 const TRIES := 6
 ## บ่อเดียวใช้ได้หลายหลัง ละแวกเดียวกันจึงเตือนหลังเดียว
 const TELL_APART := 7.0
+## ที่ตักน้ำที่น้ำเสียเหมือนไกลออกไปอีกเท่านี้
+const FOUL_FAR := 100.0
 
 ## บ่อข้างศาลากลาง มีมาแต่แรก ย้ายไปช่องว่างอื่นเองถ้าถูกสร้างทับ Town.NOWHERE ถ้ารอบศาลากลางเต็มหมด
 var hall_well := Town.NOWHERE
+## ตั้งโดย Simulation น้ำเสียตักเป็นที่สุดท้าย
+var pollution: Pollution
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
@@ -168,6 +172,14 @@ func is_short(home: int) -> bool:
 	return building != null and building.type == BuildingTypes.COTTAGE and building.is_open() and _spots_of(building).is_empty()
 
 
+## จุดในน้ำที่บ้านนี้ใช้ตัก Town.NOWHERE ถ้าไม่มี
+func source_for(home: int) -> Vector2:
+	var building: Building = _town.buildings.get(home)
+	if building == null or building.type != BuildingTypes.COTTAGE or not building.is_open() or _spots_of(building).is_empty():
+		return Vector2(Town.NOWHERE)
+	return looks_at(_spots_of(building)[0])
+
+
 ## จุดในน้ำที่คนตักหันหา
 func looks_at(cell: Vector2i) -> Vector2:
 	var spot: Vector3 = _spots.get(cell, Vector3(cell.x, cell.y + 1.0, 0))
@@ -208,7 +220,7 @@ func _spots_of(home: Building) -> Array:
 			continue
 		var far := gap(home, cell)
 		if far <= _spots[cell].z and doors.any(func(door: Vector2i) -> bool: return _pathfinder.is_reachable(door, cell)):
-			found.append(Vector3(far, cell.x, cell.y))
+			found.append(Vector3(far + (FOUL_FAR if pollution and pollution.is_foul(looks_at(cell)) else 0.0), cell.x, cell.y))
 	found.sort()
 	_near[home.id] = found.map(func(spot: Vector3) -> Vector2i: return Vector2i(int(spot.y), int(spot.z)))
 	return _near[home.id]
