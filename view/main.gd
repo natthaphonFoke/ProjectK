@@ -1107,9 +1107,15 @@ func _update_info() -> void:
 	if building and BuildingTypes.PRODUCES.has(building.type):
 		info += "\n%s: %sพร้อมเก็บ %d/%d" % [BuildingTypes.NAMES[building.type],
 			Goods.NAMES[BuildingTypes.PRODUCES[building.type]], int(building.ready), int(Production.MAX_READY)]
+		if building.type == BuildingTypes.HUNTER:
+			var ground := sim.hunting.cells_of(building.footprint()).size()
+			info += "\n%s" % ("ล่าในเขตที่ระบาย %d ช่อง" % ground if ground > 0 else "ล่าในป่ารอบกระท่อม ระบายเขตล่าสัตว์เลือกป่าเองได้")
 		var growth := Seasons.growth(building.type, sim.season())
 		if growth != 1.0:
 			info += "\n%s โต%s %d%%" % [Seasons.NAMES[sim.season()], "ไวขึ้น" if growth > 1.0 else "ช้าลง", roundi(absf(growth - 1.0) * 100.0)]
+		if building.efficiency > 1.0:
+			var land := sim.virtues.main_kind(building.cells())
+			info += "\n%s ได้ผล %d%%" % [Virtues.NAMES[land] if land != -1 else "คาบที่ดี", roundi(building.efficiency * 100.0)]
 		if building.efficiency < 1.0:
 			info += " (%sน้อย ได้ %d%%)" % ["หิน" if building.type == BuildingTypes.MINE else "ป่า", roundi(building.efficiency * 100.0)]
 	var starving := sim.villagers.filter(func(v: Villager) -> bool: return v.hunger >= 1.0)

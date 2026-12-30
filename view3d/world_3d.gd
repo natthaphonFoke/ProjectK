@@ -39,6 +39,8 @@ var _build: BuildController
 var _ground := GroundView.new()
 var _zones := MarksView.new(0.035)
 var _preview := MarksView.new(0.055)
+## เขตล่าสัตว์อยู่บนป่าเสมอ ต้นไม้บังพื้นมิด จึงระบายสีที่ระดับพุ่มใบ
+var _canopy := MarksView.new(1.8, true)
 var _cursor := ChalkRing.new()
 ## เส้นทองรอบบ้านที่เปิดการ์ดอยู่
 var _chosen := ChalkRing.new(Color("ffd45e"))
@@ -147,7 +149,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.town.changed.connect(_show_wagon)
 	sim.exodus.parked.connect(_show_wagon)
 	add_child(_sounds)
-	for marks: Node3D in [_zones, _cursor, _chosen, _preview]:
+	for marks: Node3D in [_zones, _cursor, _chosen, _preview, _canopy]:
 		add_child(marks)
 	_ring.mesh = _ring_mesh()
 	_arrow.mesh = _arrow_mesh()
@@ -235,6 +237,9 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 		return _buildings[site.id].crown() if _buildings.has(site.id) else Grid3D.to_world(site.middle()), _plans)
 	marks.move_requested.connect(site_move_requested.emit)
 	add_child(marks)
+	var virtues := VirtuesView.new()
+	add_child(virtues)
+	virtues.setup(sim, build)
 	build.preview_changed.connect(_show_preview)
 	var fire := FireView.new()
 	add_child(fire)
@@ -855,7 +860,10 @@ func _show_preview() -> void:
 		_last_tool = _build.tool
 		_last_shift = shift
 		_show_lots()
-	_preview.show_marks(_build.marks())
+	var marks := _build.marks()
+	var over := marks.filter(func(mark: Dictionary) -> bool: return mark.has("on_trees"))
+	_canopy.show_marks(over)
+	_preview.show_marks(marks if over.is_empty() else marks.filter(func(mark: Dictionary) -> bool: return not mark.has("on_trees")))
 	_ground.show_grid(_build.tool != BuildController.Tool.NONE)
 	var planned := _build.planned_building()
 	var is_decor := _build.tool == BuildController.Tool.DECOR

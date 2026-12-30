@@ -404,6 +404,11 @@ func _paint_yards() -> void:
 		# รอบกองไฟของหมู่บ้านเป็นวงดินเล็กๆ นอกนั้นเป็นหญ้า
 		_paved.set_pixelv(spot, Color(0, 1.0 if _sim.town.era > 0 else 0.30, 0))
 	if Look.painted:
+		# แปลงผักเป็นดินขุด ไม่ใช่ฟาง
+		for cell in WheatLand.greens(_sim.town, WheatLand.cells(_sim.town)):
+			var bed := cell + Vector2i(PAD, PAD)
+			var before := _paved.get_pixelv(bed)
+			_paved.set_pixelv(bed, Color(before.r, maxf(before.g, 0.55), before.b))
 		for cell in WheatLand.straw(_sim.town):
 			var dot := cell + Vector2i(PAD, PAD)
 			var was := _paved.get_pixelv(dot)

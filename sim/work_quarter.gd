@@ -188,7 +188,7 @@ func _place_for(type: StringName) -> Vector2i:
 			continue
 		var score := -middle.distance_to(origin) * 0.01
 		if type == BuildingTypes.HUNTER or type == BuildingTypes.MINE or type == BuildingTypes.FISHERY:
-			var good := Production.hunting_efficiency(town.world, rect) if type == BuildingTypes.HUNTER else Production.fishing_efficiency(town.world, rect) if type == BuildingTypes.FISHERY else Production.mining_efficiency(town.world, rect)
+			var good := _sim.hunting.efficiency(rect) if type == BuildingTypes.HUNTER else Production.fishing_efficiency(town.world, rect) if type == BuildingTypes.FISHERY else Production.mining_efficiency(town.world, rect)
 			if good < GOOD_PLACE:
 				continue
 			score += good

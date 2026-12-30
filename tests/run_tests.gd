@@ -5345,6 +5345,99 @@ func test_cloth_keeps_its_pace() -> void:
 		check(not code.is_empty() and pattern.search(code) == null, "%s sways at one pace" % file)
 
 
+## จุดเด่นของพื้นที่เป็นผืนใหญ่ไม่กี่ผืน ไม่ซ้อนกัน ได้ผลมากขึ้นและไม่มีโทษ เซฟแล้วเหมือนเดิม
+func test_good_land_lies_in_a_few_large_patches() -> void:
+	for map_seed: int in [1, 3, 7]:
+		var sim := Simulation.new(Vector2i(64, 64), map_seed, true, true)
+		sim.virtues.enabled = true
+		var patches := sim.virtues.patches
+		check(patches.size() >= 6 and patches.size() <= Virtues.MOST, "a few patches: %d" % patches.size())
+		var seen: Dictionary[Vector2i, bool] = {}
+		for patch in patches:
+			check(patch.cells.size() >= Virtues.SMALLEST and patch.cells.size() <= 160, "a patch of %d" % patch.cells.size())
+			check(patches.all(func(other: Dictionary) -> bool: return other == patch or Vector2(other.middle - patch.middle).length() >= Virtues.APART), "patches keep apart")
+			for cell: Vector2i in patch.cells:
+				check(not seen.has(cell), "one virtue to a cell")
+				seen[cell] = true
+		var again := Simulation.from_data(sim.to_data())
+		check(again.virtues.enabled and again.virtues.patches.map(func(patch: Dictionary) -> int: return patch.cells.size()) == patches.map(func(patch: Dictionary) -> int: return patch.cells.size()), "saved")
+		var wheat: Dictionary = patches.filter(func(patch: Dictionary) -> bool: return patch.kind == Virtues.Kind.WHEAT)[0]
+		var cells: Array[Vector2i] = []
+		cells.assign(wheat.cells)
+		check(is_equal_approx(sim.virtues.factor(BuildingTypes.FARM, cells), 1.0 + Virtues.BONUS) and sim.virtues.factor(BuildingTypes.PASTURE, cells) == 1.0, "good for a farm, plain for a pasture")
+		check(sim.virtues.factor(BuildingTypes.FARM, [Town.NOWHERE] as Array[Vector2i]) == 1.0, "plain land is no worse")
+
+
+## ชาวบ้านไม่ขอไร่เมื่อมีอาหารพอ ไม่ขอเกินจำนวนคน และเลือกที่ที่เหมาะ
+func test_villagers_ask_for_farms_on_good_land() -> void:
+	var town := _village()
+	town.virtues.enabled = true
+	var people := town.residents().size()
+	_empty_store(town)
+	town.town.stock.capacity = 5000
+	town.town.stock.add(Goods.Kind.WOOD, 900)
+	town.town.stock.add(Goods.Kind.STONE, 900)
+	var spot := town.initiatives.spot_for(BuildingTypes.FARM)
+	check(spot != Town.NOWHERE or town.town.has_any(BuildingTypes.FARM), "a hungry village finds a place")
+	# ผืนดินข้าวเทียมข้างถนนสายหลัก
+	var by_road: Vector2i = town.town.main_roads().keys()[0]
+	town.virtues.patches.clear()
+	town.virtues._at.clear()
+	town.virtues._add(Virtues.Kind.WHEAT, Town.cells_in(Rect2i(by_road, Vector2i.ONE).grow(9)), by_road)
+	spot = town.initiatives.spot_for(BuildingTypes.FARM)
+	check(spot != Town.NOWHERE and town.initiatives._suits(BuildingTypes.FARM, spot), "on the good land")
+	town.town.stock.add(Goods.Kind.CROPS, people * Needs.MEAL * 6)
+	while town.town.count_of(BuildingTypes.FARM) == 0:
+		check(town.town.place_building(BuildingTypes.FARM, spot) != null, "the first farm")
+	for building: Building in town.town.sites():
+		town.town.finish(building)
+	town.initiatives._cooldowns.clear()
+	var item := town.initiatives._propose_building()
+	check(item.is_empty() or item.target not in Initiatives.FOOD_MAKERS or town.town.count_of(item.target) == 0, "no second farm while the store is full")
+
+
+## เขตล่าสัตว์: ระบายได้บนป่าที่เห็นและไม่ไกลเกิน กระท่อมที่ใช้เขตเดียวกันแบ่งสัตว์กัน ไม่มีเขตได้เท่าเดิม
+func test_hunting_grounds_are_painted_and_shared() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	var town := sim.town
+	town.stock.capacity = 9000
+	town.stock.add(Goods.Kind.WOOD, 5000)
+	town.stock.add(Goods.Kind.STONE, 5000)
+	for cell in Town.cells_in(Rect2i(4, 4, 56, 24)):
+		if town.building_at(cell) == null and not town.has_road(cell):
+			sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var woods := Town.cells_in(Rect2i(20, 8, 10, 4))
+	for cell in woods:
+		sim.world.set_terrain(cell, WorldMap.Terrain.FOREST)
+	town.changed.emit()
+	var hut := town.place_building(BuildingTypes.HUNTER, Vector2i(24, 22))
+	check(hut != null, "the hut stands")
+	town.finish(hut)
+	check(is_equal_approx(hut.efficiency, Production.hunting_efficiency(sim.world, hut.footprint())), "unpainted is as before")
+	check(sim.hunting.woods_of(hut.footprint()) == Production.forest_cells(sim.world, hut.footprint()), "and hunts around itself")
+	sim.hunting.paint(Town.cells_in(Rect2i(16, 4, 20, 10)))
+	check(sim.hunting.cells().size() == 40, "only the forest is painted: %d" % sim.hunting.cells().size())
+	check(is_equal_approx(hut.efficiency, 1.0), "forty cells feed one hut: %.2f" % hut.efficiency)
+	check(sim.hunting.woods_of(hut.footprint()).all(sim.hunting.has), "the hunters go to the painted wood")
+	var second := town.place_building(BuildingTypes.HUNTER, Vector2i(20, 22))
+	check(second != null, "a second hut")
+	town.finish(second)
+	check(is_equal_approx(hut.efficiency, 0.5) and is_equal_approx(second.efficiency, 0.5), "two huts share the game: %.2f" % hut.efficiency)
+	town.demolish(second.origin)
+	check(is_equal_approx(hut.efficiency, 1.0), "and one alone has it all again")
+	var again := Simulation.from_data(sim.to_data())
+	check(again.hunting.cells() == sim.hunting.cells(), "saved")
+	for cell in woods.slice(20, 40):
+		sim.world.take(cell, 1000)
+	check(is_equal_approx(hut.efficiency, 0.5), "felling the wood drives the game away: %.2f" % hut.efficiency)
+	sim.world.set_terrain(Vector2i(58, 58), WorldMap.Terrain.FOREST)
+	check(not sim.hunting.can_paint(Vector2i(58, 58)), "too far to walk")
+	town.hidden_at = func(cell: Vector2i) -> bool: return cell.y < 9
+	check(not sim.hunting.can_paint(Vector2i(22, 8)), "nor in the fog")
+	sim.hunting.erase(sim.hunting.cells())
+	check(sim.hunting.is_empty() and is_equal_approx(hut.efficiency, Production.hunting_efficiency(sim.world, hut.footprint())), "back to the wood around the hut")
+
+
 ## บริเวณหนึ่งมีกองไฟกองเดียว กองเดิมที่ใกล้กันรวมกัน ที่นั่งเต็มก็ยืนล้อม
 func test_one_fire_for_the_whole_corner() -> void:
 	var sim := _village()

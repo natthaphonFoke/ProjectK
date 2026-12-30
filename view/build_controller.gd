@@ -6,7 +6,7 @@ extends Node
 signal tool_changed
 signal preview_changed
 
-enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL, WORKS, TREES }
+enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL, WORKS, TREES, HUNT }
 
 const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
 const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
@@ -66,7 +66,11 @@ const WORKS_COLOR := Color(0.30, 0.62, 1.0, 0.40)
 const WORKS_BRUSH_COLOR := Color(0.62, 0.84, 1.0, 0.45)
 const MAX_BRUSH := 3
 ## เครื่องมือที่ระบายเป็นช่องสี่เหลี่ยมใต้เมาส์ กด R เปลี่ยนขนาด Shift ค้างคือลบ
-const BRUSHES: Array[Tool] = [Tool.HOMES, Tool.WORKS, Tool.TREES]
+const BRUSHES: Array[Tool] = [Tool.HOMES, Tool.WORKS, Tool.TREES, Tool.HUNT]
+const HUNT_COLOR := Color(1.0, 0.62, 0.16, 0.34)
+const HUNT_EDGE_COLOR := Color(1.0, 0.72, 0.28, 0.95)
+const HUNT_WAY_COLOR := Color(1.0, 0.95, 0.72, 0.75)
+const HUNT_BRUSH_COLOR := Color(1.0, 0.84, 0.50, 0.50)
 const TREES_COLOR := Color(0.62, 0.95, 0.55, 0.42)
 const LAND_COLORS: Dictionary[int, Color] = {
 	Tool.RAISE: Color(0.98, 0.90, 0.62, 0.55), Tool.LOWER: Color(0.80, 0.62, 0.42, 0.55),
@@ -145,6 +149,11 @@ var line_width: float:
 var shows_air := false:
 	set(on):
 		shows_air = on
+		preview_changed.emit()
+## เปิดดูจุดเด่นของพื้นที่ทั้งแผนที่อยู่ไหม
+var shows_land := false:
+	set(on):
+		shows_land = on
 		preview_changed.emit()
 ## กำลังย้ายจุดของข้อเสนอหรือไซต์ คลิกแล้วส่ง (จุด, มุมเอียง) ให้ on_drop แทนการสร้าง is_ok_at ตรวจจุดเดียวกัน คืน Town.BuildError
 var on_drop: Callable
@@ -289,6 +298,9 @@ func problem_text() -> String:
 		Tool.WORKS:
 			if not is_erasing() and not _brush_cells().any(func(cell: Vector2i) -> bool: return sim.works.has(cell) or sim.works.can_paint(cell)):
 				return "ระบายย่านงานได้บนทุ่งหญ้าหรือป่าที่ไม่ใช่ย่านบ้าน"
+		Tool.HUNT:
+			if not is_erasing() and not _brush_cells().any(func(cell: Vector2i) -> bool: return sim.hunting.has(cell) or sim.hunting.can_paint(cell)):
+				return "ระบายได้บนป่าที่สำรวจแล้ว ไม่ไกลกว่า %d ช่องจากกระท่อมพราน" % HuntingGrounds.REACH
 		Tool.TREES:
 			if is_erasing():
 				if not _brush_cells().any(sim.groves.can_lift):
@@ -413,6 +425,18 @@ func _turn_hint() -> String:
 	return "กด R หมุน, G วางอิสระ" if on_grid else "กด R หมุนทีละนิด (Shift+R ย้อน), G จัดตามช่อง"
 
 
+## ระหว่างลากเห็นว่าแต่ละกระท่อมได้สัตว์กี่ส่วน
+func _hunt_hint() -> String:
+	var lines := PackedStringArray(["ลากเพื่อลบเขตล่าสัตว์" if is_erasing() else "กดค้างแล้วลากบนป่าเพื่อกำหนดเขตล่าสัตว์"])
+	var huts := sim.hunting.huts()
+	if huts.is_empty():
+		lines.append("ระบายแล้ว %d ช่อง ยังไม่มีกระท่อมพราน กระท่อมละ %d ช่องจึงได้เต็มที่" % [sim.hunting.cells().size(), Production.FULL_FOREST])
+	else:
+		lines.append("เขต %d ช่อง กระท่อมพราน%s" % [sim.hunting.cells().size(), " ".join(huts.map(func(hut: Building) -> String: return "ได้สัตว์ %d%%" % roundi(sim.hunting.efficiency(hut.footprint()) * 100.0)))])
+	lines.append("พู่กัน %dx%d กด R เปลี่ยนขนาด, Shift ค้างเพื่อลบ" % [brush, brush])
+	return "\n".join(lines)
+
+
 func hint_text() -> String:
 	if is_moving():
 		return "คลิกเพื่อย้ายมาตรงนี้ กด Esc เพื่อไม่ย้าย\n" + _turn_hint()
@@ -420,6 +444,8 @@ func hint_text() -> String:
 		return _homes_hint()
 	if tool == Tool.WORKS:
 		return _works_hint()
+	if tool == Tool.HUNT:
+		return _hunt_hint()
 	if tool == Tool.TREES:
 		return "%s\nพู่กัน %dx%d กด R เปลี่ยนขนาด, Shift ค้างเพื่อลบ" % ["ลากเพื่อถอนต้นไม้ที่ปลูกเอง" if is_erasing() else "กดค้างแล้วลากเพื่อปลูกต้นไม้", brush, brush]
 	if tool == Tool.ROAD:
@@ -447,11 +473,13 @@ func hint_text() -> String:
 		return ""
 	var lines := PackedStringArray()
 	if building_type == BuildingTypes.HUNTER:
-		lines.append("สัตว์ป่าในระยะ %d%%" % roundi(Production.hunting_efficiency(town.world, _building_rect()) * 100.0))
+		lines.append("สัตว์ป่าในระยะ %d%%" % roundi(sim.hunting.efficiency(_building_rect()) * 100.0))
 	if building_type == BuildingTypes.FISHERY:
 		lines.append("ปลาในน้ำรอบๆ %d%%" % roundi(Production.fishing_efficiency(town.world, _building_rect()) * 100.0))
 	if building_type == BuildingTypes.MINE:
 		lines.append("แร่ในระยะ %d%%" % roundi(Production.mining_efficiency(town.world, _building_rect()) * 100.0))
+	if sim.virtues.enabled and Virtues.SUITS.has(building_type):
+		lines.append(_land_text())
 	if Surroundings.CHEER.has(building_type):
 		lines.append("บ้านที่จะได้ชื่นชม %d หลัง" % Surroundings.homes_cheered(town, building_type, _building_rect()))
 	var trees := planned_building().cells().filter(func(cell: Vector2i) -> bool: return town.world.terrain_at(cell) == WorldMap.Terrain.FOREST).size()
@@ -479,6 +507,17 @@ func hint_text() -> String:
 		lines.append("ยังไม่ติดถนน ต้องมีถนนมาถึงจึงใช้งานได้")
 	lines.append(_turn_hint())
 	return "\n".join(lines)
+
+
+## ที่ตรงนี้เหมาะกับอาคารที่เลือกแค่ไหน
+func _land_text() -> String:
+	var cells := planned_building().cells()
+	var best: Array = Virtues.SUITS[building_type]
+	var good := sim.virtues.factor(building_type, cells)
+	if good > 1.0:
+		var kind := sim.virtues.main_kind(cells)
+		return "%s ได้ผล %d%%" % [Virtues.NAMES[kind] if kind in best else "คาบ%s" % Virtues.NAMES[best[0]], roundi(good * 100.0)]
+	return "ที่ธรรมดา ได้ผล 100% ตรงที่ขึ้นสีได้มากกว่า"
 
 
 ## บ้านที่ต้องขยับถ้าวางตรงที่ชี้อยู่ null คือไม่มีบ้านต้องขยับหรือวางไม่ได้
@@ -617,7 +656,7 @@ func _press() -> void:
 				sim.build_free(building_type, plan.middle(), plan.yaw())
 			else:
 				sim.build(building_type, _building_origin(), turned)
-		Tool.HOMES, Tool.WORKS, Tool.TREES:
+		Tool.HOMES, Tool.WORKS, Tool.TREES, Tool.HUNT:
 			_erasing = Input.is_key_pressed(KEY_SHIFT)
 			_brushing = true
 			_brushed = _hover
@@ -800,6 +839,11 @@ func _brush_to(cell: Vector2i) -> void:
 			sim.works.erase(cells.keys())
 		else:
 			sim.works.paint(cells.keys())
+	elif tool == Tool.HUNT:
+		if _erasing:
+			sim.hunting.erase(cells.keys())
+		else:
+			sim.hunting.paint(cells.keys())
 	elif tool == Tool.TREES:
 		if _erasing:
 			sim.groves.lift(cells.keys())
@@ -879,6 +923,10 @@ func marks() -> Array[Dictionary]:
 	if shows_air:
 		result = _air_marks()
 	match tool:
+		Tool.NONE:
+			var hut := town.building_at(_hover)
+			if hut and hut.type == BuildingTypes.HUNTER and not town.is_hidden(_hover):
+				result.append_array(_hunt_marks(hut))
 		Tool.HOMES:
 			var erasing := is_erasing()
 			for cell in town.quarter.cells():
@@ -895,6 +943,16 @@ func marks() -> Array[Dictionary]:
 			for cell in _brush_cells():
 				if erasing or sim.works.can_paint(cell):
 					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BAD_COLOR if erasing else WORKS_BRUSH_COLOR, "filled": true})
+		Tool.HUNT:
+			var erasing := is_erasing()
+			for cell in sim.hunting.cells():
+				result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": HUNT_COLOR, "filled": true, "on_trees": true})
+				result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": HUNT_EDGE_COLOR, "filled": false, "on_trees": true})
+			for cell in _brush_cells():
+				if sim.hunting.has(cell) if erasing else sim.hunting.can_paint(cell):
+					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BAD_COLOR if erasing else HUNT_BRUSH_COLOR, "filled": true, "on_trees": true})
+			for hut in sim.hunting.huts():
+				result.append(_outline(hut.footprint(), OK_COLOR))
 		Tool.TREES:
 			var erasing := is_erasing()
 			for cell in _brush_cells():
@@ -926,7 +984,12 @@ func marks() -> Array[Dictionary]:
 				result.append(mark)
 		Tool.BUILDING:
 			if building_type == BuildingTypes.HUNTER:
-				result.append(_outline(_building_rect().grow(Production.HUNT_RANGE), OK_COLOR))
+				var grounds := sim.hunting.cells_of(_building_rect())
+				for cell in grounds:
+					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": HUNT_COLOR, "filled": true, "on_trees": true})
+					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": HUNT_EDGE_COLOR, "filled": false, "on_trees": true})
+				if grounds.is_empty():
+					result.append(_outline(_building_rect().grow(Production.HUNT_RANGE), OK_COLOR))
 			if building_type == BuildingTypes.FISHERY:
 				result.append(_outline(_building_rect().grow(Production.FISH_RANGE), WATER_COLOR))
 			if Surroundings.RANGES.has(building_type):
@@ -1042,6 +1105,34 @@ func planned_building() -> Building:
 		_planned_for = wanted
 		_plan = Siting.snug(town, building_type, _point) if is_nan(aim) else town.plan_free(building_type, _point, aim)
 	return _plan
+
+
+## ชี้กระท่อมพราน: ป่าที่ใช้ล่า และทางที่เดินไป
+func _hunt_marks(hut: Building) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var woods := sim.hunting.woods_of(hut.footprint())
+	for cell in woods:
+		result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": HUNT_COLOR, "filled": true, "on_trees": true})
+		result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": HUNT_EDGE_COLOR, "filled": false, "on_trees": true})
+	result.append(_outline(hut.footprint(), OK_COLOR))
+	# ไปถึงช่องที่ใกล้กลางเขตที่สุดซึ่งเดินถึงได้
+	var middle := Vector2.ZERO
+	for cell in woods:
+		middle += Vector2(cell) / woods.size()
+	woods.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return Vector2(a).distance_squared_to(middle) < Vector2(b).distance_squared_to(middle))
+	for from in Town.adjacent_cells(hut):
+		for cell: Vector2i in woods.slice(0, 6):
+			var way := sim.pathfinder.find_path(from, cell)
+			if way.is_empty():
+				continue
+			# จุดเรียงตามทางเดิน ลอยเหนือหญ้าและพุ่มใบ
+			for i in way.size():
+				var ahead := Vector2(way[mini(i + 1, way.size() - 1)] - way[maxi(i - 1, 0)])
+				var dot := {"rect": Rect2i(way[i], Vector2i.ONE), "color": HUNT_WAY_COLOR, "filled": true, "plot": {"corners": Plot.corners(Vector2(way[i]), Vector2(0.5, 0.2), atan2(-ahead.y, ahead.x))}}
+				dot["on_trees"] = true
+				result.append(dot)
+			return result
+	return result
 
 
 func _outline(rect: Rect2i, color: Color) -> Dictionary:

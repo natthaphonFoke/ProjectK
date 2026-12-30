@@ -54,6 +54,8 @@ var keeper := 0
 var is_urgent := false
 ## 0 ถึง 1 กระท่อมพรานที่มีป่ารอบน้อยจะได้น้อยลง
 var efficiency := 1.0
+## จุดเด่นของที่ดินใต้อาคาร (Virtues.Kind) -1 คือที่ธรรมดา คิดใหม่จาก Production.refresh ไม่ต้องบันทึก
+var land := -1
 
 
 var _cells: Array[Vector2i] = []

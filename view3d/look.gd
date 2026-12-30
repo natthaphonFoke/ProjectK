@@ -5,6 +5,7 @@ extends RefCounted
 const MODELS := preload("res://assets/models/painted.glb")
 ## วัวกับแกะตัวใหม่ ใช้แทนชื่อเดียวกันใน painted.glb
 const HERD := preload("res://assets/models/herd.glb")
+const GARDEN := preload("res://assets/models/garden.glb")
 ## จุดหมุนคอของสัตว์ที่ก้มกินหญ้า สูงและหน้า ตรงกับ neck ใน tools/blender
 const NECKS: Dictionary[StringName, Vector2] = {&"p_cow": Vector2(0.62, 0.34), &"p_sheep": Vector2(0.46, 0.22), &"p_deer": Vector2(0.64, 0.24), &"p_doe": Vector2(0.64, 0.24)}
 const WIND := Vector3(0.93, 0.0, 0.36)
@@ -52,7 +53,7 @@ static func set_season(time: float) -> void:
 
 static func mesh(kind: StringName) -> Mesh:
 	if _meshes.is_empty():
-		for file: PackedScene in [MODELS, HERD]:
+		for file: PackedScene in [MODELS, HERD, GARDEN]:
 			var scene := file.instantiate()
 			for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 				_meshes[StringName(node.name)] = node.mesh

@@ -220,8 +220,20 @@ func _add_air() -> void:
 			card.button_pressed = false)
 
 
+func _add_land() -> void:
+	if cards.has(&"land") or not _controller.sim.virtues.enabled:
+		return
+	var card := _add(Mode.CARE, 0, &"land", Kit.picture(&"wheat"), "ดินและลม", "ดูว่าตรงไหนเหมาะกับไร่ สวน คอกแกะ และเหมือง\nสร้างบนที่ที่เหมาะได้ผลมากขึ้น")
+	card.toggle_mode = true
+	card.toggled.connect(func(on: bool) -> void: _controller.shows_land = on)
+	mode_changed.connect(func() -> void:
+		if mode != Mode.CARE:
+			card.button_pressed = false)
+
+
 func _refresh() -> void:
 	_add_air()
+	_add_land()
 	var order := _controller.sim.battle.order
 	for name in ORDERS:
 		cards[name].is_picked = order == ORDERS[name] or (FLAGS.has(name) and _controller.tool == FLAGS[name])

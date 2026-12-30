@@ -19,7 +19,7 @@ const GROUPS: Array[Array] = [
 	["ทางเดินและต้นไม้", &"road", [BuildController.Tool.TREES]],
 	["บ้านเมือง", &"homes", [BuildController.Tool.HOMES, BuildController.Tool.UPGRADE, Decor.WELL, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.TRAINING_YARD]],
 	["ไม้และหิน", &"wood", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.MINE]],
-	["อาหารและงานช่าง", &"wheat", [BuildController.Tool.WORKS, BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
+	["อาหารและงานช่าง", &"wheat", [BuildController.Tool.WORKS, BuildingTypes.FARM, BuildingTypes.HUNTER, BuildController.Tool.HUNT, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
 	["ร้านและเมืองใหญ่", &"city", [BuildingTypes.KITCHEN, BuildingTypes.CARVER, BuildingTypes.TAILOR, BuildingTypes.ARMORY, BuildingTypes.HERBALIST, BuildingTypes.INFIRMARY, BuildingTypes.BELL_HALL, BuildingTypes.GUARD_HALL, BuildingTypes.GUILD_HALL, BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.THEATER, BuildingTypes.WATCHTOWER, BuildingTypes.CASTLE]],
 	["ปรับที่ดิน", &"land", [BuildController.Tool.RAISE, BuildController.Tool.LOWER, BuildController.Tool.DIG, BuildController.Tool.FILL]],
 	["ตกแต่ง", &"decor", [Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.STATUE, Decor.FENCE_WOOD, Decor.FENCE_STONE, Decor.PLANTER, Decor.VEGETABLES, Decor.WATTLE_GARDEN, Decor.NOTICE_BOARD, Decor.MARKET_STALL, Decor.FESTIVAL_ARCH, Decor.CAMPFIRE, Decor.HERO_STATUE, Decor.ROSE_ARCH, Decor.SIGNPOST, Decor.BARRELS, Decor.BEEHIVE, Decor.LAUNDRY, Decor.FIREWOOD, Decor.CRATES, Decor.WAGON]],
@@ -31,14 +31,15 @@ const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางขอบไ�
 const MAIN_ROADS: Array[int] = [0, 6, 3]
 const MORE_ROADS: Array[int] = [1, 2, 7, 8]
 const TREES_HINT := "กดค้างแล้วลากเพื่อปลูกต้นไม้ ไม่เสียของ แต่ตัดแล้วได้ไม้น้อยกว่าป่าเดิม\nกด R เปลี่ยนขนาด, Shift ค้างเพื่อถอน"
+const HUNT_HINT := "กดค้างแล้วลากบนป่าให้พรานไปล่าตรงนั้น ป่า 40 ช่องต่อกระท่อมได้สัตว์เต็มที่\nหลายกระท่อมใช้เขตเดียวกันได้แต่แบ่งสัตว์กัน ตัดไม้ในเขตแล้วสัตว์ลดลง"
 const ROAD_HINT := "กดค้างแล้วลากเหมือนระบายสี\nกด R เปลี่ยนขนาด เล็ก กลาง ใหญ่"
 const TOOL_NAMES: Dictionary[int, String] = {
-	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ที่ดินให้เช่า", BuildController.Tool.WORKS: "ระบายย่านงาน", BuildController.Tool.TREES: "ระบายต้นไม้",
+	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ที่ดินให้เช่า", BuildController.Tool.WORKS: "ระบายย่านงาน", BuildController.Tool.TREES: "ระบายต้นไม้", BuildController.Tool.HUNT: "เขตล่าสัตว์",
 	BuildController.Tool.RAISE: "ยกเนิน", BuildController.Tool.LOWER: "ลดเนิน", BuildController.Tool.DIG: "ขุดน้ำ", BuildController.Tool.FILL: "ถมน้ำ",
 	BuildController.Tool.ZONE_WOOD: "เขตตัดไม้", BuildController.Tool.ZONE_STONE: "เขตขุดหิน", BuildController.Tool.ZONE_CLEAR: "ยกเลิกเขต",
 }
 const TOOL_PICTURES: Dictionary[int, StringName] = {
-	BuildController.Tool.DEMOLISH: &"demolish", BuildController.Tool.UPGRADE: &"upgrade", BuildController.Tool.HOMES: &"homes", BuildController.Tool.WORKS: &"works", BuildController.Tool.TREES: &"trees",
+	BuildController.Tool.DEMOLISH: &"demolish", BuildController.Tool.UPGRADE: &"upgrade", BuildController.Tool.HOMES: &"homes", BuildController.Tool.WORKS: &"works", BuildController.Tool.TREES: &"trees", BuildController.Tool.HUNT: &"zone_hunt",
 	BuildController.Tool.RAISE: &"raise", BuildController.Tool.LOWER: &"lower", BuildController.Tool.DIG: &"dig", BuildController.Tool.FILL: &"fill",
 	BuildController.Tool.ZONE_WOOD: &"zone_wood", BuildController.Tool.ZONE_STONE: &"zone_stone", BuildController.Tool.ZONE_CLEAR: &"zone_clear",
 }
@@ -259,6 +260,8 @@ static func _hint(tool: BuildController.Tool, type: StringName) -> String:
 		return HOMES_HINT
 	if tool == BuildController.Tool.WORKS:
 		return WORKS_HINT
+	if tool == BuildController.Tool.HUNT:
+		return HUNT_HINT
 	if tool == BuildController.Tool.TREES:
 		return TREES_HINT
 	if tool == BuildController.Tool.ROAD:

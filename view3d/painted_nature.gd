@@ -34,6 +34,8 @@ var soils: Soils
 var _sides: Dictionary[Vector2i, Surroundings.Ground] = {}
 ## ทุ่งข้าวรอบไร่
 var _wheat: Dictionary[Vector2i, bool] = {}
+## แปลงผักในทุ่งรอบไร่ และผักอะไร
+var _greens: Dictionary[Vector2i, int] = {}
 ## ช่องที่มีของตั้งข้างบ้าน ไม่ปลูกดอกไม้แทงทะลุ (PropsView.furnished)
 var furnished: Dictionary[Vector2i, bool] = {}
 ## ช่องที่เพิ่งกลายเป็นสวน และเวลาที่เปลี่ยน
@@ -52,6 +54,7 @@ func setup(sim: Simulation) -> void:
 	sim.world.terrain_changed.connect(_fell)
 	_sides = Surroundings.sides(sim.town)
 	_wheat = WheatLand.cells(sim.town)
+	_greens = WheatLand.greens(sim.town, _wheat)
 	super(sim)
 	# โขดหินอยู่กับช่องซ้ายบนของมุม ช่องหินข้างๆ หมดไปแล้วผืนของช่องนั้นต้องวาดใหม่ด้วย
 	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void:
@@ -87,6 +90,11 @@ func take_sides(now_furnished: Dictionary[Vector2i, bool]) -> void:
 			else:
 				_bloomed.erase(cell)
 	var wheat := WheatLand.cells(_sim.town)
+	var greens := WheatLand.greens(_sim.town, wheat)
+	for cell in greens.merged(_greens):
+		if greens.get(cell, -1) != _greens.get(cell, -1):
+			dirty[cell / chunk_size] = true
+	_greens = greens
 	for cell in _wheat.merged(wheat):
 		if _wheat.has(cell) != wheat.has(cell) or (wheat.has(cell) and WheatLand.is_rim(_sim.town, cell, _wheat) != WheatLand.is_rim(_sim.town, cell, wheat)):
 			dirty[cell / chunk_size] = true
@@ -161,10 +169,13 @@ func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints
 		for i in spots.size():
 			var cell := Grid3D.to_cell(spots[i].origin)
 			births.append(newer[cell] + (i % 5) * 0.08 if newer.has(cell) else 0.0)
+	var is_greens := String(kind).begins_with("p_greens")
+	if is_greens:
+		material = Look.crop()
 	var many := Look.scatter(node, kind, spots, tints, material, births)
 	many.extra_cull_margin = 1.0
-	if is_grass or kind in BIG:
-		var near := NEAR_GRASS if is_grass else NEAR_TREES
+	if is_grass or is_greens or kind in BIG:
+		var near := NEAR_GRASS if is_grass or is_greens else NEAR_TREES
 		var far := Look.scatter(node, StringName("far_" + kind), spots, tints, material, births)
 		far.extra_cull_margin = 1.0
 		far.visibility_range_begin = near
@@ -182,7 +193,7 @@ func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints
 		shade.material_override = material
 		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		node.add_child(shade)
-	elif not is_grass:
+	elif not is_grass and not is_greens:
 		many.visibility_range_end = SMALL_THINGS
 	many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -270,6 +281,13 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			if Grid3D.height_at(cell) < TREE_LINE and rng.randf() < 0.62:
 				for i in rng.randi_range(1, 2):
 					add.call(&"p_column" if rng.randf() < 0.5 else &"p_spire", _spot(rng) * 0.9, rng.randf_range(0.55, 0.95), TEALS[rng.randi() % TEALS.size()])
+		WorldMap.Terrain.GRASS when _greens.has(cell):
+			# ร่องผักเรียงแนวเดียวกันทั้งแปลง ขอบแปลงมีหญ้าแซม
+			var bed := StringName("p_greens_%d" % _greens[cell])
+			places.get_or_add(bed, []).append(Transform3D(Basis.IDENTITY, Grid3D.to_world(Vector2(cell))))
+			colors.get_or_add(bed, []).append(Color.WHITE)
+			if WheatLand.is_rim(_sim.town, cell, _wheat) and rng.randf() < 0.30:
+				add.call(&"p_poppies", _spot(rng) * 0.9, rng.randf_range(0.7, 0.9), _pick(CUPS, cell, 4))
 		WorldMap.Terrain.GRASS when _wheat.has(cell):
 			tuft.call(&"p_wheat_land")
 			# ริมทุ่งมีดอกแดงแซมเหมือนดอกป๊อปปี้ขึ้นเอง
@@ -310,6 +328,7 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 				add.call(&"p_blossom_bush", _spot(rng) * 0.7, rng.randf_range(0.65, 0.95), GREENS[rng.randi() % GREENS.size()])
 		WorldMap.Terrain.GRASS:
 			tuft.call(&"p_grass_tall" if soils.tall_at(cell) > 0.62 else &"p_grass")
+			_hint_land(cell, add)
 			var bloom := _flowers.get_noise_2dv(cell)
 			if soils.earth_at(cell) + soils.sand_at(cell) > 0.45:
 				# บนทรายและดินมีแต่กอหญ้าแห้งห่างๆ กับกรวด
@@ -339,6 +358,21 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 				add.call(&"p_blossom_bush", _spot(rng) * 0.6, rng.randf_range(0.8, 1.25), GREENS[rng.randi() % GREENS.size()])
 			elif rng.randf() < 0.014:
 				_add_leafy(cell, _spot(rng) * 0.5, rng, add)
+
+
+## ที่ดินที่มีจุดเด่นดูออกได้จากของที่ขึ้นเอง: รวงทอง พุ่มเขียวเข้ม ดอกชมพู ปุยขาว หรือกรวด
+func _hint_land(cell: Vector2i, add: Callable) -> void:
+	var kind := _sim.virtues.kind_at(cell)
+	var luck := absi(hash(cell * 7)) % 100
+	if kind == -1 or luck >= 34:
+		return
+	var spot := Vector2(luck % 6 - 2.5, luck / 6 - 2.5) * 0.12
+	match kind:
+		Virtues.Kind.WHEAT: add.call(&"p_lavender", spot, 1.0, Color("e6c65c"))
+		Virtues.Kind.GREENS: add.call(&"p_bush", spot, 0.42, Color("5f9a5c"))
+		Virtues.Kind.FRUIT: add.call(&"p_poppies", spot, 1.0, Color("f0a0b4"))
+		Virtues.Kind.WIND: add.call(&"p_poppies", spot, 0.95, Color("f7f3e4"))
+		Virtues.Kind.ORE: add.call(StringName("r_pebbles_%d" % (luck % Rocks.PEBBLES)), spot, 1.1, Color.WHITE)
 
 
 ## ดอกสีเดียวขึ้นแน่นเป็นกอยาวตามบ้านและริมน้ำ often ยิ่งมากยิ่งหายาก

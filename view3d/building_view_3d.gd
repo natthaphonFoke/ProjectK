@@ -194,6 +194,11 @@ func rise() -> void:
 
 
 func _process(delta: float) -> void:
+	# ที่ดินเปลี่ยนเป็นดินผักหลังวางแล้ว เช่น เซฟเก่าที่เพิ่งมีจุดเด่น
+	if Look.painted and not _crops.is_empty() and building.type == BuildingTypes.FARM and _greens != WheatLand.greens_of(building):
+		for crop in _crops:
+			crop.queue_free()
+		_sow()
 	if building.connected:
 		for part in _turning:
 			part.rotate_object_local(Vector3.BACK, delta * SAIL_SPEED)
@@ -206,16 +211,27 @@ func _process(delta: float) -> void:
 		_grow()
 
 
+## ผักที่ปลูกอยู่ (WheatLand.greens_of) -1 คือข้าว
+var _greens := -1
+
+
 ## แนวภาพวาด: ข้าวในแปลงเป็นผืนเดียวกับทุ่งรอบๆ (WheatLand) ขึ้นชิดหอกังหัน ไม่มีร่องดินหรือรั้วคั่น
 func _sow() -> void:
+	_greens = WheatLand.greens_of(building)
 	var spots: Array[Transform3D] = []
 	var colors: Array[Color] = []
 	for i in building.size * building.size:
 		var at := (Vector2(i % building.size, i / building.size) - Vector2.ONE * (building.size - 1) / 2.0) * Grid3D.CELL
 		spots.append(Transform3D(Basis(Vector3.UP, (i * 7 + building.id) % 4 * PI / 2.0), Vector3(at.x, 0, at.y)))
 		colors.append(Color.WHITE)
-	var near := Look.scatter(_model, &"p_wheat_land", spots, colors, Look.wheat())
-	var far := Look.scatter(_model, &"far_p_wheat_land", spots, colors, Look.wheat())
+	if _greens != -1:
+		# บนดินผักเป็นร่องผักแนวเดียวกับแปลงรอบๆ
+		for i in spots.size():
+			spots[i].basis = Basis.IDENTITY
+	var kind := "p_wheat_land" if _greens == -1 else "p_greens_%d" % _greens
+	var material := Look.wheat() if _greens == -1 else Look.crop()
+	var near := Look.scatter(_model, StringName(kind), spots, colors, material)
+	var far := Look.scatter(_model, StringName("far_" + kind), spots, colors, material)
 	near.visibility_range_end = PaintedNature.NEAR_GRASS
 	far.visibility_range_begin = PaintedNature.NEAR_GRASS
 	_crops = [near, far]

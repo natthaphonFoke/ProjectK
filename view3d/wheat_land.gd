@@ -42,11 +42,41 @@ static func cells(town: Town) -> Dictionary[Vector2i, bool]:
 	return found
 
 
-## พื้นที่เป็นฟางทอง: ทุ่งรอบๆ และตัวแปลงของไร่ที่สร้างเสร็จ
-static func straw(town: Town) -> Dictionary[Vector2i, bool]:
-	var found := cells(town)
+## ไร่บนดินผักปลูกผักเป็นร่องแทนข้าว แต่ละไร่ปลูกอย่างเดียวจากสามอย่าง -1 คือข้าว
+const GREENS := 3
+static func greens_of(farm: Building) -> int:
+	return farm.id % GREENS if farm.land == Virtues.Kind.GREENS else -1
+
+
+## ช่องรอบไร่ที่เป็นแปลงผัก และผักอะไร ช่องที่อยู่ใกล้หลายไร่เป็นของไร่ที่ใกล้สุด
+static func greens(town: Town, land: Dictionary[Vector2i, bool]) -> Dictionary[Vector2i, int]:
+	var found: Dictionary[Vector2i, int] = {}
+	var farms: Array[Building] = []
 	for building: Building in town.buildings.values():
 		if building.type == BuildingTypes.FARM and building.is_done():
+			farms.append(building)
+	if not farms.any(func(farm: Building) -> bool: return greens_of(farm) != -1):
+		return found
+	for cell in land:
+		var nearest: Building = null
+		var least := INF
+		for farm in farms:
+			var far := _distance(cell, farm.footprint())
+			if far < least:
+				least = far
+				nearest = farm
+		if greens_of(nearest) != -1:
+			found[cell] = greens_of(nearest)
+	return found
+
+
+## พื้นที่เป็นฟางทอง: ทุ่งรอบๆ และตัวแปลงของไร่ที่สร้างเสร็จ ไม่รวมแปลงผัก
+static func straw(town: Town) -> Dictionary[Vector2i, bool]:
+	var found := cells(town)
+	for cell in greens(town, found):
+		found.erase(cell)
+	for building: Building in town.buildings.values():
+		if building.type == BuildingTypes.FARM and building.is_done() and greens_of(building) == -1:
 			for cell in building.cells():
 				found[cell] = true
 	return found

@@ -29,10 +29,14 @@ const DEEP_MINE := 0.35
 ## ตั้งโดย Simulation
 var season := Seasons.Kind.SPRING
 var _town: Town
+var _virtues: Virtues
+var _hunting: HuntingGrounds
 
 
-func _init(town: Town) -> void:
+func _init(town: Town, virtues: Virtues = null, hunting: HuntingGrounds = null) -> void:
 	_town = town
+	_hunting = hunting
+	_virtues = virtues
 	refresh()
 
 
@@ -46,11 +50,16 @@ func tick(delta: float) -> void:
 func refresh() -> void:
 	for building: Building in _town.buildings.values():
 		if building.type == BuildingTypes.HUNTER:
-			building.efficiency = hunting_efficiency(_town.world, building.footprint())
+			building.efficiency = _hunting.efficiency(building.footprint()) if _hunting else hunting_efficiency(_town.world, building.footprint())
 		elif building.type == BuildingTypes.FISHERY:
 			building.efficiency = fishing_efficiency(_town.world, building.footprint())
 		elif building.type == BuildingTypes.MINE:
 			building.efficiency = mining_efficiency(_town.world, building.footprint())
+		elif RATES.has(building.type):
+			building.efficiency = 1.0
+		if _virtues and _virtues.enabled and RATES.has(building.type) and Virtues.SUITS.has(building.type):
+			building.efficiency *= _virtues.factor(building.type, building.cells())
+			building.land = _virtues.main_kind(building.cells())
 
 
 static func hunting_efficiency(world: WorldMap, footprint: Rect2i) -> float:

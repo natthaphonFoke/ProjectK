@@ -19,7 +19,8 @@ func _enter_tree() -> void:
 	WaterMirror.hide_from(self)
 
 
-func _init(height: float) -> void:
+## through คือวาดทับทุกอย่าง ใช้บนยอดไม้ที่บังพื้น
+func _init(height: float, through := false) -> void:
 	_height = height
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var material := StandardMaterial3D.new()
@@ -28,6 +29,7 @@ func _init(height: float) -> void:
 	material.vertex_color_use_as_albedo = true
 	material.vertex_color_is_srgb = true
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.no_depth_test = through
 	material.disable_fog = true
 	material_override = material
 

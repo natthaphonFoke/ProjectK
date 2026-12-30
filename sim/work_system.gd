@@ -39,6 +39,8 @@ var _memories: Memories
 var crafts: Crafts
 var market: Market
 var clearing: Clearing
+## ตั้งโดย Simulation
+var hunting: HuntingGrounds
 ## ช่องที่คนงานของแต่ละอาคารยืนได้ จำไว้จนกว่าเมืองหรือป่าจะเปลี่ยน
 var _cells_of: Dictionary[int, Array] = {}
 var _wild_cells: Dictionary[int, Array] = {}
@@ -256,7 +258,7 @@ func wild_cells(kind: Goods.Kind) -> Array:
 ## ชาวไร่ยืนข้างไร่ พรานเข้าไปในป่ารอบกระท่อม ชาวประมงเดินไปตกปลาริมน้ำใกล้กระท่อม
 func _work_cells(building: Building) -> Array[Vector2i]:
 	if building.type == BuildingTypes.HUNTER:
-		return Production.forest_cells(_world, building.footprint())
+		return hunting.woods_of(building.footprint()) if hunting else Production.forest_cells(_world, building.footprint())
 	if building.type == BuildingTypes.FISHERY:
 		var spots := Production.fishing_spots(_town, building.footprint())
 		return spots if not spots.is_empty() else Town.adjacent_cells(building)

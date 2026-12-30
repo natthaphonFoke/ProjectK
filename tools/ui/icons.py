@@ -690,6 +690,28 @@ def _(c, name):
     axe(c, (0.72, -0.30, 0.34), math.radians(45), math.radians(-34), 1.0)
 
 
+@icon('card_zone_hunt')
+def _(c, name):
+    lawn(c)
+    stakes(c, (236, 158, 52))
+    pine(c, -0.50, 0.50, 1.55, 0.40)
+    pine(c, 0.16, 0.68, 1.20, 0.33)
+    # คันธนูกับลูกธนูปักพื้น
+    turn = math.radians(45)
+    c.moves.append(Matrix.Translation((0.36, -0.36, 0.04)) @ Matrix.Rotation(turn, 4, 'Z') @ Matrix.Rotation(math.radians(-14), 4, 'Y'))
+    bow = [(-0.10 + 0.34 * math.cos(a), 0, 0.72 + 0.66 * math.sin(a)) for a in [math.radians(d) for d in range(-90, 91, 15)]]
+    for a, b in zip(bow, bow[1:]):
+        c.rod(a, b, 0.052, WOOD_DARK)
+    c.rod(bow[0], bow[-1], 0.016, WHITE, sides=6)
+    c.rod((-0.42, 0, 0.72), (0.52, 0, 0.72), 0.030, (236, 196, 138))
+    c.moves.append(Matrix.Translation((0.50, 0, 0.72)) @ Matrix.Rotation(math.radians(90), 4, 'Y'))
+    c.cone((0, 0, 0), 0.085, 0.004, 0.20, STEEL)
+    c.moves.pop()
+    for side in (-1, 1):
+        c.wall([(-0.44, 0.72), (-0.26, 0.72), (-0.36, 0.72 + 0.12 * side), (-0.52, 0.72 + 0.12 * side)], 0.03, RED)
+    c.moves.pop()
+
+
 @icon('card_works')
 def _(c, name):
     lawn(c, lambda x, y: y < -0.10 or abs(x) > 0.84, 340)

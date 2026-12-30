@@ -51,6 +51,13 @@ const BUILDING_PEOPLE: Dictionary[StringName, float] = {
 }
 ## มีฮีโร่เท่านี้แล้วจึงมีคนเสนอสร้างหอกิลด์
 const GUILD_HEROES := 2
+## คนกี่คนต่อที่ทำอาหารหนึ่งหลังเป็นอย่างมาก แม้อาหารขาดก็ไม่ขอเกินนี้ ไร่หนึ่งหลังเลี้ยงคนได้ราว 16 คน
+const FOOD_MAKERS: Dictionary[StringName, float] = {
+	BuildingTypes.FARM: 9.0, BuildingTypes.HUNTER: 12.0, BuildingTypes.FISHERY: 12.0, BuildingTypes.ORCHARD: 12.0}
+## อาหารในคลังพอคนละกี่มื้อจึงยังไม่ขอที่ทำอาหารเพิ่ม
+const WELL_FED_MEALS := 4
+## อาหารเหลือไม่ถึงคนละกี่มื้อจึงยอมใช้ที่ธรรมดา
+const DESPERATE_MEALS := 1.5
 const BUILDING_NEEDS: Dictionary[StringName, StringName] = {
 	BuildingTypes.BAKERY: BuildingTypes.FARM,
 	BuildingTypes.TAVERN: BuildingTypes.FARM,
@@ -453,6 +460,9 @@ func _propose_building() -> Dictionary:
 		return {}
 	var people := maxi(_sim.residents().size(), 1)
 	var food_short := town.stock.food() < people * Needs.MEAL * 3
+	# มีที่ดีให้เลือกแล้ว ชาวบ้านดูของในคลังก่อนขอ และไม่ขอไร่เกินจำนวนที่คนทั้งเมืองกิน
+	var is_choosy := _sim.virtues.enabled
+	var is_well_fed := is_choosy and town.stock.food() >= people * Needs.MEAL * WELL_FED_MEALS
 	var peak_stock := _peak_stock()
 	var stock_full := peak_stock >= int(town.stock.capacity * 0.85)
 	var choices: Array[StringName] = [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.THEATER]
@@ -477,6 +487,10 @@ func _propose_building() -> Dictionary:
 			want = maxi(want, have + 1) if stock_full else have
 		elif type in [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD] and food_short:
 			want = maxi(want, have + 1)
+		if is_choosy and FOOD_MAKERS.has(type):
+			want = mini(want, ceili(float(people) / FOOD_MAKERS[type]))
+			if is_well_fed and have > 0:
+				continue
 		if have >= want:
 			continue
 		var cost := BuildingTypes.cost_of(type)
@@ -511,6 +525,10 @@ func _propose_building() -> Dictionary:
 				reason = "แม้จะมี%sอยู่ห่างออกไปแค่ %d ช่อง แต่ตอนนี้เมืองโตเป็น %d คนแล้ว หลังเดิมคนแน่นคิวยาว ขอเปิดเพิ่มตรงนี้ช่วยแบ่งเบา" % [bname, roundi(nearest_dist), people]
 		else:
 			reason = "%sเดิมอยู่ไกลจากย่านนี้ถึง %d ช่อง ชาวบ้านฝั่งนี้เดินไปกลับเสียเวลา ขอตั้งเพิ่มฝั่งนี้สักหลังนะ" % [bname, roundi(nearest_dist)]
+		if is_choosy and Virtues.SUITS.has(type):
+			var land := _sim.virtues.main_kind(Town.cells_in(Rect2i(spot, Vector2i.ONE * BuildingTypes.SIZES[type])))
+			if land in Virtues.SUITS[type]:
+				reason += " ตรงนี้%s %s" % [Virtues.NAMES[land], Virtues.WHY[land]]
 		return {
 			"kind": Kind.BUILDING, "who": who.id, "who_name": who.name,
 			"title": "ชาวบ้านขอสร้าง%s%s" % [bname, "เพิ่ม" if have > 0 else ""],
@@ -812,8 +830,28 @@ func spot_for(type: StringName) -> Vector2i:
 	return _find_building_spot(type)
 
 
+## มีจุดเด่นที่เหมาะกับอาคารนี้แล้วเลือกเฉพาะตรงนั้น หลังแรกหรือตอนอดอยากใช้ที่ธรรมดาได้
 func _find_building_spot(type: StringName) -> Vector2i:
+	var best := _best_spot(type)
+	if best == Town.NOWHERE or not _sim.virtues.enabled or not Virtues.SUITS.has(type) or _suits(type, best):
+		return best
+	var is_desperate := _sim.town.stock.food() < _sim.residents().size() * Needs.MEAL * DESPERATE_MEALS
+	return best if not _sim.town.has_any(type) or is_desperate else Town.NOWHERE
+
+
+func _suits(type: StringName, cell: Vector2i) -> bool:
+	return _land_share(type, Rect2i(cell, Vector2i.ONE * BuildingTypes.SIZES[type])) >= Virtues.GOOD
+
+
+## ส่วนที่อยู่บนจุดเด่นที่เห็นแล้ว ในหมอกชาวบ้านยังไม่รู้
+func _land_share(type: StringName, rect: Rect2i) -> float:
+	var cells := Town.cells_in(rect)
+	return 0.0 if cells.any(_sim.fog.is_hidden) else _sim.virtues.share(type, cells)
+
+
+func _best_spot(type: StringName) -> Vector2i:
 	var town := _sim.town
+	var is_landed := _sim.virtues.enabled and Virtues.SUITS.has(type)
 	var size: int = BuildingTypes.SIZES[type]
 	var best := Town.NOWHERE
 	var best_score := -INF
@@ -836,9 +874,13 @@ func _find_building_spot(type: StringName) -> Vector2i:
 			var score := -Vector2(cell - _sim.world.heart).length() * 0.15
 			var far_same := _nearest_of_type(type, cell)
 			if far_same < INF:
-				score += minf(far_same, 16.0) * 0.25
+				# ของที่ปลูกหรือเลี้ยงเกาะกลุ่มกันบนที่ดี อย่างอื่นกระจายไปหาคน
+				score += minf(far_same, 16.0) * (-0.20 if is_landed else 0.25)
+			if is_landed:
+				var land := _land_share(type, fp)
+				score += land * 6.0 + (10.0 if land >= Virtues.GOOD else 0.0)
 			if type == BuildingTypes.HUNTER:
-				score += Production.hunting_efficiency(town.world, fp) * 5.0
+				score += _sim.hunting.efficiency(fp) * 5.0
 			elif type == BuildingTypes.FISHERY:
 				score += Production.fishing_efficiency(town.world, fp) * 5.0
 			if score > best_score:
