@@ -5,6 +5,7 @@ extends Node3D
 ## ระยะที่นั่งและที่ยืนทำอาหารจากกองไฟ หน่วยเป็นช่อง
 const SEAT_DISTANCE := 0.64
 const COOK_DISTANCE := 0.42
+const STAND_DISTANCE := 1.3
 const FIRE_COLOR := Color("ff9a45")
 const POT_COLOR := Color("2c2a2b")
 const REFRESH_SECONDS := 0.25

@@ -52,6 +52,7 @@ var construction: Construction
 var leisure: Leisure
 var hearth: Hearth
 var regrowth: Regrowth
+var saplings: Saplings
 var battle: Battle
 var raids: Raids
 var heroes: Heroes
@@ -128,11 +129,13 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	construction = Construction.new(town, pathfinder, villagers, memories)
 	leisure = Leisure.new(town, pathfinder, villagers, memories, _rng)
 	leisure.map_loaded()
+	leisure.bonds = bonds
 	water = Water.new(town, pathfinder, villagers, rest)
 	water.map_loaded()
 	memories.water = water
 	hearth = Hearth.new(town, villagers, memories)
 	regrowth = Regrowth.new(world, town)
+	saplings = Saplings.new(self)
 	battle = Battle.new(town, pathfinder, villagers, _rng, memories, bonds, rest)
 	raids = Raids.new(town, pathfinder, villagers, _rng, battle)
 	# เขียนเรื่องให้เสร็จก่อนใครจะอ่านผลของศึก
@@ -300,6 +303,7 @@ func tick() -> void:
 	minds.is_calm = raids.is_calm()
 	if ticks % Regrowth.CHECK_TICKS == 0:
 		regrowth.update(ticks)
+	saplings.tick(ticks)
 	if ticks % GROW_TICKS == 0:
 		_grow_homes()
 	packs.tick(ticks)
@@ -521,7 +525,7 @@ func to_data() -> Dictionary:
 		"ticks": ticks, "world": world.to_data(), "town": town.to_data(), "zones": zones.cells(),
 		"villagers": villagers.map(func(v: Villager) -> Dictionary: return v.to_data()),
 		"next_villager_id": _next_villager_id, "migration": migration.to_data(), "bonds": bonds.to_data(),
-		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(),
+		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(), "saplings": saplings.to_data(),
 		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
@@ -559,6 +563,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.migration.load_data(data.migration)
 	sim.bonds.load_data(data.get("bonds", {}))
 	sim.regrowth.load_data(data.get("cut", {}))
+	sim.saplings.load_data(data.get("saplings", {}))
 	sim.ticks = data.ticks
 	sim.raids.load_data(data.get("raids", {}), sim.ticks)
 	sim.battle.load_data(data.get("battle", {}))

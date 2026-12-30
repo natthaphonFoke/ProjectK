@@ -7,6 +7,8 @@ const DAYS := 4.0
 const MIN_NEIGHBORS := 3
 const CHECK_TICKS := 100
 
+## ไม่งอกตรงที่คนเดินบ่อยหรือชิดอาคาร เปิดในเกมจริง
+var avoids_people := false
 var _world: WorldMap
 var _town: Town
 ## ช่องที่ถูกตัด และ tick ที่ตัด
@@ -66,7 +68,8 @@ func load_data(data: Dictionary) -> void:
 
 ## ไม่งอกบนที่ที่ใช้อยู่หรือที่ผู้เล่นกันไว้ให้บ้าน
 func _is_wild(cell: Vector2i) -> bool:
-	return _town.check_cell(cell) == Town.BuildError.OK and not _town.is_yard(cell) and not _town.quarter.has(cell)
+	return _town.check_cell(cell) == Town.BuildError.OK and not _town.is_yard(cell) and not _town.quarter.has(cell) \
+		and not (avoids_people and Saplings.is_busy(_town, cell))
 
 
 func _is_by_forest(cell: Vector2i) -> bool:

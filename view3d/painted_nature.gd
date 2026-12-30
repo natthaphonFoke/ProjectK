@@ -216,6 +216,12 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 		WorldMap.Terrain.WATER when Neighborhoods.around(cell).any(_sim.world.is_plain):
 			# ฝั่งคดเคี้ยวล้ำเข้ามาในช่องน้ำ หญ้าตามไปถึงขอบ ใบที่ตกน้ำ shader ซ่อนเอง
 			tuft.call(&"p_grass")
+		WorldMap.Terrain.FOREST when _sim.saplings.has(cell):
+			# ต้นที่ขึ้นเองในเมืองมีต้นเดียว โตขึ้นทีละวัน
+			tuft.call(&"p_grass")
+			var size := _sim.saplings.size_at(cell)
+			var shrunk := func(kind: StringName, spot: Vector2, scale: float, color: Color) -> void: add.call(kind, spot, scale * size, color)
+			_add_leafy(cell, _spot(rng) * 0.5, rng, shrunk)
 		WorldMap.Terrain.FOREST:
 			tuft.call(&"p_grass")
 			var angle := rng.randf() * TAU

@@ -75,6 +75,9 @@ const MOOD_POSES: Dictionary[int, StringName] = {
 const BEND_SPEED := 4.0
 ## วินาทีในเกมระหว่างลูกโป่งคำพูดของคนหนึ่ง
 const TALK_EVERY := Vector2(9.0, 24.0)
+## คุยระหว่างทำงานหรือตกปลาน้อยกว่ารอบกองไฟ
+const CHAT_SHARE := 0.5
+const PARTNER_TICKS := 20
 const SEAT_SPEED := 5.0
 ## ขยับเข้าบ้านได้ใกล้ขนาดนี้แล้วซ่อนตัว หน่วยเป็นช่อง
 const INSIDE := 0.1
@@ -140,6 +143,8 @@ var _hero := -1
 ## ชื่อและระดับเหนือหัวฮีโร่
 ## ตัวยืดหรือยุบอยู่เท่าใด และกำลังเปลี่ยนเร็วแค่ไหน
 var _stretch := 0.0
+var _partner_tick := -1
+var _partnered := false
 var _until_talk := randf_range(1.0, TALK_EVERY.y)
 var _topic := 0
 var _stretch_speed := 0.0
@@ -285,7 +290,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	var yard := _yard()
 	var seat := Vector2.ZERO
 	if yard:
-		var distance := YardView3D.COOK_DISTANCE if villager.task == Villager.Task.COOK else YardView3D.SEAT_DISTANCE
+		var distance := YardView3D.COOK_DISTANCE if villager.task == Villager.Task.COOK else YardView3D.STAND_DISTANCE if yard.is_standing(villager.work_cell) else YardView3D.SEAT_DISTANCE
 		seat = Vector2(yard.cell) + YardView3D.seat_offset(yard, villager.work_cell, distance) - villager.position
 	elif villager.indoors:
 		seat = _into_home()
@@ -400,6 +405,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.GATHERED:
 		pose = MOOD_POSES[_current_mood()]
 		tool = &"lute" if pose == &"play" else &""
+		if pose == &"sit" and _sim.neighbors.is_standing(villager):
+			pose = &"idle"
 		if _mood == Neighbors.Mood.TALKING and Look.painted:
 			_talk(Bubble.FIRESIDE, delta)
 	elif villager.task == Villager.Task.BUILD:
@@ -447,6 +454,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task in [Villager.Task.SLEEP, Villager.Task.RECOVER, Villager.Task.HIDE]:
 		pose = &"walk" if villager.indoors else &"sit"
 		tool = &""
+	if Look.painted and villager.task in Bonds.HOBBIES + Bonds.JOBS and _has_partner():
+		_talk(Bubble.ROAD, delta * CHAT_SHARE)
 	if villager.task in [Villager.Task.CARRY, Villager.Task.FLEE, Villager.Task.GO_TO_WATER, Villager.Task.BRING_WATER]:
 		tool = &""
 	_show_health()
@@ -835,6 +844,14 @@ func _talk(topics: Array[Texture2D], delta: float) -> void:
 	_until_talk = randf_range(TALK_EVERY.x, TALK_EVERY.y)
 	_topic += 1
 	add_child(Bubble.new(Bubble.pick(topics, villager.id, _topic)))
+
+
+## ทำอยู่ข้างคนอื่นที่ทำอย่างเดียวกัน ถามเกมนานๆ ครั้งพอ
+func _has_partner() -> bool:
+	if _sim.ticks / PARTNER_TICKS != _partner_tick:
+		_partner_tick = _sim.ticks / PARTNER_TICKS
+		_partnered = _sim.bonds.partner_of(villager) != null
+	return _partnered
 
 
 func _hold(tool: StringName) -> void:

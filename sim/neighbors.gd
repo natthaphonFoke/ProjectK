@@ -30,6 +30,8 @@ const TOO_HUNGRY := 0.95
 const SONG_GROUP := 3
 ## สลับร้องเพลงกับคุยทุกกี่ tick
 const SONG_TICKS := 120
+## คนยืนมองหาที่นั่งว่างทุกกี่ tick
+const SWAP_TICKS := 25
 
 ## ดึกแล้ว คนนอนดึกที่ยังตื่นอยู่จะนั่งที่กองไฟจนถึงเวลานอน
 var is_late := false
@@ -172,7 +174,7 @@ func drop_cancelled() -> void:
 		if villager.task not in TASKS or villager.task == Villager.Task.FETCH_FOOD:
 			continue
 		var yard := _town.yard_of(villager.home)
-		if yard == null or villager.work_cell not in yard.seats() or not Neighborhoods.is_seat(_town, villager.work_cell):
+		if yard == null or not (yard.is_standing(villager.work_cell) and _can_stand(villager.work_cell) if _town.big_yards and yard.is_standing(villager.work_cell) else villager.work_cell in yard.seats() and Neighborhoods.is_seat(_town, villager.work_cell)):
 			villager.drop_task()
 
 
@@ -185,6 +187,12 @@ func _sit(villager: Villager, yard: Yard, delta: float, hour: float) -> void:
 		elif villager.hunger >= TOO_HUNGRY or not _members(yard).any(func(v: Villager) -> bool: return v.task in COOKING):
 			villager.drop_task()
 		return
+	# มีที่นั่งว่างแล้ว คนยืนเข้าไปนั่ง
+	if yard.is_standing(villager.work_cell) and (_memories.now + villager.id) % SWAP_TICKS == 0:
+		var seat := _free_seat(villager, yard)
+		if seat != Town.NOWHERE and not yard.is_standing(seat):
+			_go_to_yard(villager, yard, Villager.Task.GO_TO_YARD)
+			return
 	if (_memories.now + villager.id) % Memories.CHECK_TICKS == 0 and mood_of(villager, _memories.now) in [Mood.SINGING, Mood.PLAYING]:
 		_memories.record(villager, Memories.Kind.SANG)
 	villager.loneliness -= delta / SECONDS_TO_CHEER
@@ -228,7 +236,25 @@ func _free_seat(villager: Villager, yard: Yard) -> Vector2i:
 		if not taken.has(seat) and Neighborhoods.is_seat(_town, seat) and _pathfinder.is_reachable(villager.cell(), seat) \
 				and (best == Town.NOWHERE or villager.position.distance_squared_to(seat) < villager.position.distance_squared_to(best)):
 			best = seat
+	if best != Town.NOWHERE or not _town.big_yards:
+		return best
+	# วงในเต็ม ยืนล้อมข้างหลัง ยืนอยู่แล้วก็อยู่ที่เดิม
+	if yard.is_standing(villager.cell()) and not taken.has(villager.cell()) and _can_stand(villager.cell()):
+		return villager.cell()
+	for place in yard.standing():
+		if not taken.has(place) and _can_stand(place) and _pathfinder.is_reachable(villager.cell(), place) \
+				and (best == Town.NOWHERE or villager.position.distance_squared_to(place) < villager.position.distance_squared_to(best)):
+			best = place
 	return best
+
+
+func _can_stand(place: Vector2i) -> bool:
+	return _pathfinder.is_walkable(place) and not _town.is_water(place) and _town.decor_at(place) == &"" and not _town.has_road(place)
+
+
+func is_standing(villager: Villager) -> bool:
+	var yard := _town.yard_of(villager.home) if villager.task in TASKS else null
+	return yard != null and yard.is_standing(villager.work_cell)
 
 
 ## คนที่อยู่รอบกองไฟแล้ว

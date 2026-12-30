@@ -4663,6 +4663,133 @@ func test_every_building_can_be_picked_from_the_bar() -> void:
 	check(BuildBar.ROAD_NAMES.size() == BuildController.ROADS.size(), "every road has a name")
 
 
+func _newcomer(sim: Simulation, cell: Vector2i) -> Villager:
+	var who := sim._add_villager("ทดสอบ", {} as Dictionary[int, int], [] as Array[int], cell)
+	who.traits.clear()
+	return who
+
+
+## บริเวณหนึ่งมีกองไฟกองเดียว กองเดิมที่ใกล้กันรวมกัน ที่นั่งเต็มก็ยืนล้อม
+func test_one_fire_for_the_whole_corner() -> void:
+	var sim := _village()
+	var town := sim.town
+	for cell in Town.cells_in(Rect2i(34, 34, 20, 20)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	town.stock.capacity = 9000
+	town.stock.add(Goods.Kind.WOOD, 5000)
+	town.stock.add(Goods.Kind.STONE, 5000)
+	var homes: Array[Building] = []
+	for y in 3:
+		for x in 3:
+			# เว้นตรงกลางไว้เป็นลาน
+			if x == 1 and y == 1:
+				continue
+			var home := town.place_building(BuildingTypes.COTTAGE, Vector2i(38 + x * 4, 38 + y * 4))
+			if home:
+				town.finish(home)
+				homes.append(home)
+	check(homes.size() == 8, "eight homes")
+	var corner := func() -> Array: return town.yards.filter(func(y: Yard) -> bool: return homes.any(func(home: Building) -> bool: return home.id in y.homes))
+	var before: Array = corner.call()
+	check(before.size() > 1, "several fires close together, %d" % before.size())
+	before[0].portions = 2
+	town.big_yards = true
+	var after: Array = corner.call()
+	check(after.size() == 1 and homes.all(func(home: Building) -> bool: return home.id in after[0].homes), "one fire for all eight homes, got %d" % after.size())
+	var yard: Yard = after[0]
+	check(yard.portions == 2 or yard not in before, "a kept fire keeps the pot")
+	sim.villagers.clear()
+	sim.pathfinder.rebuild(town)
+	var chairs := yard.seats().filter(func(cell: Vector2i) -> bool: return Neighborhoods.is_seat(town, cell)).size()
+	check(chairs >= 6, "a fire with room to sit, %d" % chairs)
+	for i in 14:
+		var who := _newcomer(sim, yard.cell + Vector2i(0, 4))
+		who.home = homes[i % 8].id
+		who.loneliness = 1.0
+		check(sim.neighbors.seek_company(who, false), "there is room for person %d" % i)
+	var places: Dictionary[Vector2i, bool] = {}
+	for who in sim.villagers:
+		places[who.work_cell] = true
+		who.position = who.work_cell
+		who.path.clear()
+		who.task = Villager.Task.GATHERED
+	check(places.size() == 14, "nobody shares a spot")
+	var outside := sim.villagers.filter(sim.neighbors.is_standing)
+	check(outside.size() == 14 - chairs, "%d sit and the rest stand around, %d stand" % [chairs, outside.size()])
+	# คนนั่งลุกไป คนยืนเข้าไปนั่งแทน
+	var seated: Villager = sim.villagers.filter(func(v: Villager) -> bool: return not sim.neighbors.is_standing(v))[0]
+	sim.villagers.erase(seated)
+	for i in Neighbors.SWAP_TICKS + 1:
+		sim.memories.now += 1
+		for who: Villager in outside:
+			if who.task == Villager.Task.GATHERED:
+				sim.neighbors.advance(who, 0.0, 19.0)
+	check(sim.villagers.filter(sim.neighbors.is_standing).size() == outside.size() - 1, "one of those standing takes the free seat")
+
+
+## ทำอย่างเดียวกันข้างๆ กันแล้วสนิทขึ้น ตกปลาก็ชอบไปข้างเพื่อน
+func test_sharing_a_pastime_makes_friends() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	sim.villagers.clear()
+	var a := _newcomer(sim, sim.world.heart + Vector2i(3, 3))
+	var b := _newcomer(sim, sim.world.heart + Vector2i(4, 3))
+	var far := _newcomer(sim, sim.world.heart + Vector2i(14, 3))
+	for who in sim.villagers:
+		who.traits.clear()
+		who.path.clear()
+		who.task = Villager.Task.FISH
+	sim.bonds.update()
+	check(sim.bonds.between(a, b) == 0.0, "the old way: fishing together means nothing")
+	sim.bonds.is_social = true
+	for i in 40:
+		sim.bonds.update()
+	var hobby := sim.bonds.between(a, b)
+	check(hobby >= Bonds.FRIEND and sim.bonds.between(a, far) == 0.0, "fishing side by side makes friends, %.2f" % hobby)
+	check(sim.bonds.partner_of(a) == b and sim.bonds.partner_of(far) == null, "they know who is beside them")
+	sim.bonds.load_data({})
+	for who in sim.villagers:
+		who.task = Villager.Task.BUILD
+	for i in 40:
+		sim.bonds.update()
+	check(sim.bonds.between(a, b) > 0.0 and sim.bonds.between(a, b) < hobby, "working together is slower")
+	b.task = Villager.Task.GARDEN
+	check(sim.bonds.partner_of(a) == null, "different things do not count")
+
+
+## ต้นไม้ในเมืองขึ้นเองช้าๆ เฉพาะที่ว่างที่ไม่มีคนใช้ และหายไปถ้าคนเริ่มเดินผ่าน
+func test_saplings_keep_out_of_the_way() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	var town := sim.town
+	sim.saplings.pass_day()
+	check(sim.saplings.count() <= Saplings.PER_DAY, "a few a day at most")
+	for i in 12:
+		sim.saplings.pass_day()
+	check(sim.saplings.count() > 4, "trees come by themselves, got %d" % sim.saplings.count())
+	var grown := 0
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		if not sim.saplings.has(cell):
+			continue
+		grown += int(sim.saplings.size_at(cell) == 1.0)
+		check(sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST and not Saplings.is_busy(town, cell), "stands clear of roads, homes and paths")
+	check(grown > 0, "old saplings are full grown")
+	# เขตตัดไม้ใช้กับต้นที่ขึ้นเองได้ (ข้อ 16)
+	var tree: Vector2i = sim.saplings.to_data().sizes.keys()[0]
+	sim.mark_zone(Rect2i(tree, Vector2i.ONE), Goods.Kind.WOOD)
+	check(sim.zones.has(tree), "a wood zone takes a tree that grew by itself")
+	var again := Simulation.from_data(sim.to_data())
+	check(again.saplings.size_at(tree) == sim.saplings.size_at(tree) and again.saplings.count() == sim.saplings.count(), "saved with the town")
+	# คนเดินผ่านทุกวัน ต้นค่อยๆ เฉา
+	for i in 40:
+		for who in [1, 2]:
+			town.trails.step(who, Vector2(tree) + Vector2(0.3 * (i % 2), 0.0), town.is_soft)
+	check(Saplings.is_busy(town, tree) and not sim.saplings.can_sprout(tree), "a worn spot is no place for a tree")
+	sim.saplings.pass_day()
+	check(sim.saplings.has(tree), "it does not vanish at once")
+	for i in 4:
+		sim.saplings.pass_day()
+	check(sim.world.terrain_at(tree) == WorldMap.Terrain.GRASS and not sim.saplings.has(tree), "people wore it away")
+
+
 ## ระบายหรือวางอาคารทับป่า ชาวบ้านมาโค่นเองแม้ไม้เต็มเป้า โล่งแล้วจึงสร้าง
 func test_trees_are_cleared_before_building() -> void:
 	var sim := Simulation.new(Vector2i(64, 64), 3)

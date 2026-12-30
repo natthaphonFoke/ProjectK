@@ -9,6 +9,14 @@ const RIVAL := -0.25
 const TOGETHER_SPEED := 0.006
 const WORK_SPEED := 0.0007
 const COURT_SHARE := 0.6
+## ทำอย่างเดียวกันใกล้ๆ กัน งานอดิเรกสนิทเร็วกว่างานอาชีพ เปิดในเกมจริง (is_social)
+const HOBBY_SPEED := 0.004
+const JOB_SPEED := 0.002
+const SHARED_DISTANCE := 5.0
+const HOBBIES: Array[Villager.Task] = [Villager.Task.FISH, Villager.Task.GARDEN, Villager.Task.STUDY, Villager.Task.CHEER, Villager.Task.CELEBRATE, Villager.Task.DRINK]
+const JOBS: Array[Villager.Task] = [Villager.Task.GATHER, Villager.Task.CRAFT, Villager.Task.BUILD, Villager.Task.TRAIN, Villager.Task.DRAW_WATER, Villager.Task.PATROL]
+## กองไฟวงใหญ่สนิทเฉพาะคนที่อยู่ใกล้กัน (ช่อง)
+const FIRE_DISTANCE := 2.3
 ## ทำงานห่างกันไม่เกินนี้ถือว่าอยู่ข้างกัน หน่วยเป็นช่อง
 const WORK_DISTANCE := 3.0
 ## นิสัยเหมือนกันเข้ากันง่ายขึ้น นิสัยตรงข้ามขัดกัน
@@ -18,6 +26,7 @@ const CHECK_TICKS := 50
 ## ไม่ได้พบกันแล้วห่างกันไปวันละเท่านี้
 const FADE_PER_DAY := 0.05
 
+var is_social := false
 var _town: Town
 var _neighbors: Neighbors
 var _villagers: Array[Villager]
@@ -67,7 +76,7 @@ func meet(a: Villager, b: Villager, amount: float) -> void:
 func update() -> void:
 	var seconds := CHECK_TICKS * Simulation.STEP
 	for yard in _town.yards:
-		_meet(_neighbors.people_at(yard), TOGETHER_SPEED * seconds, INF)
+		_meet(_neighbors.people_at(yard), TOGETHER_SPEED * seconds, FIRE_DISTANCE if _town.big_yards else INF)
 	# นั่งคุยกันรอบบ่อน้ำ ต้นไม้ หรือโต๊ะในลานเดียวกัน
 	var sitting: Dictionary[Courts.Court, Array] = {}
 	for villager in _villagers:
@@ -79,7 +88,38 @@ func update() -> void:
 		var people: Array[Villager] = []
 		people.assign(sitting[court])
 		_meet(people, TOGETHER_SPEED * COURT_SHARE * seconds, INF)
-	_meet(_villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.GATHER), WORK_SPEED * seconds, WORK_DISTANCE)
+	if not is_social:
+		_meet(_villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.GATHER), WORK_SPEED * seconds, WORK_DISTANCE)
+		return
+	for shared in _sharing():
+		_meet(shared, (HOBBY_SPEED if shared[0].task in HOBBIES else JOB_SPEED) * seconds, SHARED_DISTANCE)
+
+
+## คนที่กำลังทำอย่างเดียวกัน แยกเป็นกลุ่ม งานเก็บของแยกตามชนิดของ
+func _sharing() -> Array[Array]:
+	var groups: Dictionary[Vector2i, Array] = {}
+	for villager in _villagers:
+		if not villager.is_walking() and (villager.task in HOBBIES or villager.task in JOBS):
+			var key := Vector2i(villager.task, villager.work_kind if villager.task in [Villager.Task.GATHER, Villager.Task.CRAFT] else 0)
+			if not groups.has(key):
+				groups[key] = [] as Array[Villager]
+			groups[key].append(villager)
+	var found: Array[Array] = []
+	for group: Array in groups.values():
+		if group.size() > 1:
+			found.append(group)
+	return found
+
+
+## คนที่ทำอย่างเดียวกันอยู่ใกล้ๆ คืน null ถ้าทำคนเดียว
+func partner_of(villager: Villager) -> Villager:
+	if not is_social or villager.is_walking() or not (villager.task in HOBBIES or villager.task in JOBS):
+		return null
+	for other in _villagers:
+		if other != villager and other.task == villager.task and other.work_kind == villager.work_kind and not other.is_walking() \
+				and other.position.distance_to(villager.position) <= SHARED_DISTANCE and between(villager, other) > RIVAL:
+			return other
+	return null
 
 
 ## เรียกวันละครั้ง

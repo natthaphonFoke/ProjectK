@@ -13,6 +13,15 @@ func seats() -> Array[Vector2i]:
 	return Neighborhoods.around(cell)
 
 
+## ที่ยืนล้อมวงนอก ใช้เมื่อที่นั่งเต็ม
+func standing() -> Array[Vector2i]:
+	return Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(2)).filter(func(near: Vector2i) -> bool: return Neighborhoods._spacing(near, cell) == 2)
+
+
+func is_standing(place: Vector2i) -> bool:
+	return Neighborhoods._spacing(place, cell) == 2
+
+
 func to_data() -> Dictionary:
 	return {"cell": cell, "homes": homes.duplicate(), "portions": portions}
 

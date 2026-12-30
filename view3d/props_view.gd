@@ -389,7 +389,7 @@ func open_sides(building: Building) -> Dictionary[Vector2i, Vector2i]:
 			var next := cell + side
 			if next not in own and _sim.town.check_cell(next) == Town.BuildError.OK and not _sim.town.quarter.has(next) \
 					and _sim.world.terrain_at(next) == WorldMap.Terrain.GRASS \
-					and not _sim.town.yards.any(func(yard: Yard) -> bool: return yard.cell == next or next in yard.seats()):
+					and not _sim.town.yards.any(func(yard: Yard) -> bool: return _sim.town.is_by_fire(yard, next)):
 				found[next] = -side
 	return found
 
@@ -419,7 +419,7 @@ func _overflow_ring_cells(building: Building, taken: Dictionary[Vector2i, bool])
 				continue
 			if _sim.world.terrain_at(cell) != WorldMap.Terrain.GRASS:
 				continue
-			if _sim.town.yards.any(func(yard: Yard) -> bool: return yard.cell == cell or cell in yard.seats()):
+			if _sim.town.yards.any(func(yard: Yard) -> bool: return _sim.town.is_by_fire(yard, cell)):
 				continue
 			seen[cell] = true
 			var dir := (mid - Vector2(cell)).normalized()

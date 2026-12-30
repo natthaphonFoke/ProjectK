@@ -93,6 +93,7 @@ func setup(sim: Simulation) -> void:
 		for x in ceili(sim.world.size.x / float(chunk_size)):
 			_refresh_chunk(Vector2i(x, y))
 	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void: _refresh_later(cell / chunk_size))
+	sim.saplings.resized.connect(func(cell: Vector2i) -> void: _refresh_later(cell / chunk_size))
 	sim.zones.changed.connect(func() -> void:
 		var before := _marked
 		_marked = {}

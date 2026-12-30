@@ -10,10 +10,19 @@ const HOMES_PER_YARD := 4
 const YARD_RANGE := 3
 const YARD_SPACING := 3
 const MIN_SEATS := 4
+## แบบกองเดียวต่อบริเวณ (Town.big_yards) ข้ามถนนไปนั่งได้ บ้านใหม่ร่วมกองเดิมที่ใกล้พอก่อนก่อกองใหม่
+const WIDE_HOMES := 10
+const WIDE_RANGE := 6
+const WIDE_JOIN := 9
+const WIDE_SPACING := 10
+## ที่นั่งหนึ่งที่มีค่าเท่าบ้านเศษหนึ่งส่วนห้าหลัง
+const SEAT_WORTH := 20.0
 
 
 ## ลานเดิมที่ยังใช้ได้จะอยู่ที่เดิม กองไฟจึงไม่ย้ายไปมาเมื่อสร้างของใหม่
 static func find_yards(town: Town, old: Array[Yard]) -> Array[Yard]:
+	if town.big_yards:
+		return _find_wide(town, old)
 	var yards: Array[Yard] = []
 	for group in groups_of(town):
 		var waiting: Dictionary[int, Building] = {}
@@ -41,6 +50,77 @@ static func find_yards(town: Town, old: Array[Yard]) -> Array[Yard]:
 			for id in yard.homes:
 				waiting.erase(id)
 	return yards
+
+
+## กองที่บ้านใช้มากอยู่ต่อ กองอื่นในรัศมีเดียวกันยุบรวม แล้วจึงก่อกองใหม่ให้บ้านที่อยู่ไกลทุกกอง
+static func _find_wide(town: Town, old: Array[Yard]) -> Array[Yard]:
+	var homes: Array[Building] = []
+	homes.assign(town.buildings.values().filter(func(b: Building) -> bool: return b.type == BuildingTypes.COTTAGE))
+	var kept: Array[Yard] = []
+	var ranked: Array[Yard] = old.duplicate()
+	ranked.sort_custom(func(a: Yard, b: Yard) -> bool: return a.homes.size() > b.homes.size())
+	for yard in ranked:
+		yard.homes.assign(yard.homes.filter(func(id: int) -> bool: return town.buildings.has(id) and town.buildings[id].type == BuildingTypes.COTTAGE and _gap(town.buildings[id], yard.cell) < WIDE_JOIN))
+		if yard.homes.is_empty() or not _is_open(town, yard.cell):
+			continue
+		var close := kept.filter(func(other: Yard) -> bool: return _spacing(other.cell, yard.cell) < WIDE_SPACING)
+		if close.is_empty():
+			kept.append(yard)
+		else:
+			close[0].portions += yard.portions
+	var waiting: Array[Building] = homes.filter(func(home: Building) -> bool: return not kept.any(func(yard: Yard) -> bool: return home.id in yard.homes))
+	waiting = waiting.filter(func(home: Building) -> bool: return not _join(home, kept))
+	while waiting.size() > 1:
+		var yard := _new_wide(town, waiting, kept)
+		if yard == null:
+			break
+		kept.append(yard)
+		waiting = waiting.filter(func(home: Building) -> bool: return home.id not in yard.homes and not _join(home, kept))
+	return kept
+
+
+## เข้ากองที่ใกล้ที่สุดที่ยังรับได้
+static func _join(home: Building, yards: Array[Yard]) -> bool:
+	var best: Yard = null
+	for yard in yards:
+		if yard.homes.size() < WIDE_HOMES and _gap(home, yard.cell) < WIDE_JOIN and (best == null or _gap(home, yard.cell) < _gap(home, best.cell)):
+			best = yard
+	if best:
+		best.homes.append(home.id)
+	return best != null
+
+
+static func _new_wide(town: Town, houses: Array[Building], yards: Array[Yard]) -> Yard:
+	var scores: Dictionary[Vector2i, float] = {}
+	for home in houses:
+		for cell in Town.cells_in(home.footprint().grow(WIDE_RANGE)):
+			scores[cell] = scores.get(cell, 0.0) + 100.0 - _middle_distance(home, cell)
+	var cells := scores.keys()
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return scores[a] > scores[b] if scores[a] != scores[b] else a < b)
+	var best := Town.NOWHERE
+	var most := 0.0
+	for cell: Vector2i in cells:
+		# อยู่ลำพังหลังเดียวไม่ต้องมีกอง ที่เหลือแพ้แน่แม้ที่นั่งครบ
+		if scores[cell] <= 100.0 or scores[cell] + 8.0 * SEAT_WORTH <= most:
+			break
+		if yards.any(func(y: Yard) -> bool: return _spacing(y.cell, cell) < WIDE_SPACING) or not _is_open(town, cell):
+			continue
+		var worth := scores[cell] + SEAT_WORTH * around(cell).filter(func(c: Vector2i) -> bool: return is_seat(town, c)).size()
+		if worth > most:
+			most = worth
+			best = cell
+	if best == Town.NOWHERE:
+		return null
+	var near := houses.filter(func(home: Building) -> bool: return _gap(home, best) < WIDE_RANGE)
+	near.sort_custom(func(a: Building, b: Building) -> bool: return _middle_distance(a, best) < _middle_distance(b, best))
+	var yard := Yard.new()
+	yard.cell = best
+	yard.homes.assign(near.slice(0, WIDE_HOMES).map(func(home: Building) -> int: return home.id))
+	return yard
+
+
+static func _gap(home: Building, cell: Vector2i) -> int:
+	return gap_between(home.footprint(), Rect2i(cell, Vector2i.ONE))
 
 
 ## กลุ่มบ้านตั้งแต่สองหลังที่อยู่ใกล้กันโดยไม่มีถนนหรืออาคารอื่นคั่น

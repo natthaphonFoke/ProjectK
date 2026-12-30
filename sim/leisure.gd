@@ -12,6 +12,10 @@ const FISH_CHANCE := 0.3
 const FOUNTAIN_CHANCE := 0.25
 const FOUNTAIN_RANGE := 16.0
 const SEAT_RANGE := 12.0
+## ที่ข้างคนกำลังตกปลาอยู่ดีกว่าที่ว่างลำพังเท่ากับใกล้ขึ้นเท่านี้ (ช่อง) เพื่อนดีกว่าคนอื่น
+const BESIDE := 5.0
+const BESIDE_FRIEND := 10.0
+const CHAT_DISTANCE := 3.0
 ## ทำงานอดิเรกครบเวลานี้จึงจำเป็นเรื่องดี
 const REMEMBER_SECONDS := 10.0
 
@@ -20,6 +24,8 @@ var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
 var _memories: Memories
 var _rng: RandomNumberGenerator
+## ตั้งแล้วคนชอบไปตกปลาข้างเพื่อน
+var bonds: Bonds
 ## ช่องริมน้ำที่ยืนตกปลาได้ คิดครั้งเดียวต่อการเปลี่ยนเมือง
 var _shore: Array[Vector2i] = []
 var _beside_water: Array[Vector2i] = []
@@ -156,12 +162,38 @@ func _garden_spot(villager: Villager) -> Vector2i:
 
 
 func _shore_spot(villager: Villager) -> Vector2i:
+	if bonds and bonds.is_social:
+		return _shore_beside(villager)
 	var best := Town.NOWHERE
 	var nearest := float(SHORE_RANGE * SHORE_RANGE)
 	for cell in _shore:
 		var distance := villager.position.distance_squared_to(cell)
 		if distance < nearest and _is_free(villager, cell) and _pathfinder.is_reachable(villager.cell(), cell):
 			nearest = distance
+			best = cell
+	return best
+
+
+## ริมน้ำใกล้ตัว เห็นคนตกปลาอยู่ก็ไปนั่งข้างๆ แต่ไม่ไปหาคนที่ไม่ถูกกัน
+func _shore_beside(villager: Villager) -> Vector2i:
+	var pull: Dictionary[Vector2i, float] = {}
+	for other in _villagers:
+		if other == villager or not (other.task == Villager.Task.FISH or (other.task == Villager.Task.GO_TO_REST_SPOT and other.work_building == 0)):
+			continue
+		var bond := bonds.between(villager, other)
+		pull[other.work_cell] = -BESIDE if bond <= Bonds.RIVAL else BESIDE_FRIEND if bond >= Bonds.FRIEND else BESIDE
+	var best := Town.NOWHERE
+	var least := float(SHORE_RANGE)
+	for cell in _shore:
+		var far := villager.position.distance_to(cell)
+		if far >= SHORE_RANGE or pull.has(cell) or _town.decor_at(cell) != &"":
+			continue
+		var most := 0.0
+		for spot in pull:
+			if Vector2(spot).distance_to(cell) <= CHAT_DISTANCE and absf(pull[spot]) > absf(most):
+				most = pull[spot]
+		if far - most < least and _is_free(villager, cell) and _pathfinder.is_reachable(villager.cell(), cell):
+			least = far - most
 			best = cell
 	return best
 

@@ -14,6 +14,8 @@ const FADE := 2
 ## จุดที่เหยียบถึงเท่านี้คือเป็นดินแล้ว ช่องที่มีจุดแบบนี้พอเป็นทางให้เดินง่ายขึ้น
 const BARE := 130
 const ENOUGH := 2
+## เหยียบไปถึงเท่านี้คือมีคนผ่านเป็นประจำ
+const WORN := 40
 
 ## เหยียบไปแค่ไหน 0 ถึง MOST เฉพาะจุดที่มีรอย
 var worn: Dictionary[Vector2i, int] = {}
@@ -35,6 +37,11 @@ static func cell_of(spot: Vector2i) -> Vector2i:
 
 func is_trodden(cell: Vector2i) -> bool:
 	return _trodden.has(cell)
+
+
+## มีรอยเท้าชัดพอที่หญ้าหรือต้นไม้ไม่ควรขึ้น แม้ยังไม่เป็นทาง
+func is_worn(cell: Vector2i) -> bool:
+	return _trodden.has(cell) or Town.cells_in(Rect2i(cell * PER_CELL, Vector2i(PER_CELL, PER_CELL))).any(func(spot: Vector2i) -> bool: return worn.get(spot, 0) >= WORN)
 
 
 ## คนหนึ่งเดินมาถึงตรงนี้ is_soft(ช่อง) คือพื้นที่เป็นรอยได้ คืนช่องที่เพิ่งกลายเป็นทาง

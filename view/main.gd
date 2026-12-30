@@ -542,6 +542,10 @@ func _watch_stories() -> void:
 	sim.town.quarter.makes_room = true
 	sim.town.builds_on_trees = true
 	sim.clearing.enabled = true
+	sim.town.big_yards = true
+	sim.bonds.is_social = true
+	sim.saplings.enabled = true
+	sim.regrowth.avoids_people = true
 	sim.shifts.changed.connect(func(who: Villager) -> void:
 		if Shifts.work_of(who) and not Shifts.is_guard(who):
 			_messages.post("%s รับ%s %s" % [who.name, Shifts.NAMES[who.shift], Shifts.work_of(who)], Kit.BLUE))

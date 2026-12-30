@@ -62,6 +62,13 @@ var _drop_cells: Dictionary[int, Array] = {}
 var _decor: Dictionary[Vector2i, Array] = {}
 ## เพิ่มขึ้นทุกครั้งที่เมืองเปลี่ยน ใช้ดูว่าต้องคิดใหม่ไหม ไม่บันทึก
 var version := 0
+## กองไฟเดียวต่อบริเวณ คนมากก็ยืนล้อมวงนอก เปิดในเกมจริง กองเดิมที่ใกล้กันรวมเป็นกองเดียว
+var big_yards := false:
+	set(on):
+		if on and not big_yards:
+			big_yards = true
+			_after_change()
+		big_yards = on
 ## วางอาคารทับป่าได้ ชาวบ้านมาโค่นก่อนแล้วจึงสร้าง (Clearing) เปิดในเกมจริง
 var builds_on_trees := false
 ## ช่องของไซต์ที่ยังมีต้นไม้ค้าง เดินเข้าไปโค่นได้จนกว่าจะโล่ง
@@ -207,6 +214,11 @@ func is_broad(cell: Vector2i) -> bool:
 ## คืน null ถ้าไม่มีอาคารในช่องนั้น
 func building_at(cell: Vector2i) -> Building:
 	return buildings.get(_building_at.get(cell, 0))
+
+
+## ช่องที่คนนั่งหรือยืนล้อมกอง ห้ามมีของวางขวาง
+func is_by_fire(yard: Yard, cell: Vector2i) -> bool:
+	return Neighborhoods._spacing(yard.cell, cell) <= (2 if big_yards else 1)
 
 
 ## ลานที่บ้านหลังนี้ใช้ร่วมกับเพื่อนบ้าน คืน null ถ้าไม่มี
