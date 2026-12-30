@@ -78,6 +78,7 @@ var exodus: Exodus
 var pollution: Pollution
 var sickness: Sickness
 var fires: Fires
+var shifts: Shifts
 var groves: Groves
 var siege: Siege
 var requests: Requests
@@ -175,6 +176,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	pollution = Pollution.new(self)
 	sickness = Sickness.new(self)
 	fires = Fires.new(self)
+	shifts = Shifts.new(self)
 	water.pollution = pollution
 	memories.pollution = pollution
 	wages.shops = shops
@@ -256,6 +258,7 @@ func tick() -> void:
 	pollution.tick()
 	sickness.tick(ticks)
 	fires.tick(ticks)
+	shifts.tick(ticks)
 	minds.is_calm = raids.is_calm()
 	if ticks % Regrowth.CHECK_TICKS == 0:
 		regrowth.update(ticks)
@@ -400,7 +403,8 @@ func _bury(villager: Villager, how: Chronicle.Kind) -> void:
 ## เลือกสิ่งที่จะทำต่อ คืน false ถ้าไม่มีอะไรให้ทำ
 func _decide(villager: Villager) -> bool:
 	var now_hour := hour()
-	return departures.seek_exit(villager, now_hour) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or rest.seek_sleep(villager, now_hour) or sickness.seek(villager, now_hour) or water.seek(villager, now_hour) \
+	return departures.seek_exit(villager, now_hour) or festival.seek(villager) or neighbors.seek_meal(villager) or _needs.seek_food(villager) or shifts.seek_night_out(villager, now_hour) or rest.seek_sleep(villager, now_hour) \
+		or sickness.seek(villager, now_hour) or shifts.seek_duty(villager, now_hour) or water.seek(villager, now_hour) \
 		or (minds.works_late(villager, now_hour) and _work.assign(villager)) \
 		or minds.seek_practice(villager, now_hour) or obsession.seek(villager, now_hour) \
 		or neighbors.seek_company(villager, now_hour < EVENING) \
@@ -476,7 +480,7 @@ func to_data() -> Dictionary:
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
-		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(),
+		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -534,6 +538,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.pollution.load_data(data.get("pollution", {}))
 	sim.sickness.load_data(data.get("sickness", {}))
 	sim.fires.load_data(data.get("fires", {}))
+	sim.shifts.load_data(data.get("shifts", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):

@@ -237,7 +237,7 @@ func seek_work(villager: Villager, hour: float) -> bool:
 		var makers := _sim.villagers.filter(func(other: Villager) -> bool: return other != villager and other.task in Crafts.TASKS and other.work_building == shop.id).size()
 		if shop.ready + makers * recipe.yield >= SHELF or makers >= MOST_PER_SHOP:
 			continue
-		var spot := _spot_at(shop, villager)
+		var spot := spot_at(shop, villager)
 		if spot != Town.NOWHERE:
 			return _sim.crafts.start(villager, shop, spot)
 	return false
@@ -288,7 +288,7 @@ func _go(villager: Villager, type: StringName, task: Villager.Task) -> bool:
 	for shop in _shops(type):
 		if task == Villager.Task.SHOP and shop.ready < 1.0:
 			continue
-		var spot := _spot_at(shop, villager)
+		var spot := spot_at(shop, villager)
 		if spot == Town.NOWHERE:
 			continue
 		villager.task = Villager.Task.GO_TO_SHOP
@@ -310,7 +310,7 @@ func go_near(villager: Villager, type: StringName, task: Villager.Task, seconds:
 	return true
 
 
-func _spot_at(shop: Building, villager: Villager) -> Vector2i:
+func spot_at(shop: Building, villager: Villager) -> Vector2i:
 	var best := Town.NOWHERE
 	var nearest := INF
 	var taken: Dictionary[Vector2i, bool] = {}
@@ -340,7 +340,8 @@ func advance(villager: Villager, delta: float) -> void:
 	if villager.task == Villager.Task.PERFORM:
 		villager.served += 1.0
 		villager.labor += Crafts.LABOR
-		villager.sold += Crafts.LABOR
+		# คนเฝ้าโรงเตี๊ยมกะดึกไม่มีใบประกาศ ได้ค่าจ้างตามงานเหมือนงานอื่น
+		villager.sold += Crafts.LABOR * float(villager.post != &"")
 	else:
 		_buy(villager, shop)
 	villager.drop_task()

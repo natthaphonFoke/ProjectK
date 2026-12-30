@@ -86,6 +86,9 @@ const ROPE := 0.24
 const TO_BANK := 0.34
 ## โคมของยาม ข้างตัวด้านขวา
 const LANTERN_PLACE := Vector3(-0.22, 0.45, 0.14)
+## แสงของตะเกียงและของโรงเตี๊ยมที่เปิดกะดึกไปไกลกี่เมตร
+const LANTERN_GLOW := 3.4
+const TAVERN_GLOW := 8.5
 const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.WOOD: Color("8a5a2e"),
 	Goods.Kind.STONE: Color("b9b6b0"),
@@ -115,6 +118,7 @@ var _tools: Dictionary[StringName, Node3D] = {}
 var _load := MeshInstance3D.new()
 ## สร้างเมื่อเข้าเวรครั้งแรก คนส่วนใหญ่ไม่เคยถือ
 var _lantern: Node3D
+var _glow: NightGlow
 ## คันเบ็ดของคนที่นั่งริมน้ำ สร้างเมื่อไปตกปลาครั้งแรก
 var _rod: Node3D
 ## คานหาบกับถังน้ำสองใบ สร้างเมื่อไปตักน้ำครั้งแรก
@@ -487,7 +491,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 
 func _carry_gear() -> void:
 	var is_fishing := villager.task == Villager.Task.FISH or (villager.task == Villager.Task.GATHER and villager.work_kind == Goods.Kind.FISH)
-	if villager.task == Villager.Task.WATCH and _lantern == null:
+	var is_lit := _needs_lantern()
+	if is_lit and _lantern == null:
 		_lantern = _create_lantern()
 		_lantern.position = LANTERN_PLACE
 		add_child(_lantern)
@@ -502,9 +507,29 @@ func _carry_gear() -> void:
 		if _yoke.visible:
 			_swing_yoke()
 	if _lantern:
-		_lantern.visible = villager.task == Villager.Task.WATCH
+		_lantern.visible = is_lit
+		# คนที่แค่เดินผ่านไม่ใช้ดวงไฟจริง เก็บไว้ให้ยามกับคนกะดึก
+		_lantern.get_child(-1).visible = villager.task == Villager.Task.WATCH or villager.shift != Villager.Shift.DAY
+	var is_open := Shifts.is_keeping(villager) and not villager.is_walking()
+	var glows := (is_lit or is_open) and Rest.is_late(_sim.hour())
+	if glows and _glow == null:
+		_glow = NightGlow.new()
+		add_child(_glow)
+	if _glow:
+		_glow.visible = glows
+		if glows:
+			_glow.fit(TAVERN_GLOW if is_open else LANTERN_GLOW)
 	if _rod:
 		_rod.visible = is_fishing
+
+
+## ยาม และคนกะดึกหรือกะเช้ามืดที่อยู่ข้างนอกตอนกลางคืน คนเฝ้าโรงเตี๊ยมถือพิณแทน
+func _needs_lantern() -> bool:
+	if villager.task == Villager.Task.WATCH:
+		return true
+	if villager.shift == Villager.Shift.DAY and villager.task != Villager.Task.GO_TO_TAVERN or villager.indoors or not Rest.is_late(_sim.hour()):
+		return false
+	return villager.task not in Battle.TASKS and villager.task not in Water.TASKS and villager.task not in [Villager.Task.SLEEP, Villager.Task.DRINK] and (villager.task != Villager.Task.PERFORM or villager.is_walking())
 
 
 ## ถังแกว่งตามก้าว ตอนตักน้ำถังวางอยู่ที่พื้นข้างหน้า และมีน้ำเมื่อหาบกลับ
@@ -558,7 +583,7 @@ static func _create_lantern() -> Node3D:
 	glow.albedo_color = Color("8a6a3c")
 	glow.emission_enabled = true
 	glow.emission = Color("ffb861")
-	glow.emission_energy_multiplier = 1.2
+	glow.emission_energy_multiplier = 0.8
 	box.material = glow
 	glass.mesh = box
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

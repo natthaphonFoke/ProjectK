@@ -8,12 +8,6 @@ const TIPS: Array[String] = ["หยุดหรือเดินเวลา�
 const BUTTON := 32.0
 const KEYS: Dictionary[int, int] = {KEY_COMMA: -1, KEY_PERIOD: 1}
 
-## ความเร็วตอนกลางคืนที่ทุกคนหลับ และตอนที่เหลือแค่คนนอนดึกหรือคนตื่นก่อน
-const NIGHT_SPEED := 10.0
-const LATE_SPEED := 3.0
-
-## เปิดไว้แล้วเกมเร่งเองเมื่อทุกคนหลับ
-var skips_nights := true
 ## ตัวคูณเวลาในเกม 0 คือหยุด ยังสร้างและสั่งงานได้
 var speed: float:
 	get:
@@ -21,7 +15,6 @@ var speed: float:
 var _selected := 1
 var _before_pause := 1
 var _buttons: Array[Button] = []
-var _skip: Button
 ## ที่ว่างรอบนาฬิกา เมาส์เข้ามาแล้วปุ่มทั้งแถวจึงออกมา ปกติเหลือปุ่มของความเร็วที่ใช้อยู่
 var nook: Control:
 	set(to):
@@ -40,15 +33,6 @@ func _ready() -> void:
 		add_child(button)
 		_buttons.append(button)
 	_select(_selected)
-	skips_nights = Settings.read("game", "skip_nights", true)
-	var skip := Kit.round_button(&"night", "ข้ามคืน: เร่งเวลาเองเมื่อทุกคนหลับ เหลือแต่ยาม", Callable(), BUTTON)
-	skip.toggle_mode = true
-	skip.button_pressed = skips_nights
-	skip.toggled.connect(func(on: bool) -> void:
-		skips_nights = on
-		Settings.write("game", "skip_nights", on))
-	add_child(skip)
-	_skip = skip
 
 
 func _process(_delta: float) -> void:
@@ -61,7 +45,6 @@ func _process(_delta: float) -> void:
 
 func _unfold(on: bool) -> void:
 	_is_open = on
-	_skip.visible = on
 	for i in _buttons.size():
 		_buttons[i].visible = on or i == _selected
 	reset_size()

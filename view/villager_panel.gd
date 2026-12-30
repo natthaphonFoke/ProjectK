@@ -307,6 +307,8 @@ static func activity(villager: Villager) -> String:
 		Villager.Task.SHOP:
 			return "กำลังเลือกซื้อของ"
 		Villager.Task.PERFORM:
+			if Shifts.is_keeping(villager):
+				return "กำลังไปเปิดโรงเตี๊ยมกะดึก" if villager.is_walking() else "เฝ้าโรงเตี๊ยมกะดึก เล่นพิณให้แขก"
 			return "กำลังแสดงที่โรงละคร" if villager.post == BuildingTypes.THEATER else "ประจำอยู่ที่" + BuildingTypes.NAMES.get(villager.post, "งาน")
 		Villager.Task.GO_TO_CARE:
 			return "กำลังไปหาหมอ"
@@ -346,7 +348,7 @@ static func reason_text(villager: Villager) -> String:
 	if villager.task in [Villager.Task.GO_TO_EAT, Villager.Task.EAT]:
 		return "หิว"
 	if villager.task == Villager.Task.GO_TO_BED:
-		return "เหนื่อยจนทำงานต่อไม่ไหว" if villager.tiredness >= 1.0 else "ดึกแล้ว"
+		return "เหนื่อยจนทำงานต่อไม่ไหว" if villager.tiredness >= 1.0 else "เพิ่งออกกะ" if villager.shift == Villager.Shift.NIGHT else "ต้องตื่นเช้ามืด" if villager.shift == Villager.Shift.DAWN else "ดึกแล้ว"
 	if villager.task == Villager.Task.SLEEP:
 		return "" if villager.indoors else "ไปไม่ถึงบ้าน"
 	if villager.task in Battle.TASKS or villager.task in Heroes.TASKS:

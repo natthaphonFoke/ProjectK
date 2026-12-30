@@ -9,6 +9,8 @@ const SEATS := 8
 const SECONDS := Vector2(22.0, 40.0)
 ## เพิ่งไปมาไม่ถึงเท่านี้ยังไม่ไปอีก
 const REST_TICKS := 3000
+## ตอนดึกคนที่มาเมื่อหัวค่ำกลับมานั่งอีกแก้วได้
+const LATE_REST_TICKS := 800
 const CHANCE := 0.4
 const BOND := 0.05
 
@@ -42,14 +44,24 @@ func seek(villager: Villager, hour: float) -> bool:
 		chance *= 1.5
 	if villager.mood < Memories.SAD:
 		chance *= 1.5
-	if _rng.randf() >= chance:
-		return false
+	return _rng.randf() < chance and _sit_down(villager, place)
+
+
+## ออกมานั่งตอนดึก place คือโรงเตี๊ยมที่ยังเปิดอยู่ (Shifts) คืน false ถ้าไม่มีที่หรือเพิ่งมา
+func visit_late(villager: Villager, place: Building) -> bool:
+	return place != null and _town.stock.amount(Goods.Kind.ALE) >= 1 and not _was_here(villager, LATE_REST_TICKS) and _sit_down(villager, place)
+
+
+func _sit_down(villager: Villager, place: Building) -> bool:
 	var taken: Dictionary[Vector2i, bool] = {}
 	for other in _villagers:
 		if other != villager and other.task in TASKS and other.work_building == place.id:
 			taken[other.work_cell] = true
 	if taken.size() >= SEATS:
 		return false
+	for other in _villagers:
+		if Shifts.is_keeping(other) and other.work_building == place.id:
+			taken[other.work_cell] = true
 	var seats := Town.adjacent_cells(place).filter(func(cell: Vector2i) -> bool:
 		return not taken.has(cell) and _pathfinder.is_reachable(villager.cell(), cell))
 	if seats.is_empty():
@@ -100,9 +112,9 @@ func drop_cancelled() -> void:
 			villager.drop_task()
 
 
-func _was_here(villager: Villager) -> bool:
+func _was_here(villager: Villager, within := REST_TICKS) -> bool:
 	return villager.memories.any(func(memory: Dictionary) -> bool:
-		return memory.kind in [Memories.Kind.TAVERN_NIGHT, Memories.Kind.THEATER_NIGHT] and _memories.now - memory.tick < REST_TICKS)
+		return memory.kind in [Memories.Kind.TAVERN_NIGHT, Memories.Kind.THEATER_NIGHT] and _memories.now - memory.tick < within)
 
 
 func _nearest(villager: Villager) -> Building:

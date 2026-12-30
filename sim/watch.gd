@@ -73,7 +73,7 @@ func advance(villager: Villager, delta: float, hour: float) -> void:
 
 
 func _can_guard(villager: Villager) -> bool:
-	return Traits.Kind.TIMID not in villager.traits and villager.carried == 0 \
+	return Traits.Kind.TIMID not in villager.traits and villager.carried == 0 and (villager.shift == Villager.Shift.DAY or Shifts.is_guard(villager)) \
 		and villager.tiredness < FRESH and villager.hunger < Needs.HUNGRY \
 		and villager.task in [Villager.Task.NONE, Villager.Task.GATHERED, Villager.Task.GO_TO_BED, Villager.Task.SLEEP]
 

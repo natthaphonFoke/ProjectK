@@ -482,6 +482,10 @@ func _watch_stories() -> void:
 	sim.pollution.enabled = true
 	sim.sickness.enabled = true
 	sim.fires.enabled = true
+	sim.shifts.enabled = true
+	sim.shifts.changed.connect(func(who: Villager) -> void:
+		if Shifts.WORK_NAMES.has(who.shift) and not Shifts.is_guard(who):
+			_messages.post("%s รับ%s %s" % [who.name, Shifts.NAMES[who.shift], Shifts.WORK_NAMES[who.shift]], Kit.BLUE))
 	sim.sickness.caught.connect(func(who: Villager) -> void:
 		_messages.post("%s ไม่สบาย" % who.name + ("" if sim.sickness.staff() else " เรือนสมุนไพรช่วยให้หายเร็วขึ้น"), Kit.WARN))
 	sim.sickness.worsened.connect(func(who: Villager) -> void:
@@ -716,7 +720,7 @@ func _direction(cell: Vector2i) -> String:
 
 func _process(delta: float) -> void:
 	# จำกัดเวลาที่ไล่ตาม กันเกมค้างหลังเครื่องกระตุก
-	var game_delta := delta * _game_speed()
+	var game_delta := delta * _speed_bar.speed
 	_pending_time = minf(_pending_time + game_delta, 0.5)
 	while _pending_time >= Simulation.STEP:
 		_pending_time -= Simulation.STEP
@@ -726,19 +730,9 @@ func _process(delta: float) -> void:
 		_autosave()
 	if _title and _world is World3DView:
 		_world.camera.yaw += delta * TITLE_SPIN
-	_fight_panel.pace = _game_speed()
+	_fight_panel.pace = _speed_bar.speed
 	_world.show_villagers(_pending_time / Simulation.STEP, game_delta)
 	_update_info()
-
-
-## กลางคืนที่ไม่มีอะไรเกิดขึ้นผ่านไปเร็ว แต่ไม่เร่งตอนผู้เล่นกำลังวางอะไรอยู่หรือหยุดเกม
-func _game_speed() -> float:
-	if _speed_bar.skips_nights and _speed_bar.speed > 0.0 and _build.tool == BuildController.Tool.NONE:
-		if sim.is_quiet():
-			return SpeedBar.NIGHT_SPEED
-		if sim.is_winding_down():
-			return maxf(_speed_bar.speed, SpeedBar.LATE_SPEED)
-	return _speed_bar.speed
 
 
 func _notification(what: int) -> void:
@@ -869,7 +863,7 @@ func _switch_to(data: Dictionary) -> void:
 func _update_info() -> void:
 	_refresh_festival()
 	_refresh_modes()
-	_clock.show_time(sim.day(), sim.hour(), sim.season(), sim.rest.sleeping(), _game_speed() > _speed_bar.speed, _world.time_note())
+	_clock.show_time(sim.day(), sim.hour(), sim.season(), sim.rest.sleeping(), sim.shifts.working() + sim.watch.guards(), _world.time_note())
 	if _world is World3DView:
 		_compass.turn(_world.camera.yaw - GameCamera3D.HOME_YAW)
 	var cell: Vector2i = _world.hovered_cell()

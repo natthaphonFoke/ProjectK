@@ -6337,3 +6337,101 @@ func test_the_guard_hall_adds_night_guards() -> void:
 	sim.villagers[3].post = BuildingTypes.GUARD_HALL
 	sim.watch.fill(23.0)
 	check(sim.watch.guards() == usual + 1 and sim.villagers[3].task == Villager.Task.WATCH, "the hired guard walks first")
+
+
+## เมืองที่มีโรงเตี๊ยม โรงอบ และหอพิทักษ์ มีคนประจำครบ
+func _shift_town() -> Simulation:
+	var sim := _open_town(Eras.Era.TOWN)
+	sim.raids.peaceful = true
+	sim.shifts.enabled = true
+	for type: StringName in [BuildingTypes.TAVERN, BuildingTypes.BAKERY, BuildingTypes.GUARD_HALL]:
+		check(_place(sim, type) != null, "room for %s" % type)
+	sim.town.stock.spend({Goods.Kind.BREAD: sim.town.stock.amount(Goods.Kind.BREAD)})
+	for v in sim.villagers:
+		v.traits.assign([Traits.Kind.KIND])
+		v.trade = -1
+		v.purse = 20
+	sim.villagers[0].trade = Goods.Kind.ALE
+	sim.villagers[1].trade = Goods.Kind.BREAD
+	sim.villagers[2].post = BuildingTypes.GUARD_HALL
+	return sim
+
+
+func test_shifts_are_given_and_taken_back() -> void:
+	var sim := _shift_town()
+	var other := sim.villagers[3]
+	other.trade = Goods.Kind.ALE
+	other.traits.assign([Traits.Kind.NIGHT_OWL])
+	sim.shifts.update()
+	check(other.shift == Villager.Shift.NIGHT and sim.villagers[0].shift == Villager.Shift.DAY, "the night owl keeps the tavern")
+	check(sim.villagers[1].shift == Villager.Shift.DAWN and sim.villagers[2].shift == Villager.Shift.NIGHT, "a baker before dawn and a guard at night")
+	check(sim.villagers.filter(func(v: Villager) -> bool: return v.shift != Villager.Shift.DAY).size() == 3, "everyone else works by day")
+	other.traits.clear()
+	sim.shifts.update()
+	check(other.shift == Villager.Shift.NIGHT, "nobody swaps without a reason")
+	other.ill = 0.5
+	sim.shifts.update()
+	check(other.shift == Villager.Shift.DAY and sim.villagers[0].shift == Villager.Shift.NIGHT, "someone covers for the sick")
+	var tired := Villager.new()
+	for shift: int in Villager.Shift.values():
+		tired.shift = shift as Villager.Shift
+		var asleep: Array = [1.0, 4.0, 8.0, 13.0, 20.0, 23.0].map(func(hour: float) -> bool: return Rest.is_night_for(tired, hour))
+		check(asleep == [[true, true, false, false, false, true], [false, true, true, false, false, false], [true, false, false, false, true, true]][shift], "sleeps at the right hours: %s" % Shifts.NAMES[shift])
+
+
+func test_the_night_has_a_life_of_its_own() -> void:
+	var sim := _shift_town()
+	for v in sim.villagers.slice(3):
+		v.traits.assign([Traits.Kind.SOCIABLE])
+	var kept := 0
+	var guests := 0
+	var baked := 0
+	var guarded := 0
+	var slept := 0
+	var worst := 0.0
+	for i in roundi(Simulation.DAY_SECONDS * 2.0 / Simulation.STEP):
+		sim.villagers[0].trade = Goods.Kind.ALE
+		sim.villagers[1].trade = Goods.Kind.BREAD
+		sim.villagers[2].post = BuildingTypes.GUARD_HALL
+		if i % 500 == 0:
+			sim.town.stock.spend({Goods.Kind.BREAD: sim.town.stock.amount(Goods.Kind.BREAD)})
+		sim.tick()
+		var hour := sim.hour()
+		if sim.day() == 1:
+			continue
+		if Shifts.is_within(hour, Vector2(22.5, 2.0)):
+			kept += int(Shifts.is_keeping(sim.villagers[0]))
+			guests += sim.villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.DRINK).size()
+		if Shifts.is_within(hour, Vector2(2.5, 5.0)):
+			baked += int(sim.villagers[1].task in Crafts.TASKS)
+		if Rest.is_late(hour):
+			guarded += int(sim.villagers[2].task == Villager.Task.WATCH)
+		if Shifts.is_within(hour, Vector2(5.0, 12.0)):
+			slept += int(sim.villagers[0].task == Villager.Task.SLEEP)
+		worst = maxf(worst, sim.villagers.reduce(func(most: float, v: Villager) -> float: return maxf(most, v.starving_time), 0.0))
+	check(kept > 400, "the tavern stays open: %d" % kept)
+	check(guests > 50, "someone drops in: %d" % guests)
+	check(baked > 100, "bread before dawn: %d" % baked)
+	check(guarded > 1000, "the guard walks all night: %d" % guarded)
+	check(slept > 800, "sleeps in the morning: %d" % slept)
+	check(worst == 0.0, "nobody starves for it: %.1f" % worst)
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.shift == Villager.Shift.DAY or v.mood > Memories.SAD), "shift work does not make them miserable")
+	var copy := Simulation.from_data(sim.to_data())
+	check(copy.shifts.enabled and copy.villagers[0].shift == Villager.Shift.NIGHT, "shifts are saved")
+	for i in 600:
+		sim.tick()
+		copy.tick()
+	check(var_to_bytes(copy.to_data()) == var_to_bytes(sim.to_data()), "same future")
+
+
+func test_without_shifts_nobody_changes_hours() -> void:
+	var sim := _shift_town()
+	sim.shifts.enabled = false
+	for i in 1200:
+		sim.tick()
+	check(sim.villagers.all(func(v: Villager) -> bool: return v.shift == Villager.Shift.DAY), "off by default")
+	var saved := sim.villagers[0].to_data()
+	saved.erase("shift")
+	var old := Villager.new()
+	old.load_data(saved)
+	check(old.shift == Villager.Shift.DAY, "people in old saves work by day")

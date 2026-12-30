@@ -15,7 +15,6 @@ var _dial := Control.new()
 var _season := Kit.image(null, 22.0)
 var _day := Kit.label("", 15)
 var _time := Kit.label("", 15)
-var _night := Kit.image(Kit.glyph(&"night"), 16.0)
 var _hour := 12.0
 ## เก็บไว้ที่นี่ เพราะภาพที่วาดเองจะหายถ้าไม่มีใครถือไว้
 var _sun := Kit.picture(&"season_1")
@@ -37,7 +36,7 @@ func _ready() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.x = 4.0
 	row.add_child(gap)
-	for part: Control in [_season, _day, _time, _night]:
+	for part: Control in [_season, _day, _time]:
 		row.add_child(part)
 	_time.custom_minimum_size.x = 42.0
 	Kit.tint(_time, Kit.SOFT)
@@ -86,8 +85,8 @@ func _draw_dial() -> void:
 	_dial.draw_circle(middle, radius, Kit.PAPER, false, 2.0, true)
 
 
-## asleep คือจำนวนคนที่หลับอยู่ skipping คือกำลังเร่งข้ามคืน
-func show_time(day: int, hour: float, season: Seasons.Kind, asleep: int, skipping: bool, note: String) -> void:
+## asleep คือจำนวนคนที่หลับอยู่ up_late คือคนที่ทำงานกะดึกหรือเฝ้ายามอยู่
+func show_time(day: int, hour: float, season: Seasons.Kind, asleep: int, up_late: int, note: String) -> void:
 	if absf(hour - _hour) > 0.05:
 		_hour = hour
 		_dial.queue_redraw()
@@ -95,16 +94,15 @@ func show_time(day: int, hour: float, season: Seasons.Kind, asleep: int, skippin
 		_shown_season = season
 		_season.texture = Kit.picture("season_%d" % season)
 		_season.tooltip_text = Seasons.NAMES[season]
-	# แสดงทีละ 10 นาที จะได้อ่านทันตอนเร่งเวลา
+	# แสดงทีละ 10 นาที จะได้อ่านทัน
 	var minutes := int(hour * 6.0) * 10
 	_put(_day, "วันที่ %d" % day)
 	_put(_time, "%02d:%02d" % [minutes / 60, minutes % 60])
-	_night.visible = skipping
 	var tip := "วันที่ %d %s" % [day, Seasons.NAMES[season]]
 	if asleep > 0:
 		tip += "\nหลับอยู่ %d คน" % asleep
-	if skipping:
-		tip += "\nกำลังข้ามคืน"
+	if up_late > 0 and Rest.is_late(hour):
+		tip += "\nทำงานกลางคืนอยู่ %d คน" % up_late
 	if note:
 		tip += "\n" + note
 	tooltip_text = tip

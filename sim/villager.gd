@@ -11,6 +11,8 @@ enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
 	GO_TO_WATER, DRAW_WATER, BRING_WATER, GO_TO_SHOP, SHOP, PERFORM, GO_TO_STUDY, STUDY, GO_TO_CARE, CARE, GO_TO_FIRE, DOUSE }
 ## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
 enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL, BUILDING, TRADE }
+## ช่วงเวลาที่ทำงาน (Shifts)
+enum Shift { DAY, NIGHT, DAWN }
 
 ## ช่องต่อวินาทีบนถนน
 const SPEED := 2.4
@@ -25,7 +27,7 @@ const SAVED_FIELDS: Array[String] = [
 	"hero", "valor", "skill_wait", "spirit", "next_task",
 	"talent", "gift", "ambition", "dream", "lesson", "trade", "trade_days",
 	"labor", "sold", "idle", "meals", "purse", "unpaid", "shame", "post", "post_days", "served", "craze", "mastery", "mentor", "is_master",
-	"ill", "cure", "care", "well_until", "helped",
+	"ill", "cure", "care", "well_until", "helped", "shift",
 ]
 
 var id: int
@@ -96,6 +98,8 @@ var care := 0.0
 var well_until := 0
 ## รักษาหายหรือดับไฟมาแล้วกี่ครั้งในงานบริการ
 var helped := 0
+## ทำงานกะไหน เวลานอนเลื่อนตามกะ
+var shift := Shift.DAY
 ## งานที่ทำวันนี้ นับเป็นรอบ และวินาทีที่นั่งเล่นในเวลางาน
 var labor := 0.0
 ## งานของวันนี้ที่ได้เงินจากการขายของหน้าคลังแล้ว ไม่ได้ค่าจ้างซ้ำตอนเย็น

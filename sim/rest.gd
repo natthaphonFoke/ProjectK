@@ -11,6 +11,8 @@ const SECONDS_TO_REST := 200.0
 const POOR_BED := 0.75
 const BEDTIME := 21.0
 const WAKE_TIME := 5.5
+## เวลาเข้านอนและตื่นของแต่ละกะ (Villager.Shift)
+const SLEEP_HOURS: Array[Vector2] = [Vector2(BEDTIME, WAKE_TIME), Vector2(2.5, 12.0), Vector2(19.5, 3.0)]
 ## เข้านอนและตื่นเหลื่อมกันกี่ชั่วโมงต่อคน และมีกี่กลุ่มเวลา
 const STAGGER := 0.25
 const GROUPS := 5
@@ -49,8 +51,8 @@ static func is_late(hour: float) -> bool:
 
 static func is_night_for(villager: Villager, hour: float) -> bool:
 	var shift := villager.id % GROUPS * STAGGER
-	var bed := BEDTIME + shift + Traits.shift(villager.traits, Traits.BED_SHIFT)
-	var wake := WAKE_TIME + shift + Traits.shift(villager.traits, Traits.WAKE_SHIFT)
+	var bed := SLEEP_HOURS[villager.shift].x + shift + Traits.shift(villager.traits, Traits.BED_SHIFT)
+	var wake := SLEEP_HOURS[villager.shift].y + shift + Traits.shift(villager.traits, Traits.WAKE_SHIFT)
 	# คนนอนดึกอาจเข้านอนหลังเที่ยงคืน
 	return fposmod(hour - bed, 24.0) < fposmod(wake - bed, 24.0)
 
