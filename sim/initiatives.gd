@@ -759,10 +759,10 @@ func _find_building_spot(type: StringName) -> Vector2i:
 			if seen.has(cell):
 				continue
 			seen[cell] = true
-			if town.check_building(type, cell) != Town.BuildError.OK:
+			if town.world.terrain_at(cell) != WorldMap.Terrain.GRASS or town.check_building(type, cell) != Town.BuildError.OK:
 				continue
 			var fp := Rect2i(cell, Vector2i(size, size))
-			if Town.cells_in(fp).any(func(c: Vector2i) -> bool: return town.quarter.has(c)):
+			if Town.cells_in(fp).any(func(c: Vector2i) -> bool: return town.quarter.has(c) or town.world.terrain_at(c) == WorldMap.Terrain.FOREST):
 				continue
 			var touches_road := Town.cells_in(fp.grow(1)).any(func(c: Vector2i) -> bool: return not fp.has_point(c) and town.has_road(c))
 			if not touches_road:

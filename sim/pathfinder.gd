@@ -53,7 +53,7 @@ func rebuild(town: Town) -> void:
 		cells.append_array(_used)
 	for cell in cells:
 		var terrain := world.terrain_at(cell)
-		var solid := (world.is_barrier(cell) and not town.is_crossed(cell)) or town.building_at(cell) != null
+		var solid := (world.is_barrier(cell) and not town.is_crossed(cell)) or (town.building_at(cell) != null and not town.is_wooded_cell(cell))
 		if solid != _grid.is_point_solid(cell):
 			_grid.set_point_solid(cell, solid)
 			is_moved = true

@@ -44,7 +44,7 @@ func seek(villager: Villager) -> bool:
 	var spot := Town.NOWHERE
 	var nearest := INF
 	for site in _town.sites():
-		if builders.get(site.id, 0) >= crew_of(site):
+		if builders.get(site.id, 0) >= crew_of(site) or _town.is_wooded(site):
 			continue
 		for cell in Town.adjacent_cells(site):
 			var distance := villager.position.distance_squared_to(cell)

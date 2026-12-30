@@ -70,6 +70,7 @@ var jobs: Jobs
 var minds: Minds
 var talks: Talks
 var works: WorkQuarter
+var clearing: Clearing
 var growth: HomeGrowth
 var leases: Leases
 var shops: Shops
@@ -165,6 +166,9 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	jobs = Jobs.new(town, zones, villagers, _work)
 	jobs.minds = minds
 	works = WorkQuarter.new(self)
+	clearing = Clearing.new(self)
+	_work.clearing = clearing
+	works.changed.connect(clearing.forget)
 	groves = Groves.new(self)
 	growth = HomeGrowth.new(town)
 	leases = Leases.new(self)
@@ -451,7 +455,7 @@ func _decide(villager: Villager) -> bool:
 		or minds.seek_practice(villager, now_hour) or obsession.seek(villager, now_hour) \
 		or neighbors.seek_company(villager, now_hour < EVENING) \
 		or tavern.seek(villager, now_hour) or shops.seek(villager, now_hour) or heroes.seek(villager, now_hour) or minds.seek_idle(villager, now_hour) \
-		or (now_hour < EVENING and construction.seek(villager)) or shops.seek_work(villager, now_hour) or _work.assign(villager) \
+		or (now_hour < EVENING and (construction.seek(villager) or clearing.seek(villager))) or shops.seek_work(villager, now_hour) or _work.assign(villager) \
 		or neighbors.seek_company(villager, false) or (not Rest.is_late(now_hour) and (heroes.seek_lesson(villager) or leisure.seek(villager)))
 
 
@@ -646,7 +650,10 @@ func paint_homes(cells: Array[Vector2i]) -> Array[Vector2i]:
 		for villager in villagers:
 			villager.map_changed(pathfinder)
 	var trees := added.filter(func(cell: Vector2i) -> bool: return world.terrain_at(cell) == WorldMap.Terrain.FOREST)
-	if not trees.is_empty():
+	clearing.forget()
+	if clearing.enabled:
+		_call_builders()
+	elif not trees.is_empty():
 		zones.mark_cells(trees)
 	return added
 
@@ -864,6 +871,8 @@ func _on_terrain_changed(cell: Vector2i) -> void:
 	if world.terrain_at(cell) == WorldMap.Terrain.GRASS:
 		regrowth.note_cut(cell, ticks)
 	zones.clear(Rect2i(cell, Vector2i.ONE))
+	clearing.forget()
+	town.tree_felled(cell)
 	_production.refresh()
 	_work.forget_cells()
 	surroundings.refresh_near(cell)
@@ -884,6 +893,7 @@ func _refresh_courts(is_planned: bool) -> void:
 
 
 func _on_town_changed() -> void:
+	clearing.forget()
 	_work.forget_cells()
 	pathfinder.rebuild(town)
 	for villager in villagers:

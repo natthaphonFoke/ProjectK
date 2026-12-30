@@ -63,7 +63,8 @@ func paint(wanted: Array[Vector2i]) -> Array[Vector2i]:
 	for cell: Vector2i in added:
 		_cells[cell] = true
 	if not added.is_empty():
-		_sim.zones.mark_cells(added.filter(func(cell: Vector2i) -> bool: return _sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST))
+		if not _sim.clearing.enabled:
+			_sim.zones.mark_cells(added.filter(func(cell: Vector2i) -> bool: return _sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST))
 		changed.emit()
 	return added
 

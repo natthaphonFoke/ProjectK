@@ -4663,6 +4663,48 @@ func test_every_building_can_be_picked_from_the_bar() -> void:
 	check(BuildBar.ROAD_NAMES.size() == BuildController.ROADS.size(), "every road has a name")
 
 
+## ระบายหรือวางอาคารทับป่า ชาวบ้านมาโค่นเองแม้ไม้เต็มเป้า โล่งแล้วจึงสร้าง
+func test_trees_are_cleared_before_building() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	var town := sim.town
+	var area := Rect2i(sim.world.heart + Vector2i(6, 0), Vector2i(4, 4))
+	var under := Rect2i(sim.world.heart + Vector2i(-9, 0), Vector2i(3, 3))
+	for cell in Town.cells_in(area) + Town.cells_in(under):
+		sim.world.set_terrain(cell, WorldMap.Terrain.FOREST)
+	sim.pathfinder.forget()
+	sim.pathfinder.rebuild(town)
+	check(town.check_building(BuildingTypes.STOREHOUSE, under.position) == Town.BuildError.BAD_TERRAIN, "trees are in the way until the switch is on")
+	town.builds_on_trees = true
+	sim.clearing.enabled = true
+	for kind: int in Goods.Kind.values():
+		town.stock.add(kind, town.stock.capacity)
+	check(not town.stock.wants(Goods.Kind.WOOD), "the store has all the wood it wants")
+	var cells := Town.cells_in(area)
+	sim.paint_homes(cells)
+	check(sim.zones.cells().is_empty() and sim.clearing.cells().size() == 16, "painted trees wait to be felled")
+	var site := sim.build(BuildingTypes.STOREHOUSE, under.position)
+	check(site != null and town.is_wooded(site), "a building may stand on trees")
+	var wood := town.stock.amount(Goods.Kind.WOOD)
+	var began := site.labor_left
+	var early := false
+	for i in roundi(Simulation.DAY_SECONDS * 3.0 / Simulation.STEP):
+		sim.tick()
+		early = early or (site.labor_left < began and town.is_wooded(site))
+		if sim.clearing.cells().is_empty() and site.is_done():
+			break
+	check(sim.clearing.cells().is_empty(), "all trees are gone, left %d" % sim.clearing.cells().size())
+	check(not early and site.is_done(), "the building waited for its trees and was then built")
+	check(town.stock.amount(Goods.Kind.WOOD) <= maxi(wood, town.stock.capacity), "a full store takes no more wood")
+	check(not sim.pathfinder.is_walkable(under.get_center()), "the cleared site is solid")
+	# ลบย่านแล้วไม่โค่นต่อ
+	for cell in cells:
+		sim.world.set_terrain(cell, WorldMap.Terrain.FOREST)
+	sim.clearing.forget()
+	town.erase_homes(cells)
+	sim.clearing.forget()
+	check(sim.clearing.cells().is_empty(), "erasing the quarter spares the trees")
+
+
 ## ตัดต้นไม้ในย่านที่ระบายไว้แล้ว ทุกแปลงใหม่ต้องรู้ว่าจะเป็นบ้านแบบไหน ไม่งั้นหน้าจอหยุดตอนถือเครื่องมือที่ดิน
 func test_cut_trees_leave_no_lot_without_a_look() -> void:
 	var sim := Simulation.new(Vector2i(64, 64), 3)

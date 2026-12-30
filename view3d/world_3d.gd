@@ -231,6 +231,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_show_lots()
 	sim.zones.changed.connect(_show_zones)
 	_show_zones()
+	add_child(ClearingMarks.new(sim))
 	build.preview_changed.connect(_show_preview)
 	var fire := FireView.new()
 	add_child(fire)

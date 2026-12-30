@@ -62,6 +62,10 @@ var _drop_cells: Dictionary[int, Array] = {}
 var _decor: Dictionary[Vector2i, Array] = {}
 ## เพิ่มขึ้นทุกครั้งที่เมืองเปลี่ยน ใช้ดูว่าต้องคิดใหม่ไหม ไม่บันทึก
 var version := 0
+## วางอาคารทับป่าได้ ชาวบ้านมาโค่นก่อนแล้วจึงสร้าง (Clearing) เปิดในเกมจริง
+var builds_on_trees := false
+## ช่องของไซต์ที่ยังมีต้นไม้ค้าง เดินเข้าไปโค่นได้จนกว่าจะโล่ง
+var _wooded: Dictionary[Vector2i, bool] = {}
 var _next_id := 1
 var _sites: Array[Building] = []
 
@@ -360,6 +364,42 @@ func check_spot(cell: Vector2i) -> BuildError:
 	return BuildError.OK if home and home.in_quarter else check_cell(cell)
 
 
+## เหมือน check_spot แต่ป่าก็ได้ถ้ามีคนมาถางให้
+func check_ground(cell: Vector2i) -> BuildError:
+	if builds_on_trees and world.terrain_at(cell) == WorldMap.Terrain.FOREST and world.in_bounds(cell):
+		return BuildError.OCCUPIED if _roads.has(cell) or _building_at.has(cell) or _decor.has(cell) else BuildError.OK
+	return check_spot(cell)
+
+
+## ไซต์นี้ยังมีต้นไม้ค้างอยู่ จึงยังเริ่มสร้างไม่ได้
+func is_wooded(site: Building) -> bool:
+	return not _wooded.is_empty() and site.cells().any(func(cell: Vector2i) -> bool: return _wooded.has(cell))
+
+
+func is_wooded_cell(cell: Vector2i) -> bool:
+	return _wooded.has(cell)
+
+
+func wooded_cells() -> Array[Vector2i]:
+	return _wooded.keys()
+
+
+func _find_wooded() -> void:
+	_wooded.clear()
+	for site in _sites:
+		var cells := site.cells()
+		if cells.any(func(cell: Vector2i) -> bool: return world.terrain_at(cell) == WorldMap.Terrain.FOREST):
+			for cell in cells:
+				_wooded[cell] = true
+
+
+## ต้นไม้ในไซต์ถูกโค่นหนึ่งต้น โล่งครบแล้วเริ่มสร้างได้
+func tree_felled(cell: Vector2i) -> void:
+	var site := building_at(cell)
+	if site and _wooded.has(cell) and not site.cells().any(func(part: Vector2i) -> bool: return world.terrain_at(part) == WorldMap.Terrain.FOREST):
+		_after_change(false)
+
+
 ## over_homes คือวางทับบ้านในย่านได้
 func check_building(type: StringName, origin: Vector2i, over_homes := true) -> BuildError:
 	if BuildingTypes.ERAS.get(type, 0) > era:
@@ -369,7 +409,7 @@ func check_building(type: StringName, origin: Vector2i, over_homes := true) -> B
 	var size := BuildingTypes.SIZES[type]
 	var rect := Rect2i(origin, Vector2i(size, size))
 	for cell in cells_in(rect):
-		var error := BuildError.IN_FOG if world.in_bounds(cell) and is_hidden(cell) else check_spot(cell) if over_homes else check_cell(cell)
+		var error := BuildError.IN_FOG if world.in_bounds(cell) and is_hidden(cell) else check_ground(cell) if over_homes else check_cell(cell)
 		if error != BuildError.OK:
 			return error
 	if type == BuildingTypes.FISHERY and not Production.has_water_near(world, rect):
@@ -403,7 +443,7 @@ func check_free(plan: Building) -> BuildError:
 func room_for(plan: Building) -> BuildError:
 	for cell in plan.cells():
 		if building_at(cell) == null:
-			var error := check_cell(cell)
+			var error := check_ground(cell)
 			if error != BuildError.OK:
 				return error
 	if _near(plan).any(func(other: Building) -> bool: return not other.in_quarter and Plot.overlap(plan, other)):
@@ -1111,6 +1151,7 @@ func _after_change(find_yards := true) -> void:
 		quarter.replan()
 		quarter.settle()
 	_sites.assign(buildings.values().filter(func(building: Building) -> bool: return not building.is_done()))
+	_find_wooded()
 	_refresh_connections()
 	_refresh_blocks()
 	_refresh_capacity()

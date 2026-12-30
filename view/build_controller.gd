@@ -331,6 +331,9 @@ func _homes_hint() -> String:
 			lines.append("ที่ว่างให้เช่า %d แปลง เต็นท์ %d หลัง" % [quarter.vacant().size(), tents])
 		elif not needs.is_empty():
 			lines.append("ยังต้องใช้ %s" % Goods.describe(needs))
+	var trees := sim.clearing.cells().size()
+	if trees > 0:
+		lines.append("ชาวบ้านจะมาโค่นต้นไม้ให้อีก %d ต้น โล่งแล้วจึงสร้าง" % trees)
 	if not is_erasing() and sim.water.is_dry(Rect2i(_hover, Vector2i.ONE)):
 		lines.append(DRY_HINT)
 	lines.append("พู่กัน %dx%d กด R เปลี่ยนขนาด, Shift ค้างเพื่อลบ" % [brush, brush])
@@ -416,6 +419,9 @@ func hint_text() -> String:
 		lines.append("แร่ในระยะ %d%%" % roundi(Production.mining_efficiency(town.world, _building_rect()) * 100.0))
 	if Surroundings.CHEER.has(building_type):
 		lines.append("บ้านที่จะได้ชื่นชม %d หลัง" % Surroundings.homes_cheered(town, building_type, _building_rect()))
+	var trees := planned_building().cells().filter(func(cell: Vector2i) -> bool: return town.world.terrain_at(cell) == WorldMap.Terrain.FOREST).size()
+	if trees > 0 and town.builds_on_trees:
+		lines.append("มีต้นไม้ %d ต้น ชาวบ้านจะโค่นให้ก่อนแล้วจึงสร้าง" % trees)
 	var near := _noise_partners()
 	var moved := town.homes_under(planned_building())
 	if planned_shift():

@@ -38,6 +38,7 @@ var _villagers: Array[Villager]
 var _memories: Memories
 var crafts: Crafts
 var market: Market
+var clearing: Clearing
 ## ช่องที่คนงานของแต่ละอาคารยืนได้ จำไว้จนกว่าเมืองหรือป่าจะเปลี่ยน
 var _cells_of: Dictionary[int, Array] = {}
 var _wild_cells: Dictionary[int, Array] = {}
@@ -278,7 +279,7 @@ func advance(villager: Villager, delta: float) -> void:
 			if villager.cell() == villager.work_cell:
 				villager.task = Villager.Task.GATHER
 				var skill := Skills.FOR_GOODS[villager.work_kind]
-				villager.work_left = GATHER_TIME[villager.work_kind] * (WILD_SLOW if villager.work_building == WILD_PLACE else 1.0) / (1.0 + SPEED_PER_LEVEL * villager.skill_level(skill))
+				villager.work_left = GATHER_TIME[villager.work_kind] * (WILD_SLOW if villager.work_building == WILD_PLACE else Clearing.SLOW if clearing.is_clearing(villager) else 1.0) / (1.0 + SPEED_PER_LEVEL * villager.skill_level(skill))
 			elif not villager.walk_to(villager.work_cell, _pathfinder):
 				villager.drop_task()
 		Villager.Task.GATHER:
@@ -297,10 +298,13 @@ func drop_cancelled() -> void:
 
 
 func _pick_up(villager: Villager) -> void:
+	var is_clearing := clearing.is_clearing(villager)
 	# เปลี่ยนเป็นขนของก่อนเก็บ เพราะช่องที่หมดจะถูกลบจากเขตงานทันที
 	villager.task = Villager.Task.HAUL
 	villager.carried_kind = villager.work_kind
-	if villager.work_building == 0:
+	if is_clearing:
+		villager.carried = clearing.fell(villager.work_cell)
+	elif villager.work_building == 0:
 		villager.carried = _world.take(villager.work_cell, LOAD)
 	elif villager.work_building == WILD_PLACE:
 		villager.carried = WILD_LOAD
@@ -309,6 +313,8 @@ func _pick_up(villager: Villager) -> void:
 		villager.carried = LOAD
 	villager.labor += 1.0
 	_memories.practice(villager, Skills.FOR_GOODS[villager.carried_kind])
+	if is_clearing and villager.carried == 0:
+		villager.drop_task()
 
 
 func _haul(villager: Villager) -> void:
@@ -329,7 +335,7 @@ func _haul(villager: Villager) -> void:
 
 func _is_cancelled(villager: Villager) -> bool:
 	if villager.work_building == 0:
-		return not _zones.has(villager.work_cell)
+		return not _zones.has(villager.work_cell) and not clearing.has(villager.work_cell)
 	if villager.work_building == WILD_PLACE:
 		return villager.work_cell not in wild_cells(villager.work_kind)
 	var building: Building = _town.buildings.get(villager.work_building)

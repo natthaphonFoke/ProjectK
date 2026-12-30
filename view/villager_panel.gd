@@ -384,6 +384,8 @@ static func reason_text(villager: Villager) -> String:
 			return "อยู่ใกล้"
 		Villager.Reason.BUILDING:
 			return "มีอาคารที่ยังสร้างไม่เสร็จ"
+		Villager.Reason.CLEARING:
+			return "ถางที่ไว้สร้างบ้านและอาคาร"
 		Villager.Reason.NO_JOBS:
 			return "ไม่มีงานให้ทำ"
 		Villager.Reason.STOCK_FULL:
