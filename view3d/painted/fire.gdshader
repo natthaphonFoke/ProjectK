@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, blend_mix;
-// กองไฟระบายด้วยพู่กัน: ลิ้นไฟหลายปลายรวมเป็นกอเดียว ไล่สีสามชั้นจากขอบเข้าหาใจไฟ
+// เปลวไฟที่ไหลขึ้นไม่หยุด: ร้อนสว่างที่โคน เย็นลงเป็นส้มแล้วบางใสหายไป ปลายขาดเป็นริ้ว
+// ไม่มีขอบคมและไม่แบ่งสีเป็นชั้น มีรอยพู่กันจางๆ ให้เข้ากับภาพของเกม
 // แผ่นหันหากล้องเอง โคนแผ่นจมอยู่ในหลังคา
 
 #include "painted.gdshaderinc"
@@ -9,7 +10,6 @@ uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 // เลขสุ่มของแผ่น และแรงไฟ 0 ถึง 1
 instance uniform float seed = 0.0;
 instance uniform float heat = 1.0;
-const int TONGUES = 7;
 
 void vertex() {
 	vec3 right = INV_VIEW_MATRIX[0].xyz;
@@ -19,49 +19,34 @@ void vertex() {
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(at, 1.0);
 }
 
-float luck(float n) {
-	return fract(sin(n * 91.7 + seed * 13.1) * 437.58);
-}
-
-// ความเป็นไฟของจุด มากกว่า 0 คืออยู่ในเปลว tall ย่อความสูงของชั้นใน thin ย่อความกว้าง
-float flame(vec2 at, float tall, float thin) {
-	float field = 0.0;
-	for (int i = 0; i < TONGUES; i++) {
-		float n = float(i);
-		float side = (n - 3.0) / 3.0;
-		// ลิ้นกลางสูงสุด แต่ละลิ้นยืดหดไม่พร้อมกัน
-		float beat = 0.5 + 0.5 * sin(now * (2.0 + luck(n) * 1.6) + luck(n + 9.0) * 6.28);
-		float high = (0.92 - 0.50 * pow(abs(side), 1.3)) * (0.56 + 0.26 * luck(n + 4.0) + 0.28 * beat) * tall;
-		float u = at.y / high;
-		if (u >= 1.0) {
-			continue;
-		}
-		// ปลายงอนสลับซ้ายขวา และเอนเข้าหากลางกอ
-		float curl = sin(u * 3.6 - now * 2.7 + n * 2.3 + seed) * 0.13 * u * u + side * -0.16 * u * u;
-		float wide = (0.20 + 0.06 * luck(n + 2.0)) * thin * pow(1.0 - u, 0.95) * (0.80 + 0.75 * u);
-		float part = 1.0 - abs(at.x - side * 0.52 - curl) / max(wide, 0.001);
-		part = max(part, 0.0);
-		field += part * part * part * part;
-	}
-	return pow(field, 0.25);
+float grain(vec2 at) {
+	return textureLod(noise, at + seed * 0.37, 0.0).r;
 }
 
 void fragment() {
 	vec2 at = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y);
-	// รอยพู่กันลากขึ้นไปตามเปลว ทำให้ขอบไม่เรียบเหมือนตัด
-	float drag = texture(noise, vec2(at.x * 0.30 + seed, at.y * 0.16 - now * 0.17)).r - 0.5;
-	float hair = texture(noise, vec2(at.x * 1.15 + seed, at.y * 0.30 - now * 0.22)).r - 0.5;
-	at.x += drag * 0.34 * at.y + hair * 0.05;
-	float body = flame(at, heat, 1.0) + hair * 0.16;
-	float middle = flame(at, heat * 0.80, 0.80) + hair * 0.24;
-	float heart = flame(at, heat * 0.56, 0.62) + hair * 0.24;
-	vec3 tone = mix(vec3(0.90, 0.40, 0.27), vec3(0.96, 0.53, 0.27), clamp(body * 1.4 + hair, 0.0, 1.0));
-	tone = mix(tone, vec3(1.0, 0.72, 0.34), smoothstep(0.10, 0.26, middle));
-	tone = mix(tone, vec3(1.0, 0.92, 0.66), smoothstep(0.12, 0.34, heart) * 0.92);
-	// ปลายเปลวบางลงเหมือนสีน้ำที่พู่กันแห้ง
-	float dry = smoothstep(0.05, 0.17, body - 0.10 * smoothstep(0.45, 1.0, at.y));
-	ALBEDO = paint(tone + drag * 0.10) * 1.22;
-	// โคนโค้งมนและแห้งหายไปบนหลังคา ไม่ตัดเป็นเส้นตรง
-	float root = smoothstep(0.0, 0.13, at.y - 0.16 * at.x * at.x + hair * 0.16 + drag * 0.10);
-	ALPHA = dry * root * mix(1.0, 0.84, smoothstep(0.35, 0.95, at.y));
+	// ลมร้อนพาเปลวส่ายไปมา ยิ่งสูงยิ่งส่าย
+	float sway = sin(at.y * 4.2 - now * 3.0 + seed) * 0.5 + sin(at.y * 7.5 - now * 4.7 + seed * 2.0) * 0.25;
+	float x = at.x + sway * 0.16 * at.y;
+	// กระแสที่ม้วนตัว: ใช้ลายใหญ่บิดลายเล็กก่อน เปลวจึงโค้งพลิ้วไม่เป็นก้อน
+	float swirl = grain(vec2(x * 0.16, at.y * 0.10 - now * 0.11)) - 0.5;
+	vec2 flow = vec2(x + swirl * 0.75 * at.y, at.y);
+	float wide = grain(vec2(flow.x * 0.27, flow.y * 0.115 - now * 0.17));
+	float lick = grain(vec2(flow.x * 0.62 + 0.3, flow.y * 0.20 - now * 0.31));
+	float wisp = grain(vec2(flow.x * 1.30 + 0.6, flow.y * 0.36 - now * 0.46));
+	float curl = (wide - 0.5) * 1.9 + (lick - 0.5) * 1.15 + (wisp - 0.5) * 0.45;
+	// ทรงรวม: กว้างที่โคน สอบขึ้นไปหาปลาย
+	float girth = 0.80 * pow(max(1.0 - at.y, 0.0), 0.80) + 0.02;
+	float body = 1.0 - pow(abs(flow.x) / girth, 1.7);
+	float hot = body * 0.95 + 0.42 - at.y * 1.34 + curl * (0.22 + 1.05 * at.y);
+	hot *= smoothstep(1.0, 0.72, at.y);
+	// สีไล่ต่อเนื่องตามความร้อน
+	float t = clamp(hot - 0.42 * at.y, 0.0, 1.25);
+	vec3 tone = mix(vec3(0.80, 0.27, 0.20), vec3(0.95, 0.45, 0.20), smoothstep(0.02, 0.34, t));
+	tone = mix(tone, vec3(1.0, 0.69, 0.30), smoothstep(0.26, 0.66, t));
+	tone = mix(tone, vec3(1.0, 0.90, 0.62), smoothstep(0.58, 1.10, t));
+	float brush = texture(noise, vec2(x * 0.9 + seed, at.y * 0.26 - now * 0.25)).r - 0.5;
+	ALBEDO = paint(tone + brush * 0.10) * 1.25;
+	float root = smoothstep(0.0, 0.20, at.y - 0.12 * at.x * at.x + (lick - 0.5) * 0.10);
+	ALPHA = smoothstep(0.03, 0.46, hot) * root * smoothstep(1.0, 0.80, abs(at.x)) * mix(0.96, 0.62, smoothstep(0.30, 0.90, at.y));
 }
