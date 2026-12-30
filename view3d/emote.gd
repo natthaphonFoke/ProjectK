@@ -9,7 +9,7 @@ const ANGER := preload("res://assets/icons/anger.svg")
 const ANGRY: Array[Memories.Kind] = [Memories.Kind.FED_IDLER, Memories.Kind.QUARREL, Memories.Kind.UNFAIR]
 const PROUD: Array[Memories.Kind] = [Memories.Kind.MASTERED, Memories.Kind.NEW_HOME, Memories.Kind.KEPT_WATCH,
 	Memories.Kind.FELLED, Memories.Kind.SAVED_LIFE, Memories.Kind.WON,
-	Memories.Kind.BECAME_HERO, Memories.Kind.PROUD_OF, Memories.Kind.STARGAZED]
+	Memories.Kind.BECAME_HERO, Memories.Kind.PROUD_OF, Memories.Kind.STARGAZED, Memories.Kind.CHAMPION]
 ## เรื่องระหว่างสู้มีแถบเลือดบอกอยู่แล้ว
 const SILENT: Array[Memories.Kind] = [Memories.Kind.FOUGHT, Memories.Kind.WOUNDED, Memories.Kind.FELL]
 const SECONDS := 2.6

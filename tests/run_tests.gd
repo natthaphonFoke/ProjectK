@@ -6531,3 +6531,79 @@ func test_without_discipline_meals_are_billed_in_the_evening() -> void:
 	who.meals = 3
 	sim.wages.pay_day(1, 0)
 	check(who.purse < 5 and not sim.wages.book.has("soup"), "the old bill")
+
+
+func test_big_fights_have_a_champion_and_a_story() -> void:
+	var sim := _village()
+	sim.sagas.enabled = true
+	check(not sim.sagas.is_big_pack(Foe.Kind.THIEF, 1) and sim.sagas.is_big_pack(Foe.Kind.WOLF, 2), "the first wolves are news, a thief never is")
+	sim.sagas.remember([Foe.Kind.WOLF, Foe.Kind.OGRE])
+	check(not sim.sagas.is_big_pack(Foe.Kind.WOLF, 5) and sim.sagas.is_big_pack(Foe.Kind.WOLF, 12) and sim.sagas.is_big_pack(Foe.Kind.OGRE, 1), "later only crowds and ogres are")
+	# ภัยเล็ก: บันทึกแบบเดิม ไม่มีเรื่อง
+	check(sim.raids.send(Foe.Kind.WOLF, 2) and not sim.sagas.is_big, "two wolves")
+	for enemy: Foe in sim.raids.foes.duplicate():
+		sim.raids.hurt(enemy, 9.0)
+	for enemy: Foe in sim.raids.foes.duplicate():
+		sim.raids.hurt(enemy, 9.0)
+	check(sim.raids.is_calm() and sim.sagas.last.is_empty() and sim.chronicle.entries[-1].kind == Chronicle.Kind.RAID_WON, "a small matter")
+	# ศึกใหญ่: คนล้มได้มากสุดเป็นยอดนักสู้ เรื่องเซฟได้กลางศึก
+	var best := sim.villagers[1]
+	var other := sim.villagers[2]
+	best.position = Vector2(sim.world.heart)
+	sim.raids.send(Foe.Kind.WOLF, 8)
+	check(sim.sagas.is_big, "eight wolves")
+	sim.battle._hurt(best, sim.raids.foes[0], 9.0)
+	sim.battle._hurt(other, sim.raids.foes[0], 0.2)
+	sim.sagas.took(sim.villagers[3], 5.0)
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	for town: Simulation in [sim, copy]:
+		while not town.raids.is_calm():
+			town.battle._hurt(town.villagers[1], town.raids.foes[0], 9.0)
+		var story := town.sagas.last
+		check(town.sagas.champion == town.villagers[1] and story.champion.felled >= 4 and story.fighters == 2 and story.won, "the champion: %s" % [story])
+		var entry: Dictionary = town.chronicle.entries[-1]
+		check(entry.kind == Chronicle.Kind.BATTLE and entry.story == story and "หมาป่า 8 ตัว" in Chronicle.text(entry), "written down: %s" % Chronicle.text(entry))
+		check("2 คน" in Sagas.body(story) and "ล้มได้" in Sagas.feat(story), "told: %s %s" % [Sagas.body(story), Sagas.feat(story)])
+		check(town.villagers[1].deeds[Battle.Deed.CHAMPION] == 1 and town.villagers[1].memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.CHAMPION), "proud")
+	# มีคนล้มในภัยเล็ก เรื่องบานปลาย
+	var grown := []
+	sim.sagas.grew.connect(func(who: Villager) -> void: grown.append(who))
+	sim.raids.send(Foe.Kind.WOLF, 2)
+	sim.battle.wound(other, 9.0, sim.raids.foes[0])
+	check(grown == [other] and sim.sagas.is_big, "it got out of hand")
+	while not sim.raids.is_calm():
+		sim.raids.hurt(sim.raids.foes[0], 9.0)
+	check(sim.sagas.last.fallen == [other.name] and sim.sagas.champion == null and not sim.sagas.last.has("champion"), "nobody fought, nobody is praised")
+
+
+func test_the_chronicle_page_hides_small_matters() -> void:
+	var sim := _village()
+	sim.chronicle.entries.clear()
+	for who in ["ก", "ข", "ค"]:
+		sim.chronicle.add(Chronicle.Kind.ARRIVED, who)
+	sim.chronicle.add(Chronicle.Kind.RAID_WON, "หมาป่า")
+	sim.chronicle.now = 7000
+	sim.chronicle.add(Chronicle.Kind.ARRIVED, "ง")
+	var pages := sim.chronicle.pages()
+	check(pages.size() == 2 and "ง" in pages[0].text and "3 คน: ก, ข, ค" in pages[1].text, "one line a day: %s" % [pages])
+	check(sim.chronicle.pages(true).size() == 3, "small ones on request")
+	# ไฟล์ก่อนมีระบบนี้ยังเปิดได้ และรู้ว่าเคยเจอหมาป่าแล้ว
+	var data := sim.to_data()
+	data.erase("sagas")
+	var old := Simulation.from_data(data)
+	check(not old.sagas.enabled and old.sagas.met() == [Foe.Kind.WOLF], "old saves remember: %s" % [old.sagas.met()])
+
+
+func test_a_team_that_wins_far_away_has_a_story() -> void:
+	var sim := _village()
+	sim.sagas.enabled = true
+	var trip := Trip.new()
+	trip.kind = Trip.Kind.HUNT
+	trip.members.assign(sim.villagers.slice(0, 3))
+	sim.expeditions.skirmish.begin(trip, Foe.Kind.GOBLIN, 12)
+	trip.felled = {trip.members[2].id: 5, trip.members[0].id: 1}
+	var story := sim.sagas.of_trip(trip)
+	check(sim.sagas.champion == trip.members[2] and story.champion.felled == 5 and story.beaten == 6, "the best of the team: %s" % [story])
+	check(Sagas.title(story) != "" and "ที่พักนอกหมู่บ้าน" in Sagas.body(story), Sagas.body(story))
+	sim.expeditions.skirmish.begin(trip, Foe.Kind.GOBLIN, 3)
+	check(sim.sagas.of_trip(trip).is_empty(), "a few goblins are no story")

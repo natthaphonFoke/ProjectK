@@ -12,7 +12,7 @@ signal saved(villager: Villager, helper: Villager)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
 enum Order { NONE, DEFEND, ATTACK, RETREAT }
-enum Deed { FOUGHT, FELLED, SAVED }
+enum Deed { FOUGHT, FELLED, SAVED, CHAMPION }
 
 const TASKS: Array[Villager.Task] = [Villager.Task.FIGHT, Villager.Task.MUSTER, Villager.Task.FLEE, Villager.Task.HIDE,
 	Villager.Task.DOWN, Villager.Task.GO_TO_RESCUE, Villager.Task.CARRY, Villager.Task.RECOVER]
@@ -70,6 +70,7 @@ const HEAL_AWAKE := 1200.0
 const RESCUE_BOND := 0.4
 const THINK_TICKS := 5
 
+var sagas: Sagas
 var raids: Raids
 var order := Order.NONE
 var flag := Town.NOWHERE
@@ -289,6 +290,8 @@ func _recover(who: Villager) -> void:
 ## เรียกโดย Raids เมื่อผู้บุกรุกโจมตีถูก
 func wound(who: Villager, damage: float, enemy: Foe) -> void:
 	who.health -= Heroes.soften(who, damage)
+	if sagas:
+		sagas.took(who, damage)
 	_memories.record(who, Memories.Kind.WOUNDED, Foe.NAMES[enemy.kind])
 	if who.health > 0.0:
 		if who.task not in TASKS:
@@ -512,6 +515,8 @@ func _shoot_from_towers(delta: float) -> void:
 func _hurt(who: Villager, enemy: Foe, power: float) -> void:
 	if enemy.health <= 0.0:
 		return
+	if sagas:
+		sagas.hit(who, enemy, power)
 	raids.hurt(enemy, power)
 	heroes.gain(who, Heroes.FIGHT_VALOR)
 	if enemy.health <= 0.0:

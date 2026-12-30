@@ -523,18 +523,19 @@ func _win(trip: Trip, now: int) -> void:
 	trip.foe_ids.clear()
 	for who in trip.members:
 		_memories.record(who, Memories.Kind.WON, Foe.NAMES[trip.foe_kind])
+	var story := _sim.sagas.of_trip(trip) if trip.kind in [Trip.Kind.FIGHT, Trip.Kind.HUNT] else {}
 	if trip.kind == Trip.Kind.FIGHT:
 		trip.coins += _region.coins_at(trip.place)
 		trip.cargo = _region.loot_at(trip.place)
 		_region.conquer(trip.place, now)
 		_heroes.fame += CONQUEST_FAME
-		_chronicle.add(Chronicle.Kind.CONQUERED, Region.NAMES[trip.place])
+		_chronicle.add(Chronicle.Kind.CONQUERED, Region.NAMES[trip.place], story)
 		_turn_back(trip)
 	elif trip.kind == Trip.Kind.HUNT:
 		trip.coins = Packs.coins_of(trip.foe_kind, trip.foe_count)
 		trip.cargo = Packs.loot_of(trip.foe_kind, trip.foe_count)
 		_heroes.fame += HUNT_FAME
-		_chronicle.add(Chronicle.Kind.HUNTED, Foe.NAMES[trip.foe_kind])
+		_chronicle.add(Chronicle.Kind.HUNTED, Foe.NAMES[trip.foe_kind], story)
 		_end_hunt(trip, 0, now)
 		_turn_back(trip)
 	else:

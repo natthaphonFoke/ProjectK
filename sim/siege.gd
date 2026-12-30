@@ -74,5 +74,5 @@ func _on_raid_ended(_kind: Foe.Kind, beaten: int, _lost: Dictionary) -> void:
 		return
 	state = State.OVER
 	_sim.heroes.fame += FAME
-	_sim.chronicle.add(Chronicle.Kind.SIEGE, str(beaten))
+	_sim.chronicle.add(Chronicle.Kind.SIEGE, str(beaten), _sim.sagas.last)
 	ended.emit(beaten)

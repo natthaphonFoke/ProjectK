@@ -106,6 +106,7 @@ func found(map_size: Vector2i, map_seed: int) -> Simulation:
 	fresh.trade.coins = maxi(coins_kept(), Wages.START_COINS)
 	fresh.heroes.fame = _sim.heroes.fame
 	fresh.heroes.settled = _sim.heroes.settled
+	fresh.sagas.remember(_sim.sagas.met())
 	fresh.raids.level = _sim.raids.level
 	fresh.raids.peaceful = _sim.raids.peaceful
 	fresh.migration.auto_accept = _sim.migration.auto_accept

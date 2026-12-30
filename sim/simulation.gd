@@ -80,6 +80,7 @@ var sickness: Sickness
 var fires: Fires
 var shifts: Shifts
 var discipline: Discipline
+var sagas: Sagas
 var groves: Groves
 var siege: Siege
 var requests: Requests
@@ -128,6 +129,9 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	regrowth = Regrowth.new(world, town)
 	battle = Battle.new(town, pathfinder, villagers, _rng, memories, bonds, rest)
 	raids = Raids.new(town, pathfinder, villagers, _rng, battle)
+	# เขียนเรื่องให้เสร็จก่อนใครจะอ่านผลของศึก
+	sagas = Sagas.new(self)
+	battle.sagas = sagas
 	raids.ended.connect(_on_raid_ended)
 	tavern = Tavern.new(town, pathfinder, villagers, _rng, memories, bonds)
 	heroes = Heroes.new(town, pathfinder, villagers, _rng, memories, bonds)
@@ -487,7 +491,7 @@ func to_data() -> Dictionary:
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
-		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(),
+		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(), "sagas": sagas.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -551,6 +555,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):
 		sim.chronicle.load_data(data.chronicle)
+	sim.sagas.load_data(data.get("sagas", {}))
 	# การสร้างเมืองใช้เลขสุ่มไปแล้ว จึงตั้งกลับเป็นลำดับสุดท้าย
 	sim._rng.seed = data.rng_seed
 	sim._rng.state = data.rng_state
@@ -754,7 +759,11 @@ func _on_raid_ended(kind: Foe.Kind, beaten: int, lost: Dictionary) -> void:
 	if beaten > 0:
 		heroes.fame += 1
 	var has_wounded := villagers.any(func(v: Villager) -> bool: return v.task == Villager.Task.DOWN)
-	if not lost.is_empty():
+	if not sagas.last.is_empty():
+		# ศึกปราสาทมีบรรทัดของตัวเองแล้ว
+		if not sagas.last.siege:
+			chronicle.add(Chronicle.Kind.BATTLE, "%s ล้มได้ %d" % [Sagas.title(sagas.last), beaten], sagas.last)
+	elif not lost.is_empty():
 		var goods := " ".join(lost.keys().map(func(k: int) -> String: return "%s %d" % [Goods.NAMES[k], lost[k]]))
 		chronicle.add(Chronicle.Kind.ROBBED, "%sเอา%s ไปจากคลัง" % [enemy, goods])
 	elif beaten > 0:

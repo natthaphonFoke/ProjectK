@@ -1,6 +1,6 @@
 class_name VillagerPanel
 extends PanelContainer
-## หน้าต่างรายชื่อชาวบ้าน: หน้า ชื่อ สิ่งที่ทำ อารมณ์ ทักษะเด่น ความหิวและเหนื่อย กดเพื่อดูประวัติ อีกหน้าเป็นบันทึกของเมือง
+## หน้าต่างรายชื่อชาวบ้าน: หน้า ชื่อ สิ่งที่ทำ อารมณ์ ทักษะเด่น ความหิวและเหนื่อย กดเพื่อดูประวัติ อีกหน้าเป็นพงศาวดารของเมือง
 
 signal person_chosen(villager: Villager)
 signal closed
@@ -19,7 +19,7 @@ var _rows: Array[Button] = []
 ## ชิ้นในแถวที่ต้องอัปเดต: หน้า ชื่อ สิ่งที่ทำ อารมณ์ ทักษะ ระดับ หิว เหนื่อย งานประจำ
 var _parts: Array[Array] = []
 var _until_refresh := 0.0
-var _log := VBoxContainer.new()
+var _log := ChroniclePage.new()
 var _title: Label
 
 
@@ -43,7 +43,7 @@ func setup(sim: Simulation) -> void:
 	pages.add_child(_log)
 	_log.hide()
 	var group := ButtonGroup.new()
-	for page: Array in [[&"people", "ชาวบ้าน", _grid], [&"save", "บันทึกของเมือง", _log]]:
+	for page: Array in [[&"people", "ชาวบ้าน", _grid], [&"star", "พงศาวดาร", _log]]:
 		var button := Kit.button(page[1], Kit.glyph(page[0]), Callable(), 13)
 		button.toggle_mode = true
 		button.button_group = group
@@ -52,9 +52,8 @@ func setup(sim: Simulation) -> void:
 			page[2].visible = on
 			_scroll.scroll_vertical = 0)
 		tabs.add_child(button)
-	sim.chronicle.added.connect(_write)
-	for entry in sim.chronicle.entries:
-		_write(entry)
+	_log.setup(sim)
+	_log.person_chosen.connect(person_chosen.emit)
 	_grid.columns = 2
 	_grid.add_theme_constant_override(&"h_separation", GAP)
 	_grid.add_theme_constant_override(&"v_separation", GAP)
@@ -118,20 +117,6 @@ func _create_row() -> void:
 	_grid.add_child(button)
 	_rows.append(button)
 	_parts.append([face, name, doing, mood, skill, level, needs[0], needs[1], trade])
-
-
-## เรื่องใหม่อยู่บนสุด
-func _write(entry: Dictionary) -> void:
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override(&"separation", 10)
-	var day := Kit.label(Chronicle.day_name(entry.tick), 14, Kit.TITLE)
-	day.custom_minimum_size.x = 74.0
-	line.add_child(day)
-	line.add_child(Kit.label(Chronicle.text(entry), 14))
-	_log.add_child(line)
-	_log.move_child(line, 0)
-	if _log.get_child_count() > Chronicle.MAX_ENTRIES:
-		_log.get_child(-1).queue_free()
 
 
 func _process(delta: float) -> void:

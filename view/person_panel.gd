@@ -15,8 +15,10 @@ const FACE := 66.0
 const MOST_FRIENDS := 7
 
 const DEED_NAMES: Dictionary[int, String] = {
-	Battle.Deed.FOUGHT: "สู้ %d ครั้ง", Battle.Deed.FELLED: "ล้มศัตรู %d", Battle.Deed.SAVED: "ช่วยชีวิต %d คน"}
-const DEED_GLYPHS: Dictionary[int, StringName] = {Battle.Deed.FOUGHT: &"shield", Battle.Deed.FELLED: &"swords", Battle.Deed.SAVED: &"heart"}
+	Battle.Deed.FOUGHT: "สู้ %d ครั้ง", Battle.Deed.FELLED: "ล้มศัตรู %d", Battle.Deed.SAVED: "ช่วยชีวิต %d คน",
+	Battle.Deed.CHAMPION: "เป็นยอดนักสู้ %d ศึก"}
+const DEED_GLYPHS: Dictionary[int, StringName] = {Battle.Deed.FOUGHT: &"shield", Battle.Deed.FELLED: &"swords", Battle.Deed.SAVED: &"heart",
+	Battle.Deed.CHAMPION: &"star"}
 
 var person: Villager
 var _sim: Simulation

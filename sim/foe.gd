@@ -44,6 +44,10 @@ var taunted_by := 0
 var dazed := 0.0
 
 
+static func many(of: Kind, count: int) -> String:
+	return "%s %d %s" % [NAMES[of], count, "คน" if of in [Kind.BANDIT, Kind.THIEF] else "ตัว"]
+
+
 func speed() -> float:
 	return SPEED[kind] * (RUN if mode == Mode.LEAVING else 1.0) * (DAZED_PACE if dazed > 0.0 else 1.0)
 
