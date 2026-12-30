@@ -609,8 +609,8 @@ def _(c, name):
 
 SHOPS = {'kitchen': ((184, 92, 60), (93, 124, 88)), 'carver': ((109, 115, 122), (108, 124, 102)),
     'tailor': ((152, 82, 92), (76, 124, 120)), 'armory': ((90, 88, 98), (156, 72, 66)),
-    'herbalist': ((80, 106, 120), (164, 107, 72)), 'bell_hall': ((168, 72, 58), (79, 127, 140)), 'guard_hall': ((74, 95, 128), (200, 160, 80))}
-SHOP_FILES = {'herbalist': 'apothecary_2x2', 'bell_hall': 'bellhouse', 'guard_hall': 'guardhouse'}
+    'herbalist': ((80, 106, 120), (164, 107, 72)), 'bell_hall': ((168, 72, 58), (79, 127, 140)), 'guard_hall': ((74, 95, 128), (200, 160, 80)), 'infirmary': ((78, 122, 109), (156, 102, 82))}
+SHOP_FILES = {'herbalist': 'apothecary_2x2', 'bell_hall': 'bellhouse', 'guard_hall': 'guardhouse', 'infirmary': 'hospital'}
 
 
 @icon(*('card_' + n for n in SHOPS))

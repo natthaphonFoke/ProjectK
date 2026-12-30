@@ -51,6 +51,7 @@ const LATE_CHANCE := 0.6
 
 var wages: Wages
 var discipline: Discipline
+var fitness: Fitness
 var is_calm := true
 ## ชาวบ้านเลือกเองว่าจะทำงานแค่ไหน จากเงินในกระเป๋า
 var is_freelance := false
@@ -201,6 +202,8 @@ func judge() -> void:
 
 ## สิ่งที่คิดอยู่ตอนนี้ หนึ่งประโยค
 func thought(villager: Villager) -> String:
+	if fitness and villager.task != Villager.Task.LOAF and fitness.is_saving(villager):
+		return "เก็บเงินซื้อ%s ขาดอีก %d เหรียญ" % [Fitness.GEAR_NAMES[villager.gear + 1], fitness.gear_price(villager) - fitness.spare_of(villager)]
 	if villager.task == Villager.Task.LOAF:
 		return "ขอนั่งเล่นก่อน คนอื่นทำกันอยู่แล้ว" if villager.shame < SHAMED else "รู้ว่าเพื่อนบ้านไม่พอใจ แต่ยังไม่อยากลุก"
 	if villager.shame >= SHAMED:

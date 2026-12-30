@@ -44,6 +44,7 @@ var book: Dictionary = {}
 var market: Market
 var shops: Shops
 var discipline: Discipline
+var fitness: Fitness
 ## เมืองที่ให้เช่าที่ขายข้าวถูกลง คนจึงมีเงินเก็บสร้างบ้าน (Leases)
 var meal_price := MEAL_PRICE
 var _drinks := 0
@@ -131,7 +132,7 @@ func _go_shopping() -> int:
 	for villager in _villagers:
 		var home: Building = _town.buildings.get(villager.home)
 		var is_saving := villager.dream == Minds.Dream.RICH and home and home.type == BuildingTypes.COTTAGE and home.tier < BuildingTypes.MAX_TIER
-		if villager.purse < COMFORTABLE * (3 if is_saving else 1):
+		if villager.purse < COMFORTABLE * (3 if is_saving else 1) or (fitness and fitness.is_saving(villager)):
 			continue
 		for kind in TREATS:
 			var price := market.retail_unit_price(kind) if market != null else price_of(kind)
@@ -164,6 +165,9 @@ func start_day() -> void:
 
 ## จ่ายค่าเครื่องดื่มถ้ามีเงิน
 func buy_drink(villager: Villager) -> void:
+	# เก็บเงินซื้อเกราะอยู่ นั่งคุยเฉยๆ
+	if fitness and fitness.is_saving(villager):
+		return
 	var price := mini(DRINK_PRICE, villager.purse)
 	if price > 0:
 		villager.purse -= price
@@ -189,7 +193,7 @@ func improve_a_home() -> void:
 		var price := price_of_better_home(home)
 		var savings := 0
 		for villager: Villager in families[id]:
-			savings += villager.purse
+			savings += _home_money(villager)
 		var cost := _town.upgrade_cost_of(home)
 		if price <= 0 or savings < price or cost.keys().any(func(kind: int) -> bool: return _town.stock.amount(kind) < cost[kind] * SPARE):
 			continue
@@ -201,13 +205,18 @@ func improve_a_home() -> void:
 			continue
 		var left := price
 		for villager: Villager in families[id]:
-			var part := mini(ceili(price * villager.purse / float(savings)), mini(villager.purse, left))
+			var part := mini(ceili(price * _home_money(villager) / float(savings)), mini(_home_money(villager), left))
 			villager.purse -= part
 			left -= part
 			_memories.record(villager, Memories.Kind.SAVED_UP)
 		_trade.earn(price - left)
 		home_improved.emit(home, by)
 		return
+
+
+## เงินที่คนนี้ช่วยแต่งบ้านได้
+func _home_money(villager: Villager) -> int:
+	return villager.purse - (fitness.gear_fund(villager) if fitness else 0)
 
 
 ## ความรู้สึกต่อค่าจ้างและภาษี ใช้ใน Memories

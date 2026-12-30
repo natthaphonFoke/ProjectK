@@ -379,6 +379,47 @@ def shield(p):
 
 
 @glyph
+def strength(p):
+    """แขนเบ่งกล้าม"""
+    p.line(SKIN, 25, (20, 76), (60, 78))
+    p.disc(SKIN, 42, 62, 21, 19)
+    p.line(SKIN, 23, (72, 74), (70, 40))
+    p.disc(SKIN, 68, 28, 17, 16)
+    p.line(ORANGE, 5, (60, 25), (74, 22))
+    p.line(ORANGE, 5, (61, 34), (76, 31))
+    p.arc(ORANGE, 5, 44, 64, 13, 200, 300)
+    p.slab(RED, 6, 60, 24, 94, 5)
+
+
+@glyph
+def agility(p):
+    """รองเท้าติดปีก"""
+    p.poly(ORANGE, (40, 14), (68, 14), (68, 50), (88, 60), (94, 72), (92, 82), (36, 82), (38, 50))
+    p.slab(WOOD_DARK, 32, 78, 95, 92, 6)
+    p.slab(CREAM, 36, 10, 72, 24, 5)
+    for i, wide in enumerate((34, 27, 18)):
+        p.line(WHITE, 11, (42, 38 + i * 12), (42 - wide, 30 + i * 13))
+
+
+@glyph
+def vigor(p):
+    heart(p, GREEN, 50, 48, 42)
+    p.slab(WHITE, 43, 28, 57, 70, 4)
+    p.slab(WHITE, 29, 42, 71, 56, 4)
+
+
+@glyph
+def armor(p):
+    """เกราะอก"""
+    p.disc(STEEL_DARK, 20, 32, 14, 15)
+    p.disc(STEEL_DARK, 80, 32, 14, 15)
+    p.poly(STEEL, (26, 16), (38, 16), (50, 28), (62, 16), (74, 16), (80, 48), (72, 78), (50, 90), (28, 78), (20, 48))
+    p.poly(PALE, (30, 24), (42, 30), (46, 52), (30, 50))
+    p.poly(GOLD, (46, 30), (54, 30), (54, 88), (50, 90), (46, 88))
+    p.slab(WOOD_DARK, 25, 62, 75, 72, 4)
+
+
+@glyph
 def sound(p):
     p.poly(STEEL, (8, 36), (24, 36), (50, 14), (50, 86), (24, 64), (8, 64))
     p.arc(ORANGE, 8, 50, 50, 20, -48, 48)

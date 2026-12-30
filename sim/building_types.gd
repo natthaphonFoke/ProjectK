@@ -32,6 +32,7 @@ const ARMORY := &"armory"
 const HERBALIST := &"herbalist"
 const BELL_HALL := &"bell_hall"
 const GUARD_HALL := &"guard_hall"
+const INFIRMARY := &"infirmary"
 
 const NAMES: Dictionary[StringName, String] = {
 	TOWN_HALL: "ศาลากลาง",
@@ -63,6 +64,7 @@ const NAMES: Dictionary[StringName, String] = {
 	HERBALIST: "เรือนสมุนไพร",
 	BELL_HALL: "หอระฆังไฟ",
 	GUARD_HALL: "หอพิทักษ์",
+	INFIRMARY: "เรือนฟื้นฟู",
 }
 
 const SIZES: Dictionary[StringName, int] = {
@@ -95,13 +97,14 @@ const SIZES: Dictionary[StringName, int] = {
 	HERBALIST: 2,
 	BELL_HALL: 2,
 	GUARD_HALL: 3,
+	INFIRMARY: 3,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
 const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER, FISHERY, ORCHARD, TRAINING_YARD, BAKERY, PASTURE, WEAVER, TAVERN,
-	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, THEATER, WATCHTOWER, CASTLE, KITCHEN, CARVER, TAILOR, ARMORY, HERBALIST, BELL_HALL, GUARD_HALL]
+	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, THEATER, WATCHTOWER, CASTLE, KITCHEN, CARVER, TAILOR, ARMORY, HERBALIST, BELL_HALL, GUARD_HALL, INFIRMARY]
 ## สร้างได้ตั้งแต่ยุคไหน (Eras.Era) ที่ไม่มีในนี้สร้างได้ตั้งแต่เริ่ม
-const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, THEATER: 1, WATCHTOWER: 1, CASTLE: 2, ARMORY: 1, GUARD_HALL: 1}
+const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, THEATER: 1, WATCHTOWER: 1, CASTLE: 2, ARMORY: 1, GUARD_HALL: 1, INFIRMARY: 1}
 ## สร้างได้หลังเดียว
 const SINGLE: Array[StringName] = [TOWN_HALL, CASTLE]
 
@@ -136,6 +139,7 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	HERBALIST: {Goods.Kind.WOOD: 30, Goods.Kind.STONE: 15},
 	BELL_HALL: {Goods.Kind.WOOD: 30, Goods.Kind.STONE: 25},
 	GUARD_HALL: {Goods.Kind.WOOD: 45, Goods.Kind.STONE: 50},
+	INFIRMARY: {Goods.Kind.WOOD: 45, Goods.Kind.STONE: 40, Goods.Kind.CLOTH: 6},
 }
 ## แรงงานก่อสร้าง หน่วยเป็นวินาทีของหนึ่งคน
 const LABOR: Dictionary[StringName, float] = {
@@ -167,6 +171,7 @@ const LABOR: Dictionary[StringName, float] = {
 	HERBALIST: 85.0,
 	BELL_HALL: 90.0,
 	GUARD_HALL: 130.0,
+	INFIRMARY: 130.0,
 }
 
 ## ความจุต่อทรัพยากรหนึ่งชนิดที่อาคารเพิ่มให้คลังรวม
@@ -185,7 +190,7 @@ const HINTS: Dictionary[StringName, String] = {
 	HUNTER: "ได้เนื้อสัตว์ ยิ่งมีป่ารอบมากยิ่งได้มาก",
 	FISHERY: "วางติดน้ำเพื่อจับปลา เป็นอาหารอีกชนิด หน้าหนาวได้น้อยลง",
 	ORCHARD: "ปลูกต้นผลไม้ ออกผลดกช่วงหน้าร้อนและใบไม้ร่วง หน้าหนาวพักต้น",
-	TRAINING_YARD: "ฮีโร่ซ้อมและสอนชาวบ้าน",
+	TRAINING_YARD: "ฮีโร่ซ้อมและสอนชาวบ้าน คนมีเงินจ่ายค่าฝึกให้แรง ไว และอึดขึ้น",
 	BAKERY: "พืชผล 4 อบเป็นขนมปัง 8 คนชอบกินมากกว่า",
 	PASTURE: "เลี้ยงแกะเอาขนไปทอผ้า",
 	WEAVER: "ขนแกะ 4 ทอเป็นผ้า 2 ใช้ยกระดับบ้าน",
@@ -198,13 +203,14 @@ const HINTS: Dictionary[StringName, String] = {
 	THEATER: "ที่เที่ยวตอนเย็นอีกแห่ง คนมาชมละคร ฟังดนตรี และรู้จักเพื่อนใหม่โดยไม่ต้องใช้เอล",
 	WATCHTOWER: "เห็นภัยจากไกลทั้งกลางวันกลางคืน และยิงธนูช่วยเมื่อเข้าใกล้",
 	CASTLE: "เป้าหมายใหญ่ของนคร ทั้งเมืองภูมิใจ และมีฮีโร่ได้เพิ่ม 2 คน",
-	KITCHEN: "เชฟเอาพืชผลมาทำของอร่อยขาย คนในเมืองและนักเดินทางแวะซื้อ",
+	KITCHEN: "เชฟเอาพืชผลมาทำของอร่อยขาย ถ้าคลังมีเนื้อ ปลา หรือขนมปัง ทำจานพิเศษที่กินแล้วเก่งขึ้นทั้งวัน",
 	CARVER: "เอาไม้มาแกะเป็นของแต่งบ้านขาย",
 	TAILOR: "เอาผ้ามาตัดเสื้อขาย ต้องมีโรงทอผ้าก่อน",
-	ARMORY: "เอาเครื่องมือมาทำดาบและเกราะ ฮีโร่และคนกล้าชอบซื้อ ต้องมีโรงตีเหล็กก่อน",
+	ARMORY: "เอาเครื่องมือมาทำดาบและเกราะ ฮีโร่และคนกล้าเก็บเงินซื้อเกราะที่ดีขึ้นทีละขั้น ต้องมีโรงตีเหล็กก่อน",
 	HERBALIST: "หมอยาดูแลคนป่วย หายเร็วขึ้นสองเท่า รับหมอได้ 2 คน",
 	BELL_HALL: "ตีระฆังเรียกคนทั้งเมืองมาดับไฟ คนประจำหอดับไฟเก่ง",
 	GUARD_HALL: "ยามเดินตรวจทุกคืน เห็นหัวขโมยก่อนถึงคลัง",
+	INFIRMARY: "ผู้ดูแลทำแผลและคลายความเหนื่อย คนเจ็บที่นอนพักหายเร็วขึ้น คนไม่มีเงินรักษาฟรี",
 	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",
 }
 ## จำนวนคนที่อยู่ได้

@@ -7,7 +7,7 @@ extends RefCounted
 ## อาคารสาธารณะมีลานทางเดินรอบด้านหรือหน้าอาคาร น้ำพุกับของตกแต่งเหล่านี้มีลานรอบตัว บ้านแถวนั้นหันหน้าเข้าหา
 const PUBLIC: Array[StringName] = [
 	BuildingTypes.TAVERN, BuildingTypes.KITCHEN, BuildingTypes.SCHOOL, BuildingTypes.CHAPEL,
-	BuildingTypes.THEATER, BuildingTypes.BELL_HALL, BuildingTypes.HERBALIST]
+	BuildingTypes.THEATER, BuildingTypes.BELL_HALL, BuildingTypes.HERBALIST, BuildingTypes.INFIRMARY]
 const LANDMARKS: Array[StringName] = [BuildingTypes.FOUNTAIN, Decor.CAMPFIRE, Decor.WELL, Decor.STATUE, Decor.HERO_STATUE]
 ## บ้านขยับไปได้ไกลจากที่เดิมไม่เกินกี่ช่อง
 const REACH := 9

@@ -60,6 +60,7 @@ const PAINTED_MODELS: Dictionary[StringName, StringName] = {
 	BuildingTypes.HERBALIST: &"h_apothecary_2x2",
 	BuildingTypes.BELL_HALL: &"h_bellhouse",
 	BuildingTypes.GUARD_HALL: &"h_guardhouse",
+	BuildingTypes.INFIRMARY: &"h_hospital",
 }
 const PAINTED_COTTAGES: Array[StringName] = [&"h_stone_cottage", &"h_forest_cottage", &"h_harbour_house", &"h_townhouse", &"h_house_arcade", &"h_house_old"]
 const PAINTED_BLOCK := &"h_house_merged"
@@ -116,6 +117,7 @@ const WORK_COLORS: Dictionary[StringName, Array] = {
 	BuildingTypes.HERBALIST: [Color("506a78"), Color("a46b48")],
 	BuildingTypes.BELL_HALL: [Color("a8483a"), Color("4f7f8c")],
 	BuildingTypes.GUARD_HALL: [Color("4a5f80"), Color("c8a050")],
+	BuildingTypes.INFIRMARY: [Color("4e7a6d"), Color("9c6652")],
 }
 ## บ้านที่ยกระดับแล้ว หลังคาสีสดและบานหน้าต่างเด่น
 const FINE_COLORS: Array[Array] = [

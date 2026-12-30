@@ -41,7 +41,7 @@ func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], memor
 
 func grow_tired(villager: Villager, delta: float) -> void:
 	if villager.task != Villager.Task.SLEEP:
-		villager.tiredness = minf(villager.tiredness + delta / SECONDS_TO_TIRED, 1.0)
+		villager.tiredness = minf(villager.tiredness + delta / (SECONDS_TO_TIRED * (1.0 + Fitness.STAMINA * villager.stat(Fitness.Stat.VIGOR))), 1.0)
 
 
 ## ดึกแล้วสำหรับคนทั่วไป

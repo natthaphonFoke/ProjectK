@@ -102,6 +102,8 @@ var fame := 0
 var settled := 0
 ## ชาวเมืองทุกคนรวมคนที่เดินทางอยู่ ตั้งโดย Simulation
 var everyone: Callable
+## ค่าฝึก ตั้งโดย Simulation
+var fitness: Fitness
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
@@ -137,11 +139,17 @@ static func power_of(villager: Villager) -> float:
 
 
 static func damage_of(villager: Villager) -> float:
-	return DAMAGE[villager.hero] * power_of(villager) * (0.7 + 0.3 * villager.pace())
+	return DAMAGE[villager.hero] * power_of(villager) * (0.7 + 0.3 * villager.pace()) * strike_of(villager)
 
 
-## ดาเมจที่ฮีโร่รับจริง
+## แรงและอาวุธที่ลงทุนไว้ทำให้ตีแรงขึ้นกี่เท่า ใช้กับชาวบ้านด้วย
+static func strike_of(villager: Villager) -> float:
+	return (1.0 + Fitness.DAMAGE * villager.stat(Fitness.Stat.STRENGTH)) * Fitness.GEAR_DAMAGE[villager.gear]
+
+
+## ดาเมจที่รับจริงหลังหักความทนของฮีโร่ เกราะ ความอึด และการหลบ
 static func soften(villager: Villager, damage: float) -> float:
+	damage *= Fitness.resist_of(villager)
 	return damage * TOUGH[villager.hero] / (1.0 + 0.04 * (level_of(villager) - 1)) if is_hero(villager) else damage
 
 
@@ -279,6 +287,12 @@ func train_alone(villager: Villager) -> bool:
 	return place != null and _go_to_yard(villager, place, Villager.Task.TRAIN)
 
 
+## ไปฝึกที่ลานฝึกเท่านั้น คืน false ถ้าไม่มีลานหรือที่เต็ม
+func go_train(villager: Villager) -> bool:
+	var yard := _yard_for(villager)
+	return yard != null and _go_to_yard(villager, yard, Villager.Task.TRAIN)
+
+
 ## เรียกทุก tick เมื่อไม่ได้กำลังเดิน
 func advance(villager: Villager, delta: float) -> void:
 	match villager.task:
@@ -290,6 +304,8 @@ func advance(villager: Villager, delta: float) -> void:
 				return
 			villager.task = villager.next_task as Villager.Task
 			villager.work_left = _rng.randf_range(TRAIN_SECONDS.x, TRAIN_SECONDS.y)
+			if villager.course != -1:
+				fitness.begin_course(villager)
 		Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN:
 			_practice(villager, delta)
 
@@ -377,6 +393,8 @@ func _practice(villager: Villager, delta: float) -> void:
 		villager.work_left = minf(villager.work_left, 0.0)
 	if villager.work_left > 0.0:
 		return
+	if villager.course != -1:
+		fitness.finish_course(villager)
 	if villager.task == Villager.Task.LEARN:
 		var teacher: Array[Villager] = _villagers.filter(func(other: Villager) -> bool: return other.id == villager.partner)
 		var skill := villager.best_skill()
@@ -404,6 +422,7 @@ func _go_to_yard(villager: Villager, yard: Building, task: Villager.Task) -> boo
 		return false
 	villager.task = Villager.Task.GO_TO_TRAIN
 	villager.next_task = task
+	villager.course = -1
 	villager.work_building = yard.id
 	villager.work_cell = best
 	villager.rest_time = 0.0

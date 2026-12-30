@@ -272,6 +272,8 @@ static func activity(villager: Villager) -> String:
 		Villager.Task.GO_TO_TRAIN:
 			return "กำลังไปลานฝึก"
 		Villager.Task.TRAIN:
+			if villager.course != -1:
+				return "จ่ายค่าฝึก กำลังฝึกความ" + Fitness.NAMES[villager.course]
 			return "กำลังฝึกฝีมือ" if Heroes.is_hero(villager) else "ซ้อมอาวุธคนเดียว"
 		Villager.Task.TEACH:
 			return "กำลังสอนชาวบ้าน"
@@ -296,9 +298,9 @@ static func activity(villager: Villager) -> String:
 				return "กำลังไปเปิดโรงเตี๊ยมกะดึก" if villager.is_walking() else "เฝ้าโรงเตี๊ยมกะดึก เล่นพิณให้แขก"
 			return "กำลังแสดงที่โรงละคร" if villager.post == BuildingTypes.THEATER else "ประจำอยู่ที่" + BuildingTypes.NAMES.get(villager.post, "งาน")
 		Villager.Task.GO_TO_CARE:
-			return "กำลังไปหาหมอ"
+			return "กำลังไปหาหมอ" if villager.ill > 0.0 else "กำลังไปเรือนฟื้นฟู"
 		Villager.Task.CARE:
-			return "ให้หมอยาดูอาการ"
+			return "ให้หมอยาดูอาการ" if villager.ill > 0.0 else "ให้ผู้ดูแลทำแผลและคลายเหนื่อย"
 		Villager.Task.GO_TO_FIRE:
 			return "กำลังวิ่งไปช่วยดับไฟ"
 		Villager.Task.DOUSE:

@@ -88,7 +88,7 @@ func staff() -> Array[Villager]:
 func seek(who: Villager, hour: float) -> bool:
 	if not enabled or who.ill <= 0.0 or who.care > 0.0 or hour < HOURS.x or hour >= HOURS.y:
 		return false
-	var busy := _sim.villagers.filter(func(other: Villager) -> bool: return other != who and (other.task in TASKS or other.care == STAFF_CARE)).size()
+	var busy := _sim.villagers.filter(func(other: Villager) -> bool: return other != who and (other.task in TASKS and not _sim.fitness.is_infirmary(other.work_building) or other.care == STAFF_CARE)).size()
 	if busy >= staff().size() * STAFF_PATIENTS:
 		return false
 	return _sim.shops.go_near(who, BuildingTypes.HERBALIST, Villager.Task.GO_TO_CARE, CARE_SECONDS)
@@ -103,7 +103,9 @@ func advance(who: Villager, delta: float) -> void:
 	who.work_left -= delta
 	if who.work_left > 0.0:
 		return
-	if who.ill > 0.0 and not staff().is_empty():
+	if _sim.fitness.is_infirmary(who.work_building):
+		_sim.fitness.treat(who)
+	elif who.ill > 0.0 and not staff().is_empty():
 		who.care = maxf(who.care, STAFF_CARE)
 		_sim.memories.record(who, Memories.Kind.NURSED)
 	who.drop_task()

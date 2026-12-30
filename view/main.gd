@@ -473,6 +473,7 @@ func _watch_stories() -> void:
 		_messages.post(result, Kit.TITLE))
 	sim.initiatives.enabled = true
 	sim.notices.enabled = true
+	sim.fitness.enabled = true
 	var initiative_panel := InitiativePanel.new()
 	$UI/Side.add_child(initiative_panel)
 	initiative_panel.setup(sim)
@@ -550,6 +551,9 @@ func _watch_stories() -> void:
 	sim.obsession.perfected.connect(func(who: Villager) -> void:
 		if not Heroes.is_hero(who):
 			_news.announce(Announcer.Kind.HERO, "ปรมาจารย์คนใหม่ของเมือง", "%s %s" % [Obsession.MASTER_NAMES[who.craze], who.name], who))
+	sim.fitness.geared.connect(func(who: Villager) -> void:
+		if Heroes.is_hero(who):
+			_messages.post("%s เก็บเงินซื้อ%sได้แล้ว" % [who.name, Fitness.GEAR_NAMES[who.gear]], Kit.GOOD))
 	sim.shops.hired.connect(func(who: Villager, type: StringName) -> void:
 		_messages.post("%s สมัครเป็น%sตามใบประกาศ" % [who.name, Shops.TITLES[type]], Kit.GOOD))
 	sim.shops.quit.connect(func(who: Villager, type: StringName) -> void:

@@ -11,18 +11,21 @@ signal sold(type: StringName, buyer: Villager, coins: int)
 
 const TYPES: Array[StringName] = [BuildingTypes.KITCHEN, BuildingTypes.CARVER, BuildingTypes.TAILOR, BuildingTypes.ARMORY, BuildingTypes.THEATER]
 ## งานบริการของเมือง ไม่มีของขาย เมืองจ่ายค่าจ้างให้มาประจำ
-const SERVICES: Array[StringName] = [BuildingTypes.HERBALIST, BuildingTypes.BELL_HALL, BuildingTypes.GUARD_HALL]
+const SERVICES: Array[StringName] = [BuildingTypes.HERBALIST, BuildingTypes.BELL_HALL, BuildingTypes.GUARD_HALL, BuildingTypes.INFIRMARY]
 const DUTIES: Dictionary[StringName, String] = {
-	BuildingTypes.HERBALIST: "ดูแลคนป่วยได้คนละ 2 คน", BuildingTypes.BELL_HALL: "เฝ้าไฟและตีระฆังเรียกคน", BuildingTypes.GUARD_HALL: "เดินตรวจเมืองทุกคืน"}
+	BuildingTypes.HERBALIST: "ดูแลคนป่วยได้คนละ 2 คน", BuildingTypes.BELL_HALL: "เฝ้าไฟและตีระฆังเรียกคน", BuildingTypes.GUARD_HALL: "เดินตรวจเมืองทุกคืน",
+	BuildingTypes.INFIRMARY: "ทำแผลและคลายเหนื่อยได้คนละ 2 คน"}
 ## นิสัยที่อยากทำงานนี้
 const DRAWN: Dictionary[StringName, Traits.Kind] = {
-	BuildingTypes.HERBALIST: Traits.Kind.KIND, BuildingTypes.BELL_HALL: Traits.Kind.DILIGENT, BuildingTypes.GUARD_HALL: Traits.Kind.BRAVE}
+	BuildingTypes.HERBALIST: Traits.Kind.KIND, BuildingTypes.BELL_HALL: Traits.Kind.DILIGENT, BuildingTypes.GUARD_HALL: Traits.Kind.BRAVE,
+	BuildingTypes.INFIRMARY: Traits.Kind.KIND}
 const DUTY_HOURS := Vector2(7.5, 18.5)
 const GUARD_HOURS := Vector2(15.0, 21.0)
 const TITLES: Dictionary[StringName, String] = {
 	BuildingTypes.KITCHEN: "เชฟ", BuildingTypes.CARVER: "ช่างแกะสลัก", BuildingTypes.TAILOR: "ช่างเย็บเสื้อผ้า",
 	BuildingTypes.ARMORY: "ช่างดาบและเกราะ", BuildingTypes.THEATER: "นักแสดง",
-	BuildingTypes.HERBALIST: "หมอยา", BuildingTypes.BELL_HALL: "คนดับไฟ", BuildingTypes.GUARD_HALL: "ยามเมือง"}
+	BuildingTypes.HERBALIST: "หมอยา", BuildingTypes.BELL_HALL: "คนดับไฟ", BuildingTypes.GUARD_HALL: "ยามเมือง",
+	BuildingTypes.INFIRMARY: "ผู้ดูแล"}
 const WARES: Dictionary[StringName, String] = {
 	BuildingTypes.KITCHEN: "ขนมและของอร่อย", BuildingTypes.CARVER: "งานแกะสลัก", BuildingTypes.TAILOR: "เสื้อผ้าชุดใหม่",
 	BuildingTypes.ARMORY: "ดาบและเกราะ", BuildingTypes.THEATER: "ตั๋วละคร"}
@@ -125,7 +128,7 @@ func ask_of(villager: Villager, type: StringName) -> float:
 	var ask := PAY * _level()
 	if type in SERVICES:
 		ask *= 0.7 if DRAWN[type] in villager.traits else 1.0
-		if type != BuildingTypes.HERBALIST and Traits.Kind.TIMID in villager.traits:
+		if type not in [BuildingTypes.HERBALIST, BuildingTypes.INFIRMARY] and Traits.Kind.TIMID in villager.traits:
 			ask *= 2.0
 	elif type == BuildingTypes.THEATER:
 		ask *= 0.7 if Traits.Kind.SOCIABLE in villager.traits else 1.3 if Traits.Kind.LONER in villager.traits or Traits.Kind.TIMID in villager.traits else 1.0
@@ -255,11 +258,30 @@ static func stock_shelf(villager: Villager, shop: Building) -> void:
 func seek(villager: Villager, hour: float) -> bool:
 	if not enabled or hour < SHOP_HOURS.x or hour >= SHOP_HOURS.y or villager.purse <= KEEP or _luck(villager, 11) >= CHANCE:
 		return false
+	# เก็บเงินซื้อเกราะอยู่ ยังไม่แวะร้านอื่น
+	var is_saving := _sim.fitness.is_saving(villager)
 	for type: StringName in AGAIN:
-		if likes(villager, type) and villager.purse >= price_of(type) + KEEP \
-				and _shops(type).any(func(shop: Building) -> bool: return shop.ready >= 1.0) and _go(villager, type, Villager.Task.SHOP):
+		if is_saving and type != BuildingTypes.ARMORY:
+			continue
+		if likes(villager, type) and villager.purse >= cost_for(villager, type) + KEEP \
+				and has_ware(type) and _go(villager, type, Villager.Task.SHOP):
 			return true
 	return false
+
+
+## เงินครบแล้วไปซื้อเกราะเลย ไม่รอว่างจากงานอื่น เรียกจาก Fitness
+func seek_gear(villager: Villager, hour: float) -> bool:
+	return enabled and hour >= SHOP_HOURS.x and hour < SHOP_HOURS.y and _sim.fitness.wants_gear(villager) \
+		and _sim.fitness.spare_of(villager) >= _sim.fitness.gear_price(villager) and _go(villager, BuildingTypes.ARMORY, Villager.Task.SHOP)
+
+
+func has_ware(type: StringName) -> bool:
+	return _shops(type).any(func(shop: Building) -> bool: return shop.ready >= 1.0)
+
+
+## ราคาสำหรับคนนี้ เกราะขั้นสูงแพงกว่า
+func cost_for(villager: Villager, type: StringName) -> int:
+	return _sim.fitness.gear_price(villager) if type == BuildingTypes.ARMORY and _sim.fitness.wants_gear(villager) else price_of(type)
 
 
 ## อยากได้ของร้านนี้ไหม
@@ -348,25 +370,30 @@ func advance(villager: Villager, delta: float) -> void:
 
 
 func _buy(villager: Villager, shop: Building) -> void:
-	var price := price_of(shop.type)
+	var price := cost_for(villager, shop.type)
 	if shop.ready < 1.0 or villager.purse < price:
 		return
 	shop.ready -= 1.0
 	villager.purse -= price
 	(_bought.get_or_add(villager.id, {}) as Dictionary)[shop.type] = _sim.ticks
-	_take_coins(shop.type, villager, price)
+	take_coins(shop.type, villager, price)
 	_sim.memories.record(villager, Memories.Kind.BOUGHT, WARES[shop.type])
 	match shop.type:
 		BuildingTypes.KITCHEN:
 			villager.hunger = maxf(villager.hunger - 0.35, 0.0)
+			var dish := _sim.fitness.dish_for(villager)
+			if dish != -1:
+				_sim.fitness.serve(villager, dish as Fitness.Stat)
 		BuildingTypes.ARMORY:
-			if Heroes.is_hero(villager):
+			if _sim.fitness.wants_gear(villager):
+				_sim.fitness.put_on(villager)
+			elif Heroes.is_hero(villager):
 				villager.valor += 3.0
 			else:
 				villager.spirit = minf(villager.spirit + 1.0, Heroes.MAX_SPIRIT)
 
 
-func _take_coins(type: StringName, buyer: Villager, coins: int) -> void:
+func take_coins(type: StringName, buyer: Villager, coins: int) -> void:
 	income += coins
 	_sim.trade.earn(coins)
 	sold.emit(type, buyer, coins)
@@ -381,7 +408,7 @@ func _sell_to_visitor() -> void:
 		return
 	var shop: Building = open[absi(hash([_sim.ticks, 77])) % open.size()]
 	shop.ready -= 1.0
-	_take_coins(shop.type, null, ceili(price_of(shop.type) * VISITOR_PRICE))
+	take_coins(shop.type, null, ceili(price_of(shop.type) * VISITOR_PRICE))
 
 
 # ===== โรงละคร
@@ -397,7 +424,7 @@ func buy_ticket(villager: Villager, theater: int) -> bool:
 	var price := mini(price_of(BuildingTypes.THEATER), villager.purse)
 	villager.purse -= price
 	if price > 0:
-		_take_coins(BuildingTypes.THEATER, villager, price)
+		take_coins(BuildingTypes.THEATER, villager, price)
 	return true
 
 

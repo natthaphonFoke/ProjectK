@@ -16,6 +16,7 @@ const BOND := 0.05
 
 var wages: Wages
 var shops: Shops
+var fitness: Fitness
 var _town: Town
 var _pathfinder: Pathfinder
 var _villagers: Array[Villager]
@@ -87,6 +88,8 @@ func advance(villager: Villager, delta: float) -> void:
 			pass
 		elif wages:
 			wages.buy_drink(villager)
+		if fitness and not is_theater:
+			fitness.pamper(villager)
 		villager.work_left = _rng.randf_range(SECONDS.x, SECONDS.y)
 		return
 	villager.work_left -= delta

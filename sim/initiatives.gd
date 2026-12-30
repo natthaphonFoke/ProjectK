@@ -44,6 +44,7 @@ const BUILDING_PEOPLE: Dictionary[StringName, float] = {
 	BuildingTypes.HERBALIST: 30.0,
 	BuildingTypes.BELL_HALL: 32.0,
 	BuildingTypes.GUARD_HALL: 45.0,
+	BuildingTypes.INFIRMARY: 40.0,
 }
 const BUILDING_NEEDS: Dictionary[StringName, StringName] = {
 	BuildingTypes.BAKERY: BuildingTypes.FARM,
@@ -75,6 +76,7 @@ const DREAMERS: Dictionary[StringName, Minds.Dream] = {
 	BuildingTypes.TAVERN: Minds.Dream.FRIENDS, BuildingTypes.THEATER: Minds.Dream.FRIENDS, BuildingTypes.KITCHEN: Minds.Dream.EASY,
 	BuildingTypes.BAKERY: Minds.Dream.EASY, BuildingTypes.CARVER: Minds.Dream.MASTER, BuildingTypes.TAILOR: Minds.Dream.RICH,
 	BuildingTypes.ARMORY: Minds.Dream.HERO, BuildingTypes.GUARD_HALL: Minds.Dream.HERO, BuildingTypes.STOREHOUSE: Minds.Dream.RICH,
+	BuildingTypes.INFIRMARY: Minds.Dream.HERO,
 }
 
 ## เปิดระบบในเกมจริง (Main เปิดให้อัตโนมัติ ส่วนการทดสอบแยกเปิดเองเพื่อไม่กวนชุดเทสต์เดิม)
@@ -397,6 +399,8 @@ func _propose_building() -> Dictionary:
 		choices.append_array([BuildingTypes.KITCHEN, BuildingTypes.CARVER, BuildingTypes.TAILOR, BuildingTypes.ARMORY])
 	if _sim.sickness.enabled:
 		choices.append_array([BuildingTypes.HERBALIST, BuildingTypes.BELL_HALL, BuildingTypes.GUARD_HALL])
+	if _sim.fitness.enabled:
+		choices.append(BuildingTypes.INFIRMARY)
 	for type in choices:
 		if _is_cooling(Kind.BUILDING, type):
 			continue

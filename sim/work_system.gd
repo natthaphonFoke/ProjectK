@@ -115,7 +115,7 @@ func _is_at_shop(villager: Villager) -> bool:
 
 ## เร็วแค่ไหนเมื่อลงมือทำ รวมร่างกาย นิสัย อารมณ์ และฝีมือ
 static func effort(villager: Villager) -> float:
-	return villager.pace() * Traits.factor(villager.traits, Traits.WORK_SPEED) * Memories.work_factor(villager) * Minds.speed_of(villager)
+	return villager.pace() * Traits.factor(villager.traits, Traits.WORK_SPEED) * Memories.work_factor(villager) * Minds.speed_of(villager) * (1.0 + Fitness.WORK * villager.stat(Fitness.Stat.STRENGTH))
 
 
 ## คะแนนงาน = ความขาดแคลน x ความถนัด / ระยะทาง (รวมแรงจูงใจจากราคาตลาดดีมานด์-ซัพพลายเมื่อเปิดตลาดสด)

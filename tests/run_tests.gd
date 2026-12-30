@@ -6963,3 +6963,276 @@ func test_notices_survive_a_save() -> void:
 		sim.notices._day += 1
 		sim.notices._forget_old()
 	check(sim.notices.pressing().is_empty(), "forgotten when nobody meets it again")
+
+
+## เมืองที่เปิดระบบเงินมีที่ใช้ ของเต็มคลัง ไม่มีภัย
+func _fit_town() -> Simulation:
+	var sim := _open_town(Eras.Era.TOWN)
+	sim.fitness.enabled = true
+	sim.shops.enabled = true
+	sim.raids.peaceful = true
+	sim.stories.enabled = false
+	sim.town.stock.capacity = 900
+	for kind: int in Goods.Kind.values():
+		sim.town.stock.add(kind as Goods.Kind, 200)
+	return sim
+
+
+func _run_errand(sim: Simulation, who: Villager) -> void:
+	who.position = Vector2(who.work_cell)
+	who.path.clear()
+	for i in 900:
+		if who.task == Villager.Task.NONE:
+			return
+		if who.task in Shops.TASKS:
+			sim.shops.advance(who, 0.1)
+		elif who.task in Sickness.TASKS:
+			sim.sickness.advance(who, 0.1)
+		else:
+			sim.heroes.advance(who, 0.1)
+
+
+func test_strength_agility_and_vigor_matter() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	var who := sim.villagers[0]
+	var plain := [Battle.damage_of(who), Heroes.soften(who, 1.0), who.speed(), WorkSystem.effort(who)]
+	check(is_equal_approx(plain[1], 1.0) and who.stat(Fitness.Stat.VIGOR) == 0.0, "nobody starts trained")
+	who.train(Fitness.Stat.STRENGTH, 5.0)
+	check(is_equal_approx(Battle.damage_of(who), plain[0] * 1.15) and is_equal_approx(WorkSystem.effort(who), plain[3] * 1.05), "strength hits harder and works faster")
+	who.train(Fitness.Stat.AGILITY, 5.0)
+	check(is_equal_approx(who.speed(), plain[2] * 1.06) and Heroes.soften(who, 1.0) < 1.0, "agility walks faster and dodges")
+	var dodging := Heroes.soften(who, 1.0)
+	who.train(Fitness.Stat.VIGOR, 50.0)
+	check(who.vigor == Fitness.MOST and Heroes.soften(who, 1.0) < dodging, "vigor hurts less and stops at the top")
+	var weary := sim.villagers[1]
+	who.tiredness = 0.0
+	weary.tiredness = 0.0
+	sim.rest.grow_tired(who, 60.0)
+	sim.rest.grow_tired(weary, 60.0)
+	check(who.tiredness < weary.tiredness, "vigor tires later")
+	who.gear = Fitness.HERO_GEAR
+	check(Heroes.soften(who, 1.0) > 0.35, "even the best fighter still gets hurt")
+	# ความสู้ของคนที่ไม่เคยลงทุนเหมือนเดิมทุกอย่าง
+	check(Heroes.strike_of(weary) == 1.0 and Heroes.soften(weary, 1.0) == 1.0, "untrained people are as before")
+
+
+func test_people_pay_to_train() -> void:
+	var sim := _fit_town()
+	var yard := _place(sim, BuildingTypes.TRAINING_YARD)
+	check(yard != null, "a yard")
+	var who := sim.villagers[0]
+	who.traits.assign([Traits.Kind.BRAVE])
+	who.tiredness = 0.0
+	who.hunger = 0.0
+	who.talent = 1
+	who.purse = Fitness.KEEP
+	var asks := func() -> bool:
+		for i in 60:
+			sim.ticks += 1
+			if sim.fitness.seek(who, 17.0):
+				return true
+		return false
+	check(not asks.call(), "no coins, no course")
+	who.purse = 30
+	sim.fitness.enabled = false
+	check(not asks.call(), "nothing happens when it is off")
+	sim.fitness.enabled = true
+	who.gear = Fitness.FIGHTER_GEAR
+	check(asks.call() and who.course != -1 and who.next_task == Villager.Task.TRAIN, "walks to the yard")
+	var stat := who.course
+	var fee := Fitness.fee_of(who, stat as Fitness.Stat)
+	var town_had := sim.trade.coins
+	_run_errand(sim, who)
+	check(who.purse == 30 - fee and sim.trade.coins == town_had + fee, "the fee goes to the town")
+	check(who.trained(stat) > 0.0 and who.course == -1, "and makes the person better")
+	check(not asks.call(), "one course a day")
+	var first := who.trained(stat)
+	who.train(stat, 8.0 - first)
+	check(Fitness.fee_of(who, stat as Fitness.Stat) > fee, "the better, the dearer")
+	who.course = stat
+	sim.fitness.finish_course(who)
+	check(who.trained(stat) - 8.0 < first, "and the slower")
+	check(Fitness.focus_of(who) != stat, "then other sides catch up")
+
+
+func test_a_teaching_hero_earns_from_courses() -> void:
+	var sim := _fit_town()
+	var yard := _place(sim, BuildingTypes.TRAINING_YARD)
+	var who := sim.villagers[0]
+	var coach := sim.villagers[1]
+	coach.hero = Heroes.Kind.SWORDSMAN
+	coach.task = Villager.Task.TEACH
+	coach.work_building = yard.id
+	who.work_building = yard.id
+	who.purse = 10
+	var had := coach.purse
+	who.course = Fitness.Stat.STRENGTH
+	sim.fitness.begin_course(who)
+	sim.fitness.finish_course(who)
+	check(coach.purse == had + Fitness.COACH_COINS and is_equal_approx(who.strength, Fitness.GAIN * Fitness.COACHED * Minds.LEARNING[who.talent]), "the teacher earns and helps")
+
+
+func test_armor_is_bought_step_by_step() -> void:
+	var sim := _fit_town()
+	var shop := _place(sim, BuildingTypes.ARMORY)
+	var hero := sim.villagers[0]
+	hero.hero = Heroes.Kind.SWORDSMAN
+	hero.purse = 200
+	var paid: Array[int] = []
+	for i in Fitness.HERO_GEAR:
+		shop.ready = 3.0
+		var before := hero.purse
+		check(sim.shops.cost_for(hero, BuildingTypes.ARMORY) == sim.fitness.gear_price(hero), "the shelf asks the price of the next step")
+		sim.shops._buy(hero, shop)
+		paid.append(before - hero.purse)
+		check(hero.gear == i + 1, "one step at a time")
+	check(paid[0] < paid[1] and paid[1] < paid[2], "each step costs more: %s" % [paid])
+	check(not sim.fitness.wants_gear(hero) and sim.shops.cost_for(hero, BuildingTypes.ARMORY) == sim.shops.price_of(BuildingTypes.ARMORY), "then the shop is as before")
+	var valor := hero.valor
+	shop.ready = 1.0
+	sim.shops._buy(hero, shop)
+	check(hero.valor > valor and hero.gear == Fitness.HERO_GEAR, "more swords give valor as before")
+	var brave := sim.villagers[1]
+	brave.traits.assign([Traits.Kind.BRAVE])
+	brave.gear = Fitness.FIGHTER_GEAR
+	check(not sim.fitness.wants_gear(brave), "the best armor is for heroes")
+	var timid := sim.villagers[2]
+	timid.traits.assign([Traits.Kind.TIMID])
+	check(not sim.fitness.wants_gear(timid), "timid people do not want armor")
+	# เก็บเงินใกล้ครบแล้วไม่ใช้กับอย่างอื่น
+	hero.gear = 0
+	hero.purse = sim.fitness.gear_price(hero) + Fitness.HERO_KEEP - 1
+	shop.ready = 1.0
+	check(sim.fitness.is_saving(hero) and sim.fitness.dish_for(hero) == -1 and "เก็บเงินซื้อ" in sim.minds.thought(hero), "saves for it")
+	check(sim.fitness.gear_fund(hero) == hero.purse and sim.wages._home_money(hero) == 0 and sim.wages._home_money(timid) == timid.purse, "the family does not spend it on the house")
+	hero.purse += 1
+	check(not sim.fitness.is_saving(hero), "until it can be paid")
+	sim.fitness.enabled = false
+	check(sim.wages._home_money(hero) == hero.purse and not sim.fitness.seek(hero, 12.0), "all as before when it is off")
+	sim.fitness.enabled = true
+	check(sim.fitness.seek(hero, 12.0) and hero.task == Villager.Task.GO_TO_SHOP, "then goes straight to the shop")
+
+
+func test_a_special_dish_makes_people_better_for_a_day() -> void:
+	var sim := _fit_town()
+	var kitchen := _place(sim, BuildingTypes.KITCHEN)
+	var who := sim.villagers[0]
+	who.hero = Heroes.Kind.SWORDSMAN
+	who.gear = Fitness.HERO_GEAR
+	who.purse = 20
+	kitchen.ready = 2.0
+	var meat := sim.town.stock.amount(Goods.Kind.MEAT)
+	sim.shops._buy(who, kitchen)
+	check(who.boost == Fitness.Stat.STRENGTH and who.stat(Fitness.Stat.STRENGTH) == Fitness.BOOST and who.strength == 0.0, "strong for now")
+	check(sim.town.stock.amount(Goods.Kind.MEAT) == meat - 1 and who.purse == 20 - sim.shops.price_of(BuildingTypes.KITCHEN) - Fitness.DISH_PRICE, "costs meat and coins")
+	who.course = Fitness.Stat.STRENGTH
+	sim.fitness.finish_course(who)
+	check(is_equal_approx(who.strength, Fitness.GAIN * Fitness.FED * Minds.LEARNING[who.talent]), "and learns more at the yard")
+	for i in int(Fitness.BOOST_DAYS * Simulation.DAY_SECONDS / Simulation.STEP / Fitness.CHECK_TICKS) + 2:
+		sim.fitness.tick(i * Fitness.CHECK_TICKS)
+	check(who.boost == -1 and who.boost_left == 0.0, "it wears off")
+	for kind: Goods.Kind in Fitness.DISH_USES:
+		sim.town.stock.spend({kind: sim.town.stock.amount(kind)})
+	check(sim.fitness.dish_for(who) == -1, "no meat, fish or bread, no special dish")
+
+
+func test_the_infirmary_heals_and_never_turns_away_the_poor() -> void:
+	var sim := _fit_town()
+	var house := _place(sim, BuildingTypes.INFIRMARY)
+	check(house != null, "an infirmary")
+	var hurt := sim.villagers[0]
+	hurt.health = 0.6
+	hurt.purse = 0
+	check(not sim.fitness.seek(hurt, 10.0) and sim.fitness.ward_pace() == 1.0, "nobody works there yet")
+	sim.villagers[1].post = BuildingTypes.INFIRMARY
+	check(sim.fitness.ward_pace() == Fitness.WARD, "people in bed heal faster")
+	check(sim.fitness.seek(hurt, 10.0) and hurt.task == Villager.Task.GO_TO_CARE and hurt.work_building == house.id, "the hurt walk there")
+	_run_errand(sim, hurt)
+	check(is_equal_approx(hurt.health, 0.6 + Fitness.CARE_HEAL) and hurt.purse == 0, "treated for free")
+	var weary := sim.villagers[2]
+	weary.tiredness = 0.9
+	weary.purse = 20
+	check(sim.fitness.seek(weary, 10.0), "tired people with coins come too")
+	_run_errand(sim, weary)
+	check(weary.purse == 20 - Fitness.CARE_PRICE and is_equal_approx(weary.tiredness, 0.9 - Fitness.CARE_REST), "rested for a fee")
+	weary.tiredness = 0.9
+	check(not sim.fitness._seek_care(weary, 10.0), "once a day")
+	check(sim.fitness.quality_of(weary) > sim.fitness.quality_of(sim.villagers[3]), "good care is a better life")
+	# คนป่วยยังไปเรือนสมุนไพรตามเดิม ไม่ปนกัน
+	sim.sickness.enabled = true
+	sim.sickness.infect(hurt)
+	hurt.drop_task()
+	check(not sim.sickness.seek(hurt, 10.0), "a cold is for the herb house")
+
+
+func test_the_tavern_cheers_up_the_sad() -> void:
+	var sim := _fit_town()
+	var who := sim.villagers[0]
+	who.dream = Minds.Dream.FRIENDS
+	who.traits.clear()
+	who.purse = 20
+	who.tiredness = 0.5
+	who.mood = 0.8
+	for home: Building in sim.town.buildings.values():
+		home.is_tent = false
+	sim.fitness.pamper(who)
+	check(who.purse == 20, "happy people just drink")
+	who.mood = 0.4
+	sim.fitness.pamper(who)
+	check(who.purse == 20 - Fitness.PAMPER_PRICE and who.tiredness < 0.5 and Memories.Kind.RELAXED in who.memories.map(func(m: Dictionary) -> int: return m.kind), "the sad pay to relax")
+	(sim.town.buildings[who.home] as Building).is_tent = true
+	check(sim.fitness.spare_of(who) == 0, "tent families save for the house first")
+
+
+func test_fitness_survives_a_save_and_old_saves_open() -> void:
+	var sim := _fit_town()
+	var who := sim.villagers[0]
+	who.train(Fitness.Stat.AGILITY, 3.5)
+	who.gear = 2
+	who.boost = Fitness.Stat.VIGOR
+	who.boost_left = 100.0
+	sim.fitness._trained[who.id] = 4
+	var data: Dictionary = bytes_to_var(var_to_bytes(sim.to_data()))
+	var copy := Simulation.from_data(data)
+	var same := copy.villagers[0]
+	check(same.agility == 3.5 and same.gear == 2 and same.boost == Fitness.Stat.VIGOR and copy.fitness.enabled and copy.fitness._trained[who.id] == 4, "kept")
+	data.erase("fitness")
+	for old: Dictionary in data.villagers:
+		for field: String in ["strength", "agility", "vigor", "gear", "boost", "boost_left", "course"]:
+			old.erase(field)
+	var before := Simulation.from_data(data)
+	check(not before.fitness.enabled and before.villagers[0].stat(Fitness.Stat.AGILITY) == 0.0 and before.villagers[0].course == -1, "an old save opens untrained")
+	before.fitness.enabled = true
+	for i in 300:
+		before.tick()
+	check(true, "and goes on")
+
+
+func test_a_stronger_town_meets_more_foes() -> void:
+	var sim := _fit_town()
+	check(sim.fitness.renown() == 1.0, "an untrained town is as before")
+	var plain := sim.raids.size_of(Foe.Kind.WOLF, sim.ticks, 3.0)
+	for villager in sim.villagers:
+		villager.gear = 2
+		villager.strength = 8.0
+		villager.vigor = 8.0
+	var gain := Heroes.strike_of(sim.villagers[0]) / Heroes.soften(sim.villagers[0], 1.0)
+	check(sim.fitness.renown() > 1.0 and sim.fitness.renown() <= Fitness.MOST_RENOWN and sim.fitness.renown() < gain, "more foes, but less than what was gained")
+	check(sim.raids.size_of(Foe.Kind.WOLF, sim.ticks, 3.0) >= plain, "bigger packs")
+	sim.fitness.enabled = false
+	check(sim.fitness.renown() == 1.0 and sim.raids.size_of(Foe.Kind.WOLF, sim.ticks, 3.0) == plain, "nothing when it is off")
+
+
+func test_saving_for_armor_skips_the_drink() -> void:
+	var sim := _fit_town()
+	var shop := _place(sim, BuildingTypes.ARMORY)
+	shop.ready = 1.0
+	var hero := sim.villagers[0]
+	hero.hero = Heroes.Kind.SWORDSMAN
+	hero.purse = sim.fitness.gear_price(hero) + Fitness.HERO_KEEP - 1
+	var had := hero.purse
+	sim.wages.buy_drink(hero)
+	check(hero.purse == had, "just talks tonight")
+	sim.fitness.enabled = false
+	sim.wages.buy_drink(hero)
+	check(hero.purse == had - Wages.DRINK_PRICE, "pays as before when it is off")

@@ -12,6 +12,7 @@ const HISTORY_HEIGHT := 132.0
 const BELOW := 122.0
 const FRIEND_FACE := 34.0
 const FACE := 66.0
+const STAT_GLYPHS: Array[StringName] = [&"strength", &"agility", &"vigor", &"armor"]
 const MOST_FRIENDS := 7
 
 const DEED_NAMES: Dictionary[int, String] = {
@@ -34,6 +35,9 @@ var _thought := Kit.label("", 13)
 var _purse := Kit.label("", 14)
 var _bars: Dictionary[StringName, ProgressBar] = {}
 var _skills: Array[Label] = []
+## แรง ไว อึด และเกราะ เรียงตาม Fitness.Stat แล้วต่อด้วยเกราะ
+var _fit := HBoxContainer.new()
+var _stats: Array[Label] = []
 var _deeds := HBoxContainer.new()
 var _friends := HBoxContainer.new()
 var _causes := Kit.label("", 13)
@@ -141,6 +145,23 @@ func setup(sim: Simulation) -> void:
 		var level := Kit.title("", 16)
 		stack.add_child(level)
 		_skills.append(level)
+	_fit.add_theme_constant_override(&"separation", 0)
+	column.add_child(_fit)
+	for i in STAT_GLYPHS.size():
+		var cell := Kit.cell(i < STAT_GLYPHS.size() - 1)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_fit.add_child(cell)
+		var pair := HBoxContainer.new()
+		pair.alignment = BoxContainer.ALIGNMENT_CENTER
+		pair.add_theme_constant_override(&"separation", 4)
+		pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(pair)
+		var icon := Kit.image(Kit.glyph(STAT_GLYPHS[i]), 22.0)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pair.add_child(icon)
+		var number := Kit.title("", 15)
+		pair.add_child(number)
+		_stats.append(number)
 	var facts := Kit.cell(false)
 	column.add_child(facts)
 	var list := VBoxContainer.new()
@@ -159,7 +180,7 @@ func setup(sim: Simulation) -> void:
 	past.add_child(_scroll)
 	_history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_history)
-	_living = [now, mind, needs, skills, _deeds, _friends, _home, _causes]
+	_living = [now, mind, needs, skills, _fit, _deeds, _friends, _home, _causes]
 
 
 ## following ให้กล้องไปหาและตามคนนั้นเลย
@@ -258,6 +279,7 @@ func _show_life() -> void:
 	for skill: int in Skills.Kind.values():
 		_skills[skill].text = str(person.skill_level(skill))
 		Kit.tint(_skills[skill], Kit.TITLE if person.best_skill() == skill else Kit.SOFT)
+	_show_fitness()
 	_show_deeds()
 	_show_friends()
 	var housemates := _sim.villagers.filter(func(v: Villager) -> bool: return v.home == person.home and v != person)
@@ -266,12 +288,43 @@ func _show_life() -> void:
 	else:
 		_home.text = "อยู่บ้านเดียวกับ " + ", ".join(housemates.map(func(v: Villager) -> String: return v.name))
 		_home.visible = not housemates.is_empty()
-	var causes := VillagerPanel.mood_text(_sim, person, 4)
+	var causes := VillagerPanel.mood_text(_sim, person, 3)
 	if Departures.is_considering(person):
 		causes = "กำลังคิดจะย้ายออก\n" + causes
 	_causes.text = causes.strip_edges()
 	Kit.tint(_causes, Kit.BAD if Departures.is_considering(person) else Kit.INK)
 	_causes.visible = _causes.text != ""
+
+
+## ตัวเลขสีเขียวคือกำลังเก่งขึ้นชั่วคราวจากจานพิเศษ
+func _show_fitness() -> void:
+	_fit.visible = _sim.fitness.enabled
+	if not _fit.visible:
+		return
+	for stat: int in Fitness.Stat.values():
+		var hint := "%s %.1f จาก %d\n%s" % [Fitness.NAMES[stat], person.trained(stat), int(Fitness.MOST), Fitness.HINTS[stat]]
+		if person.boost == stat:
+			hint += "\nกิน%sมา เพิ่มอีก %d แต้มชั่วคราว" % [Fitness.DISHES[stat], int(Fitness.BOOST)]
+		_show_stat(stat, str(int(person.stat(stat))), hint, Kit.GOOD if person.boost == stat else Kit.TITLE if person.trained(stat) >= 1.0 else Kit.SOFT)
+	var gear := Fitness.GEAR_NAMES[person.gear]
+	if person.gear > 0:
+		gear += "\nโดนตีเจ็บเหลือ %d%% ตีแรงขึ้น %d%%" % [roundi(Fitness.GEAR_TOUGH[person.gear] * 100.0), roundi(Fitness.GEAR_DAMAGE[person.gear] * 100.0 - 100.0)]
+	if _sim.fitness.wants_gear(person):
+		gear += "\nขั้นต่อไป %s ราคา %d เหรียญ ซื้อที่ร้านดาบและเกราะ" % [Fitness.GEAR_NAMES[person.gear + 1], _sim.fitness.gear_price(person)]
+	_show_stat(Fitness.Stat.size(), str(person.gear), gear, Kit.TITLE if person.gear > 0 else Kit.SOFT)
+	(_purse.get_parent() as Control).tooltip_text = "เงินเก็บของตัวเอง\n" + _life_text()
+
+
+func _show_stat(i: int, text: String, hint: String, color: Color) -> void:
+	_stats[i].text = text
+	Kit.tint(_stats[i], color)
+	(_fit.get_child(i) as Control).tooltip_text = hint
+
+
+## คุณภาพชีวิตและที่มา
+func _life_text() -> String:
+	var life := _sim.fitness.life_of(person)
+	return "คุณภาพชีวิต %d%%\nบ้าน %d  อาหาร %d  บริการ %d" % [roundi(_sim.fitness.quality_of(person) * 100.0), roundi(life.home * 100.0), roundi(life.food * 100.0), roundi(life.care * 100.0)]
 
 
 func _show_deeds() -> void:

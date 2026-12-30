@@ -86,6 +86,7 @@ var _memories: Memories
 var _bonds: Bonds
 var _rest: Rest
 var heroes: Heroes
+var fitness: Fitness
 
 
 func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: RandomNumberGenerator, memories: Memories,
@@ -150,7 +151,7 @@ static func damage_of(who: Villager) -> float:
 		return Heroes.damage_of(who)
 	var skill := who.best_skill()
 	var level := who.skill_level(skill as Skills.Kind) if skill != -1 else 0
-	return DAMAGE[skill] * (1.0 + LEVEL_BONUS * level) * (0.7 + 0.3 * who.pace())
+	return DAMAGE[skill] * (1.0 + LEVEL_BONUS * level) * (0.7 + 0.3 * who.pace()) * Heroes.strike_of(who)
 
 
 static func reach_of(who: Villager) -> float:
@@ -175,12 +176,14 @@ func update(now: int, delta: float, hour: float) -> void:
 		if _flag_rest <= 0.0:
 			clear_flag()
 	var has_healer := _villagers.any(func(who: Villager) -> bool: return who.hero == Heroes.Kind.HEALER and is_target(who))
+	var ward := fitness.ward_pace() if fitness else 1.0
 	for who in _villagers:
 		if who.skill_wait > 0.0:
 			who.skill_wait -= delta
 		if who.health < 1.0 and who.task != Villager.Task.DOWN and who.task != Villager.Task.FIGHT:
 			var time := HEAL_IN_BED if who.task == Villager.Task.RECOVER else HEAL_ASLEEP if who.task == Villager.Task.SLEEP else HEAL_AWAKE
-			who.health = minf(who.health + delta * (Heroes.CARE if has_healer and who.task == Villager.Task.RECOVER else 1.0) / time, 1.0)
+			var care := ward * (Heroes.CARE if has_healer else 1.0) if who.task == Villager.Task.RECOVER else 1.0
+			who.health = minf(who.health + delta * care * (1.0 + Fitness.MENDING * who.stat(Fitness.Stat.VIGOR)) / time, 1.0)
 		if who.task == Villager.Task.FIGHT:
 			_strike(who, delta)
 	if has_foes:

@@ -28,6 +28,7 @@ const SAVED_FIELDS: Array[String] = [
 	"talent", "gift", "ambition", "dream", "lesson", "trade", "trade_days",
 	"labor", "sold", "idle", "meals", "purse", "unpaid", "shame", "post", "post_days", "served", "craze", "mastery", "mentor", "is_master",
 	"ill", "cure", "care", "well_until", "helped", "shift", "owed",
+	"strength", "agility", "vigor", "gear", "boost", "boost_left", "course",
 ]
 
 var id: int
@@ -111,6 +112,16 @@ var meals := 0
 var purse := 0
 ## เศษค่าข้าวที่ยังไม่ครบหนึ่งเหรียญ (Discipline)
 var owed := 0.0
+## แรง ไว อึด ที่ฝึกมา 0 ถึง 10 (Fitness.Stat) และขั้นของเกราะ
+var strength := 0.0
+var agility := 0.0
+var vigor := 0.0
+var gear := 0
+## อย่างที่เก่งขึ้นชั่วคราวจากจานพิเศษ -1 คือไม่มี และฤทธิ์เหลือกี่วินาที
+var boost := -1
+var boost_left := 0.0
+## อย่างที่กำลังจ่ายเงินฝึกอยู่ -1 คือซ้อมเองตามปกติ
+var course := -1
 ## จำนวนวันที่ทำงานแล้วไม่ได้ค่าจ้าง
 var unpaid := 0
 ## เพื่อนบ้านไม่พอใจเรื่องไม่ช่วยงานมากี่วัน
@@ -160,13 +171,34 @@ func best_skill() -> int:
 	return best
 
 
+## แรง ไว หรืออึดที่ฝึกมา
+func trained(stat: int) -> float:
+	return strength if stat == Fitness.Stat.STRENGTH else agility if stat == Fitness.Stat.AGILITY else vigor
+
+
+## รวมฤทธิ์ของจานพิเศษที่เพิ่งกิน
+func stat(kind: int) -> float:
+	return trained(kind) + (Fitness.BOOST if boost == kind else 0.0)
+
+
+func train(kind: int, gain: float) -> void:
+	var value := minf(trained(kind) + gain, Fitness.MOST)
+	match kind:
+		Fitness.Stat.STRENGTH:
+			strength = value
+		Fitness.Stat.AGILITY:
+			agility = value
+		Fitness.Stat.VIGOR:
+			vigor = value
+
+
 ## หิวจัดแล้วเดินและทำงานช้าลงครึ่งหนึ่ง เหนื่อยจัดช้าลงหนึ่งในสี่ บาดเจ็บช้าลงได้ถึงสี่ในสิบ
 func pace() -> float:
 	return (0.5 if hunger >= 1.0 else 1.0) * (0.75 if tiredness >= 1.0 else 1.0) * lerpf(0.6, 1.0, health) * (0.75 if ill > 0.0 else 1.0)
 
 
 func speed() -> float:
-	return SPEED * pace() * _hurry()
+	return SPEED * pace() * _hurry() * (1.0 + Fitness.SPEED * stat(Fitness.Stat.AGILITY))
 
 
 func _hurry() -> float:

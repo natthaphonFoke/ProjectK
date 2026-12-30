@@ -73,6 +73,7 @@ var _battle: Battle
 var region: Region
 ## ฝูงที่พักรออยู่นอกหมู่บ้านก่อนบุก
 var packs: Packs
+var fitness: Fitness
 
 
 func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: RandomNumberGenerator, battle: Battle) -> void:
@@ -227,6 +228,8 @@ func size_of(kind: Foe.Kind, when: int, luck: float) -> int:
 	if kind in LONERS:
 		return 1
 	var many := _villagers.size() / PEOPLE_PER_FOE[kind] * luck * CROWD[level] * (1.0 if region.sends(kind, when) else STRAY_SIZE)
+	if fitness:
+		many *= fitness.renown()
 	return clampi(1 + roundi(many), 2, MAX_FOES[level])
 
 
