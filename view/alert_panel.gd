@@ -1,12 +1,14 @@
 class_name AlertPanel
 extends PanelContainer
-## แถบเตือนภัยใต้แถบคลัง บอกว่าเหลือผู้บุกรุกกี่ตัวและใครรอความช่วยเหลือ กดเพื่อย้ายกล้องไปดู
+## แถบเตือนภัยทางซ้ายใต้นาฬิกา อยู่บนสุดของแถวเสมอ บอกว่าเหลือผู้บุกรุกกี่ตัวและใครรอความช่วยเหลือ กดเพื่อย้ายกล้องไปดู
 
 signal look_requested(cell: Vector2i)
 signal team_requested
 
 const REFRESH_SECONDS := 0.25
 
+## ป้ายใหญ่กำลังบอกเรื่องเดียวกันอยู่ไหม ถ้าใช่ แถบรอขึ้นหลังป้ายหาย
+var is_held := Callable()
 var _sim: Simulation
 var _foe_cell: PanelContainer
 var _foe_text := Kit.title("", 15)
@@ -72,7 +74,7 @@ func _process(delta: float) -> void:
 		_time.value = first.down_time
 		_fallen_text.text = "%s%s %d วิ" % [first.name, " +%d" % (fallen.size() - 1) if fallen.size() > 1 else "", ceili(first.down_time)]
 		_fallen_cell.tooltip_text = "บาดเจ็บสาหัส %d คน %s ช่วยได้อีก %d วินาที" % [fallen.size(), first.name, ceili(first.down_time)]
-	visible = _foe_cell.visible or _fallen_cell.visible
+	visible = (_foe_cell.visible or _fallen_cell.visible) and (visible or not is_held.is_valid() or not is_held.call())
 	reset_size()
 
 

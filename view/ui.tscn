@@ -136,6 +136,12 @@ offset_top = 102.0
 offset_right = 14.0
 offset_bottom = 102.0
 
+[node name="AlertPanel" type="PanelContainer" parent="Left"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 0
+script = ExtResource("20")
+
 [node name="HeroBar" type="GridContainer" parent="Left"]
 layout_mode = 2
 size_flags_horizontal = 0
@@ -220,17 +226,6 @@ offset_bottom = -126.0
 grow_horizontal = 2
 grow_vertical = 0
 script = ExtResource("41")
-
-[node name="AlertPanel" type="PanelContainer" parent="."]
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = 42.0
-offset_top = 62.0
-offset_right = 42.0
-offset_bottom = 62.0
-grow_horizontal = 2
-script = ExtResource("20")
 
 [node name="StoryPanel" type="PanelContainer" parent="."]
 visible = false

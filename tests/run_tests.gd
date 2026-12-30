@@ -4663,6 +4663,71 @@ func test_every_building_can_be_picked_from_the_bar() -> void:
 	check(BuildBar.ROAD_NAMES.size() == BuildController.ROADS.size(), "every road has a name")
 
 
+## ตัดต้นไม้ในย่านที่ระบายไว้แล้ว ทุกแปลงใหม่ต้องรู้ว่าจะเป็นบ้านแบบไหน ไม่งั้นหน้าจอหยุดตอนถือเครื่องมือที่ดิน
+func test_cut_trees_leave_no_lot_without_a_look() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	var area := Rect2i(Vector2i(20, 20), Vector2i(8, 8))
+	for cell in Town.cells_in(area):
+		if sim.town.building_at(cell) == null:
+			sim.world.set_terrain(cell, WorldMap.Terrain.FOREST if (cell.x + cell.y) % 3 == 0 else WorldMap.Terrain.GRASS)
+	sim.town.paint_homes(Town.cells_in(area))
+	var changed := 0
+	for cell in Town.cells_in(area):
+		if sim.world.terrain_at(cell) != WorldMap.Terrain.FOREST:
+			continue
+		var before := sim.town.home_sites().size()
+		sim.world.take(cell, 999)
+		var sites := sim.town.home_sites()
+		changed += int(sites.size() != before)
+		check(sim.town.quarter.waiting().all(func(lot: HomePlan.Lot) -> bool: return sites.has(lot.key())), "every lot has a look after the tree at %s is cut" % cell)
+	check(changed > 0, "the plan really changed")
+
+
+## เมาส์นิ่งแล้วไม่หาที่วางใหม่ทุกครั้งที่ถาม
+func test_a_held_building_is_planned_once() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	var build := BuildController.new()
+	var mouse := [Vector2(24.0, 24.0)]
+	build.sim = sim
+	build.pick = func() -> Vector2i: return Vector2i(mouse[0].round())
+	build.pick_point = func() -> Vector2: return mouse[0]
+	build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.HUNTER)
+	build._process(0.1)
+	var plan := build.planned_building()
+	check(build.is_free() and plan != null and build.planned_building() == plan, "asking again gives the same plan")
+	mouse[0] = Vector2(27.0, 24.0)
+	build._process(0.1)
+	var moved := build.planned_building()
+	check(moved != plan, "a new spot makes a new plan")
+	build.aim = 0.0
+	check(build.planned_building() != moved, "turning it by hand makes a new plan")
+	build.free()
+
+
+## แถบเตือนภัยรอให้ป้ายอันตรายหายก่อน แต่ถ้าขึ้นอยู่แล้วไม่หายไประหว่างสู้
+func test_the_alert_strip_waits_for_the_banner() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	var news := Announcer.new()
+	var strip := AlertPanel.new()
+	strip.setup(sim)
+	strip.is_held = news.is_warning
+	var foe := Foe.new()
+	foe.kind = Foe.Kind.BANDIT
+	sim.raids.foes.append(foe)
+	news.announce(Announcer.Kind.DANGER, "a", "b")
+	strip._process(1.0)
+	check(news.is_warning() and not strip.visible, "the banner speaks first")
+	for i in 60:
+		news._process(0.1)
+	strip._process(1.0)
+	check(not news.is_warning() and strip.visible, "then the strip stays")
+	news.announce(Announcer.Kind.DANGER, "c", "d")
+	strip._process(1.0)
+	check(strip.visible, "later news does not take the buttons away")
+	news.free()
+	strip.free()
+
+
 func test_danger_is_announced_first() -> void:
 	var news := Announcer.new()
 	news.announce(Announcer.Kind.FESTIVAL, "a", "b")

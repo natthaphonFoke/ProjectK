@@ -178,17 +178,17 @@ static func cell(right: bool, top := true) -> PanelContainer:
 	return made
 
 
-## หัวตั๋วสีทึบด้านซ้าย มีตราในวงกลมขาว
-static func stub(symbol: Texture2D, line: Color, size := 34.0) -> PanelContainer:
+## หัวตั๋วสีทึบด้านซ้าย มีตราในวงกลมขาว หรือหน้าคนถ้าให้ face มา
+static func stub(symbol: Texture2D, line: Color, size := 34.0, face: TextureRect = null) -> PanelContainer:
 	var box := _flat(line, 0, 9, 7)
 	box.corner_radius_top_left = 12
 	box.corner_radius_bottom_left = 12
 	var made := PanelContainer.new()
 	made.add_theme_stylebox_override(&"panel", box)
 	var disc := PanelContainer.new()
-	disc.add_theme_stylebox_override(&"panel", _flat(Color.WHITE, roundi(size), size * 0.17, size * 0.17))
+	disc.add_theme_stylebox_override(&"panel", _flat(Color.WHITE, roundi(size), 0.0 if face else size * 0.17, 0.0 if face else size * 0.17))
 	disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	disc.add_child(image(symbol, size * 0.66))
+	disc.add_child(face if face else image(symbol, size * 0.66))
 	made.add_child(disc)
 	return made
 

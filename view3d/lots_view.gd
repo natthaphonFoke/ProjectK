@@ -60,7 +60,8 @@ func refresh() -> Dictionary[int, bool]:
 				homes[home.id] = true
 		if homes.is_empty():
 			empty.append(lot)
-		if is_painting and (homes.is_empty() or _build.is_brushing()):
+		# แปลงที่ยังไม่มีข้อมูลบ้านรอรอบหน้า ห้ามทำให้เกมหยุด
+		if is_painting and sites.has(lot.key()) and (homes.is_empty() or _build.is_brushing()):
 			wanted[[lot.key(), sites[lot.key()].key(), lot.yaw()]] = true
 			lots[lot.key()] = lot
 			hidden.merge(homes)

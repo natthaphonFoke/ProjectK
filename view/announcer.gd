@@ -1,71 +1,62 @@
 class_name Announcer
 extends Control
-## ประกาศกลางจอด้านบนเมื่อเกิดเรื่องใหญ่ ผืนผ้าคลี่ออก มีวงตราขาวอยู่บนกลาง บรรทัดเล็กบอกว่าเกิดอะไร บรรทัดใหญ่คือใจความ
-## แต่ละเหตุการณ์มีผ้าคนละแบบ (tools/ui/banners.py) และเคลื่อนไหวต่างกัน เรื่องอันตรายแซงคิวเสมอ
+## ป้ายประกาศใต้แถบของเมื่อเกิดเรื่องใหญ่ เป็นแถบขาวแบบเดียวกับแถบเตือนภัย ช่องสีซ้ายมีตราหรือหน้าคน
+## บรรทัดเล็กบอกว่าเกิดอะไร บรรทัดใหญ่คือใจความ เส้นบางขอบล่างบอกว่าป้ายจะอยู่อีกนานแค่ไหน เรื่องอันตรายแซงคิวเสมอ
 
 enum Kind { DANGER, SUCCESS, ERA, HERO, FESTIVAL, LOSS }
 
-const CLOTHS: Dictionary[Kind, Texture2D] = {
-	Kind.DANGER: preload("res://assets/ui/banners/danger.png"), Kind.SUCCESS: preload("res://assets/ui/banners/success.png"),
-	Kind.ERA: preload("res://assets/ui/banners/era.png"), Kind.HERO: preload("res://assets/ui/banners/hero.png"),
-	Kind.FESTIVAL: preload("res://assets/ui/banners/festival.png"), Kind.LOSS: preload("res://assets/ui/banners/loss.png")}
+## สีของช่องซ้าย
+const CLOTHS: Dictionary[Kind, Color] = {
+	Kind.DANGER: Kit.LINE_RED, Kind.SUCCESS: Kit.LINE_GREEN, Kind.ERA: Kit.LINE_BLUE,
+	Kind.HERO: Color("7a57b0"), Kind.FESTIVAL: Color("d0607c"), Kind.LOSS: Kit.LINE_SLATE}
 const EMBLEMS: Dictionary[Kind, StringName] = {
 	Kind.DANGER: &"swords", Kind.SUCCESS: &"shield", Kind.ERA: &"tower", Kind.HERO: &"star", Kind.FESTIVAL: &"festival", Kind.LOSS: &"heart"}
-## สีของบรรทัดเล็กและเส้นขอบตัวอักษร
+## สีบรรทัดเล็ก เข้มพอให้อ่านบนพื้นขาว
 const SMALL: Dictionary[Kind, Color] = {
-	Kind.DANGER: Color("ffd9a0"), Kind.SUCCESS: Color("ffe9a8"), Kind.ERA: Color("ffe39a"), Kind.HERO: Color("ffe39a"), Kind.FESTIVAL: Color("fff0c8"), Kind.LOSS: Color("d4deea")}
+	Kind.DANGER: Kit.LINE_RED, Kind.SUCCESS: Kit.LINE_GREEN, Kind.ERA: Kit.LINE_BLUE,
+	Kind.HERO: Color("7a57b0"), Kind.FESTIVAL: Color("b8456a"), Kind.LOSS: Kit.LINE_SLATE}
+## สีเส้นเวลาที่ขอบล่าง
 const EDGES: Dictionary[Kind, Color] = {
-	Kind.DANGER: Color("6a2c28"), Kind.SUCCESS: Color("2c5640"), Kind.ERA: Color("2c4470"), Kind.HERO: Color("4c3868"), Kind.FESTIVAL: Color("7e3f4c"), Kind.LOSS: Color("3a4454")}
-## เศษกระดาษและกลีบดอกที่โปรยลงมา
-const FALLING: Dictionary[Kind, Array] = {
-	Kind.SUCCESS: [Color("f2d48a"), Color("fbf1d2"), Color("a9cfa6")], Kind.ERA: [Color("f2d48a"), Color("fdf8ec"), Color("a4bfe0")],
-	Kind.HERO: [Color("f6dea2"), Color("fdf6e2"), Color("cdbbe2")], Kind.FESTIVAL: [Color("f3b8c2"), Color("fbe6cf"), Color("f2d08c"), Color("eba79c")]}
+	Kind.DANGER: Color("e0a19b"), Kind.SUCCESS: Color("93c0ab"), Kind.ERA: Color("93b2d5"),
+	Kind.HERO: Color("bcaad6"), Kind.FESTIVAL: Color("e7aebc"), Kind.LOSS: Color("a2a9b3")}
 const SECONDS: Dictionary[Kind, float] = {Kind.DANGER: 4.2, Kind.SUCCESS: 3.8, Kind.ERA: 5.0, Kind.HERO: 4.6, Kind.FESTIVAL: 4.2, Kind.LOSS: 4.6}
 const MOST_WAITING := 3
-## ตำแหน่งในผืนผ้า หน่วยเป็นจุดบนจอ วัดจากกลางผ้า
-const CLOTH := Vector2(580, 220)
-const CLOTH_MIDDLE := Vector2(290, 144)
-const EMBLEM := Vector2(0, -60)
-const EMBLEM_RADIUS := 33.0
+const HEIGHT := 60.0
+const DISC := 40.0
 const TEXT_WIDTH := 340.0
-const CREAM := Color("fffaf0")
-const BIG := 27
-## ผ้าพลิ้วขึ้นลงกี่จุดบนจอ กลางผ้านิ่งกว่าปลาย ตัวอักษรจึงอ่านง่าย
-const FLUTTER := 3.2
-const PLEATS := 40
-## วงตราเอนไปมาเบาๆ กี่เรเดียน
-const NOD := 0.055
-const OPEN_SECONDS := 0.42
+const BIG := 20
+const SMALL_SIZE := 13
+const LINE_HEIGHT := 3.0
+## มุมมนของป้าย เส้นเวลาหยุดก่อนถึงมุม
+const ROUND := 12.0
+const OPEN_SECONDS := 0.32
 const CLOSE_SECONDS := 0.30
-## กลางผ้าอยู่สูงจากขอบบนของจอเท่านี้ และปลายหอกอยู่เหนือกลางผ้าเท่านี้
-const TOP := 196.0
-const REACH_UP := 122.0
+## เลื่อนลงมาจากใต้แถบของกี่จุด
+const DROP := 22.0
+## กลางป้ายอยู่ห่างขอบบนของจออย่างน้อยเท่านี้ และขอบบนของป้ายอยู่เหนือกลางป้ายเท่านี้
+const TOP := 88.0
+const REACH_UP := HEIGHT / 2.0
+const GAP := 10.0
 
-## แถบที่ผ้าต้องหลบลงไปอยู่ข้างใต้เมื่อแถบนั้นแสดงอยู่
+## แถบกลางจอด้านบนที่ป้ายต้องอยู่ข้างใต้เมื่อแถบนั้นแสดงอยู่
 var below: Control
-## แถบของในคลัง เมื่อมีสองแถวผ้าเลื่อนลงให้พ้น
-var goods: Control
+## แถวซ้ายที่แถบเตือนภัยอยู่ ป้ายอันตรายหดไปทางนั้นตอนหาย
+var nook: Control
 
 var _top := TOP
 var _waiting: Array[Dictionary] = []
 var _shown: Dictionary = {}
 var _age := 0.0
-var _bits: Array[Dictionary] = []
-var _big_font: Font = preload("res://assets/fonts/title.tres")
-## ถือไว้ตลอดที่วาด ไม่งั้นภาพถูกปล่อยก่อนขึ้นจอ
-var _emblem: Texture2D
-var _portrait := Kit.portrait(null, EMBLEM_RADIUS * 2.0)
+var _card: PanelContainer
+var _line: ColorRect
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_portrait.hide()
-	add_child(_portrait)
 
 
-## small บอกว่าเกิดอะไร big คือใจความ who คือคนที่ขึ้นหน้าในวงตรา
+## small บอกว่าเกิดอะไร big คือใจความ who คือคนที่ขึ้นหน้าในช่องสี
 func announce(kind: Kind, small: String, big: String, who: Villager = null) -> void:
 	var news := {"kind": kind, "small": small, "big": big, "who": who}
 	if kind == Kind.DANGER:
@@ -79,7 +70,7 @@ func announce(kind: Kind, small: String, big: String, who: Villager = null) -> v
 		_waiting.pop_back()
 
 
-## พับผืนที่กำลังแสดงอยู่ทันที หน้าต่างกลางจอที่เพิ่งเปิดจะได้ไม่ถูกบัง
+## พับป้ายที่กำลังแสดงอยู่ทันที หน้าต่างกลางจอที่เพิ่งเปิดจะได้ไม่ถูกบัง
 func fold() -> void:
 	if not _shown.is_empty():
 		_age = maxf(_age, OPEN_SECONDS + SECONDS[_shown.kind])
@@ -89,6 +80,11 @@ func is_showing() -> bool:
 	return not _shown.is_empty()
 
 
+## ป้ายอันตรายกำลังขึ้นหรือรอขึ้นอยู่
+func is_warning() -> bool:
+	return is_showing() and _shown.kind == Kind.DANGER or _waiting.any(func(news: Dictionary) -> bool: return news.kind == Kind.DANGER)
+
+
 func _process(delta: float) -> void:
 	if _shown.is_empty():
 		if _waiting.is_empty():
@@ -96,160 +92,92 @@ func _process(delta: float) -> void:
 		_shown = _waiting.pop_front()
 		_age = 0.0
 		_top = _lowest()
-		_scatter()
-		_emblem = Kit.glyph(EMBLEMS[_shown.kind])
-		_portrait.visible = _shown.who != null
-		if _shown.who:
-			_portrait.texture = Portraits.of(_shown.who)
+		_raise_card()
 	_age += delta
 	_top = move_toward(_top, _lowest(), 260.0 * delta)
-	for bit in _bits:
-		bit.speed.y += 150.0 * delta
-		bit.speed *= 1.0 - 1.1 * delta
-		bit.spot += bit.speed * delta + Vector2(sin(_age * 3.0 + bit.turn) * 22.0 * delta, 0)
 	if _age > OPEN_SECONDS + SECONDS[_shown.kind] + CLOSE_SECONDS:
 		_shown = {}
-		_bits.clear()
-		_portrait.hide()
+		_card.queue_free()
+		_card = null
+	else:
+		_place_card()
 	queue_redraw()
 
 
-func _scatter() -> void:
-	_bits.clear()
-	var colors: Array = FALLING.get(_shown.kind, [])
-	if colors.is_empty():
-		return
-	for i in 70:
-		var side := -1.0 if i % 2 else 1.0
-		_bits.append({"spot": Vector2(side * randf_range(20, 190), randf_range(-70, -30)), "speed": Vector2(side * randf_range(20, 330), randf_range(-190, -30)),
-			"turn": randf() * TAU, "spin": randf_range(-6, 6), "size": randf_range(3.2, 6.4), "color": colors[i % colors.size()]})
+func _raise_card() -> void:
+	var kind: Kind = _shown.kind
+	_card = PanelContainer.new()
+	_card.theme_type_variation = &"TicketPanel"
+	_card.custom_minimum_size.y = HEIGHT
+	add_child(_card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 0)
+	_card.add_child(row)
+	var face: TextureRect = Kit.portrait(_shown.who, DISC) if _shown.who else null
+	row.add_child(Kit.stub(Kit.glyph(EMBLEMS[kind]), CLOTHS[kind], DISC, face))
+	var room := MarginContainer.new()
+	room.add_theme_constant_override(&"margin_left", 14)
+	room.add_theme_constant_override(&"margin_right", 22)
+	row.add_child(room)
+	var lines := VBoxContainer.new()
+	lines.alignment = BoxContainer.ALIGNMENT_CENTER
+	lines.add_theme_constant_override(&"separation", -3)
+	room.add_child(lines)
+	lines.add_child(Kit.label(_shown.small, SMALL_SIZE, SMALL[kind]))
+	var big := Kit.title(_shown.big, BIG)
+	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	Kit.tint(big, Kit.INK)
+	# ข้อความยาวย่อตัวหนังสือลงแทนการยืดป้าย
+	var font := big.get_theme_font(&"font")
+	var size_now := BIG
+	while size_now > 15 and font.get_string_size(_shown.big, HORIZONTAL_ALIGNMENT_LEFT, -1, size_now).x > TEXT_WIDTH:
+		size_now -= 1
+	big.add_theme_font_size_override(&"font_size", size_now)
+	lines.add_child(big)
+	var over := Control.new()
+	_card.add_child(over)
+	_line = ColorRect.new()
+	_line.color = EDGES[kind]
+	over.add_child(_line)
+	for part: Control in _card.find_children("*", "Control", true, false) + [_card]:
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## กลางผ้าบนจอ อยู่ใต้แถบคลังและแถบเตือนภัย
+func _place_card() -> void:
+	var held: float = OPEN_SECONDS + SECONDS[_shown.kind]
+	var opened := ease(clampf(_age / OPEN_SECONDS, 0.0, 1.0), 0.28)
+	var gone := clampf((_age - held) / CLOSE_SECONDS, 0.0, 1.0)
+	_card.size = _card.get_combined_minimum_size()
+	_card.modulate.a = minf(clampf(_age / 0.16, 0.0, 1.0), 1.0 - gone)
+	var at := middle() - _card.size / 2.0 + Vector2(0, -DROP * (1.0 - opened))
+	var small := 1.0
+	if _shown.kind == Kind.DANGER and nook:
+		at = at.lerp(nook.position, gone * gone)
+		small = lerpf(1.0, 0.8, gone * gone)
+	else:
+		at.y -= DROP * gone * gone
+	_card.position = at.round() if gone == 0.0 else at
+	_card.scale = Vector2.ONE * small
+	var start := HEIGHT - 2.0
+	var left := clampf(1.0 - (_age - OPEN_SECONDS) / SECONDS[_shown.kind], 0.0, 1.0)
+	_line.position = Vector2(start, _card.size.y - LINE_HEIGHT)
+	_line.size = Vector2(maxf(_card.size.x - start - ROUND, 0.0) * left, LINE_HEIGHT)
+
+
+## กลางป้ายบนจอ
 func middle() -> Vector2:
 	return Vector2(size.x / 2.0 + 42.0, _top)
 
 
 func _lowest() -> float:
-	var low := TOP
-	for strip: Control in [goods, below]:
-		if strip and strip.visible:
-			low = maxf(low, strip.position.y + strip.size.y + REACH_UP + 10.0)
-	return low
+	if below and below.visible:
+		return maxf(TOP, below.position.y + below.size.y + GAP + REACH_UP)
+	return TOP
 
 
 func _draw() -> void:
-	if _shown.is_empty():
-		return
-	var kind: Kind = _shown.kind
-	var held := OPEN_SECONDS + SECONDS[kind]
-	var opened := ease(clampf(_age / OPEN_SECONDS, 0.0, 1.0), 0.28)
-	var gone := clampf((_age - held) / CLOSE_SECONDS, 0.0, 1.0)
-	var alpha := minf(clampf(_age / 0.16, 0.0, 1.0), 1.0 - gone)
-	var at := middle()
-	if kind == Kind.DANGER:
-		_draw_warning_edges(alpha)
-		at += Vector2(sin(_age * 46.0), cos(_age * 39.0)) * 5.0 * maxf(0.0, 1.0 - _age / 0.65)
-	elif kind == Kind.LOSS:
-		at.y -= 10.0 * (1.0 - opened)
-	at.y -= 26.0 * gone * gone
-	if kind in [Kind.ERA, Kind.HERO, Kind.SUCCESS]:
-		_draw_rays(at + EMBLEM, alpha * opened, SMALL[kind])
-	# ผ้าคลี่ออกจากตรงกลางไปสองข้าง
-	var wide := lerpf(0.12, 1.0, opened)
-	draw_set_transform(at, 0.0, Vector2(wide, 1.0 + 0.10 * sin(opened * PI)))
-	_draw_cloth(CLOTHS[kind], alpha, opened)
-	draw_set_transform(Vector2.ZERO)
-	_draw_text(at, kind, alpha * clampf((_age - 0.22) / 0.22, 0.0, 1.0))
-	_draw_emblem(at + EMBLEM, kind, alpha)
-	for bit in _bits:
-		var fade: float = alpha * clampf(1.0 - (_age - 2.0) / 1.4, 0.0, 1.0)
-		draw_set_transform(at + bit.spot, bit.turn + bit.spin * _age, Vector2(1.0, absf(cos(_age * 5.0 + bit.turn)) * 0.8 + 0.2))
-		draw_colored_polygon(_petal(bit.size), Color(bit.color, fade))
-	draw_set_transform(Vector2.ZERO)
-
-
-## ผืนผ้าแบ่งเป็นริ้วตั้ง แต่ละริ้วขึ้นลงไม่พร้อมกันเหมือนโดนลม ตอนคลี่ออกพลิ้วแรงแล้วค่อยเบาลง
-func _draw_cloth(cloth: Texture2D, alpha: float, opened: float) -> void:
-	var white := Color(1, 1, 1, alpha)
-	var colors := PackedColorArray([white, white, white, white])
-	var strong := FLUTTER * (1.0 + 2.2 * (1.0 - opened) + 1.4 * maxf(0.0, 1.0 - _age / 1.2))
-	var before := 0.0
-	for i in PLEATS + 1:
-		var part := i / float(PLEATS)
-		var out := absf(part * 2.0 - 1.0)
-		var lift := strong * out * out * (sin(_age * 2.3 + out * 4.2) + 0.45 * sin(_age * 3.7 + part * 9.0))
-		if i > 0:
-			var last := (i - 1) / float(PLEATS)
-			var left := last * CLOTH.x - CLOTH_MIDDLE.x
-			var right := part * CLOTH.x - CLOTH_MIDDLE.x
-			var top := -CLOTH_MIDDLE.y
-			draw_polygon(PackedVector2Array([Vector2(left, top + before), Vector2(right, top + lift), Vector2(right, top + CLOTH.y + lift), Vector2(left, top + CLOTH.y + before)]), colors,
-				PackedVector2Array([Vector2(last, 0), Vector2(part, 0), Vector2(part, 1), Vector2(last, 1)]), cloth)
-		before = lift
-
-
-## กลีบดอกมน ปลายข้างหนึ่งเรียวกว่า
-static func _petal(size: float) -> PackedVector2Array:
-	var points := PackedVector2Array()
-	for i in 12:
-		var turn := i * TAU / 12.0
-		points.append(Vector2(cos(turn) * size, sin(turn) * size * (0.62 + 0.22 * cos(turn))))
-	return points
-
-
-func _draw_text(at: Vector2, kind: Kind, alpha: float) -> void:
-	if alpha <= 0.0:
-		return
-	var small_font := get_theme_default_font()
-	var edge := Color(EDGES[kind], alpha)
-	var big := BIG
-	while big > 15 and _big_font.get_string_size(_shown.big, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > TEXT_WIDTH:
-		big -= 1
-	var from := at + Vector2(-TEXT_WIDTH / 2.0, -9.0)
-	draw_string_outline(small_font, from, _shown.small, HORIZONTAL_ALIGNMENT_CENTER, TEXT_WIDTH, 13, 4, edge)
-	draw_string(small_font, from, _shown.small, HORIZONTAL_ALIGNMENT_CENTER, TEXT_WIDTH, 13, Color(SMALL[kind], alpha))
-	from.y += 28.0 - (BIG - big) * 0.4
-	draw_string_outline(_big_font, from, _shown.big, HORIZONTAL_ALIGNMENT_CENTER, TEXT_WIDTH, big, 6, edge)
-	draw_string(_big_font, from, _shown.big, HORIZONTAL_ALIGNMENT_CENTER, TEXT_WIDTH, big, Color(1.0, 0.99, 0.95, alpha))
-
-
-## วงขาวเด้งขึ้นมาหลังผ้าเริ่มคลี่ เรื่องอันตรายเต้นเป็นจังหวะ
-func _draw_emblem(at: Vector2, kind: Kind, alpha: float) -> void:
-	var grown := clampf((_age - 0.08) / 0.34, 0.0, 1.0)
-	var pop := 1.0 + 1.9 * pow(grown - 1.0, 3.0) + 0.9 * pow(grown - 1.0, 2.0) if grown > 0.0 else 0.0
-	if kind == Kind.DANGER:
-		pop *= 1.0 + 0.05 * maxf(0.0, sin(_age * 7.0))
-	if pop <= 0.0:
-		return
-	var radius := EMBLEM_RADIUS * pop
-	var nod := NOD * sin(_age * 1.9) * (1.0 + 2.0 * maxf(0.0, 1.0 - _age / 1.1))
-	at.y += 1.2 * sin(_age * 1.6)
-	for ring in 3:
-		draw_circle(at + Vector2(0, 2), radius + 1.0 + ring * 1.8, Color(0.24, 0.16, 0.16, 0.08 * alpha), true, -1.0, true)
-	draw_circle(at, radius, Color(CREAM, alpha), true, -1.0, true)
-	draw_arc(at, radius - 1.8, 0.0, TAU, 56, Color(EDGES[kind].lerp(SMALL[kind], 0.45), alpha), 2.4, true)
-	if _shown.who:
-		_portrait.pivot_offset = Vector2.ONE * EMBLEM_RADIUS
-		_portrait.scale = Vector2.ONE * pop
-		_portrait.position = at - Vector2.ONE * EMBLEM_RADIUS
-		_portrait.rotation = nod
-		_portrait.modulate.a = alpha
-		return
-	var room := radius * 1.36
-	draw_set_transform(at, nod)
-	draw_texture_rect(_emblem, Rect2(-Vector2.ONE * room / 2.0, Vector2.ONE * room), false, Color(1, 1, 1, alpha))
-	draw_set_transform(Vector2.ZERO)
-
-
-func _draw_rays(at: Vector2, alpha: float, color: Color) -> void:
-	for i in 12:
-		var turn := i * TAU / 12.0 + _age * 0.35
-		var reach := 96.0 + 14.0 * sin(i * 2.4 + _age * 2.0)
-		var side := Vector2.from_angle(turn + 0.10) * reach
-		var other := Vector2.from_angle(turn - 0.10) * reach
-		var fade := Color(color, 0.0)
-		draw_polygon(PackedVector2Array([at, at + side, at + other]), PackedColorArray([Color(color, 0.55 * alpha), fade, fade]))
+	if not _shown.is_empty() and _shown.kind == Kind.DANGER:
+		_draw_warning_edges(_card.modulate.a)
 
 
 ## ขอบจอแดงวาบสองครั้ง

@@ -68,7 +68,7 @@ var _job_board: JobBoard
 @onready var _modes: ModeBar = $UI/ModeBar
 @onready var _talk_panel: TalkPanel = $UI/TalkPanel
 @onready var _hero_bar: HeroBar = $UI/Left/HeroBar
-@onready var _alert: AlertPanel = $UI/AlertPanel
+@onready var _alert: AlertPanel = $UI/Left/AlertPanel
 @onready var _trade_panel: TradePanel = $UI/Left/TradePanel
 @onready var _trip_cards: TripCards = $UI/Left/TripCards
 @onready var _team_panel: TeamPanel = $UI/TeamPanel
@@ -256,7 +256,7 @@ func _watch_modes() -> void:
 	_dress_mode()
 	var parts: Array[Control] = [_clock, _speed_bar, _stock_bar, $UI/Left, $UI/Side, _compass, _modes, _info]
 	var fade := IdleFade.new(parts, func() -> bool:
-		return _modes.mode == ModeBar.Mode.VIEW and not _modes.is_picking and not _modes.has_window.call() and _person_panel.person == null and not _home_panel.visible and not _guide.visible)
+		return _modes.mode == ModeBar.Mode.VIEW and not _modes.is_picking and not _modes.has_window.call() and _person_panel.person == null and not _home_panel.visible and not _guide.visible and not _alert.visible)
 	add_child(fade)
 	($UI/SettingsPanel as SettingsPanel).fade_chosen.connect(func(on: bool) -> void: fade.is_on = on)
 
@@ -734,10 +734,10 @@ static func _trip_name(trip: Trip) -> String:
 
 func _watch_raids() -> void:
 	_alert.setup(sim)
-	_news.below = _alert
-	_news.goods = _stock_bar
-	# อยู่ใต้แถบของเสมอ แถบมีหนึ่งหรือสองแถว
-	_stock_bar.resized.connect(func() -> void: _alert.position.y = _stock_bar.position.y + _stock_bar.size.y + 8.0)
+	_news.below = _stock_bar
+	# บอกทีละอัน: ป้ายกลางจอขึ้นก่อน แล้วหดไปเป็นแถบเตือนภัยทางซ้าย
+	_news.nook = $UI/Left
+	_alert.is_held = _news.is_warning
 	_alert.look_requested.connect(_world.look_at_cell)
 	_hero_bar.setup(sim)
 	_hero_bar.hero_chosen.connect(_person_panel.open.bind(true))

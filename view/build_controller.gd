@@ -978,7 +978,8 @@ func planned_building() -> Building:
 		return null
 	if not is_free():
 		return town.plan_building(building_type, _building_origin(), turned)
-	var wanted := [building_type, _point, aim, town.version]
+	# NAN ไม่เท่ากับตัวเอง ใส่ตรงๆ แล้วจะคิดใหม่ทุกครั้งที่ถาม
+	var wanted := [building_type, _point, null if is_nan(aim) else aim, town.version]
 	if wanted != _planned_for:
 		_planned_for = wanted
 		_plan = Siting.snug(town, building_type, _point) if is_nan(aim) else town.plan_free(building_type, _point, aim)
