@@ -341,6 +341,9 @@ func spot_at(shop: Building, villager: Villager) -> Vector2i:
 			taken[other.work_cell] = true
 	for cell in Town.adjacent_cells(shop):
 		var far := villager.position.distance_squared_to(cell)
+		if _sim.potions.enabled and Potions.is_alchemist(villager) and shop.type == BuildingTypes.HERBALIST:
+			# ตั้งหม้อยาหน้าบ้าน ไม่ใช่ที่ใกล้ตัว
+			far = -(Vector2(cell) - shop.middle()).normalized().dot(Vector2.from_angle(PI / 2.0 - shop.yaw()))
 		if far < nearest and not taken.has(cell) and _sim.pathfinder.is_reachable(villager.cell(), cell):
 			nearest = far
 			best = cell
@@ -405,9 +408,9 @@ func take_coins(type: StringName, buyer: Villager, coins: int) -> void:
 
 ## คนที่มากับพ่อค้าเดินดูร้าน จ่ายแพงกว่าคนในเมือง
 func _sell_to_visitor() -> void:
-	# สลับกันซื้อยากับของอื่น
-	if _sim.ticks / VISITOR_TICKS % 2 == 0 and _sim.potions.sell_to_visitor():
-		return
+	# ยาซื้อเพิ่มจากของอื่น ไม่แย่งลูกค้าของร้านที่ขายแพงกว่า
+	if _sim.ticks / VISITOR_TICKS % 2 == 0:
+		_sim.potions.sell_to_visitor()
 	var open: Array[Building] = []
 	for type: StringName in AGAIN:
 		open.append_array(_shops(type).filter(func(shop: Building) -> bool: return shop.ready >= 1.0))

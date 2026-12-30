@@ -88,6 +88,7 @@ const TO_BANK := 0.34
 const LANTERN_PLACE := Vector3(-0.22, 0.45, 0.14)
 ## แสงของตะเกียงและของโรงเตี๊ยมที่เปิดกะดึกไปไกลกี่เมตร
 const LANTERN_GLOW := 3.4
+const POT_AWAY := 0.52
 const TAVERN_GLOW := 8.5
 const LOAD_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.WOOD: Color("8a5a2e"),
@@ -123,6 +124,7 @@ var _glow: NightGlow
 var _rod: Node3D
 ## คานหาบกับถังน้ำสองใบ สร้างเมื่อไปตักน้ำครั้งแรก
 var _yoke: Node3D
+var _pot: BrewPot
 ## เวลาในเกมที่อยู่นอกจอ กลับมาแล้วหันตัวให้ทันทันที
 var _missed := 0.0
 var _emote: Emote
@@ -481,6 +483,10 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task in [Villager.Task.BUILD, Villager.Task.GARDEN, Villager.Task.TRAIN, Villager.Task.TEACH, Villager.Task.LEARN, Villager.Task.STUDY, Villager.Task.CRAFT, Villager.Task.DRINK, Villager.Task.SHOP, Villager.Task.SIT] and _sim.town.buildings.has(villager.work_building):
 		var toward := _sim.town.buildings[villager.work_building].middle() - place
 		_face(atan2(toward.x, toward.y), turn)
+	elif _pot and _pot.visible and _sim.town.buildings.has(villager.work_building):
+		# หันออกถนน หม้อจะได้ไม่จมเข้าไปในผนัง
+		var outside := place - _sim.town.buildings[villager.work_building].middle()
+		_face(atan2(outside.x, outside.y), turn)
 	elif villager.indoors:
 		var inside := _into_home()
 		_face(atan2(inside.x, inside.y), turn)
@@ -510,7 +516,16 @@ func _carry_gear() -> void:
 		_lantern.visible = is_lit
 		# คนที่แค่เดินผ่านไม่ใช้ดวงไฟจริง เก็บไว้ให้ยามกับคนกะดึก
 		_lantern.get_child(-1).visible = villager.task == Villager.Task.WATCH or villager.shift != Villager.Shift.DAY
-	var is_open := Shifts.is_keeping(villager) and not villager.is_walking() or Potions.is_brewing(villager)
+	var is_brewing := _sim.potions.enabled and Potions.is_brewing(villager)
+	if is_brewing and _pot == null:
+		_pot = BrewPot.new()
+		_pot.position.z = POT_AWAY
+		add_child(_pot)
+	if _pot and _pot.visible != is_brewing:
+		_pot.set_burning(is_brewing)
+	if is_brewing:
+		_pot.show_brew(World3DView.POTION_COLORS[_sim.potions.in_pot()])
+	var is_open := Shifts.is_keeping(villager) and not villager.is_walking() or is_brewing
 	var glows := (is_lit or is_open) and Rest.is_late(_sim.hour())
 	if glows and _glow == null:
 		_glow = NightGlow.new()

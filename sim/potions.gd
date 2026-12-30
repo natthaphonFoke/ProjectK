@@ -19,7 +19,7 @@ const HINTS: Array[String] = [
 const USES: Array[Goods.Kind] = [Goods.Kind.FRUIT, Goods.Kind.MEAT, Goods.Kind.CROPS]
 const PRICES: Array[int] = [4, 4, 3]
 ## วินาทีที่ต้องลงมือกว่าจะคิดค้นได้ และกว่าจะปรุงได้หนึ่งขวด
-const RESEARCH: Array[float] = [150.0, 200.0, 170.0]
+const RESEARCH: Array[float] = [300.0, 480.0, 420.0]
 const BREW := 30.0
 ## กลางวันมีคนไข้และลูกค้ากวน จึงได้งานเท่านี้ของกลางคืน
 const DAY_PACE := 0.5
@@ -75,6 +75,11 @@ func choose(kind: Kind) -> void:
 
 static func is_alchemist(villager: Villager) -> bool:
 	return villager.post == BuildingTypes.HERBALIST
+
+
+## ยาที่อยู่ในหม้อตอนนี้: สูตรที่กำลังคิดค้น หรือขวดที่เหลือน้อยที่สุด
+func in_pot() -> Kind:
+	return project as Kind if project != -1 else shelf.find(shelf.min()) as Kind
 
 
 ## กำลังปรุงยาอยู่หน้าเรือนสมุนไพร
@@ -173,7 +178,7 @@ func price_for(villager: Villager, kind: Kind) -> int:
 	return 0 if is_free_for_fighters and Fitness.is_fighter(villager) else PRICES[kind]
 
 
-## ยาที่คนนี้อยากได้และซื้อไหวตอนนี้ -1 ถ้าไม่มี คนที่เก็บเงินซื้อเกราะอยู่รับเฉพาะยาฟรี
+## ยาที่คนนี้อยากได้และซื้อไหวตอนนี้ -1 ถ้าไม่มี คนที่เก็บเงินซื้อเกราะอยู่รับเฉพาะยาฟรี คนที่ฝึกอยู่กันค่าฝึกไว้ก่อน ยกเว้นยาสมานแผล
 func want_of(villager: Villager) -> int:
 	if is_alchemist(villager):
 		return -1
@@ -184,9 +189,10 @@ func want_of(villager: Villager) -> int:
 		wants.append(Kind.STRENGTH)
 	if villager.tiredness >= BUY_TIRED and (villager.shift != Villager.Shift.DAY or villager.dream in [Minds.Dream.MASTER, Minds.Dream.RICH] or Traits.Kind.DILIGENT in villager.traits):
 		wants.append(Kind.STAMINA)
+	var fee := Fitness.fee_of(villager, Fitness.focus_of(villager)) if Fitness.wants_to_grow(villager) else 0
 	for kind in wants:
 		var price := price_for(villager, kind)
-		if shelf[kind] > 0 and room_for(villager, kind) > 0 and (price == 0 or not _sim.fitness.is_saving(villager) and _sim.fitness.spare_of(villager) >= price):
+		if shelf[kind] > 0 and room_for(villager, kind) > 0 and (price == 0 or not _sim.fitness.is_saving(villager) and _sim.fitness.spare_of(villager) >= price + (0 if kind == Kind.HEAL else fee)):
 			return kind
 	return -1
 

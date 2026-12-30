@@ -103,14 +103,14 @@ func _add_potions(words: VBoxContainer) -> void:
 	row.add_theme_constant_override(&"separation", 4)
 	words.add_child(row)
 	for kind: Potions.Kind in Potions.Kind.values():
-		var text := "%d ขวด" % potions.shelf[kind] if potions.is_known(kind) else "%d%%" % floori(potions.known[kind] * 100.0)
+		var done := floori(potions.known[kind] * 100.0)
+		var text := "%d ขวด" % potions.shelf[kind] if potions.is_known(kind) else "คิด %d%%" % done if potions.project == kind else "ยังไม่รู้" if done == 0 else "ค้าง %d%%" % done
 		var bottle := Kit.button(text, Kit.potion(kind), potions.choose.bind(kind), 12)
 		bottle.add_theme_constant_override(&"icon_max_width", 20)
-		bottle.disabled = potions.is_known(kind)
 		var hint := "%s\n%s\nปรุงหนึ่งขวดใช้%s 1 ขายขวดละ %d เหรียญ" % [Potions.NAMES[kind], Potions.HINTS[kind], Goods.NAMES[Potions.USES[kind]], Potions.PRICES[kind]]
 		if not potions.is_known(kind):
 			hint += "\n" + ("กำลังคิดค้นอยู่" if potions.project == kind else "คลิกเพื่อคิดค้นอันนี้ก่อน")
-			bottle.modulate = Color.WHITE if potions.project == kind else Color(1, 1, 1, 0.6)
+			bottle.modulate = Color.WHITE if potions.project == kind else Color(1, 1, 1, 0.55)
 		bottle.tooltip_text = hint
 		row.add_child(bottle)
 	var lack := potions.lacking()

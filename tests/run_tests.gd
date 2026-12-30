@@ -7273,7 +7273,7 @@ func test_potions_are_discovered_one_by_one() -> void:
 	check(is_equal_approx(sim.potions.known[Potions.Kind.STAMINA] - by_day, by_day / Potions.DAY_PACE), "nights are quiet and go faster")
 	var found: Array[int] = []
 	sim.potions.discovered.connect(func(kind: Potions.Kind, _by: Villager) -> void: found.append(kind))
-	for i in 60:
+	for i in 120:
 		sim.potions.work(maker, 45.0)
 	check(found == [Potions.Kind.STAMINA, Potions.Kind.HEAL, Potions.Kind.STRENGTH] and sim.potions.project == -1, "the chosen one first, then the rest: %s" % [found])
 	check(sim.potions.shelf == [Potions.SHELF, Potions.SHELF, Potions.SHELF], "then bottles fill the shelf and stop: %s" % [sim.potions.shelf])
@@ -7355,6 +7355,8 @@ func test_an_alchemist_works_nights_when_another_minds_the_sick() -> void:
 	check(Shifts.work_of(second) == Shifts.BREWING, "and says so")
 	check(sim.shifts.seek_duty(second, 23.0) and sim.town.buildings[second.work_building].type == BuildingTypes.HERBALIST, "at the herb house")
 	check(not Shifts.is_keeping(second), "not at the tavern")
+	var house: Building = sim.town.buildings[second.work_building]
+	check((Vector2(second.work_cell) - house.middle()).normalized().dot(Vector2.from_angle(PI / 2.0 - house.yaw())) > 0.7, "the pot stands by the front door")
 	var before := sim.potions.known[Potions.Kind.HEAL]
 	_run_errand(sim, second)
 	check(sim.potions.known[Potions.Kind.HEAL] > before, "a night of work brings it closer")
@@ -7367,8 +7369,8 @@ func test_people_become_heroes_by_investing() -> void:
 	var sim := _potion_town()
 	var who := sim.villagers[1]
 	who.traits.assign([Traits.Kind.KIND])
-	who.agility = 5.0
-	who.vigor = 3.0
+	who.agility = 4.0
+	who.vigor = 2.0
 	check(Heroes.by_investment(who) == 0.5, "strong but poorly kept is halfway")
 	who.life = Heroes.INVEST_LIFE
 	check(Heroes.readiness(who) == 1.0 and Heroes.by_deeds(who) < 1.0 and Heroes.by_work(who) < 1.0, "a good life and training are enough")
@@ -7409,3 +7411,11 @@ func test_potions_survive_a_save_and_old_saves_open() -> void:
 	for i in 300:
 		before.tick()
 	check(before.potions.project == Potions.Kind.HEAL, "and starts from the first recipe")
+
+
+func test_every_post_can_say_what_it_makes() -> void:
+	var who := Villager.new()
+	who.work_kind = Goods.Kind.CLOTH
+	for post: StringName in Shops.SERVICES + Shops.TYPES + ([&""] as Array[StringName]):
+		who.post = post
+		check(VillagerPanel._making(who) != "", "work left over after a new job as %s" % post)

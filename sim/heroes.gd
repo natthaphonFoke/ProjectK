@@ -71,7 +71,7 @@ const WORK_AMBITION := 0.55
 ## ทุกคนที่กล้าสู้ถึงเท่านี้เป็นฮีโร่ได้ แม้ไม่ชำนาญอะไรเลย
 const COURAGE_DEEDS := 5.0
 ## ลงทุนกับตัวเอง: แรง ไว อึด รวมกันถึงเท่านี้ และคุณภาพชีวิตดีถึงเท่านี้ จึงเป็นฮีโร่ สายมาจากอย่างที่ฝึกมากสุด
-const INVEST_STATS := 8.0
+const INVEST_STATS := 6.0
 const INVEST_LIFE := 0.55
 const FROM_STAT: Array[Kind] = [Kind.SWORDSMAN, Kind.RANGER, Kind.GUARDIAN]
 ## ซ้อมเองหนึ่งวินาทีได้แรงบันดาลใจเท่านี้
