@@ -126,7 +126,7 @@ func replan() -> void:
 			continue
 		var building := _town.building_at(cell)
 		if _town.world.terrain_at(cell) in [WorldMap.Terrain.GRASS, WorldMap.Terrain.WATER] and not _town.has_road(cell) and not _town.decor_at(cell) \
-				and (building == null or building.in_quarter):
+				and (building == null or (building.in_quarter and not building.locked_plot)):
 			open[cell] = true
 	var ways: Dictionary[Vector2i, int] = {}
 	for cell in open:

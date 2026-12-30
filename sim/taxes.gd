@@ -36,7 +36,7 @@ static func coins_of(home: Building, at := -1) -> int:
 
 
 static func _share(home: Building) -> float:
-	return home.area() / float(BuildingTypes.HOME_CELLS) if home.in_quarter else 1.0
+	return home.area() / float(BuildingTypes.HOME_CELLS) if (home.in_quarter or home.locked_plot) else 1.0
 
 
 ## lived_in คือบ้านที่มีคนอยู่ คืนเหรียญที่เก็บได้

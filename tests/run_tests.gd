@@ -5547,3 +5547,95 @@ func test_supply_demand_market_and_warehouse_overflow() -> void:
 	# 5) บันทึก/โหลดสถานะตลาดได้ครบโดยไม่มี error
 	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
 	check(copy.market.spot_pay_enabled and copy.market.daily_purchases == sim.market.daily_purchases, "market state survives save/load")
+
+
+func test_tiered_homes_and_coop_plot_merging() -> void:
+	# 1) ตรวจโมเดลบ้านทั้ง 3 เวลใน assets/models/homes/ โหลดได้ครบ อยู่ในขอบที่ดิน และใช้จานสี house_kit
+	var specs: Array[Array] = [
+		[&"t1_wood_thatch", 1.15, 3.6], [&"t1_wood_shingle", 1.15, 3.6], [&"t1_log_cabin", 1.15, 3.6], [&"t1_wood_lean", 1.15, 3.6],
+		[&"t2_townhouse", 2.15, 6.5], [&"t2_arcade", 2.15, 6.5], [&"t2_harbour", 2.15, 6.5], [&"t2_stone_timber", 2.15, 6.5],
+		[&"t3_noble_villa", 2.15, 8.0], [&"t3_grand_estate", 3.15, 9.5], [&"t3_courtyard_manor", 4.15, 10.5],
+	]
+	for spec in specs:
+		var kind: StringName = spec[0]
+		var half: float = spec[1]
+		var max_h: float = spec[2]
+		var mesh := BuildingModels.tiered_mesh(kind)
+		check(mesh != null, "tiered house mesh loads: %s" % kind)
+		if mesh:
+			var box := mesh.get_aabb()
+			check(box.position.x > -half and box.end.x < half and box.position.z > -half and box.end.z < half, "%s fits lot %.2f: %s" % [kind, half, box])
+			check(box.end.y > 1.8 and box.end.y < max_h, "%s height reasonable: %.2f" % [kind, box.end.y])
+			check(mesh.get_surface_count() == 1, "%s single surface" % kind)
+	# 2) ความสูงและขนาดเพิ่มขึ้นชัดเจนตามระดับ เวล 1 (ไม้เล็ก) < เวล 2 (หิน+ไม้ 2 ชั้น) < เวล 3 (คฤหาสน์ใหญ่)
+	var h_t1 := BuildingModels.tiered_mesh(&"t1_wood_thatch").get_aabb().end.y
+	var h_t2 := BuildingModels.tiered_mesh(&"t2_stone_timber").get_aabb().end.y
+	var h_t3 := BuildingModels.tiered_mesh(&"t3_grand_estate").get_aabb().end.y
+	check(h_t1 < h_t2 and h_t2 < h_t3, "tiered heights grow clearly: %.2f < %.2f < %.2f" % [h_t1, h_t2, h_t3])
+	var site := HomeSite.new()
+	site.look = HomeRules.HOME
+	site.style = HomeRules.STREET
+	site.front = Vector2i(2, 2)
+	var node_t0 := BuildingModels.create_home(site, Vector2i(7, 9), 0)
+	var node_t1 := BuildingModels.create_home(site, Vector2i(7, 9), 1)
+	check(BuildingModels.meshes(node_t0).size() == 3 and BuildingModels.meshes(node_t1).size() == 1, "2x2 Tier 0 shows clustered wood cabins while Tier 1 shows 2-story stone+wood house")
+	node_t0.free()
+	node_t1.free()
+	# 3) ทดสอบระบบเพื่อนบ้านรวมเงินยุบแปลงสร้างบ้านใหญ่และอยู่ด้วยกัน (COOP_HOME)
+	var sim := Simulation.new(Vector2i(40, 40), 11)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var town := sim.town
+	var mid := sim.world.size / 2
+	town.stock.capacity = 4000
+	for k: Goods.Kind in [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CLOTH, Goods.Kind.TOOLS, Goods.Kind.ALE]:
+		town.stock.add(k, 400)
+	town.set_era(Eras.Era.TOWN)
+	var road: Array[Vector2i] = []
+	for x in range(mid.x - 6, mid.x + 8):
+		road.append(Vector2i(x, mid.y + 3))
+	town.place_road(road, Streets.Way.COBBLE)
+	town.place_road([Vector2i(mid.x, mid.y + 2), Vector2i(mid.x, mid.y + 3)] as Array[Vector2i], Streets.Way.COBBLE)
+	var tav := town.place_building(BuildingTypes.TAVERN, Vector2i(mid.x - 5, mid.y))
+	if tav:
+		tav.labor_left = 0.0
+	sim.place_decor(Decor.WELL, Vector2i(mid.x - 1, mid.y + 2))
+	# ตั้งกระท่อมไม้เล็ก 1x1 สองหลังติดกันริมถนน
+	var h1 := Building.new()
+	town.put_home(h1, HomePlan.Lot.plain(Rect2i(mid.x + 1, mid.y + 4, 1, 1), 2), 0)
+	h1.labor_left = 0.0
+	var h2 := Building.new()
+	town.put_home(h2, HomePlan.Lot.plain(Rect2i(mid.x + 2, mid.y + 4, 1, 1), 2), 0)
+	h2.labor_left = 0.0
+	town._after_change()
+	var a := sim.villagers[0]
+	var b := sim.villagers[1]
+	a.home = h1.id
+	b.home = h2.id
+	a.purse = 20
+	b.purse = 20
+	# ถ้าไม่ถูกกัน (RIVAL) ต้องไม่ยอมรวมเงินสร้างบ้านอยู่ด้วยกัน
+	sim.bonds.strain(a, b, 0.8)
+	check(sim.initiatives._find_coop_home_plan(1).is_empty(), "rivals refuse to co-fund and live together")
+	# เมื่อสนิทกันและรวมเงินครบ ต้องเสนอ COOP_HOME และยุบแปลง 1x1 สองหลังเป็นบ้าน 2x2 เวล 2 สำเร็จ
+	sim.bonds.bring_closer(a, b, 1.3)
+	sim.initiatives.enabled = true
+	check(sim.initiatives.propose_now() and int(sim.initiatives.pending.kind) == Initiatives.Kind.COOP_HOME, "friendly neighbors propose COOP_HOME merge")
+	var coins_before := sim.trade.coins
+	var purse_sum_before := a.purse + b.purse
+	var bond_before := sim.bonds.between(a, b)
+	check(sim.initiatives.approve(), "approving COOP_HOME merges plots cleanly")
+	var merged: Building = town.buildings.get(a.home)
+	check(merged != null and merged.id == b.home, "both co-funders now live together in the merged home")
+	check(merged.tier == 1 and merged.area() == 4 and merged.locked_plot, "merged home is 2x2 Tier 1 locked_plot")
+	check(Housing.places_of(merged) == 6, "merged 2x2 Tier 1 home holds 6 residents (room for friends)")
+	check(a.purse + b.purse == purse_sum_before - Initiatives.COOP_COINS[1], "co-fund coins deducted from neighbor purses")
+	check(sim.trade.coins == coins_before + Initiatives.COOP_COINS[1], "co-fund coins credited to town treasury")
+	check(sim.bonds.between(a, b) > bond_before, "living together strengthens neighbor bond")
+	# ตรวจว่า Quarter.replan ไม่หั่นแปลงร่วมทุนกลับ และบันทึก/โหลดได้สมบูรณ์
+	town.paint_homes(Town.cells_in(Rect2i(mid.x + 1, mid.y + 4, 3, 3)))
+	check(town.buildings.has(merged.id) and merged.area() == 4 and merged.locked_plot, "Quarter preserves co-funded merged plot")
+	var saved_copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	var loaded_home: Building = saved_copy.town.buildings.get(merged.id)
+	check(loaded_home != null and loaded_home.locked_plot and loaded_home.tier == 1 and loaded_home.area() == 4, "merged co-funded home survives save/load")
+

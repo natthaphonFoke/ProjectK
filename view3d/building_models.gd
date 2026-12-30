@@ -122,9 +122,24 @@ static var _materials: Dictionary[BaseMaterial3D, bool] = {}
 static var _houses: Dictionary[StringName, Mesh] = {}
 ## โมเดลที่กำลังลอง ไฟล์ละหลัง ชื่อเดียวกับหลังเดิม ใช้แทนหลังเดิมทันที ลบไฟล์แล้วหลังเดิมกลับมา (tools/blender/try_model.py)
 const TRIAL := "res://assets/models/trial/"
+## โมเดลบ้านที่อยู่อาศัยแยกตามระดับ เวล 1 (ไม้หลังเล็ก) / เวล 2 (หิน+ไม้ 2 ชั้น) / เวล 3 (คฤหาสน์ใหญ่)
+const HOMES_FOLDER := "res://assets/models/homes/"
+const TIER1_HOMES: Array[StringName] = [&"t1_wood_thatch", &"t1_wood_shingle", &"t1_log_cabin", &"t1_wood_lean"]
+const TIER2_HOMES: Array[StringName] = [&"t2_townhouse", &"t2_arcade", &"t2_harbour", &"t2_stone_timber"]
+const TIER3_VILLA := &"t3_noble_villa"
+const TIER3_ESTATE := &"t3_grand_estate"
+const TIER3_COURTYARD := &"t3_courtyard_manor"
+## สีหลังคาและบานหน้าต่างของบ้านเวล 1 (โทนไม้/ฟาง/มอสอุ่นละมุน)
+const TIER1_COLORS: Array[Array] = [
+	[Color("b48c50"), Color("5e7d58")], [Color("8c6446"), Color("567a64")],
+	[Color("6a7848"), Color("9e5e44")], [Color("9a6e4c"), Color("4f7a68")]]
 ## ปากปล่องไฟและคู่สีที่มากับโมเดลที่กำลังลอง
 static var _trial_smokes: Dictionary[StringName, Array] = {}
 static var _trial_colors: Dictionary[StringName, Array] = {}
+## แคชเมช ปากปล่องไฟ และคู่สีของโมเดลบ้านแต่ละระดับใน assets/models/homes/
+static var _tiered_meshes: Dictionary[StringName, Mesh] = {}
+static var _tiered_smokes: Dictionary[StringName, Array] = {}
+static var _tiered_colors: Dictionary[StringName, Array] = {}
 ## วัสดุแนวภาพวาด แยกตามคู่สี
 static var _painted: Dictionary[String, ShaderMaterial] = {}
 
@@ -177,6 +192,9 @@ static func smokes(model: Node3D) -> Array[Node]:
 static func _create_painted(building: Building, tier: int, site: HomeSite) -> Node3D:
 	if site:
 		return create_home(site, HomePlan.Lot.of(building).core(), tier)
+	if building.type == BuildingTypes.COTTAGE:
+		var lot_cells := building.block.size if building.is_merged() else building.front()
+		return _create_tiered_home(lot_cells, tier, _number_of(building.origin) + building.variant, building.style)
 	var kind := _painted_kind(building)
 	var colors: Array = WORK_COLORS.get(building.type, [HOME_COLORS, FINE_COLORS, GRAND_COLORS][tier][building.id % HOME_COLORS.size()])
 	var holder := Node3D.new()
@@ -205,6 +223,10 @@ static func _painted_offset(building: Building) -> Vector3:
 	return FARM_MILL_AT if building.type == BuildingTypes.FARM else Vector3.ZERO
 
 
+static func _uses_tiered_home(site: HomeSite) -> bool:
+	return site != null and not site.is_afloat() and site.look in [HomeRules.HUT, HomeRules.HOME, HomeRules.TOWN]
+
+
 ## รอยฐานบนพื้นของอาคารนี้ บ้านในย่านมีรอยละเรือน (Footings)
 static func feet(building: Building, tier: int, site: HomeSite) -> Array[Transform2D]:
 	var found: Array[Transform2D] = []
@@ -212,9 +234,14 @@ static func feet(building: Building, tier: int, site: HomeSite) -> Array[Transfo
 		return found
 	var middle := Grid3D.rect_center(building.block) if building.is_merged() else Grid3D.to_world(building.middle())
 	var place := Transform3D(Basis(Vector3.UP, building.yaw()), middle)
-	if site:
+	if site and not _uses_tiered_home(site):
 		for base in HomeBuilder.build(site, tier, _number_of(HomePlan.Lot.of(building).core())).feet:
 			found.append(Footings.patch(base, place))
+	elif building.type == BuildingTypes.COTTAGE:
+		var lot_cells := site.front if site else (building.block.size if building.is_merged() else building.front())
+		var w := lot_cells.x * Grid3D.CELL * 0.86
+		var d := lot_cells.y * Grid3D.CELL * 0.86
+		found.append(Footings.patch(Rect2(-w * 0.5, -d * 0.5, w, d), place))
 	else:
 		# อ่างน้ำพุเตี้ยกว่าผนัง ดูที่พื้นแทน
 		var band := Vector2(-1.0, Footings.LOW) if building.type == BuildingTypes.FOUNTAIN else Footings.WALL
@@ -225,13 +252,23 @@ static func feet(building: Building, tier: int, site: HomeSite) -> Array[Transfo
 ## ที่ตั้งของอาคารในฉาก บ้านในย่านไม่ได้ปรับพื้นให้ราบ พื้นบ้านจึงอยู่เกือบเท่าจุดสูงสุดใต้เรือน ฐานหินปิดด้านที่ต่ำ
 static func spot_of(building: Building, tier: int, site: HomeSite) -> Vector3:
 	var spot := Grid3D.rect_center(building.block) if building.is_merged() else Grid3D.to_world(building.middle())
-	if site == null or Grid3D.relief == null:
+	if Grid3D.relief == null:
+		return spot
+	if site == null and not (building.type == BuildingTypes.COTTAGE and building.locked_plot):
 		return spot
 	var place := Transform3D(Basis(Vector3.UP, building.yaw()), spot)
+	var rects: Array[Rect2] = []
+	if site and not _uses_tiered_home(site):
+		rects = HomeBuilder.build(site, tier, _number_of(HomePlan.Lot.of(building).core())).walls
+	else:
+		var lot_cells := site.front if site else building.front()
+		var w := lot_cells.x * Grid3D.CELL * 0.80
+		var d := lot_cells.y * Grid3D.CELL * 0.80
+		rects = [Rect2(-w * 0.5, -d * 0.5, w, d)]
 	var sum := 0.0
 	var count := 0
 	var most := -INF
-	for walls in HomeBuilder.build(site, tier, _number_of(HomePlan.Lot.of(building).core())).walls:
+	for walls in rects:
 		for corner: Vector2 in [Vector2(0, 0), Vector2(0.5, 0), Vector2(1, 0), Vector2(0, 0.5), Vector2(0.5, 0.5), Vector2(1, 0.5), Vector2(0, 1), Vector2(0.5, 1), Vector2(1, 1)]:
 			var at := walls.position + walls.size * corner
 			var height := Grid3D.floor_under(place * Vector3(at.x, 0, at.y))
@@ -250,6 +287,8 @@ static func _number_of(at: Vector2i) -> int:
 ## บ้านในย่าน at คือช่องของที่ดิน แปลงเดิมจึงได้หลังเดิมทุกครั้งที่เปิดเกม
 static func create_home(site: HomeSite, at: Vector2i, tier: int) -> Node3D:
 	var number := _number_of(at)
+	if _uses_tiered_home(site):
+		return _create_tiered_home(site.front, tier, number, site.style)
 	var home := HomeBuilder.build(site, tier, number)
 	var colors := HomeBuilder.colors_of(site, number)
 	var holder := Node3D.new()
@@ -266,6 +305,137 @@ static func create_home(site: HomeSite, at: Vector2i, tier: int) -> Node3D:
 	if home.has_wheel:
 		_add_turning(holder, "Wheel", HomeBuilder.mesh_of(&"wheel"), home.wheel, mesh.material_override)
 	return holder
+
+
+## โหลดเมช ปากปล่อง และสีของโมเดลบ้านตามระดับจาก assets/models/homes/
+static func tiered_mesh(kind: StringName) -> Mesh:
+	if not _tiered_meshes.has(kind):
+		var packed := load(HOMES_FOLDER + String(kind) + ".glb") as PackedScene
+		var scene := packed.instantiate() if packed else null
+		if scene:
+			var found := scene.find_children("*", "MeshInstance3D", true, false)
+			if not found.is_empty():
+				_tiered_meshes[kind] = (found[0] as MeshInstance3D).mesh
+			_tiered_smokes[kind] = scene.find_children("smoke_*", "", true, false).map(func(top: Node3D) -> Vector3: return top.position)
+			var roof := scene.find_children("roof_*", "", true, false)
+			var shutter := scene.find_children("shutter_*", "", true, false)
+			if not roof.is_empty() and not shutter.is_empty():
+				_tiered_colors[kind] = [Color(String(roof[0].name).get_slice("_", 1)), Color(String(shutter[0].name).get_slice("_", 1))]
+			scene.free()
+	return _tiered_meshes.get(kind, null)
+
+
+static func _add_tiered_piece(holder: Node3D, kind: StringName, pos: Vector3, yaw: float, scl: float, colors: Array) -> void:
+	var shape := tiered_mesh(kind)
+	if shape == null:
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = shape
+	mi.material_override = _paint(colors[0], colors[1])
+	mi.transform = Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * scl), pos)
+	holder.add_child(mi)
+	for top: Vector3 in _tiered_smokes.get(kind, []):
+		var smoke := Puffs.create(14, 4.5, Color(0.90, 0.90, 0.90, 0.5), 0.85, null)
+		smoke.position = mi.transform * top
+		holder.add_child(smoke)
+
+
+## สร้างโมเดลบ้านตามระดับจริง:
+## เวล 1 (tier 0) = กระท่อมไม้หลังเล็ก (1x1 เดี่ยว หรือรวมเป็นกลุ่มหลังเล็ก)
+## เวล 2 (tier 1) = บ้านหินผสมไม้ 2 ชั้น (2x2 เป็นมาตรฐาน)
+## เวล 3 (tier 2) = คฤหาสน์ใหญ่พร้อมหอคอยและลาน (3x3 / 4x4 หรือวิลล่า 3 ชั้นสำหรับ 2x2)
+static func _tiered_color_of(kind: StringName, fallback: Array) -> Array:
+	tiered_mesh(kind)
+	return _tiered_colors.get(kind, fallback)
+
+
+static func _create_tiered_home(lot_cells: Vector2i, tier: int, seed_num: int, style: StringName) -> Node3D:
+	var holder := Node3D.new()
+	var t := clampi(tier, 0, BuildingTypes.MAX_TIER)
+	var wx := maxi(lot_cells.x, 1)
+	var wy := maxi(lot_cells.y, 1)
+	if t == 0:
+		# เวล 1: กระท่อมไม้หลังเล็ก 1 ชั้น วางเดี่ยวใน 1x1 หรือจัดกลุ่มหลังเล็กในแปลงใหญ่กว่า
+		if wx == 1 and wy == 1:
+			var kind := TIER1_HOMES[seed_num % TIER1_HOMES.size()]
+			var col := _tiered_color_of(kind, TIER1_COLORS[seed_num % TIER1_COLORS.size()])
+			_add_tiered_piece(holder, kind, Vector3.ZERO, 0.0, 0.94, col)
+		elif wx * wy == 2:
+			var along_x := wx >= wy
+			for i in 2:
+				var k := (seed_num + i * 3) % TIER1_HOMES.size()
+				var kind := TIER1_HOMES[k]
+				var col := _tiered_color_of(kind, TIER1_COLORS[k])
+				var shift := (-0.94 if i == 0 else 0.94)
+				var pos := Vector3(shift, 0.0, 0.06 if i == 0 else -0.06) if along_x else Vector3(0.06 if i == 0 else -0.06, 0.0, shift)
+				_add_tiered_piece(holder, kind, pos, -0.05 if i == 0 else 0.06, 0.90, col)
+		elif wx == 2 and wy == 2:
+			# แปลง 2x2 ที่ยังเป็นเวล 1 แสดงเป็นกระท่อมไม้เล็ก 3 หลังชิดกันอบอุ่น (ยังไม่ใช่บ้านหิน 2 ชั้น)
+			var spots: Array[Array] = [
+				[Vector3(-0.96, 0.0, 0.84), -0.06, 0.88],
+				[Vector3(0.96, 0.0, 0.80), 0.05, 0.88],
+				[Vector3(-0.18 if seed_num % 2 == 0 else 0.18, 0.0, -0.92), 0.04 if seed_num % 2 == 0 else -0.04, 0.90],
+			]
+			for i in spots.size():
+				var k := (seed_num + i) % TIER1_HOMES.size()
+				var kind := TIER1_HOMES[k]
+				var col := _tiered_color_of(kind, TIER1_COLORS[k])
+				_add_tiered_piece(holder, kind, spots[i][0], spots[i][1], spots[i][2], col)
+		else:
+			# แปลงใหญ่กว่า 2x2 ที่ยังเป็นเวล 1: กลุ่มกระท่อมไม้เล็กเรียงในขอบแปลง
+			var cols := mini(wx, 3)
+			var rows := mini(wy, 3)
+			var span_x := wx * Grid3D.CELL - 2.0
+			var span_z := wy * Grid3D.CELL - 2.0
+			var idx := 0
+			for r in rows:
+				for c in cols:
+					var u := 0.5 if cols == 1 else float(c) / float(cols - 1)
+					var v := 0.5 if rows == 1 else float(r) / float(rows - 1)
+					var k := (seed_num + idx) % TIER1_HOMES.size()
+					var kind := TIER1_HOMES[k]
+					var col := _tiered_color_of(kind, TIER1_COLORS[k])
+					var pos := Vector3(lerpf(-span_x * 0.5, span_x * 0.5, u), 0.0, lerpf(-span_z * 0.5, span_z * 0.5, v))
+					_add_tiered_piece(holder, kind, pos, ((idx % 3) - 1) * 0.05, 0.86, col)
+					idx += 1
+	elif t == 1:
+		# เวล 2: บ้านหินผสมไม้ 2 ชั้น (มาตรฐาน 2x2)
+		var base_idx := seed_num % TIER2_HOMES.size()
+		var kind := TIER2_HOMES[base_idx]
+		var col := _tier2_colors(kind, style, seed_num)
+		if wx >= 3 and wy >= 3:
+			# แปลง 3x3 หรือ 4x4 เวล 2: บ้านหิน-ไม้ 2 ชั้นคู่กันสองหลังเป็นกลุ่มเรือน
+			var second := TIER2_HOMES[(base_idx + 1) % TIER2_HOMES.size()]
+			var col2 := _tier2_colors(second, style, seed_num + 1)
+			var scl := 0.78 if wx == 3 else 0.96
+			var off := 1.48 if wx == 3 else 1.92
+			_add_tiered_piece(holder, kind, Vector3(-off, 0.0, 0.35), 0.0, scl, col)
+			_add_tiered_piece(holder, second, Vector3(off, 0.0, -0.35), 0.0, scl, col2)
+		else:
+			var fit := clampf(minf(wx, wy) / 2.0, 0.48, 1.0)
+			_add_tiered_piece(holder, kind, Vector3.ZERO, 0.0, fit, col)
+	else:
+		# เวล 3: คฤหาสน์ใหญ่ (4x4 คฤหาสน์ล้อมลาน / 3x3 คฤหาสน์ตัวแอลหอคอย+น้ำพุ / 2x2 วิลล่า 3 ชั้นหอคอย)
+		var col: Array = GRAND_COLORS[seed_num % GRAND_COLORS.size()]
+		if wx >= 4 and wy >= 4:
+			_add_tiered_piece(holder, TIER3_COURTYARD, Vector3.ZERO, 0.0, 1.0, col)
+		elif wx >= 3 and wy >= 3:
+			_add_tiered_piece(holder, TIER3_ESTATE, Vector3.ZERO, 0.0, 1.0, col)
+		elif wx * wy >= 6:
+			_add_tiered_piece(holder, TIER3_ESTATE, Vector3.ZERO, 0.0, 0.72, col)
+		else:
+			var fit := clampf(minf(wx, wy) / 2.0, 0.50, 1.0)
+			_add_tiered_piece(holder, TIER3_VILLA, Vector3.ZERO, 0.0, fit, col)
+	return holder
+
+
+static func _tier2_colors(kind: StringName, style: StringName, seed_num: int) -> Array:
+	var native := _tiered_color_of(kind, HOME_COLORS[seed_num % HOME_COLORS.size()])
+	if style != &"" and HomeBuilder.COLORS.has(style):
+		var palette: Array = HomeBuilder.COLORS[style]
+		var env: Array = palette[seed_num % palette.size()]
+		return [(native[0] as Color).lerp(env[0] as Color, 0.35), (native[1] as Color).lerp(env[1] as Color, 0.35)]
+	return native
 
 
 ## ใบพัดและกังหันน้ำหมุนรอบแกน z ของตัวเอง

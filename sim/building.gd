@@ -10,6 +10,8 @@ var size: int
 var extent := Vector2i.ZERO
 ## อยู่ในย่านที่ระบายไว้ จึงเปลี่ยนรูปตามที่ว่างได้
 var in_quarter := false
+## บ้านใหญ่ที่ชาวบ้านร่วมเงินยุบแปลงสร้างด้วยกัน (ล็อกขนาดแปลงไม่ให้ Quarter หั่นกลับ)
+var locked_plot := false
 ## วางอิสระ ไม่ตรงช่อง: จุดกลางเป็นหน่วยช่อง และทิศหน้าบ้านเป็นเรเดียน ใช้แทน origin กับ facing
 var is_free := false
 var spot := Vector2.ZERO
@@ -59,7 +61,7 @@ func progress() -> float:
 
 
 func labor_total() -> float:
-	return BuildingTypes.HOME_LABOR[area()] if in_quarter else BuildingTypes.LABOR.get(type, 1.0)
+	return BuildingTypes.HOME_LABOR[area()] if (in_quarter or locked_plot) else BuildingTypes.LABOR.get(type, 1.0)
 
 
 ## ใช้งานได้แล้ว บ้านที่กำลังต่อเติมคนยังอยู่ได้

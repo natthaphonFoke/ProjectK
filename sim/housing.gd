@@ -10,7 +10,7 @@ static func capacity_of(building: Building) -> int:
 ## ที่อยู่ในอาคารนี้ถ้าติดถนนแล้ว ใส่ at เพื่อถามว่าถ้าเป็นขั้นนั้นจะอยู่ได้กี่คน
 static func places_of(building: Building, at := -1) -> int:
 	var tier := building.tier if at < 0 else at
-	if building.in_quarter:
+	if building.in_quarter or building.locked_plot:
 		var area := building.area()
 		return BuildingTypes.HOME_PLACES[area] + BuildingTypes.home_bonus(area) * tier if building.is_done() else building.kept
 	if not building.is_done():

@@ -860,7 +860,7 @@ func homes_of_tier(tier: int) -> int:
 
 ## ค่ายกระดับบ้านหลังนี้ขึ้นอีกหนึ่งขั้น
 func upgrade_cost_of(home: Building) -> Dictionary[int, int]:
-	return BuildingTypes.home_upgrade_cost(home.area(), home.tier + 1) if home.in_quarter else BuildingTypes.upgrade_cost(home.tier + 1)
+	return BuildingTypes.home_upgrade_cost(home.area(), home.tier + 1) if (home.in_quarter or home.locked_plot) else BuildingTypes.upgrade_cost(home.tier + 1)
 
 
 func set_era(new_era: int) -> void:
@@ -919,6 +919,48 @@ func upgrade(cell: Vector2i) -> Building:
 	return home
 
 
+## ยุบบ้านเล็กหลายหลังที่อยู่ติดกันรวมเป็นแปลงใหญ่ระดับสูงขึ้น (เช่น เวล 1 -> บ้านหิน+ไม้ 2x2 หรือ เวล 2 -> คฤหาสน์ 3x3/4x4)
+func merge_homes_to_tier(homes: Array[Building], rect: Rect2i, target_tier: int) -> Building:
+	if homes.is_empty() or target_tier < 1 or target_tier > BuildingTypes.MAX_TIER:
+		return null
+	if not BuildingTypes.HOME_PLACES.has(rect.get_area()):
+		return null
+	var home_set: Dictionary[int, bool] = {}
+	for h in homes:
+		if h == null or not buildings.has(h.id) or h.type != BuildingTypes.COTTAGE or not h.is_done() or h.tier >= target_tier:
+			return null
+		home_set[h.id] = true
+	for cell in cells_in(rect):
+		if not world.in_bounds(cell) or world.is_barrier(cell) or world.is_fall(cell) or has_road(cell) or decor_at(cell) != &"":
+			return null
+		var other := building_at(cell)
+		if other != null and not home_set.has(other.id):
+			return null
+	var primary := homes[0]
+	var keep_style := primary.style
+	var keep_variant := primary.variant
+	for h in homes:
+		lift_home(h)
+	primary.type = BuildingTypes.COTTAGE
+	primary.in_quarter = false
+	primary.locked_plot = true
+	primary.set_plain()
+	primary.origin = rect.position
+	primary.extent = rect.size
+	primary.size = maxi(rect.size.x, rect.size.y)
+	primary.turned = -1
+	primary.tier = target_tier
+	primary.block = Rect2i()
+	primary.labor_left = 0.0
+	primary.kept = 0
+	primary.style = keep_style
+	primary.variant = keep_variant
+	buildings[primary.id] = primary
+	_claim(primary)
+	_after_change()
+	return primary
+
+
 func to_data() -> Dictionary:
 	var saved: Array[Dictionary] = []
 	for building: Building in buildings.values():
@@ -930,6 +972,8 @@ func to_data() -> Dictionary:
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
+		if building.locked_plot:
+			saved[-1]["locked_plot"] = true
 	return {"era": era, "quarter": quarter.cells(), "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
 		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data()), "trails": trails.to_data(), "brooks": brooks.to_data()}
 
@@ -956,6 +1000,7 @@ func load_data(data: Dictionary) -> void:
 		building.tier = saved.get("tier", 0)
 		building.extent = saved.get("extent", Vector2i.ZERO)
 		building.in_quarter = saved.get("in_quarter", false)
+		building.locked_plot = saved.get("locked_plot", false)
 		building.kept = saved.get("kept", 0)
 		building.style = saved.get("style", &"")
 		building.keeper = saved.get("keeper", 0)
@@ -1036,7 +1081,7 @@ func _refresh_blocks() -> void:
 		if building.in_quarter or building.is_free:
 			continue
 		building.facing = _facing_of(building.footprint(), building.turned)
-		if building.type == BuildingTypes.COTTAGE and building.is_done() and not building.in_quarter:
+		if building.type == BuildingTypes.COTTAGE and building.is_done() and not building.in_quarter and not building.locked_plot:
 			cottages[building.origin] = building
 	var groups: Array[Array] = []
 	for origin in cottages:

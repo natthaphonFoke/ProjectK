@@ -9,7 +9,7 @@ signal acted(item: Dictionary, by_self: bool)
 signal vetoed(item: Dictionary)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
-enum Kind { ROAD, WELL, DECOR, BUILDING, FESTIVAL }
+enum Kind { ROAD, WELL, DECOR, BUILDING, FESTIVAL, COOP_HOME }
 
 ## เวลาที่รอให้เจ้าเมืองพิจารณา ก่อนชาวบ้านลงมือเองเมื่อเปิดโหมดอัตโนมัติ (วินาที)
 const PATIENCE := 45.0
@@ -23,6 +23,13 @@ const HOURS := Vector2(8.5, 19.5)
 const MAX_ROAD_STEPS := 14
 ## ของที่ต้องเหลือสำรองในคลังหลังสร้างอาคารหรือของตกแต่ง
 const RESERVE := 12
+## เหรียญรวมที่เพื่อนบ้านต้องลงขันกันจากกระเป๋าส่วนตัว (purse) เพื่อยุบแปลงสร้างบ้านเวล 2 / เวล 3 ร่วมกัน
+const COOP_COINS: Array[int] = [0, 30, 90]
+## ขนาดแปลงใหญ่ที่ชาวบ้านร่วมเงินสร้างในแต่ละเวล (เวล 2 -> 2x2 หิน+ไม้ 2 ชั้น, เวล 3 -> คฤหาสน์ 4x4 หรือ 3x3)
+const COOP_SIZES: Dictionary[int, Array] = {
+	1: [Vector2i(2, 2)],
+	2: [Vector2i(4, 4), Vector2i(3, 3)],
+}
 ## อาคารที่ชาวบ้านเสนอสร้างเองได้ และอัตราส่วนคนต่อหนึ่งหลัง
 const BUILDING_PEOPLE: Dictionary[StringName, float] = {
 	BuildingTypes.FARM: 10.0,
@@ -94,7 +101,7 @@ func tick(now: int, delta: float) -> void:
 func propose_now() -> bool:
 	if not pending.is_empty() or _sim.villagers.is_empty():
 		return false
-	var builders: Array[Callable] = [_propose_road, _propose_well, _propose_building, _propose_decor, _propose_festival]
+	var builders: Array[Callable] = [_propose_road, _propose_well, _propose_coop_home, _propose_building, _propose_decor, _propose_festival]
 	for builder in builders:
 		var item: Dictionary = builder.call()
 		if not item.is_empty():
@@ -158,6 +165,8 @@ func _execute(by_self: bool) -> bool:
 				site.keeper = int(item.who)
 		Kind.FESTIVAL:
 			ok = _sim.festival.hold(_sim.day(), _sim.hour(), _sim.raids.is_calm())
+		Kind.COOP_HOME:
+			ok = _execute_coop_home(item)
 	var proposer := _villager_by_id(int(item.who))
 	if ok and proposer:
 		_sim.memories.record(proposer, Memories.Kind.TALKED)
@@ -504,6 +513,203 @@ func _find_building_spot(type: StringName) -> Vector2i:
 				best_score = score
 				best = cell
 	return best
+
+
+## เพื่อนบ้านที่อยู่บ้านติดกัน สนิทกัน และช่วยกันเก็บเงินในกระเป๋าส่วนตัวครบ เสนอยุบแปลงรวมพื้นที่สร้างบ้านเวล 2 / เวล 3 อยู่ด้วยกัน
+func _propose_coop_home() -> Dictionary:
+	var town := _sim.town
+	if town.count_of(BuildingTypes.TAVERN) <= 0:
+		return {}
+	for target_tier: int in [2, 1]:
+		var key := StringName("coop_%d" % target_tier)
+		if _is_cooling(Kind.COOP_HOME, key):
+			continue
+		if BuildingTypes.TIER_ERAS[target_tier] > town.era:
+			continue
+		var plan := _find_coop_home_plan(target_tier)
+		if plan.is_empty():
+			continue
+		var rect: Rect2i = plan.rect
+		var homes: Array[Building] = plan.homes
+		var residents: Array[Villager] = plan.residents
+		var leader: Villager = residents[0]
+		for v in residents:
+			if v.purse > leader.purse:
+				leader = v
+		var names_list: Array[String] = []
+		for i in mini(residents.size(), 3):
+			names_list.append(residents[i].name)
+		var people_text := ", ".join(PackedStringArray(names_list))
+		if residents.size() > 3:
+			people_text += " และพวกอีก %d คน" % (residents.size() - 3)
+		var tier_label := "บ้านหิน-ไม้ 2 ชั้น" if target_tier == 1 else "คฤหาสน์ใหญ่"
+		var title := "เพื่อนบ้านรวมเงินสร้างบ้านหิน-ไม้ 2 ชั้น" if target_tier == 1 else "ชาวบ้านรวมทุนสร้างคฤหาสน์ใหญ่ร่วมกัน"
+		var reason := "%s (%d หลังติดกัน) สนิทกันและช่วยกันลงขันเก็บเงินได้ %d เหรียญแล้ว อยากยุบแปลงรวมพื้นที่สร้าง%s (%d×%d) อยู่ด้วยกันนะ" % [
+			people_text, homes.size(), int(plan.pooled), tier_label, rect.size.x, rect.size.y]
+		var home_ids: Array[int] = []
+		for h in homes:
+			home_ids.append(h.id)
+		var resident_ids: Array[int] = []
+		for v in residents:
+			resident_ids.append(v.id)
+		return {
+			"kind": Kind.COOP_HOME, "who": leader.id, "who_name": leader.name,
+			"title": title, "reason": reason, "cell": rect.position,
+			"rect": [rect.position.x, rect.position.y, rect.size.x, rect.size.y],
+			"home_ids": home_ids, "resident_ids": resident_ids,
+			"target_tier": target_tier, "coin_price": COOP_COINS[target_tier],
+			"cost": plan.cost, "target": key, "is_near_existing": false,
+		}
+	return {}
+
+
+func _find_coop_home_plan(target_tier: int) -> Dictionary:
+	var town := _sim.town
+	var coin_goal := COOP_COINS[target_tier]
+	var residents_by_home: Dictionary[int, Array] = {}
+	for v in _sim.villagers:
+		residents_by_home.get_or_add(v.home, []).append(v)
+	var seeds: Array[Building] = []
+	for b: Building in town.buildings.values():
+		if b.type == BuildingTypes.COTTAGE and b.is_done() and b.connected and b.tier < target_tier and b.tier >= target_tier - 1:
+			seeds.append(b)
+	if seeds.size() < 2:
+		return {}
+	var best: Dictionary = {}
+	var best_score := -INF
+	var tested: Dictionary[Rect2i, bool] = {}
+	for seed_home in seeds:
+		for sz: Vector2i in COOP_SIZES[target_tier]:
+			var mat_cost := BuildingTypes.home_upgrade_cost(sz.x * sz.y, target_tier)
+			if not _has_stock_with_reserve(mat_cost):
+				continue
+			for dx in range(-sz.x + 1, 1):
+				for dy in range(-sz.y + 1, 1):
+					var rect := Rect2i(seed_home.origin + Vector2i(dx, dy), sz)
+					if tested.has(rect):
+						continue
+					tested[rect] = true
+					var group_homes := _collect_mergeable_homes(rect, target_tier)
+					if group_homes.size() < 2:
+						continue
+					if not _rect_touches_road(rect):
+						continue
+					var residents: Array[Villager] = []
+					var pooled := 0
+					for h in group_homes:
+						for v: Villager in residents_by_home.get(h.id, []):
+							residents.append(v)
+							pooled += v.purse
+					if residents.size() < 2 or pooled < coin_goal:
+						continue
+					var bond_sum := 0.0
+					var pairs := 0
+					var has_rival := false
+					for i in residents.size():
+						for j in range(i + 1, residents.size()):
+							var b_val := _sim.bonds.between(residents[i], residents[j])
+							if b_val <= Bonds.RIVAL:
+								has_rival = true
+								break
+							bond_sum += b_val
+							pairs += 1
+						if has_rival:
+							break
+					if has_rival:
+						continue
+					var avg_bond := bond_sum / float(maxi(pairs, 1))
+					var score := group_homes.size() * 2.5 + avg_bond * 3.0 + float(rect.get_area()) * 0.25 + float(pooled) * 0.01
+					if score > best_score:
+						best_score = score
+						best = {"rect": rect, "homes": group_homes, "residents": residents, "pooled": pooled, "cost": mat_cost}
+	return best
+
+
+func _collect_mergeable_homes(rect: Rect2i, target_tier: int) -> Array[Building]:
+	var town := _sim.town
+	var found: Dictionary[int, Building] = {}
+	for cell in Town.cells_in(rect):
+		if not town.world.in_bounds(cell) or town.world.is_barrier(cell) or town.world.is_fall(cell) \
+				or town.has_road(cell) or town.decor_at(cell) != &"":
+			return []
+		var other := town.building_at(cell)
+		if other == null:
+			continue
+		if other.type != BuildingTypes.COTTAGE or not other.is_done() or other.tier >= target_tier or other.is_merged():
+			return []
+		found[other.id] = other
+	var result: Array[Building] = []
+	for h: Building in found.values():
+		# ห้ามตัดครึ่งบ้านข้างๆ ที่ยื่นออกนอกกรอบแปลงใหม่
+		for cell in h.cells():
+			if not rect.has_point(cell):
+				return []
+		result.append(h)
+	return result
+
+
+func _rect_touches_road(rect: Rect2i) -> bool:
+	var town := _sim.town
+	for cell in Town.cells_in(rect.grow(1)):
+		if not rect.has_point(cell) and _is_cardinal_adjacent(rect, cell) and town.has_road(cell):
+			return true
+	return false
+
+
+func _has_stock_with_reserve(cost: Dictionary[int, int]) -> bool:
+	for kind in cost:
+		if _sim.town.stock.amount(kind) < cost[kind] + RESERVE:
+			return false
+	return true
+
+
+func _execute_coop_home(item: Dictionary) -> bool:
+	var town := _sim.town
+	var raw_rect: Array = item.get("rect", [])
+	if raw_rect.size() != 4:
+		return false
+	var rect := Rect2i(int(raw_rect[0]), int(raw_rect[1]), int(raw_rect[2]), int(raw_rect[3]))
+	var target_tier := int(item.get("target_tier", 1))
+	var coin_price := int(item.get("coin_price", COOP_COINS[clampi(target_tier, 0, BuildingTypes.MAX_TIER)]))
+	var homes: Array[Building] = []
+	for hid in item.get("home_ids", []):
+		var h: Building = town.buildings.get(int(hid))
+		if h == null or not h.is_done() or h.tier >= target_tier:
+			return false
+		homes.append(h)
+	if homes.size() < 2:
+		return false
+	var residents: Array[Villager] = []
+	var savings := 0
+	for vid in item.get("resident_ids", []):
+		var v := _villager_by_id(int(vid))
+		if v != null:
+			residents.append(v)
+			savings += v.purse
+	if residents.is_empty() or savings < coin_price:
+		return false
+	var cost: Dictionary[int, int] = {}
+	cost.assign(item.get("cost", {}))
+	if not town.stock.missing(cost).is_empty():
+		return false
+	var merged := town.merge_homes_to_tier(homes, rect, target_tier)
+	if merged == null:
+		return false
+	town.stock.spend(cost)
+	# หักเงินลงขันจากกระเป๋าส่วนตัวตามสัดส่วนแล้วส่งเข้าคลังเหรียญเมือง
+	var left := coin_price
+	for v in residents:
+		var part := mini(ceili(coin_price * v.purse / float(savings)), mini(v.purse, left))
+		v.purse -= part
+		left -= part
+		v.home = merged.id
+		_sim.memories.record(v, Memories.Kind.SAVED_UP)
+	_sim.trade.earn(coin_price - left)
+	# เพื่อนบ้านที่ลงขันย้ายมาอยู่บ้านใหญ่ด้วยกันสนิทกันมากขึ้น
+	for i in residents.size():
+		for j in range(i + 1, residents.size()):
+			_sim.bonds.bring_closer(residents[i], residents[j], 0.12)
+	return true
 
 
 func to_data() -> Dictionary:
