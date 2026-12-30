@@ -32,6 +32,9 @@ def tone(name, light=1.0):
 # Global mesh builder buffers
 V, F, UV, W = [], [], [], []
 PARTS = {}
+# รัศมีที่นับเป็นชิ้นใหญ่ และมุมระหว่างหน้าที่เกินนี้ยังเป็นสันคม
+BIG = 0.10
+CREASE = math.radians(52)
 
 
 def part(name):
@@ -91,6 +94,9 @@ def rings(rows, color, weight, n=10, close=(True, True), light=None, power=2.0, 
     """Loft closed rings along custom cross-sections.
     row: (center, rx, ry) or (center, rx, ry, u_axis, v_axis)
     """
+    # ชิ้นใหญ่ที่เห็นขอบชัด (หัว ผม หมวก ลำตัว) เพิ่มเหลี่ยมเป็นสองเท่า จุดเดิมยังอยู่ที่เดิม
+    if n >= 8 and max(max(row[1], row[2]) for row in rows) > BIG:
+        n *= 2
     b = len(V)
     e = 2.0 / power
     m = len(rows)
@@ -1229,7 +1235,7 @@ part('hammer')
 
 
 # ==============================================================================
-# 5. CREATE BLENDER MESHES (FLAT-SHADED LOW-POLY) & MATERIAL
+# 5. CREATE BLENDER MESHES (SMOOTH, SHARP CREASES) & MATERIAL
 # ==============================================================================
 def build_mesh(name, a, b):
     fs = [(f, u) for f, u in zip(F, UV) if a <= f[0] < b]
@@ -1246,8 +1252,9 @@ def build_mesh(name, a, b):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(me)
     bm.free()
-    # Flat-shaded faceted look matching G015 Sheets 1-5!
-    me.polygons.foreach_set('use_smooth', [False] * len(me.polygons))
+    # ผิวไล่แสงเรียบ ขอบมนตาม docs/ART_STYLE.md เหลือคมเฉพาะสันจริง
+    me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
+    me.set_sharp_from_angle(angle=CREASE)
     return me
 
 

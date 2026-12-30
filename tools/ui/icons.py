@@ -12,7 +12,8 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 OUT, MODELS = os.path.join(ROOT, 'assets/ui/pictures'), os.path.join(ROOT, 'assets/models')
 WIDE, HIGH, ZOOM = 256, 320, 2
 SETTINGS = '[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\ncompress/mode=0\nmipmaps/generate=true\nprocess/fix_alpha_border=true\ndetect_3d/compress_to=0\n'
-LINE = np.array([0.10, 0.085, 0.10], np.float32)
+LINE = np.array([0.155, 0.115, 0.125], np.float32)
+ROUND = 40
 R = random.Random(1)
 
 GRASS, GRASS_DARK, SOIL = (122, 176, 74), (78, 134, 56), (80, 60, 50)
@@ -61,6 +62,8 @@ class Clay:
 
     def cone(self, at, r0, r1, high, color, sides=16, smooth=True, tilt=(0.0, 0.0), turn=0.0, top=None):
         m = Matrix.Translation(at) @ Matrix.Rotation(turn, 4, 'Z') @ Matrix.Rotation(tilt[0], 4, 'X') @ Matrix.Rotation(tilt[1], 4, 'Y')
+        # ของกลมต้องกลมจริง เส้นขอบเข้มจะฟ้องทุกเหลี่ยม
+        sides = max(sides, ROUND) if smooth and sides >= 8 else sides
         ring = lambda r, z: [m @ Vector((r * math.cos(math.tau * i / sides), r * math.sin(math.tau * i / sides), z)) for i in range(sides)]
         a, b = ring(r0, 0), ring(max(r1, 0.0005), high)
         self.add(a + b, [(i, (i + 1) % sides, sides + (i + 1) % sides, sides + i) for i in range(sides)], color, smooth)
@@ -76,7 +79,7 @@ class Clay:
 
     def ball(self, at, size, color, rough=0.0, detail=2, jitter=0.0, smooth=True, turn=0.0):
         """ก้อนกลมหรือรี rough คือผิวตะปุ่มตะป่ำ"""
-        points, faces = sphere(detail)
+        points, faces = sphere(min(detail + 1, 4) if smooth else detail)
         size = (size,) * 3 if isinstance(size, (int, float)) else size
         off = (R.uniform(0, 9), R.uniform(0, 9), R.uniform(0, 9))
         made = []
@@ -85,6 +88,19 @@ class Clay:
             k = 1 + rough * lump(p, off)
             made.append(Vector(at) + spin @ Vector((p[0] * size[0] * k, p[1] * size[1] * k, p[2] * size[2] * k)))
         self.add(made, faces, color, smooth, jitter)
+
+    def stroke(self, points, r, color):
+        """เส้นหนาเรียบต่อกันตลอด ปลายมน"""
+        for i, at in enumerate(points):
+            self.ball(at, r, color, detail=2)
+            if i:
+                self.rod(points[i - 1], at, r, color)
+
+    def lathe(self, profile, color, m=Matrix(), sides=48):
+        """กลึงเส้น (รัศมี, สูง) รอบแกนตั้ง ไล่จากล่างขึ้นบนด้านนอก"""
+        base = [m @ Vector((r * math.cos(math.tau * i / sides), r * math.sin(math.tau * i / sides), z)) for r, z in profile for i in range(sides)]
+        faces = [(k * sides + i, k * sides + (i + 1) % sides, (k + 1) * sides + (i + 1) % sides, (k + 1) * sides + i) for k in range(len(profile) - 1) for i in range(sides)]
+        self.add(base, faces, color, True)
 
     def blade(self, at, high, wide, color, lean=0.25):
         t, k = R.uniform(0, math.tau), R.uniform(-lean, lean)
@@ -933,9 +949,8 @@ def _(c, name):
     c.ball((0, 0, 0.30), (0.98, 0.58, 0.46), (218, 138, 62), 0.03, 4)
     for x in (-0.52, 0.0, 0.52):
         k = math.sqrt(1 - (x / 0.98) ** 2)
-        for i in range(15):
-            t = (i / 14 - 0.5) * 1.7
-            c.ball((x + t * 0.10, 0.52 * k * math.sin(t), 0.30 + 0.45 * k * math.cos(t)), (0.10, 0.09, 0.06), (252, 220, 160), detail=2)
+        cut = [(i / 14 - 0.5) * 1.7 for i in range(15)]
+        c.stroke([(x + t * 0.10, 0.52 * k * math.sin(t), 0.28 + 0.44 * k * math.cos(t)) for t in cut], 0.075, (252, 220, 160))
 
 
 @icon('wool', thing=True)
@@ -1037,26 +1052,38 @@ def _(c, name):
         c.cone((x, y, z), r, r, 0.03, (240, 176, 50), 26, top=(255, 224, 120))
 
 
-def person(c, x, y, coat, hat, skin=(244, 196, 158), size=1.0, hair=(120, 76, 48)):
-    c.moves.append(Matrix.Translation((x, y, 0)) @ Matrix.Rotation(math.radians(45), 4, 'Z') @ Matrix.Scale(size, 4))
-    c.cone((0, 0, 0), 0.40, 0.20, 0.72, coat, 18)
+def person(c, x, y, coat, hat, skin=(248, 210, 176), size=1.0, hair=(134, 92, 62), nod=0.0, turn=0.0, long=False):
+    """คนตัวเล็กไหล่มน หน้ากลม หมวกปีกอ่อน ไม่มีเหลี่ยม"""
+    c.moves.append(Matrix.Translation((x, y, 0)) @ Matrix.Rotation(math.radians(45 + turn), 4, 'Z') @ Matrix.Scale(size, 4))
+    c.lathe([(0.0, 0.0), (0.30, 0.0), (0.37, 0.04), (0.385, 0.14), (0.36, 0.30), (0.31, 0.45), (0.23, 0.57), (0.12, 0.64), (0.0, 0.65)], coat)
     for s in (-1, 1):
-        c.ball((s * 0.30, -0.02, 0.50), (0.11, 0.12, 0.24), mixed(coat, (30, 20, 20), 0.15))
-    c.ball((0, 0, 0.98), (0.33, 0.31, 0.33), skin, detail=3)
-    c.ball((0, 0.06, 1.04), (0.345, 0.31, 0.33), hair, detail=3)
+        c.rod((s * 0.22, -0.03, 0.50), (s * 0.33, -0.10, 0.22), 0.095, mixed(coat, (60, 40, 50), 0.12), 0.085)
+        c.ball((s * 0.22, -0.03, 0.50), 0.098, mixed(coat, (60, 40, 50), 0.12))
+        c.ball((s * 0.335, -0.115, 0.18), 0.085, skin)
+    # ผ้าพันคอ
+    c.ball((0, -0.01, 0.60), (0.215, 0.205, 0.085), mixed(hat, (255, 250, 236), 0.45), detail=3)
+    c.moves.append(c.moves[-1] @ Matrix.Translation((0, 0, 0.62)) @ Matrix.Rotation(math.radians(nod), 4, 'Y'))
+    c.ball((0, 0, 0.34), (0.355, 0.33, 0.325), skin, detail=4)
+    c.ball((0, 0.075, 0.40), (0.375, 0.315, 0.335), hair, detail=4)
     for s in (-1, 1):
-        c.ball((s * 0.11, -0.30, 0.97), (0.035, 0.03, 0.05), (60, 40, 36), detail=1)
-        c.ball((s * 0.19, -0.265, 0.88), (0.055, 0.03, 0.035), (240, 150, 130), detail=1)
-    c.cone((0, 0.02, 1.16), 0.47, 0.44, 0.06, hat, 20)
-    c.cone((0, 0.02, 1.20), 0.29, 0.20, 0.26, hat, 18)
-    c.cone((0, 0.02, 1.205), 0.297, 0.285, 0.07, mixed(hat, (40, 20, 20), 0.4), 18)
+        # ปอยผมข้างแก้ม แล้วตาและแก้ม
+        c.ball((s * 0.31, -0.06, 0.29 if long else 0.36), (0.085, 0.13, 0.22 if long else 0.13), hair, detail=3)
+        c.ball((s * 0.125, -0.305, 0.325), (0.040, 0.030, 0.056), (74, 50, 46), detail=3)
+        c.ball((s * 0.213, -0.262, 0.235), (0.066, 0.030, 0.042), (244, 164, 146), detail=3)
+    for i in range(17):
+        a = (i / 16 - 0.5) * 1.9
+        c.ball((0.066 * math.sin(a), -0.318, 0.235 - 0.045 * math.cos(a)), 0.010, (158, 92, 80))
+    lean = Matrix.Translation((0, 0.07, 0.50)) @ Matrix.Rotation(math.radians(-15), 4, 'X') @ Matrix.Scale(0.94, 4)
+    c.lathe([(0.20, -0.02), (0.42, -0.045), (0.525, -0.085), (0.545, -0.075), (0.50, -0.035), (0.38, 0.02), (0.315, 0.05), (0.30, 0.13), (0.265, 0.22), (0.18, 0.285), (0.08, 0.305), (0.0, 0.308)], hat, lean)
+    c.lathe([(0.326, 0.035), (0.332, 0.05), (0.324, 0.10), (0.309, 0.115)], mixed(coat, (255, 246, 230), 0.25), lean)
+    c.moves.pop()
     c.moves.pop()
 
 
-@icon('people', thing=True)
+@icon('people', thing=True, tilt=13.0)
 def _(c, name):
-    person(c, 0.34, 0.34, (72, 132, 196), (206, 150, 84), hair=(232, 176, 88))
-    person(c, -0.34, -0.34, (206, 84, 70), (240, 196, 100))
+    person(c, 0.31, 0.37, (92, 144, 192), (210, 160, 98), hair=(226, 178, 104), nod=-6, turn=14, long=True, size=0.95)
+    person(c, -0.33, -0.33, (212, 98, 82), (244, 208, 120), nod=5, turn=-10)
 
 
 @icon('card_demolish', thing=True)
@@ -1081,29 +1108,24 @@ def _(c, name):
     for s in (-1, 1):
         x, z = s * 0.36, 0.20
         if level == 4:
-            for i in range(9):
-                t = i / 8 * math.pi
-                a, b = x + 0.17 * math.cos(t), z - 0.02 + 0.17 * math.sin(t)
-                c.ball((a, on(a, b), b), 0.055, ink, detail=2)
+            arc = [(x + 0.17 * math.cos(i / 10 * math.pi), z - 0.02 + 0.17 * math.sin(i / 10 * math.pi)) for i in range(11)]
+            c.stroke([(a, on(a, b), b) for a, b in arc], 0.05, ink)
         else:
             c.ball((x, on(x, z), z), (0.105, 0.05, 0.16), ink, detail=3)
         if level < 2:
-            for i in range(7):
-                a = x + (i / 6 - 0.5) * 0.36
-                b = 0.52 + (i / 6 - 0.5) * -s * (0.26 if level == 0 else 0.14)
-                c.ball((a, on(a, b), b), 0.045, ink, detail=2)
+            brow = [(x + i * 0.18, 0.52 + 0.02 * (1 - i * i) - i * s * (0.13 if level == 0 else 0.07)) for i in (-1, -0.5, 0, 0.5, 1)]
+            c.stroke([(a, on(a, b), b) for a, b in brow], 0.045, ink)
         c.ball((s * 0.62, on(0.62, -0.16) + 0.02, -0.16), (0.15, 0.06, 0.10), mixed(MOODS[level], (240, 60, 70), 0.42), detail=3)
     bend = (-0.30, -0.16, 0.0, 0.20, 0.32)[level]
     if level == 4:
-        c.moves.append(Matrix.Translation((0, -0.62, -0.20)))
-        shape = [(0.40 * math.cos(math.pi + math.pi * i / 14), 0.40 * math.sin(math.pi + math.pi * i / 14)) for i in range(15)]
-        c.wall(shape, 0.10, (140, 44, 48))
-        c.moves.pop()
+        # ปากอ้ายิ้มกว้าง ไล่ทีละแถวตามผิวโค้งของหน้า
+        for i in range(12):
+            b = -0.20 - i * 0.032
+            wide = 0.40 * math.sqrt(max(0.0, 1 - (i / 11.6) ** 2))
+            c.stroke([(k * wide / 4, on(k * wide / 4, b), b) for k in range(-4, 5)], 0.055, (140, 44, 48))
     else:
-        for i in range(15):
-            a = (i / 14 - 0.5) * 0.72
-            b = -0.42 + bend * ((a / 0.36) ** 2 - 0.5)
-            c.ball((a, on(a, b), b), 0.05, ink, detail=2)
+        lips = [(a * 0.06, -0.42 + bend * ((a / 6) ** 2 - 0.5)) for a in range(-6, 7)]
+        c.stroke([(a, on(a, b), b) for a, b in lips], 0.05, ink)
     c.moves.pop()
 
 
@@ -1219,8 +1241,8 @@ def _(c, name):
 def _(c, name):
     """สองคนคุยกัน มีป้ายคำพูด: พูดคุย"""
     lawn(c, lambda x, y: abs(x + y) > 0.36, 320)
-    person(c, 0.40, 0.40, (72, 132, 196), (206, 150, 84), size=0.86, hair=(232, 176, 88))
-    person(c, -0.40, -0.40, (206, 84, 70), (240, 196, 100), size=0.86)
+    person(c, 0.40, 0.40, (92, 144, 192), (210, 160, 98), size=0.86, hair=(226, 178, 104), turn=24, long=True)
+    person(c, -0.40, -0.40, (212, 98, 82), (244, 208, 120), size=0.86, turn=-24)
     c.moves.append(Matrix.Translation((0.0, 0.0, 1.42)) @ Matrix.Rotation(math.radians(45), 4, 'Z'))
     shape = []
     for x, z, start in ((0.44, 0.60, 0), (-0.44, 0.60, 90), (-0.44, 0.22, 180), (0.44, 0.22, 270)):
@@ -1343,22 +1365,36 @@ def shoot(kind=None):
     return a.reshape(scene.render.resolution_y, scene.render.resolution_x, 4)[::-1]
 
 
-def edge(a):
-    """ต่างจากจุดข้างๆ เท่าไร"""
-    out = np.zeros(a.shape[:2], np.float32)
+def smooth(a, r):
+    """เบลอแบบละเอียด ไม่ปัดเป็นขั้นเหมือนภาพ 8 บิต"""
+    reach = int(r * 3) + 1
+    k = np.exp(-0.5 * (np.arange(-reach, reach + 1) / r) ** 2).astype(np.float32)
     for axis in (0, 1):
-        for way in (-1, 1):
-            d = np.abs(a - np.roll(a, way, axis))
-            out = np.maximum(out, d.max(-1) if d.ndim == 3 else d)
-    return out
+        a = sum(np.roll(a, i - reach, axis) * w for i, w in enumerate(k / k.sum()))
+    return a
+
+
+def slope(a):
+    """เปลี่ยนเร็วแค่ไหนรอบจุดนั้น เป็นค่าต่อเนื่อง เส้นที่ได้จึงไม่ขาดเป็นจุด"""
+    a = a if a.ndim == 3 else a[..., None]
+    x, y = (np.roll(a, -1, 1) - np.roll(a, 1, 1)) / 2, (np.roll(a, -1, 0) - np.roll(a, 1, 0)) / 2
+    return np.sqrt((x * x + y * y).sum(-1))
+
+
+def ramp(a, low, high):
+    a = np.clip((a - low) / (high - low), 0, 1)
+    return a * a * (3 - 2 * a)
 
 
 def grown(mask, r):
-    return np.array(Image.fromarray((np.clip(mask, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(r * 2 + 1))).astype(np.float32) / 255
-
-
-def soft(mask, r):
-    return np.array(Image.fromarray((np.clip(mask, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r))).astype(np.float32) / 255
+    """ขยายออกเป็นวงกลม ขอบเรียบไม่เป็นขั้น มุมจึงมนตามรูปของ"""
+    out, reach = mask.copy(), int(r) + 1
+    for y in range(-reach, reach + 1):
+        for x in range(-reach, reach + 1):
+            cover = min(1.0, r + 0.5 - math.hypot(x, y))
+            if cover > 0:
+                out = np.maximum(out, np.roll(mask, (y, x), (0, 1)) * cover)
+    return out
 
 
 def inked(color, normal, depth, rim=4, fine=1.0):
@@ -1370,12 +1406,15 @@ def inked(color, normal, depth, rim=4, fine=1.0):
     rgb = np.clip(rgb, 0, 1)
     rgb = rgb * 0.82 + (rgb * rgb * (3 - 2 * rgb)) * 0.18
     solid = (alpha > 0.5).astype(np.float32)
-    jump = (edge(depth[..., 0] * solid) > 0.0125).astype(np.float32) * solid
-    fold = (edge(normal[..., :3]) > 0.42).astype(np.float32) * solid
-    inner = np.clip(soft(jump, 0.9) * 1.1 * fine + soft(fold, 0.8) * 0.42 * fine, 0, 0.80)
+    away = slope(smooth(depth[..., 0] * solid, 1.3))
+    # พื้นเอียงก็ไกลออกไปเรื่อยๆ ตัดส่วนนั้นออก เหลือเฉพาะจุดที่ของชิ้นหนึ่งบังอีกชิ้น
+    away = away - (1 - grown(1 - away, 5))
+    jump = ramp(away, 0.0022, 0.0075) * solid
+    fold = ramp(slope(smooth(normal[..., :3] * solid[..., None], 1.3)), 0.11, 0.26) * solid
+    inner = np.clip(np.maximum(jump * 0.72, fold * 0.34) * fine, 0, 0.76)
     rgb = rgb * (1 - inner[..., None]) + LINE * inner[..., None]
-    around = soft(grown(solid, rim), 0.9)
-    body = np.clip(soft(solid, 0.7), 0, 1)
+    around = grown(np.clip(alpha, 0, 1), rim)
+    body = np.clip(alpha, 0, 1)
     out = LINE * (1 - body[..., None]) + rgb * body[..., None]
     a = np.maximum(around, body)
     full = Image.fromarray((np.clip(np.dstack([out, a]), 0, 1) * 255).round().astype(np.uint8), 'RGBA')

@@ -2,9 +2,9 @@ class_name Portraits
 extends Node
 ## ภาพหน้าของแต่ละคนถ่ายจากโมเดลจริง ถ่ายทีละคนต่อเฟรมแล้วเก็บไว้ใช้ซ้ำ
 
-const SIZE := 160
+const SIZE := 256
 ## ความสูงของภาพ เห็นหัวถึงอก
-const VIEW := 0.62
+const VIEW := 0.70
 ## ภาพหน้าของผู้บุกรุกแต่ละชนิด: จุดกลางภาพและความสูงของภาพ
 const FOE_FRAMES: Array[Array] = [
 	[Vector3(0.10, 0.56, 0.42), 0.90], [Vector3(0, 0.80, 0), 0.66], [Vector3(0, 0.80, 0), 0.66], [Vector3(0, 0.66, 0), 0.58], [Vector3(0, 1.46, 0), 1.20]]
@@ -104,7 +104,7 @@ func _foe_picture(kind: Foe.Kind) -> ImageTexture:
 
 
 static func _blank() -> ImageTexture:
-	return ImageTexture.create_from_image(Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8))
+	return ImageTexture.create_from_image(Image.create_empty(SIZE, SIZE, true, Image.FORMAT_RGBA8))
 
 
 func _process(_delta: float) -> void:
@@ -129,9 +129,11 @@ func _pose(subject: RefCounted) -> void:
 		_camera.size = FOE_FRAMES[(subject as Foe).kind][1]
 	else:
 		_model = stand(subject)
-		_model.rotation.y = 0.34
+		# เอียงคอนิดๆ คนละทาง ไม่ยืนตรงเหมือนรูปติดบัตร
+		var side := 1.0 if (subject as Villager).id % 2 == 0 else -1.0
+		_model.rotation = Vector3(0.0, 0.42 * side, -0.07 * side)
 		_view.add_child(_model)
-		middle = Vector3(0, _head_height() - 0.20, 0)
+		middle = _model.basis * Vector3(0, _head_height() - 0.165, 0)
 		_camera.size = VIEW
 	_camera.look_at_from_position(middle + Vector3(0, 0.35, 4.0), middle)
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -149,6 +151,8 @@ func _take() -> void:
 	if image and not image.is_empty():
 		image.convert(Image.FORMAT_RGBA8)
 		image.fix_alpha_edges()
+		# ภาพย่อหลายขนาด หน้าคนในรายชื่อเล็กๆ จึงเรียบไม่เป็นเม็ด
+		image.generate_mipmaps()
 		_pictures[subject.id].update(image)
 	_model.free()
 	_model = null

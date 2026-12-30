@@ -15,11 +15,11 @@ const EMBLEMS: Dictionary[Kind, StringName] = {
 const SMALL: Dictionary[Kind, Color] = {
 	Kind.DANGER: Color("ffd9a0"), Kind.SUCCESS: Color("ffe9a8"), Kind.ERA: Color("ffe39a"), Kind.HERO: Color("ffe39a"), Kind.FESTIVAL: Color("fff0c8"), Kind.LOSS: Color("d4deea")}
 const EDGES: Dictionary[Kind, Color] = {
-	Kind.DANGER: Color("5c0f14"), Kind.SUCCESS: Color("0f4a2e"), Kind.ERA: Color("142e63"), Kind.HERO: Color("3a1a5c"), Kind.FESTIVAL: Color("84203c"), Kind.LOSS: Color("26303f")}
+	Kind.DANGER: Color("6a2c28"), Kind.SUCCESS: Color("2c5640"), Kind.ERA: Color("2c4470"), Kind.HERO: Color("4c3868"), Kind.FESTIVAL: Color("7e3f4c"), Kind.LOSS: Color("3a4454")}
 ## เศษกระดาษและกลีบดอกที่โปรยลงมา
 const FALLING: Dictionary[Kind, Array] = {
-	Kind.SUCCESS: [Color("ffd24a"), Color("fff3c4"), Color("7fd089")], Kind.ERA: [Color("ffd24a"), Color("ffffff"), Color("6fa4ee")],
-	Kind.HERO: [Color("ffe08a"), Color("fff8dc")], Kind.FESTIVAL: [Color("ff9db4"), Color("ffe3c2"), Color("ffc857"), Color("ff7f7f")]}
+	Kind.SUCCESS: [Color("f2d48a"), Color("fbf1d2"), Color("a9cfa6")], Kind.ERA: [Color("f2d48a"), Color("fdf8ec"), Color("a4bfe0")],
+	Kind.HERO: [Color("f6dea2"), Color("fdf6e2"), Color("cdbbe2")], Kind.FESTIVAL: [Color("f3b8c2"), Color("fbe6cf"), Color("f2d08c"), Color("eba79c")]}
 const SECONDS: Dictionary[Kind, float] = {Kind.DANGER: 4.2, Kind.SUCCESS: 3.8, Kind.ERA: 5.0, Kind.HERO: 4.6, Kind.FESTIVAL: 4.2, Kind.LOSS: 4.6}
 const MOST_WAITING := 3
 ## ตำแหน่งในผืนผ้า หน่วยเป็นจุดบนจอ วัดจากกลางผ้า
@@ -28,7 +28,13 @@ const CLOTH_MIDDLE := Vector2(290, 144)
 const EMBLEM := Vector2(0, -60)
 const EMBLEM_RADIUS := 33.0
 const TEXT_WIDTH := 340.0
+const CREAM := Color("fffaf0")
 const BIG := 27
+## ผ้าพลิ้วขึ้นลงกี่จุดบนจอ กลางผ้านิ่งกว่าปลาย ตัวอักษรจึงอ่านง่าย
+const FLUTTER := 3.2
+const PLEATS := 40
+## วงตราเอนไปมาเบาๆ กี่เรเดียน
+const NOD := 0.055
 const OPEN_SECONDS := 0.42
 const CLOSE_SECONDS := 0.30
 ## กลางผ้าอยู่สูงจากขอบบนของจอเท่านี้ และปลายหอกอยู่เหนือกลางผ้าเท่านี้
@@ -37,6 +43,8 @@ const REACH_UP := 122.0
 
 ## แถบที่ผ้าต้องหลบลงไปอยู่ข้างใต้เมื่อแถบนั้นแสดงอยู่
 var below: Control
+## แถบของในคลัง เมื่อมีสองแถวผ้าเลื่อนลงให้พ้น
+var goods: Control
 
 var _top := TOP
 var _waiting: Array[Dictionary] = []
@@ -123,7 +131,11 @@ func middle() -> Vector2:
 
 
 func _lowest() -> float:
-	return maxf(TOP, below.position.y + below.size.y + REACH_UP) if below and below.visible else TOP
+	var low := TOP
+	for strip: Control in [goods, below]:
+		if strip and strip.visible:
+			low = maxf(low, strip.position.y + strip.size.y + REACH_UP + 10.0)
+	return low
 
 
 func _draw() -> void:
@@ -146,15 +158,44 @@ func _draw() -> void:
 	# ผ้าคลี่ออกจากตรงกลางไปสองข้าง
 	var wide := lerpf(0.12, 1.0, opened)
 	draw_set_transform(at, 0.0, Vector2(wide, 1.0 + 0.10 * sin(opened * PI)))
-	draw_texture_rect(CLOTHS[kind], Rect2(-CLOTH_MIDDLE, CLOTH), false, Color(1, 1, 1, alpha))
+	_draw_cloth(CLOTHS[kind], alpha, opened)
 	draw_set_transform(Vector2.ZERO)
 	_draw_text(at, kind, alpha * clampf((_age - 0.22) / 0.22, 0.0, 1.0))
 	_draw_emblem(at + EMBLEM, kind, alpha)
 	for bit in _bits:
 		var fade: float = alpha * clampf(1.0 - (_age - 2.0) / 1.4, 0.0, 1.0)
 		draw_set_transform(at + bit.spot, bit.turn + bit.spin * _age, Vector2(1.0, absf(cos(_age * 5.0 + bit.turn)) * 0.8 + 0.2))
-		draw_rect(Rect2(-bit.size, -bit.size * 0.6, bit.size * 2.0, bit.size * 1.2), Color(bit.color, fade))
+		draw_colored_polygon(_petal(bit.size), Color(bit.color, fade))
 	draw_set_transform(Vector2.ZERO)
+
+
+## ผืนผ้าแบ่งเป็นริ้วตั้ง แต่ละริ้วขึ้นลงไม่พร้อมกันเหมือนโดนลม ตอนคลี่ออกพลิ้วแรงแล้วค่อยเบาลง
+func _draw_cloth(cloth: Texture2D, alpha: float, opened: float) -> void:
+	var white := Color(1, 1, 1, alpha)
+	var colors := PackedColorArray([white, white, white, white])
+	var strong := FLUTTER * (1.0 + 2.2 * (1.0 - opened) + 1.4 * maxf(0.0, 1.0 - _age / 1.2))
+	var before := 0.0
+	for i in PLEATS + 1:
+		var part := i / float(PLEATS)
+		var out := absf(part * 2.0 - 1.0)
+		var lift := strong * out * out * (sin(_age * 2.3 + out * 4.2) + 0.45 * sin(_age * 3.7 + part * 9.0))
+		if i > 0:
+			var last := (i - 1) / float(PLEATS)
+			var left := last * CLOTH.x - CLOTH_MIDDLE.x
+			var right := part * CLOTH.x - CLOTH_MIDDLE.x
+			var top := -CLOTH_MIDDLE.y
+			draw_polygon(PackedVector2Array([Vector2(left, top + before), Vector2(right, top + lift), Vector2(right, top + CLOTH.y + lift), Vector2(left, top + CLOTH.y + before)]), colors,
+				PackedVector2Array([Vector2(last, 0), Vector2(part, 0), Vector2(part, 1), Vector2(last, 1)]), cloth)
+		before = lift
+
+
+## กลีบดอกมน ปลายข้างหนึ่งเรียวกว่า
+static func _petal(size: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in 12:
+		var turn := i * TAU / 12.0
+		points.append(Vector2(cos(turn) * size, sin(turn) * size * (0.62 + 0.22 * cos(turn))))
+	return points
 
 
 func _draw_text(at: Vector2, kind: Kind, alpha: float) -> void:
@@ -166,11 +207,11 @@ func _draw_text(at: Vector2, kind: Kind, alpha: float) -> void:
 	while big > 15 and _big_font.get_string_size(_shown.big, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x > TEXT_WIDTH:
 		big -= 1
 	var from := at + Vector2(-TEXT_WIDTH / 2.0, -9.0)
-	draw_string_outline(small_font, from, _shown.small, HORIZONTAL_ALIGNMENT_CENTER, TEXT_WIDTH, 13, 5, edge)
+	draw_string_outline(small_font, from, _shown.small, HORIZONTAL_ALIGNMENT_CENTER, TEXT_WIDTH, 13, 4, edge)
 	draw_string(small_font, from, _shown.small, HORIZONTAL_ALIGNMENT_CENTER, TEXT_WIDTH, 13, Color(SMALL[kind], alpha))
 	from.y += 28.0 - (BIG - big) * 0.4
-	draw_string_outline(_big_font, from, _shown.big, HORIZONTAL_ALIGNMENT_CENTER, TEXT_WIDTH, big, 8, edge)
-	draw_string(_big_font, from, _shown.big, HORIZONTAL_ALIGNMENT_CENTER, TEXT_WIDTH, big, Color(1, 1, 1, alpha))
+	draw_string_outline(_big_font, from, _shown.big, HORIZONTAL_ALIGNMENT_CENTER, TEXT_WIDTH, big, 6, edge)
+	draw_string(_big_font, from, _shown.big, HORIZONTAL_ALIGNMENT_CENTER, TEXT_WIDTH, big, Color(1.0, 0.99, 0.95, alpha))
 
 
 ## วงขาวเด้งขึ้นมาหลังผ้าเริ่มคลี่ เรื่องอันตรายเต้นเป็นจังหวะ
@@ -182,17 +223,23 @@ func _draw_emblem(at: Vector2, kind: Kind, alpha: float) -> void:
 	if pop <= 0.0:
 		return
 	var radius := EMBLEM_RADIUS * pop
+	var nod := NOD * sin(_age * 1.9) * (1.0 + 2.0 * maxf(0.0, 1.0 - _age / 1.1))
+	at.y += 1.2 * sin(_age * 1.6)
 	for ring in 3:
-		draw_circle(at + Vector2(0, 2), radius + 1.0 + ring * 1.6, Color(0.04, 0.05, 0.10, 0.09 * alpha), true, -1.0, true)
-	draw_circle(at, radius, Color(Kit.PAPER, alpha), true, -1.0, true)
+		draw_circle(at + Vector2(0, 2), radius + 1.0 + ring * 1.8, Color(0.24, 0.16, 0.16, 0.08 * alpha), true, -1.0, true)
+	draw_circle(at, radius, Color(CREAM, alpha), true, -1.0, true)
 	draw_arc(at, radius - 1.8, 0.0, TAU, 56, Color(EDGES[kind].lerp(SMALL[kind], 0.45), alpha), 2.4, true)
 	if _shown.who:
+		_portrait.pivot_offset = Vector2.ONE * EMBLEM_RADIUS
 		_portrait.scale = Vector2.ONE * pop
-		_portrait.position = at - Vector2.ONE * radius
+		_portrait.position = at - Vector2.ONE * EMBLEM_RADIUS
+		_portrait.rotation = nod
 		_portrait.modulate.a = alpha
 		return
 	var room := radius * 1.36
-	draw_texture_rect(_emblem, Rect2(at - Vector2.ONE * room / 2.0, Vector2.ONE * room), false, Color(1, 1, 1, alpha))
+	draw_set_transform(at, nod)
+	draw_texture_rect(_emblem, Rect2(-Vector2.ONE * room / 2.0, Vector2.ONE * room), false, Color(1, 1, 1, alpha))
+	draw_set_transform(Vector2.ZERO)
 
 
 func _draw_rays(at: Vector2, alpha: float, color: Color) -> void:
@@ -202,7 +249,7 @@ func _draw_rays(at: Vector2, alpha: float, color: Color) -> void:
 		var side := Vector2.from_angle(turn + 0.10) * reach
 		var other := Vector2.from_angle(turn - 0.10) * reach
 		var fade := Color(color, 0.0)
-		draw_polygon(PackedVector2Array([at, at + side, at + other]), PackedColorArray([Color(color, 0.85 * alpha), fade, fade]))
+		draw_polygon(PackedVector2Array([at, at + side, at + other]), PackedColorArray([Color(color, 0.55 * alpha), fade, fade]))
 
 
 ## ขอบจอแดงวาบสองครั้ง

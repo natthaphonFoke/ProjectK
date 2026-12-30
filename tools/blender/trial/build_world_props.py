@@ -10,7 +10,7 @@ import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BLENDER_DIR = os.path.dirname(HERE)
-OUT = os.path.join(BLENDER_DIR, '..', '..', 'assets', 'incoming', 'world_props')
+OUT = os.environ.get('OUT') or os.path.join(BLENDER_DIR, '..', '..', 'assets', 'incoming', 'world_props')
 os.makedirs(OUT, exist_ok=True)
 sys.path.insert(0, BLENDER_DIR)
 import dabs, house_kit
@@ -228,12 +228,12 @@ def build_p_wagon(h, s):
     for sx in (-.38, .38):
         for sy in (-.44, .44):
             wc = Vector((sx, sy, .32))
-            for k in range(8):
-                a0, a1 = s['TAU'] * k / 8, s['TAU'] * (k + 1) / 8
+            for k in range(20):
+                a0, a1 = s['TAU'] * k / 20, s['TAU'] * (k + 1) / 20
                 p0 = wc + Vector((.30 * math.cos(a0), 0, .30 * math.sin(a0)))
                 p1 = wc + Vector((.30 * math.cos(a1), 0, .30 * math.sin(a1)))
                 h.bar(p0, p1, .026, 'timber', .84, 4)
-                if k % 2 == 0:
+                if k % 5 == 0:
                     h.bar(wc, p0, .016, 'timber', .82, 4)
             h.solid(wc, .055, 'iron', lambda d: .84)
     # Cargo: wine barrel, wooden crate & bulging grain sacks!
@@ -1006,6 +1006,8 @@ if __name__ == '__main__':
         exec(compile(_SHARED_SRC, 'shared.py', 'exec'), space)
 
         h = house_kit.House(name)
+        # ของชิ้นเล็กที่เห็นใกล้: ขอบมนและเหลี่ยมถี่ขึ้น (dabs.Shape.soft)
+        h.soft = True
         fn(h, space)
         h.done()
 
