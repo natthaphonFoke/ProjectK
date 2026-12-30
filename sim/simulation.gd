@@ -79,6 +79,7 @@ var pollution: Pollution
 var sickness: Sickness
 var fires: Fires
 var shifts: Shifts
+var discipline: Discipline
 var groves: Groves
 var siege: Siege
 var requests: Requests
@@ -177,6 +178,11 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	sickness = Sickness.new(self)
 	fires = Fires.new(self)
 	shifts = Shifts.new(self)
+	discipline = Discipline.new(self)
+	_needs.discipline = discipline
+	neighbors.discipline = discipline
+	wages.discipline = discipline
+	minds.discipline = discipline
 	water.pollution = pollution
 	memories.pollution = pollution
 	wages.shops = shops
@@ -259,6 +265,7 @@ func tick() -> void:
 	sickness.tick(ticks)
 	fires.tick(ticks)
 	shifts.tick(ticks)
+	discipline.tick(ticks)
 	minds.is_calm = raids.is_calm()
 	if ticks % Regrowth.CHECK_TICKS == 0:
 		regrowth.update(ticks)
@@ -480,7 +487,7 @@ func to_data() -> Dictionary:
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
-		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(),
+		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -539,6 +546,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.sickness.load_data(data.get("sickness", {}))
 	sim.fires.load_data(data.get("fires", {}))
 	sim.shifts.load_data(data.get("shifts", {}))
+	sim.discipline.load_data(data.get("discipline", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
 	if data.has("chronicle"):

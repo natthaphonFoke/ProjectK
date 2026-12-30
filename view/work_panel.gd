@@ -186,6 +186,8 @@ func _show_ledger(book: Dictionary) -> void:
 		words.append("ได้ค่าจ้าง %d คน" % book.workers)
 		if book.unpaid > 0:
 			words.append("ได้ไม่ครบ %d คน" % book.unpaid)
+		if book.get("soup", 0) > 0:
+			words.append("กินข้าวต้มหม้อรวม %d คน" % book.soup)
 	_note.text = "  ".join(words)
 	_note.visible = _note.text != ""
 	Kit.tint(_note, Kit.BAD if book.get("unpaid", 0) > 0 else Kit.SOFT)

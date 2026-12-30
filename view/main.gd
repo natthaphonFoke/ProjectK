@@ -39,6 +39,8 @@ var _town_id: String
 var _session_id := _new_id()
 ## ลายนิ้วมือของสถานะที่บันทึกล่าสุด ใช้ดูว่ามีอะไรเปลี่ยนแม้ตอนหยุดเวลา
 var _saved_hash := 0
+## วันที่ข้อความเรื่องคนไม่ยอมลุกไปทำงานขึ้นครั้งล่าสุด
+var _nag_day := 0
 var _quit_failed := false
 var _until_autosave := AUTOSAVE_SECONDS
 var _pending_time := 0.0
@@ -393,7 +395,14 @@ func _watch_work() -> void:
 		if book.unpaid > 0:
 			_messages.post("เงินเมืองไม่พอ มี %d คนได้ค่าจ้างไม่ครบ" % book.unpaid, Kit.BAD)
 		elif book.wages > 0:
-			_messages.post("จ่ายค่าจ้าง %d คน %d เหรียญ เก็บภาษีได้ %d" % [book.workers, book.wages, book.tax + book.homes], Kit.SOFT))
+			_messages.post("จ่ายค่าจ้าง %d คน %d เหรียญ เก็บภาษีได้ %d" % [book.workers, book.wages, book.tax + book.homes], Kit.SOFT)
+		if book.get("soup", 0) > 0:
+			_messages.post("วันนี้มีคนเงินหมดกินข้าวต้มหม้อรวม %d คน" % book.soup, Kit.WARN))
+	sim.discipline.nagged.connect(func(idler: Villager, by: Villager, gets_up: bool) -> void:
+		# วันละเรื่องพอ ที่เหลือเห็นได้จากไอคอนบนหัว
+		if not gets_up and _nag_day != sim.day():
+			_nag_day = sim.day()
+			_messages.post("%s เรียก%sไปช่วยงาน แต่ยังไม่ยอมลุก" % [by.name, idler.name], Kit.WARN))
 	sim.wages.home_improved.connect(func(_home: Building, by: Villager) -> void:
 		_messages.post("%s เก็บเงินแต่งบ้านเองจนงามขึ้น" % by.name, Kit.GOOD))
 	sim.growth.grew.connect(func(homes: Array[Building]) -> void:
@@ -483,6 +492,7 @@ func _watch_stories() -> void:
 	sim.sickness.enabled = true
 	sim.fires.enabled = true
 	sim.shifts.enabled = true
+	sim.discipline.enabled = true
 	sim.shifts.changed.connect(func(who: Villager) -> void:
 		if Shifts.WORK_NAMES.has(who.shift) and not Shifts.is_guard(who):
 			_messages.post("%s รับ%s %s" % [who.name, Shifts.NAMES[who.shift], Shifts.WORK_NAMES[who.shift]], Kit.BLUE))

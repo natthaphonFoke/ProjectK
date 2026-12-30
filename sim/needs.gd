@@ -14,6 +14,7 @@ const NEAR_DEATH_MEMORY := 150.0
 ## วินาทีที่ทนหิวจัดได้ก่อนตาย
 const SECONDS_TO_DEATH := 240.0
 
+var discipline: Discipline
 var _town: Town
 var _pathfinder: Pathfinder
 var _memories: Memories
@@ -72,7 +73,12 @@ func advance(villager: Villager, delta: float) -> void:
 		return
 	# คนอื่นอาจกินหมดไปก่อน
 	var food := _best_food()
-	if food != -1:
+	if food != -1 and discipline and not discipline.pay_meal(villager):
+		_town.stock.spend({food: Discipline.SOUP})
+		discipline.eat_soup(villager)
+		villager.meals += 1
+		villager.starving_time = 0.0
+	elif food != -1:
 		var kinds := 0
 		for kind in Goods.FOODS:
 			if _town.stock.amount(kind) >= MEAL:

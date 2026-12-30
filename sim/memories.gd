@@ -16,7 +16,8 @@ enum Kind { FOUNDED, ARRIVED, NEW_HOME, LOST_HOME, SHARED_MEAL, COOKED, SANG, WE
 	FESTIVAL, KIND_TOWN, TURNED_AWAY, NURSED, WORKED_SICK, WONDER, LEARNED, MADE_UP, FAIR, UNFAIR, TREASURE,
 	NEW_ERA, CASTLE, SAT_BY_FOUNTAIN, FIRST_SNOW, SPRING_CAME, SAT_ON_BENCH, STARGAZED,
 	UNPAID, FED_IDLER, SCOLDED, TURNED_OVER, OWN_SHOP, SAVED_UP, BOUGHT, TALKED, VARIED_MEAL, THEATER_NIGHT,
-	APPRENTICED, BECAME_MASTER, PROUD_OF_PUPIL, LEFT_HOME, FOUGHT_FIRE }
+	APPRENTICED, BECAME_MASTER, PROUD_OF_PUPIL, LEFT_HOME, FOUGHT_FIRE,
+	ATE_SOUP, NUDGED }
 
 const TEXTS: Array[String] = [
 	"ร่วมก่อตั้งหมู่บ้าน", "ย้ายมาอยู่ที่นี่", "ได้บ้านเป็นของตัวเอง", "เสียบ้านไป",
@@ -33,6 +34,7 @@ const TEXTS: Array[String] = [
 	"ได้เห็นหิมะแรกของปี", "ดอกไม้บานอีกครั้งหลังหนาวยาว", "นั่งเล่นบนม้านั่งในเมือง", "ดูฝนดาวตกด้วยกัน",
 	"ทำงานแล้วไม่ได้ค่าจ้าง", "%s ไม่ช่วยงานแต่กินของทุกคน", "%s ว่าเรื่องไม่ช่วยงาน", "ลุกมาช่วยงานจนเพื่อนบ้านยอมรับ", "ได้เปิด%sเป็นของตัวเอง", "เก็บเงินแต่งบ้านจนงาม", "ได้ซื้อ%sด้วยเงินตัวเอง", "ผู้นำเมืองแวะมาคุยด้วย", "ได้กินอาหารหลากหลาย", "ไปชมการแสดงที่โรงละคร",
 	"ฝากตัวเป็นศิษย์ของ %s", "ฝึกจนเป็น%s", "ภูมิใจที่ %s ลูกศิษย์ได้ดี", "ทิ้งเมือง%sมาตั้งต้นใหม่ด้วยกัน", "ช่วยกันดับไฟไหม้",
+	"เงินหมด ได้กินแค่ข้าวต้มหม้อรวม", "%s เรียกให้ลุกไปช่วยงาน",
 ]
 ## ผลต่ออารมณ์ตอนเพิ่งเกิด
 const EFFECT: Array[float] = [0.10, 0.15, 0.25, -0.30, 0.10, 0.08, 0.15, -0.20, -0.35, -0.30, -0.12, 0.30, 0.10, -0.15,
@@ -42,7 +44,8 @@ const EFFECT: Array[float] = [0.10, 0.15, 0.25, -0.30, 0.10, 0.08, 0.15, -0.20, 
 	0.25, 0.08, -0.08, 0.12, -0.15, 0.10, 0.10, 0.12, 0.12, -0.20, 0.25,
 	0.25, 0.35, 0.07, 0.08, 0.10, 0.07, 0.15,
 	-0.08, -0.04, -0.10, 0.15, 0.25, 0.25, 0.06, 0.10, 0.07, 0.14,
-	0.20, 0.40, 0.20, -0.08, 0.14]
+	0.20, 0.40, 0.20, -0.08, 0.14,
+	-0.06, -0.04]
 ## กี่วันจึงหมดผล
 const DAYS: Array[float] = [2.0, 2.0, 3.0, 3.0, 1.0, 1.0, 1.0, 2.0, 4.0, 4.0, 2.0, 3.0, 1.0, 1.0,
 	6.0, 3.0, 2.0, 3.0, 2.0, 1.0, 1.0, 1.0,
@@ -51,7 +54,8 @@ const DAYS: Array[float] = [2.0, 2.0, 3.0, 3.0, 1.0, 1.0, 1.0, 2.0, 4.0, 4.0, 2.
 	3.0, 2.0, 1.5, 2.0, 2.0, 3.0, 2.0, 2.0, 2.0, 3.0, 3.0,
 	4.0, 6.0, 1.0, 1.0, 1.5, 1.0, 2.0,
 	1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 1.0, 1.5, 1.0, 1.5,
-	3.0, 6.0, 3.0, 2.0, 2.0]
+	3.0, 6.0, 3.0, 2.0, 2.0,
+	1.0, 0.7]
 ## เรื่องสำคัญที่ไม่ลืม
 const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.ARRIVED, Kind.NEW_HOME, Kind.LOST_HOME, Kind.NEARLY_STARVED,
 	Kind.LOST_NEIGHBOR, Kind.MASTERED, Kind.LOST_FRIEND, Kind.MADE_FRIEND, Kind.MOVED_AWAY,

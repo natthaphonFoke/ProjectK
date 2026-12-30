@@ -50,6 +50,7 @@ const PRACTICE_CHANCE := 0.45
 const LATE_CHANCE := 0.6
 
 var wages: Wages
+var discipline: Discipline
 var is_calm := true
 ## ชาวบ้านเลือกเองว่าจะทำงานแค่ไหน จากเงินในกระเป๋า
 var is_freelance := false
@@ -138,7 +139,7 @@ func drive_of(villager: Villager) -> float:
 
 ## ไม่มีแรงใจทำงานตอนนี้ หาที่นั่งเล่น คืน false ถ้าจะทำงานตามปกติ
 func seek_idle(villager: Villager, hour: float) -> bool:
-	if hour < IDLE_FROM or hour >= Simulation.EVENING or _everyone_is_needed() or _luck(villager, 1) < drive_of(villager):
+	if hour < IDLE_FROM or hour >= Simulation.EVENING or _everyone_is_needed() or (discipline and discipline.is_warned(villager)) or _luck(villager, 1) < drive_of(villager):
 		return false
 	var spot := _idle_spot(villager)
 	if spot == Town.NOWHERE:
@@ -204,6 +205,8 @@ func thought(villager: Villager) -> String:
 		return "ขอนั่งเล่นก่อน คนอื่นทำกันอยู่แล้ว" if villager.shame < SHAMED else "รู้ว่าเพื่อนบ้านไม่พอใจ แต่ยังไม่อยากลุก"
 	if villager.shame >= SHAMED:
 		return "เพื่อนบ้านว่าแล้ว ต้องลุกไปช่วยงานบ้าง"
+	if discipline and discipline.is_on_soup(villager):
+		return "เงินหมดแล้ว ได้กินแค่ข้าวต้ม ต้องหางานทำ"
 	if villager.unpaid > 0:
 		return "ทำงานแล้วแต่เมืองยังไม่มีเงินจ่าย"
 	if Heroes.is_hero(villager):

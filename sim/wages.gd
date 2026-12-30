@@ -43,6 +43,7 @@ var tax := Level.FAIR
 var book: Dictionary = {}
 var market: Market
 var shops: Shops
+var discipline: Discipline
 ## เมืองที่ให้เช่าที่ขายข้าวถูกลง คนจึงมีเงินเก็บสร้างบ้าน (Leases)
 var meal_price := MEAL_PRICE
 var _drinks := 0
@@ -107,7 +108,8 @@ func pay_day(day: int, homes: int) -> void:
 			_memories.record(villager, Memories.Kind.UNPAID)
 		else:
 			villager.unpaid = 0
-		var bill := mini(roundi(villager.meals * meal_price), villager.purse)
+		# เปิดวินัยงานแล้วจ่ายไปทุกมื้อที่กิน
+		var bill := 0 if discipline and discipline.enabled else mini(roundi(villager.meals * meal_price), villager.purse)
 		villager.purse -= bill
 		meals += bill
 	_trade.earn(meals - given)
@@ -115,6 +117,10 @@ func pay_day(day: int, homes: int) -> void:
 	var purchases := market.daily_purchases if market != null else 0
 	book = {"day": day, "wages": given + roundi(taxed * share), "tax": roundi(taxed * share), "meals": meals, "goods": bought, "drinks": _drinks, "homes": homes,
 		"purchases": purchases, "workers": workers, "idle": _villagers.size() - workers, "unpaid": unpaid, "shops": shops.end_day() if shops != null else 0}
+	if discipline and discipline.enabled:
+		var eaten := discipline.end_day()
+		book.meals = eaten.coins
+		book["soup"] = eaten.eaters
 	_drinks = 0
 	paid.emit(book)
 

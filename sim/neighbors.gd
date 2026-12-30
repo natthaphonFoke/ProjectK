@@ -41,6 +41,7 @@ var _villagers: Array[Villager]
 var _memories: Memories
 ## ตั้งโดย Simulation
 var bonds: Bonds
+var discipline: Discipline
 
 
 func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], memories: Memories) -> void:
@@ -141,7 +142,10 @@ func advance(villager: Villager, delta: float, hour: float) -> void:
 		Villager.Task.SUPPER:
 			villager.work_left -= delta
 			if villager.work_left <= 0.0:
-				villager.hunger = 0.0
+				if discipline and not discipline.pay_meal(villager):
+					discipline.eat_soup(villager)
+				else:
+					villager.hunger = 0.0
 				villager.meals += 1
 				villager.starving_time = 0.0
 				if people_at(yard).size() > 1:

@@ -6435,3 +6435,99 @@ func test_without_shifts_nobody_changes_hours() -> void:
 	var old := Villager.new()
 	old.load_data(saved)
 	check(old.shift == Villager.Shift.DAY, "people in old saves work by day")
+
+
+func test_the_penniless_get_soup() -> void:
+	var sim := _village()
+	sim.discipline.enabled = true
+	sim.wages.meal_price = 0.4
+	var who := sim.villagers[0]
+	var town_coins := sim.trade.coins
+	who.purse = 1
+	who.owed = 0.0
+	check(sim.discipline.pay_meal(who) and sim.discipline.pay_meal(who) and who.purse == 1, "small change is put on the slate")
+	check(sim.discipline.pay_meal(who) and who.purse == 0 and sim.trade.coins == town_coins + 1, "and paid as a whole coin")
+	while sim.discipline.pay_meal(who):
+		check(who.owed <= Discipline.CREDIT, "only a little credit: %.1f" % who.owed)
+	var total := sim.trade.coins + who.purse
+	who.hunger = 0.9
+	who.idle = 0.0
+	who.shame = 0.0
+	sim.discipline.eat_soup(who)
+	check(is_equal_approx(who.hunger, Discipline.SOUP_HUNGER) and who.shame == 0.0, "still hungry, but nobody blames a worker")
+	who.idle = 60.0
+	sim.discipline.eat_soup(who)
+	check(who.shame > 0.0, "an idler is ashamed of it")
+	who.ill = 0.5
+	check(sim.discipline.pay_meal(who) and sim.trade.coins + who.purse == total, "the sick eat for free")
+	who.ill = 0.0
+	sim.wages.pay_day(1, 0)
+	check(sim.wages.book.soup == 1 and sim.wages.book.meals == 1, "the book: %s" % [sim.wages.book])
+	# ไม่มีใครมีเงินเลย ก็ไม่มีใครอดตาย
+	sim.wages.set_wage(Wages.Level.LOW)
+	var seen := false
+	var people := sim.villagers.size()
+	var worst := 0.0
+	for i in 9000:
+		for v in sim.villagers:
+			v.purse = 0
+			worst = maxf(worst, v.starving_time)
+		sim.tick()
+		seen = seen or sim.villagers.any(func(v: Villager) -> bool: return v.memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.ATE_SOUP))
+	check(seen and sim.villagers.size() >= people and worst < Needs.NEAR_DEATH_MEMORY, "soup keeps everyone alive: %.0f" % worst)
+
+
+func test_workmates_call_an_idler_at_once() -> void:
+	var sim := _village_of([Traits.Kind.DILIGENT])
+	sim.discipline.enabled = true
+	var idler := sim.villagers[0]
+	var worker := sim.villagers[1]
+	idler.traits.assign([Traits.Kind.SOCIABLE])
+	var said := []
+	sim.discipline.nagged.connect(func(who: Villager, by: Villager, up: bool) -> void: said.append([who.id, by.id, up]))
+	for v in sim.villagers:
+		v.drop_task()
+		v.position = Vector2(2, 2)
+	worker.position = idler.position + Vector2(2, 0)
+	worker.task = Villager.Task.BUILD
+	idler.task = Villager.Task.LOAF
+	idler.idle = 0.0
+	for i in 60:
+		sim.ticks = (i + 1) * Discipline.CHECK_TICKS
+		sim.discipline.tick(sim.ticks)
+	check(said.is_empty(), "a short rest is fine")
+	idler.idle = Discipline.NOTICED
+	for i in 60:
+		sim.ticks += Discipline.CHECK_TICKS
+		sim.memories.now = sim.ticks
+		if said.is_empty():
+			sim.discipline.tick(sim.ticks)
+	check(said.size() == 1 and said[0][0] == idler.id and said[0][1] == worker.id, "the one next to them speaks up: %s" % [said])
+	check(idler.shame > 0.0 and worker.memories.any(func(m: Dictionary) -> bool: return m.kind == Memories.Kind.FED_IDLER), "both remember")
+	# เรียกแล้วไม่กลับไปนั่งทันที และไม่มีใครเรียกซ้ำ
+	sim.discipline.nag(idler, worker)
+	check(sim.discipline.is_warned(idler) and not sim.minds.seek_idle(idler, 12.0), "not back to the bench")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.discipline.enabled and copy.discipline.is_warned(copy.villagers[0]) and copy.villagers[0].owed == idler.owed, "saved")
+	idler.shame = 0.0
+	idler.traits.assign([Traits.Kind.LAZY])
+	var up := 0
+	for i in 200:
+		sim.ticks += 7
+		idler.shame = 0.0
+		idler.task = Villager.Task.LOAF
+		sim.discipline.nag(idler, worker)
+		up += int(said[-1][2])
+	check(up > 60 and up < 130, "the lazy often stay seated: %d of 200" % up)
+
+
+func test_without_discipline_meals_are_billed_in_the_evening() -> void:
+	var sim := _village()
+	var who := sim.villagers[0]
+	who.purse = 0
+	check(not sim.discipline.enabled and sim.discipline.pay_meal(who) and who.owed == 0.0, "off by default")
+	who.purse = 5
+	who.labor = 0.0
+	who.meals = 3
+	sim.wages.pay_day(1, 0)
+	check(who.purse < 5 and not sim.wages.book.has("soup"), "the old bill")

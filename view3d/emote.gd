@@ -1,10 +1,12 @@
 class_name Emote
 extends Sprite3D
-## รูปเล็กที่ลอยขึ้นเหนือหัวเมื่อมีเรื่องสุข เศร้า หรือภูมิใจ แล้วหายไปเอง
+## รูปเล็กที่ลอยขึ้นเหนือหัวเมื่อมีเรื่องสุข เศร้า ภูมิใจ หรือโกรธ แล้วหายไปเอง
 
 const HEART := preload("res://assets/icons/heart.svg")
 const TEAR := preload("res://assets/icons/tear.svg")
 const STAR := preload("res://assets/icons/star.svg")
+const ANGER := preload("res://assets/icons/anger.svg")
+const ANGRY: Array[Memories.Kind] = [Memories.Kind.FED_IDLER, Memories.Kind.QUARREL, Memories.Kind.UNFAIR]
 const PROUD: Array[Memories.Kind] = [Memories.Kind.MASTERED, Memories.Kind.NEW_HOME, Memories.Kind.KEPT_WATCH,
 	Memories.Kind.FELLED, Memories.Kind.SAVED_LIFE, Memories.Kind.WON,
 	Memories.Kind.BECAME_HERO, Memories.Kind.PROUD_OF, Memories.Kind.STARGAZED]
@@ -16,7 +18,7 @@ const RISE := 0.45
 
 
 func _init(kind: Memories.Kind) -> void:
-	texture = STAR if kind in PROUD else (HEART if Memories.EFFECT[kind] > 0.0 else TEAR)
+	texture = STAR if kind in PROUD else ANGER if kind in ANGRY else (HEART if Memories.EFFECT[kind] > 0.0 else TEAR)
 	billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	pixel_size = 0.0036
 	position.y = HEAD

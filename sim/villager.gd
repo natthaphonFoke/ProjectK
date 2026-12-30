@@ -27,7 +27,7 @@ const SAVED_FIELDS: Array[String] = [
 	"hero", "valor", "skill_wait", "spirit", "next_task",
 	"talent", "gift", "ambition", "dream", "lesson", "trade", "trade_days",
 	"labor", "sold", "idle", "meals", "purse", "unpaid", "shame", "post", "post_days", "served", "craze", "mastery", "mentor", "is_master",
-	"ill", "cure", "care", "well_until", "helped", "shift",
+	"ill", "cure", "care", "well_until", "helped", "shift", "owed",
 ]
 
 var id: int
@@ -109,6 +109,8 @@ var idle := 0.0
 var meals := 0
 ## เงินเก็บ
 var purse := 0
+## เศษค่าข้าวที่ยังไม่ครบหนึ่งเหรียญ (Discipline)
+var owed := 0.0
 ## จำนวนวันที่ทำงานแล้วไม่ได้ค่าจ้าง
 var unpaid := 0
 ## เพื่อนบ้านไม่พอใจเรื่องไม่ช่วยงานมากี่วัน
