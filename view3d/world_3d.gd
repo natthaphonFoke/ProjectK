@@ -26,6 +26,8 @@ const PICK_PIXELS := 26.0
 ## ความสูงของชานหอยาม
 const TOWER_TOP := 3.4
 ## ชั่วโมงที่วิหารตีระฆัง
+## รัศมีเส้นลานดวล หน่วยเป็นช่อง คนมุงยืนอยู่นอกเส้น
+const DUEL_RING := 1.55
 const BELL_HOURS: Array[int] = [7, 12, 18]
 
 var camera := GameCamera3D.new()
@@ -38,6 +40,7 @@ var _preview := MarksView.new(0.055)
 var _cursor := ChalkRing.new()
 ## เส้นทองรอบบ้านที่เปิดการ์ดอยู่
 var _chosen := ChalkRing.new(Color("ffd45e"))
+var _duel_ring := ChalkRing.new(Color("fff3d6"))
 var _buildings: Dictionary[int, BuildingView3D] = {}
 var _villagers: Array[VillagerView3D] = []
 ## งานวาดที่ค้างหลังเมืองเปลี่ยน ทำเฟรมละอย่าง เกมจึงไม่กระตุกตอนวางของ
@@ -296,6 +299,7 @@ func _watch_battle() -> void:
 			if view.villager == victim:
 				view.be_hit())
 	_watch_heroes()
+	_watch_duels()
 	_sim.battle.tower_shot.connect(func(tower: Building, enemy: Foe, is_hit: bool) -> void:
 		var goal := Grid3D.to_world(enemy.position)
 		add_child(ShotView.new(Grid3D.to_world(tower.middle()) + Vector3(0, TOWER_TOP, 0), goal))
@@ -333,6 +337,45 @@ func _watch_heroes() -> void:
 		change.connect(func(who: Villager) -> void:
 			add_child(SkillEffect.glory(Grid3D.to_world(who.position))))
 	_sim.heroes.risen.connect(func(_who: Villager) -> void: _sounds.event(&"glory"))
+
+
+## ผู้ท้าไม่ได้อยู่ในรายชื่อชาวบ้าน จึงสร้างและลบภาพตามคำท้า เปิดเซฟกลางคันก็มีเขายืนอยู่
+func _watch_duels() -> void:
+	var duels := _sim.duels
+	add_child(_duel_ring)
+	if duels.guest:
+		_add_villager(duels.guest.who)
+	_show_duel_ring()
+	duels.coming.connect(func(rival: Rival) -> void: _add_villager(rival.who))
+	duels.left.connect(func(rival: Rival) -> void: _remove_villager(rival.who))
+	duels.came.connect(func(_rival: Rival) -> void: _sounds.event(&"horn_short"))
+	for change: Signal in [duels.accepted, duels.ended, duels.called_off, duels.left]:
+		change.connect(func(_a: Variant = null, _b: Variant = null) -> void: _show_duel_ring())
+	duels.struck.connect(func(who: Villager, other: Villager, is_hit: bool, is_skill: bool) -> void:
+		var place := Grid3D.to_world(other.position)
+		if Battle.reach_of(who) > Battle.REACH:
+			_shoot(who, place, is_skill)
+		if is_skill:
+			add_child(SkillEffect.glint(place, who.hero))
+			_view_of(who).shout(Heroes.SKILL_NAMES[who.hero])
+		if is_hit:
+			_view_of(other).be_hit()
+			_sounds.strike(&"hit", place))
+	duels.rallied.connect(func(who: Villager) -> void: _view_of(who).shout("ฮึดสู้!", SkillEffect.GOLD))
+	duels.ended.connect(func(result: Dictionary) -> void:
+		var winner := _sim.battle.villager(result.champion.id) if result.won else duels.guest.who
+		if winner:
+			add_child(SkillEffect.glory(Grid3D.to_world(winner.position)))
+		_sounds.event(&"glory"))
+
+
+## เส้นชอล์กรอบลานตั้งแต่รับคำท้าจนดวลจบ
+func _show_duel_ring() -> void:
+	var is_on := _sim.duels.state in [Duels.State.GATHERING, Duels.State.FIGHTING, Duels.State.BOWING]
+	var corners := PackedVector2Array()
+	for i in 12 if is_on else 0:
+		corners.append(_sim.duels.middle() + Vector2.from_angle(TAU * i / 12.0) * DUEL_RING)
+	_duel_ring.outline(corners)
 
 
 func _view_of(who: Villager) -> VillagerView3D:

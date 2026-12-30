@@ -45,7 +45,7 @@ const SIDES: Dictionary[StringName, Ground] = {
 	BuildingTypes.MINE: Ground.WORK, BuildingTypes.SMITHY: Ground.WORK, BuildingTypes.SCHOOL: Ground.HOME, BuildingTypes.CHAPEL: Ground.HOME,
 	BuildingTypes.FOUNTAIN: Ground.HOME, BuildingTypes.THEATER: Ground.HOME, BuildingTypes.WATCHTOWER: Ground.WORK, BuildingTypes.CASTLE: Ground.HOME,
 	BuildingTypes.KITCHEN: Ground.HOME, BuildingTypes.CARVER: Ground.HOME, BuildingTypes.TAILOR: Ground.HOME, BuildingTypes.ARMORY: Ground.HOME,
-	BuildingTypes.HERBALIST: Ground.HOME, BuildingTypes.BELL_HALL: Ground.HOME, BuildingTypes.GUARD_HALL: Ground.HOME, BuildingTypes.INFIRMARY: Ground.HOME,
+	BuildingTypes.HERBALIST: Ground.HOME, BuildingTypes.BELL_HALL: Ground.HOME, BuildingTypes.GUARD_HALL: Ground.HOME, BuildingTypes.INFIRMARY: Ground.HOME, BuildingTypes.GUILD_HALL: Ground.HOME,
 }
 ## สวนกว้างกว่าลานโรงงาน
 const REACH: Dictionary[Ground, int] = {Ground.HOME: 2, Ground.WORK: 1, Ground.FARM: 1}

@@ -267,4 +267,5 @@ func _tell(foes: Dictionary, people: Array[Villager], tally: Dictionary[int, Dic
 		champion.deeds[Battle.Deed.CHAMPION] = champion.deeds.get(Battle.Deed.CHAMPION, 0) + 1
 		_sim.memories.record(champion, Memories.Kind.CHAMPION, " ".join(foes.keys().map(func(kind: int) -> String: return Foe.NAMES[kind])))
 		_sim.heroes.gain(champion, VALOR)
+		_sim.guild.credit(champion, Guild.CHAMPION_GLORY)
 	return story

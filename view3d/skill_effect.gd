@@ -20,6 +20,15 @@ static func at_target(place: Vector3, kind: int) -> SkillEffect:
 	return effect
 
 
+## ท่าเด็ดในลานดวล วงเล็กพอไม่บังคนมุง
+static func glint(place: Vector3, kind: int) -> SkillEffect:
+	var effect := SkillEffect.new()
+	effect.position = place
+	effect._spread(1.6, COLORS[kind])
+	effect._burst(COLORS[kind], 12, false)
+	return effect
+
+
 ## ตอนกลายเป็นฮีโร่หรือขึ้นระดับ
 static func glory(place: Vector3) -> SkillEffect:
 	var effect := SkillEffect.new()

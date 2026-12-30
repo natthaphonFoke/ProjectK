@@ -17,9 +17,10 @@ const MOST_FRIENDS := 7
 
 const DEED_NAMES: Dictionary[int, String] = {
 	Battle.Deed.FOUGHT: "สู้ %d ครั้ง", Battle.Deed.FELLED: "ล้มศัตรู %d", Battle.Deed.SAVED: "ช่วยชีวิต %d คน",
-	Battle.Deed.CHAMPION: "เป็นยอดนักสู้ %d ศึก"}
+	Battle.Deed.CHAMPION: "เป็นยอดนักสู้ %d ศึก", Battle.Deed.DUEL_WON: "ชนะดวล %d ครั้ง"}
 const DEED_GLYPHS: Dictionary[int, StringName] = {Battle.Deed.FOUGHT: &"shield", Battle.Deed.FELLED: &"swords", Battle.Deed.SAVED: &"heart",
-	Battle.Deed.CHAMPION: &"star"}
+	Battle.Deed.CHAMPION: &"star", Battle.Deed.DUEL_WON: &"stance_press"}
+const BADGES: Array[StringName] = [&"rank_wood", &"rank_bronze", &"rank_silver", &"rank_gold"]
 
 var person: Villager
 var _sim: Simulation
@@ -339,6 +340,11 @@ func _path_text(ready: float) -> String:
 
 func _show_deeds() -> void:
 	_clear(_deeds)
+	if Guild.is_member(person):
+		var badge := Kit.image(Kit.glyph(BADGES[person.rank]), 24.0)
+		badge.tooltip_text = "สมาชิกกิลด์นักผจญภัย %s ผลงาน %d%s" % [Guild.RANKS[person.rank], int(person.glory),
+			"\nอีก %d ได้%s" % [Guild.short_of(person), Guild.RANKS[person.rank + 1]] if Guild.short_of(person) > 0 else ""]
+		_deeds.add_child(badge)
 	for kind: Potions.Kind in Potions.Kind.values():
 		if Potions.carried(person, kind) > 0:
 			var bottle := Kit.image(Kit.potion(kind), 20.0)

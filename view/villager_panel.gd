@@ -307,6 +307,16 @@ static func activity(villager: Villager) -> String:
 			return "กำลังวิ่งไปช่วยดับไฟ"
 		Villager.Task.DOUSE:
 			return "กำลังสาดน้ำดับไฟ"
+		Villager.Task.JOIN_GUILD:
+			return "กำลังไปสมัครที่หอกิลด์" if villager.is_walking() else "เขียนใบสมัครที่หอกิลด์"
+		Villager.Task.GO_TO_DUEL:
+			return "กำลังไปรับคำท้า" if villager.is_walking() else "ยืนรอในลานดวล"
+		Villager.Task.DUEL:
+			return "กำลังดวล"
+		Villager.Task.GO_TO_CHEER:
+			return "กำลังไปดูคู่ดวล"
+		Villager.Task.CHEER:
+			return "มุงดูและเชียร์คู่ดวล"
 		Villager.Task.GO_TO_TAVERN:
 			return "กำลังไปโรงเตี๊ยม"
 		Villager.Task.DRINK:

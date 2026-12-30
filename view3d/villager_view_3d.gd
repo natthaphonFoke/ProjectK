@@ -313,7 +313,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	_missed = 0.0
 	var skill := villager.best_skill()
 	if skill == -1:
-		skill = villager.id % Skills.Kind.size()
+		skill = posmod(villager.id, Skills.Kind.size())
 	if skill != _look or villager.hero != _hero:
 		_dress(skill)
 	if not Look.painted:
@@ -419,6 +419,17 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.FIGHT:
 		pose = fight_pose
 		rate *= 1.25
+	elif villager.task == Villager.Task.DUEL or (_sim.duels.state == Duels.State.BOWING and _sim.duels.foe_of(villager)):
+		# จบแล้วคนชนะโบกมือ คนแพ้ยืนรับ
+		var is_over := _sim.duels.state == Duels.State.BOWING
+		pose = fight_pose if not is_over else &"sing" if _sim.duels.is_winner(villager) else &"idle"
+		rate *= 1.0 if is_over else 1.15
+	elif villager.task == Villager.Task.CHEER:
+		# โห่เชียร์เป็นพักๆ ไม่พร้อมกัน
+		var is_loud := _sim.duels.state != Duels.State.GATHERING and fmod(_sim.ticks * Simulation.STEP + villager.id * 1.7, 5.0) < 3.0
+		pose = &"sing" if is_loud else &"idle"
+		tool = &""
+		rate *= 1.3
 	elif villager.task == Villager.Task.STUDY and villager.craze != Obsession.Craze.BLADE:
 		pose = &"chop" if villager.craze == Obsession.Craze.FORGE else &"work"
 		tool = &"pick" if villager.craze == Obsession.Craze.FORGE else &""
@@ -468,6 +479,10 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif yard:
 		var look := Vector2(yard.cell) - place
 		_face(atan2(look.x, look.y), turn)
+	elif villager.task in Duels.TASKS or _sim.duels.foe_of(villager):
+		var other := _sim.duels.foe_of(villager)
+		var toward := (other.position if other else _sim.duels.middle()) - place
+		_face(atan2(toward.x, toward.y), minf(turn * 1.4, 1.0))
 	elif villager.target and _sim.raids.foe(villager.target):
 		var enemy := _sim.raids.foe(villager.target).position - place
 		_face(atan2(enemy.x, enemy.y), minf(turn * 1.4, 1.0))
@@ -544,7 +559,7 @@ func _needs_lantern() -> bool:
 		return true
 	if villager.shift == Villager.Shift.DAY and villager.task != Villager.Task.GO_TO_TAVERN or villager.indoors or not Rest.is_late(_sim.hour()):
 		return false
-	return villager.task not in Battle.TASKS and villager.task not in Water.TASKS and villager.task not in [Villager.Task.SLEEP, Villager.Task.DRINK] and (villager.task != Villager.Task.PERFORM or villager.is_walking())
+	return villager.task not in Battle.TASKS and villager.task not in Water.TASKS and villager.task != Villager.Task.DUEL and villager.task not in [Villager.Task.SLEEP, Villager.Task.DRINK] and (villager.task != Villager.Task.PERFORM or villager.is_walking())
 
 
 ## ถังแกว่งตามก้าว ตอนตักน้ำถังวางอยู่ที่พื้นข้างหน้า และมีน้ำเมื่อหาบกลับ
@@ -652,6 +667,8 @@ func _show_health() -> void:
 	if _call.visible:
 		_call.position.y = 1.25 + 0.08 * sin(Time.get_ticks_msec() * 0.008)
 		_bar.show_part(villager.down_time / _sim.battle.rescue_time(), HealthBar.HELP)
+	elif villager.task == Villager.Task.DUEL:
+		_bar.show_part(_sim.duels.stamina_of(villager), HealthBar.PEOPLE)
 	elif villager.health < 0.995 and villager.task == Villager.Task.FIGHT or villager.health < Battle.FIT and not villager.indoors:
 		_bar.show_part(villager.health, HealthBar.PEOPLE)
 	else:

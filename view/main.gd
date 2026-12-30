@@ -75,6 +75,7 @@ var _job_board: JobBoard
 @onready var _fight_panel: FightPanel = $UI/FightPanel
 @onready var _map_panel: WorldMapPanel = $UI/WorldMapPanel
 @onready var _story_panel: StoryPanel = $UI/StoryPanel
+var _duel_panel: DuelPanel
 @onready var _clock: ClockPanel = $UI/Clock
 @onready var _compass: Compass = $UI/Compass
 @onready var _guide: GuidePanel = $UI/Side/GuidePanel
@@ -467,6 +468,42 @@ func _watch_trips() -> void:
 		_messages.post("%sกลับถึงเมืองแล้ว%s" % [_trip_name(trip), " ได้ " + " ".join(brought) if brought else ""], Kit.GOOD))
 
 
+## กิลด์ คำท้าดวล และผลของการดวล
+func _watch_duels() -> void:
+	sim.guild.enabled = true
+	sim.duels.enabled = true
+	_duel_panel = DuelPanel.new()
+	$UI/StoryPanel.add_sibling(_duel_panel)
+	_duel_panel.setup(sim)
+	_duel_panel.look_requested.connect(_world.look_at_cell)
+	sim.guild.joined.connect(func(who: Villager) -> void:
+		_messages.post("%s เข้ากิลด์นักผจญภัยแล้ว" % who.name, Kit.GOOD))
+	sim.guild.ranked.connect(func(who: Villager) -> void:
+		_messages.post("%s ได้%sของกิลด์" % [who.name, Guild.RANKS[who.rank]], Kit.TITLE))
+	sim.duels.coming.connect(func(rival: Rival) -> void:
+		_messages.post("%s ฮีโร่จาก%s กำลังเดินเข้าเมืองมา" % [rival.title(), Region.NAMES[rival.place]], Kit.TITLE))
+	sim.duels.came.connect(func(rival: Rival) -> void:
+		_speed_bar.slow_down()
+		_news.fold()
+		_messages.post("%s มาท้าดวลคนเก่งของเมือง" % rival.title(), Kit.TITLE))
+	sim.duels.accepted.connect(func(who: Villager, rival: Rival) -> void:
+		_world.look_at_cell(sim.duels.ring)
+		_messages.post("%s รับคำท้าของ %s" % [who.name, rival.who.name], Kit.TITLE))
+	sim.duels.refused.connect(func(rival: Rival) -> void:
+		_messages.post("%s เข้าใจและขอตัวกลับ%s ไว้วันหลังจะแวะมาใหม่" % [rival.who.name, Region.NAMES[rival.place]], Kit.SOFT))
+	sim.duels.began.connect(func(_who: Villager, _rival: Rival) -> void: _speed_bar.slow_down())
+	sim.duels.called_off.connect(func(_rival: Rival) -> void:
+		_messages.post("ยกเลิกการดวล ไม่มีใครแพ้ใครชนะ", Kit.SOFT))
+	sim.duels.ended.connect(func(result: Dictionary) -> void:
+		var who := sim.battle.villager(result.champion.id)
+		if result.won:
+			_news.announce(Announcer.Kind.HERO, "ดวลชนะ %s" % result.rival, who.name, who)
+			_messages.post("★ %s เมืองได้ %d เหรียญ ตัวแทนได้ %d" % [Duels.headline(result), result.coins, result.share], Kit.GOOD)
+		else:
+			_news.announce(Announcer.Kind.LOSS, "แพ้ดวลอย่างสมศักดิ์ศรี", who.name, who)
+			_messages.post("%s เมืองเสียเดิมพัน %d เหรียญ แต่ได้ประสบการณ์กลับมา" % [Duels.headline(result), -result.coins], Kit.WARN))
+
+
 func _watch_stories() -> void:
 	_story_panel.setup(sim)
 	sim.stories.came.connect(_speed_bar.slow_down)
@@ -476,6 +513,7 @@ func _watch_stories() -> void:
 	sim.notices.enabled = true
 	sim.fitness.enabled = true
 	sim.potions.enabled = true
+	_watch_duels()
 	var initiative_panel := InitiativePanel.new()
 	$UI/Side.add_child(initiative_panel)
 	initiative_panel.setup(sim)
@@ -819,6 +857,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_close_windows(null)
 
 
+## สมาชิกเรียงตามผลงาน และข่าวของผู้ท้าดวล
+func _guild_text() -> String:
+	var members := sim.guild.members()
+	var lines := PackedStringArray(["สมาชิก %d คน" % members.size() if members else "ยังไม่มีสมาชิก คนกล้าที่มีเงิน %d เหรียญเหลือใช้จะมาสมัครเอง" % Guild.FEE])
+	for who in members.slice(0, 5):
+		lines.append("%s %s ผลงาน %d" % [who.name, Guild.RANKS[who.rank], int(who.glory)])
+	for rival: Rival in sim.duels.rivals.values():
+		if rival.won + rival.lost > 0:
+			lines.append("%s จาก%s เมืองเราชนะ %d แพ้ %d" % [rival.title(), Region.NAMES[rival.place], rival.lost, rival.won])
+	return "\n" + "\n".join(lines)
+
+
 func _potions_text() -> String:
 	var lines := PackedStringArray()
 	for kind: Potions.Kind in Potions.Kind.values():
@@ -847,6 +897,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	var building := sim.town.building_at(_world.hovered_cell())
 	if villager == null and _world is World3DView and _world.hovered_foe():
 		_team_panel.open_raid()
+	elif villager and sim.duels.guest and villager == sim.duels.guest.who:
+		if not _duel_panel.open():
+			_messages.post("%s ฮีโร่จาก%s" % [sim.duels.guest.title(), Region.NAMES[sim.duels.guest.place]], Kit.TITLE)
 	elif villager and _modes.mode == ModeBar.Mode.TALK:
 		_talk_to(villager)
 	elif villager:
@@ -968,6 +1021,8 @@ func _update_info() -> void:
 		info += "\n%s: %s" % [Shops.TITLES[building.type], ", ".join(staff) if staff else "ยังไม่มีคนทำ"]
 	if building and building.type == BuildingTypes.HERBALIST and sim.potions.enabled:
 		info += _potions_text()
+	if building and building.type == BuildingTypes.GUILD_HALL and sim.guild.enabled:
+		info += _guild_text()
 	if building and building.type == BuildingTypes.COTTAGE:
 		if building.tier > 0:
 			var uses := Taxes.uses_of(building)

@@ -12,7 +12,7 @@ signal saved(villager: Villager, helper: Villager)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
 enum Order { NONE, DEFEND, ATTACK, RETREAT }
-enum Deed { FOUGHT, FELLED, SAVED, CHAMPION }
+enum Deed { FOUGHT, FELLED, SAVED, CHAMPION, DUEL_WON }
 
 const TASKS: Array[Villager.Task] = [Villager.Task.FIGHT, Villager.Task.MUSTER, Villager.Task.FLEE, Villager.Task.HIDE,
 	Villager.Task.DOWN, Villager.Task.GO_TO_RESCUE, Villager.Task.CARRY, Villager.Task.RECOVER]
@@ -88,6 +88,7 @@ var _rest: Rest
 var heroes: Heroes
 var fitness: Fitness
 var potions: Potions
+var guild: Guild
 
 
 func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rng: RandomNumberGenerator, memories: Memories,
@@ -528,6 +529,8 @@ func _hurt(who: Villager, enemy: Foe, power: float) -> void:
 	if enemy.health <= 0.0:
 		who.deeds[Deed.FELLED] = who.deeds.get(Deed.FELLED, 0) + 1
 		_memories.record(who, Memories.Kind.FELLED, Foe.NAMES[enemy.kind])
+		if guild:
+			guild.reward(who, enemy.kind)
 		heroes.gain(who, Heroes.FELL_VALOR)
 		heroes.spark(who)
 

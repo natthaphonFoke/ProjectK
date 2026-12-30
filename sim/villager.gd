@@ -8,7 +8,8 @@ enum Task { NONE, GO_TO_WORK, GATHER, HAUL, GO_TO_EAT, EAT,
 	FIGHT, MUSTER, FLEE, HIDE, DOWN, GO_TO_RESCUE, CARRY, RECOVER,
 	PATROL, GO_TO_TRAIN, TRAIN, TEACH, LEARN,
 	FETCH_INPUT, CARRY_INPUT, CRAFT, GO_TO_TAVERN, DRINK, SET_OUT, GO_TO_FESTIVAL, CELEBRATE, SIT, LOAF,
-	GO_TO_WATER, DRAW_WATER, BRING_WATER, GO_TO_SHOP, SHOP, PERFORM, GO_TO_STUDY, STUDY, GO_TO_CARE, CARE, GO_TO_FIRE, DOUSE }
+	GO_TO_WATER, DRAW_WATER, BRING_WATER, GO_TO_SHOP, SHOP, PERFORM, GO_TO_STUDY, STUDY, GO_TO_CARE, CARE, GO_TO_FIRE, DOUSE,
+	JOIN_GUILD, GO_TO_DUEL, DUEL, GO_TO_CHEER, CHEER }
 ## เหตุผลที่เลือกงานล่าสุด หรือที่ไม่มีงานทำ
 enum Reason { NONE, ONLY_JOB, FAMINE, NEEDED, SKILLED, NEAR, NO_JOBS, STOCK_FULL, BUILDING, TRADE }
 ## ช่วงเวลาที่ทำงาน (Shifts)
@@ -28,7 +29,7 @@ const SAVED_FIELDS: Array[String] = [
 	"talent", "gift", "ambition", "dream", "lesson", "trade", "trade_days",
 	"labor", "sold", "idle", "meals", "purse", "unpaid", "shame", "post", "post_days", "served", "craze", "mastery", "mentor", "is_master",
 	"ill", "cure", "care", "well_until", "helped", "shift", "owed",
-	"strength", "agility", "vigor", "gear", "boost", "boost_left", "course", "potions", "tonic_left", "life",
+	"strength", "agility", "vigor", "gear", "boost", "boost_left", "course", "potions", "tonic_left", "life", "rank", "glory",
 ]
 
 var id: int
@@ -123,6 +124,9 @@ var boost_left := 0.0
 ## ขวดยาที่พก (Potions.Kind -> จำนวน) และยาเพิ่มแรงยังมีฤทธิ์กี่วินาที
 var potions: Dictionary[int, int] = {}
 var tonic_left := 0.0
+## ตรากิลด์ (Guild.RANKS) -1 คือไม่ได้เป็นสมาชิก และผลงานสะสม
+var rank := -1
+var glory := 0.0
 ## คุณภาพชีวิตช่วงหลัง 0 ถึง 1 ระบบ Fitness คิดให้ใหม่เรื่อยๆ
 var life := 0.0
 ## อย่างที่กำลังจ่ายเงินฝึกอยู่ -1 คือซ้อมเองตามปกติ

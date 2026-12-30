@@ -7419,3 +7419,190 @@ func test_every_post_can_say_what_it_makes() -> void:
 	for post: StringName in Shops.SERVICES + Shops.TYPES + ([&""] as Array[StringName]):
 		who.post = post
 		check(VillagerPanel._making(who) != "", "work left over after a new job as %s" % post)
+
+
+# ===== หอกิลด์และผู้ท้าดวล (T113 เฟส 8)
+
+func _duel_town(with_hall := true) -> Simulation:
+	var sim := _open_town(1)
+	sim.shops.enabled = true
+	sim.fitness.enabled = true
+	sim.guild.enabled = true
+	sim.duels.enabled = true
+	sim.raids.level = Raids.Level.CALM
+	if with_hall:
+		_place(sim, BuildingTypes.GUILD_HALL)
+	for i in 2:
+		sim.villagers[i].hero = [Heroes.Kind.SWORDSMAN, Heroes.Kind.HAMMER][i]
+		sim.villagers[i].traits.assign([Traits.Kind.BRAVE])
+	sim.trade.coins = 400
+	sim.ticks = Raids.tick_of(Duels.FIRST_DAY, 9.0)
+	return sim
+
+
+func test_the_brave_join_the_guild_and_earn_ranks() -> void:
+	var sim := _duel_town()
+	var hero := sim.villagers[0]
+	hero.purse = Guild.FEE
+	var is_asking := func(who: Villager) -> bool:
+		for i in 40:
+			sim.ticks += 1
+			if sim.guild.seek(who, 12.0):
+				return true
+		return false
+	check(not is_asking.call(hero), "the last coins stay with him")
+	hero.purse = 40
+	sim.villagers[2].purse = 40
+	sim.villagers[2].traits.assign([Traits.Kind.TIMID])
+	check(not is_asking.call(sim.villagers[2]), "the timid do not ask")
+	var coins := sim.trade.coins
+	check(is_asking.call(hero) and hero.task == Villager.Task.JOIN_GUILD, "he goes to the hall")
+	hero.position = Vector2(hero.work_cell)
+	hero.path.clear()
+	for i in 200:
+		if hero.task == Villager.Task.JOIN_GUILD:
+			sim.guild.advance(hero, Simulation.STEP)
+	check(hero.rank == 0 and hero.purse == 40 - Guild.FEE and sim.trade.coins == coins + Guild.FEE, "pays the fee and gets a wooden badge")
+	check(not is_asking.call(hero), "once is enough")
+	sim.guild.reward(hero, Foe.Kind.WOLF)
+	check(hero.purse == 40 - Guild.FEE + Guild.BOUNTY[Foe.Kind.WOLF] and hero.glory == Guild.FELL_GLORY, "a bounty for each foe")
+	sim.guild.credit(hero, Guild.GLORY[1])
+	check(hero.rank == 1 and Guild.bounty_of(hero, Foe.Kind.WOLF) > Guild.BOUNTY[Foe.Kind.WOLF], "a better badge pays better")
+	check(sim.guild.members().size() == 1 and sim.guild.members()[0] == hero and Guild.short_of(hero) > 0, "one member")
+	var before := hero.purse
+	sim.guild.reward(sim.villagers[1], Foe.Kind.OGRE)
+	check(sim.villagers[1].purse == 0 or sim.villagers[1].glory == 0.0, "others fight for free")
+	sim.town.demolish(sim.guild.hall().origin)
+	sim.guild.reward(hero, Foe.Kind.OGRE)
+	check(hero.purse == before and hero.rank == 1, "no hall, no pay, but the badge stays")
+
+
+func test_a_rival_comes_and_waits_for_an_answer() -> void:
+	var sim := _duel_town(false)
+	var state := sim._rng.state
+	sim.duels.tick(sim.ticks - sim.ticks % Duels.CHECK_TICKS, Simulation.STEP)
+	check(sim.duels.state == Duels.State.AWAY and sim.duels.next_tick > sim.ticks, "word travels first")
+	check(sim.duels.send(Region.Place.SALT_BAY) and sim.duels.state == Duels.State.COMING, "sets out")
+	check(sim._rng.state == state, "does not touch the dice of the town")
+	check(sim.duels.guest.who not in sim.residents(), "a guest is not one of us")
+	check(_comes(sim, 3000, func() -> bool: return sim.duels.state == Duels.State.ASKING), "walks in and asks")
+	var people := sim.duels.candidates()
+	check(people.size() == 2 and people.all(Heroes.is_hero), "only the heroes may answer")
+	check(sim.duels.known_stance() == -1, "nobody knows how he fights")
+	var best := maxf(sim.duels.chance_of(people[0], Bout.Stance.PRESS), sim.duels.chance_of(people[1], Bout.Stance.PRESS))
+	check(best > 0.3 and best < 0.85, "an even fight: %s" % best)
+	var coins := sim.trade.coins
+	sim.duels.refuse()
+	check(sim.duels.state == Duels.State.LEAVING and sim.trade.coins == coins and sim.region.friendship[Region.Place.SALT_BAY] == 0.0, "no is free")
+	check(_comes(sim, 3000, func() -> bool: return sim.duels.state == Duels.State.AWAY), "and goes home")
+	check(sim.duels.next_tick >= sim.ticks + 3 * roundi(Simulation.DAY_SECONDS / Simulation.STEP), "not again for days")
+
+
+func test_a_duel_is_fought_before_a_crowd_and_nobody_dies() -> void:
+	for wins in 2:
+		var sim := _duel_town()
+		var hero := sim.villagers[0]
+		hero.rank = 0
+		hero.purse = 0
+		sim.duels.send(Region.Place.GREY_MINE)
+		check(_comes(sim, 3000, func() -> bool: return sim.duels.state == Duels.State.ASKING), "asks")
+		var rival := sim.duels.guest
+		check(sim.duels.known_stance() == rival.stance and Bout.BEATS[Duels.answer_to(rival.stance)] == rival.stance, "the guild knows his way")
+		check(not sim.duels.accept(sim.villagers[5], Bout.Stance.PRESS), "not just anyone")
+		var coins := sim.trade.coins
+		var fame := sim.heroes.fame
+		var valor := hero.valor
+		check(sim.duels.accept(hero, Duels.answer_to(rival.stance)), "accepted")
+		check(_comes(sim, 1500, func() -> bool: return sim.duels.state == Duels.State.FIGHTING), "both in the ring")
+		check(sim.duels.crowd().size() >= 3, "people come to watch: %d" % sim.duels.crowd().size())
+		check(sim.duels.foe_of(hero) == rival.who and sim.duels.stamina_of(hero) > 0.0, "face to face")
+		sim.duels.bout.health[wins] = 0.02
+		sim.duels.bout._power[wins] = 0.0
+		check(_comes(sim, 1500, func() -> bool: return sim.duels.state == Duels.State.BOWING), "one yields")
+		var is_won := wins == 1
+		check(sim.duels.is_winner(hero) == is_won and hero.health >= Battle.FIT and hero in sim.villagers, "tired but well")
+		check((sim.trade.coins > coins) == is_won and (hero.purse > 0) == is_won and (sim.heroes.fame > fame) == is_won, "the stake is paid")
+		check(sim.trade.coins >= coins - Duels.STAKE.y, "a small loss")
+		check(hero.valor > valor and sim.region.friendship[Region.Place.GREY_MINE] > 0.0 and (hero.glory > 0.0) == is_won, "both learn, and respect grows")
+		check([rival.lost, rival.won] == [int(is_won), int(not is_won)] and rival.last.name == hero.name, "he will remember")
+		var entry := sim.chronicle.entries[-1]
+		check(entry.kind == Chronicle.Kind.DUEL and entry.story.won == is_won and Duels.story_of(entry.story) != "", "written down: %s" % Chronicle.text(entry))
+		check(_comes(sim, 3000, func() -> bool: return sim.duels.state == Duels.State.AWAY), "goes home")
+		check(sim.villagers.all(func(who: Villager) -> bool: return who.task not in Duels.TASKS), "and so does everyone")
+
+
+func test_a_rival_returns_stronger_and_eases_off_for_a_weak_town() -> void:
+	var sim := _duel_town()
+	sim.duels.send(Region.Place.GRAIN_PLAIN)
+	var rival := sim.duels.guest
+	var first := rival.who.valor
+	rival.last = {"name": "ใคร", "won": false, "day": 4}
+	sim.duels._leave()
+	sim.duels._go_away()
+	for who in sim.villagers.slice(0, 2):
+		who.valor = 200.0
+		who.strength = 6.0
+	sim.duels.send(Region.Place.GRAIN_PLAIN)
+	check(sim.duels.guest == rival and rival.who.valor > first and sim.duels.ease > 0.93, "keeps up with the town: %s %s %s" % [first, rival.who.valor, sim.duels.ease])
+	var second := rival.who.valor
+	sim.duels._leave()
+	sim.duels._go_away()
+	for who in sim.villagers.slice(0, 2):
+		who.valor = 0.0
+		who.strength = 0.0
+	sim.duels.send(Region.Place.GRAIN_PLAIN)
+	check(rival.who.valor == second and sim.duels.ease < 1.0, "never forgets, but holds back")
+
+
+func test_stances_beat_each_other() -> void:
+	var a := Villager.new()
+	a.hero = Heroes.Kind.SWORDSMAN
+	var b := Villager.new()
+	b.hero = Heroes.Kind.SWORDSMAN
+	var even := Bout.chance(a, b)
+	check(even > 0.3 and even < 0.7, "twins are even: %s" % even)
+	for mine: Bout.Stance in Bout.Stance.values():
+		var theirs := Bout.BEATS[mine]
+		check(Bout.chance(a, b, Bout.edges_of(mine, theirs)) > even + 0.1 and Bout.chance(a, b, Bout.edges_of(theirs, mine)) < even - 0.1, "%s wins" % Bout.STANCE_NAMES[mine])
+		check(Bout.edges_of(mine, mine) == Vector2.ONE, "the same way is even")
+	check(Bout.chance(a, b) == even, "the same guess every time")
+
+
+func test_a_raid_stops_the_duel() -> void:
+	var sim := _duel_town()
+	sim.duels.send(Region.Place.SILK_HILL)
+	_wait_for(sim, 3000, func() -> bool: return sim.duels.state == Duels.State.ASKING)
+	sim.duels.accept(sim.villagers[0], Bout.Stance.GUARD)
+	var coins := sim.trade.coins
+	sim.raids.send(Foe.Kind.WOLF, 2)
+	sim.duels.tick(sim.ticks, Simulation.STEP)
+	check(sim.duels.state == Duels.State.LEAVING and sim.trade.coins == coins, "called off, nobody loses")
+	check(sim.villagers.all(func(who: Villager) -> bool: return who.task not in Duels.TASKS), "all hands are free")
+
+
+func test_duels_and_guild_survive_a_save_and_old_saves_open() -> void:
+	var sim := _duel_town()
+	var hero := sim.villagers[0]
+	hero.rank = 1
+	hero.glory = 7.0
+	sim.duels.send(Region.Place.SALT_BAY)
+	_wait_for(sim, 3000, func() -> bool: return sim.duels.state == Duels.State.ASKING)
+	sim.duels.accept(hero, Bout.Stance.FEINT)
+	_wait_for(sim, 1500, func() -> bool: return sim.duels.state == Duels.State.FIGHTING)
+	_run(sim, 20)
+	var data: Dictionary = bytes_to_var(var_to_bytes(sim.to_data()))
+	var copy := Simulation.from_data(data)
+	check(copy.duels.to_data() == sim.duels.to_data() and copy.guild.enabled and copy.villagers[0].rank == 1 and copy.villagers[0].glory == 7.0, "kept in the middle of a fight")
+	_run(sim, 400)
+	_run(copy, 400)
+	check(copy.duels.guest != null and copy.duels.guest.won == sim.duels.guest.won and copy.chronicle.entries[-1].kind == Chronicle.Kind.DUEL, "and ends the same")
+	data = bytes_to_var(var_to_bytes(_duel_town().to_data()))
+	data.erase("duels")
+	data.erase("guild")
+	for person: Dictionary in data.villagers:
+		person.erase("rank")
+		person.erase("glory")
+	var old := Simulation.from_data(data)
+	check(not old.duels.enabled and not old.guild.enabled and old.villagers[0].rank == -1, "an old save opens without them")
+	_run(old, 300)
+	check(old.duels.next_tick == 0 and old.duels.state == Duels.State.AWAY, "and nobody comes")

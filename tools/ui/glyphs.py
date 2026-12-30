@@ -448,6 +448,74 @@ def armor(p):
     p.slab(WOOD_DARK, 25, 62, 75, 72, 4)
 
 
+def medal(p, color, dark, light, stars):
+    """ตรากิลด์: เหรียญกลมห้อยริบบิ้น ดาวเพิ่มตามขั้น"""
+    p.poly(RED, (24, 6), (46, 6), (58, 46), (38, 52))
+    p.poly(BLUE, (76, 6), (54, 6), (42, 46), (62, 52))
+    p.disc(dark, 50, 62, 33)
+    p.disc(color, 50, 62, 26)
+    p.arc(light, 5, 50, 62, 22, 0, 360, 60)
+    for x, y, r in {1: [(50, 63, 17)], 2: [(39, 64, 12), (61, 64, 12)], 3: [(50, 52, 11), (38, 70, 11), (62, 70, 11)]}.get(stars, []):
+        star(p, WHITE, x, y, r, 0.5)
+    if stars == 0:
+        p.line(CREAM, 7, (40, 74), (60, 52))
+        p.line(CREAM, 7, (40, 52), (60, 74))
+
+
+@glyph
+def rank_wood(p):
+    medal(p, WOOD, WOOD_DARK, (208, 158, 110), 0)
+
+
+@glyph
+def rank_bronze(p):
+    medal(p, (214, 134, 84), (154, 86, 56), (240, 182, 138), 1)
+
+
+@glyph
+def rank_silver(p):
+    medal(p, (186, 200, 222), STEEL_DARK, PALE, 2)
+
+
+@glyph
+def rank_gold(p):
+    medal(p, GOLD, (206, 140, 40), (255, 232, 160), 3)
+
+
+@glyph
+def stance_press(p):
+    """บุกหนัก: ดาบพุ่งไปข้างหน้า"""
+    p.poly(PALE, (94, 10), (92, 28), (48, 68), (36, 56), (76, 12))
+    p.line(GOLD, 10, (28, 50), (54, 76))
+    p.line(WOOD_DARK, 10, (36, 68), (20, 84))
+    p.line(RED, 8, (12, 46), (34, 26))
+    p.line(RED, 8, (10, 24), (22, 13))
+
+
+@glyph
+def stance_guard(p):
+    """ตั้งรับ: โล่กลมมีหมุดทอง"""
+    p.disc(WOOD_DARK, 50, 50, 42)
+    p.disc(GREEN, 50, 50, 34)
+    p.poly(CREAM, (44, 17), (56, 17), (56, 83), (44, 83))
+    p.poly(CREAM, (17, 44), (83, 44), (83, 56), (17, 56))
+    p.disc(GOLD, 50, 50, 13)
+
+
+@glyph
+def stance_feint(p):
+    """ล่อหลอก: หน้ากากยิ้มครึ่งหน้า"""
+    p.disc(PURPLE, 29, 43, 24, 21)
+    p.disc(PURPLE, 71, 43, 24, 21)
+    p.slab(PURPLE, 34, 28, 66, 50, 8)
+    p.disc(WHITE, 30, 42, 11, 8)
+    p.disc(WHITE, 70, 42, 11, 8)
+    p.disc(INK, 33, 43, 5)
+    p.disc(INK, 73, 43, 5)
+    p.disc(GOLD, 50, 26, 7)
+    p.line(GOLD, 6, (90, 48), (96, 78))
+
+
 @glyph
 def sound(p):
     p.poly(STEEL, (8, 36), (24, 36), (50, 14), (50, 86), (24, 64), (8, 64))

@@ -33,6 +33,7 @@ const TAUNT_SECONDS := 3.0
 const CROWD_SHARE := 0.6
 
 var potions: Potions
+var guild: Guild
 var _rng: RandomNumberGenerator
 var _memories: Memories
 
@@ -192,6 +193,8 @@ func _hit(trip: Trip, who: Villager, id: int, power: float, by_skill: bool) -> v
 	trip.felled[who.id] = trip.felled.get(who.id, 0) + 1
 	who.deeds[Battle.Deed.FELLED] = who.deeds.get(Battle.Deed.FELLED, 0) + 1
 	_memories.record(who, Memories.Kind.FELLED, Foe.NAMES[trip.foe_kind])
+	if guild:
+		guild.reward(who, trip.foe_kind)
 	felled.emit(trip, id)
 
 

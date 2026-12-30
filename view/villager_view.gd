@@ -76,7 +76,7 @@ func show_at(fraction: float, delta: float) -> void:
 	var frame := int(_time * FRAMES_PER_SECOND[pose]) % FRAMES
 	var look := villager.best_skill()
 	if look == -1:
-		look = villager.id % Skills.Kind.size()
+		look = posmod(villager.id, Skills.Kind.size())
 	_face_direction()
 	if pose != _pose or frame != _frame or look != _look or villager.carried != _drawn_load:
 		_pose = pose

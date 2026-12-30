@@ -17,7 +17,8 @@ enum Kind { FOUNDED, ARRIVED, NEW_HOME, LOST_HOME, SHARED_MEAL, COOKED, SANG, WE
 	NEW_ERA, CASTLE, SAT_BY_FOUNTAIN, FIRST_SNOW, SPRING_CAME, SAT_ON_BENCH, STARGAZED,
 	UNPAID, FED_IDLER, SCOLDED, TURNED_OVER, OWN_SHOP, SAVED_UP, BOUGHT, TALKED, VARIED_MEAL, THEATER_NIGHT,
 	APPRENTICED, BECAME_MASTER, PROUD_OF_PUPIL, LEFT_HOME, FOUGHT_FIRE,
-	ATE_SOUP, NUDGED, CHAMPION, HEARD, FINE_MEAL, RELAXED, GEARED, DISCOVERED, SIPPED }
+	ATE_SOUP, NUDGED, CHAMPION, HEARD, FINE_MEAL, RELAXED, GEARED, DISCOVERED, SIPPED,
+	JOINED_GUILD, RANKED, DUEL_WON, DUEL_LOST, WATCHED_DUEL }
 
 const TEXTS: Array[String] = [
 	"ร่วมก่อตั้งหมู่บ้าน", "ย้ายมาอยู่ที่นี่", "ได้บ้านเป็นของตัวเอง", "เสียบ้านไป",
@@ -37,6 +38,7 @@ const TEXTS: Array[String] = [
 	"เงินหมด ได้กินแค่ข้าวต้มหม้อรวม", "%s เรียกให้ลุกไปช่วยงาน", "เป็นยอดนักสู้ในศึก%s", "ที่เคยบ่นไว้ ตอนนี้มี%sแล้ว",
 	"ได้กิน%sจานพิเศษ", "ได้คลายเครียดที่โรงเตี๊ยม", "ได้ใส่%sของตัวเอง",
 	"คิดค้น%sได้สำเร็จ", "%sช่วยไว้ตอนเจ็บหนัก",
+	"เข้ากิลด์นักผจญภัย", "ได้%sของกิลด์", "ดวลชนะ %s", "แพ้ดวลให้ %s", "ไปเชียร์คู่ดวล",
 ]
 ## ผลต่ออารมณ์ตอนเพิ่งเกิด
 const EFFECT: Array[float] = [0.10, 0.15, 0.25, -0.30, 0.10, 0.08, 0.15, -0.20, -0.35, -0.30, -0.12, 0.30, 0.10, -0.15,
@@ -48,7 +50,8 @@ const EFFECT: Array[float] = [0.10, 0.15, 0.25, -0.30, 0.10, 0.08, 0.15, -0.20, 
 	-0.08, -0.04, -0.10, 0.15, 0.25, 0.25, 0.06, 0.10, 0.07, 0.14,
 	0.20, 0.40, 0.20, -0.08, 0.14,
 	-0.06, -0.04, 0.30, 0.10,
-	0.10, 0.14, 0.18, 0.30, 0.06]
+	0.10, 0.14, 0.18, 0.30, 0.06,
+	0.12, 0.20, 0.28, -0.06, 0.08]
 ## กี่วันจึงหมดผล
 const DAYS: Array[float] = [2.0, 2.0, 3.0, 3.0, 1.0, 1.0, 1.0, 2.0, 4.0, 4.0, 2.0, 3.0, 1.0, 1.0,
 	6.0, 3.0, 2.0, 3.0, 2.0, 1.0, 1.0, 1.0,
@@ -59,12 +62,14 @@ const DAYS: Array[float] = [2.0, 2.0, 3.0, 3.0, 1.0, 1.0, 1.0, 2.0, 4.0, 4.0, 2.
 	1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 1.0, 1.5, 1.0, 1.5,
 	3.0, 6.0, 3.0, 2.0, 2.0,
 	1.0, 0.7, 4.0, 2.0,
-	1.0, 1.5, 3.0, 5.0, 1.0]
+	1.0, 1.5, 3.0, 5.0, 1.0,
+	2.0, 3.0, 4.0, 1.0, 1.0]
 ## เรื่องสำคัญที่ไม่ลืม
 const LASTING: Array[Kind] = [Kind.FOUNDED, Kind.ARRIVED, Kind.NEW_HOME, Kind.LOST_HOME, Kind.NEARLY_STARVED,
 	Kind.LOST_NEIGHBOR, Kind.MASTERED, Kind.LOST_FRIEND, Kind.MADE_FRIEND, Kind.MOVED_AWAY,
 	Kind.FELL, Kind.RESCUED, Kind.SAVED_LIFE, Kind.FELLED, Kind.BECAME_HERO, Kind.NEW_ERA, Kind.CASTLE,
-	Kind.OWN_SHOP, Kind.SAVED_UP, Kind.APPRENTICED, Kind.BECAME_MASTER, Kind.PROUD_OF_PUPIL, Kind.LEFT_HOME, Kind.CHAMPION, Kind.GEARED, Kind.DISCOVERED]
+	Kind.OWN_SHOP, Kind.SAVED_UP, Kind.APPRENTICED, Kind.BECAME_MASTER, Kind.PROUD_OF_PUPIL, Kind.LEFT_HOME, Kind.CHAMPION, Kind.GEARED, Kind.DISCOVERED,
+	Kind.JOINED_GUILD, Kind.RANKED, Kind.DUEL_WON, Kind.DUEL_LOST]
 ## เรื่องที่ได้จากการอยู่กับคนอื่น
 const COMPANY: Array[Kind] = [Kind.SHARED_MEAL, Kind.COOKED, Kind.SANG]
 const MAX_MEMORIES := 24

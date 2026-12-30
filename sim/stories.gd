@@ -103,7 +103,7 @@ func tick(now: int, delta: float) -> void:
 		pending.time_left -= delta
 		if pending.time_left <= 0.0:
 			choose(DEFAULT)
-	elif enabled and now >= next_tick and _sim.raids.is_calm():
+	elif enabled and now >= next_tick and _sim.raids.is_calm() and _sim.duels.state != Duels.State.ASKING:
 		var possible: Array[int] = []
 		for kind: int in Kind.values():
 			if kind not in _recent and can_happen(kind as Kind):

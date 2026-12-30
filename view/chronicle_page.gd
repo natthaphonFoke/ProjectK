@@ -14,7 +14,7 @@ const MARKS: Dictionary[Chronicle.Kind, Array] = {
 	Chronicle.Kind.CONQUERED: [&"swords", Kit.GOOD], Chronicle.Kind.SIEGE: [&"swords", Kit.GOOD], Chronicle.Kind.SAVED: [&"heart", Kit.GOOD],
 	Chronicle.Kind.STARVED: [&"heart", Kit.BAD], Chronicle.Kind.KILLED: [&"heart", Kit.BAD], Chronicle.Kind.LOST_FAR: [&"heart", Kit.BAD],
 	Chronicle.Kind.DIED_ILL: [&"heart", Kit.BAD], Chronicle.Kind.FIRE: [&"alert", Kit.BAD], Chronicle.Kind.FESTIVAL: [&"festival", Kit.INK],
-	Chronicle.Kind.DISCOVERY: [&"potion_heal", Kit.TITLE], Chronicle.Kind.SHOP: [&"hammer", Kit.INK], Chronicle.Kind.STORY: [&"letter", Kit.INK], Chronicle.Kind.HELPED_TOWN: [&"sack", Kit.INK],
+	Chronicle.Kind.DUEL: [&"swords", Kit.TITLE], Chronicle.Kind.DISCOVERY: [&"potion_heal", Kit.TITLE], Chronicle.Kind.SHOP: [&"hammer", Kit.INK], Chronicle.Kind.STORY: [&"letter", Kit.INK], Chronicle.Kind.HELPED_TOWN: [&"sack", Kit.INK],
 	Chronicle.Kind.ARRIVED: [&"people", Kit.SOFT], Chronicle.Kind.MOVED_OUT: [&"leave", Kit.SOFT]}
 
 var _sim: Simulation
@@ -57,7 +57,7 @@ func _fill() -> void:
 			day = page.day
 			var head := Kit.label(day, 14, Kit.TITLE)
 			_list.add_child(head)
-		_list.add_child(_battle(page.entry.story) if page.entry.has("story") else _line(page))
+		_list.add_child(_line(page) if not page.entry.has("story") else _duel(page.entry) if page.entry.kind == Chronicle.Kind.DUEL else _battle(page.entry.story))
 
 
 func _line(page: Dictionary) -> Control:
@@ -72,6 +72,32 @@ func _line(page: Dictionary) -> Control:
 	_wrap(words)
 	row.add_child(words)
 	return row
+
+
+## ตั๋วของการดวล ซ้ายหน้าผู้ท้า ขวาตัวแทนของเมือง
+func _duel(entry: Dictionary) -> Control:
+	var story: Dictionary = entry.story
+	var card := PanelContainer.new()
+	card.theme_type_variation = &"CardPanel"
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 12)
+	card.add_child(row)
+	var rival: Rival = _sim.duels.rivals.get(story.place)
+	row.add_child(Kit.portrait(rival.who, FACE) if rival else Kit.image(Kit.glyph(&"swords"), FACE * 0.8))
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override(&"separation", 0)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(words)
+	var name := Kit.title("%s ท้าดวล" % story.rival, 18)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	Kit.tint(name, Kit.GOOD if story.won else Kit.WARN)
+	words.add_child(name)
+	var body := Kit.label(Duels.story_of(story), SHORT)
+	_wrap(body)
+	words.add_child(body)
+	row.add_child(_person(story.champion, "ชนะดวล" if story.won else "ตัวแทนของเมือง", Bout.STANCE_NAMES[story.stance]))
+	return card
 
 
 ## ตั๋วของศึกใหญ่ ซ้ายหน้าศัตรู กลางเรื่องราว ขวายอดนักสู้
@@ -102,10 +128,15 @@ func _battle(story: Dictionary) -> Control:
 
 
 func _champion(story: Dictionary) -> Control:
+	return _person(story.champion, "ยอดนักสู้", Sagas.feat(story))
+
+
+## หน้าคนที่กดไปดูประวัติได้ กับคำสั้นๆ ข้างๆ
+func _person(about: Dictionary, role: String, note: String) -> Control:
 	var box := HBoxContainer.new()
 	box.custom_minimum_size.x = CHAMPION_WIDTH
 	box.add_theme_constant_override(&"separation", 6)
-	var who := _find(story.champion)
+	var who := _find(about)
 	if who:
 		var face := Kit.portrait(who, FACE)
 		face.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -122,9 +153,9 @@ func _champion(story: Dictionary) -> Control:
 	words.add_theme_constant_override(&"separation", -2)
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(words)
-	words.add_child(Kit.label("ยอดนักสู้", 11, Kit.SOFT))
-	words.add_child(Kit.label(story.champion.name, 15, Kit.TITLE))
-	words.add_child(Kit.label(Sagas.feat(story), 11, Kit.SOFT))
+	words.add_child(Kit.label(role, 11, Kit.SOFT))
+	words.add_child(Kit.label(about.name, 15, Kit.TITLE))
+	words.add_child(Kit.label(note, 11, Kit.SOFT))
 	return box
 
 

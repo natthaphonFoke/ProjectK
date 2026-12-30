@@ -33,6 +33,7 @@ const HERBALIST := &"herbalist"
 const BELL_HALL := &"bell_hall"
 const GUARD_HALL := &"guard_hall"
 const INFIRMARY := &"infirmary"
+const GUILD_HALL := &"guild_hall"
 
 const NAMES: Dictionary[StringName, String] = {
 	TOWN_HALL: "ศาลากลาง",
@@ -65,6 +66,7 @@ const NAMES: Dictionary[StringName, String] = {
 	BELL_HALL: "หอระฆังไฟ",
 	GUARD_HALL: "หอพิทักษ์",
 	INFIRMARY: "เรือนฟื้นฟู",
+	GUILD_HALL: "หอกิลด์",
 }
 
 const SIZES: Dictionary[StringName, int] = {
@@ -98,15 +100,16 @@ const SIZES: Dictionary[StringName, int] = {
 	BELL_HALL: 2,
 	GUARD_HALL: 3,
 	INFIRMARY: 3,
+	GUILD_HALL: 3,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
 const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER, FISHERY, ORCHARD, TRAINING_YARD, BAKERY, PASTURE, WEAVER, TAVERN,
-	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, THEATER, WATCHTOWER, CASTLE, KITCHEN, CARVER, TAILOR, ARMORY, HERBALIST, BELL_HALL, GUARD_HALL, INFIRMARY]
+	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, THEATER, WATCHTOWER, CASTLE, KITCHEN, CARVER, TAILOR, ARMORY, HERBALIST, BELL_HALL, GUARD_HALL, INFIRMARY, GUILD_HALL]
 ## สร้างได้ตั้งแต่ยุคไหน (Eras.Era) ที่ไม่มีในนี้สร้างได้ตั้งแต่เริ่ม
-const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, THEATER: 1, WATCHTOWER: 1, CASTLE: 2, ARMORY: 1, GUARD_HALL: 1, INFIRMARY: 1}
+const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, THEATER: 1, WATCHTOWER: 1, CASTLE: 2, ARMORY: 1, GUARD_HALL: 1, INFIRMARY: 1, GUILD_HALL: 1}
 ## สร้างได้หลังเดียว
-const SINGLE: Array[StringName] = [TOWN_HALL, CASTLE]
+const SINGLE: Array[StringName] = [TOWN_HALL, CASTLE, GUILD_HALL]
 
 ## ค่าก่อสร้าง ถนนสร้างฟรี
 const COSTS: Dictionary[StringName, Dictionary] = {
@@ -140,6 +143,7 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	BELL_HALL: {Goods.Kind.WOOD: 30, Goods.Kind.STONE: 25},
 	GUARD_HALL: {Goods.Kind.WOOD: 45, Goods.Kind.STONE: 50},
 	INFIRMARY: {Goods.Kind.WOOD: 45, Goods.Kind.STONE: 40, Goods.Kind.CLOTH: 6},
+	GUILD_HALL: {Goods.Kind.WOOD: 60, Goods.Kind.STONE: 35, Goods.Kind.CLOTH: 4},
 }
 ## แรงงานก่อสร้าง หน่วยเป็นวินาทีของหนึ่งคน
 const LABOR: Dictionary[StringName, float] = {
@@ -172,6 +176,7 @@ const LABOR: Dictionary[StringName, float] = {
 	BELL_HALL: 90.0,
 	GUARD_HALL: 130.0,
 	INFIRMARY: 130.0,
+	GUILD_HALL: 140.0,
 }
 
 ## ความจุต่อทรัพยากรหนึ่งชนิดที่อาคารเพิ่มให้คลังรวม
@@ -211,6 +216,7 @@ const HINTS: Dictionary[StringName, String] = {
 	BELL_HALL: "ตีระฆังเรียกคนทั้งเมืองมาดับไฟ คนประจำหอดับไฟเก่ง",
 	GUARD_HALL: "ยามเดินตรวจทุกคืน เห็นหัวขโมยก่อนถึงคลัง",
 	INFIRMARY: "ผู้ดูแลทำแผลและคลายความเหนื่อย คนเจ็บที่นอนพักหายเร็วขึ้น คนไม่มีเงินรักษาฟรี",
+	GUILD_HALL: "คนกล้ามาสมัครเอง ล้มศัตรูแล้วได้เงินรางวัลและตราที่สูงขึ้น กิลด์สืบทางของผู้ท้าดวลให้และเพิ่มเงินรางวัลเมื่อชนะ",
 	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",
 }
 ## จำนวนคนที่อยู่ได้

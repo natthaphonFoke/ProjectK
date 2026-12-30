@@ -302,6 +302,12 @@ func room_for_building(plan: Building) -> HomeShift:
 	return quarter.find_room(plan.type, plan.cells(), front)
 
 
+## บ้านที่อยู่นอกช่องของย่านขยับไม่ได้ จึงวางทับไม่ได้
+func _can_move_homes(plan: Building) -> bool:
+	var shift := room_for_building(plan)
+	return shift != null and shift.is_ok
+
+
 ## ทิศที่จะหันถ้าวางตรงนี้
 func planned_facing(cell: Vector2i, turned := -1) -> int:
 	return _facing_of(Rect2i(cell, Vector2i.ONE), turned)
@@ -368,7 +374,7 @@ func check_building(type: StringName, origin: Vector2i, over_homes := true) -> B
 		return BuildError.NO_SHORE
 	if over_homes and quarter.makes_room:
 		var plan := plan_building(type, origin)
-		if not homes_under(plan).is_empty() and not room_for_building(plan).is_ok:
+		if not homes_under(plan).is_empty() and not _can_move_homes(plan):
 			return BuildError.NO_ROOM
 	if not stock.missing(BuildingTypes.cost_of(type)).is_empty():
 		return BuildError.CANT_AFFORD
@@ -384,7 +390,7 @@ func check_free(plan: Building) -> BuildError:
 	if plan.cells().any(func(cell: Vector2i) -> bool: return world.in_bounds(cell) and is_hidden(cell)):
 		return BuildError.IN_FOG
 	var error := room_for(plan)
-	if error == BuildError.OK and not homes_under(plan).is_empty() and quarter.makes_room and not room_for_building(plan).is_ok:
+	if error == BuildError.OK and not homes_under(plan).is_empty() and quarter.makes_room and not _can_move_homes(plan):
 		return BuildError.NO_ROOM
 	if error == BuildError.OK and not stock.missing(BuildingTypes.cost_of(plan.type)).is_empty():
 		return BuildError.CANT_AFFORD
