@@ -49,6 +49,9 @@ var _buildings: Dictionary[int, BuildingView3D] = {}
 var _villagers: Array[VillagerView3D] = []
 ## งานวาดที่ค้างหลังเมืองเปลี่ยน ทำเฟรมละอย่าง เกมจึงไม่กระตุกตอนวางของ
 var _chores: Array[Callable] = []
+## เวลาประกอบบ้านต่อเฟรม (ไมโครวินาที) บ้านที่เหลือรอใน _late เฟรมละส่วน จนครบจึงทำงานอื่นใน _chores ต่อ
+const RAISE_TIME := 6000
+var _late: Dictionary[int, bool] = {}
 var _yards: Dictionary[Vector2i, YardView3D] = {}
 var _foes: Dictionary[int, FoeView3D] = {}
 ## กำลังล้มลง ไม่อยู่ในเกมแล้ว
@@ -225,8 +228,9 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.world.land_changed.connect(_reshape_land.bind(nature))
 	add_child(_lots)
 	_lots.setup(sim, build)
-	sim.town.quarter.planned.connect(_show_lots)
-	sim.town.changed.connect(_show_lots)
+	# ผังเปลี่ยนแล้ว บ้านตัวอย่างขึ้นในเฟรมถัดไป
+	sim.town.quarter.planned.connect(func() -> void: _lots.is_waiting = true)
+	sim.town.changed.connect(func() -> void: _lots.is_waiting = true)
 	_show_lots()
 	sim.zones.changed.connect(_show_zones)
 	_show_zones()
@@ -608,7 +612,11 @@ func _show_carts(fraction: float, delta: float) -> void:
 
 
 func show_villagers(fraction: float, delta: float) -> void:
-	if not _chores.is_empty():
+	if _lots.is_waiting:
+		_show_lots()
+	if not _late.is_empty():
+		_raise_late()
+	elif not _chores.is_empty():
 		_chores.pop_front().call()
 	for view in _villagers:
 		# ดูทั้งเท้าและหัว คนที่ขอบจอล่างอาจเห็นแค่หัว
@@ -793,16 +801,9 @@ func _sync_buildings(animate: bool) -> void:
 		if not _sim.town.buildings.has(id):
 			_buildings[id].queue_free()
 			_buildings.erase(id)
+	_late.clear()
 	for id in _sim.town.buildings:
-		var is_new := not _buildings.has(id)
-		if is_new:
-			_buildings[id] = BuildingView3D.new(_sim.town.buildings[id])
-			add_child(_buildings[id])
-		var building: Building = _sim.town.buildings[id]
-		_buildings[id].refresh(_sim.town.tier_of(building), _sim.town.site_of(building))
-		_light(_buildings[id])
-		if is_new and animate and _sim.town.buildings[id].is_done():
-			_buildings[id].rise()
+		_sync_building(id, animate, 0 if animate else -1)
 	for yard: YardView3D in _yards.values():
 		yard.queue_free()
 	_yards.clear()
@@ -813,10 +814,39 @@ func _sync_buildings(animate: bool) -> void:
 		add_child(view)
 
 
+## from คือเวลาที่เริ่มเฟรมนี้ หลังที่ต้องประกอบใหม่เกินเวลาแล้วรอเฟรมหน้า 0 คือรอทุกหลัง -1 คือทำทันทีทุกหลัง
+func _sync_building(id: int, animate: bool, from: int) -> void:
+	var building: Building = _sim.town.buildings[id]
+	var tier := _sim.town.tier_of(building)
+	var site := _sim.town.site_of(building)
+	if from >= 0 and Time.get_ticks_usec() - from > RAISE_TIME and not BuildingModels.is_ready(building, tier, site):
+		_late[id] = true
+		return
+	_late.erase(id)
+	var is_new := not _buildings.has(id)
+	if is_new:
+		_buildings[id] = BuildingView3D.new(building)
+		add_child(_buildings[id])
+	_buildings[id].refresh(tier, site)
+	_light(_buildings[id])
+	if is_new and animate and building.is_done():
+		_buildings[id].rise()
+
+
+func _raise_late() -> void:
+	var from := Time.get_ticks_usec()
+	for id: int in _late.keys():
+		if _sim.town.buildings.has(id):
+			_sync_building(id, true, from)
+		else:
+			_late.erase(id)
+	_show_lots()
+
+
 ## เรียกก่อนปรับโมเดล จึงเทียบกับของเดิมได้
 func _play_change() -> void:
 	var roads := _sim.town.road_cells().size()
-	if _sim.town.buildings.keys().any(func(id: int) -> bool: return not _buildings.has(id)):
+	if _sim.town.buildings.keys().any(func(id: int) -> bool: return not _buildings.has(id) and not _late.has(id)):
 		_sounds.event(&"build")
 	elif _buildings.keys().any(func(id: int) -> bool: return not _sim.town.buildings.has(id)):
 		_sounds.event(&"demolish")

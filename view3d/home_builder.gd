@@ -187,11 +187,20 @@ var _doors: Array[Transform3D] = []
 
 ## seed ต่างกันได้บ้านไม่ซ้ำ ชุดเดียวกันได้หลังเดิมทุกครั้งที่เปิดเกม
 static func build(site: HomeSite, tier: int, number: int) -> Home:
-	var key := "%s %d %d" % [site.key(), tier, number]
+	var key := _key_of(site, tier, number)
 	if not _homes.has(key):
 		# ทุกขั้นใช้เลขสุ่มเดียวกัน ยกระดับแล้วจึงยังเป็นบ้านหลังเดิมที่งามขึ้น
 		_homes[key] = HomeBuilder.new()._build(site, tier, hash("%s 0 %d" % [site.ground_key(), number]))
 	return _homes[key]
+
+
+static func _key_of(site: HomeSite, tier: int, number: int) -> String:
+	return "%s %d %d" % [site.key(), tier, number]
+
+
+## เคยประกอบไว้แล้ว ใช้ได้ทันที หลังใหม่ใช้เวลาหลายมิลลิวินาที
+static func is_ready(site: HomeSite, tier: int, number: int) -> bool:
+	return _homes.has(_key_of(site, tier, number))
 
 
 static func colors_of(site: HomeSite, number: int) -> Array:

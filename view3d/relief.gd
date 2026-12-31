@@ -7,6 +7,7 @@ extends RefCounted
 ## ของทุกอย่างในฉากได้ความสูงจาก Grid3D.to_world() ซึ่งอ่านจากที่นี่
 
 ## ต้องตรงกับ floor_at() ใน painted/grass.gdshader
+const AGE_AREA := 8.0
 const STEPS := 4
 ## ปรับที่ดินช่องหนึ่งแล้วพื้นรอบๆ เปลี่ยนไปไม่ไกลกว่านี้ (B-spline ถึงสองช่อง)
 const REACH := 4
@@ -46,6 +47,9 @@ const BEHIND_WALL := 0.95
 const BEACH_FROM := Vector2(3.9, 0.9)
 
 var top := 0.0
+## เพิ่มทุกครั้งที่ความสูงเปลี่ยน และอายุของแต่ละแถบกว้าง AGE_AREA ช่อง (MarksView ใช้ดูว่าต้องคิดใหม่ไหม)
+var age := 0
+var _ages: Dictionary[Vector2i, int] = {}
 var texture: ImageTexture
 var _town: Town
 var _size: Vector2i
@@ -470,6 +474,7 @@ func settle(cells: Array[Vector2i] = []) -> void:
 		for cell in cells:
 			box = box.expand(cell)
 		box = Rect2i((box.position - Vector2i.ONE) * STEPS, (box.size + Vector2i.ONE * 3) * STEPS).intersection(whole)
+	_grow_old(box)
 	if box == whole:
 		_heights = _bare.duplicate()
 	else:
@@ -492,6 +497,21 @@ func settle(cells: Array[Vector2i] = []) -> void:
 		texture.update(image)
 	else:
 		texture = ImageTexture.create_from_image(image)
+
+
+## box หน่วยเป็นจุดของตาราง เผื่อขอบไว้หนึ่งช่องเพราะช่องข้างๆ ใช้จุดร่วมกัน
+func _grow_old(box: Rect2i) -> void:
+	age += 1
+	var area := Rect2i(box.position / STEPS, box.size / STEPS + Vector2i.ONE).grow(1)
+	var from := Vector2i((Vector2(area.position) / AGE_AREA).floor())
+	var to := Vector2i((Vector2(area.end) / AGE_AREA).floor())
+	for y in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			_ages[Vector2i(x, y)] = age
+
+
+func age_at(cell: Vector2i) -> int:
+	return _ages.get(Vector2i(floori(cell.x / AGE_AREA), floori(cell.y / AGE_AREA)), 0)
 
 
 ## จุดของตารางใน within ที่อยู่ในระยะ reach ช่องจาก middle

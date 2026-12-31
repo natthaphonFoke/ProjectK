@@ -9,6 +9,12 @@ const PEG_INSET := 0.42
 ## บ้านที่จะขยับหลบของที่กำลังวาง ยืนโปร่งแสงอยู่ที่ใหม่
 const MOVED := Color(0.38, 0.72, 1.0, 0.5)
 
+## เวลาที่ใช้ประกอบบ้านตัวอย่างได้ต่อเฟรม หลังที่เหลือขึ้นเฟรมถัดไป (ไมโครวินาที)
+const RAISE_TIME := 6000
+
+## ยังมีบ้านตัวอย่างที่รอขึ้น เรียก refresh() อีกในเฟรมถัดไป
+var is_waiting := false
+var _staked: Array[Array] = []
 var _sim: Simulation
 var _build: BuildController
 ## ตัวอย่างที่ตั้งอยู่ คีย์คือที่ดิน แบบ และทิศ
@@ -51,6 +57,7 @@ func refresh() -> Dictionary[int, bool]:
 	var wanted: Dictionary[Array, bool] = {}
 	var lots: Dictionary[Rect2i, HomePlan.Lot] = {}
 	var empty: Array[HomePlan.Lot] = []
+	var raised_over: Dictionary[Rect2i, Dictionary] = {}
 	var sites := _sim.town.home_sites()
 	for lot in _sim.town.quarter.waiting():
 		var homes: Dictionary[int, bool] = {}
@@ -64,14 +71,21 @@ func refresh() -> Dictionary[int, bool]:
 		if is_painting and sites.has(lot.key()) and (homes.is_empty() or _build.is_brushing()):
 			wanted[[lot.key(), sites[lot.key()].key(), lot.yaw()]] = true
 			lots[lot.key()] = lot
-			hidden.merge(homes)
+			raised_over[lot.key()] = homes
+	is_waiting = false
+	var from := Time.get_ticks_usec()
 	for key in _models.keys():
 		if not wanted.has(key):
 			_drop(_models[key])
 			_models.erase(key)
 	for key in wanted:
 		if not _models.has(key):
-			_models[key] = _raise(lots[key[0]], sites[key[0]], _paper)
+			var lot := lots[key[0]]
+			if Time.get_ticks_usec() - from > RAISE_TIME and not BuildingModels.is_home_ready(sites[key[0]], lot.core(), 0):
+				is_waiting = true
+				continue
+			_models[key] = _raise(lot, sites[key[0]], _paper)
+		hidden.merge(raised_over[key[0]])
 	hidden.merge(_show_moved())
 	if is_painting:
 		empty.clear()
@@ -130,6 +144,11 @@ func _drop(model: Node3D) -> void:
 
 ## หลักสี่มุมและเชือกรอบแปลงที่รอของอยู่
 func _stake(lots: Array[HomePlan.Lot]) -> void:
+	var staked: Array[Array] = []
+	staked.assign(lots.map(func(lot: HomePlan.Lot) -> Array: return [lot.rect, lot.outline(), Grid3D.relief.age if Grid3D.relief else 0]))
+	if staked == _staked:
+		return
+	_staked = staked
 	var marks: Array[Dictionary] = []
 	if _pegs:
 		_pegs.queue_free()

@@ -48,6 +48,8 @@ const HOMES_HINT := "กดค้างแล้วลากเหมือน�
 const WORKS_HINT := "ระบายที่ข้างถนนไว้ให้คนทำงาน ชาวบ้านที่มีฝีมือและอยากมีร้านจะมาเปิดเอง\nเลือกจากสิ่งที่เมืองยังขาดกับสิ่งที่คนถนัด วันละร้าน เมื่อของในคลังเหลือพอ"
 
 ## หมวดที่เปิดอยู่ -1 คือไม่ได้เปิด
+## ของในเมืองเปลี่ยนแล้วแต่การ์ดยังไม่ได้เขียนใหม่
+var _is_due := false
 var group := -1
 ## มีการ์ดที่ชี้ให้ผู้เล่นใหม่เห็นอยู่ไหม
 var is_pointing: bool:
@@ -102,10 +104,9 @@ func setup(controller: BuildController) -> void:
 	eraser.tool = BuildController.Tool.DEMOLISH
 	_add_card(row, eraser)
 	controller.tool_changed.connect(_refresh)
-	controller.town.stock.changed.connect(_refresh)
-	controller.town.changed.connect(_refresh)
-	controller.sim.region.changed.connect(_refresh)
-	controller.sim.trade.changed.connect(_refresh)
+	# ของในเมืองเปลี่ยนได้หลายครั้งในเฟรมเดียว เขียนการ์ดใหม่ครั้งเดียวพอ
+	for news: Signal in [controller.town.stock.changed, controller.town.changed, controller.sim.region.changed, controller.sim.trade.changed]:
+		news.connect(func() -> void: _is_due = true)
 	show_group(-1)
 	_refresh()
 
@@ -226,6 +227,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _is_due:
+		_refresh()
 	if group < 0:
 		return
 	# กลางตัวเลือกตรงกับหมวด แต่ไม่ล้นจอ
@@ -278,6 +281,7 @@ func _is_active(card: ToolCard) -> bool:
 
 
 func _refresh() -> void:
+	_is_due = false
 	for i in _tabs.size():
 		_tabs[i].is_picked = i == group or _members[i].any(_is_active)
 		_tabs[i].is_pointed = _pointed != null and i != group and _pointed in _members[i]

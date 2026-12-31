@@ -36,6 +36,8 @@ var soils: Soils
 ## แนวไม้กั้นน้ำและระยะถึงฝั่ง
 var shores: Shores
 var _palisade := PalisadeView.new()
+## แนวไม้กั้นน้ำเปลี่ยนแล้ว สร้างใหม่ใน refresh() เฟรมหลัง จะได้ไม่กองรวมกับงานพื้น
+var _has_new_walls := false
 ## เนินเตี้ยถูกปรับให้ราบหรือกลับมาตรงช่องเหล่านี้ ของที่ตั้งอยู่แถวนั้นต้องวางใหม่
 signal settled(cells: Array[Vector2i])
 
@@ -222,8 +224,7 @@ func settle() -> void:
 		_tell_soils()
 		Grid3D.relief.settle(cells)
 		_shape_around(cells)
-	if has_new_walls:
-		_palisade.rebuild()
+	_has_new_walls = _has_new_walls or has_new_walls
 	if cells.is_empty():
 		return
 	settled.emit(cells)
@@ -231,6 +232,9 @@ func settle() -> void:
 
 ## เรียกเมื่อเมืองเปลี่ยน
 func refresh() -> void:
+	if _has_new_walls:
+		_has_new_walls = false
+		_palisade.rebuild()
 	if Grid3D.relief:
 		_shape_around(Grid3D.relief.refresh())
 	_refresh_roads()

@@ -30,6 +30,8 @@ var far_texture: ImageTexture
 var currents: Currents
 var _town: Town
 var _size: Vector2i
+## ช่องที่มีคนใช้ตอนหาแนวไม้ครั้งก่อน ไม่เปลี่ยนก็ไม่ต้องหาใหม่ ว่างคือต้องหา
+var _last_used: Dictionary[Vector2i, bool] = {}
 var _dots := PackedByteArray()
 var _stretches := FastNoiseLite.new()
 var _ponds: Dictionary[Vector2i, bool] = {}
@@ -56,7 +58,11 @@ func is_pond(cell: Vector2i) -> bool:
 
 ## เรียกเมื่อเมืองเปลี่ยน คืนจริงเมื่อแนวไม้เปลี่ยน
 func refresh() -> bool:
-	var found := _find_walls()
+	var used := _used_cells()
+	if not used.is_empty() and used == _last_used:
+		return false
+	_last_used = used
+	var found := _find_walls(used)
 	if found == walls:
 		return false
 	walls = found
@@ -82,9 +88,8 @@ func _used_cells() -> Dictionary[Vector2i, bool]:
 	return used
 
 
-func _find_walls() -> Array[PackedVector2Array]:
+func _find_walls(used: Dictionary[Vector2i, bool]) -> Array[PackedVector2Array]:
 	var world := _town.world
-	var used := _used_cells()
 	# ขอบ (ช่องดิน, ทิศที่เป็นน้ำ) -> ก่อหรือไม่
 	var edges: Dictionary[Vector4i, bool] = {}
 	var near: Dictionary[Vector2i, bool] = {}
@@ -277,6 +282,7 @@ func _paint() -> void:
 
 ## ระยะถึงฝั่งของทุกช่องน้ำ และช่องที่เป็นบ่อ เรียกเมื่อแผ่นดินเปลี่ยน
 func measure() -> void:
+	_last_used = {}
 	var world := _town.world
 	var size := world.size + Vector2i(PAD, PAD) * 2
 	var far := PackedFloat32Array()

@@ -266,6 +266,15 @@ static func _number_of(at: Vector2i) -> int:
 	return absi(hash(at)) % 97
 
 
+## สร้างภาพของอาคารนี้ได้ทันทีไหม บ้านในย่านที่ยังไม่เคยประกอบต้องรอคิว
+static func is_ready(building: Building, tier: int, site: HomeSite) -> bool:
+	return site == null or HomeBuilder.is_ready(site, tier, _number_of(HomePlan.Lot.of(building).core()))
+
+
+static func is_home_ready(site: HomeSite, at: Vector2i, tier: int) -> bool:
+	return HomeBuilder.is_ready(site, tier, _number_of(at))
+
+
 ## บ้านในย่าน at คือช่องของที่ดิน แปลงเดิมจึงได้หลังเดิมทุกครั้งที่เปิดเกม
 static func create_home(site: HomeSite, at: Vector2i, tier: int) -> Node3D:
 	var number := _number_of(at)
