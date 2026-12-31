@@ -159,6 +159,7 @@ func setup(sim: Simulation) -> void:
 	_pool.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_pool.disable_fog = true
 	_pool.albedo_texture = Puffs.soft_disc()
+	_pool.texture_repeat = false
 	_cool_pool = _pool.duplicate()
 	for material: StandardMaterial3D in [_cool, _ray]:
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -249,10 +250,7 @@ func refresh() -> void:
 	_standing = standing
 	if not lamps.is_empty():
 		_add_light(NatureView.mesh_of(&"lamp_glass"), lamps, _glass)
-		var disc := PlaneMesh.new()
-		disc.size = Vector2.ONE * GLOW_SIZE
-		disc.center_offset = Vector3(0.23, 0.07, 0)
-		_add_light(disc, lamps, _pool)
+		_add_pools(lamps, GLOW_SIZE, Vector3(0.23, 0.07, 0), _pool)
 
 
 static func _yard_mesh(kind: StringName) -> Mesh:
@@ -281,10 +279,7 @@ func _decorate(standing: Dictionary[String, bool]) -> void:
 		Look.scatter_mesh(self, decor_mesh(type), spots, colors, decor_material(type),
 			_births(type, spots, standing)).visibility_range_end = 160.0
 		if SHINING.has(type):
-			var disc := PlaneMesh.new()
-			disc.size = Vector2.ONE * SHINING[type]
-			disc.center_offset.y = 0.08
-			_add_light(disc, spots, _cool_pool if type == Decor.CRYSTAL else _pool)
+			_add_pools(spots, SHINING[type], Vector3(0, 0.08, 0), _cool_pool if type == Decor.CRYSTAL else _pool)
 		if type == Decor.STATUE:
 			var ring: Array[Transform3D] = []
 			var petals: Array[Color] = []
@@ -634,6 +629,43 @@ func _lamp_places() -> Array[Transform3D]:
 				lamps.append(Transform3D(Basis(Vector3.UP, atan2(-into.y, into.x)), Grid3D.to_world(shape.spot(cell) - into * LAMP_SIDE)))
 				break
 	return lamps
+
+
+## วงแสงบนพื้น ซอยตามจุดของพื้นแล้วแนบไปกับเนิน แผ่นแบนจะโดนพื้นที่นูนบังเป็นเส้นตัด
+func _add_pools(places: Array[Transform3D], wide: float, offset: Vector3, material: Material) -> void:
+	var points := PackedVector3Array()
+	var spreads := PackedVector2Array()
+	var gap := Grid3D.CELL / Relief.STEPS
+	var half := Grid3D.CELL / 2.0
+	for place in places:
+		var middle := place * offset
+		var lift := offset.y + place.origin.y - Grid3D.height_at(Vector2(place.origin.x, place.origin.z) / Grid3D.CELL)
+		var from := Vector2i(((Vector2(middle.x, middle.z) - Vector2.ONE * (wide / 2.0 - half)) / gap).floor())
+		var to := Vector2i(((Vector2(middle.x, middle.z) + Vector2.ONE * (wide / 2.0 + half)) / gap).ceil())
+		for y in range(from.y, to.y):
+			for x in range(from.x, to.x):
+				var corners: Array[Vector3] = []
+				for step: Vector2i in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.ONE, Vector2i.DOWN]:
+					var at := Vector2(Vector2i(x, y) + step) * gap - Vector2.ONE * half
+					corners.append(Vector3(at.x, Grid3D.height_at(at / Grid3D.CELL) + lift, at.y))
+				# พับแผ่นแนวเดียวกับพื้น (GroundView)
+				var order := [0, 1, 2, 0, 2, 3] if absf(corners[0].y - corners[2].y) <= absf(corners[1].y - corners[3].y) else [0, 1, 3, 1, 2, 3]
+				for i: int in order:
+					points.append(corners[i])
+					spreads.append(Vector2(corners[i].x - middle.x, corners[i].z - middle.z) / wide + Vector2.ONE * 0.5)
+	if points.is_empty():
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_TEX_UV] = spreads
+	var shape := ArrayMesh.new()
+	shape.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var node := MeshInstance3D.new()
+	node.mesh = shape
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
 
 
 func _add_light(mesh: Mesh, places: Array[Transform3D], material: Material) -> void:
