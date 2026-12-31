@@ -48,6 +48,8 @@ func forget() -> void:
 
 func _find() -> void:
 	_cells.clear()
+	for cell in _sim.town.waiting_roads():
+		_cells[cell] = true
 	if not enabled:
 		return
 	for cell in _sim.town.quarter.cells() + _sim.works.cells():

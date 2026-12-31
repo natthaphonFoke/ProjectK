@@ -10482,7 +10482,8 @@ func test_the_game_is_only_land_and_paths() -> void:
 		if sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST:
 			woods = [cell]
 			break
-	check(woods[0] != heart and town.place_road(woods, Streets.Way.COBBLE) and sim.world.terrain_at(woods[0]) == WorldMap.Terrain.GRASS, "a path clears the trees in its way")
+	check(woods[0] != heart and town.place_road(woods, Streets.Way.COBBLE) and sim.world.terrain_at(woods[0]) == WorldMap.Terrain.FOREST, "a path over trees leaves them standing")
+	check(not town.has_road(woods[0]) and town.waiting_roads() == {woods[0]: Streets.Way.COBBLE} and sim.clearing.cells().has(woods[0]), "it waits for someone to cut them")
 	for i in 600:
 		sim.tick()
 	check(sim.villagers.is_empty() and town.buildings.is_empty(), "nobody comes and nothing is built")
@@ -10490,3 +10491,37 @@ func test_the_game_is_only_land_and_paths() -> void:
 	again.go_simple()
 	check(again.town.road_cells().size() == town.road_cells().size() and again.villagers.is_empty() and again.town.buildings.is_empty(), "the same after loading")
 	again.tick()
+	check(again.town.waiting_roads() == town.waiting_roads(), "the waiting path too")
+	again.world.take(woods[0], again.world.remaining_at(woods[0]))
+	check(again.town.waiting_roads().is_empty() and again.town.has_road(woods[0]) and again.town.way_of(woods[0]) == Streets.Way.COBBLE, "cut down, it becomes a path")
+
+
+## ทางที่กำลังลากบอกเฉพาะช่องที่จะเปลี่ยนจริง ช่องที่วางไม่ได้เป็นแผ่นแดง
+func test_the_road_preview_is_the_road_itself() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	var build := BuildController.new()
+	build.sim = sim
+	build.select_road(0)
+	var heart := sim.world.heart
+	build._hover = heart
+	check(build.planned_road() == {heart: Streets.Way.PATH} and build.marks().is_empty(), "one faint cell of path, no coloured sheet")
+	var none: Dictionary[Vector2i, int] = {}
+	sim.town.place_road([heart] as Array[Vector2i], Streets.Way.PATH)
+	check(build.planned_road() == none and build.marks().is_empty(), "nothing to show where it is the same path already")
+	build.select_road(2)
+	check(build.planned_road() == {heart: Streets.Way.COBBLE}, "another kind shows over it")
+	var paint := RoadPaint.new(sim.world.size, GroundView.PAD)
+	var walks: Dictionary[Vector2i, Vector2] = {heart: GroundView.STONE_WAY, heart + Vector2i.RIGHT: GroundView.STONE_WAY}
+	var faint: Dictionary[Vector2i, bool] = {heart + Vector2i.RIGHT: true}
+	var cells: Array[Vector2i] = [heart, heart + Vector2i.RIGHT]
+	var lines: Array[RoadLine] = []
+	var dry := func(_cell: Vector2i) -> bool: return false
+	paint.refresh(walks, RoadShape.new(cells), lines, dry, faint)
+	var spot := func(cell: Vector2i) -> Color: return paint._image().get_pixelv((cell + Vector2i.ONE * GroundView.PAD) * RoadPaint.DOTS + Vector2i.ONE * 3)
+	check(spot.call(heart).a == 0.0 and spot.call(heart + Vector2i.RIGHT).a == 1.0, "only the planned half is faint")
+	faint = {}
+	paint.refresh(walks, RoadShape.new(cells), lines, dry, faint)
+	check(spot.call(heart + Vector2i.RIGHT).a == 0.0 and spot.call(heart + Vector2i.RIGHT).r > 0.5, "and it is solid once placed")
+	build.free()

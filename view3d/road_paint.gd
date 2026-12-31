@@ -2,6 +2,7 @@ class_name RoadPaint
 extends RefCounted
 ## ภาพทางเดินละเอียดกว่าหนึ่งพิกเซลต่อช่อง ถนนที่ลากโค้งจึงเห็นโค้งจริง
 ## r คือความกว้างที่กลางทาง ลดลงหนึ่งเมื่อห่างหนึ่งช่อง shader ตัดขอบเองพร้อมรอยพู่กัน g คือปูหิน b คือหินฝังหญ้า
+## a คือทางที่ยังไม่ได้วาง วาดจางกว่าทางจริง
 
 const DOTS := 6
 ## ทางยื่นเข้าหาหัวสะพานถึงกี่ช่องจากกลางช่อง
@@ -18,6 +19,8 @@ var _decks: Dictionary[Vector2i, Array] = {}
 var _lines: Array[RoadLine] = []
 var _shape: RoadShape
 var _is_wet := Callable()
+## ช่องที่ยังไม่ได้วาง
+var _planned: Dictionary[Vector2i, bool] = {}
 
 
 func _init(map_size: Vector2i, pad: int) -> void:
@@ -33,7 +36,7 @@ func _image() -> Image:
 
 ## walks คือความกว้าง (x) และผิวทาง (y) ของแต่ละช่อง lines คือทางที่ลากเอง วาดใหม่เฉพาะส่วนที่เปลี่ยน
 ## is_wet(ช่อง) คือช่องที่ทางเป็นสะพาน ไม่มีผิวบนดิน
-func refresh(walks: Dictionary[Vector2i, Vector2], shape: RoadShape, lines: Array[RoadLine], is_wet: Callable) -> void:
+func refresh(walks: Dictionary[Vector2i, Vector2], shape: RoadShape, lines: Array[RoadLine], is_wet: Callable, planned: Dictionary[Vector2i, bool] = {}) -> void:
 	var dirty: Array[Vector2i] = []
 	for line in lines:
 		if line not in _lines:
@@ -51,12 +54,13 @@ func refresh(walks: Dictionary[Vector2i, Vector2], shape: RoadShape, lines: Arra
 		var beside := Town.NEIGHBORS.filter(func(step: Vector2i) -> bool: return shape.has(cell + step) and is_wet.call(cell + step))
 		if not beside.is_empty():
 			decks[cell] = beside
-		if _decks.get(cell, []) != decks.get(cell, []) or _walks.get(cell, Vector2.ZERO) != walks[cell] or _spots[cell] != spots[cell]:
+		if _decks.get(cell, []) != decks.get(cell, []) or _walks.get(cell, Vector2.ZERO) != walks[cell] or _spots[cell] != spots[cell] or _planned.has(cell) != planned.has(cell):
 			dirty.append(cell)
 	for cell in _walks:
 		if not walks.has(cell):
 			dirty.append(cell)
 	_walks = walks
+	_planned = planned.duplicate()
 	_spots = spots
 	_decks = decks
 	if dirty.is_empty():
@@ -97,22 +101,23 @@ func _paint(box: Rect2i) -> void:
 			continue
 		var here := _spots[cell]
 		var is_lone := true
+		var faint := int(_planned.has(cell)) * 255
 		for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
 			if _walks.has(cell + step):
 				is_lone = false
 				_join(cell, cell + step, step, dots)
 		var bow := _shape.turn(cell)
 		for i in range(1, bow.size()):
-			_line(bow[i - 1], bow[i], _walks[cell], _walks[cell], dots)
+			_line(bow[i - 1], bow[i], _walks[cell], _walks[cell], dots, faint, faint)
 		if is_lone and bow.is_empty():
-			_line(here, here, _walks[cell], _walks[cell], dots)
+			_line(here, here, _walks[cell], _walks[cell], dots, faint, faint)
 		for step: Vector2i in _decks.get(cell, []):
-			_line(here if bow.is_empty() else Vector2(cell) + Vector2(step) * 0.5, Vector2(cell) + Vector2(step) * TO_BRIDGE, _walks[cell], _walks[cell], dots)
+			_line(here if bow.is_empty() else Vector2(cell) + Vector2(step) * 0.5, Vector2(cell) + Vector2(step) * TO_BRIDGE, _walks[cell], _walks[cell], dots, faint, faint)
 		var others: Array[Vector2i] = [cell + Vector2i.RIGHT, cell + Vector2i.ONE, cell + Vector2i.DOWN]
 		if _walks.has(others[0]) and _walks.has(others[1]) and _walks.has(others[2]):
 			var width_avg := (_walks[cell].x + _walks[others[0]].x + _walks[others[1]].x + _walks[others[2]].x) / 4.0
 			var kind_y := _walks[cell].y if _walks[cell].y >= 1.5 else (_walks[cell].y + _walks[others[0]].y + _walks[others[1]].y + _walks[others[2]].y) / 4.0
-			_fill([here, _spots[others[0]], _spots[others[1]], _spots[others[2]]], Vector2(width_avg, kind_y), dots)
+			_fill([here, _spots[others[0]], _spots[others[1]], _spots[others[2]]], Vector2(width_avg, kind_y), dots, cell)
 	for line in _lines:
 		if not line.box.grow(1.0).intersects(Rect2(box)):
 			continue
@@ -130,7 +135,7 @@ func _join(cell: Vector2i, other: Vector2i, step: Vector2i, clip: Rect2i) -> voi
 	var a := _spots[cell] if _shape.turn(cell).is_empty() else edge
 	var b := _spots[other] if _shape.turn(other).is_empty() else edge
 	if a != b:
-		_line(a, b, _walks[cell], _walks[other], clip)
+		_line(a, b, _walks[cell], _walks[other], clip, int(_planned.has(cell)) * 255, int(_planned.has(other)) * 255)
 
 
 ## จุดภาพของพิกัดช่องนี้
@@ -138,18 +143,17 @@ func _dot(at: Vector2) -> Vector2:
 	return (at + Vector2.ONE * (0.5 + _pad)) * DOTS - Vector2.ONE * 0.5
 
 
-func _write_kind(index: int, kind_y: float) -> void:
+func _write_kind(index: int, kind_y: float, faint: int) -> void:
+	_dots[index + 3] = faint
 	if kind_y >= 1.5:
 		_dots[index + 1] = 0
 		_dots[index + 2] = 255
-		_dots[index + 3] = 0
 	else:
 		_dots[index + 1] = int(clampf(kind_y, 0.0, 1.0) * 255.0)
 		_dots[index + 2] = 0
-		_dots[index + 3] = 0
 
 
-func _line(from: Vector2, to: Vector2, from_way: Vector2, to_way: Vector2, clip: Rect2i) -> void:
+func _line(from: Vector2, to: Vector2, from_way: Vector2, to_way: Vector2, clip: Rect2i, from_faint := 0, to_faint := 0) -> void:
 	var a := _dot(from)
 	var way := _dot(to) - a
 	var long := way.length_squared()
@@ -166,11 +170,11 @@ func _line(from: Vector2, to: Vector2, from_way: Vector2, to_way: Vector2, clip:
 			var index := (y * _size.x + x) * 4
 			if value > _dots[index]:
 				_dots[index] = value
-				_write_kind(index, from_way.y if part < 0.5 else to_way.y)
+				_write_kind(index, from_way.y if part < 0.5 else to_way.y, from_faint if part < 0.5 else to_faint)
 
 
-## ลานที่ทุกมุมเป็นทางเดิน
-func _fill(corners: Array[Vector2], way: Vector2, clip: Rect2i) -> void:
+## ลานที่ทุกมุมเป็นทางเดิน corner_cell คือช่องมุมแรก จุดไหนใกล้ช่องใดจางตามช่องนั้น
+func _fill(corners: Array[Vector2], way: Vector2, clip: Rect2i, corner_cell: Vector2i) -> void:
 	var shape := PackedVector2Array()
 	for corner in corners:
 		shape.append(_dot(corner))
@@ -182,4 +186,5 @@ func _fill(corners: Array[Vector2], way: Vector2, clip: Rect2i) -> void:
 			var index := (y * _size.x + x) * 4
 			if value > _dots[index] and Geometry2D.is_point_in_polygon(Vector2(x, y), shape):
 				_dots[index] = value
-				_write_kind(index, way.y)
+				var near := corner_cell + Vector2i(((Vector2(x, y) - _dot(Vector2(corner_cell))) / DOTS).round())
+				_write_kind(index, way.y, int(_planned.has(near)) * 255)

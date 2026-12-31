@@ -1149,7 +1149,7 @@ func _autosave() -> bool:
 	_until_autosave = AUTOSAVE_SECONDS
 	if _state_hash() == _saved_hash:
 		return true
-	var untouched := sim.town.buildings.size() <= 1 and (sim.town.road_cells() if sim.simple else sim.town.main_roads().keys()).is_empty() and sim.zones.cells().is_empty()
+	var untouched := sim.town.buildings.size() <= 1 and (sim.town.road_cells() + sim.town.waiting_roads().keys() if sim.simple else sim.town.main_roads().keys()).is_empty() and sim.zones.cells().is_empty()
 	if untouched and (sim.simple or sim.seconds_played() < AUTOSAVE_MIN_PLAYED):
 		return true
 	if not _save(true):

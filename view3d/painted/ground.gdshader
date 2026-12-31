@@ -38,6 +38,7 @@ const float STONE = 0.40;
 const float FLAGS = 3.0;
 const float FLAG_STRAY = 0.52;
 const float FLAG_RIM = 0.40;
+const float PLAN_FADE = 0.28;
 uniform bool is_hilly = false;
 // r หน้าหินของผา g ลงมาจากขอบบนแค่ไหน (Relief.crags)
 uniform sampler2D crags : filter_linear, repeat_disable;
@@ -299,6 +300,7 @@ void fragment() {
 	float rim = foot + drift * 0.30 + fray * 0.55;
 	color = mix(color, thin, smoothstep(0.88, 1.02, rim) * 0.7);
 	vec4 way = texture(roads, cell_uv(place + wobble * 0.30));
+	vec3 below = color;
 	float road = way.r + fray * 0.55 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r);
 	float kind = way.g + (fine - 0.5) * 0.24;
 	float paving = step(0.70, kind);
@@ -342,6 +344,8 @@ void fragment() {
 		color = mix(color, dirt * 0.62, pebble * smoothstep(size + 0.05, size + 0.02, length(away - vec2(0.03, 0.05))));
 		color = mix(color, paint(vec3(0.72, 0.70, 0.67) + slope * 4.0), pebble * smoothstep(size, size - 0.03, round_at));
 	}
+	// ทางที่ยังไม่ได้วาง (way.a) เห็นพื้นเดิมลอดขึ้นมา
+	color = mix(color, below, way.a * PLAN_FADE * mix(0.5, 1.0, paving));
 	// ลานหินแผ่นใหญ่: ริมลานหินหายไปทีละแผ่น เหลือแผ่นเล็กประปรายในหญ้า ร่องกลายเป็นดินและหญ้า
 	float yard = 0.0;
 	float spread = texture(paved, cell_uv(place)).r;

@@ -1154,6 +1154,7 @@ func _on_terrain_changed(cell: Vector2i) -> void:
 	zones.clear(Rect2i(cell, Vector2i.ONE))
 	clearing.forget()
 	town.tree_felled(cell)
+	town.open_waiting(cell)
 	_production.refresh()
 	_work.forget_cells()
 	surroundings.refresh_near(cell)

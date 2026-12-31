@@ -83,6 +83,8 @@ const HUNT_EDGE_COLOR := Color(1.0, 0.72, 0.28, 0.95)
 const HUNT_WAY_COLOR := Color(1.0, 0.95, 0.72, 0.75)
 const HUNT_BRUSH_COLOR := Color(1.0, 0.84, 0.50, 0.50)
 ## ต้นไม้ หิน ทางเดิน ที่จะถูกเก็บออกก่อนสร้าง
+## ขอบทางบนยอดไม้และหินที่บังพื้น
+const TREE_EDGE_COLOR := Color(1.0, 0.97, 0.88, 0.85)
 const CLEAR_COLOR := Color(1.0, 0.80, 0.25, 0.30)
 const TREES_COLOR := Color(0.62, 0.95, 0.55, 0.42)
 const LAND_COLORS: Dictionary[int, Color] = {
@@ -520,6 +522,9 @@ func _works_hint() -> String:
 func _road_hint() -> String:
 	var lines := PackedStringArray()
 	var cost := town.path_cost(_road_cells())
+	var in_the_way := _road_cells().filter(town.can_clear).size()
+	if in_the_way > 0:
+		lines.append("ต้นไม้และหิน %d ช่อง วางรอไว้ก่อน เป็นทางเมื่อมีคนมาตัด" % in_the_way)
 	if sim.simple and not cost.is_empty():
 		lines.append("ข้ามน้ำถึงอีกฝั่งเป็นสะพาน ไม่ถึงเป็นท่าเรือ")
 	elif not cost.is_empty():
@@ -1105,6 +1110,26 @@ func _road_cells() -> Array[Vector2i]:
 	return cells.keys()
 
 
+## ช่องที่ทางใหม่จะเปลี่ยนพื้นจริงและผิวทาง ภาพ 3D วาดเป็นทางจริงแบบจาง
+func planned_road() -> Dictionary[Vector2i, int]:
+	var plan: Dictionary[Vector2i, int] = {}
+	if tool != Tool.ROAD or planned_line():
+		return plan
+	var cells := _road_cells()
+	var is_ok := town.check_path(cells) == Town.BuildError.OK
+	for cell in cells:
+		if (is_ok or town.check_road(cell) == Town.BuildError.OK) and not _is_same_road(cell):
+			plan[cell] = ROADS[road_choice][1]
+	return plan
+
+
+## ช่องนี้เป็นทางหรือรอเป็นทางหน้าตาแบบที่เลือกอยู่แล้ว วางซ้ำก็เหมือนเดิม
+func _is_same_road(cell: Vector2i) -> bool:
+	if town.waiting_roads().has(cell):
+		return Streets.look_of(town.waiting_roads()[cell] as Streets.Way) == Streets.look_of(ROADS[road_choice][1])
+	return town.has_road(cell) and (town.is_water(cell) or Streets.look_of(town.way_of(cell)) == Streets.look_of(ROADS[road_choice][1]))
+
+
 func _drag_rect() -> Rect2i:
 	var start := _hover if _drag_start == NO_CELL else _drag_start
 	return Rect2i(start, _hover - start).abs().grow_individual(0, 0, 1, 1)
@@ -1163,23 +1188,18 @@ func marks() -> Array[Dictionary]:
 				var is_able := Earthworks.check(town, cell, LAND_WORKS[tool], base) == Earthworks.Problem.OK
 				result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": LAND_COLORS[tool] if is_able and is_paid else BAD_COLOR if is_able else FAINT_COLOR, "filled": true})
 		Tool.ROAD:
-			var is_ok := town.check_path(_road_cells()) == Town.BuildError.OK
-			var path := _road_cells()
 			if planned_line():
-				result.append_array(_line_marks(planned_line(), is_ok))
-				return result
-			# แถบโค้งตามแนวที่จะได้จริง ต่อกับถนนเดิม
-			var all := town.road_cells()
-			all.append_array(path.filter(func(cell: Vector2i) -> bool: return not town.has_road(cell)))
-			var shape := town.bend_roads(all)
-			for cell in path:
-				var mark := _fill(Rect2i(cell, Vector2i.ONE), is_ok or town.check_road(cell) == Town.BuildError.OK)
-				var ends: Array[Vector2] = []
-				for step in Town.NEIGHBORS:
-					if shape.has(cell + step):
-						ends.append(shape.spot(cell).lerp(shape.spot(cell + step), 0.5))
-				mark["strip"] = {"spot": shape.spot(cell), "ends": ends}
-				result.append(mark)
+				return _line_marks(planned_line(), town.check_path(_road_cells()) == Town.BuildError.OK)
+			# ช่องที่วางได้เห็นเป็นทางจริงแบบจาง (planned_road) ที่นี่มีแต่ช่องที่วางไม่ได้ และกรอบบนต้นไม้ที่บังทาง
+			var planned := planned_road()
+			var under_trees := town.waiting_roads().duplicate()
+			under_trees.merge(planned)
+			for cell in under_trees:
+				if town.can_clear(cell):
+					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": TREE_EDGE_COLOR, "filled": false, "on_trees": true})
+			for cell in _road_cells():
+				if not planned.has(cell) and not _is_same_road(cell):
+					result.append(_fill(Rect2i(cell, Vector2i.ONE), false))
 		Tool.BUILDING:
 			if building_type == BuildingTypes.HUNTER:
 				var grounds := sim.hunting.cells_of(_building_rect())

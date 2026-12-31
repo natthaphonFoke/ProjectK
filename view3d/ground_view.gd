@@ -31,6 +31,8 @@ var _cells: Image
 var _walks: Dictionary[Vector2i, Vector2] = {}
 var _texture: ImageTexture
 var _road_paint: RoadPaint
+## ทางที่ยังไม่ได้วาง ช่องและผิวทาง
+var _plan: Dictionary[Vector2i, int] = {}
 ## ของที่ตั้งบนพื้นนอกจากอาคาร แต่ละวิวคืนรอยฐานของตัวเอง
 var things: Array[Callable] = []
 var footings: Footings
@@ -309,11 +311,33 @@ func _find_walks() -> Dictionary[Vector2i, Vector2]:
 ## ทางที่ลากเองวาดตามเส้น ช่องของมันจึงไม่วาดเป็นช่องอีก
 func _paint_roads() -> void:
 	var town := _sim.town
-	var by_cell := _walks.duplicate()
+	var by_cell := _find_walks()
 	for line in town.lines:
 		for cell in line.cells():
 			by_cell.erase(cell)
-	_road_paint.refresh(by_cell, town.road_shape(), town.lines, town.is_water)
+	var faint: Dictionary[Vector2i, bool] = {}
+	for cell in _plan:
+		if not town.is_water(cell):
+			by_cell[cell] = WAYS[_plan[cell] as Streets.Way]
+			faint[cell] = true
+	_road_paint.refresh(by_cell, planned_shape(town, _plan), town.lines, town.is_water, faint)
+
+
+## แนวทางของเมืองเมื่อรวมทางที่ยังไม่ได้วาง
+static func planned_shape(town: Town, plan: Dictionary[Vector2i, int]) -> RoadShape:
+	var added := plan.keys().filter(func(cell: Vector2i) -> bool: return not town.has_road(cell))
+	if added.is_empty():
+		return town.road_shape()
+	var all := town.road_cells()
+	all.append_array(added)
+	return town.bend_roads(all)
+
+
+## ทางที่กำลังลากอยู่ วาดเป็นทางจริงแบบจาง
+func show_plan(plan: Dictionary[Vector2i, int]) -> void:
+	_plan = plan
+	if Look.painted:
+		_paint_roads()
 
 
 func _refresh_roads() -> void:

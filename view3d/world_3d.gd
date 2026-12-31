@@ -64,6 +64,10 @@ var _posts := Node3D.new()
 var _props := PropsView.new()
 var _streets := StreetsView.new()
 var _bridges := BridgesView.new()
+var _road_ghost: RoadGhost
+## ทางที่ลากอยู่ และเมืองตอนที่วาดไว้
+var _road_plan: Dictionary[Vector2i, int] = {}
+var _road_plan_age := -1
 var _courts: CourtsView
 var _water_plants := WaterPlants.new()
 var _cliffs := CliffsView.new()
@@ -127,6 +131,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_streets.setup(sim)
 	add_child(_bridges)
 	_bridges.setup(sim)
+	_road_ghost = RoadGhost.new(sim.town)
+	add_child(_road_ghost)
 	if Look.painted:
 		add_child(_water_plants)
 		_water_plants.setup(sim, _ground.shores)
@@ -262,6 +268,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	add_child(sculpt)
 	sculpt.setup(sim, build)
 	build.preview_changed.connect(_show_preview)
+	sim.town.changed.connect(_show_road_plan)
+	_show_road_plan()
 	var fire := FireView.new()
 	add_child(fire)
 	fire.top_of = func(id: int) -> Vector3: return _buildings[id].crown()
@@ -913,6 +921,7 @@ func _show_lots() -> void:
 
 
 func _show_preview() -> void:
+	_show_road_plan()
 	_lots.show_brush()
 	if _plans.is_away != _build.is_moving():
 		_plans.is_away = _build.is_moving()
@@ -952,6 +961,23 @@ func _show_preview() -> void:
 		_ghost_overlay.albedo_color = GHOST_OK if _build.can_place() else GHOST_BAD
 		_ghost.transform = PropsView.decor_place(_build.building_type, _build.decor_spot(), _build.decor_yaw())
 		_ghost.visible = _sim.world.in_bounds(_build.hovered())
+
+
+## ทางที่ลากอยู่และทางที่รอคนมาตัดต้นไม้ เห็นเป็นทางจริงแบบจาง
+func _show_road_plan() -> void:
+	var plan := _sim.town.waiting_roads().duplicate()
+	plan.merge(_build.planned_road(), true)
+	if plan == _road_plan and (plan.is_empty() or _road_plan_age == _sim.town.version):
+		return
+	_road_plan = plan
+	_road_plan_age = _sim.town.version
+	_ground.show_plan(plan)
+	_road_ghost.show_plan(plan, GroundView.planned_shape(_sim.town, plan))
+	var covered: Dictionary[Vector2i, bool] = {}
+	for cell in plan:
+		if Streets.look_of(plan[cell] as Streets.Way) != Streets.Way.BOARDS and _sim.town.has_road(cell) and Streets.look_of(_sim.town.way_of(cell)) == Streets.Way.BOARDS:
+			covered[cell] = true
+	_bridges.cover(covered)
 
 
 ## เกวียนที่พาคนอพยพมาถึงที่นี่ จอดข้างค่ายจนกว่าจะสร้างอะไรทับ

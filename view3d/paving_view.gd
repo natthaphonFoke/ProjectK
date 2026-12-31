@@ -20,6 +20,8 @@ var _grid_lines: Array[RoadLine] = []
 var _grid_key := 0
 ## ช่องของทางไม้
 var _boards: Dictionary[Vector2i, bool] = {}
+## ช่องของทางไม้ที่ซ่อนไว้ (BridgesView.cover)
+var covered: Dictionary[Vector2i, bool] = {}
 
 
 func setup(sim: Simulation) -> void:
@@ -51,7 +53,12 @@ func refresh() -> void:
 		if not _patches.has(key):
 			_patches[key] = _pave(PathArea.new(group, over))
 		_patch_at[line] = _patches[key]
-	for piece in Boardwalk.pieces_of(_boards, _sim.town.road_shape(), _sim.town.has_road):
+	var boards := _boards
+	if not covered.is_empty():
+		boards = _boards.duplicate()
+		for cell in covered:
+			boards.erase(cell)
+	for piece in Boardwalk.pieces_of(boards, _sim.town.road_shape(), _sim.town.has_road):
 		var key := "boards %d %d" % [piece.key(), hash(piece.lays.map(func(lay: Array) -> int: return _ground_under(lay[0])))]
 		wanted[key] = true
 		if not _patches.has(key):

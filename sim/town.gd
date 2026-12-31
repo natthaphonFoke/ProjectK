@@ -76,6 +76,8 @@ var quarter: Quarter
 var _roads: Dictionary[Vector2i, bool] = {}
 ## ผิวทางที่เลือกไว้ (Streets.Way) ถนนจากเซฟเก่าไม่มีชื่ออยู่ในนี้
 var _ways: Dictionary[Vector2i, int] = {}
+## ทางที่วางทับต้นไม้หรือหินไว้ (SimpleTown) ช่องและผิวทาง เป็นทางจริงเมื่อมีคนมาตัดออก
+var _waiting: Dictionary[Vector2i, int] = {}
 ## ทางที่ผู้เล่นลากเอง เส้นหลังทับเส้นก่อน ช่องที่เส้นผ่านอยู่ใน _roads ด้วย
 var lines: Array[RoadLine] = []
 ## รอยเท้าที่คนเดินซ้ำจนเป็นทางเอง
@@ -891,6 +893,7 @@ func lay_old_road(path: Array[Vector2i]) -> void:
 func clear_old_things() -> void:
 	_roads.clear()
 	_ways.clear()
+	_waiting.clear()
 	_decor.clear()
 	_after_change()
 
@@ -900,6 +903,21 @@ func lift_hall() -> void:
 	for building: Building in buildings.values():
 		if building.type == BuildingTypes.TOWN_HALL:
 			_release(building)
+
+
+## ทางที่รอคนมาตัดต้นไม้หรือหินออก ช่องและผิวทาง
+func waiting_roads() -> Dictionary[Vector2i, int]:
+	return _waiting
+
+
+## ตัดออกแล้ว ทางที่รออยู่เป็นทางจริง
+func open_waiting(cell: Vector2i) -> void:
+	if not _waiting.has(cell) or can_clear(cell):
+		return
+	_roads[cell] = true
+	_ways[cell] = _waiting[cell]
+	_waiting.erase(cell)
+	_after_change()
 
 
 ## ต้นไม้กับหินตรงนี้หายไปเลย ผู้เรียกต้องเรียก _after_change() ต่อ
@@ -919,6 +937,9 @@ func can_clear(cell: Vector2i) -> bool:
 func raise_homes(area: Rect2i) -> Array[Building]:
 	var homes := quarter.raise_in(area)
 	if not homes.is_empty():
+		for cell: Vector2i in _waiting.keys():
+			if building_at(cell):
+				_waiting.erase(cell)
 		_after_change()
 		quarter.planned.emit()
 	return homes
@@ -949,11 +970,13 @@ func place_road(path: Array[Vector2i], way := -1) -> bool:
 	if path.is_empty() or check_path(path) != BuildError.OK:
 		return false
 	stock.spend(path_cost(path))
-	_clear_ground(path)
 	quarter.lift(path)
 	if keeps_to_grid and way >= 0:
 		_take_over(path)
 	for cell in path:
+		if can_clear(cell):
+			_waiting[cell] = way if way >= 0 else Streets.Way.PATH
+			continue
 		_roads[cell] = true
 		if way >= 0 and not is_water(cell):
 			_ways[cell] = way
@@ -1611,7 +1634,7 @@ func to_data() -> Dictionary:
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
-	return {"era": era, "has_levels": has_levels, "is_camp": is_camp, "is_roomy": is_roomy, "quarter": quarter.cells(), "makes_room": quarter.makes_room, "squares": quarter.squares.keys(), "is_simple": is_simple, "lanes": quarter.plan.lanes.keys() if is_simple and quarter.plan else [], "greens": quarter.plan.greens.keys() if is_simple and quarter.plan else [], "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
+	return {"era": era, "has_levels": has_levels, "is_camp": is_camp, "is_roomy": is_roomy, "quarter": quarter.cells(), "makes_room": quarter.makes_room, "squares": quarter.squares.keys(), "is_simple": is_simple, "lanes": quarter.plan.lanes.keys() if is_simple and quarter.plan else [], "greens": quarter.plan.greens.keys() if is_simple and quarter.plan else [], "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "waiting": _waiting.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
 		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data()), "trails": trails.to_data(), "brooks": brooks.to_data(), "land_log": land_log.to_data()}
 
 
@@ -1627,6 +1650,7 @@ func load_data(data: Dictionary) -> void:
 	_roads.clear()
 	_ways.clear()
 	_ways.assign(data.get("ways", {}))
+	_waiting.assign(data.get("waiting", {}))
 	for saved: Dictionary in data.buildings:
 		var building := Building.new()
 		building.id = saved.id

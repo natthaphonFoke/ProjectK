@@ -1,5 +1,9 @@
 shader_type spatial;
+#ifdef FAINT
+render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled, depth_prepass_alpha;
+#else
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
+#endif
 // อาคารจาก houses.glb สีล้วนไม่มีภาพ
 // UV.x ช่องสี (0 หลังคา 6 บานหน้าต่าง เปลี่ยนได้ทีละหลัง 17 กับ 18 ไม้ตากแดดฝนของสะพานและแนวกั้นน้ำ) UV.y แสงที่วาดไว้ UV2.x เลขสุ่มของชิ้นหรือความหลวมของผ้า UV2.y 0 นิ่ง 0.25 ใบไม้ 1 ผ้า
 
@@ -188,6 +192,10 @@ void fragment() {
 	}
 	color *= leaf_tone * (1.0 + 0.10 * dab.y * dab.w);
 	ALBEDO = paint(max(color, vec3(0.0))) * COLOR.rgb;
+#ifdef FAINT
+	// ของที่ยังไม่ได้วาง (RoadGhost)
+	ALPHA = FAINT;
+#endif
 	vec3 lit = seen_normal;
 	// หิมะบนหลังคาและของทุกชิ้นที่หงายขึ้น ขอบเป็นปื้นไม่เรียบ
 	if (season.w > 0.0 && slot != 5) {

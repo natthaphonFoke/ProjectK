@@ -77,6 +77,13 @@ func reshape() -> void:
 	refresh()
 
 
+## ทางไม้ตรงช่องเหล่านี้กำลังจะเปลี่ยนเป็นทางแบบอื่น ซ่อนไว้ก่อน
+func cover(cells: Dictionary[Vector2i, bool]) -> void:
+	if cells != _paving.covered:
+		_paving.covered = cells
+		_paving.refresh()
+
+
 ## เรียกเมื่อเมืองเปลี่ยน สร้างใหม่เฉพาะเส้นที่เปลี่ยน
 func refresh() -> void:
 	var lines := _sim.town.lines
