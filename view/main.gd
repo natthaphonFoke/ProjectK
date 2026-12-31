@@ -1201,6 +1201,8 @@ func _update_info() -> void:
 			info += "\nกำลังคิดจะย้ายออก"
 	if not in_fog and sim.town.decor_at(cell):
 		info += "\n" + Decor.NAMES[sim.town.decor_at(cell)]
+		if sim.town.decor_at(cell) == Decor.HERO_STATUE:
+			info += "\n" + "\n".join(Monument.lines(sim))
 	var building := sim.town.building_at(cell)
 	if building and not building.is_done():
 		info += "\n%s%s %d%%" % ["กำลังซ่อม" if building.is_mending else "กำลังต่อเติม" if building.is_open() else "กำลังสร้าง", sim.town.name_of(building), roundi(building.progress() * 100.0)]

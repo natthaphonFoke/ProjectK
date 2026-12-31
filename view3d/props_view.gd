@@ -379,6 +379,8 @@ static func decor_material(type: StringName) -> Material:
 		_prop_mesh(type)
 		if _prop_colors.has(type):
 			var cols: Array = _prop_colors[type]
+			if type == Decor.HERO_STATUE:
+				return BuildingModels.carved_material(cols[1])
 			return BuildingModels.painted_material(cols[0], cols[1])
 	return BuildingModels.thing_material()
 

@@ -6,6 +6,7 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 #include "painted.gdshaderinc"
 #include "sunlight.gdshaderinc"
 
+uniform bool carved = false;
 uniform vec3 roof : source_color = vec3(0.6, 0.4, 0.35);
 uniform vec3 shutter : source_color = vec3(0.3, 0.5, 0.45);
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
@@ -149,12 +150,14 @@ void fragment() {
 	// ฝีแปรง: ปื้นใหญ่บนผนังและเส้นลากตามแนวราบ
 	vec2 along = vec2(dot(at.xz, vec2(-facing.z, facing.x)), at.y);
 	along = abs(facing.y) > 0.75 ? at.xz : along;
+	// รูปสลักผิวโค้งทั้งตัว ลายที่หมุนตามผิวจะกลายเป็นเสี้ยน
+	along = carved ? vec2(at.x + at.z * 0.6, at.y + at.z * 0.4) : along;
 	float blot = texture(noise, along * 0.16 + 0.3).r - 0.5;
 	float stroke = texture(noise, along * vec2(0.22, 0.95)).r - 0.5;
-	float light = UV.y + blot * (slot == 1 ? 0.50 : 0.34) + stroke * 0.22;
+	float light = UV.y + (blot * (slot == 1 ? 0.50 : 0.34) + stroke * 0.22) * (carved ? 0.45 : 1.0);
 	// ชื้นและเขียวใกล้พื้น
 	float damp = smoothstep(1.15, 0.0, above + blot * 1.6) * (1.0 - smoothstep(0.3, 0.7, abs(facing.y)));
-	base = mix(base, base * vec3(0.76, 0.90, 0.76), damp * (slot == 1 ? 0.35 : slot >= 17 ? 0.15 : 0.8));
+	base = mix(base, base * vec3(0.76, 0.90, 0.76), damp * (slot == 1 || carved ? 0.35 : slot >= 17 ? 0.15 : 0.8));
 	if (soaked > 0.5 && slot != 5 && slot != 9 && slot != 10) {
 		// คราบตะไคร่ไต่ขึ้นเป็นลิ้นไม่เท่ากัน เข้มสุดที่ผิวน้ำ
 		float tongue = texture(noise, along * vec2(0.55, 0.07) + 0.6).r - 0.5;
@@ -163,6 +166,8 @@ void fragment() {
 	}
 	// ปูนขาวในเงายังสว่างเหมือนโดนแสงสะท้อนจากน้ำและทุ่ง
 	vec3 dim = base * (slot == 1 ? vec3(0.88, 0.90, 0.93) : vec3(0.76, 0.80, 0.87));
+	// ร่องของรูปสลักต้องเข้มพอให้เห็นนิ้วมือ เข็มขัด และรอยพับ
+	dim = carved ? base * vec3(0.40, 0.44, 0.52) : dim;
 	vec3 bright = min(base * vec3(1.08, 1.05, 0.98), vec3(1.0));
 	vec3 color = mix(dim, bright, clamp(light, 0.0, 1.12));
 	if (slot == 9 || slot == 10) {

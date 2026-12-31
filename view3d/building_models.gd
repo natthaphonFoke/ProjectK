@@ -452,6 +452,16 @@ static func painted_material(roof: Color, shutter: Color) -> ShaderMaterial:
 	return _paint(roof, shutter)
 
 
+## หินสลักทั้งชิ้น เก็บรวมกับสีบ้านเพื่อให้ได้ฤดู แสง และเวลาชุดเดียวกันทุกเฟรม
+static func carved_material(stone: Color) -> ShaderMaterial:
+	var key := "carved_" + stone.to_html(false)
+	if not _painted.has(key):
+		var made: ShaderMaterial = _paint(stone, stone).duplicate()
+		made.set_shader_parameter(&"carved", true)
+		_painted[key] = made
+	return _painted[key]
+
+
 static func _paint(roof: Color, shutter: Color) -> ShaderMaterial:
 	var key := "%s_%s" % [roof.to_html(false), shutter.to_html(false)]
 	if not _painted.has(key):

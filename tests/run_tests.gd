@@ -7857,6 +7857,29 @@ func test_big_fights_have_a_champion_and_a_story() -> void:
 	check(sim.sagas.last.fallen == [other.name] and sim.sagas.champion == null and not sim.sagas.last.has("champion"), "nobody fought, nobody is praised")
 
 
+func test_the_hero_statue_tells_the_town_s_story() -> void:
+	var sim := _village()
+	sim.chronicle.entries.clear()
+	for who in sim.villagers:
+		who.hero = -1
+	check(Monument.hero_of(sim) == null and "รอฮีโร่คนแรก" in Monument.lines(sim)[0] and Monument.lines(sim).size() == 2, "a young town has little to tell: %s" % [Monument.lines(sim)])
+	for i in 3:
+		sim.villagers[i].hero = Heroes.Kind.values()[i]
+		sim.villagers[i].valor = [1.0, 30.0, 30.0][i]
+	check(Monument.hero_of(sim) == sim.villagers[1] and sim.villagers[1].name in Monument.lines(sim)[0], "the best of the heroes stands there")
+	# ศึกที่แพ้ ศึกเล็ก และการดวล ไม่ใช่ศึกที่จารึก
+	var story := {"foes": {Foe.Kind.WOLF: 8}, "won": true, "beaten": 8, "first": false}
+	sim.chronicle.add(Chronicle.Kind.BATTLE, "", story.merged({"beaten": 3}, true))
+	sim.chronicle.add(Chronicle.Kind.BATTLE, "", story)
+	sim.chronicle.add(Chronicle.Kind.BATTLE, "", story.merged({"beaten": 20, "won": false}, true))
+	sim.chronicle.add(Chronicle.Kind.DUEL, "", {"won": true, "place": 0})
+	sim.chronicle.add(Chronicle.Kind.KILLED, "ก")
+	check(Monument.greatest_battle(sim.chronicle).story.beaten == 8, "the greatest victory")
+	var told := "\n".join(Monument.lines(sim))
+	check("ล้มได้ 8" in told and "1 คนที่จากไป" in told, "all of it is on the plate: %s" % told)
+	check(PropsView.decor_material(Decor.HERO_STATUE) in BuildingModels._painted.values(), "its stone gets the clock that lets it rise from the ground")
+
+
 func test_the_chronicle_page_hides_small_matters() -> void:
 	var sim := _village()
 	sim.chronicle.entries.clear()
