@@ -91,14 +91,30 @@ whistle=lambda f,s:(lambda t:(np.sin(2*np.pi*f*t+.25*np.sin(2*np.pi*5.5*t))+.22*
 drum=lambda k:modes(.3,(92*k,151*k,238*k),(.09,.05,.03),(1,.5,.25))+band(noise(.3),300,2500)*np.exp(-t_(.3)/.012)*.35
 M={k:293.66*2**(i/12) for k,i in dict(D=0,E=2,G=5,A=7,B=9,C=10,d=12,e=14,g=17,a=19).items()}; M['F']=293.66*2**(4/12); M['f']=293.66*2**(16/12)
 dance='D F A F G B d B | A F D F E - - - | D F A F G B d e | f d A F E F D - | f - d f e - A - | B d B G A - F - | G B d B A F D F | E G F E D - - -'.replace('|','').split()
-half=.2; x=np.zeros(int(len(dance)*2*half*SR)); wrap=lambda s,at,a: [add(x,s[:int((len(x)/SR-at)*SR)]*a,at)]
-for turn in(0,1):
+# four turns of the tune, so the band builds up: lute and drum, then the whistle, then the fiddle leads, then everybody together
+half=.2; TURNS=4; x=np.zeros(int(len(dance)*TURNS*half*SR)); wrap=lambda s,at,a: add(x,s*a,at)
+def fiddle(f,s):
+    t=t_(s); p=2*np.pi*np.cumsum(f*(1+.006*np.sin(2*np.pi*5.8*t)*np.clip((t-.10)/.15,0,1)))/SR
+    return sum(np.sin(n*p+.3*n)/n**1.05*np.exp(-n*f/3800)*(1.5 if n in(2,3,5) else 1) for n in range(1,12) if f*n<SR*.45)*np.minimum(1,t/.035)*np.minimum(1,(s-t)/.05)*.5+band(noise(s),2500,7000)*np.exp(-t/.03)*.05
+def jingle(s=.16): t=t_(s); return band(noise(s),5200,12000)*np.exp(-t/.030)+.5*sum(np.sin(2*np.pi*f*t) for f in(6100,7350,8900))*np.exp(-t/.05)*.25
+def clap(): t=t_(.10); return band(noise(.10),900,3800)*(np.exp(-t/.012)+.7*np.exp(-np.abs(t-.014)/.006))
+scale=['D','E','F','G','A','B','C','d','e','f','g','a']
+under=lambda k:M[scale[max(scale.index(k)-2,0)]]        # the second voice walks a third below the tune
+long_=lambda i:half*(1.9 if i+1<len(dance) and dance[i+1]=='-' else .95)
+bass=[('D','A'),('G','B'),('D','A'),('E','A'),('D','A'),('G','B'),('D','F'),('E','A'),('D','A'),('A','E'),('G','B'),('D','A'),('G','B'),('D','A'),('A','E'),('D','A')]
+for turn in range(TURNS):
     for i,k in enumerate(dance):
         at=(turn*len(dance)+i)*half
-        if k!='-': wrap(pluck(M[k],.9,.4),at,.75); turn and wrap(whistle(M[k]*2,half*(1.9 if i+1<len(dance) and dance[i+1]=='-' else .95)),at,.16)
+        if k!='-':
+            wrap(pluck(M[k],.9,.4),at,.75 if turn<2 else .40)
+            if turn in(1,3): wrap(whistle(M[k]*2,long_(i)),at,.17)
+            if turn>=2: wrap(fiddle(M[k] if turn==2 else under(k),long_(i)),at,.34 if turn==2 else .22)
+            if turn==2 and i%2==0: wrap(whistle(under(k)*2,long_(i)),at,.08)
         if i%8 in(0,3,4,6): wrap(drum(1 if i%8 in(0,4) else 1.5),at,.8 if i%8 in(0,4) else .42)
-    for b,(p,q) in enumerate([('D','A'),('G','B'),('D','A'),('E','A'),('D','A'),('G','B'),('D','F'),('E','A'),('D','A'),('A','E'),('G','B'),('D','A'),('G','B'),('D','A'),('A','E'),('D','A')]):
-        at=(turn*len(dance)+b*4)*half; wrap(pluck(M[p]/2,1.1,.45),at,.6); wrap(pluck(M[q]/2,.9,.45),at+2*half,.4)
+        if turn and i%2: wrap(jingle(),at,.10 if i%4==1 else .16)
+        if turn==3 and i%4==2: [wrap(clap(),at+d,.16) for d in(0,.012,.021)]
+    for b in range(len(dance)//4):
+        p,q=bass[b%len(bass)]; at=(turn*len(dance)+b*4)*half; wrap(pluck(M[p]/2,1.1,.45),at,.6); wrap(pluck(M[q]/2,.9,.45),at+2*half,.4)
 write('loop_dance',x,.6)
 # a bucket dipped into water: a soft splash, then bubbles whose pitch rises as they reach the surface
 def bubble(f,s): t=t_(s); return np.sin(2*np.pi*np.cumsum(f*(1+1.1*t/s))/SR)*np.exp(-t/(s*.32))*np.minimum(1,t/.004)

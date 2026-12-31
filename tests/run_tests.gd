@@ -2939,7 +2939,11 @@ func test_festival_brings_everyone_together() -> void:
 	check(_comes(sim, 1000, func() -> bool: return festival.is_on), "begins in the evening")
 	check(_comes(sim, 700, func() -> bool:
 		return sim.villagers.filter(func(v: Villager) -> bool: return v.task == Villager.Task.CELEBRATE).size() >= 18), "almost everybody comes")
-	check(sim.villagers.filter(festival.is_musician).size() > 0, "music")
+	var played := {}
+	for villager in sim.villagers.filter(festival.is_musician):
+		played[festival.instrument(villager)] = true
+	check(played.size() == Festival.MUSICIANS and Festival.MUSICIANS == Band.Part.size(), "a full band, each with an instrument of their own")
+	check(sim.villagers.all(func(v: Villager) -> bool: return festival.is_musician(v) or festival.instrument(v) == -1), "the others dance")
 	var places := {}
 	for villager in sim.villagers:
 		if villager.task == Villager.Task.CELEBRATE:

@@ -68,7 +68,7 @@ func _init(target: Yard, sim: Simulation) -> void:
 	_steam = Puffs.create(6, 1.4, Color(1, 1, 1, 0.35), 0.22, null)
 	add_child(_steam)
 	_steam.position.y = 0.72
-	_notes = Puffs.create(5, 2.4, Color("fff0b0"), 0.24, _note())
+	_notes = Puffs.create(5, 2.4, Color("fff0b0"), 0.24, note_picture())
 	add_child(_notes)
 	_notes.position.y = 1.2
 	_notes.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
@@ -140,7 +140,7 @@ func _add_prop(kind: StringName, at: Vector3, turn: float) -> void:
 
 
 ## ตัวโน้ตดนตรี วาดเองเพราะฟอนต์อาจไม่มีตัวนี้
-static func _note() -> ImageTexture:
+static func note_picture() -> ImageTexture:
 	if _note_texture == null:
 		var image := Image.create_empty(32, 32, false, Image.FORMAT_RGBA8)
 		image.fill(Color(1, 1, 1, 0))

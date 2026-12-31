@@ -144,6 +144,7 @@ var _skin: ShaderMaterial
 var _shown_hurt := 0.0
 ## วินาทีที่เต้นมาแล้ว
 var _beat := 0.0
+var _band: Band
 var _look := -1
 var _hero := -1
 var _has_coat := false
@@ -199,6 +200,7 @@ func _dress(skill: int) -> void:
 		_tools[tool] = _model.find_child(tool)
 		if _tools[tool]:
 			_tools[tool].visible = false
+	_band = null
 	_player = _model.find_child("AnimationPlayer")
 	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for pose in _player.get_animation_list():
@@ -431,9 +433,14 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 				_talk(Bubble.TAVERN, delta)
 	elif villager.task == Villager.Task.CELEBRATE:
 		if _sim.festival.is_musician(villager):
-			pose = &"play"
-			tool = &"lute"
+			var is_lute := _sim.festival.instrument(villager) == Band.Part.LUTE
+			pose = &"play" if is_lute else &"idle"
+			tool = &"lute" if is_lute else &""
 			rate *= 1.5
+		elif _is_clapping():
+			pose = &"idle"
+			tool = &""
+			rate *= 1.4
 		elif _is_dancing():
 			pose = &"sing"
 			tool = &""
@@ -533,6 +540,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 					struck.emit(sound, position)
 	if Look.painted:
 		_bounce(delta)
+	_play_along(delta)
 	if villager.task == Villager.Task.CELEBRATE:
 		_dance(place, delta)
 	elif step.length_squared() > 0.0001:
@@ -653,11 +661,37 @@ func _is_dancing() -> bool:
 	return fmod(villager.work_left + villager.id * 1.7, 11.0) > 3.5
 
 
+## บางคนยืนปรบมือแทนการเต้น
+func _is_clapping() -> bool:
+	return villager.id % 4 == 1 and _is_dancing()
+
+
+## คนในวงถือเครื่องของตัวเอง คนดูบางคนปรบมือ ทั้งหมดตรงจังหวะเพลงที่ได้ยิน
+func _play_along(delta: float) -> void:
+	var part := _sim.festival.instrument(villager) if villager.task == Villager.Task.CELEBRATE else -1
+	if _band and _band.part != part:
+		_band.remove()
+		_band = null
+	if part >= 0:
+		if _band == null and _skin:
+			_band = Band.new(part, _model, _skin)
+		if _band and delta > 0.0:
+			_band.play(FestivalView.half_beats)
+	elif villager.task == Villager.Task.CELEBRATE and _is_clapping() and delta > 0.0:
+		Band.clap(_model.find_child("Skeleton3D") as Skeleton3D, FestivalView.half_beats)
+
+
 ## หันหาเสา โยกและกระโดดตามจังหวะ แล้วหมุนตัวเป็นครั้งคราว
 func _dance(place: Vector2, delta: float) -> void:
 	var toward := Vector2(_sim.festival.pole) - place
 	_beat += delta
-	if _sim.festival.is_musician(villager) or not _is_dancing():
+	if _sim.festival.is_musician(villager):
+		# วงยืนหลังชนกันรอบเสา หันออกหาคนดู โยกตัวเบาๆ ตามจังหวะ
+		rotation.y = lerp_angle(rotation.y, atan2(-toward.x, -toward.y), 1.0 - exp(-TURN_SPEED * delta))
+		_model.rotation.z = sin(FestivalView.half_beats * PI * 0.25) * 0.07
+		_model.position.y += absf(sin(FestivalView.half_beats * PI * 0.5)) * 0.03
+		return
+	if _is_clapping() or not _is_dancing():
 		rotation.y = lerp_angle(rotation.y, atan2(toward.x, toward.y), 1.0 - exp(-TURN_SPEED * delta))
 		return
 	var beat := (_beat + villager.id * 0.31) * DANCE_BEATS

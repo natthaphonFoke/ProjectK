@@ -415,7 +415,7 @@ for k in range(4): a=TAU*k/4; h.bar((0,0,4.75),(.38*math.cos(a),.38*math.sin(a),
 for k in range(8):
     a=TAU*k/8+.15; c=Vector((.42*math.cos(a),.42*math.sin(a),4.48)); n=Vector((math.cos(a),math.sin(a),0)); s0=Vector((-n.y,n.x,0))*.055; col=('cloth','bloom','gold','shutter')[k%4]
     for i in range(6): u,v=i/6,(i+1)/6; f=lambda t:c+n*.55*t*t-Z*2.3*t; h.face([f(u)-s0,f(u)+s0,f(v)+s0,f(v)-s0],col,1.05-.15*u,n,[u,u,v,v],1.0)
-h.solid((0,0,5.06),(.12,.12,.14),'gold'); h.cloth((.06,0,5.42),(.72,0,5.38),.34,'cloth',.25); h.bar((0,0,5.0),(0,0,5.46),.022,'iron'); h.done()
+h.solid((0,0,5.08),(.15,.15,.17),'gold'); h.done()
 h=House('q_festpost'); h.block((0,0,0),(.24,.24,.10),'stone',.3); h.bar((0,0,0),(0,0,2.75),.045); h.solid((0,0,2.80),(.07,.07,.08),'gold'); h.bar((0,0,2.35),(0,-.30,2.42),.018,'iron'); h.block((0,-.30,2.12),(.15,.15,.20),'glass',0,1.2); h.block((0,-.30,2.32),(.19,.19,.04),'iron')
 for k in range(7): a=TAU*k/7; h.solid((.07*math.cos(a),.07*math.sin(a),2.60+.05*(k%2)),(.055,.055,.05),('bloom','leaf','gold')[k%3],lambda d:.85+.2*d.z,ICO1)
 h.done()

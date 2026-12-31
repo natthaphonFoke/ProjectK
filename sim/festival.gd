@@ -22,7 +22,7 @@ const TOGETHER := 1.8
 const BOND := 0.05
 const SECONDS_TO_FILL := 12.0
 ## คนแรกๆ ที่มาถึงเล่นดนตรี
-const MUSICIANS := 3
+const MUSICIANS := 4
 ## ช่องที่ตั้งโต๊ะอาหาร นับจากเสา ไม่มีใครยืนตรงนั้น
 const TABLES: Array[Vector2i] = [Vector2i(-2, 1), Vector2i(2, 1), Vector2i(0, -2)]
 
@@ -132,13 +132,18 @@ func advance(villager: Villager, delta: float, hour: float) -> void:
 			_bonds.meet(villager, other, BOND)
 	if villager.tiredness >= 1.0 or Rest.is_night_for(villager, hour) and hour >= CLOSE - 1.0:
 		villager.drop_task()
-	elif _rng.randf() >= MOVE_CHANCE or not _go(villager):
+	elif is_musician(villager) or _rng.randf() >= MOVE_CHANCE or not _go(villager):
 		villager.work_left = _rng.randf_range(SECONDS.x, SECONDS.y)
 
 
-## คนที่ยืนใกล้เสาที่สุดเล่นดนตรีให้คนอื่นเต้น
+## คนที่ยืนใกล้เสาที่สุดเล่นดนตรีให้คนอื่นเต้น เล่นจนกว่าจะง่วง
 func is_musician(villager: Villager) -> bool:
 	return villager.task == Villager.Task.CELEBRATE and spots.find(villager.work_cell) in range(MUSICIANS)
+
+
+## เล่นเครื่องที่เท่าไรของวง ตามที่ยืน จึงไม่ซ้ำกัน -1 ถ้าไม่ได้เล่น
+func instrument(villager: Villager) -> int:
+	return spots.find(villager.work_cell) if is_musician(villager) else -1
 
 
 ## ที่ตั้งเสา NOWHERE ถ้าวันนี้ไม่มีงาน
@@ -215,7 +220,9 @@ func _go(villager: Villager) -> bool:
 	if free.is_empty():
 		return false
 	villager.task = Villager.Task.GO_TO_FESTIVAL
-	villager.work_cell = free[_rng.randi_range(0, mini(free.size(), 6) - 1)]
+	# คนที่มาถึงก่อนเข้าวงให้ครบก่อน คนต่อๆ มาเต้นรอบๆ
+	var is_band_short := spots.find(free[0]) < MUSICIANS
+	villager.work_cell = free[0] if is_band_short else free[_rng.randi_range(0, mini(free.size(), 6) - 1)]
 	villager.rest_time = 0.0
 	villager.walk_to(villager.work_cell, _pathfinder)
 	return true
