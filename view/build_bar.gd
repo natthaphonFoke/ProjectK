@@ -37,7 +37,7 @@ const ROAD_HINT := "กดค้างแล้วลากเหมือนร
 const TOOL_NAMES: Dictionary[int, String] = {
 	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ที่ดินให้เช่า", BuildController.Tool.WORKS: "ระบายย่านงาน", BuildController.Tool.TREES: "ระบายต้นไม้", BuildController.Tool.HUNT: "เขตล่าสัตว์",
 	BuildController.Tool.RAISE: "ยกเนิน", BuildController.Tool.LOWER: "ลดเนิน", BuildController.Tool.DIG: "ขุดน้ำ", BuildController.Tool.FILL: "ถมน้ำ",
-	BuildController.Tool.ZONE_WOOD: "เขตตัดไม้", BuildController.Tool.ZONE_STONE: "เขตขุดหิน", BuildController.Tool.ZONE_CLEAR: "ยกเลิกเขต",
+	BuildController.Tool.ZONE_WOOD: "ตัดตรงนี้ก่อน", BuildController.Tool.ZONE_STONE: "ขุดตรงนี้ก่อน", BuildController.Tool.ZONE_CLEAR: "เลิกที่สั่งไว้",
 }
 const TOOL_PICTURES: Dictionary[int, StringName] = {
 	BuildController.Tool.DEMOLISH: &"demolish", BuildController.Tool.UPGRADE: &"upgrade", BuildController.Tool.HOMES: &"homes", BuildController.Tool.WORKS: &"works", BuildController.Tool.TREES: &"trees", BuildController.Tool.HUNT: &"zone_hunt",
@@ -52,7 +52,7 @@ const KEYS: Dictionary[int, String] = {
 	BuildController.Tool.DEMOLISH: "ลากคลุมสิ่งที่จะรื้อ", BuildController.Tool.UPGRADE: "คลิกบ้านที่จะยกระดับ",
 	BuildController.Tool.HOMES: DRAG_KEYS, BuildController.Tool.WORKS: DRAG_KEYS, BuildController.Tool.TREES: DRAG_KEYS, BuildController.Tool.HUNT: DRAG_KEYS,
 	BuildController.Tool.RAISE: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.LOWER: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.DIG: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.FILL: "กดค้างแล้วลาก   R ขนาด",
-	BuildController.Tool.ZONE_WOOD: "ลากคลุมต้นไม้", BuildController.Tool.ZONE_STONE: "ลากคลุมก้อนหิน", BuildController.Tool.ZONE_CLEAR: "ลากคลุมเขตที่จะเลิก"}
+	BuildController.Tool.ZONE_WOOD: "ชาวบ้านตัดไม้ใกล้ๆ เองอยู่แล้ว ลากคลุมต้นที่อยากให้ตัดก่อน", BuildController.Tool.ZONE_STONE: "ชาวบ้านขุดหินใกล้ๆ เองอยู่แล้ว ลากคลุมก้อนที่อยากให้ขุดก่อน", BuildController.Tool.ZONE_CLEAR: "ลากคลุมที่ที่สั่งไว้"}
 
 const HOMES_HINT := "กดค้างแล้วลากเหมือนระบายสี เพื่อเปิดที่ดินให้เช่า ไม่เสียของในคลัง\nคนที่ยังไม่มีบ้านมากางเต็นท์และจ่ายค่าเช่าทุกเย็น เก็บเงินพอแล้วซื้อไม้หินสร้างบ้านเอง\nระบายกว้างได้หลังใหญ่และมีซอยกับลาน วางถนนหรืออาคารทับได้"
 const WORKS_HINT := "ระบายที่ข้างถนนไว้ให้คนทำงาน ชาวบ้านที่มีฝีมือและอยากมีร้านจะมาเปิดเอง\nเลือกจากสิ่งที่เมืองยังขาดกับสิ่งที่คนถนัด วันละร้าน เมื่อของในคลังเหลือพอ"

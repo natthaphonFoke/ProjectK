@@ -9041,3 +9041,170 @@ func test_trouble_off_the_screen_is_marked_at_its_edge() -> void:
 		var place := EdgePings.edge_spot(spot, screen)
 		check(room.has_point(place) and (place - screen / 2.0).normalized().dot((spot - screen / 2.0).normalized()) > 0.999, "%s is marked at %s" % [spot, place])
 	check(EdgePings.edge_spot(Vector2(640, 3000), screen, true).y < 200.0, "what is behind the camera is the other way")
+
+
+func _open_field(size := Vector2i(48, 48)) -> Simulation:
+	var sim := Simulation.new(size, 1)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	sim.pathfinder.forget()
+	sim.town.stock.capacity = 1000
+	for kind: Goods.Kind in Goods.Kind.values():
+		sim.town.stock.add(kind, 300)
+	sim.raids.peaceful = true
+	sim.elder.enabled = true
+	sim.counsel.enabled = true
+	sim.petitions.enabled = true
+	sim.elder.name_head(sim.villagers[0])
+	sim.town.place_road(Town.road_path(sim.world.heart + Vector2i(3, -2), sim.world.heart + Vector2i(3, 6)))
+	sim.ticks = Raids.tick_of(2, 11.0)
+	return sim
+
+
+## คนที่ถนัดธนูไม่มีกระท่อมพรานให้ทำ หัวหน้ามาขอสร้างให้ ได้แล้วไม่ขอซ้ำ
+func test_the_gifted_ask_for_a_place_to_work() -> void:
+	var sim := _open_field()
+	for who in sim.villagers:
+		who.gift = Skills.Kind.BOW
+	sim.counsel.tick(0, Simulation.STEP)
+	var card := sim.counsel.top()
+	check(card.get("kind", -1) == Counsel.Kind.JOB and card.target == BuildingTypes.HUNTER and card.people.size() == sim.villagers.size(), "hunters want a hut: %s" % [card])
+	var panel := CounselPanel.new()
+	panel.setup(sim)
+	check(panel.visible and not panel._yes.text.is_empty(), "the card says so")
+	panel.free()
+	check(Simulation.from_data(sim.to_data()).counsel.top().target == BuildingTypes.HUNTER, "still asked after loading")
+	sim.counsel.answer(card, Counsel.Choice.YES)
+	check(sim.town.sites().size() == 1 and sim.town.sites()[0].type == BuildingTypes.HUNTER, "being built")
+	sim.ticks = Raids.tick_of(3, 11.0)
+	sim.counsel.tick(0, Simulation.STEP)
+	check(sim.counsel.top().get("kind", -1) != Counsel.Kind.JOB, "one hut is enough for this many")
+	var no := _open_field()
+	for who in no.villagers:
+		who.gift = Skills.Kind.BOW
+	no.counsel.tick(0, Simulation.STEP)
+	no.counsel.answer(no.counsel.top(), Counsel.Choice.NO)
+	no.ticks = Raids.tick_of(3, 11.0)
+	no.counsel.tick(0, Simulation.STEP)
+	check(no.counsel.top().get("target", &"") != BuildingTypes.HUNTER, "a no rests for days")
+
+
+## บ้านไกลที่เดินจนเป็นทางเองไม่ได้ ชาวบ้านขอทางผ่านหัวหน้า ต้นไม้ขวางก็โค่นก่อน แล้วบ้านติดถนน
+func test_a_cut_off_home_asks_for_a_road() -> void:
+	for is_wooded: bool in [false, true]:
+		var sim := _open_field()
+		sim.initiatives.enabled = true
+		sim.clearing.enabled = true
+		var heart := sim.world.heart
+		var home := sim.town.place_building(BuildingTypes.COTTAGE, heart + Vector2i(20, 2))
+		sim.town.finish(home)
+		if is_wooded:
+			for y in sim.world.size.y:
+				sim.world.set_terrain(Vector2i(heart.x + 12, y), WorldMap.Terrain.FOREST)
+		sim.town.place_road([home.origin + Vector2i(-1, 0)] as Array[Vector2i])
+		check(not home.on_road and sim.initiatives.clear_paths() == 0, "a stub of road leads nowhere")
+		sim.counsel.tick(0, Simulation.STEP)
+		var card := sim.counsel.top()
+		check(card.get("kind", -1) == Counsel.Kind.ROAD and card.home == home.id and card.trees == (1 if is_wooded else 0), "they ask: %s" % [card])
+		var panel := CounselPanel.new()
+		panel.setup(sim)
+		check(panel.visible and PlanMarks.proposal(sim) == card, "shown with its line")
+		panel.free()
+		sim.counsel.answer(card, Counsel.Choice.YES)
+		if is_wooded:
+			check(not home.on_road and sim.clearing.has(sim.petitions.trees()[0]), "someone is sent to fell the tree")
+			sim.world.set_terrain(sim.petitions.trees()[0], WorldMap.Terrain.GRASS)
+			sim.counsel.tick(0, Simulation.STEP)
+		check(home.on_road and sim.petitions.orders.is_empty(), "the road is there")
+		check(not Lacks.survey(sim).values().any(func(found: Dictionary) -> bool: return found.kind == Lacks.Kind.NO_ROAD), "and the mark is gone")
+
+
+## ถนนหินเร็วกว่าทางไม้ ทางไม้เร็วกว่าทางดิน คนเลือกทางที่ถึงก่อน และขอปูเส้นที่เดินช้า
+func test_people_care_how_long_the_way_takes() -> void:
+	var sim := _open_field()
+	sim.pathfinder.feels_ways = true
+	var heart := sim.world.heart
+	var row: Dictionary[int, float] = {}
+	for way: int in [Streets.Way.PATH, Streets.Way.LOGS, Streets.Way.COBBLE]:
+		sim.town.place_road([heart + Vector2i(8, 8)] as Array[Vector2i], way)
+		row[way] = sim.pathfinder.cost_at(heart + Vector2i(8, 8))
+	check(row[Streets.Way.COBBLE] < row[Streets.Way.LOGS] and row[Streets.Way.LOGS] < row[Streets.Way.PATH] and row[Streets.Way.PATH] < Pathfinder.TRAIL_COST, "stone, wood, dirt, trail: %s" % row)
+	check(is_equal_approx(sim.pathfinder.cost_at(heart + Vector2i(12, 12)), Pathfinder.TERRAIN_COSTS[WorldMap.Terrain.GRASS]), "grass is as slow as before")
+	var from := heart + Vector2i(4, 5)
+	var to := heart + Vector2i(18, 5)
+	sim.town.place_road(Town.road_path(from + Vector2i(0, 2), to + Vector2i(0, 2)), Streets.Way.COBBLE)
+	check(sim.pathfinder.find_path(from, to).any(func(cell: Vector2i) -> bool: return cell.y == from.y + 2), "a longer way on stone is quicker")
+	to = heart + Vector2i(18, -8)
+	from = heart + Vector2i(4, -8)
+	sim.notices.enabled = true
+	check(sim.notices.is_slow(sim.pathfinder.find_path(from, to)), "all grass")
+	for day in 3:
+		sim.notices._day = day
+		for who in sim.villagers.slice(0, 4):
+			sim.notices.note(Notices.Kind.SLOW, who, from, to)
+	check(sim.initiatives._propose_noticed().is_empty(), "this goes through the elder")
+	for who in sim.villagers:
+		who.gift = -1
+	sim.counsel.tick(0, Simulation.STEP)
+	var card := sim.counsel.top()
+	check(card.get("kind", -1) == Counsel.Kind.PAVE and card.people.size() == 4 and card.faster > 10, "four people ask: %s" % [card])
+	var panel := CounselPanel.new()
+	panel.setup(sim)
+	check(panel.visible, "the card opens")
+	panel.free()
+	var before := 0.0
+	for cell in sim.pathfinder.find_path(from, to):
+		before += sim.pathfinder.cost_at(cell)
+	sim.counsel.answer(card, Counsel.Choice.YES)
+	var after := 0.0
+	for cell in sim.pathfinder.find_path(from, to):
+		after += sim.pathfinder.cost_at(cell)
+	check(after < before * 0.85, "and get there sooner: %.1f to %.1f" % [before, after])
+	check(sim.notices.pressing().is_empty(), "settled")
+
+
+## ไม่ตีเขตก็มีคนไปตัดไม้และขุดหิน ไล่จากต้นที่ใกล้ที่สุด ไม่แตะต้นที่ปลูกเอง และมีโรงแล้วนับจากโรง
+func test_people_cut_the_nearest_trees_unasked() -> void:
+	var sim := _open_field()
+	var heart := sim.world.heart
+	for x in range(6, 20):
+		sim.world.grow(heart + Vector2i(x, 5))
+	for x in range(6, 12):
+		sim.world.grow(heart + Vector2i(-x, 5))
+	sim.world.set_terrain(heart + Vector2i(0, 12), WorldMap.Terrain.ROCK)
+	sim.pathfinder.forget()
+	sim.pathfinder.rebuild(sim.town)
+	var planted := heart + Vector2i(4, 5)
+	check(sim.groves.plant([planted] as Array[Vector2i]) == 1, "a tree planted by hand")
+	for kind: Goods.Kind in Harvest.PLACES:
+		sim.town.stock.spend({kind: sim.town.stock.amount(kind)})
+		sim.town.stock.request(kind)
+	check(not sim._work.assign(sim.villagers[0]) or sim.villagers[0].work_kind not in Harvest.PLACES, "off in old towns")
+	sim.harvest.enabled = true
+	var first: Array = sim.harvest.cells(Goods.Kind.WOOD)
+	var far: Array = first.map(func(cell: Vector2i) -> float: return Vector2(cell - heart).length())
+	var sorted := far.duplicate()
+	sorted.sort()
+	check(first.size() == 20 and far == sorted and planted not in first, "near to far, the planted one stays: %s" % [first])
+	check(sim.harvest.cells(Goods.Kind.STONE) == [heart + Vector2i(0, 12)], "and the rock")
+	var got: Array[Vector2i] = []
+	for who in sim.villagers:
+		who.drop_task()
+		who.trade = -1
+	for who in sim.villagers:
+		if sim._work.assign(who) and who.work_kind == Goods.Kind.WOOD:
+			got.append(who.work_cell)
+	check(got.size() == sim.harvest.most_workers(Goods.Kind.WOOD) and got == first.slice(0, got.size()), "each takes the next nearest: %s" % [got])
+	check(sim.jobs.posts().get(Goods.Kind.WOOD, 0) == got.size(), "and it counts as a job")
+	var before := sim.town.stock.amount(Goods.Kind.WOOD)
+	for i in 1200:
+		sim.tick()
+	check(sim.town.stock.amount(Goods.Kind.WOOD) != before or first.any(func(cell: Vector2i) -> bool: return sim.world.remaining_at(cell) < 20), "wood is on its way")
+	var copy := Simulation.from_data(sim.to_data())
+	check(copy.harvest.enabled and copy.harvest.cells(Goods.Kind.WOOD) == sim.harvest.cells(Goods.Kind.WOOD), "same after loading")
+	var hut := sim.town.place_building(BuildingTypes.WOODCUTTER, heart + Vector2i(-9, 6))
+	sim.town.finish(hut)
+	sim.town.place_road(sim.petitions.route_to_town(hut))
+	sim.harvest.forget()
+	var near: Vector2i = sim.harvest.cells(Goods.Kind.WOOD)[0]
+	check(hut.connected and near.x < heart.x, "a hut starts from its own door: %s" % near)

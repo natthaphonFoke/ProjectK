@@ -51,6 +51,12 @@ static func _chief(sim: Simulation) -> Dictionary:
 			line = "%sพักอยู่ใกล้หมู่บ้าน" % Foe.many(pack.kind, pack.count) if pack else "มีฝูงอยู่ใกล้หมู่บ้าน"
 		Counsel.Kind.CARAVAN:
 			line = "ชวนส่งคาราวานไป%s" % Region.NAMES[card.target]
+		Counsel.Kind.JOB:
+			line = "ชาวบ้านขอ%sไว้ทำงาน" % BuildingTypes.NAMES[card.target]
+		Counsel.Kind.ROAD:
+			line = "ขอทางไป%sที่ยังไม่ติดถนน" % BuildingTypes.NAMES[card.place]
+		Counsel.Kind.PAVE:
+			line = "ขอปู%sเส้นที่เดินไปทำงาน" % Streets.WAY_NAMES[card.way]
 	var left: float = sim.trade.time_left if card.kind == Counsel.Kind.TRADE else float(card.get("time_left", most))
 	return {"who": sim.elder.head(), "picture": Kit.glyph(&"people"), "color": Kit.LINE_AMBER, "count": sim.counsel.cards.filter(func(one: Dictionary) -> bool: return not one.get("is_waiting", false)).size(),
 		"left": left / most, "urgent": card.kind in [Counsel.Kind.URGENT, Counsel.Kind.FIGHT], "line": line, "key": "card %s %s %d" % [card.kind, line, sim.day()]}

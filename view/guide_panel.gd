@@ -48,7 +48,6 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 	var started := sim.residents().size()
 	var camp := town.quarter.cells().size()
 	var has := func(types: Array) -> bool: return town.buildings.values().any(func(b: Building) -> bool: return b.type in types)
-	var zoned := func(kind: Goods.Kind) -> bool: return not sim.zones.cells_by_kind().get(kind, []).is_empty()
 	_steps = [
 		{"pictures": [&"compass"], "text": "เลื่อนกล้องด้วย W A S D หมุนด้วย Q E หรือลากเมาส์ขวา ซูมด้วยลูกกลิ้ง ลองดูรอบๆ ทุ่งของเรา", "done": func() -> bool:
 			var view := hash(world.view_state())
@@ -58,10 +57,8 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 			return _looked > LOOK_SECONDS},
 		{"pictures": [&"card_road_0"], "text": "กดปุ่มสร้างกลางล่างจอ แล้วกดรูปทาง (1) เลือกทางเดิน ลากบนพื้นจากหน้าศาลากลาง กด R เปลี่ยนขนาดทาง อาคารทุกหลังต้องติดทางที่ต่อถึงศาลากลาง", "point": [BuildController.Tool.ROAD, &""],
 			"done": func() -> bool: return town.road_cells().size() >= 6 and town.hall_cells().any(town.has_road)},
-		{"pictures": [&"tile_wood", &"card_zone_wood"], "text": "กดวงกลมรูปป่า (3) เลือกเขตตัดไม้ แล้วลากคลุมป่าใกล้ๆ ชาวบ้านจะไปตัดเอง", "point": [BuildController.Tool.ZONE_WOOD, &""],
-			"done": zoned.bind(Goods.Kind.WOOD)},
-		{"pictures": [&"card_zone_stone"], "text": "ทำแบบเดียวกันกับหิน เลือกเขตขุดหินแล้วลากคลุมก้อนหิน", "point": [BuildController.Tool.ZONE_STONE, &""],
-			"done": zoned.bind(Goods.Kind.STONE)},
+		{"pictures": [&"tile_wood", &"card_woodcutter"], "text": "ชาวบ้านไปตัดไม้และขุดหินใกล้ๆ เองอยู่แล้ว กดวงกลมรูปป่า (3) วางโรงตัดไม้ใกล้ป่า คนจะตัดรอบโรงก่อนแล้วค่อยขยายออกไป", "point": [BuildController.Tool.BUILDING, BuildingTypes.WOODCUTTER],
+			"done": has.bind([BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY])},
 		{"pictures": [&"tile_homes", &"card_homes"], "text": "กดวงกลมรูปบ้าน (2) เลือกที่ดินให้เช่าแล้วลากข้างถนนเหมือนระบายสี ชาวบ้านจะมากางเต็นท์ จ่ายค่าเช่า แล้วเก็บเงินสร้างบ้านเอง", "point": [BuildController.Tool.HOMES, &""],
 			"done": func() -> bool: return town.quarter.cells().size() > camp},
 		{"pictures": [&"tile_wheat", &"card_farm", &"card_hunter"], "text": "ทุกคนต้องกิน กดวงกลมรูปทุ่งข้าว (4) สร้างไร่ หรือกระท่อมพรานใกล้ป่า", "point": [BuildController.Tool.BUILDING, BuildingTypes.FARM],

@@ -33,7 +33,7 @@ func _init(sim: Simulation, spot_of: Callable, plans: PlanView) -> void:
 static func proposal(sim: Simulation) -> Dictionary:
 	var top := sim.counsel.top()
 	if not top.is_empty():
-		return top if int(top.kind) == Counsel.Kind.URGENT and top.cell != Town.NOWHERE else {}
+		return top if int(top.kind) in Counsel.BUILDS and top.cell != Town.NOWHERE else {}
 	return sim.initiatives.pending
 
 

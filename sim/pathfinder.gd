@@ -16,9 +16,18 @@ const TERRAIN_COSTS: Dictionary[int, float] = {
 }
 ## รอยเท้าที่คนเดินซ้ำจนเป็นดิน เดินง่ายกว่าหญ้าแต่สู้ถนนไม่ได้
 const TRAIL_COST := 1.35
+## ถนนหินเดินเร็วกว่าทางไม้ และทางดินช้ากว่าเล็กน้อย ใช้เมื่อ feels_ways เปิด ทางไม้เท่ากับ ROAD_COST เสมอ
+const STONE_COST := 0.85
+const DIRT_COST := 1.15
 ## ว่ายน้ำหรือปีนออกจากที่ที่ปกติเดินไม่ได้
 const BARRIER_COST := 2.5
 
+## ผิวทางต่างกันเดินเร็วไม่เท่ากัน ปิดในเมืองทดสอบ เปิดในเกมจริง
+var feels_ways := false:
+	set(on):
+		if on != feels_ways:
+			feels_ways = on
+			forget()
 var _grid := AStarGrid2D.new()
 ## หมายเลขพื้นที่ที่เดินถึงกันได้ ใช้ตอบว่าไปถึงไหมโดยไม่ต้องหาเส้นทาง
 var _area_of: Dictionary[Vector2i, int] = {}
@@ -58,15 +67,15 @@ func rebuild(town: Town) -> void:
 			_grid.set_point_solid(cell, solid)
 			is_moved = true
 		# ช่องที่กั้นก็ต้องมีค่า คนที่เบียดออกจากวงล้อมเดินผ่านช่องพวกนี้
-		_grid.set_point_weight_scale(cell, STAIRS_COST if terrain == WorldMap.Terrain.CLIFF else ROAD_COST if town.is_crossed(cell) else _ground_cost(town, cell))
+		_grid.set_point_weight_scale(cell, _weight(STAIRS_COST if terrain == WorldMap.Terrain.CLIFF else road_cost(town, cell) if town.is_crossed(cell) else _ground_cost(town, cell)))
 	for cell in town.decor_cells():
-		_grid.set_point_weight_scale(cell, YARD_COST)
+		_grid.set_point_weight_scale(cell, _weight(YARD_COST))
 	for cell in town.street_things():
-		_grid.set_point_weight_scale(cell, YARD_COST)
+		_grid.set_point_weight_scale(cell, _weight(YARD_COST))
 	for yard in town.yards:
-		_grid.set_point_weight_scale(yard.cell, YARD_COST)
+		_grid.set_point_weight_scale(yard.cell, _weight(YARD_COST))
 	for cell in town.courts().in_the_way():
-		_grid.set_point_weight_scale(cell, YARD_COST)
+		_grid.set_point_weight_scale(cell, _weight(YARD_COST))
 	# ถนนบนพื้นดินไม่กั้นทาง พื้นที่ที่เดินถึงกันจึงเหมือนเดิม
 	if is_moved:
 		_label_areas()
@@ -82,7 +91,22 @@ func rebuild(town: Town) -> void:
 ## ใช้เมื่อพื้นเปลี่ยนชนิดแต่ยังเดินได้เหมือนเดิม
 func refresh_cost(town: Town, cell: Vector2i) -> void:
 	_grid.set_point_weight_scale(cell,
-		ROAD_COST if town.has_road(cell) else _ground_cost(town, cell))
+		_weight(road_cost(town, cell) if town.has_road(cell) else _ground_cost(town, cell)))
+
+
+## A* รับค่าต่ำสุดที่ 1 ผิวที่เร็วที่สุดจึงเป็น 1 แล้วที่เหลือขยายตาม
+func _weight(cost: float) -> float:
+	return cost / STONE_COST if feels_ways else cost
+
+
+func way_cost(way: Streets.Way) -> float:
+	if not feels_ways:
+		return ROAD_COST
+	return STONE_COST if Streets.look_of(way) == Streets.Way.COBBLE else DIRT_COST if way == Streets.Way.PATH else ROAD_COST
+
+
+func road_cost(town: Town, cell: Vector2i) -> float:
+	return way_cost(town.way_of(cell)) if town.has_road(cell) and not town.is_water(cell) else ROAD_COST
 
 
 static func _ground_cost(town: Town, cell: Vector2i) -> float:
@@ -93,8 +117,8 @@ static func _ground_cost(town: Town, cell: Vector2i) -> float:
 ## ช่องหญ้าที่เพิ่งเป็นรอยหรือรอยเพิ่งหาย ช่องที่มีของให้เดินอ้อมยังแพงเหมือนเดิม
 func refresh_trails(town: Town, cells: Array[Vector2i]) -> void:
 	for cell in cells:
-		if town.is_soft(cell) and _grid.get_point_weight_scale(cell) < YARD_COST:
-			_grid.set_point_weight_scale(cell, _ground_cost(town, cell))
+		if town.is_soft(cell) and cost_at(cell) < YARD_COST:
+			_grid.set_point_weight_scale(cell, _weight(_ground_cost(town, cell)))
 
 
 func is_reachable(from: Vector2i, to: Vector2i) -> bool:
@@ -139,7 +163,7 @@ func is_walkable(cell: Vector2i) -> bool:
 
 
 func cost_at(cell: Vector2i) -> float:
-	return _grid.get_point_weight_scale(cell)
+	return _grid.get_point_weight_scale(cell) * (STONE_COST if feels_ways else 1.0)
 
 
 ## รวมช่องเริ่มและช่องจบ ว่างเปล่าถ้าไปไม่ถึง

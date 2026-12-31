@@ -79,6 +79,8 @@ var clearing: Clearing
 var elder: Elder
 var lookouts: Lookouts
 var counsel: Counsel
+var petitions: Petitions
+var harvest: Harvest
 var spoils: Spoils
 var virtues: Virtues
 var hunting: HuntingGrounds
@@ -191,6 +193,8 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	works = WorkQuarter.new(self)
 	clearing = Clearing.new(self)
 	_work.clearing = clearing
+	harvest = Harvest.new(self)
+	_work.harvest = harvest
 	elder = Elder.new(self)
 	lookouts = Lookouts.new(self)
 	works.changed.connect(clearing.forget)
@@ -217,6 +221,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	talks.notices = notices
 	initiatives = Initiatives.new(self, _rng)
 	counsel = Counsel.new(self)
+	petitions = Petitions.new(self)
 	spoils = Spoils.new(self)
 	clamor = Clamor.new(self)
 	postings = Postings.new(self)
@@ -314,6 +319,8 @@ func go_live() -> void:
 	elder.enabled = true
 	lookouts.enabled = true
 	counsel.enabled = true
+	petitions.enabled = true
+	harvest.enabled = true
 	spoils.enabled = true
 	virtues.enabled = true
 	clamor.enabled = true
@@ -322,6 +329,8 @@ func go_live() -> void:
 	fog.opens_by_walking = true
 	regrowth.avoids_people = true
 	town.stock.allow_overflow = true
+	pathfinder.feels_ways = true
+	pathfinder.rebuild(town)
 
 
 func tick() -> void:
@@ -611,7 +620,7 @@ func to_data() -> Dictionary:
 		"ticks": ticks, "world": world.to_data(), "town": town.to_data(), "zones": zones.cells(),
 		"villagers": villagers.map(func(v: Villager) -> Dictionary: return v.to_data()),
 		"next_villager_id": _next_villager_id, "migration": migration.to_data(), "bonds": bonds.to_data(),
-		"chronicle": chronicle.to_data(), "news": news.to_data(), "cut": regrowth.to_data(), "saplings": saplings.to_data(), "elder": elder.to_data(), "lookouts": lookouts.to_data(), "counsel": counsel.to_data(), "spoils": spoils.to_data(), "virtues": virtues.to_data(), "hunting": hunting.to_data(), "clamor": clamor.to_data(), "postings": postings.to_data(),
+		"chronicle": chronicle.to_data(), "news": news.to_data(), "cut": regrowth.to_data(), "saplings": saplings.to_data(), "elder": elder.to_data(), "lookouts": lookouts.to_data(), "counsel": counsel.to_data(), "petitions": petitions.to_data(), "harvest": harvest.to_data(), "spoils": spoils.to_data(), "virtues": virtues.to_data(), "hunting": hunting.to_data(), "clamor": clamor.to_data(), "postings": postings.to_data(),
 		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
@@ -660,6 +669,8 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.trade.load_data(data.get("trade", {}), sim.ticks)
 	sim.festival.load_data(data.get("festival", {}))
 	sim.counsel.load_data(data.get("counsel", {}))
+	sim.petitions.load_data(data.get("petitions", {}))
+	sim.harvest.load_data(data.get("harvest", {}))
 	sim.spoils.load_data(data.get("spoils", {}))
 	sim.virtues.load_data(data.get("virtues", {}))
 	sim.hunting.load_data(data.get("hunting", []))

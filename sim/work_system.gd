@@ -39,6 +39,7 @@ var _memories: Memories
 var crafts: Crafts
 var market: Market
 var clearing: Clearing
+var harvest: Harvest
 ## ตั้งโดย Simulation
 var hunting: HuntingGrounds
 ## ช่องที่คนงานของแต่ละอาคารยืนได้ จำไว้จนกว่าเมืองหรือป่าจะเปลี่ยน
@@ -184,6 +185,12 @@ func _nearest_zone_jobs(villager: Villager, claimed: Dictionary[Vector2i, bool])
 				best = cell
 		if best != Town.NOWHERE:
 			jobs[kind] = Job.new(kind, best, place.distance_to(best))
+	# ไม่มีเขต หรือในเขตมีคนจองหมดแล้ว ไปเก็บที่ใกล้โรงที่สุดเอง
+	for kind: Goods.Kind in Harvest.PLACES if harvest and harvest.enabled else {}:
+		if not jobs.has(kind) and _town.stock.wants(kind):
+			var cell := harvest.next_for(villager, kind, claimed)
+			if cell != Town.NOWHERE:
+				jobs[kind] = Job.new(kind, cell, place.distance_to(cell))
 	return jobs
 
 
@@ -267,6 +274,8 @@ func _work_cells(building: Building) -> Array[Vector2i]:
 
 ## เรียกเมื่อเมืองหรือป่าเปลี่ยน
 func forget_cells() -> void:
+	if harvest:
+		harvest.forget()
 	_wild_cells.clear()
 	_cells_of.clear()
 
@@ -308,6 +317,8 @@ func _pick_up(villager: Villager) -> void:
 		villager.carried = clearing.fell(villager.work_cell)
 	elif villager.work_building == 0:
 		villager.carried = _world.take(villager.work_cell, LOAD)
+		if harvest:
+			harvest.begin(villager.work_cell)
 	elif villager.work_building == WILD_PLACE:
 		villager.carried = WILD_LOAD
 	else:
@@ -337,7 +348,7 @@ func _haul(villager: Villager) -> void:
 
 func _is_cancelled(villager: Villager) -> bool:
 	if villager.work_building == 0:
-		return not _zones.has(villager.work_cell) and not clearing.has(villager.work_cell)
+		return not _zones.has(villager.work_cell) and not clearing.has(villager.work_cell) and not (harvest and harvest.has(villager.work_cell))
 	if villager.work_building == WILD_PLACE:
 		return villager.work_cell not in wild_cells(villager.work_kind)
 	var building: Building = _town.buildings.get(villager.work_building)

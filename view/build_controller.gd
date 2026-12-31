@@ -309,7 +309,7 @@ func problem_text() -> String:
 		Tool.TREES:
 			if is_erasing():
 				if not _brush_cells().any(sim.groves.can_lift):
-					return "ถอนได้เฉพาะต้นไม้ที่ปลูกเอง ป่าเดิมใช้เขตตัดไม้"
+					return "ถอนได้เฉพาะต้นไม้ที่ปลูกเอง ป่าเดิมให้ชาวบ้านไปตัด"
 			elif not _brush_cells().any(func(cell: Vector2i) -> bool: return sim.groves.can_plant(cell) or sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST):
 				return "ปลูกต้นไม้ได้บนทุ่งหญ้าที่ว่าง"
 		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL:

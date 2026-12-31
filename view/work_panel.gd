@@ -214,7 +214,7 @@ func _show_people(posts: Dictionary[int, int]) -> void:
 			var m_tag := _sim.market.job_market_label(trade as Goods.Kind)
 			_add_row(_trades, Kit.picture(Kit.GOODS[trade]), Jobs.TITLES[trade], workers, maxi(posts[trade] - workers.size(), 0), "%d/%d %s" % [workers.size(), posts[trade], m_tag])
 	if _trades.get_child_count() == 0:
-		_trades.add_child(Kit.label("ตีเขตตัดไม้ หรือวางไร่ แล้วชาวบ้านจะมาสมัครงานเอง", 13, Kit.SOFT))
+		_trades.add_child(Kit.label("วางไร่หรือโรงงาน แล้วชาวบ้านจะมาสมัครงานเอง", 13, Kit.SOFT))
 	var heroes: Array[Villager] = _sim.villagers.filter(Heroes.is_hero)
 	if heroes:
 		_add_row(_others, Kit.glyph(&"shield"), "ฮีโร่", heroes, 0, str(heroes.size()))

@@ -8,7 +8,12 @@ signal move_requested(item: Dictionary)
 
 const WIDTH := 320.0
 const REFRESH_SECONDS := 0.3
-const LINES: Array[Color] = [Kit.LINE_AMBER, Kit.LINE_RED, Kit.LINE_BROWN, Kit.LINE_RED, Kit.LINE_BLUE]
+const LINES: Array[Color] = [Kit.LINE_AMBER, Kit.LINE_RED, Kit.LINE_BROWN, Kit.LINE_RED, Kit.LINE_BLUE, Kit.LINE_GREEN, Kit.LINE_BROWN, Kit.LINE_BROWN]
+const TOPICS: Array[String] = ["เรื่องค้าขาย", "เรื่องด่วน", "ชาวบ้านขอมา", "เรื่องต่อสู้", "คาราวานค้าขาย", "ชาวบ้านขออาชีพ", "ชาวบ้านขอทาง", "ชาวบ้านขอปูทาง"]
+## ภาพของทางแต่ละแบบ ใช้ใบเดียวกับสมุดก่อสร้าง
+const WAY_CARDS: Dictionary[Streets.Way, int] = {Streets.Way.LOGS: 1, Streets.Way.PLANKS: 6, Streets.Way.STEPS: 7, Streets.Way.COBBLE: 3}
+## หน้าคนขอที่โชว์ได้กี่คน
+const MOST_FACES := 4
 
 var _sim: Simulation
 var _face := Kit.portrait(null, 40.0)
@@ -69,6 +74,21 @@ static func result_text(card: Dictionary, choice: Counsel.Choice, by_self: bool)
 			if choice == Counsel.Choice.SELF:
 				return "ของยังไม่พอสร้าง%s ชาวบ้านกำลังหามาให้ครบ" % place
 			return "%sสั่งสร้าง%sทันที ทุกคนมาช่วยหลังนี้ก่อน" % [who if by_self else "", place] if choice == Counsel.Choice.YES else ""
+		Counsel.Kind.JOB:
+			var place: String = BuildingTypes.NAMES[card.target]
+			if card.get("has_no_room", false):
+				return "ยังไม่มีที่ว่างให้สร้าง%s วางเองได้จากเมนูสร้าง" % place
+			if choice == Counsel.Choice.SELF:
+				return "ของยังไม่พอสร้าง%s ชาวบ้านกำลังหามาให้ครบ" % place
+			return "%sเริ่มสร้าง%sแล้ว คนที่ขอมาจะได้ทำงานที่ถนัด" % [who if by_self else "", place] if choice == Counsel.Choice.YES else ""
+		Counsel.Kind.ROAD, Counsel.Kind.PAVE:
+			if card.get("has_no_room", false):
+				return "มีของมาขวางแนวทางแล้ว ลากทางเองได้จากเมนูสร้าง"
+			if choice == Counsel.Choice.SELF:
+				return "ไม้ยังไม่พอทำทาง ชาวบ้านกำลังหามาให้ครบ"
+			if choice != Counsel.Choice.YES:
+				return ""
+			return "ชาวบ้านไปโค่นต้นไม้ที่ขวางก่อน แล้วจะปู%s" % Streets.WAY_NAMES[card.way] if card.trees > 0 else "ปู%sเสร็จแล้ว" % Streets.WAY_NAMES[card.way]
 		Counsel.Kind.FIGHT:
 			return "ติดประกาศล่า%sแล้ว ชนะแล้วได้ทั้งเงินและของ" % Foe.NAMES[card.foe] if choice == Counsel.Choice.YES else "ไม่ออกไปล่า ทุกคนระวังตัวรอรับมืออยู่ในหมู่บ้าน"
 		Counsel.Kind.CARAVAN:
@@ -101,7 +121,7 @@ func _fill() -> void:
 	title.tooltip_text = "หัวหน้าหมู่บ้าน"
 	top.add_child(Kit.face_crest(face, 48.0))
 	top.move_child(top.get_child(-1), 0)
-	var tag := Kit.label("%s\n%s" % ["หัวหน้าหมู่บ้าน" if who else "ช่วยกันคิด", ["เรื่องค้าขาย", "เรื่องด่วน", "ชาวบ้านขอมา", "เรื่องต่อสู้", "คาราวานค้าขาย"][card.kind]], 12, Color.WHITE)
+	var tag := Kit.label("%s\n%s" % ["หัวหน้าหมู่บ้าน" if who else "ช่วยกันคิด", TOPICS[card.kind]], 12, Color.WHITE)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(tag)
@@ -117,6 +137,10 @@ func _fill() -> void:
 			_fill_fight(card)
 		Counsel.Kind.CARAVAN:
 			_fill_caravan(card)
+		Counsel.Kind.JOB:
+			_fill_job(card)
+		Counsel.Kind.ROAD, Counsel.Kind.PAVE:
+			_fill_road(card)
 	_time.max_value = maxf(_time_left(), 1.0)
 	_refresh()
 	reset_size.call_deferred()
@@ -128,8 +152,8 @@ func _time_left() -> float:
 
 func _refresh() -> void:
 	_time.value = _time_left()
-	if _shown.get("kind", -1) == Counsel.Kind.URGENT and _yes:
-		Kit.fill_price(_price, _sim.town.price_of(_shown.target), 15, 0, _sim.town.stock)
+	if _shown.get("kind", -1) in [Counsel.Kind.URGENT, Counsel.Kind.JOB] and _yes:
+		Kit.fill_price(_price, _sim.counsel.price_of(_shown), 15, 0, _sim.town.stock)
 		_yes.text = "สร้างเลย" if _sim.counsel.can_do(_shown) else "หาของแล้วสร้าง"
 
 
@@ -306,6 +330,105 @@ func _fill_caravan(card: Dictionary) -> void:
 			row.add_child(Kit.image(Kit.picture(&"coin"), 22.0))
 	_say("ใช้คน %d คน จ่ายคนละ %d น่าจะมีคนสนใจ %d คน" % [card.want, card.pay, card.likely], 13, Kit.SOFT)
 	_add_buttons([["ติดประกาศหาคน", Counsel.Choice.YES], ["ไว้ก่อน", Counsel.Choice.NO]])
+
+
+## หน้าและชื่อคนที่มาขอ คนพูดอยู่หน้าสุด
+func _show_people(ids: Array) -> void:
+	var cell := Kit.cell(false, _body.get_child_count() > 0)
+	_body.add_child(cell)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 8)
+	cell.add_child(row)
+	for id: int in ids.slice(0, MOST_FACES):
+		var who := _sim.battle.villager(id)
+		if who == null:
+			continue
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override(&"separation", 0)
+		box.add_child(Kit.portrait(who, 44.0))
+		var name := Kit.label(who.name, 12)
+		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(name)
+		box.tooltip_text = "ถนัดใช้%s ระดับ %d" % [Skills.NAMES[who.gift], who.skill_level(who.gift)] if who.gift != -1 else who.name
+		row.add_child(box)
+	if ids.size() > MOST_FACES:
+		var more := Kit.label("+%d" % (ids.size() - MOST_FACES), 15, Kit.SOFT)
+		more.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(more)
+
+
+func _fill_job(card: Dictionary) -> void:
+	var place: String = BuildingTypes.NAMES[card.target]
+	_show_people(card.people)
+	var many: int = card.people.size()
+	_say("%sถนัดใช้%s อยากเป็น%s%s" % ["%d คนนี้" % many if many > 1 else "คนนี้", Skills.NAMES[card.skill], Petitions.WORK_NAMES[card.target],
+		" แต่เมืองเรายังไม่มี%s" % place if card.have == 0 else " แต่%sที่มีอยู่คนเต็มแล้ว" % place])
+	_add_plan("สร้าง%s" % place)
+	if card.cell == Town.NOWHERE:
+		_say("หาที่ติดถนนให้ไม่ได้ ช่วยเลือกที่ให้หน่อย", 13, Kit.SOFT)
+		var picks := _add_buttons([["ไว้ก่อน", Counsel.Choice.NO]])
+		var pick := Kit.button("เลือกที่", null, move_requested.emit.bind(card), 13)
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		picks.add_child(pick)
+		picks.move_child(pick, 0)
+		return
+	var buttons := _add_buttons([["สร้างเลย", Counsel.Choice.YES], ["ไว้ก่อน", Counsel.Choice.NO]])
+	_yes = buttons.get_child(0)
+	var look := Kit.button("ดูจุด", null, look_requested.emit.bind(card.cell), 13)
+	buttons.add_child(look)
+	buttons.move_child(look, 1)
+	var move := Kit.button("ย้ายที่", null, move_requested.emit.bind(card), 13)
+	buttons.add_child(move)
+	buttons.move_child(move, 2)
+
+
+## ชื่อสิ่งที่จะสร้างกับราคา
+func _add_plan(text: String) -> void:
+	var cell := Kit.cell(false)
+	_body.add_child(cell)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 8)
+	cell.add_child(row)
+	var name := Kit.title(text, 16)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name)
+	_price = HBoxContainer.new()
+	_price.add_theme_constant_override(&"separation", 2)
+	row.add_child(_price)
+
+
+func _fill_road(card: Dictionary) -> void:
+	_show_people(card.people)
+	var way: String = Streets.WAY_NAMES[card.way]
+	if card.kind == Counsel.Kind.PAVE:
+		var many: int = card.people.size()
+		_say("%sเดินเส้นนี้ไปทำงานทุกวัน พื้นเดินช้าจนเสียเวลาหาเงิน ถ้าปู%sจะถึงไวขึ้น %d%%" % ["%d คน" % many if many > 1 else "", way, card.faster])
+	else:
+		var place: String = BuildingTypes.NAMES[card.place]
+		_say("%sยังไม่ติดถนน เดินเข้าออกและขนของลำบาก ขอ%sจากหน้า%sไปต่อกับถนนในเมือง%s" % [place, way, place, " ต้องโค่นต้นไม้ที่ขวาง %d ต้นก่อน" % card.trees if card.trees else ""])
+	var cell := Kit.cell(false)
+	_body.add_child(cell)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 8)
+	cell.add_child(row)
+	row.add_child(Kit.image(Kit.picture("card_road_%d" % WAY_CARDS[card.way]), 46.0))
+	var name := Kit.title("%s %d ช่อง" % [way, card.steps], 16)
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name)
+	var cost := _sim.counsel.price_of(card)
+	if cost.is_empty():
+		row.add_child(Kit.label("ไม่เสียของ", 13, Kit.GOOD))
+	else:
+		var price := HBoxContainer.new()
+		Kit.fill_price(price, cost, 15, 0, _sim.town.stock)
+		row.add_child(price)
+	var buttons := _add_buttons([["ปูเลย", Counsel.Choice.YES], ["ไว้ก่อน", Counsel.Choice.NO]])
+	var look := Kit.button("ดูแนวทาง", null, look_requested.emit.bind(card.cell), 13)
+	look.tooltip_text = "แนวที่ขอขึ้นเป็นช่องสีเขียวอยู่บนพื้นแล้ว"
+	buttons.add_child(look)
+	buttons.move_child(look, 1)
 
 
 func _add_buttons(choices: Array) -> HBoxContainer:

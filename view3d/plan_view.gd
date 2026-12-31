@@ -84,6 +84,8 @@ func refresh() -> void:
 		_put_label(PlanMarks.name_of(item), mesh.position)
 	else:
 		for cell: Vector2i in item.get("path", []):
+			if item.has("topic") and not _sim.petitions.is_new(cell, item.way):
+				continue
 			marks.append({"rect": Rect2i(cell, Vector2i.ONE), "color": ground, "filled": true})
 	_marks.show_marks(marks)
 

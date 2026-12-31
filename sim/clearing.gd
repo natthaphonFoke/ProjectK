@@ -53,6 +53,8 @@ func _find() -> void:
 	for cell in _sim.town.quarter.cells() + _sim.works.cells():
 		if _sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST:
 			_cells[cell] = false
+	for cell in _sim.petitions.trees():
+		_cells[cell] = true
 	for cell in _sim.town.wooded_cells():
 		if _sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST:
 			_cells[cell] = true

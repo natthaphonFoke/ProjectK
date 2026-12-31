@@ -195,6 +195,11 @@ func veto() -> void:
 	vetoed.emit(item)
 
 
+## หัวหน้าหมู่บ้านถามเรื่องอาคารนี้ไปแล้ว ชาวบ้านไม่ต้องถามซ้ำ
+func rest(type: StringName, days: int) -> void:
+	_cooldowns[_key(Kind.BUILDING, type, Town.NOWHERE)] = _sim.day() + days
+
+
 func _clear_pending(now: int) -> void:
 	pending = {}
 	is_held = false
@@ -352,6 +357,9 @@ func clear_paths() -> int:
 ## 1) อาคารที่ต้องทำบันไดผาจึงจะติดถนน ใช้ของในคลังจึงต้องขอก่อน
 func _propose_road() -> Dictionary:
 	var town := _sim.town
+	if _sim.petitions.enabled:
+		# หัวหน้าหมู่บ้านเป็นคนขอทาง (Petitions)
+		return {}
 	for building in _cut_off():
 		var path := _shortest_road_to_network(building)
 		if path.is_empty() or _is_cooling(Kind.ROAD, &"", path[0]):
@@ -608,7 +616,8 @@ func _propose_decor() -> Dictionary:
 
 ## เรื่องที่ชาวบ้านเจอกับตัวบ่อยๆ (Notices): ทางมืด ไม่มีที่นั่งพัก หรือต้องเดินอ้อมน้ำ
 func _propose_noticed() -> Dictionary:
-	for entry in _sim.notices.pressing().slice(0, NOTICE_TRIES):
+	# ทางที่เดินช้าเป็นเรื่องของหัวหน้าหมู่บ้าน (Petitions)
+	for entry in _sim.notices.pressing().filter(func(found: Dictionary) -> bool: return found.kind != Notices.Kind.SLOW).slice(0, NOTICE_TRIES):
 		var who := _sim.notices.most_bothered(entry)
 		var item := _bridge_for(entry, who) if entry.kind == Notices.Kind.DETOUR else _decor_for(entry, who)
 		if not item.is_empty():

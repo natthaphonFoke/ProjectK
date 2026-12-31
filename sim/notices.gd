@@ -1,16 +1,17 @@
 class_name Notices
 extends RefCounted
-## สิ่งที่ชาวบ้านเจอกับตัวระหว่างเดิน: ทางมืด เหนื่อยแล้วไม่มีที่นั่ง และต้องเดินอ้อมน้ำ
+## สิ่งที่ชาวบ้านเจอกับตัวระหว่างเดิน: ทางมืด เหนื่อยแล้วไม่มีที่นั่ง ต้องเดินอ้อมน้ำ และทางไปทำงานเดินช้า
 ## คนหนึ่งนับที่เดิมได้วันละครั้ง เจอกันบ่อยพอแล้วกลายเป็นข้อเสนอของชาวบ้าน (Initiatives)
 
-enum Kind { DARK, TIRED, DETOUR }
+## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
+enum Kind { DARK, TIRED, DETOUR, SLOW }
 
 ## ดูคนละครั้งทุกกี่ tick ไม่พร้อมกัน
 const CHECK_TICKS := 20
 ## ที่ในตารางเดียวกันกว้างเท่านี้ช่องถือเป็นที่เดียวกัน
-const PATCH: Array[int] = [4, 4, 6]
+const PATCH: Array[int] = [4, 4, 6, 6]
 ## รวมทุกคนแล้วเจอกี่ครั้งจึงเอามาเสนอ
-const NEED: Array[float] = [8.0, 20.0, 4.0]
+const NEED: Array[float] = [8.0, 20.0, 4.0, 8.0]
 ## ไม่มีใครเจอซ้ำกี่วันแล้วลืม
 const KEEP_DAYS := 4
 const DARK_HOURS := Vector2(19.5, 5.0)
@@ -25,9 +26,13 @@ const THICK := 3
 ## ทางอ้อมคือยาวกว่าระยะตรงกี่เท่า และเดินเกินกี่ช่อง
 const DETOUR := 2.2
 const DETOUR_MORE := 10
+## ทางไปทำงานยาวเกินกี่ช่อง และเสียเวลาเพราะพื้นช้าเกินกี่ส่วน จึงกวนใจ
+const SLOW_STEPS := 9
+const SLOW_SHARE := 0.2
+const COMMUTES: Array[Villager.Task] = [Villager.Task.GO_TO_WORK, Villager.Task.HAUL, Villager.Task.FETCH_INPUT, Villager.Task.CARRY_INPUT]
 ## นิสัยที่ทำให้เรื่องนั้นกวนใจกว่าคนอื่น
 const BOTHERED := 1.5
-const TROUBLES: Array[Traits.Kind] = [Traits.Kind.TIMID, Traits.Kind.LAZY, Traits.Kind.DILIGENT]
+const TROUBLES: Array[Traits.Kind] = [Traits.Kind.TIMID, Traits.Kind.LAZY, Traits.Kind.DILIGENT, Traits.Kind.DILIGENT]
 ## คนที่กำลังทำเรื่องพวกนี้ไม่ได้มองทาง
 const BUSY: Array[Villager.Task] = [Villager.Task.WATCH, Villager.Task.PATROL, Villager.Task.LEAVE, Villager.Task.SET_OUT,
 	Villager.Task.FIGHT, Villager.Task.MUSTER, Villager.Task.FLEE, Villager.Task.HIDE, Villager.Task.GO_TO_RESCUE, Villager.Task.CARRY, Villager.Task.GO_TO_FIRE]
@@ -72,6 +77,8 @@ func observe(villager: Villager) -> void:
 		_trips[villager.id] = goal
 		if is_detour(cell, goal, villager.path.size()):
 			note(Kind.DETOUR, villager, cell, goal)
+		elif villager.task in COMMUTES and is_slow(villager.path):
+			note(Kind.SLOW, villager, cell, goal)
 
 
 func note(kind: Kind, villager: Villager, at: Vector2i, to := Town.NOWHERE) -> void:
@@ -89,6 +96,17 @@ func note(kind: Kind, villager: Villager, at: Vector2i, to := Town.NOWHERE) -> v
 	entry.at = at
 	entry.to = to
 	entry.day = _day
+
+
+## เดินไปทำงานไกลและเสียเวลากับพื้นที่เดินช้า เทียบกับปูทางที่ดีที่สุดที่เมืองทำได้ตลอดสาย
+func is_slow(way: Array[Vector2i]) -> bool:
+	if way.size() < SLOW_STEPS:
+		return false
+	var fast := _sim.pathfinder.way_cost(_sim.petitions.best_way()) * way.size()
+	var now := 0.0
+	for cell in way:
+		now += _sim.pathfinder.cost_at(cell)
+	return now - fast > now * SLOW_SHARE
 
 
 ## เดินอ้อมไกลกว่าทางตรงมากเพราะมีน้ำขวาง
@@ -168,6 +186,8 @@ func trouble_of(villager: Villager) -> String:
 			return "เดินกลับตอนค่ำแล้วทางมืดมาก น่าจะมีโคมไฟ"
 		Kind.TIRED:
 			return "เดินมาเหนื่อยๆ แล้วไม่มีที่ให้นั่งพักเลย"
+		Kind.SLOW:
+			return "ทางไปทำงานเดินช้าทุกวัน เสียเวลาหาเงิน อยากให้ปูทางดีๆ"
 	return "ต้องเดินอ้อมน้ำไกลมาก น่าจะมีสะพาน"
 
 

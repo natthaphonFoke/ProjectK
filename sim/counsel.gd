@@ -1,6 +1,6 @@
 class_name Counsel
 extends RefCounted
-## หัวหน้าหมู่บ้านคัดกรองเรื่องที่ต้องจัดการก่อนมาถึงเจ้าเมือง: ค้าขาย เรื่องด่วน และของที่ชาวบ้านขอ
+## หัวหน้าหมู่บ้านคัดกรองเรื่องที่ต้องจัดการก่อนมาถึงเจ้าเมือง: ค้าขาย เรื่องด่วน ของที่ชาวบ้านขอ อาชีพ และถนน (Petitions)
 ## บ้านละหนึ่งเสียงคิดจากของในคลัง นิสัย และฤดูจริง คำขอสร้างทั่วไปชาวบ้านยังมาบอกเองตรงๆ (Initiatives)
 
 signal changed
@@ -12,7 +12,7 @@ signal settled(card: Dictionary, choice: Choice, by_self: bool)
 signal met(who: Villager)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
-enum Kind { TRADE, URGENT, WISH, FIGHT, CARAVAN }
+enum Kind { TRADE, URGENT, WISH, FIGHT, CARAVAN, JOB, ROAD, PAVE }
 enum Choice { YES, SELF, NO }
 
 const TASKS: Array[Villager.Task] = [Villager.Task.MEET_TRADER]
@@ -56,6 +56,8 @@ const CARAVAN_WORTH := 30
 ## ขอขึ้นค่าจ้างเมื่อคนมีเงินติดตัวเฉลี่ยไม่ถึงเท่านี้ และเมืองมีเงินพอจ่ายกี่วัน
 const POOR := 3.0
 const PAY_DAYS := 6
+## เรื่องที่ลงมือสร้างอะไรสักอย่าง ของไม่พอก็หาก่อนแล้วค่อยทำ
+const BUILDS: Array[Kind] = [Kind.URGENT, Kind.JOB, Kind.ROAD, Kind.PAVE]
 const LIMITS: Array[int] = [20, 50, 100, 200]
 
 var enabled := false
@@ -103,11 +105,16 @@ func tick(now: int, delta: float) -> void:
 			card.time_left -= delta * _pace_of(card.kind)
 			if card.time_left <= 0.0:
 				# เรื่องด่วนหัวหน้าสั่งเองได้เมื่อปล่อยให้ชาวบ้านลงมือเอง ที่เหลือถือว่าเจ้าเมืองไม่ว่าง
-				_settle(card, Choice.YES if card.kind == Kind.URGENT and (_sim.initiatives.auto_act or not _sim.attention.enabled) else Choice.NO, true)
+				_settle(card, Choice.YES if _acts_alone(card) else Choice.NO, true)
 	if now % CHECK_TICKS != 0:
 		return
 	_look_for_trouble()
 	_look_for_packs()
+	_sim.petitions.tick()
+	if top().is_empty() and _sim.elder.head():
+		var card := _sim.petitions.hear(func(topic: String) -> bool: return _is_resting(topic) or cards.any(func(old: Dictionary) -> bool: return old.topic == topic))
+		if card:
+			_raise(card)
 	if not cards.any(func(card: Dictionary) -> bool: return card.kind in [Kind.WISH, Kind.CARAVAN]):
 		_hear_wishes()
 
@@ -118,6 +125,20 @@ func _pace_of(kind: Kind) -> float:
 	return _sim.attention.pace(Attention.Topic.COUNSEL, FIGHT_SECONDS if kind == Kind.FIGHT else WISH_SECONDS)
 
 
+## ปล่อยให้ชาวบ้านลงมือเองเมื่อครบเวลาแล้ว เรื่องด่วนทำเสมอ เรื่องอื่นทำเมื่อของเหลือพอ
+func _acts_alone(card: Dictionary) -> bool:
+	if card.kind == Kind.URGENT:
+		return _sim.initiatives.auto_act or not _sim.attention.enabled
+	return card.kind in BUILDS and _sim.initiatives.auto_act and _sim.initiatives._can_spare(price_of(card))
+
+
+## ของที่ต้องใช้ทำเรื่องนี้
+func price_of(card: Dictionary) -> Dictionary[int, int]:
+	var cost: Dictionary[int, int] = {}
+	cost.assign(_sim.town.path_cost(Array(card.path, TYPE_VECTOR2I, &"", null)) if card.has("path") else _sim.town.price_of(card.target))
+	return cost
+
+
 func answer(card: Dictionary, choice: Choice) -> void:
 	if card in cards:
 		_settle(card, choice, false)
@@ -125,7 +146,7 @@ func answer(card: Dictionary, choice: Choice) -> void:
 
 ## ของพอทำเรื่องนี้ตอนนี้หรือไม่
 func can_do(card: Dictionary) -> bool:
-	return card.kind != Kind.URGENT or _sim.town.stock.missing(_sim.town.price_of(card.target)).is_empty()
+	return card.kind not in BUILDS or _sim.town.stock.missing(price_of(card)).is_empty()
 
 
 # ===== ค้าขาย
@@ -390,6 +411,15 @@ func _call(type: StringName, about: Villager, what: String, why: String) -> bool
 	return true
 
 
+func _build(card: Dictionary) -> bool:
+	match card.kind as Kind:
+		Kind.JOB:
+			return _sim.petitions.do_job(card)
+		Kind.ROAD, Kind.PAVE:
+			return _sim.petitions.order(card)
+	return _do_urgent(card)
+
+
 func _do_urgent(card: Dictionary) -> bool:
 	# จุดเดิมถูกใช้ไปแล้ว ให้หาจุดใหม่
 	if card.cell == Town.NOWHERE or _sim.initiatives.problem_of(card) not in [Town.BuildError.OK, Town.BuildError.CANT_AFFORD]:
@@ -533,18 +563,20 @@ func _settle(card: Dictionary, choice: Choice, by_self: bool) -> void:
 				is_market_open = true
 			else:
 				_sim.trade.send_home()
-		Kind.URGENT:
-			if choice == Choice.YES and not _sim.gather_for(_sim.town.price_of(card.target)).is_empty():
+		Kind.URGENT, Kind.JOB, Kind.ROAD, Kind.PAVE:
+			if choice == Choice.YES and not _sim.gather_for(price_of(card)).is_empty():
 				# ของยังไม่พอ ชาวบ้านไปหามาก่อน ครบเมื่อไรลงมือเลย
 				choice = Choice.SELF
 				card["is_waiting"] = true
 				cards.append(card)
-			elif choice == Choice.YES and not _do_urgent(card):
+			elif choice == Choice.YES and not _build(card):
 				card["has_no_room"] = true
 				choice = Choice.NO
 				_rests[card.topic] = _sim.day() + NO_ROOM_REST
 			elif choice == Choice.NO:
-				_rests[card.topic] = _sim.day() + VETO_DAYS
+				_rests[card.topic] = _sim.day() + (VETO_DAYS if card.kind == Kind.URGENT else Petitions.REST_DAYS)
+			if card.kind == Kind.JOB:
+				_sim.initiatives.rest(card.target, Petitions.REST_DAYS)
 		Kind.WISH:
 			if choice == Choice.YES:
 				_do_wish(card)

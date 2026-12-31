@@ -47,6 +47,10 @@ func posts() -> Dictionary[int, int]:
 	for kind in groups:
 		if TITLES.has(kind) and not groups[kind].is_empty():
 			found[kind] = mini(ceili(groups[kind].size() / float(ZONE_CELLS)), MOST_IN_ZONE)
+	if _work.harvest and _work.harvest.enabled:
+		for kind in Harvest.PLACES:
+			if not _work.harvest.cells(kind).is_empty():
+				found[kind] = maxi(found.get(kind, 0), _work.harvest.most_workers(kind))
 	for building: Building in _town.buildings.values():
 		if not building.connected:
 			continue
