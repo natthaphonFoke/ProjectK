@@ -95,6 +95,8 @@ const DREAMERS: Dictionary[StringName, Minds.Dream] = {
 const TRAIL_STEPS := Vector2i(6, 26)
 const TRAIL_DAYS := 2
 const TRAIL_TARGET := &"trail"
+## ค่ายที่ยังไม่มีทาง หาที่สร้างห่างศาลากลางไม่เกินกี่ช่อง
+const HALL_REACH := 10
 ## ใกล้น้ำไม่เกินกี่ช่องคือที่แฉะ และไกลศาลากลางไม่เกินกี่ช่องคือกลางเมือง
 const DAMP_REACH := 2
 const IN_TOWN := 14.0
@@ -333,7 +335,7 @@ func _speaker(near_home: int = 0) -> Villager:
 ## 1) บ้านหรืออาคารที่ยังไม่ติดถนน: ชาวบ้านหาแนวทางเชื่อมสั้นที่สุดไปหาถนนใกล้สุด
 func _propose_road() -> Dictionary:
 	var town := _sim.town
-	var is_first := town.road_cells().is_empty()
+	var is_first := town.main_roads().is_empty()
 	for building: Building in town.buildings.values():
 		if not building.is_done() or building.on_road or building.type == BuildingTypes.TOWN_HALL:
 			continue
@@ -479,7 +481,7 @@ func _is_way_goal(cell: Vector2i, is_first: bool) -> bool:
 ## หาเส้นทางปูถนนสั้นที่สุดจากขอบอาคารที่ยังไม่ติดถนน ไปยังถนนเดิมที่มีอยู่แล้ว
 func _shortest_road_to_network(building: Building) -> Array[Vector2i]:
 	var town := _sim.town
-	var is_first := town.road_cells().is_empty()
+	var is_first := town.main_roads().is_empty()
 	var starts: Array[Vector2i] = []
 	var came: Dictionary[Vector2i, Vector2i] = {}
 	var dist: Dictionary[Vector2i, int] = {}
@@ -614,7 +616,7 @@ func _propose_building() -> Dictionary:
 			want = mini(want, ceili(float(people) / FOOD_MAKERS[type]))
 			if is_well_fed and have > 0:
 				continue
-		if have >= want:
+		if have >= want or type == BuildingTypes.BAKERY and is_well_fed and have > 0:
 			continue
 		var cost := BuildingTypes.cost_of(type)
 		if not _can_spare(cost):
@@ -950,7 +952,22 @@ func _nearest_of_type(type: StringName, origin: Vector2i) -> float:
 
 ## ที่ที่ชาวบ้านจะเลือกสร้างอาคารนี้
 func spot_for(type: StringName) -> Vector2i:
-	return _find_building_spot(type)
+	# ค่ายที่ยังไม่มีทางสักเส้น ใช้ที่ว่างใกล้ศาลากลาง
+	return _spot_by_hall(type) if _sim.town.main_roads().is_empty() else _find_building_spot(type)
+
+
+func _spot_by_hall(type: StringName) -> Vector2i:
+	var town := _sim.town
+	var heart := _sim.world.heart
+	var size := Vector2i.ONE * BuildingTypes.SIZES[type]
+	var near := Town.cells_in(Rect2i(heart, Vector2i.ONE).grow(HALL_REACH))
+	near.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return Vector2(a - heart).length_squared() < Vector2(b - heart).length_squared())
+	for cell in near:
+		# เว้นหนึ่งช่องรอบตัวให้เดินและวางทางได้
+		if Town.cells_in(Rect2i(cell, size).grow(1)).all(func(c: Vector2i) -> bool: return town.check_cell(c) == Town.BuildError.OK and not town.quarter.has(c)) \
+				and town.check_building(type, cell) in [Town.BuildError.OK, Town.BuildError.CANT_AFFORD]:
+			return cell
+	return Town.NOWHERE
 
 
 ## มีจุดเด่นที่เหมาะกับอาคารนี้แล้วเลือกเฉพาะตรงนั้น หลังแรกหรือตอนอดอยากใช้ที่ธรรมดาได้
@@ -986,13 +1003,14 @@ func _best_spot(type: StringName) -> Vector2i:
 			if seen.has(cell):
 				continue
 			seen[cell] = true
-			if town.world.terrain_at(cell) != WorldMap.Terrain.GRASS or town.check_building(type, cell) != Town.BuildError.OK:
+			if town.world.terrain_at(cell) != WorldMap.Terrain.GRASS:
 				continue
 			var fp := Rect2i(cell, Vector2i(size, size))
 			if Town.cells_in(fp).any(func(c: Vector2i) -> bool: return town.quarter.has(c) or town.world.terrain_at(c) == WorldMap.Terrain.FOREST):
 				continue
 			var touches_road := Town.cells_in(fp.grow(1)).any(func(c: Vector2i) -> bool: return not fp.has_point(c) and roads.has(c))
-			if not touches_road:
+			# ดูของที่เช็คง่ายให้หมดก่อน check_building คิดเรื่องขยับบ้านด้วยจึงช้า
+			if not touches_road or town.check_building(type, cell) != Town.BuildError.OK:
 				continue
 			var score := -Vector2(cell - _sim.world.heart).length() * 0.15
 			var far_same := _nearest_of_type(type, cell)

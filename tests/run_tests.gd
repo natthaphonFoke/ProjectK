@@ -5480,6 +5480,38 @@ func test_worn_trails_are_asked_to_be_paved() -> void:
 	check(sim.initiatives._propose_paving().is_empty(), "and nobody asks again the same day")
 
 
+## ผลจากลองเล่นยาว: ค่ายไม่มีทางก็หาที่ตั้งร้านหมอได้ หัวหน้าไม่ปลุกกลางดึก ใบล่าไม่แพงเกินเงินเมือง และคนลงชื่อให้เหตุผลที่ไปจริง
+func test_a_poor_camp_is_advised_sensibly() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 7, true, true)
+	sim.go_live()
+	sim.fog.set_enabled(false)
+	check(sim.town.main_roads().is_empty(), "a camp with no road")
+	var spot := sim.initiatives.spot_for(BuildingTypes.HERBALIST)
+	check(spot != Town.NOWHERE and Vector2(spot - sim.world.heart).length() <= Initiatives.HALL_REACH * 1.5, "a place near the hall: %s" % spot)
+	sim.villagers[0].health = Battle.HEALED * 0.5
+	sim.ticks = Raids.tick_of(3, 1.0)
+	sim.counsel._look_for_trouble()
+	check(sim.counsel.cards.is_empty(), "nobody is woken at night")
+	sim.ticks = Raids.tick_of(3, 7.0)
+	sim.counsel._look_for_trouble()
+	check(sim.counsel.cards.size() == 1, "the morning brings the news")
+	sim.trade.coins = 57
+	for who in sim.villagers:
+		who.traits.assign([Traits.Kind.TIMID])
+		who.dream = Minds.Dream.EASY
+	var pack := Pack.new()
+	pack.id = 900
+	pack.kind = Foe.Kind.WOLF
+	pack.count = 6
+	pack.spot = sim.world.heart + Vector2i(12, 0)
+	sim.packs.packs.append(pack)
+	var plan := sim.postings.plan(Postings.Kind.HUNT, 900)
+	check(plan.want >= 1 and plan.pay >= Postings.FAIR[Postings.Kind.HUNT] and (plan.want == 1 or plan.pay * plan.want <= sim.trade.coins), "within the purse: %d x %d" % [plan.want, plan.pay])
+	plan.pay = Postings.MOST_PAY
+	for item in sim.postings.interested(plan):
+		check(not item.why.contains("ไม่อยาก"), "a volunteer says why they do go")
+
+
 ## บริเวณหนึ่งมีกองไฟกองเดียว กองเดิมที่ใกล้กันรวมกัน ที่นั่งเต็มก็ยืนล้อม
 func test_one_fire_for_the_whole_corner() -> void:
 	var sim := _village()

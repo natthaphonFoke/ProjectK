@@ -235,7 +235,7 @@ func candidates(bounty: int, chosen_ids: Array[int] = []) -> Array[Dictionary]:
 		elif Traits.Kind.TIMID in v.traits:
 			score -= 48.0
 			ask += 10
-			quote = "ขี้กลัว: ในหมอกนั่นอาจมีหมาป่าหรือตัวประหลาด... ไม่กล้าไปหรอก"
+			quote = "ขี้กลัว: ในหมอกนั่นอาจมีหมาป่าหรือตัวประหลาด... ต้องได้ถึง %d เหรียญถึงจะกล้าไป" % ask
 		elif Traits.Kind.GREEDY in v.traits:
 			ask += 6
 			score += 10.0
@@ -252,7 +252,7 @@ func candidates(bounty: int, chosen_ids: Array[int] = []) -> Array[Dictionary]:
 				quote = "เพื่อนสนิทลงชื่อไปด้วย แบบนี้ลุยไหนลุยกัน!"
 		if v.mood < 0.32:
 			score -= 25.0
-			quote = "ช่วงนี้เหนื่อยและไม่สบายใจ ยังไม่อยากออกไปเสี่ยง"
+			quote = "ช่วงนี้เหนื่อยและไม่สบายใจ ต้องจ่ายหนักหน่อยถึงจะไป"
 		var willing := (not is_busy) and (bounty >= ask and score + float(bounty - ask) * 3.0 >= 40.0)
 		if is_busy:
 			quote = "กำลังออกสำรวจอยู่ในหมอก"

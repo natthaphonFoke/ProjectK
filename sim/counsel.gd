@@ -36,6 +36,9 @@ const BUY_AT := Vector2(0.05, 0.45)
 const ENOUGH := 1.5
 ## เรื่องด่วน: รอเจ้าเมืองกี่วินาทีก่อนหัวหน้าสั่งสร้างเอง ห้ามแล้วไม่ถามอีกกี่วัน
 const URGENT_SECONDS := 40.0
+const WAKE := 6.0
+## หาที่สร้างไม่ได้แล้ว พูดซ้ำอีกทีในกี่วัน
+const NO_ROOM_REST := 3
 const VETO_DAYS := 2
 ## คำขอของ: วันละเรื่อง รอคำตอบกี่วินาที
 const WISH_HOURS := Vector2(9.5, 17.0)
@@ -346,7 +349,8 @@ func _please(kind: Goods.Kind, is_sale: bool, what: String) -> void:
 # ===== เรื่องด่วน
 
 func _look_for_trouble() -> void:
-	if top().get("kind", -1) == Kind.URGENT or not _sim.raids.is_calm():
+	# กลางดึกไม่ปลุกเจ้าเมือง รอเช้าค่อยบอก
+	if top().get("kind", -1) == Kind.URGENT or not _sim.raids.is_calm() or _sim.hour() < WAKE:
 		return
 	var town := _sim.town
 	var hurt := _sim.villagers.filter(func(who: Villager) -> bool: return who.health < Battle.HEALED)
@@ -532,7 +536,7 @@ func _settle(card: Dictionary, choice: Choice, by_self: bool) -> void:
 			elif choice == Choice.YES and not _do_urgent(card):
 				card["has_no_room"] = true
 				choice = Choice.NO
-				_rests[card.topic] = _sim.day() + 1
+				_rests[card.topic] = _sim.day() + NO_ROOM_REST
 			elif choice == Choice.NO:
 				_rests[card.topic] = _sim.day() + VETO_DAYS
 		Kind.WISH:

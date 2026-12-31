@@ -41,6 +41,8 @@ const LEVEL_NAMES: Array[String] = ["ประหยัด", "พอดี", "�
 const GOOD_ODDS := 1.3
 ## ข้อเสนอของหัวหน้าเผื่อไว้มากกว่านั้น เพราะคนที่มาจริงอาจไม่ใช่คนที่คิดไว้
 const SAFE_ODDS := 1.7
+## ค่าจ้างรวมของใบที่หัวหน้าแนะนำไม่เกินกี่ส่วนของเงินเมือง
+const TREASURY_SHARE := 0.5
 const FRIEND := 0.25
 ## ออกไปเกินส่วนนี้ของเมืองให้เตือน และต้องเหลือคนอยู่บ้านอย่างน้อยเท่านี้
 const MANY_AWAY := 0.25
@@ -218,7 +220,7 @@ func _feel(who: Villager, posting: Dictionary, mates: Array[Villager], lost: Arr
 		why = "อยากพิสูจน์ตัวเองให้ได้เป็นฮีโร่"
 	elif is_fighting and Traits.Kind.TIMID in who.traits:
 		least += 3 if has_friend else 12
-		why = "กลัวนะ แต่เพื่อนไปด้วยเลยยอมไป" if has_friend else "ขี้กลัว ไม่อยากไปเสี่ยง"
+		why = "กลัวนะ แต่เพื่อนไปด้วยเลยยอมไป" if has_friend else "กลัวอยู่ แต่ค่าจ้างดีเลยยอมไป"
 	elif Traits.Kind.BRAVE in who.traits:
 		least -= 3
 		why = "กล้าอยู่แล้ว ไปไหนก็ไป"
@@ -238,7 +240,7 @@ func _feel(who: Villager, posting: Dictionary, mates: Array[Villager], lost: Arr
 		least += 3
 	if who.mood < 0.32:
 		least += 8
-		why = "ช่วงนี้ไม่สบายใจ ไม่อยากไปไหน"
+		why = "ไม่ค่อยสบายใจ แต่ค่าจ้างดีเลยยอมไป"
 	return {"least": maxi(least, 0), "why": why}
 
 
@@ -282,8 +284,14 @@ func plan(kind: Kind, target: int, want := 0, cargo: Dictionary[int, int] = {}) 
 			# รับเพิ่มทีละคนจนคนที่น่าจะมาได้เปรียบพอ
 			draft.pay = FAIR[kind]
 			draft.want = 1
-			while draft.want < mini(most_of(kind), room_left()) and odds_with(draft, team_for(draft)) < SAFE_ODDS:
+			var most := mini(most_of(kind), room_left())
+			while draft.want < most and odds_with(draft, team_for(draft)) < SAFE_ODDS:
+				# คนถัดไปขอแพงเกินครึ่งของเงินที่มี ไม่ชวนเพิ่ม
+				var pay := maxi(_pay_for(draft, draft.want + 1), FAIR[kind])
+				if pay > FAIR[kind] and pay * (draft.want + 1) > _sim.trade.coins * TREASURY_SHARE:
+					break
 				draft.want += 1
+				draft.pay = pay
 		elif kind == Kind.CARAVAN:
 			draft.want = clampi(ceili(weight_of(cargo) / float(Expeditions.CARRY_EACH)), 1, most_of(kind))
 		elif kind == Kind.RESCUE:
@@ -292,7 +300,10 @@ func plan(kind: Kind, target: int, want := 0, cargo: Dictionary[int, int] = {}) 
 		else:
 			draft.want = 2
 	draft.want = mini(draft.want, maxi(room_left(), 1))
-	draft.pay = clampi(maxi(_pay_for(draft, draft.want + 1), FAIR.get(kind, 3)), 2, MOST_PAY)
+	# เผื่อให้มีคนสนใจเกินที่รับหนึ่งคน ถ้าไม่ทำให้ค่าจ้างรวมแพงเกินไป
+	var spare_pay := maxi(_pay_for(draft, draft.want + 1), FAIR.get(kind, 3))
+	var just_pay := maxi(_pay_for(draft, draft.want), FAIR.get(kind, 3))
+	draft.pay = clampi(spare_pay if spare_pay * draft.want <= _sim.trade.coins * TREASURY_SHARE else just_pay, 2, MOST_PAY)
 	draft["team"] = team_for(draft)
 	draft["odds"] = odds_with(draft, draft.team) if is_fight(kind) else 0.0
 	return draft
