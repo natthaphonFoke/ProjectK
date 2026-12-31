@@ -9208,3 +9208,48 @@ func test_people_cut_the_nearest_trees_unasked() -> void:
 	sim.harvest.forget()
 	var near: Vector2i = sim.harvest.cells(Goods.Kind.WOOD)[0]
 	check(hut.connected and near.x < heart.x, "a hut starts from its own door: %s" % near)
+
+
+## ผู้เล่นวางอาคารทับหิน ต้นไม้ และทางเดินได้ ชาวบ้านเก็บออกให้หมดก่อนแล้วจึงสร้าง
+func test_ground_is_cleared_before_building() -> void:
+	var sim := _open_field()
+	var town := sim.town
+	var under := Rect2i(sim.world.heart + Vector2i(6, -1), Vector2i(3, 3))
+	var middle := Vector2(under.get_center())
+	sim.world.set_terrain(under.position, WorldMap.Terrain.ROCK)
+	sim.world.set_terrain(under.position + Vector2i(2, 2), WorldMap.Terrain.FOREST)
+	var road: Array[Vector2i] = []
+	for x in range(2, 13):
+		road.append(sim.world.heart + Vector2i(x, 0))
+	town.place_road(road)
+	town.builds_on_trees = true
+	sim.clearing.enabled = true
+	check(town.place_free(BuildingTypes.STOREHOUSE, middle, 0.0, 10.0) == null, "blocked until the switch is on")
+	town.clears_ground = true
+	check(town.check_building(BuildingTypes.STOREHOUSE, under.position) != Town.BuildError.OK, "villagers who choose by themselves keep off roads and rocks")
+	var plan := town.plan_free(BuildingTypes.STOREHOUSE, middle, 0.0)
+	check(town.check_free(plan) == Town.BuildError.OK and town.roads_under(plan).size() == 3, "the player may build on them")
+	var far := town.place_building(BuildingTypes.WOODCUTTER, sim.world.heart + Vector2i(11, 1))
+	check(far.on_road and town.cut_off_by(plan) == 1, "and hears who loses the road: %s %d" % [far.on_road, town.cut_off_by(plan)])
+	for kind: Goods.Kind in Harvest.PLACES:
+		town.stock.spend({kind: maxi(town.stock.amount(kind) - 60, 0)})
+	var stone := town.stock.amount(Goods.Kind.STONE)
+	var site := sim.build_free(BuildingTypes.STOREHOUSE, middle, 0.0)
+	stone -= BuildingTypes.COSTS[BuildingTypes.STOREHOUSE].get(Goods.Kind.STONE, 0)
+	check(site != null and town.is_wooded(site) and sim.clearing.cells().size() == 5, "five cells to clear: %s" % [sim.clearing.cells()])
+	check(sim.build(BuildingTypes.STOREHOUSE, under.position) == null, "never on another building")
+	var copy := Simulation.from_data(sim.to_data())
+	copy.town.clears_ground = true
+	var early := false
+	var began := site.labor_left
+	for i in roundi(Simulation.DAY_SECONDS * 3.0 / Simulation.STEP):
+		sim.tick()
+		early = early or (site.labor_left < began and town.is_wooded(site))
+		if site.is_done():
+			break
+	check(site.is_done() and not early, "cleared first, then built")
+	check(town.roads_under(site).is_empty() and Town.cells_in(under).all(func(cell: Vector2i) -> bool: return sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS), "nothing left below")
+	check(town.stock.amount(Goods.Kind.STONE) > stone, "the rock went to the store: %d %d" % [stone, town.stock.amount(Goods.Kind.STONE)])
+	check(not sim.pathfinder.is_walkable(under.get_center()) and town.has_road(road[0]) and town.has_road(road[-1]), "solid now, the rest of the road stays")
+	sim.world.set_terrain(sim.world.heart + Vector2i(-8, 0), WorldMap.Terrain.WATER)
+	check(town.check_free(town.plan_free(BuildingTypes.STOREHOUSE, Vector2(sim.world.heart + Vector2i(-8, 0)), 0.0)) == Town.BuildError.BAD_TERRAIN, "water still blocks")

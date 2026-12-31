@@ -1,6 +1,6 @@
 class_name Clearing
 extends RefCounted
-## งานถางที่: ต้นไม้ในย่านที่ระบายไว้และใต้อาคารที่สั่งสร้าง ชาวบ้านมาโค่นเองแม้ไม้ในคลังพอแล้ว
+## งานถางที่: ต้นไม้ในย่านที่ระบายไว้ และต้นไม้ หิน ทางเดินใต้อาคารที่สั่งสร้าง ชาวบ้านมาเก็บออกเองแม้ของในคลังพอแล้ว
 ## โค่นทั้งต้นในรอบเดียว เร็วกว่าตัดในเขตไม้แต่ได้ไม้น้อยกว่า
 
 ## คนที่ไปถางพร้อมกันได้ไม่เกินสัดส่วนนี้ของเมือง แต่อย่างน้อยสองคน
@@ -29,7 +29,7 @@ func _init(sim: Simulation) -> void:
 	_sim = sim
 
 
-## ต้นไม้ที่รอโค่น ค่าเป็นจริงคืออยู่ใต้อาคารที่สั่งสร้าง
+## ช่องที่รอถาง ค่าเป็นจริงคืออยู่ใต้อาคารที่สั่งสร้าง
 func cells() -> Dictionary[Vector2i, bool]:
 	if _due or _sim.ticks >= _next:
 		_due = false
@@ -56,7 +56,7 @@ func _find() -> void:
 	for cell in _sim.petitions.trees():
 		_cells[cell] = true
 	for cell in _sim.town.wooded_cells():
-		if _sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST:
+		if _sim.town.needs_clearing(cell):
 			_cells[cell] = true
 
 
@@ -81,7 +81,7 @@ func seek(villager: Villager) -> bool:
 		return false
 	villager.task = Villager.Task.GO_TO_WORK
 	villager.reason = Villager.Reason.CLEARING
-	villager.work_kind = Goods.Kind.WOOD
+	villager.work_kind = Goods.Kind.WOOD if is_tree(best) else Goods.Kind.STONE
 	villager.work_cell = best
 	villager.work_building = 0
 	villager.rest_time = 0.0
@@ -93,7 +93,14 @@ func is_clearing(villager: Villager) -> bool:
 	return villager.work_building == 0 and villager.task in [Villager.Task.GO_TO_WORK, Villager.Task.GATHER] and has(villager.work_cell)
 
 
-## โค่นเสร็จ คืนไม้ที่แบกกลับ คลังเต็มก็ทิ้งไว้ ไม่ต้องยืนรอ
+func is_tree(cell: Vector2i) -> bool:
+	return _sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST
+
+
+## เก็บออกหมดช่อง คืนไม้หรือหินที่แบกกลับ คลังเต็มก็ทิ้งไว้ ไม่ต้องยืนรอ ทางเดินรื้อแล้วไม่ได้ของ
 func fell(cell: Vector2i) -> int:
-	var wood := _sim.world.take(cell, _sim.world.remaining_at(cell))
-	return mini(mini(wood, LOAD), _sim.town.stock.free_space(Goods.Kind.WOOD))
+	var kind := Goods.Kind.WOOD if is_tree(cell) else Goods.Kind.STONE
+	var got := _sim.world.take(cell, _sim.world.remaining_at(cell))
+	if _sim.town.needs_clearing(cell):
+		_sim.town.lift_road(cell)
+	return mini(mini(got, LOAD), _sim.town.stock.free_space(kind))

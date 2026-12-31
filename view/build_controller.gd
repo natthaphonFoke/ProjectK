@@ -74,6 +74,8 @@ const HUNT_COLOR := Color(1.0, 0.62, 0.16, 0.34)
 const HUNT_EDGE_COLOR := Color(1.0, 0.72, 0.28, 0.95)
 const HUNT_WAY_COLOR := Color(1.0, 0.95, 0.72, 0.75)
 const HUNT_BRUSH_COLOR := Color(1.0, 0.84, 0.50, 0.50)
+## ต้นไม้ หิน ทางเดิน ที่จะถูกเก็บออกก่อนสร้าง
+const CLEAR_COLOR := Color(1.0, 0.80, 0.25, 0.30)
 const TREES_COLOR := Color(0.62, 0.95, 0.55, 0.42)
 const LAND_COLORS: Dictionary[int, Color] = {
 	Tool.RAISE: Color(0.98, 0.90, 0.62, 0.55), Tool.LOWER: Color(0.80, 0.62, 0.42, 0.55),
@@ -381,7 +383,7 @@ func _homes_hint() -> String:
 			lines.append("ที่ว่างให้เช่า %d แปลง เต็นท์ %d หลัง" % [quarter.vacant().size(), tents])
 		elif not needs.is_empty():
 			lines.append("ยังต้องใช้ %s" % Goods.describe(needs))
-	var trees := sim.clearing.cells().size()
+	var trees := sim.clearing.cells().keys().filter(sim.clearing.is_tree).size()
 	if trees > 0:
 		lines.append("ชาวบ้านจะมาโค่นต้นไม้ให้อีก %d ต้น โล่งแล้วจึงสร้าง" % trees)
 	if not is_erasing() and sim.water.is_dry(Rect2i(_hover, Vector2i.ONE)):
@@ -487,9 +489,9 @@ func hint_text() -> String:
 		lines.append(_land_text())
 	if Surroundings.CHEER.has(building_type):
 		lines.append("บ้านที่จะได้ชื่นชม %d หลัง" % Surroundings.homes_cheered(town, building_type, _building_rect()))
-	var trees := planned_building().cells().filter(func(cell: Vector2i) -> bool: return town.world.terrain_at(cell) == WorldMap.Terrain.FOREST).size()
-	if trees > 0 and town.builds_on_trees:
-		lines.append("มีต้นไม้ %d ต้น ชาวบ้านจะโค่นให้ก่อนแล้วจึงสร้าง" % trees)
+	var clearing := _clearing_text()
+	if clearing:
+		lines.append(clearing)
 	var near := _noise_partners()
 	var moved := town.homes_under(planned_building())
 	if planned_shift():
@@ -512,6 +514,29 @@ func hint_text() -> String:
 		lines.append("ยังไม่ติดถนน ต้องมีถนนมาถึงจึงใช้งานได้")
 	lines.append(_turn_hint())
 	return "\n".join(lines)
+
+
+## ของที่ชาวบ้านต้องเก็บออกก่อนสร้างตรงที่ชี้
+func _clearing_text() -> String:
+	if not can_place():
+		return ""
+	var plan := planned_building()
+	var parts := PackedStringArray()
+	var cells := plan.cells()
+	var trees := cells.filter(sim.clearing.is_tree).size()
+	var rocks := cells.filter(func(cell: Vector2i) -> bool: return town.world.terrain_at(cell) == WorldMap.Terrain.ROCK).size()
+	var roads := town.roads_under(plan).size()
+	if trees:
+		parts.append("ต้นไม้ %d ต้น" % trees)
+	if rocks:
+		parts.append("หิน %d ก้อน" % rocks)
+	if roads:
+		parts.append("ทางเดิน %d ช่อง" % roads)
+	if parts.is_empty():
+		return ""
+	var text := "ชาวบ้านจะเก็บ%sออกก่อนแล้วจึงสร้าง" % " ".join(parts)
+	var lost := town.cut_off_by(plan)
+	return text + ("\nรื้อทางตรงนี้แล้ว อาคาร %d หลังจะไม่ติดถนน" % lost if lost else "")
 
 
 ## ที่ตรงนี้เหมาะกับอาคารที่เลือกแค่ไหน
@@ -1025,6 +1050,9 @@ func marks() -> Array[Dictionary]:
 				result.append({"rect": other.footprint().grow(1), "color": NOISE_COLOR, "filled": true})
 			result.append_array(_shift_marks())
 			result.append(_fill_building(planned_building(), can_place()))
+			if can_place():
+				for cell in planned_building().cells().filter(town.needs_clearing):
+					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": CLEAR_COLOR, "filled": true, "on_trees": true})
 		Tool.DECOR:
 			var is_well := building_type == Decor.WELL
 			result.append(_outline(Rect2i(_hover, Vector2i.ONE).grow(roundi(Water.WELL_REACH) if is_well else Decor.RANGE), OK_COLOR))

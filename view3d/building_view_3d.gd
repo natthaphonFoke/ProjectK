@@ -156,6 +156,14 @@ func _set_up_site(rect: Rect2i) -> void:
 	_show_progress()
 
 
+## ยังมีต้นไม้หรือหินขวางอยู่ เห็นแค่หลักเตี้ยๆ กั้นที่ไว้ ตั้งนั่งร้านเมื่อโล่งแล้ว
+func show_clearing(is_waiting: bool) -> void:
+	if _scaffold:
+		_scaffold.scale.y = 0.2 if is_waiting else 1.0
+	if _model and not building.is_done() and not building.is_rising:
+		_model.visible = not is_waiting
+
+
 func _show_progress() -> void:
 	for paint in _site_paint:
 		paint.set_shader_parameter(&"stands_on", position.y)

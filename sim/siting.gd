@@ -51,13 +51,14 @@ static func snug(town: Town, type: StringName, point: Vector2) -> Building:
 	var plan := _beside_road(town, type, point)
 	if plan == null:
 		return town.plan_free(type, point, 0.0)
-	if town.room_for(plan) == Town.BuildError.OK:
+	var is_open := func(other: Building) -> bool: return town.room_for(other) == Town.BuildError.OK and town.roads_under(other).is_empty()
+	if is_open.call(plan):
 		return plan
 	var along := Plot.side_of(plan.yaw())
 	for i in range(1, roundi(SLIDE / STEP) + 1):
 		for way: float in [1.0, -1.0]:
 			var other := _beside_road(town, type, point + along * way * i * STEP)
-			if other and town.room_for(other) == Town.BuildError.OK:
+			if other and is_open.call(other):
 				return other
 	return plan
 

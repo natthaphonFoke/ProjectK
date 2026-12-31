@@ -1,6 +1,6 @@
 class_name ClearingMarks
 extends CanvasLayer
-## ป้ายเล็กเหนือดงไม้ที่รอถาง บอกว่าเหลืออีกกี่ต้น หนึ่งป้ายต่อหนึ่งดง
+## ป้ายเล็กเหนือที่ที่รอถาง บอกว่าเหลืออีกกี่ช่อง หนึ่งป้ายต่อหนึ่งดง
 
 const REFRESH_SECONDS := 0.5
 const HIGH := 3.0
@@ -41,7 +41,8 @@ func _refresh() -> void:
 			middle += Vector2(cell) / groups[i].size()
 		_spots.append(Grid3D.to_world(middle) + Vector3.UP * HIGH)
 		(_pills[i].get_child(0).get_child(1) as Label).text = str(groups[i].size())
-		_pills[i].tooltip_text = "รอชาวบ้านมาโค่นอีก %d ต้น" % groups[i].size()
+		var trees := groups[i].filter(_sim.clearing.is_tree).size()
+		(_pills[i].get_child(0).get_child(0) as TextureRect).texture = Kit.picture(&"card_zone_wood" if trees * 2 >= groups[i].size() else &"card_zone_stone")
 		_pills[i].reset_size()
 	for i in range(groups.size(), _pills.size()):
 		_pills[i].hide()

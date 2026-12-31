@@ -78,6 +78,8 @@ var big_yards := false:
 		big_yards = on
 ## วางอาคารทับป่าได้ ชาวบ้านมาโค่นก่อนแล้วจึงสร้าง (Clearing) เปิดในเกมจริง
 var builds_on_trees := false
+## ผู้เล่นวางอาคารทับหินและทางเดินได้ด้วย ชาวบ้านมาขุดและรื้อก่อน
+var clears_ground := false
 ## ช่องของไซต์ที่ยังมีต้นไม้ค้าง เดินเข้าไปโค่นได้จนกว่าจะโล่ง
 var _wooded: Dictionary[Vector2i, bool] = {}
 var _next_id := 1
@@ -383,11 +385,38 @@ func check_spot(cell: Vector2i) -> BuildError:
 	return BuildError.OK if home and home.in_quarter else check_cell(cell)
 
 
-## เหมือน check_spot แต่ป่าก็ได้ถ้ามีคนมาถางให้
-func check_ground(cell: Vector2i) -> BuildError:
-	if builds_on_trees and world.terrain_at(cell) == WorldMap.Terrain.FOREST and world.in_bounds(cell):
+## เหมือน check_spot แต่ป่าก็ได้ถ้ามีคนมาถางให้ may_clear คือหินกับทางเดินก็ได้ ใช้เมื่อผู้เล่นวางเอง
+func check_ground(cell: Vector2i, may_clear := false) -> BuildError:
+	if not world.in_bounds(cell):
+		return BuildError.OUT_OF_BOUNDS
+	if may_clear and clears_ground and world.is_plain(cell) and (_roads.has(cell) or world.terrain_at(cell) == WorldMap.Terrain.ROCK):
+		return BuildError.OCCUPIED if _building_at.has(cell) or _decor.has(cell) else BuildError.OK
+	if builds_on_trees and world.terrain_at(cell) == WorldMap.Terrain.FOREST:
 		return BuildError.OCCUPIED if _roads.has(cell) or _building_at.has(cell) or _decor.has(cell) else BuildError.OK
 	return check_spot(cell)
+
+
+## ของที่ชาวบ้านต้องเก็บออกก่อนสร้างทับ: ต้นไม้ หิน ทางเดิน
+func needs_clearing(cell: Vector2i) -> bool:
+	var terrain := world.terrain_at(cell)
+	return terrain == WorldMap.Terrain.FOREST or (clears_ground and (terrain == WorldMap.Terrain.ROCK or _roads.has(cell)))
+
+
+## ถนนที่ต้องรื้อถ้าวางอาคารนี้
+func roads_under(plan: Building) -> Array[Vector2i]:
+	return plan.cells().filter(func(cell: Vector2i) -> bool: return _roads.has(cell))
+
+
+## อาคารที่จะไม่ติดเมืองแล้ว ถ้ารื้อถนนใต้อาคารนี้
+func cut_off_by(plan: Building) -> int:
+	var gone: Dictionary[Vector2i, bool] = {}
+	for cell in roads_under(plan):
+		gone[cell] = true
+	if gone.is_empty():
+		return 0
+	var reached := main_roads(gone)
+	var joined := _reached_quarter(reached)
+	return buildings.values().filter(func(building: Building) -> bool: return building.on_road and not _is_joined(building, reached, joined)).size()
 
 
 ## ไซต์นี้ยังมีต้นไม้ค้างอยู่ จึงยังเริ่มสร้างไม่ได้
@@ -407,20 +436,26 @@ func _find_wooded() -> void:
 	_wooded.clear()
 	for site in _sites:
 		var cells := site.cells()
-		if cells.any(func(cell: Vector2i) -> bool: return world.terrain_at(cell) == WorldMap.Terrain.FOREST):
+		# บ้านในย่านและหลังที่กำลังต่อเติม ถนนข้างๆ ไม่ได้ขวาง
+		if cells.any(_is_tree if site.in_quarter or site.is_rising else needs_clearing):
 			for cell in cells:
 				_wooded[cell] = true
 
 
-## ต้นไม้ในไซต์ถูกโค่นหนึ่งต้น โล่งครบแล้วเริ่มสร้างได้
+func _is_tree(cell: Vector2i) -> bool:
+	return world.terrain_at(cell) == WorldMap.Terrain.FOREST
+
+
+## ต้นไม้หรือหินในไซต์หายไปหนึ่งช่อง โล่งครบแล้วเริ่มสร้างได้
 func tree_felled(cell: Vector2i) -> void:
 	var site := building_at(cell)
-	if site and _wooded.has(cell) and not site.cells().any(func(part: Vector2i) -> bool: return world.terrain_at(part) == WorldMap.Terrain.FOREST):
+	if site and _wooded.has(cell) and not site.cells().any(needs_clearing):
 		_after_change(false)
 
 
 ## over_homes คือวางทับบ้านในย่านได้
-func check_building(type: StringName, origin: Vector2i, over_homes := true) -> BuildError:
+## may_clear คือวางทับหินและทางเดินได้
+func check_building(type: StringName, origin: Vector2i, over_homes := true, may_clear := false) -> BuildError:
 	if not is_known(type):
 		return BuildError.TOO_EARLY
 	if type in BuildingTypes.SINGLE and has_any(type):
@@ -428,7 +463,7 @@ func check_building(type: StringName, origin: Vector2i, over_homes := true) -> B
 	var size := BuildingTypes.SIZES[type]
 	var rect := Rect2i(origin, Vector2i(size, size))
 	for cell in cells_in(rect):
-		var error := BuildError.IN_FOG if world.in_bounds(cell) and is_hidden(cell) else check_ground(cell) if over_homes else check_cell(cell)
+		var error := BuildError.IN_FOG if world.in_bounds(cell) and is_hidden(cell) else check_ground(cell, may_clear) if over_homes else check_cell(cell)
 		if error != BuildError.OK:
 			return error
 	if type == BuildingTypes.FISHERY and not Production.has_water_near(world, rect):
@@ -462,7 +497,7 @@ func check_free(plan: Building) -> BuildError:
 func room_for(plan: Building) -> BuildError:
 	for cell in plan.cells():
 		if building_at(cell) == null:
-			var error := check_ground(cell)
+			var error := check_ground(cell, true)
 			if error != BuildError.OK:
 				return error
 	if _near(plan).any(func(other: Building) -> bool: return not other.in_quarter and Plot.overlap(plan, other)):
@@ -523,7 +558,7 @@ func place_free(type: StringName, at: Vector2, heading: float, labor := 0.0) -> 
 
 ## วางไซต์ก่อสร้าง ต้องมีคนมาสร้างจนเสร็จก่อนจึงใช้ได้ คืน null ถ้าวางไม่ได้
 func place_site(type: StringName, origin: Vector2i, turned := -1) -> Building:
-	return place_building(type, origin, turned, BuildingTypes.LABOR.get(type, 0.0))
+	return place_building(type, origin, turned, BuildingTypes.LABOR.get(type, 0.0), true)
 
 
 func sites() -> Array[Building]:
@@ -611,9 +646,9 @@ func burn_down(building: Building, part: float) -> void:
 
 
 ## อาคารที่เสร็จแล้วทันที หรือยังต้องใช้แรงงาน labor คืน null ถ้าวางไม่ได้
-func place_building(type: StringName, origin: Vector2i, turned := -1, labor := 0.0) -> Building:
+func place_building(type: StringName, origin: Vector2i, turned := -1, labor := 0.0, may_clear := false) -> Building:
 	quarter.forget_room()
-	if check_building(type, origin) != BuildError.OK:
+	if check_building(type, origin, true, may_clear) != BuildError.OK:
 		return null
 	var building := plan_building(type, origin, turned)
 	return _raise(building, building.cells(), labor)
@@ -1024,21 +1059,7 @@ func demolish(cell: Vector2i) -> bool:
 			refund[kind] /= 2
 		_decor.erase(cell)
 	elif _roads.has(cell):
-		var emptied: Array[Vector2i] = [cell]
-		if _drawn.has(cell):
-			emptied = _erase_line(cell)
-		for lost: Vector2i in emptied:
-			_roads.erase(lost)
-			_ways.erase(lost)
-			var price := _road_price(lost)
-			for kind in price:
-				refund[kind] = refund.get(kind, 0) + price[kind] / 2
-		# ส่วนที่ไม่ติดฝั่งแล้วลอยอยู่กลางน้ำไม่ได้
-		for part in Streets.crossings(self, road_cells()):
-			if Streets.shores(self, part).is_empty():
-				for loose: Vector2i in part:
-					_roads.erase(loose)
-				_cut_lines(Rect2(part[0], Vector2.ZERO).grow(world.size.x), func(point: Vector2, _width: float) -> bool: return Vector2i(point.round()) in part)
+		refund = _take_road(cell)
 	else:
 		var building := building_at(cell)
 		if building.in_quarter:
@@ -1053,6 +1074,37 @@ func demolish(cell: Vector2i) -> bool:
 	if gone:
 		decor_removed.emit(gone)
 	return true
+
+
+## ถนนใต้ไซต์ถูกรื้อ ไซต์ยังอยู่
+func lift_road(cell: Vector2i) -> void:
+	if not _roads.has(cell):
+		return
+	var refund := _take_road(cell)
+	_after_change()
+	for kind in refund:
+		stock.add(kind, refund[kind])
+
+
+## เอาถนนช่องนี้ออก คืนของที่ได้กลับ
+func _take_road(cell: Vector2i) -> Dictionary[int, int]:
+	var refund: Dictionary[int, int] = {}
+	var emptied: Array[Vector2i] = [cell]
+	if _drawn.has(cell):
+		emptied = _erase_line(cell)
+	for lost: Vector2i in emptied:
+		_roads.erase(lost)
+		_ways.erase(lost)
+		var price := _road_price(lost)
+		for kind in price:
+			refund[kind] = refund.get(kind, 0) + price[kind] / 2
+	# ส่วนที่ไม่ติดฝั่งแล้วลอยอยู่กลางน้ำไม่ได้
+	for part in Streets.crossings(self, road_cells()):
+		if Streets.shores(self, part).is_empty():
+			for loose: Vector2i in part:
+				_roads.erase(loose)
+			_cut_lines(Rect2(part[0], Vector2.ZERO).grow(world.size.x), func(point: Vector2, _width: float) -> bool: return Vector2i(point.round()) in part)
+	return refund
 
 
 ## ลากเส้นต่อจากช่องสุดท้ายไปถึงช่องนี้แบบไม่ขาดตอน แต่ละก้าวติดกันทางด้าน จึงเดินต่อกันได้
@@ -1430,20 +1482,20 @@ func _refresh_capacity() -> void:
 
 
 ## ถนนที่เดินต่อถึงศาลากลาง
-func main_roads() -> Dictionary[Vector2i, bool]:
+func main_roads(without: Dictionary[Vector2i, bool] = {}) -> Dictionary[Vector2i, bool]:
 	var reached: Dictionary[Vector2i, bool] = {}
 	var frontier: Array[Vector2i] = []
 	for building: Building in buildings.values():
 		if building.type == BuildingTypes.TOWN_HALL:
 			for cell in adjacent_cells(building):
-				if _roads.has(cell):
+				if _roads.has(cell) and not without.has(cell):
 					reached[cell] = true
 					frontier.append(cell)
 	while not frontier.is_empty():
 		var cell: Vector2i = frontier.pop_back()
 		for step in NEIGHBORS:
 			var next := cell + step
-			if _roads.has(next) and not reached.has(next):
+			if _roads.has(next) and not reached.has(next) and not without.has(next):
 				reached[next] = true
 				frontier.append(next)
 	return reached
@@ -1453,10 +1505,14 @@ func _refresh_connections() -> void:
 	var reached := main_roads()
 	var joined := _reached_quarter(reached)
 	for building: Building in buildings.values():
-		building.on_road = building.type == BuildingTypes.TOWN_HALL or joined.has(building.origin) \
-			or adjacent_cells(building).any(func(cell: Vector2i) -> bool: return reached.has(cell))
+		building.on_road = _is_joined(building, reached, joined)
 		building.connected = building.on_road and building.is_open()
 	has_school = count_of(BuildingTypes.SCHOOL) > 0
+
+
+func _is_joined(building: Building, reached: Dictionary[Vector2i, bool], joined: Dictionary[Vector2i, bool]) -> bool:
+	return building.type == BuildingTypes.TOWN_HALL or joined.has(building.origin) \
+		or adjacent_cells(building).any(func(cell: Vector2i) -> bool: return reached.has(cell))
 
 
 ## ย่านที่ติดถนนตรงไหนสักแห่งใช้ทางร่วมกันได้ทั้งย่าน

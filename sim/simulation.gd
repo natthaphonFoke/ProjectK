@@ -312,6 +312,7 @@ func go_live() -> void:
 	sagas.enabled = true
 	town.quarter.makes_room = true
 	town.builds_on_trees = true
+	town.clears_ground = true
 	clearing.enabled = true
 	town.big_yards = true
 	bonds.is_social = true

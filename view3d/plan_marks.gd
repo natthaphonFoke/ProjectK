@@ -74,7 +74,7 @@ func _refresh() -> void:
 		var row := _pills[i].get_child(0)
 		var can_move := _sim.town.can_move_site(site)
 		(row.get_child(0) as Label).text = BuildingTypes.NAMES[site.type]
-		(row.get_child(1) as Label).text = "รอถางป่า" if _sim.town.is_wooded(site) else "รอคนมาสร้าง" if can_move else "%d%%" % int(site.progress() * 100.0)
+		(row.get_child(1) as Label).text = "กำลังเคลียร์พื้นที่" if _sim.town.is_wooded(site) else "รอคนมาสร้าง" if can_move else "%d%%" % int(site.progress() * 100.0)
 		row.get_child(2).visible = can_move
 		_pills[i].reset_size()
 	for i in range(_sites.size(), _pills.size()):
