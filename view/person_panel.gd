@@ -12,7 +12,6 @@ const HISTORY_HEIGHT := 132.0
 const BELOW := 122.0
 const FRIEND_FACE := 34.0
 const FACE := 66.0
-const STAT_GLYPHS: Array[StringName] = [&"strength", &"agility", &"vigor", &"armor"]
 const MOST_FRIENDS := 7
 
 const DEED_NAMES: Dictionary[int, String] = {
@@ -37,9 +36,7 @@ var _thought := Kit.label("", 13)
 var _purse := Kit.label("", 14)
 var _bars: Dictionary[StringName, ProgressBar] = {}
 var _skills: Array[Label] = []
-## แรง ไว อึด และเกราะ เรียงตาม Fitness.Stat แล้วต่อด้วยเกราะ
-var _fit := HBoxContainer.new()
-var _stats: Array[Label] = []
+var _card := StatCard.new()
 var _deeds := HBoxContainer.new()
 var _friends := HBoxContainer.new()
 var _causes := Kit.label("", 13)
@@ -113,6 +110,9 @@ func setup(sim: Simulation) -> void:
 	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	coins.add_child(coin)
 	coins.add_child(_purse)
+	var fight := Kit.cell(false)
+	column.add_child(fight)
+	fight.add_child(_card)
 	var needs := Kit.cell(false)
 	column.add_child(needs)
 	var bars := GridContainer.new()
@@ -150,23 +150,6 @@ func setup(sim: Simulation) -> void:
 		var level := Kit.title("", 16)
 		stack.add_child(level)
 		_skills.append(level)
-	_fit.add_theme_constant_override(&"separation", 0)
-	column.add_child(_fit)
-	for i in STAT_GLYPHS.size():
-		var cell := Kit.cell(i < STAT_GLYPHS.size() - 1)
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_fit.add_child(cell)
-		var pair := HBoxContainer.new()
-		pair.alignment = BoxContainer.ALIGNMENT_CENTER
-		pair.add_theme_constant_override(&"separation", 4)
-		pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cell.add_child(pair)
-		var icon := Kit.image(Kit.glyph(STAT_GLYPHS[i]), 22.0)
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pair.add_child(icon)
-		var number := Kit.title("", 15)
-		pair.add_child(number)
-		_stats.append(number)
 	var facts := Kit.cell(false)
 	column.add_child(facts)
 	var list := VBoxContainer.new()
@@ -185,7 +168,7 @@ func setup(sim: Simulation) -> void:
 	past.add_child(_scroll)
 	_history.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_history)
-	_living = [now, mind, needs, skills, _fit, _deeds, _friends, _home, _causes]
+	_living = [now, mind, fight, needs, skills, _deeds, _friends, _home, _causes]
 
 
 ## following ให้กล้องไปหาและตามคนนั้นเลย
@@ -304,34 +287,26 @@ func _show_life() -> void:
 	_causes.visible = _causes.text != ""
 
 
-## ตัวเลขสีเขียวคือกำลังเก่งขึ้นชั่วคราวจากจานพิเศษ
+## แถบกับเกรดอยู่บนการ์ด ตัวเลขที่ฝึกมา เกราะ และฤทธิ์ยาอยู่ตอนชี้
 func _show_fitness() -> void:
-	_fit.visible = _sim.fitness.enabled
-	if not _fit.visible:
-		return
-	for stat: int in Fitness.Stat.values():
-		var hint := "%s %.1f จาก %d\n%s" % [Fitness.NAMES[stat], person.trained(stat), int(Fitness.MOST), Fitness.HINTS[stat]]
-		if stat == Fitness.Stat.STRENGTH and person.tonic_left > 0.0:
-			hint += "\nดื่มยาเพิ่มแรง เพิ่มอีก %d แต้มชั่วคราว" % int(Potions.TONIC)
-		if person.boost == stat:
-			hint += "\nกิน%sมา เพิ่มอีก %d แต้มชั่วคราว" % [Fitness.DISHES[stat], int(Fitness.BOOST)]
-		_show_stat(stat, str(int(person.stat(stat))), hint, Kit.GOOD if person.stat(stat) > person.trained(stat) else Kit.TITLE if person.trained(stat) >= 1.0 else Kit.SOFT)
 	var gear := Fitness.GEAR_NAMES[person.gear]
 	if person.gear > 0:
 		gear += "\nโดนตีเจ็บเหลือ %d%% ตีแรงขึ้น %d%%" % [roundi(Fitness.GEAR_TOUGH[person.gear] * 100.0), roundi(Fitness.GEAR_DAMAGE[person.gear] * 100.0 - 100.0)]
-	if _sim.fitness.wants_gear(person):
+	if _sim.fitness.enabled and _sim.fitness.wants_gear(person):
 		gear += "\nขั้นต่อไป %s ราคา %d เหรียญ ซื้อที่ร้านดาบและเกราะ" % [Fitness.GEAR_NAMES[person.gear + 1], _sim.fitness.gear_price(person)]
 	if person.has_coat:
 		gear += "\nใส่%s เกราะ +1 เจ็บเหลือ %d%% และไม่หนาวหน้าหนาว" % [Fitness.COAT_NAME, roundi(Fitness.COAT_TOUGH * 100.0)]
-	var armor := Fitness.armor_of(person)
-	_show_stat(Fitness.Stat.size(), str(armor), gear, Kit.TITLE if armor > 0 else Kit.SOFT)
-	(_purse.get_parent() as Control).tooltip_text = "เงินเก็บของตัวเอง\n" + _life_text()
+	_card.show_person(person, [_stat_text(Fitness.Stat.STRENGTH), gear, _stat_text(Fitness.Stat.VIGOR), _stat_text(Fitness.Stat.AGILITY)])
+	(_purse.get_parent() as Control).tooltip_text = "เงินเก็บของตัวเอง" + ("\n" + _life_text() if _sim.fitness.enabled else "")
 
 
-func _show_stat(i: int, text: String, hint: String, color: Color) -> void:
-	_stats[i].text = text
-	Kit.tint(_stats[i], color)
-	(_fit.get_child(i) as Control).tooltip_text = hint
+func _stat_text(stat: Fitness.Stat) -> String:
+	var hint := "%s ฝึกมา %.1f จาก %d\n%s" % [Fitness.NAMES[stat], person.trained(stat), int(Fitness.MOST), Fitness.HINTS[stat]]
+	if stat == Fitness.Stat.STRENGTH and person.tonic_left > 0.0:
+		hint += "\nดื่มยาเพิ่มแรง เพิ่มอีก %d แต้มชั่วคราว" % int(Potions.TONIC)
+	if person.boost == stat:
+		hint += "\nกิน%sมา เพิ่มอีก %d แต้มชั่วคราว" % [Fitness.DISHES[stat], int(Fitness.BOOST)]
+	return hint
 
 
 ## คุณภาพชีวิตและที่มา

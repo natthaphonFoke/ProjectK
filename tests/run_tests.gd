@@ -8966,3 +8966,78 @@ func test_camp_and_village_models_stay_on_their_land() -> void:
 		var box := BuildingModels.house(kind).get_aabb()
 		var half: float = BuildingTypes.SIZES[type] * Grid3D.CELL / 2.0 + 0.25
 		check(maxf(-box.position.x, box.end.x) <= half and maxf(-box.position.z, box.end.z) <= half, "%s fits: %s" % [kind, box])
+
+
+func test_a_glance_tells_who_fights_well() -> void:
+	var plain := _fit_villager(1)
+	check(Prowess.best_side(plain) == -1 and Prowess.grade(Prowess.score(plain, Prowess.Power.DEFENCE)) == "C", "someone new stands out in nothing")
+	var guard := _fit_villager(2)
+	guard.hero = Heroes.Kind.GUARDIAN
+	guard.gear = 3
+	check(Prowess.best_side(guard) == Prowess.Power.DEFENCE and Prowess.grade(Prowess.score(guard, Prowess.Power.DEFENCE)) in ["A", "S"], "a guardian in armour is hard to hurt")
+	var axe := _fit_villager(3)
+	axe.hero = Heroes.Kind.AXEMAN
+	axe.valor = 200.0
+	var strong := Prowess.score(axe, Prowess.Power.ATTACK)
+	check(strong > Prowess.score(plain, Prowess.Power.ATTACK) and Prowess.style(axe) == Prowess.STYLES[Prowess.Power.ATTACK], "an axe fighter hits hard")
+	axe.hunger = 1.0
+	axe.tiredness = 1.0
+	check(is_equal_approx(Prowess.score(axe, Prowess.Power.ATTACK), strong), "an empty stomach does not change the grade")
+	for value: float in [0.0, 0.3, 0.6, 1.0]:
+		check(Prowess.grade(value) == ["C", "B", "A", "S"][int(minf(value, 0.99) * 4.0)], "grade of %.1f" % value)
+
+
+func test_the_roster_sorts_people_into_tabs() -> void:
+	var hero := _fit_villager(1)
+	hero.hero = 0
+	hero.trade = Goods.Kind.WOOD
+	var idle := _fit_villager(2)
+	var cutter := _fit_villager(3)
+	cutter.trade = Goods.Kind.WOOD
+	var baker := _fit_villager(4)
+	baker.trade = Goods.Kind.BREAD
+	var tabs := {hero: VillagerPanel.Show.HERO, idle: VillagerPanel.Show.IDLE, cutter: VillagerPanel.Show.GATHERER, baker: VillagerPanel.Show.MAKER}
+	for who: Villager in tabs:
+		for kind: int in VillagerPanel.Show.values():
+			check(VillagerPanel.belongs(who, kind) == (kind in [VillagerPanel.Show.ALL, tabs[who]]), "%d in tab %d" % [who.id, kind])
+	check(VillagerPanel.SHOW_NAMES.size() == VillagerPanel.Show.size() and VillagerPanel.EMPTY.size() == VillagerPanel.Show.size(), "every tab has words")
+
+
+func _fit_villager(id: int) -> Villager:
+	var who := Villager.new()
+	who.id = id
+	who.name = "คนที่ %d" % id
+	return who
+
+
+func test_a_card_follows_someone_carried_home() -> void:
+	var sim := _village_of([Traits.Kind.KIND])
+	var hurt := sim.villagers[0]
+	sim.battle.wound(hurt, 5.0, Foe.new())
+	check(sim.battle.helpers().is_empty(), "nobody helps yet")
+	var cards := RescueCards.new()
+	cards.setup(sim)
+	cards.refresh()
+	check(not cards.visible, "no card without a helper")
+	_wait_for(sim, 1200, func() -> bool: return hurt.partner != 0)
+	var helper := sim.battle.villager(hurt.partner)
+	check(sim.battle.helpers()[0] == helper, "the one who carries comes first")
+	var last := -1.0
+	while hurt.partner != 0:
+		cards.refresh()
+		check(cards.visible and cards.part_done(helper) >= last - 0.001, "closer to home: %.2f after %.2f" % [cards.part_done(helper), last])
+		last = cards.part_done(helper)
+		for i in 5:
+			sim.tick()
+	cards.refresh()
+	check(last > 0.5 and helper not in sim.battle.helpers(), "home, and the card is gone: %.2f" % last)
+	cards.free()
+
+
+func test_trouble_off_the_screen_is_marked_at_its_edge() -> void:
+	var screen := Vector2(1280, 720)
+	var room := Rect2(EdgePings.ROOM[0], EdgePings.ROOM[1], screen.x - EdgePings.ROOM[0] - EdgePings.ROOM[2], screen.y - EdgePings.ROOM[1] - EdgePings.ROOM[3]).grow(0.1)
+	for spot: Vector2 in [Vector2(-300, 100), Vector2(5000, 360), Vector2(640, -90), Vector2(640, 3000), Vector2(1400, 900)]:
+		var place := EdgePings.edge_spot(spot, screen)
+		check(room.has_point(place) and (place - screen / 2.0).normalized().dot((spot - screen / 2.0).normalized()) > 0.999, "%s is marked at %s" % [spot, place])
+	check(EdgePings.edge_spot(Vector2(640, 3000), screen, true).y < 200.0, "what is behind the camera is the other way")

@@ -213,6 +213,16 @@ func advance(who: Villager, delta: float) -> void:
 			_recover(who)
 
 
+## คนที่กำลังหามหรือกำลังไปช่วยคนเจ็บ คนที่หามอยู่มาก่อน
+func helpers() -> Array[Villager]:
+	var found: Array[Villager] = []
+	for task: Villager.Task in [Villager.Task.CARRY, Villager.Task.GO_TO_RESCUE]:
+		for who in _villagers:
+			if who.task == task and villager(who.partner):
+				found.append(who)
+	return found
+
+
 ## คนที่ล้มรอความช่วยเหลือได้กี่วินาที
 func rescue_time() -> float:
 	return HARD_RESCUE_TIME if raids.level == Raids.Level.HARD else RESCUE_TIME

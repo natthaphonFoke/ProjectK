@@ -1,6 +1,7 @@
 class_name VillagerPanel
 extends PanelContainer
-## หน้าต่างรายชื่อชาวบ้าน: หน้า ชื่อ สิ่งที่ทำ อารมณ์ ทักษะเด่น ความหิวและเหนื่อย กดเพื่อดูประวัติ อีกหน้าเป็นพงศาวดารของเมือง
+## ทำเนียบชาวเมือง: หน้า ชื่อ สิ่งที่ทำ จุดเด่นตอนสู้ ทักษะเด่น อารมณ์ ความหิวและเหนื่อย กรองดูฮีโร่ คนว่างงาน หรือสายงานได้
+## กดที่แถวแล้วกล้องไปหาคนนั้นและเปิดประวัติ อีกหน้าเป็นพงศาวดารของเมือง
 
 signal person_chosen(villager: Villager)
 signal closed
@@ -8,9 +9,14 @@ signal closed
 const REFRESH_SECONDS := 0.25
 ## สูงสุดก่อนเลื่อน คนน้อยหน้าต่างก็เตี้ยลงพอดีแถว
 const HEIGHT := 440.0
-const ROW_WIDTH := 322.0
+const ROW_WIDTH := 392.0
 const ROW_HEIGHT := 50.0
 const GAP := 0
+enum Show { ALL, HERO, IDLE, GATHERER, MAKER, KEEPER }
+const SHOW_NAMES: Array[String] = ["ทั้งหมด", "ฮีโร่", "ว่างงาน", "หาของ", "งานช่าง", "ร้านและบริการ"]
+const EMPTY: Array[String] = ["ยังไม่มีใครในเมือง", "ยังไม่มีฮีโร่ คนที่สู้ ฝึก หรือทำงานเดิมนานๆ จะได้เป็น", "ทุกคนมีงานทำ", "ยังไม่มีคนหาของ", "ยังไม่มีช่าง", "ยังไม่มีคนเฝ้าร้าน"]
+## พื้นทองของแถวฮีโร่
+const HERO_FILL := Color("fff5d6")
 
 var _sim: Simulation
 var _scroll := ScrollContainer.new()
@@ -21,6 +27,9 @@ var _parts: Array[Array] = []
 var _until_refresh := 0.0
 var _log := ChroniclePage.new()
 var _title: Label
+var _show := Show.ALL
+var _filters := HBoxContainer.new()
+var _none := Kit.label("", 14, Kit.SOFT)
 
 
 func setup(sim: Simulation) -> void:
@@ -33,6 +42,7 @@ func setup(sim: Simulation) -> void:
 	var beside: Array[Control] = [tabs]
 	column.add_child(Kit.header("ชาวเมือง", closed.emit, "ปิด", Kit.picture(&"people"), Kit.LINE_RED, beside))
 	_title = column.find_child("Title", true, false)
+	_create_filters(column)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.custom_minimum_size = Vector2(ROW_WIDTH * 2.0 + GAP, HEIGHT)
 	column.add_child(_scroll)
@@ -40,6 +50,10 @@ func setup(sim: Simulation) -> void:
 	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(pages)
 	pages.add_child(_grid)
+	pages.add_child(_none)
+	_none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_none.custom_minimum_size.y = ROW_HEIGHT * 2.0
+	_none.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	pages.add_child(_log)
 	_log.hide()
 	var group := ButtonGroup.new()
@@ -50,6 +64,8 @@ func setup(sim: Simulation) -> void:
 		button.button_pressed = page[2] == _grid
 		button.toggled.connect(func(on: bool) -> void:
 			page[2].visible = on
+			_filters.get_parent().visible = _grid.visible
+			_none.hide()
 			_scroll.scroll_vertical = 0)
 		tabs.add_child(button)
 	_log.setup(sim)
@@ -57,6 +73,41 @@ func setup(sim: Simulation) -> void:
 	_grid.columns = 2
 	_grid.add_theme_constant_override(&"h_separation", GAP)
 	_grid.add_theme_constant_override(&"v_separation", GAP)
+
+
+func _create_filters(column: VBoxContainer) -> void:
+	var strip := PanelContainer.new()
+	strip.add_theme_stylebox_override(&"panel", Kit.patch(BuildBar.TAB_FILL, 0, 8, 6))
+	column.add_child(strip)
+	_filters.add_theme_constant_override(&"separation", 5)
+	strip.add_child(_filters)
+	var group := ButtonGroup.new()
+	for kind: int in Show.values():
+		var button := Kit.button(SHOW_NAMES[kind], Kit.glyph(&"star") if kind == Show.HERO else null, choose.bind(kind), 13)
+		button.toggle_mode = true
+		button.button_group = group
+		button.button_pressed = kind == _show
+		_filters.add_child(button)
+
+
+func choose(kind: Show) -> void:
+	_show = kind
+	(_filters.get_child(kind) as Button).set_pressed_no_signal(true)
+	_scroll.scroll_vertical = 0
+	_until_refresh = 0.0
+
+
+static func belongs(who: Villager, kind: Show) -> bool:
+	if kind == Show.ALL:
+		return true
+	if Heroes.is_hero(who) or kind == Show.HERO:
+		return Heroes.is_hero(who) and kind == Show.HERO
+	match kind:
+		Show.KEEPER:
+			return who.post != &""
+		Show.IDLE:
+			return who.post == &"" and who.trade == -1
+	return who.post == &"" and who.trade != -1 and (Skills.FOR_GOODS.get(who.trade, Skills.Kind.CRAFT) != Skills.Kind.CRAFT) == (kind == Show.GATHERER)
 
 
 ## แถวเพิ่มตามจำนวนคน แถวเดิมใช้ซ้ำ
@@ -70,7 +121,7 @@ func _create_row() -> void:
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.offset_left = 5.0
 	row.offset_right = -9.0
-	row.add_theme_constant_override(&"separation", 7)
+	row.add_theme_constant_override(&"separation", 5)
 	button.add_child(row)
 	var face := Kit.portrait(null, 42.0)
 	row.add_child(face)
@@ -91,6 +142,13 @@ func _create_row() -> void:
 	top.add_child(trade)
 	words.add_child(top)
 	words.add_child(doing)
+	var medal := StatCard.badge("", Kit.glyph(&"star"), Color("d0791a"), 11)
+	words.add_child(medal)
+	medal.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var side := Kit.image(null, 20.0)
+	row.add_child(side)
+	var grade := StatCard.grade_label(15)
+	row.add_child(grade)
 	var mood := Kit.image(null, 24.0)
 	row.add_child(mood)
 	var skill := Kit.image(null, 26.0)
@@ -109,14 +167,14 @@ func _create_row() -> void:
 		bars.add_child(line)
 		line.add_child(Kit.image(Kit.glyph(symbol), 14.0))
 		var bar := Kit.bar(&"green", 8.0)
-		bar.custom_minimum_size.x = 48.0
+		bar.custom_minimum_size.x = 38.0
 		line.add_child(bar)
 		needs.append(bar)
 	for part: Control in button.find_children("*", "Control", true, false):
-		part.mouse_filter = Control.MOUSE_FILTER_IGNORE if part not in [mood, skill] else Control.MOUSE_FILTER_PASS
+		part.mouse_filter = Control.MOUSE_FILTER_IGNORE if part not in [mood, skill, side] else Control.MOUSE_FILTER_PASS
 	_grid.add_child(button)
 	_rows.append(button)
-	_parts.append([face, name, doing, mood, skill, level, needs[0], needs[1], trade])
+	_parts.append([face, name, doing, mood, skill, level, needs[0], needs[1], trade, medal, side, grade])
 
 
 func _process(delta: float) -> void:
@@ -124,12 +182,18 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _until_refresh > 0.0:
 		return
 	_until_refresh = REFRESH_SECONDS
-	_title.text = "ชาวเมือง  %d" % _sim.villagers.size()
+	var everyone := _sim.residents()
+	_title.text = "ชาวเมือง  %d" % everyone.size()
 	if not _grid.visible:
 		return
 	# ฮีโร่อยู่บนสุด แล้วตามลำดับที่ย้ายเข้ามา
-	var people: Array[Villager] = _sim.villagers.filter(Heroes.is_hero)
-	people.append_array(_sim.villagers.filter(func(who: Villager) -> bool: return not Heroes.is_hero(who)))
+	var people: Array[Villager] = everyone.filter(Heroes.is_hero)
+	people.append_array(everyone.filter(func(who: Villager) -> bool: return not Heroes.is_hero(who)))
+	for kind: int in Show.values():
+		(_filters.get_child(kind) as Button).text = "%s %d" % [SHOW_NAMES[kind], people.filter(belongs.bind(kind)).size()]
+	people = people.filter(belongs.bind(_show))
+	_none.text = EMPTY[_show]
+	_none.visible = people.is_empty()
 	while _rows.size() < people.size():
 		_create_row()
 	var lines := ceili(people.size() / 2.0)
@@ -155,8 +219,24 @@ func _fill(index: int, who: Villager) -> void:
 	(parts[0].material as ShaderMaterial).set_shader_parameter(&"health", who.health if who.health < 0.995 else -1.0)
 	parts[1].text = who.name
 	Kit.tint(parts[1], Kit.TITLE if Heroes.is_hero(who) else Kit.INK)
-	parts[2].text = activity(who)
-	parts[8].text = trade_name(who)
+	var is_here := who in _sim.villagers
+	var is_hero := Heroes.is_hero(who)
+	_rows[index].disabled = not is_here
+	_rows[index].modulate.a = 1.0 if is_here else 0.6
+	_rows[index].self_modulate = HERO_FILL if is_hero else Color.WHITE
+	parts[2].text = activity(who) if is_here else "ออกเดินทางอยู่"
+	parts[2].visible = not is_hero
+	parts[8].text = "" if is_hero else trade_name(who)
+	parts[9].visible = is_hero
+	if is_hero:
+		(parts[9].get_child(0).get_child(1) as Label).text = "%s Lv %d%s" % [Heroes.NAMES[who.hero], Heroes.level_of(who), "  MVP %d" % Prowess.titles(who) if Prowess.titles(who) > 0 else ""]
+	var best_side := Prowess.best_side(who)
+	parts[10].texture = Kit.glyph(StatCard.ICONS[best_side]) if best_side != -1 else null
+	parts[10].tooltip_text = "%s\n%s" % [Prowess.style(who), "  ".join(Prowess.Power.values().map(func(side: int) -> String: return "%s %s" % [Prowess.NAMES[side], Prowess.grade(Prowess.score(who, side))]))]
+	if best_side != -1:
+		StatCard.show_grade(parts[11], Prowess.score(who, best_side))
+	else:
+		parts[11].text = ""
 	parts[3].texture = Kit.mood_picture(who.mood)
 	parts[3].tooltip_text = "%s\n%s" % [Memories.level_name(who.mood), mood_text(_sim, who)]
 	var best := who.best_skill()
@@ -169,7 +249,7 @@ func _fill(index: int, who: Villager) -> void:
 	fill_need(parts[7], who.tiredness, 1.0)
 	var reason := reason_text(who)
 	var bonds := bonds_text(_sim, who, 4)
-	_rows[index].tooltip_text = "%s%s\n%s\n%s%s" % [activity(who), " เพราะ" + reason if reason else "", _sim.minds.thought(who), Traits.text(who.traits), "\n" + bonds if bonds else ""]
+	_rows[index].tooltip_text = "%s%s\n%s\n%s%s" % [parts[2].text, " เพราะ" + reason if reason else "", _sim.minds.thought(who), Traits.text(who.traits), "\n" + bonds if bonds else ""]
 
 
 ## งานประจำ หรืออาชีพฮีโร่ ว่างเปล่าถ้ายังไม่มี

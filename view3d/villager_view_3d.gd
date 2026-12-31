@@ -136,7 +136,7 @@ var _pot: BrewPot
 var _missed := 0.0
 var _emote: Emote
 var _bar := HealthBar.new(1.75)
-var _call := _create_call()
+var _call := CallSign.new()
 var _bandage: Node3D
 var _skin: ShaderMaterial
 var _shown_hurt := 0.0
@@ -683,9 +683,8 @@ func _show_carried(fraction: float) -> void:
 
 ## แถบเลือดตอนสู้หรือเจ็บ เสียงเรียกตอนล้ม และร่องรอยบนตัว
 func _show_health() -> void:
-	_call.visible = villager.task == Villager.Task.DOWN and villager.partner == 0
-	if _call.visible:
-		_call.position.y = 1.25 + 0.08 * sin(Time.get_ticks_msec() * 0.008)
+	_call.show_for(villager)
+	if villager.task == Villager.Task.DOWN and villager.partner == 0:
 		_bar.show_part(villager.down_time / _sim.battle.rescue_time(), HealthBar.HELP)
 	elif villager.task == Villager.Task.DUEL:
 		_bar.show_part(_sim.duels.stamina_of(villager), HealthBar.PEOPLE)
@@ -723,11 +722,11 @@ func shout(text: String, color := Color.TRANSPARENT) -> void:
 
 func be_hit() -> void:
 	_stretch_speed = -5.0
+	_call.be_hit()
 
 
 static func _create_call() -> Label3D:
 	var label := Label3D.new()
-	label.text = "ช่วยด้วย!"
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	label.fixed_size = true

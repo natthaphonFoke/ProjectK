@@ -18,6 +18,16 @@ func cell() -> Vector2i:
 	return Vector2i(position.round())
 
 
+## ยังต้องเดินอีกกี่ช่อง
+func way_left() -> float:
+	var left := 0.0
+	var from := position
+	for step in path:
+		left += from.distance_to(Vector2(step))
+		from = Vector2(step)
+	return left
+
+
 func is_walking() -> bool:
 	return not path.is_empty()
 
