@@ -44,6 +44,8 @@ var theme := &""
 var has_plain_homes := false
 ## ทุกอย่างวางตรงตามช่อง ทางเดินไม่โค้ง และย่านบ้านไม่มีแปลงเอียง เปิดในเกมจริง
 var keeps_to_grid := false
+## ทางขึ้นหน้าผาเป็นทางลาดแทนบันได ขึ้นได้ทุกแนวรวมมุมผา พื้นใต้ทางปรับให้เรียบ (Relief)
+var has_ramps := false
 ## ล่าสัตว์ ตกปลา เก็บของป่าได้โดยไม่ต้องมีอาคาร เปิดใน Main
 var forages := false
 ## มีโรงเรียนที่ใช้งานได้ ทุกคนจึงเก่งขึ้นเร็ว
@@ -788,7 +790,7 @@ func plan_building(type: StringName, origin: Vector2i, turned := -1) -> Building
 	return building
 
 
-## บันไดหินบนหน้าผา ขึ้นลงได้เฉพาะที่ที่หน้าผาตรง
+## ทางลาด (หรือบันไดหินถ้าไม่มี has_ramps) บนหน้าผา
 func is_stairs(cell: Vector2i) -> bool:
 	return _roads.has(cell) and world.terrain_at(cell) == WorldMap.Terrain.CLIFF
 
@@ -801,7 +803,7 @@ func check_road(cell: Vector2i) -> BuildError:
 		WorldMap.Terrain.SLOPE:
 			return BuildError.OK
 		WorldMap.Terrain.CLIFF:
-			return BuildError.OK if world.uphill(cell) != Vector2i.ZERO else BuildError.TOO_STEEP
+			return BuildError.OK if has_ramps or world.uphill(cell) != Vector2i.ZERO else BuildError.TOO_STEEP
 		WorldMap.Terrain.PEAK:
 			return BuildError.TOO_STEEP
 	return check_spot(cell)

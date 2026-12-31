@@ -94,7 +94,7 @@ func rebuild(town: Town) -> void:
 			_grid.set_point_solid(cell, solid)
 			is_moved = true
 		# ช่องที่กั้นก็ต้องมีค่า คนที่เบียดออกจากวงล้อมเดินผ่านช่องพวกนี้
-		_grid.set_point_weight_scale(cell, _weight(STAIRS_COST if terrain == WorldMap.Terrain.CLIFF else road_cost(town, cell) if town.is_crossed(cell) else _ground_cost(town, cell)))
+		_grid.set_point_weight_scale(cell, _weight(STAIRS_COST if terrain == WorldMap.Terrain.CLIFF and not town.has_ramps else road_cost(town, cell) if town.is_crossed(cell) else _ground_cost(town, cell)))
 	for cell in town.decor_cells():
 		_grid.set_point_weight_scale(cell, _weight(YARD_COST))
 	for cell in town.street_things():

@@ -6,6 +6,8 @@ extends Node3D
 const FACE_GAP := 0.5
 ## เว้นช่องให้น้ำตกเล็กๆ
 const FALL_GAP := 0.34
+## เว้นทางลาดที่มีทางผ่านหน้าผา
+const RAMP_GAP := 1.5
 const BANK_ROCKS := 0.14
 const FOOT_ROCKS := 0.30
 ## ก้อนหินจมครึ่งก้อนบนไหล่เขา ไม่ขึ้นไปถึงหิมะ
@@ -55,6 +57,8 @@ func _draw() -> void:
 	var stairs: Array[Transform3D] = []
 	var places: Dictionary[StringName, Array] = {}
 	for cell in _stairs:
+		if _sim.town.has_ramps:
+			break
 		stairs.append(Transform3D(Basis(Vector3.UP, _facing(Vector2(-world.uphill(cell)))), Vector3(cell.x * Grid3D.CELL, world.level_at(cell) * Relief.RISE, cell.y * Grid3D.CELL)))
 	for line in Grid3D.relief.brinks():
 		_line_brink(line, places)
@@ -99,6 +103,8 @@ func _line_brink(line: PackedVector2Array, places: Dictionary[StringName, Array]
 		var out := Vector2(along.y, -along.x).normalized()
 		var at := smooth[i]
 		if _falls.any(func(fall: Vector2) -> bool: return fall.distance_to(at) < FALL_GAP):
+			continue
+		if _sim.town.has_ramps and _stairs.any(func(cell: Vector2i) -> bool: return at.distance_to(cell) < RAMP_GAP):
 			continue
 		var is_rocky := Relief.rockiness(at) >= 0.8
 		if rng.randf() < (FOOT_ROCKS if is_rocky else BANK_ROCKS):

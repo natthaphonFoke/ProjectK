@@ -46,16 +46,16 @@ func refresh() -> void:
 			if _shares_edge(line, all[k]) or all[k].way != line.way and k > i and all[k].box.intersects(line.box):
 				over.append(all[k])
 		var group: Array[RoadLine] = [line]
-		var key := str(_name_of(line), over.map(_name_of), _blocks_in(line.box, group))
+		var key := str(_name_of(line), over.map(_name_of), _blocks_in(line.box, group), _ground_under(line.points))
 		wanted[key] = true
 		if not _patches.has(key):
 			_patches[key] = _pave(PathArea.new(group, over))
 		_patch_at[line] = _patches[key]
-	for group: Array[Vector2i] in Boardwalk.groups_of(_boards):
-		var key := _board_key(group)
+	for piece in Boardwalk.pieces_of(_boards, _sim.town.road_shape(), _sim.town.has_road):
+		var key := "boards %d %d" % [piece.key(), hash(piece.lays.map(func(lay: Array) -> int: return _ground_under(lay[0])))]
 		wanted[key] = true
 		if not _patches.has(key):
-			_patches[key] = _show(Boardwalk.build(group, _sim.town.road_shape(), _sim.town.has_road))
+			_patches[key] = _show(Boardwalk.build(piece))
 	for key: String in _patches.keys():
 		if not wanted.has(key):
 			if _patches[key]:
@@ -75,6 +75,14 @@ func patch_of(line: RoadLine) -> MeshInstance3D:
 ## ผืนแรกของทางที่วางตามช่อง
 func old_patch() -> MeshInstance3D:
 	return null if _grid_lines.is_empty() else _patch_at.get(_grid_lines[0])
+
+
+## พื้นใต้แนวนี้เปลี่ยนแล้วต้องปูใหม่
+static func _ground_under(points: PackedVector2Array) -> int:
+	var heights := PackedInt32Array()
+	for point in points:
+		heights.append(roundi(Grid3D.height_at(point) * 50.0))
+	return hash(heights)
 
 
 static func _name_of(line: RoadLine) -> int:
@@ -108,7 +116,7 @@ func _old_lines() -> Array[RoadLine]:
 	var by_way: Dictionary[int, Dictionary] = {}
 	for cell in town.road_cells():
 		var way := town.way_of(cell)
-		if not town.is_drawn(cell) and not town.is_water(cell) and not town.is_stairs(cell):
+		if not town.is_drawn(cell) and not town.is_water(cell) and (town.has_ramps or not town.is_stairs(cell)):
 			by_way.get_or_add(Streets.look_of(way), {})[cell] = true
 	var key := hash(by_way)
 	if key == _grid_key:
@@ -189,20 +197,10 @@ func _show(mesh: ArrayMesh) -> MeshInstance3D:
 	return patch
 
 
-## ปูกระดานใหม่เมื่อช่อง หรือทางรอบๆ เปลี่ยน
-func _board_key(group: Array[Vector2i]) -> String:
-	var near: Dictionary[Vector2i, bool] = {}
-	for cell in group:
-		for step in Town.NEIGHBORS:
-			if _sim.town.has_road(cell + step):
-				near[cell + step] = true
-	return "boards %d" % hash([group, near])
-
-
 ## ปูตรงนี้ไม่ได้: น้ำ บันได อาคาร และพื้นสะพาน
 func _is_blocked(spot: Vector2) -> bool:
 	var cell := Vector2i(spot.round())
-	return _sim.town.is_water(cell) or _sim.town.is_stairs(cell) or _is_built(spot, cell) or _on_deck(spot, cell)
+	return _sim.town.is_water(cell) or (_sim.town.is_stairs(cell) and not _sim.town.has_ramps) or _is_built(spot, cell) or _on_deck(spot, cell)
 
 
 ## อาคารที่วางเอียงกินไม่เต็มช่อง

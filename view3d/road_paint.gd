@@ -4,6 +4,8 @@ extends RefCounted
 ## r คือความกว้างที่กลางทาง ลดลงหนึ่งเมื่อห่างหนึ่งช่อง shader ตัดขอบเองพร้อมรอยพู่กัน g คือปูหิน b คือหินฝังหญ้า
 
 const DOTS := 6
+## ทางยื่นเข้าหาหัวสะพานถึงกี่ช่องจากกลางช่อง
+const TO_BRIDGE := 0.72
 
 var texture: ImageTexture
 var _size: Vector2i
@@ -11,6 +13,8 @@ var _pad: int
 var _dots := PackedByteArray()
 var _walks: Dictionary[Vector2i, Vector2] = {}
 var _spots: Dictionary[Vector2i, Vector2] = {}
+## สะพานที่ต่อจากแต่ละช่อง
+var _decks: Dictionary[Vector2i, Array] = {}
 var _lines: Array[RoadLine] = []
 var _shape: RoadShape
 var _is_wet := Callable()
@@ -41,15 +45,20 @@ func refresh(walks: Dictionary[Vector2i, Vector2], shape: RoadShape, lines: Arra
 	_is_wet = is_wet
 	_shape = shape
 	var spots: Dictionary[Vector2i, Vector2] = {}
+	var decks: Dictionary[Vector2i, Array] = {}
 	for cell in walks:
 		spots[cell] = shape.spot(cell)
-		if _walks.get(cell, Vector2.ZERO) != walks[cell] or _spots[cell] != spots[cell]:
+		var beside := Town.NEIGHBORS.filter(func(step: Vector2i) -> bool: return shape.has(cell + step) and is_wet.call(cell + step))
+		if not beside.is_empty():
+			decks[cell] = beside
+		if _decks.get(cell, []) != decks.get(cell, []) or _walks.get(cell, Vector2.ZERO) != walks[cell] or _spots[cell] != spots[cell]:
 			dirty.append(cell)
 	for cell in _walks:
 		if not walks.has(cell):
 			dirty.append(cell)
 	_walks = walks
 	_spots = spots
+	_decks = decks
 	if dirty.is_empty():
 		return
 	for box in _boxes(dirty):
@@ -97,6 +106,8 @@ func _paint(box: Rect2i) -> void:
 			_line(bow[i - 1], bow[i], _walks[cell], _walks[cell], dots)
 		if is_lone and bow.is_empty():
 			_line(here, here, _walks[cell], _walks[cell], dots)
+		for step: Vector2i in _decks.get(cell, []):
+			_line(here if bow.is_empty() else Vector2(cell) + Vector2(step) * 0.5, Vector2(cell) + Vector2(step) * TO_BRIDGE, _walks[cell], _walks[cell], dots)
 		var others: Array[Vector2i] = [cell + Vector2i.RIGHT, cell + Vector2i.ONE, cell + Vector2i.DOWN]
 		if _walks.has(others[0]) and _walks.has(others[1]) and _walks.has(others[2]):
 			var width_avg := (_walks[cell].x + _walks[others[0]].x + _walks[others[1]].x + _walks[others[2]].x) / 4.0

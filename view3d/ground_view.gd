@@ -203,7 +203,8 @@ func settle() -> void:
 	if not cells.is_empty():
 		_tell_soils()
 		Grid3D.relief.settle(cells)
-		_shape_around(cells)
+	cells.append_array(Grid3D.relief.level_roads())
+	_shape_around(cells)
 	_has_new_walls = _has_new_walls or has_new_walls
 	if cells.is_empty():
 		return
@@ -300,7 +301,7 @@ func _find_walks() -> Dictionary[Vector2i, Vector2]:
 	var walks: Dictionary[Vector2i, Vector2] = {}
 	var town := _sim.town
 	for cell in town.road_cells():
-		if not town.is_water(cell) and not town.is_stairs(cell):
+		if not town.is_water(cell) and (town.has_ramps or not town.is_stairs(cell)):
 			walks[cell] = WAYS[town.way_of(cell)]
 	return walks
 

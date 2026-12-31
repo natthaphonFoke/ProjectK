@@ -331,7 +331,7 @@ void fragment() {
 			float body = smoothstep(0.018, 0.018 + max(0.024, blur * 2.0), side);
 			// ขอบลบมุม: ด้านรับแสงสว่าง ด้านหลบแสงเข้ม
 			float slant = (1.0 - smoothstep(0.02, 0.09, side)) * dot(facing, vec2(-0.55, -0.83)) * 0.09;
-			vec3 tone = vec3(0.880, 0.850, 0.825) * (0.955 + 0.055 * flag.w + (middle - 0.5) * 0.07) + slant * sharp;
+			vec3 tone = vec3(0.875, 0.860, 0.850) * (0.955 + 0.055 * flag.w + (middle - 0.5) * 0.07) + slant * sharp;
 			float laid = smoothstep(0.0, 0.015 + blur * 0.5, rim_at);
 			color = mix(color, mix(dirt * 0.62, paint(tone), mix(0.90, body, sharp)), laid);
 		}
@@ -357,8 +357,10 @@ void fragment() {
 		float whole = smoothstep(0.52, 0.74, spread + drift * 0.6 + (fine - 0.5) * 0.3) * stays;
 		// ร่องกลางลานเป็นทรายตามภาพ ร่องริมลานเห็นพื้นข้างใต้
 		float body = smoothstep(0.10, 0.22, slab.b);
-		color = mix(color, color * 0.72, stays * smoothstep(0.0, 0.10, slab.b) * (1.0 - body) * (1.0 - whole));
+		color = mix(color, color * 0.72, stays * smoothstep(0.0, 0.10, slab.b) * (1.0 - body) * (1.0 - whole) * (1.0 - paving * smoothstep(0.30, FLAG_RIM, way.r)));
 		yard = max(body * stays, whole);
+		// ทางหินชนลานของอาคาร ทางอยู่บน ไม่มีแผ่นเทาแทรกในทางสีขาว
+		yard *= 1.0 - paving * smoothstep(FLAG_RIM - 0.03, FLAG_RIM, texture(roads, cell_uv(place)).r);
 		// ลานหินเทาอมม่วง ไม่เหลืองครีม
 		color = mix(color, stone * vec3(0.74, 0.77, 0.98), yard);
 	}

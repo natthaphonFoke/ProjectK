@@ -350,6 +350,7 @@ func go_live() -> void:
 	pathfinder.walks_free = true
 	town.trails.stop()
 	town.keeps_to_grid = true
+	town.has_ramps = true
 	initiatives.clears_paths = false
 	pathfinder.rebuild(town)
 

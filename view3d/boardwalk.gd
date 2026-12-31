@@ -18,6 +18,18 @@ const LONGEST := 3
 ## ไม้ที่พาดขวางหักตามพื้นทุกกี่ช่อง
 const BEND := 0.32
 
+## ผืนที่ปูครั้งเดียว: ทางหนึ่งแนวหรือลานหนึ่งผืน แก้ทางที่ไหนจึงปูใหม่แค่ชิ้นนั้น
+class Piece:
+	## แต่ละแถบ: เส้น ขอบซ้าย ขอบขวา ทิศขวาง มีคานซ้าย มีคานขวา
+	var lays: Array[Array] = []
+	## แนวที่ปูไปก่อน และแนวทั้งหมดที่แตะชิ้นนี้
+	var laid: Array[PackedVector2Array] = []
+	var beside: Array[PackedVector2Array] = []
+
+	func key() -> int:
+		return hash([lays, laid, beside])
+
+
 var _work := Carpentry.new()
 var _cells: Dictionary[Vector2i, bool] = {}
 ## แนวของทางกว้างหนึ่งช่อง และแนวที่ปูไปแล้ว แนวถัดไปไม่ปูทับ
@@ -48,17 +60,39 @@ static func groups_of(cells: Dictionary) -> Array[Array]:
 
 
 ## is_road บอกว่าช่องนั้นเป็นทางแบบใดก็ได้ ปลายทางไม้ที่ต่อกับทางอื่นปูเต็มช่อง
-static func build(group: Array[Vector2i], shape: RoadShape, is_road: Callable) -> ArrayMesh:
+static func pieces_of(cells: Dictionary[Vector2i, bool], shape: RoadShape, is_road: Callable) -> Array[Piece]:
 	var walk := Boardwalk.new()
-	walk._work.rng.seed = hash(group[0])
-	for cell in group:
-		walk._cells[cell] = true
+	walk._cells = cells
 	walk._find_broad()
 	walk._find_strips(shape, is_road)
-	walk._lay_broad(is_road)
-	for line in walk._strips:
-		walk._lay(RoadLine.even(line, 0.08), -HALF, HALF)
-		walk._laid.append(line)
+	var found := walk._plan_broad(is_road)
+	for i in walk._strips.size():
+		var piece := Piece.new()
+		piece.lays.append([walk._strips[i], -HALF, HALF, Vector2.ZERO, true, true])
+		var box := _box(walk._strips[i])
+		for k in walk._strips.size():
+			if k != i and _box(walk._strips[k]).intersects(box):
+				piece.beside.append(walk._strips[k])
+				if k < i:
+					piece.laid.append(walk._strips[k])
+		found.append(piece)
+	return found
+
+
+static func _box(line: PackedVector2Array) -> Rect2:
+	var box := Rect2(line[0], Vector2.ZERO)
+	for point in line:
+		box = box.expand(point)
+	return box.grow(HALF + 0.15)
+
+
+static func build(piece: Piece) -> ArrayMesh:
+	var walk := Boardwalk.new()
+	walk._work.rng.seed = hash(piece.lays[0][0][0])
+	walk._laid = piece.laid
+	walk._strips = piece.beside
+	for lay: Array in piece.lays:
+		walk._lay(lay[0], lay[1], lay[2], lay[3], lay[4], lay[5])
 	return null if walk._work.is_empty() else walk._work.mesh()
 
 
@@ -71,8 +105,11 @@ func _find_broad() -> void:
 
 
 ## ผืนกว้าง: กระดานพาดตามด้านสั้น
-func _lay_broad(is_road: Callable) -> void:
+func _plan_broad(is_road: Callable) -> Array[Piece]:
+	var found: Array[Piece] = []
 	for group: Array in groups_of(_broad):
+		var piece := Piece.new()
+		found.append(piece)
 		var box := Rect2i(group[0], Vector2i.ONE)
 		for cell: Vector2i in group:
 			box = box.merge(Rect2i(cell, Vector2i.ONE))
@@ -96,7 +133,11 @@ func _lay_broad(is_road: Callable) -> void:
 			var right := run.size() - 1.0 + from.y
 			var parts := maxi(ceili(run.size() / float(LONGEST)), 1)
 			for i in parts:
-				_lay(line, lerpf(left, right, i / float(parts)), lerpf(left, right, (i + 1) / float(parts)), Vector2(side), i == 0, i == parts - 1)
+				piece.lays.append([line, lerpf(left, right, i / float(parts)), lerpf(left, right, (i + 1) / float(parts)), Vector2(side), i == 0, i == parts - 1])
+		for line in _strips:
+			if _box(line).intersects(Rect2(box).grow(0.2)):
+				piece.beside.append(line)
+	return found
 
 
 ## แนวที่ปลายไปชนกลางแนวอื่นอยู่หลัง ปลายที่ต่อกับทางอื่นยาวถึงขอบช่อง
@@ -144,9 +185,11 @@ func _is_laid(point: Vector2) -> bool:
 
 
 ## ปูกระดานตามเส้น จากขอบซ้าย left ถึงขอบขวา right วัดขวางเส้น side คือทิศขวาง ศูนย์คือตั้งฉากกับเส้น
-func _lay(line: PackedVector2Array, left: float, right: float, side := Vector2.ZERO, has_left := true, has_right := true) -> void:
+func _lay(path: PackedVector2Array, left: float, right: float, side: Vector2, has_left: bool, has_right: bool) -> void:
 	var rng := _work.rng
-	var long := RoadLine.length_of(line)
+	var long := RoadLine.length_of(path)
+	# จุดห่างเท่ากันหมด จุดที่ระยะใดก็ได้จึงหาได้ทันที
+	var line := RoadLine.even(path, 0.08)
 	var many := maxi(roundi(long / ((BOARD.x + BOARD.y) / 2.0 + GAP)), 1)
 	var marks := PackedFloat32Array([0.0])
 	for i in many:
@@ -178,11 +221,17 @@ func _lay(line: PackedVector2Array, left: float, right: float, side := Vector2.Z
 
 
 static func _spot(line: PackedVector2Array, long: float, far: float, off: float, side: Vector2) -> Vector2:
-	var at: Vector2 = BridgesView._sample(line, clampf(far, 0.0, long))[0]
+	var at := _along(line, far / long)
 	if side != Vector2.ZERO:
 		return at + side * off
-	var way: Vector2 = (BridgesView._sample(line, minf(far + 0.12, long))[0] as Vector2) - (BridgesView._sample(line, maxf(far - 0.12, 0.0))[0] as Vector2)
-	return at - way.normalized().orthogonal() * off
+	return at - (_along(line, (far + 0.12) / long) - _along(line, (far - 0.12) / long)).normalized().orthogonal() * off
+
+
+## จุดบนเส้นที่แบ่งเท่ากัน part ศูนย์คือต้นเส้น หนึ่งคือปลาย
+static func _along(line: PackedVector2Array, part: float) -> Vector2:
+	var far := clampf(part, 0.0, 1.0) * (line.size() - 1)
+	var i := mini(int(far), line.size() - 2)
+	return line[i].lerp(line[i + 1], far - i)
 
 
 static func _strip(line: PackedVector2Array, long: float, from: float, to: float, left: float, right: float, side: Vector2) -> PackedVector2Array:

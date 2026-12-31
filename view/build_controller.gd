@@ -105,7 +105,7 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.ONLY_ONE: "มีได้หลังเดียว",
 	Town.BuildError.NOT_CLOSE: "ต้องเป็นเมืองพี่เมืองน้องกันก่อน",
 	Town.BuildError.NO_COINS: "เหรียญไม่พอ",
-	Town.BuildError.TOO_STEEP: "ชันเกินไป บันไดขึ้นหน้าผาได้ตรงที่หน้าผาเป็นแนวตรง",
+	Town.BuildError.TOO_STEEP: "ภูเขาชันเกินไป",
 	Town.BuildError.NO_SHORE: "ต้องวางติดฝั่งน้ำ",
 	Town.BuildError.IN_FOG: "ยังไม่ได้สำรวจ ส่งคณะสำรวจไปก่อน",
 	Town.BuildError.NO_ROOM: "วางไม่ได้ แถวนี้ไม่มีที่พอให้ครอบครัวที่ต้องย้ายบ้าน",

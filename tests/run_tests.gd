@@ -10256,14 +10256,15 @@ func test_boards_follow_the_grid() -> void:
 				if cell not in cells:
 					cells.append(cell)
 		check(town.place_road(cells, Streets.Way.BOARDS), "%s: wood is laid" % name)
-		var mesh := Boardwalk.build(cells, town.road_shape(), town.has_road)
-		check(mesh != null, "%s: has boards" % name)
-		if mesh == null:
-			continue
-		# แต่ละช่องมีหน้ากระดานตรงกลาง และไม่มีอะไรยื่นเกินครึ่งช่อง
+		var set: Dictionary[Vector2i, bool] = {}
+		for cell in cells:
+			set[cell] = true
 		var faces := PackedVector2Array()
-		for spot in mesh.get_faces():
-			faces.append(Vector2(spot.x, spot.z) / Grid3D.CELL)
+		for piece in Boardwalk.pieces_of(set, town.road_shape(), town.has_road):
+			var mesh := Boardwalk.build(piece)
+			check(mesh != null, "%s: has boards" % name)
+			for spot in mesh.get_faces():
+				faces.append(Vector2(spot.x, spot.z) / Grid3D.CELL)
 		check(Array(faces).all(func(at: Vector2) -> bool: return cells.any(func(cell: Vector2i) -> bool: return (at - Vector2(cell)).abs().x < 0.51 and (at - Vector2(cell)).abs().y < 0.51)), "%s: nothing sticks out" % name)
 		for cell in cells:
 			var near := town.road_shape().spot(cell)
@@ -10284,3 +10285,71 @@ func test_boards_follow_the_grid() -> void:
 	check(not paving._patches.keys().any(func(key: String) -> bool: return key.begins_with("boards")), "stone laid over takes them away")
 	check(Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data()))).town.way_of(row[0]) == Streets.Way.COBBLE, "and it is saved")
 	paving.free()
+
+
+## พื้นใต้ทางเสมอกันเต็มความกว้าง หน้าผากลายเป็นทางลาดไม่ชัน ขึ้นได้แม้ตรงมุมผา ใต้อาคารกับหัวสะพานไม่ขยับ
+func test_paths_level_the_ground_and_ramp_up_cliffs() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 5, true)
+	var town := sim.town
+	var world := sim.world
+	town.stock.capacity = 9000
+	town.stock.add(Goods.Kind.STONE, 5000)
+	town.stock.add(Goods.Kind.WOOD, 5000)
+	town.keeps_to_grid = true
+	var corner := Vector2i.MAX
+	var cliff := Vector2i.MAX
+	for cell in Town.cells_in(Rect2i(Vector2i(8, 8), world.size - Vector2i(16, 16))):
+		if world.terrain_at(cell) != WorldMap.Terrain.CLIFF:
+			continue
+		var up := world.uphill(cell)
+		if up == Vector2i.ZERO:
+			corner = cell
+		elif range(-4, 5).all(func(i: int) -> bool: return i == 0 or town.check_road(cell + up * i) == Town.BuildError.OK and world.is_plain(cell + up * i)):
+			cliff = cell
+	check(cliff != Vector2i.MAX and corner != Vector2i.MAX, "the hills have both")
+	check(town.check_road(corner) == Town.BuildError.TOO_STEEP, "no stairs at a corner")
+	town.has_ramps = true
+	check(town.check_road(corner) == Town.BuildError.OK, "but a ramp goes there")
+	var soils := Soils.new(town)
+	var relief := Relief.new(town, soils)
+	var up := world.uphill(cliff)
+	var side := Vector2(up.y, up.x)
+	var path: Array[Vector2i] = []
+	for i in range(-4, 5):
+		path.append(cliff + up * i)
+	var steep := absf(relief.height_at(Vector2(cliff) + Vector2(up) * 0.4) - relief.height_at(Vector2(cliff) - Vector2(up) * 0.4))
+	var far := relief.height_at(Vector2(cliff) + side * 3.0)
+	check(town.place_road(path, Streets.Way.PATH), "laid straight up the cliff")
+	var changed := relief.level_roads()
+	check(cliff in changed and relief.level_roads().is_empty(), "the ground changes once")
+	for i in path.size():
+		var at := Vector2(path[i])
+		check(absf(relief.height_at(at + side * 0.28) - relief.height_at(at - side * 0.28)) < 0.06, "level from edge to edge at %s" % path[i])
+		if i > 0:
+			check(absf(relief.height_at(at) - relief.height_at(Vector2(path[i - 1]))) <= Relief.BED_STEEP + 0.05, "never too steep at %s" % path[i])
+	check(steep > Relief.BED_STEEP and is_equal_approx(relief.height_at(Vector2(cliff) + side * 3.0), far), "it was a cliff, and is still one further along")
+	check(relief._stairs.is_empty() and Pathfinder.new(town).find_path(path[0], path[-1]).size() <= path.size(), "people walk up it")
+	# คิดใหม่ทั้งแผนที่ได้พื้นเดียวกัน
+	var again := Relief.new(town, soils)
+	check(path.all(func(cell: Vector2i) -> bool: return absf(again.height_at(cell) - relief.height_at(cell)) < 0.06), "the same after loading")
+	# สร้างอาคารติดทาง ใต้อาคารยังราบ
+	var spot := Vector2i.MAX
+	for cell in Town.cells_in(Rect2i(Vector2i(8, 8), world.size - Vector2i(16, 16))):
+		if town.check_building(BuildingTypes.STOREHOUSE, cell) == Town.BuildError.OK:
+			spot = cell
+			break
+	var building := town.place_building(BuildingTypes.STOREHOUSE, spot)
+	check(building != null, "a storehouse")
+	if building:
+		relief.settle(relief.level_lots())
+		var box := building.footprint()
+		var before := relief.height_at(Vector2(box.position) + Vector2(box.size - Vector2i.ONE) / 2.0)
+		var beside: Array[Vector2i] = []
+		for x in box.size.x:
+			var cell := Vector2i(box.position.x + x, box.end.y)
+			if town.check_road(cell) == Town.BuildError.OK:
+				beside.append(cell)
+		if not beside.is_empty():
+			town.place_road(beside, Streets.Way.COBBLE)
+			relief.level_roads()
+		check(absf(relief.height_at(Vector2(box.position) + Vector2(box.size - Vector2i.ONE) / 2.0) - before) < 0.01, "the ground under a building stays")

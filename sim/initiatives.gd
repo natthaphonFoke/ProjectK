@@ -392,8 +392,8 @@ func _propose_road() -> Dictionary:
 		var bname: String = BuildingTypes.NAMES.get(building.type, "อาคาร")
 		return {
 			"kind": Kind.ROAD, "who": who.id, "who_name": who.name,
-			"title": "ชาวบ้านขอทำบันไดไป%s" % bname,
-			"reason": "%sอยู่คนละระดับกับถนน เดินเข้าออกและขนของลำบาก ขอทำบันไดกับทางเดิน %d ช่องนะ" % [bname, path.size()],
+			"title": "ชาวบ้านขอทำทางลาดไป%s" % bname,
+			"reason": "%sอยู่คนละระดับกับถนน เดินเข้าออกและขนของลำบาก ขอทำทางลาดกับทางเดิน %d ช่องนะ" % [bname, path.size()],
 			"cell": path[0], "path": path, "way": int(Streets.Way.PATH),
 			"target": &"", "cost": cost, "is_near_existing": false,
 		}

@@ -47,6 +47,11 @@ const BEACH_CALM := 0.94
 ## ช่องที่ห่างแนวไม้ไม่เกินนี้พื้นราบถึงแนว
 const BEHIND_WALL := 0.95
 const BEACH_FROM := Vector2(2.2, 0.7)
+## พื้นใต้ทาง: เกลี่ยตามแนวทางกี่รอบ ชันได้ไม่เกินกี่เมตรต่อช่อง (ที่สูงจึงเป็นทางลาดยาวขึ้นเอง) และข้างทางเริ่มกับเลิกปรับที่ค่าไหนของ _spread
+const BED_EVEN := 8
+const BED_STEEP := 0.72
+const BED_ROUNDS := 90
+const BED_EDGE := Vector2(0.10, 0.46)
 
 var top := 0.0
 ## เพิ่มทุกครั้งที่ความสูงเปลี่ยน และอายุของแต่ละแถบกว้าง AGE_AREA ช่อง (MarksView ใช้ดูว่าต้องคิดใหม่ไหม)
@@ -83,6 +88,11 @@ var _lifts := PackedFloat32Array()
 var _dips := PackedFloat32Array()
 var _shores: Shores
 var _lots: Dictionary[Vector2i, float] = {}
+## ความสูงของพื้นใต้ทางแต่ละช่อง (Town.has_ramps) และความสูงก่อนปรับ
+var _beds: Dictionary[Vector2i, float] = {}
+var _land := PackedFloat32Array()
+var _beds_key := 0
+var _crags_shown := PackedByteArray()
 ## ลอนที่ปรับใต้อาคารแล้ว บวกอยู่บน _bare
 var _swell := PackedFloat32Array()
 ## ระดับของทุกช่อง มีขอบ PAD รอบแผนที่
@@ -127,6 +137,7 @@ func _init(town: Town, soils: Soils = null, shores: Shores = null) -> void:
 		_find_aprons()
 		_find_lots()
 	settle()
+	level_roads()
 
 
 ## ผู้เล่นปรับที่ดิน is_wet คือมีน้ำเปลี่ยน ถ้าไม่มีคิดใหม่เฉพาะรอบๆ changed คือช่องที่เปลี่ยน redo คือช่องที่เนินเตี้ยหรือลำธารเปลี่ยนตามไปด้วย คืนทุกช่องที่พื้นอาจเปลี่ยน
@@ -147,12 +158,126 @@ func reshape(changed: Array[Vector2i], redo: Array[Vector2i], is_wet := true) ->
 		cells.append_array(_find_aprons(part))
 		cells.append_array(_find_lots())
 	settle(cells)
+	cells.append_array(level_roads())
 	return cells
 
 
 ## เรียกเมื่อเมืองเปลี่ยน อาคารใหญ่หลังใหม่ได้ลานราบ คืนช่องที่พื้นเปลี่ยน
 func level_lots() -> Array[Vector2i]:
 	return _find_lots() if _soils else [] as Array[Vector2i]
+
+
+## เรียกเมื่อเมืองเปลี่ยน พื้นใต้ทางเรียบตลอดแนว และที่สูงเป็นทางลาด คืนช่องที่พื้นเปลี่ยน
+func level_roads() -> Array[Vector2i]:
+	var changed: Array[Vector2i] = []
+	if not _town.has_ramps:
+		return changed
+	var roads: Array[Vector2i] = _town.road_cells().filter(func(cell: Vector2i) -> bool: return not _town.is_water(cell))
+	var key := hash([roads, age])
+	if key == _beds_key:
+		return changed
+	var before := _beds
+	_beds = _find_beds(roads)
+	for cell in before.merged(_beds):
+		if not _beds.has(cell) or absf(before.get(cell, INF) - _beds[cell]) > 0.02:
+			changed.append(cell)
+		else:
+			_beds[cell] = before[cell]
+	if not changed.is_empty():
+		var around: Array[Vector2i] = []
+		for cell in changed:
+			_add_around(cell, around)
+		changed = around
+		# อยู่ไกลกันแยกกรอบ จะได้ไม่คิดทั้งเมือง
+		var boxes: Array[Rect2i] = []
+		for cell in changed:
+			var box := Rect2i(Vector2i((Vector2(cell) / AGE_AREA).floor()) * int(AGE_AREA), Vector2i.ONE * int(AGE_AREA))
+			if box not in boxes:
+				boxes.append(box)
+		for box in boxes:
+			settle([box.position, box.end - Vector2i.ONE] as Array[Vector2i])
+	_beds_key = hash([roads, age])
+	return changed
+
+
+func _find_beds(roads: Array[Vector2i]) -> Dictionary[Vector2i, float]:
+	var high: Dictionary[Vector2i, float] = {}
+	var held: Dictionary[Vector2i, bool] = {}
+	var pairs: Array[Array] = []
+	for cell in roads:
+		var middle := (cell.y * STEPS + STEPS / 2) * _across + cell.x * STEPS + STEPS / 2
+		high[cell] = (_land[middle] * 2.0 + _land[middle - 1] + _land[middle + 1] + _land[middle - _across] + _land[middle + _across]) / 6.0
+	for cell in roads:
+		# หัวสะพานและในประตูกำแพงอยู่ที่เดิม
+		if _town.building_at(cell) or _town.is_gateway(cell) or Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return _town.is_water(cell + step) and _town.has_road(cell + step)):
+			held[cell] = true
+		for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+			if high.has(cell + step):
+				pairs.append([cell, cell + step])
+	for i in BED_EVEN:
+		var sums: Dictionary[Vector2i, Vector2] = {}
+		for pair in pairs:
+			sums[pair[0]] = sums.get(pair[0], Vector2.ZERO) + Vector2(high[pair[1]], 1.0)
+			sums[pair[1]] = sums.get(pair[1], Vector2.ZERO) + Vector2(high[pair[0]], 1.0)
+		for cell in sums:
+			if not held.has(cell):
+				high[cell] = lerpf(high[cell], sums[cell].x / sums[cell].y, 0.5)
+	for i in BED_ROUNDS:
+		var worst := 0.0
+		for pair in pairs:
+			var a: Vector2i = pair[0]
+			var b: Vector2i = pair[1]
+			var gap := high[b] - high[a]
+			var over := absf(gap) - BED_STEEP
+			if over <= 0.0 or held.has(a) and held.has(b):
+				continue
+			worst = maxf(worst, over)
+			var move := signf(gap) * over
+			high[a] += 0.0 if held.has(a) else move if held.has(b) else move / 2.0
+			high[b] -= 0.0 if held.has(b) else move if held.has(a) else move / 2.0
+		if worst < 0.02:
+			break
+	return high
+
+
+## ปรับพื้นใต้ทางให้เสมอกันเต็มความกว้าง แล้วลาดกลับไปหาพื้นเดิมข้างทาง ใต้อาคารไม่แตะ
+func _lay_beds(box: Rect2i) -> void:
+	if not _town.has_ramps:
+		return
+	_land.resize(_heights.size())
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			_land[y * _across + x] = _heights[y * _across + x]
+			_crags_shown[(y * _across + x) * 2] = _crags[(y * _across + x) * 2]
+	var area := Rect2i(box.position / STEPS, box.size / STEPS + Vector2i.ONE).grow(1)
+	if not _beds.keys().any(func(cell: Vector2i) -> bool: return area.has_point(cell)):
+		return
+	var share := _spread(func(cell: Vector2i) -> float: return 1.0 if _beds.has(cell) else 0.0, box)
+	var high := _spread(func(cell: Vector2i) -> float: return _beds.get(cell, 0.0), box)
+	var built: Dictionary[Vector2i, bool] = {}
+	for cell in Town.cells_in(area):
+		if _town.building_at(cell) and not _beds.has(cell):
+			built[cell] = true
+	var is_rock := false
+	for y in box.size.y:
+		for x in box.size.x:
+			var i := y * box.size.x + x
+			var much := smoothstep(BED_EDGE.x, BED_EDGE.y, share[i])
+			if much <= 0.0:
+				continue
+			var spot := box.position + Vector2i(x, y)
+			# จุดบนขอบช่องเป็นของช่องข้างๆ ด้วย
+			var last := (spot - Vector2i.ONE) / STEPS
+			var cell := spot / STEPS
+			if not built.is_empty() and (built.has(cell) or built.has(last) or built.has(Vector2i(cell.x, last.y)) or built.has(Vector2i(last.x, cell.y))):
+				continue
+			var index := spot.y * _across + spot.x
+			_heights[index] = lerpf(_land[index], high[i] / share[i], much)
+			if _crags[index * 2] > 0:
+				is_rock = true
+				_crags_shown[index * 2] = int(_crags[index * 2] * (1.0 - much))
+	if is_rock:
+		_tell_crags()
 
 
 ## เรียกเมื่อแนวไม้กั้นน้ำเปลี่ยน หลังแนวไม้พื้นราบ ที่เหลือเป็นหาด คืนช่องที่พื้นเปลี่ยน
@@ -418,6 +543,8 @@ func is_flat(rect: Rect2i) -> bool:
 
 func _find_stairs() -> void:
 	_stairs = {}
+	if _town.has_ramps:
+		return
 	for cell in _town.road_cells():
 		if _town.is_stairs(cell):
 			_stairs[cell] = true
@@ -475,7 +602,12 @@ func _shape(area: Rect2i) -> void:
 		for x in range(spots.position.x, spots.end.x):
 			_heights[y * _across + x] *= RISE
 	_heights = kept
-	var image := Image.create_from_data(_across, _size.y * STEPS + 1, false, Image.FORMAT_RG8, _crags)
+	_crags_shown = _crags.duplicate()
+	_tell_crags()
+
+
+func _tell_crags() -> void:
+	var image := Image.create_from_data(_across, _size.y * STEPS + 1, false, Image.FORMAT_RG8, _crags_shown)
 	if crags:
 		crags.update(image)
 	else:
@@ -505,6 +637,7 @@ func settle(cells: Array[Vector2i] = []) -> void:
 				_raise_knoll(knoll, box)
 		for brook in _soils.brooks:
 			_dig(brook, box)
+	_lay_beds(box)
 	# เนินที่ลดลงแล้วไม่ต้องลด top ใช้แค่เริ่มหาจุดที่เมาส์ชี้
 	for y in range(box.position.y, box.end.y):
 		for x in range(box.position.x, box.end.x):
