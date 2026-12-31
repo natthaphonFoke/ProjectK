@@ -190,7 +190,7 @@ func _people(card: Dictionary) -> Array[Villager]:
 
 ## ทางที่ดีที่สุดที่เมืองปูได้ตอนนี้
 func best_way() -> Streets.Way:
-	return Streets.Way.COBBLE if _sim.town.is_way_known(Streets.Way.COBBLE) else Streets.Way.STEPS
+	return first_way()
 
 
 ## ทางไปบ้านที่ยังไม่ติดถนน เมืองเล็กถางเป็นทางดิน

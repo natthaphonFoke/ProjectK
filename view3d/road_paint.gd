@@ -12,6 +12,7 @@ var _dots := PackedByteArray()
 var _walks: Dictionary[Vector2i, Vector2] = {}
 var _spots: Dictionary[Vector2i, Vector2] = {}
 var _lines: Array[RoadLine] = []
+var _shape: RoadShape
 var _is_wet := Callable()
 
 
@@ -38,6 +39,7 @@ func refresh(walks: Dictionary[Vector2i, Vector2], shape: RoadShape, lines: Arra
 			dirty.append_array(line.cells())
 	_lines = lines.duplicate()
 	_is_wet = is_wet
+	_shape = shape
 	var spots: Dictionary[Vector2i, Vector2] = {}
 	for cell in walks:
 		spots[cell] = shape.spot(cell)
@@ -89,8 +91,11 @@ func _paint(box: Rect2i) -> void:
 		for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
 			if _walks.has(cell + step):
 				is_lone = false
-				_line(here, _spots[cell + step], _walks[cell], _walks[cell + step], dots)
-		if is_lone:
+				_join(cell, cell + step, step, dots)
+		var bow := _shape.turn(cell)
+		for i in range(1, bow.size()):
+			_line(bow[i - 1], bow[i], _walks[cell], _walks[cell], dots)
+		if is_lone and bow.is_empty():
 			_line(here, here, _walks[cell], _walks[cell], dots)
 		var others: Array[Vector2i] = [cell + Vector2i.RIGHT, cell + Vector2i.ONE, cell + Vector2i.DOWN]
 		if _walks.has(others[0]) and _walks.has(others[1]) and _walks.has(others[2]):
@@ -106,6 +111,15 @@ func _paint(box: Rect2i) -> void:
 			var b := line.points[i]
 			if not (_is_wet.call(Vector2i(a.round())) and _is_wet.call(Vector2i(b.round()))) and Rect2(box).grow(way.x + 0.5).has_point((a + b) / 2.0):
 				_line(a, b, way, way, dots)
+
+
+## ทางระหว่างสองช่องที่ติดกัน ฝั่งที่เป็นหัวมุมเริ่มจากขอบช่อง เพราะในช่องเป็นเส้นโค้ง
+func _join(cell: Vector2i, other: Vector2i, step: Vector2i, clip: Rect2i) -> void:
+	var edge := Vector2(cell) + Vector2(step) * 0.5
+	var a := _spots[cell] if _shape.turn(cell).is_empty() else edge
+	var b := _spots[other] if _shape.turn(other).is_empty() else edge
+	if a != b:
+		_line(a, b, _walks[cell], _walks[other], clip)
 
 
 ## จุดภาพของพิกัดช่องนี้

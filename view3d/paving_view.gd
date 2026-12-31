@@ -7,7 +7,7 @@ const MADE: Array[Streets.Way] = [Streets.Way.PATH, Streets.Way.LOGS, Streets.Wa
 ## ทางที่วางตามช่องแล้วต้องปูของ ถนนหินตามช่องของเมืองเก่ายาวเป็นร้อยช่อง มีแค่หน้าถนน
 const ON_GRID: Array[Streets.Way] = [Streets.Way.PATH, Streets.Way.LOGS, Streets.Way.PLANKS, Streets.Way.STEPS, Streets.Way.GRAVEL]
 ## ทางที่มีของแค่ที่ขอบ
-const EDGED: Array[Streets.Way] = [Streets.Way.PATH, Streets.Way.LOGS, Streets.Way.PLANKS, Streets.Way.COBBLE, Streets.Way.BRICK]
+const EDGED: Array[Streets.Way] = [Streets.Way.PATH, Streets.Way.LOGS, Streets.Way.PLANKS, Streets.Way.STEPS, Streets.Way.GRAVEL, Streets.Way.COBBLE, Streets.Way.BRICK]
 const SEEN := 260.0
 ## หญ้าริมทางดิน: ร่นจากขอบเส้นเข้ามา กระจายออกไป ระยะระหว่างกอ (ช่อง) และความสูง (เมตร)
 const VERGE_IN := 0.04
@@ -129,7 +129,7 @@ static func _crosses(line: RoadLine, plot: Rect2) -> bool:
 	return false
 
 
-## ทางที่วางตามช่องแบบเดิม แปลงเป็นเส้นตามแนวตรงยาวสุดของแต่ละช่อง
+## ทางที่วางตามช่อง แปลงเป็นเส้นตามแนวตรงยาวสุดของแต่ละช่อง หัวมุมโค้งต่อเป็นเส้นเดียวกัน
 func _old_lines() -> Array[RoadLine]:
 	var town := _sim.town
 	var by_way: Dictionary[int, Dictionary] = {}
@@ -144,26 +144,56 @@ func _old_lines() -> Array[RoadLine]:
 	_grid_lines = []
 	var shape := town.road_shape()
 	for way: int in by_way:
-		var cells: Dictionary = by_way[way]
-		for cell: Vector2i in cells:
-			var is_alone := true
-			for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
-				is_alone = is_alone and not cells.has(cell + step) and not cells.has(cell - step)
-				if cells.has(cell - step) or not cells.has(cell + step):
-					continue
-				var points := PackedVector2Array()
-				var at := cell
-				while cells.has(at):
-					points.append(shape.spot(at))
-					at += step
-				# ปลายที่ไม่ต่อกับทางอื่นยื่นเต็มช่อง
-				points[0] -= (points[1] - points[0]).normalized() * 0.45
-				points[-1] += (points[-1] - points[-2]).normalized() * 0.45
-				_grid_lines.append(RoadLine.of(points, way, 1.0))
-			if is_alone:
-				var spot := shape.spot(cell)
-				_grid_lines.append(RoadLine.of(PackedVector2Array([spot - Vector2(0.45, 0), spot + Vector2(0.45, 0)]), way, 1.0))
+		for points in _strips(by_way[way], shape):
+			_grid_lines.append(RoadLine.of(points, way, 1.0))
 	return _grid_lines
+
+
+## เส้นของทางแบบเดียวกัน เริ่มและจบที่ทางแยกหรือปลายทาง
+static func _strips(cells: Dictionary, shape: RoadShape) -> Array[PackedVector2Array]:
+	var found: Array[PackedVector2Array] = []
+	var done: Dictionary[Vector2i, bool] = {}
+	for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+		for cell: Vector2i in cells:
+			var before := cell - step
+			if cells.has(before) and shape.turn(cell).is_empty() or done.has(Vector2i(cell.x * 2 + step.x, cell.y * 2 + step.y)) or not cells.has(cell + step) or not shape.turn(cell).is_empty():
+				continue
+			found.append(_follow(cell, step, cells, shape, done))
+	# วงที่มีแต่หัวมุมและทางตรง ไม่มีปลาย
+	for cell: Vector2i in cells:
+		for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+			if cells.has(cell + step) and not done.has(cell * 2 + step):
+				found.append(_follow(cell, step, cells, shape, done))
+	for cell: Vector2i in cells:
+		if not Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return cells.has(cell + step)):
+			var spot := shape.spot(cell)
+			found.append(PackedVector2Array([spot - Vector2(0.45, 0), spot + Vector2(0.45, 0)]))
+	return found
+
+
+static func _follow(from: Vector2i, step: Vector2i, cells: Dictionary, shape: RoadShape, done: Dictionary[Vector2i, bool]) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var at := from
+	var way := step
+	if shape.turn(from).is_empty():
+		points.append(Vector2(from) - Vector2(way) * 0.45)
+		points.append(shape.spot(from))
+	else:
+		points.append(Vector2(from) + Vector2(way) * 0.5)
+	while cells.has(at + way) and not done.has(at * 2 + way):
+		done[at * 2 + way] = true
+		at += way
+		var bow := shape.turn(at)
+		if bow.is_empty():
+			points.append(shape.spot(at))
+			continue
+		if not bow[0].is_equal_approx(Vector2(at) - Vector2(way) * 0.5):
+			bow.reverse()
+		points.append_array(bow)
+		way = Vector2i(((bow[-1] - Vector2(at)) * 2.0).round())
+	if shape.turn(at).is_empty():
+		points.append(Vector2(at) + Vector2(way) * 0.45)
+	return points
 
 
 func _pave(area: PathArea) -> MeshInstance3D:

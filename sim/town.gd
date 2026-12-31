@@ -865,6 +865,8 @@ func place_road(path: Array[Vector2i], way := -1) -> bool:
 		return false
 	stock.spend(path_cost(path))
 	quarter.lift(path)
+	if keeps_to_grid and way >= 0:
+		_take_over(path)
 	for cell in path:
 		_roads[cell] = true
 		if way >= 0 and not is_water(cell):
@@ -1064,6 +1066,43 @@ func _cut_lines(area: Rect2, is_gone: Callable) -> void:
 		else:
 			left.append(line)
 	lines = left
+
+
+## ทางตามช่องที่วางลงบนทางที่เคยลากอิสระ แทนที่เส้นเดิมตรงนั้น ไม่ซ้อนกันสองชั้น สะพานเดิมอยู่อย่างเดิม
+func _take_over(path: Array[Vector2i]) -> void:
+	var taken: Dictionary[Vector2i, bool] = {}
+	for cell in path:
+		if _drawn.has(cell) and not is_water(cell):
+			taken[cell] = true
+	if taken.is_empty():
+		return
+	var old: Array[RoadLine] = lines.duplicate()
+	var area := Rect2(Vector2(taken.keys()[0]), Vector2.ZERO)
+	for cell in taken:
+		area = area.expand(cell)
+	var after := _drawn
+	# เส้นที่แค่เฉียดมุมช่องไม่มีจุดอยู่ข้างใน ตัดกว้างขึ้นจนช่องว่างจริง
+	for reach: float in [0.0, 0.25, 0.5, 0.75]:
+		_cut_lines(area.grow(3.0), func(point: Vector2, width: float) -> bool:
+			var at := Vector2i(point.round())
+			if is_water(at):
+				return false
+			for near in cells_in(Rect2i(at, Vector2i.ONE).grow(ceili(width / 2.0 + reach))):
+				if taken.has(near):
+					var off := (point - Vector2(near)).abs()
+					if maxf(off.x, off.y) <= 0.5 + reach or (width > 1.0 and off.length() <= width / 2.0 + reach):
+						return true
+			return false)
+		after = _cover_of(lines)
+		if not taken.keys().any(func(cell: Vector2i) -> bool: return after.has(cell)):
+			break
+	# ช่องที่เส้นเดิมแค่เฉียดกลับเป็นหญ้า ช่องที่เส้นผ่านกลางยังเป็นทางตามช่อง คนจึงเดินต่อกันได้
+	for cell in _drawn:
+		if after.has(cell) or taken.has(cell) or is_water(cell):
+			continue
+		if not old.any(func(line: RoadLine) -> bool: return line.nearest(cell).distance_to(cell) <= maxf(0.4, line.width / 2.0 - 0.1)):
+			_roads.erase(cell)
+			_ways.erase(cell)
 
 
 ## ช่องที่ทางที่ลากเองผ่าน

@@ -151,36 +151,12 @@ vec3 boulder_paint(vec3 at, vec3 way, float down, float big) {
 	return color * LESS_YELLOW;
 }
 
-// ทางดินที่คนเดินมานาน: กลางทางอัดแน่นเรียบสีอ่อน มีริ้วยาวตามแนวทาง รอยเท้าตื้นๆ เม็ดกรวด และขอบเป็นดินร่วนสีเข้ม
-// deep คือระยะจากขอบถึงกลางทาง (ค่า r ของ roads) ริ้วจึงโค้งตามทางเอง
-vec3 trodden_earth(float deep, float cloud, float stroke, vec2 brush) {
-	float along = dot(place, vec2(0.71, 0.70));
-	float streak = texture(noise, vec2(deep * 1.7 + 0.13, along * 0.035)).r * 0.6 + texture(noise, vec2(deep * 4.1 + 0.57, along * 0.06)).r * 0.4;
-	float packed = smoothstep(0.44, 0.64, deep + (stroke - 0.5) * 0.22);
-	vec3 soil = mix(vec3(0.545, 0.415, 0.300), vec3(0.700, 0.560, 0.415), smoothstep(0.34, 0.62, cloud * 0.55 + streak * 0.45));
-	soil = mix(soil * vec3(0.90, 0.88, 0.86), mix(soil, vec3(0.775, 0.645, 0.495), 0.45), packed);
-	soil *= 1.0 + (streak - 0.5) * 0.62 + brush.x * 0.55 + brush.y * 0.60;
-	// ไกลจนมองไม่เห็นเม็ดแล้วไม่ต้องวาด
-	float near_by = 1.0 - smoothstep(0.05, 0.14, fwidth(place.x) + fwidth(place.y));
-	if (near_by > 0.0) {
-		// รอยเท้าตื้นๆ ด้านบนซ้ายเป็นเงา ด้านล่างขวารับแสง
-		vec2 at = place / 0.62;
-		vec4 step_at = nearest_stone(at);
-		float turn = step_at.w * 6.283;
-		vec2 off = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * (at - step_at.xy) * vec2(1.0, 1.9);
-		float dent = (1.0 - smoothstep(0.20, 0.36, length(off))) * step(0.45, step_at.w) * packed;
-		soil *= 1.0 + dent * (dot(at - step_at.xy, vec2(0.55, 0.83)) * 0.75 - 0.07) * near_by;
-		// เม็ดดินกับกรวดเล็ก
-		float grit = texture(noise, place * 2.7 + 0.41).r;
-		soil *= 1.0 + near_by * (0.10 * smoothstep(0.60, 0.70, grit) - 0.13 * smoothstep(0.40, 0.30, grit));
-		vec2 bit_at = place / 0.19;
-		vec4 bit = nearest_stone(bit_at);
-		vec2 out_from = bit_at - bit.xy;
-		float size = (0.16 + 0.16 * fract(bit.w * 17.0)) * step(mix(0.72, 0.88, packed), bit.w);
-		soil = mix(soil, soil * 0.66, near_by * smoothstep(size + 0.10, size, length(out_from - vec2(0.06, 0.09))) * step(0.01, size));
-		soil = mix(soil, mix(vec3(0.66, 0.60, 0.54), vec3(0.80, 0.74, 0.66), fract(bit.w * 7.0)) * (1.0 + dot(out_from, vec2(-0.55, -0.83)) * 0.5), near_by * smoothstep(size, size - 0.06, length(out_from)) * step(0.01, size));
-	}
-	return paint(soil);
+// ทางดินที่คนเดินมานาน: ดินเรียบสีน้ำตาลอมชมพู ปื้นอ่อนเข้มกว้างๆ กลางทางอัดแน่นเข้มกว่านิดเดียว ไม่มีก้อนหิน
+// deep คือระยะจากขอบถึงกลางทาง (ค่า r ของ roads) ริ้วบางๆ จึงโค้งตามทางเอง
+vec3 trodden_earth(vec3 dirt, float deep, float stroke) {
+	float streak = texture(noise, vec2(deep * 1.3 + 0.13, dot(place, vec2(0.71, 0.70)) * 0.045)).r - 0.5;
+	vec3 soil = mix(dirt * vec3(1.02, 0.99, 0.96), dirt * vec3(0.90, 0.85, 0.82), smoothstep(0.44, 0.74, deep + (stroke - 0.5) * 0.3));
+	return soil * (1.0 + streak * 0.22);
 }
 
 void vertex() {
@@ -321,11 +297,11 @@ void fragment() {
 	// กลางทางที่คนย่ำอัดแน่นจนเข้ม ริมทางยังมีหญ้าเป็นกระจุก (ทางแผ่นหินเว้นหญ้าไว้ระหว่างก้อน)
 	vec3 earth = dirt * vec3(1.02, 0.99, 0.96);
 	if (path > 0.0 && way.r > 0.05) {
-		earth = mix(earth, trodden_earth(way.r, cloud, stroke, brush), path);
+		earth = mix(earth, trodden_earth(dirt, way.r, stroke), path);
 	}
 	float bed_road = road * (1.0 - steps_w * 0.75);
 	color = mix(color, thin, smoothstep(0.20, 0.40, bed_road) * 0.9);
-	color = mix(color, earth, smoothstep(0.32, mix(0.50, 0.42, path), bed_road));
+	color = mix(color, earth, smoothstep(0.32, 0.50, bed_road));
 	color = mix(color, grass * 0.92, smoothstep(0.60, 0.68, tuft) * smoothstep(0.38, 0.42, bed_road) * (1.0 - smoothstep(0.50, 0.66, way.r)));
 	float open = sandy - 0.12;
 	if (max(max(road, worn), open) > 0.20) {
@@ -362,7 +338,7 @@ void fragment() {
 		// ก้อนหินกระจายบนทางดิน
 		float round_at = length(away);
 		float size = 0.08 + 0.13 * fract(rock_at.w * 13.0);
-		float pebble = max(step(0.78, rock_at.w) * smoothstep(0.34, 0.42, max(bed_road, worn)), step(0.93, rock_at.w) * smoothstep(0.34, 0.42, open) * (1.0 - steep)) * crisp * (1.0 - max(paving, steps_w) * smoothstep(0.34, 0.42, road));
+		float pebble = max(step(0.78, rock_at.w) * smoothstep(0.34, 0.42, max(bed_road * (1.0 - path), worn)), step(0.93, rock_at.w) * smoothstep(0.34, 0.42, open) * (1.0 - steep)) * crisp * (1.0 - max(paving, steps_w) * smoothstep(0.34, 0.42, road));
 		color = mix(color, dirt * 0.62, pebble * smoothstep(size + 0.05, size + 0.02, length(away - vec2(0.03, 0.05))));
 		color = mix(color, paint(vec3(0.72, 0.70, 0.67) + slope * 4.0), pebble * smoothstep(size, size - 0.03, round_at));
 	}

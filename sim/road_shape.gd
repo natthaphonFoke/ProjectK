@@ -12,12 +12,17 @@ const MOST := 0.38
 ## คนเดินห่างกลางเส้นได้กี่ส่วนของครึ่งทาง
 const STRAY := 0.55
 
+## หัวมุมที่วางตามช่องโค้งเป็นวงหนึ่งในสี่ จากกลางขอบช่องหนึ่งไปอีกขอบหนึ่ง แบ่งเป็นกี่ท่อน
+const TURN_PARTS := 6
+
 var _spots: Dictionary[Vector2i, Vector2] = {}
+## หัวมุมของทางที่วางตามช่อง และสองด้านที่ทางต่อออกไป
+var _turns: Dictionary[Vector2i, Array] = {}
 ## เส้นที่ลากเองซึ่งผ่านแต่ละช่อง
 var _lines_at: Dictionary[Vector2i, RoadLine] = {}
 
 
-## eases คือเกลี่ยทางที่เป็นขั้นบันไดให้โค้ง ไม่เกลี่ยคืออยู่กลางช่องทุกช่อง
+## eases คือเกลี่ยทางที่เป็นขั้นบันไดให้โค้ง ไม่เกลี่ยคืออยู่กลางช่อง และหัวมุมโค้งมนอยู่ในช่องของมัน
 ## fixed คือช่องที่ต้องอยู่กลางช่อง เช่น สะพาน ท่าเรือ และขอบน้ำ
 func _init(cells: Array[Vector2i], fixed: Dictionary[Vector2i, bool] = {}, lines: Array[RoadLine] = [], eases := true) -> void:
 	var beside: Dictionary[Vector2i, Array] = {}
@@ -32,6 +37,9 @@ func _init(cells: Array[Vector2i], fixed: Dictionary[Vector2i, bool] = {}, lines
 				_spots[cell] = spot
 				_lines_at[cell] = line
 	if not eases:
+		for cell in cells:
+			if not fixed.has(cell) and not _lines_at.has(cell):
+				_round(cell)
 		return
 	for cell in cells:
 		if fixed.has(cell) or _lines_at.has(cell):
@@ -47,6 +55,29 @@ func _init(cells: Array[Vector2i], fixed: Dictionary[Vector2i, bool] = {}, lines
 				sum += _spots[other]
 			next[cell] = Vector2(cell) + (_spots[cell].lerp(sum / beside[cell].size(), EASE) - Vector2(cell)).limit_length(MOST)
 		_spots.merge(next, true)
+
+
+## ทางเลี้ยวตรงช่องนี้พอดี ไม่ใช่ทางแยกหรือมุมลานกว้าง
+func _round(cell: Vector2i) -> void:
+	var ways: Array[Vector2i] = []
+	for step in Town.NEIGHBORS:
+		if _spots.has(cell + step):
+			ways.append(step)
+	if ways.size() == 2 and ways[0] + ways[1] != Vector2i.ZERO and not _spots.has(cell + ways[0] + ways[1]):
+		_turns[cell] = ways
+		_spots[cell] = Vector2(cell) + Vector2(ways[0] + ways[1]) * (0.5 - 0.5 * sqrt(0.5))
+
+
+## เส้นโค้งของหัวมุม จากกลางขอบช่องหนึ่งไปอีกขอบหนึ่ง ว่างถ้าช่องนี้ไม่ใช่หัวมุม
+func turn(cell: Vector2i) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	if _turns.has(cell):
+		var a := Vector2(_turns[cell][0])
+		var b := Vector2(_turns[cell][1])
+		for i in TURN_PARTS + 1:
+			var angle := PI / 2.0 * i / TURN_PARTS
+			points.append(Vector2(cell) + (a + b) * 0.5 - (b * cos(angle) + a * sin(angle)) * 0.5)
+	return points
 
 
 ## จุดที่คนกลางช่องนี้เดินจริงบนเส้น ทางกว้างเดินได้หลายแนว

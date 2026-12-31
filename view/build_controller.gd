@@ -6,7 +6,7 @@ extends Node
 signal tool_changed
 signal preview_changed
 
-enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL, WORKS, TREES, HUNT, RESTORE }
+enum Tool { NONE, ROAD, BUILDING, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL, WORKS, TREES, HUNT, RESTORE }
 
 ## ขยับไม่เกินกี่จุดและกดไม่นานเกินเท่านี้จึงนับเป็นคลิก
 const CLICK_REACH := 6.0
@@ -192,7 +192,6 @@ var _stroke: Array[Vector2i] = []
 var _trail := PackedVector2Array()
 var _line: RoadLine
 var _line_for := []
-var _erasing_roads := false
 ## กดค้างแล้วลากเพื่อวางของตกแต่งต่อเนื่อง
 var _painting := false
 var _painted_at := Vector2.INF
@@ -236,7 +235,6 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	_drag_start = NO_CELL
 	_stroke.clear()
 	_trail.clear()
-	_erasing_roads = false
 	_painting = false
 	turned = -1
 	aim = NAN
@@ -675,8 +673,6 @@ func _process(_delta: float) -> void:
 	_land_problem = Earthworks.Problem.OK
 	if not _land_cells.is_empty():
 		_land_to(cell)
-	if _erasing_roads and town.has_road(cell):
-		town.demolish(cell)
 	if _painting and not is_free():
 		sim.place_decor(building_type, cell, turned)
 	if _brushing:
@@ -784,10 +780,6 @@ func _press() -> void:
 		Tool.FLAG_POST:
 			if sim.heroes.toggle_post(_hover):
 				select_tool(Tool.NONE)
-		Tool.DEMOLISH:
-			# ลากต่อเพื่อลบถนนได้ แต่อาคารต้องคลิกทีละหลัง กันลบพลาด
-			_erasing_roads = town.has_road(_hover)
-			town.demolish(_hover)
 
 
 func _release() -> void:
@@ -816,7 +808,6 @@ func _release() -> void:
 				sim.zones.clear(_drag_rect())
 	_lift_brush()
 	_drag_start = NO_CELL
-	_erasing_roads = false
 	_painting = false
 
 
@@ -1142,10 +1133,6 @@ func marks() -> Array[Dictionary]:
 			var home := town.building_at(_hover)
 			if home and home.type == BuildingTypes.COTTAGE:
 				result.append(_fill_building(home, town.check_upgrade(_hover) == Town.UpgradeError.OK, true))
-		Tool.DEMOLISH:
-			if town.can_demolish(_hover):
-				var building := town.building_at(_hover)
-				result.append(_fill_building(building, false) if building else _fill(Rect2i(_hover, Vector2i.ONE), false))
 		Tool.ZONE_WOOD, Tool.ZONE_STONE:
 			result.append(_outline(_drag_rect(), OK_COLOR))
 			for cell in sim.zone_cells(_drag_rect(), ZONE_GOODS[tool]):

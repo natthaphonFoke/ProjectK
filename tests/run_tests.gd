@@ -6469,7 +6469,7 @@ func test_stepping_stones_and_brick_road() -> void:
 	var brick_dot := Vector2i(paint._dot(Vector2(7, 12)).round())
 	var sc := img.get_pixelv(step_dot)
 	var bc := img.get_pixelv(brick_dot)
-	check(sc.r > 0.5 and sc.b > 0.9 and sc.g < 0.1, "RoadPaint encodes STEPS in blue channel")
+	check(sc.r > 0.4 and sc.b < 0.1 and sc.g < 0.1, "old stones in grass are painted as a dirt path")
 	check(bc.r > 0.5 and bc.g > 0.9 and bc.b < 0.1, "an old flagstone road is painted as the town street")
 	# บันทึกและโหลดกลับมาเหมือนเดิม
 	var copy := Town.new(world)
@@ -6986,9 +6986,9 @@ func test_player_paints_trees() -> void:
 	build.free()
 
 
-## หมวดทางเดินมีสามแบบ ทางขอนไม้และทางขอบไม้ของเซฟเก่ากลายเป็นทางดิน ขนาดเปลี่ยนด้วย R
+## หมวดทางเดินมีสองแบบ ทางขอนไม้ ทางหินฝังหญ้า และทางขอบไม้ของเซฟเก่ากลายเป็นทางดิน ขนาดเปลี่ยนด้วย R
 func test_the_road_menu_is_short() -> void:
-	check(BuildBar.MAIN_ROADS.map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.STEPS, Streets.Way.COBBLE], "dirt, stones in grass, town street")
+	check(BuildBar.MAIN_ROADS.map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.COBBLE], "dirt and town street")
 	check(Streets.look_of(Streets.Way.LOGS) == Streets.Way.PATH and Streets.look_of(Streets.Way.PLANKS) == Streets.Way.PATH, "log edges and half logs became plain dirt")
 	for way: Streets.Way in Streets.LOOKS:
 		check(GroundView.WAYS[way] == GroundView.WAYS[Streets.look_of(way)], "an old road looks like the new one")
@@ -9631,7 +9631,8 @@ func test_only_the_player_makes_paths() -> void:
 	build._release()
 	check(town.lines.is_empty() and town.road_cells().size() > before + 5, "a drawn path is cells")
 	var shape := town.road_shape()
-	check(town.road_cells().all(func(cell: Vector2i) -> bool: return shape.spot(cell) == Vector2(cell)), "in the middle of every cell")
+	check(town.road_cells().all(func(cell: Vector2i) -> bool: return shape.spot(cell).distance_to(cell) < 0.21 and (not shape.turn(cell).is_empty() or shape.spot(cell) == Vector2(cell))), "in the middle of every cell, corners are round inside their own")
+	check(town.road_cells().any(func(cell: Vector2i) -> bool: return shape.turn(cell).size() > 4), "the slanted way has round corners")
 	# อาคารและกำแพงตรงช่อง
 	build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.HUNTER)
 	mouse[0] = Vector2(heart) + Vector2(-9.3, 9.4)
@@ -9648,6 +9649,33 @@ func test_only_the_player_makes_paths() -> void:
 		check(wall.cells().size() + wall.passage.size() == wall.extent.x * wall.extent.y and is_equal_approx(fposmod(wall.yaw() + 0.001, PI / 2.0), 0.001), "a wall fills whole cells: %d of %s, %.2f" % [wall.cells().size(), wall.extent, wall.yaw()])
 		build._wall_from = Vector2.INF
 	build.free()
+
+
+## วางทางใหม่ลงบนทางเดิมคือเปลี่ยนชนิดตรงนั้น ทั้งทางตามช่องและทางเก่าที่เคยลากอิสระ
+func test_a_new_road_replaces_the_old() -> void:
+	var sim := _open_field()
+	var town := sim.town
+	var from := sim.world.heart + Vector2i(-14, 9)
+	var row := Town.cells_in(Rect2i(from, Vector2i(10, 1)))
+	check(town.place_road(row, Streets.Way.PATH), "a dirt path")
+	var many := town.road_cells().size()
+	sim.go_live()
+	sim.fog.set_enabled(false)
+	check(town.place_road(row.slice(2, 6), Streets.Way.COBBLE) and town.road_cells().size() == many, "stone on top is no new path")
+	check(town.way_of(row[1]) == Streets.Way.PATH and town.way_of(row[2]) == Streets.Way.COBBLE and town.way_of(row[6]) == Streets.Way.PATH, "only those cells changed")
+	# ทางเก่าที่ลากอิสระ เฉียงผ่านช่อง
+	town.keeps_to_grid = false
+	var a := Vector2(from) + Vector2(0, 4.2)
+	check(town.draw_road(PackedVector2Array([a, a + Vector2(5, 0.5), a + Vector2(10, 0.1)]), Streets.Way.PATH), "an old free path")
+	town.keeps_to_grid = true
+	var path: Array[Vector2i] = []
+	for cell in town.lines[0].cells():
+		if cell.x < from.x + 6 and (path.is_empty() or cell.x != path[-1].x):
+			path.append(cell)
+	check(town.place_road(path, Streets.Way.COBBLE), "stone over the free path")
+	check(path.all(func(cell: Vector2i) -> bool: return town.way_of(cell) == Streets.Way.COBBLE and not town.is_drawn(cell)), "the old line is gone there")
+	check(not town.lines.is_empty() and town.lines.all(func(line: RoadLine) -> bool: return line.way == Streets.Way.PATH and not line.cells().any(path.has)), "the rest of it stays")
+	check(town.has_road(path[-1] + Vector2i.RIGHT) or town.has_road(path[-1] + Vector2i(1, 1)) or town.has_road(path[-1] + Vector2i(1, -1)), "and still meets the new part")
 
 
 ## รอยเดินเป็นวงนุ่มรอบเท้า จางที่ขอบ และเปิดเฉพาะเมื่อสั่ง

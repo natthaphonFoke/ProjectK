@@ -10,7 +10,7 @@ const WATER_HEIGHT := -0.5
 const WATER_SIZE := 1200.0
 const GRID_STRENGTH := 0.10
 ## ความกว้างที่กลางทางของแต่ละผิว ถนนหินเต็มช่องเป็น 1 ทางดินแคบพอดีตัวคน และเลขผิวที่ shader ใช้แยก
-const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.76, 2.0), Streets.Way.COBBLE: Vector2(1.0, 1.0), Streets.Way.LOGS: Vector2(0.66, 0.0), Streets.Way.PLANKS: Vector2(0.66, 0.0), Streets.Way.STEPS: Vector2(0.76, 2.0), Streets.Way.BRICK: Vector2(1.0, 1.0)}
+const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.66, 0.0), Streets.Way.COBBLE: Vector2(1.0, 1.0), Streets.Way.LOGS: Vector2(0.66, 0.0), Streets.Way.PLANKS: Vector2(0.66, 0.0), Streets.Way.STEPS: Vector2(0.66, 0.0), Streets.Way.BRICK: Vector2(1.0, 1.0)}
 ## ขอบลานเข้ามาจากขอบช่องเล็กน้อย เห็นถนนหินล้อมลาน
 const PLAZA_PAVING := 0.86
 const PAVED_TYPES: Array[StringName] = [BuildingTypes.TOWN_HALL, BuildingTypes.STOREHOUSE]

@@ -30,17 +30,17 @@ const GROUPS: Array[Array] = [
 ## ชื่อสั้นใต้วงของแต่ละทาง
 const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางดิน", "หินฝังหญ้า", "ถนนหิน", "ถนนใหญ่", "ลานหิน", "ทางดิน", "หินฝังหญ้า", "ถนนหิน"]
 ## ทางที่เลือกวางได้ ถนนใหญ่กับลานหินเป็นขนาดของถนนหิน (R) ที่เหลือใน ROADS เป็นทางของเซฟเก่า
-const MAIN_ROADS: Array[int] = [0, 7, 3]
+const MAIN_ROADS: Array[int] = [0, 3]
 const TREES_HINT := "กดค้างแล้วลากเพื่อปลูกต้นไม้ ไม่เสียของ แต่ตัดแล้วได้ไม้น้อยกว่าป่าเดิม\nกด R เปลี่ยนขนาด, Shift ค้างเพื่อถอน"
 const HUNT_HINT := "กดค้างแล้วลากบนป่าให้พรานไปล่าตรงนั้น ป่า 40 ช่องต่อกระท่อมได้สัตว์เต็มที่\nหลายกระท่อมใช้เขตเดียวกันได้แต่แบ่งสัตว์กัน ตัดไม้ในเขตแล้วสัตว์ลดลง"
 const ROAD_HINT := "กดค้างแล้วลากเหมือนระบายสี\nกด R เปลี่ยนขนาด เล็ก กลาง ใหญ่"
 const TOOL_NAMES: Dictionary[int, String] = {
-	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ที่ดินให้เช่า", BuildController.Tool.WORKS: "ระบายย่านงาน", BuildController.Tool.TREES: "ระบายต้นไม้", BuildController.Tool.HUNT: "เขตล่าสัตว์",
+	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ที่ดินให้เช่า", BuildController.Tool.WORKS: "ระบายย่านงาน", BuildController.Tool.TREES: "ระบายต้นไม้", BuildController.Tool.HUNT: "เขตล่าสัตว์",
 	BuildController.Tool.RAISE: "ยกเนิน", BuildController.Tool.LOWER: "ลดเนิน", BuildController.Tool.DIG: "ขุดน้ำ", BuildController.Tool.FILL: "ถมน้ำ", BuildController.Tool.RESTORE: "ลบที่ปรับ",
 	BuildController.Tool.ZONE_WOOD: "ตัดตรงนี้ก่อน", BuildController.Tool.ZONE_STONE: "ขุดตรงนี้ก่อน", BuildController.Tool.ZONE_CLEAR: "เลิกที่สั่งไว้",
 }
 const TOOL_PICTURES: Dictionary[int, StringName] = {
-	BuildController.Tool.DEMOLISH: &"demolish", BuildController.Tool.UPGRADE: &"upgrade", BuildController.Tool.HOMES: &"homes", BuildController.Tool.WORKS: &"works", BuildController.Tool.TREES: &"trees", BuildController.Tool.HUNT: &"zone_hunt",
+	BuildController.Tool.UPGRADE: &"upgrade", BuildController.Tool.HOMES: &"homes", BuildController.Tool.WORKS: &"works", BuildController.Tool.TREES: &"trees", BuildController.Tool.HUNT: &"zone_hunt",
 	BuildController.Tool.RAISE: &"raise", BuildController.Tool.LOWER: &"lower", BuildController.Tool.DIG: &"dig", BuildController.Tool.FILL: &"fill", BuildController.Tool.RESTORE: &"restore",
 	BuildController.Tool.ZONE_WOOD: &"zone_wood", BuildController.Tool.ZONE_STONE: &"zone_stone", BuildController.Tool.ZONE_CLEAR: &"zone_clear",
 }
@@ -51,7 +51,7 @@ const WALL_KEYS := "กดค้างแล้วลากเป็นแนว
 const DRAG_KEYS := "กดค้างแล้วลาก   R ขนาด   Shift ลบ"
 const KEYS: Dictionary[int, String] = {
 	BuildController.Tool.ROAD: "กดค้างแล้วลาก   R ขนาด   Shift ลบ", BuildController.Tool.BUILDING: "คลิกเพื่อวาง   R หมุน", BuildController.Tool.DECOR: "คลิกหรือลากเพื่อวาง   R หมุน",
-	BuildController.Tool.DEMOLISH: "ลากคลุมสิ่งที่จะรื้อ", BuildController.Tool.UPGRADE: "คลิกบ้านที่จะยกระดับ",
+	BuildController.Tool.UPGRADE: "คลิกบ้านที่จะยกระดับ",
 	BuildController.Tool.HOMES: DRAG_KEYS, BuildController.Tool.WORKS: DRAG_KEYS, BuildController.Tool.TREES: DRAG_KEYS, BuildController.Tool.HUNT: DRAG_KEYS,
 	BuildController.Tool.RAISE: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.LOWER: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.DIG: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.FILL: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.RESTORE: "กดค้างแล้วลาก   R ขนาด",
 	BuildController.Tool.ZONE_WOOD: "ชาวบ้านตัดไม้ใกล้ๆ เองอยู่แล้ว ลากคลุมต้นที่อยากให้ตัดก่อน", BuildController.Tool.ZONE_STONE: "ชาวบ้านขุดหินใกล้ๆ เองอยู่แล้ว ลากคลุมก้อนที่อยากให้ขุดก่อน", BuildController.Tool.ZONE_CLEAR: "ลากคลุมที่ที่สั่งไว้"}
@@ -208,7 +208,6 @@ var _strip_keys := Kit.label("", 13, StockBar.DIM)
 var _strip_seasons: HBoxContainer
 var _undo: Button
 var _redo: Button
-var _eraser: Item
 ## หน้าที่เปิดล่าสุด เปิดสมุดครั้งหน้าอยู่ที่เดิม
 var _last := FIRST_PAGE
 ## รายการที่กำลังชี้ให้ผู้เล่นใหม่เห็น
@@ -261,18 +260,6 @@ func _create_book() -> void:
 		side.add_child(tab)
 		_tabs.append(tab)
 		_add_choices(pages, i)
-	var tools := HBoxContainer.new()
-	tools.add_theme_constant_override(&"separation", 4)
-	side.add_child(tools)
-	var erase := Kit.button("รื้อ 9", Kit.picture(&"card_demolish"), func() -> void: _choose(_eraser), 13)
-	erase.tooltip_text = "รื้อ (9)\nลากคลุมสิ่งที่จะรื้อ"
-	erase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tools.add_child(erase)
-	_eraser = Item.new(Kit.picture(&"card_demolish"), TOOL_NAMES[BuildController.Tool.DEMOLISH])
-	_eraser.tool = BuildController.Tool.DEMOLISH
-	_eraser.hide()
-	side.add_child(_eraser)
-	_cards.append(_eraser)
 
 
 ## แถบไม้เข้มแบบเดียวกับแถบของ
@@ -390,9 +377,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var number := key.physical_keycode - KEY_1
 	if number >= 0 and number < GROUPS.size():
 		toggle_group(number)
-	elif key.physical_keycode == KEY_9:
-		_choose(_eraser)
-		opened.emit()
 
 
 func _process(_delta: float) -> void:
@@ -498,8 +482,6 @@ func _fill_strip() -> void:
 func _fill(card: Item) -> void:
 	var cost := cost_of(card.tool, card.type, _controller.town)
 	var name: String = BuildController.ROADS[card.choice][0] if card.choice >= 0 else _name_of(card.type) if card.type else TOOL_NAMES[card.tool]
-	if card.tool == BuildController.Tool.DEMOLISH:
-		name += " (9)\nลากคลุมสิ่งที่จะรื้อ"
 	var note := ""
 	var coins := 0
 	var is_locked := false
@@ -527,11 +509,10 @@ func _fill(card: Item) -> void:
 			var gate := _controller.sim.unlocks.text_of(card.type)
 			note = gate if gate else "เปิดหลังค่ายเป็นหมู่บ้าน" if _controller.town.is_camp and era == 0 else "สร้างได้เมื่อเป็น%s" % Eras.NAMES[era]
 	card.set_locked(is_locked)
-	if card.tool != BuildController.Tool.DEMOLISH:
-		if not is_locked:
-			Kit.fill_price(card.price, cost, 12, coins, _controller.town.stock)
-			if coins > _controller.sim.trade.coins:
-				Kit.tint(card.price.get_child(1), Kit.BAD)
+	if not is_locked:
+		Kit.fill_price(card.price, cost, 12, coins, _controller.town.stock)
+		if coins > _controller.sim.trade.coins:
+			Kit.tint(card.price.get_child(1), Kit.BAD)
 	var words := PackedStringArray([name])
 	if not cost.is_empty():
 		words[0] += "  %s%s" % ["เริ่มที่ " if card.tool == BuildController.Tool.HOMES else "ช่องละ " if BuildController.LAND_WORKS.has(card.tool) else "", Goods.describe(cost)]

@@ -20,7 +20,7 @@ const WORK_FIRE: Array[Vector2] = [Vector2(6.5, 18.5)]
 const LAMP_STEP := 0.02
 ## ระยะบนจอที่ถือว่าชี้โดนคน
 ## เครื่องมือที่ชี้อาคาร ไม่ใช่ชี้พื้น และช่วงความสูงที่ค้นหาอาคารตามสายตา
-const POINTING: Array[BuildController.Tool] = [BuildController.Tool.NONE, BuildController.Tool.UPGRADE, BuildController.Tool.DEMOLISH]
+const POINTING: Array[BuildController.Tool] = [BuildController.Tool.NONE, BuildController.Tool.UPGRADE]
 const PICK_HEIGHT := 9.0
 const PICK_STEP := 0.4
 const PICK_PIXELS := 26.0
