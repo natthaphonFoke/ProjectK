@@ -44,6 +44,8 @@ class Merchant extends Traveler:
 
 
 var coins := 0
+## เหรียญตอนเริ่มวัน ใช้บอกว่าวันนี้เงินเพิ่มหรือลด
+var coins_at_dawn := 0
 var state := State.AWAY
 var place := Region.Place.SALT_BAY
 var merchant := Merchant.new()
@@ -79,6 +81,10 @@ func _init(town: Town, pathfinder: Pathfinder, rng: RandomNumberGenerator, regio
 func earn(amount: int) -> void:
 	coins = maxi(coins + amount, 0)
 	changed.emit()
+
+
+func start_day() -> void:
+	coins_at_dawn = coins
 
 
 ## is_calm เป็น false ตอนมีภัย พ่อค้ารอให้สงบก่อนจึงเข้าเมือง
@@ -179,7 +185,7 @@ func map_changed() -> void:
 
 
 func to_data() -> Dictionary:
-	return {"coins": coins, "state": state, "place": place, "time_left": time_left, "deals": deals.duplicate(true),
+	return {"coins": coins, "coins_at_dawn": coins_at_dawn, "state": state, "place": place, "time_left": time_left, "deals": deals.duplicate(true),
 		"auto_sell": auto_sell, "ordered": ordered, "next_tick": next_tick, "entrance": _entrance,
 		"position": merchant.position, "path": merchant.path.duplicate()}
 
@@ -190,6 +196,7 @@ func load_data(data: Dictionary, now: int) -> void:
 		next_tick = maxi(next_tick, Raids.tick_of(Simulation.day_at(now) + 1, HOURS.x + 1.0))
 		return
 	coins = data.coins
+	coins_at_dawn = data.get("coins_at_dawn", coins)
 	state = data.state
 	place = data.place
 	time_left = data.time_left

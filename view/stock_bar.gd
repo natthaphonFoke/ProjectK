@@ -1,9 +1,12 @@
 class_name StockBar
 extends VBoxContainer
-## แถบบนกลางแถวเดียว 5 หมวด: คน เงิน อาหาร วัสดุก่อสร้าง และของอื่น ชี้หรือกดที่หมวดแล้วเห็นของแต่ละชนิด
+## แถบบนกลางแถวเดียว 5 หมวด: คน เงิน อาหาร วัสดุก่อสร้าง และของอื่น ชี้ที่หมวดแล้วเห็นของแต่ละชนิด กดแล้วเปิดหน้าต่างคลัง
 ## ตอนเลือกสิ่งก่อสร้าง ของที่ต้องใช้บอกว่ามีเท่าไร ต้องใช้เท่าไร และขาดเท่าไร
 
 signal money_pressed
+## กดที่จำนวนคน และกดที่ของ
+signal people_pressed
+signal store_pressed
 
 enum Group { PEOPLE, MONEY, FOOD, MATERIALS, OTHERS }
 
@@ -15,55 +18,110 @@ const BLOCKER_TEXT: Dictionary[int, String] = {
 }
 const BLOCKER_PICTURES: Dictionary[int, StringName] = {
 	Migration.Blocker.NO_HOUSING: &"tile_homes", Migration.Blocker.NO_FOOD: &"bread", Migration.Blocker.CROWDED: &"card_castle"}
-const COINS_TIP := "เหรียญ\nได้จากการขายของ ภาษี และคำขอของเพื่อนบ้าน จ่ายเป็นค่าจ้างทุกเย็น\nกดเพื่อดูงานและเงิน"
+const COINS_TIP := "เหรียญ\nได้จากการขายของ ภาษี และคำขอของเพื่อนบ้าน จ่ายเป็นค่าจ้างทุกเย็น\n%s\nกดเพื่อดูงานและเงิน"
 ## วัสดุที่เห็นตลอด
 const MATERIALS: Array[int] = [Goods.Kind.WOOD, Goods.Kind.STONE]
-const ICON := 30.0
+const ICON := 24.0
+const HEIGHT := 36.0
 ## อาหารพอกินไม่ถึงกี่วันจึงเป็นสีแดง และเกินกี่วันจึงเลิกนับ
 const FEW_DAYS := 3
 const MANY_DAYS := 30
+## ได้มากกว่าใช้วันละเกินเท่านี้จึงขึ้นลูกศร ของที่พอๆ กันไม่ต้องขึ้น
+const CALM := 2
 ## ใบของหมวดหุบหลังเมาส์ออกไปนานเท่านี้
 const LINGER := 0.18
 const SHEET_GAP := 6.0
 const SHEET_COLUMNS := 6
-const HOVER := Color("e9f3ec")
+## แถบไม้เข้มโปร่งแสง ตัวหนังสือสีครีม
+const WOOD := Color(0.17, 0.13, 0.10, 0.84)
+const RIM := Color(0.80, 0.63, 0.40, 0.55)
+const CREAM := Color("fbf3e2")
+const DIM := Color("cdbfa8")
+const HOVER := Color(1.0, 0.92, 0.74, 0.16)
+const UP := Color("a8d977")
+const DOWN := Color("ffb469")
+## สีเตือนของหน้าต่างขาว กับสีที่อ่านออกบนแถบเข้ม
+const ON_WOOD: Dictionary[Color, Color] = {Kit.INK: CREAM, Kit.WARN: Color("ffc56b"), Kit.BAD: Color("ff9180")}
 
 
-## หนึ่งช่องในแถบ: ภาพ จำนวน และชื่อใต้จำนวน
+## ลูกศรเล็กบอกว่าของกำลังเพิ่มหรือลด
+class Trend:
+	extends Control
+	## 1 เพิ่ม -1 ลด 0 ทรงตัว
+	var way := 0:
+		set(value):
+			if way != value:
+				way = value
+				queue_redraw()
+
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(9.0, 7.0)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+	func _draw() -> void:
+		if way == 0:
+			return
+		var top := 0.5 if way > 0 else 6.5
+		var foot := 6.5 if way > 0 else 0.5
+		draw_colored_polygon(PackedVector2Array([Vector2(4.5, top), Vector2(9.0, foot), Vector2(0.0, foot)]), UP if way > 0 else DOWN)
+
+
+## จุดเล็กมุมภาพ ขึ้นเมื่อของใกล้หมดหรือคลังเต็ม
+class Dot:
+	extends Control
+	var color := Color.TRANSPARENT:
+		set(value):
+			if color != value:
+				color = value
+				queue_redraw()
+
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+
+
+	func _draw() -> void:
+		if color.a > 0.0:
+			draw_circle(Vector2(size.x - 2.0, 4.0), 5.0, Color(WOOD, 1.0), true, -1.0, true)
+			draw_circle(Vector2(size.x - 2.0, 4.0), 3.4, color, true, -1.0, true)
+
+
+## หนึ่งช่องในแถบ: ภาพ จำนวน และลูกศรแนวโน้ม
 class Cell:
 	extends PanelContainer
-	var number := Kit.label("", 17)
+	var number := Kit.label("", 16, CREAM)
 	## ส่วนที่ต่อท้ายจำนวน เช่น ที่นอน หรือที่ต้องใช้
-	var rest := Kit.label("", 12, Kit.SOFT)
-	var caption := Kit.label("", 12, Kit.SOFT)
+	var rest := Kit.label("", 13, DIM)
+	var trend := Trend.new()
+	var dot := Dot.new()
 	var line := HBoxContainer.new()
 
 
-	func _init(picture: Texture2D, title: String, least := 0.0) -> void:
+	func _init(picture: Texture2D, least := 0.0) -> void:
 		mouse_filter = Control.MOUSE_FILTER_PASS
-		add_theme_stylebox_override(&"panel", Kit.patch(Color.TRANSPARENT, 10, 7, 2))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override(&"separation", 6)
-		add_child(row)
-		row.add_child(Kit.image(picture, ICON))
-		var column := VBoxContainer.new()
-		column.add_theme_constant_override(&"separation", -5)
-		column.alignment = BoxContainer.ALIGNMENT_CENTER
-		column.custom_minimum_size.x = least
-		row.add_child(column)
-		line.add_theme_constant_override(&"separation", 1)
-		column.add_child(line)
-		rest.size_flags_vertical = Control.SIZE_SHRINK_END
-		line.add_child(number)
-		line.add_child(rest)
-		caption.text = title
-		column.add_child(caption)
-		for part: Control in [row, row.get_child(0), column, line, number, rest, caption]:
+		light(false)
+		line.add_theme_constant_override(&"separation", 5)
+		add_child(line)
+		var icon := Kit.image(picture, ICON)
+		icon.add_child(dot)
+		line.add_child(icon)
+		var words := HBoxContainer.new()
+		words.custom_minimum_size.x = least
+		words.add_theme_constant_override(&"separation", 0)
+		words.add_child(number)
+		words.add_child(rest)
+		line.add_child(words)
+		line.add_child(trend)
+		for part: Control in [line, icon, words, number, rest]:
 			part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 	func light(on: bool) -> void:
-		add_theme_stylebox_override(&"panel", Kit.patch(HOVER if on else Color.TRANSPARENT, 10, 7, 2))
+		add_theme_stylebox_override(&"panel", Kit.patch(HOVER if on else Color.TRANSPARENT, 12, 7, 2))
 
 
 ## เลือกสิ่งก่อสร้างอะไรอยู่ null คือไม่ดู
@@ -83,9 +141,8 @@ var _blocker := Kit.image(null, 18.0)
 ## ใบที่กางใต้หมวด
 var _sheet := PanelContainer.new()
 var _grid := GridContainer.new()
+var _headline := Kit.label("", 14)
 var _open := -1
-## กดค้างไว้ ไม่หุบเมื่อเมาส์ออก
-var _is_pinned := false
 var _away := 0.0
 
 
@@ -93,24 +150,29 @@ func setup(sim: Simulation, build: BuildController = null) -> void:
 	_sim = sim
 	_build = build
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bar.theme_type_variation = &"BarPanel"
-	_bar.custom_minimum_size.y = 50.0
+	var wood := Kit.patch(WOOD, 18, 8, 0)
+	wood.set_border_width_all(1)
+	wood.border_color = RIM
+	wood.shadow_size = 5
+	wood.shadow_color = Color(0.05, 0.04, 0.03, 0.22)
+	_bar.add_theme_stylebox_override(&"panel", wood)
+	_bar.custom_minimum_size.y = HEIGHT
 	_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	add_child(_bar)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 3)
 	_bar.add_child(row)
-	_people = Cell.new(Kit.picture(&"people"), "คน / ที่นอน", 58.0)
+	_people = Cell.new(Kit.picture(&"people"), 44.0)
 	_people.line.add_child(_blocker)
 	_blocker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_coins = Cell.new(Kit.picture(&"coin"), "เงิน", 38.0)
-	_coins.tooltip_text = COINS_TIP
-	_food = Cell.new(Kit.picture(&"bread"), "อาหาร", 96.0)
-	_others = Cell.new(Kit.picture(&"card_crates_sacks"), "ของอื่น", 40.0)
+	_people.trend.hide()
+	_coins = Cell.new(Kit.picture(&"coin"), 30.0)
+	_food = Cell.new(Kit.picture(&"bread"), 26.0)
+	_others = Cell.new(Kit.picture(&"card_crates_sacks"), 18.0)
 	var materials := HBoxContainer.new()
 	materials.add_theme_constant_override(&"separation", 0)
 	for kind: int in MATERIALS + Goods.Kind.values().filter(func(one: int) -> bool: return one not in MATERIALS):
-		_materials[kind] = Cell.new(Kit.picture(Kit.GOODS[kind]), Goods.NAMES[kind], 34.0)
+		_materials[kind] = Cell.new(Kit.picture(Kit.GOODS[kind]), 32.0)
 		materials.add_child(_materials[kind])
 	var parts: Array[Control] = [_people, _coins, _food, materials, _others]
 	for i in parts.size():
@@ -126,7 +188,13 @@ func setup(sim: Simulation, build: BuildController = null) -> void:
 	_sheet.hide()
 	_grid.add_theme_constant_override(&"h_separation", 14)
 	_grid.add_theme_constant_override(&"v_separation", 8)
-	_sheet.add_child(_grid)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 7)
+	_headline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_headline)
+	_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(_grid)
+	_sheet.add_child(column)
 	add_child(_sheet)
 	visibility_changed.connect(_close)
 	_refresh()
@@ -134,8 +202,8 @@ func setup(sim: Simulation, build: BuildController = null) -> void:
 
 static func _divide(row: Control) -> ColorRect:
 	var line := ColorRect.new()
-	line.color = Color(Kit.SOFT, 0.28)
-	line.custom_minimum_size = Vector2(1.5, 24.0)
+	line.color = RIM
+	line.custom_minimum_size = Vector2(1.0, 18.0)
 	line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(line)
@@ -166,12 +234,11 @@ func _press(event: InputEvent, group: int) -> void:
 	accept_event()
 	if group == Group.MONEY:
 		money_pressed.emit()
-	elif group != Group.PEOPLE:
-		_is_pinned = not (_is_pinned and _open == group)
-		if _is_pinned:
-			_show_sheet(group)
-		else:
-			_close()
+	elif group == Group.PEOPLE:
+		people_pressed.emit()
+	else:
+		_close()
+		store_pressed.emit()
 
 
 func _process(delta: float) -> void:
@@ -187,10 +254,10 @@ func _follow_mouse(delta: float) -> void:
 	for group: int in _groups:
 		if group not in [Group.PEOPLE, Group.MONEY] and _groups[group].visible and _groups[group].get_global_rect().has_point(mouse):
 			over = group
-	if over >= 0 and over != _open and not _is_pinned:
+	if over >= 0 and over != _open:
 		_show_sheet(over)
 	var is_near := over == _open or _sheet.get_global_rect().grow(SHEET_GAP).has_point(mouse)
-	_away = 0.0 if is_near or _is_pinned else _away + delta
+	_away = 0.0 if is_near else _away + delta
 	if _open >= 0 and _away > LINGER:
 		_close()
 
@@ -214,7 +281,6 @@ func _show_sheet(group: int) -> void:
 func _close() -> void:
 	_light(false)
 	_open = -1
-	_is_pinned = false
 	_sheet.hide()
 
 
@@ -232,7 +298,7 @@ func _light(on: bool) -> void:
 static func _create_item(kind: int) -> VBoxContainer:
 	var item := VBoxContainer.new()
 	item.set_meta(&"kind", kind)
-	item.custom_minimum_size.x = 62.0
+	item.custom_minimum_size.x = 70.0
 	item.add_theme_constant_override(&"separation", -1)
 	item.mouse_filter = Control.MOUSE_FILTER_PASS
 	var icon := Kit.image(Kit.picture(Kit.GOODS[kind]), 30.0)
@@ -242,6 +308,9 @@ static func _create_item(kind: int) -> VBoxContainer:
 		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		item.add_child(text)
 	item.add_child(Kit.bar(&"green", 5.0))
+	var flow := Kit.label("", 12, Kit.SOFT)
+	flow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	item.add_child(flow)
 	for part: Control in item.get_children():
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return item
@@ -252,19 +321,44 @@ func _fill_sheet() -> void:
 	for item: Control in _grid.get_children():
 		var kind: int = item.get_meta(&"kind")
 		var number: Label = item.get_child(1)
-		_put(number, str(stock.amount(kind)))
+		_put(number, "%d/%d" % [stock.amount(kind), stock.capacity])
+		_put(item.get_child(4), flow_text(stock.made_a_day(kind), stock.used_a_day(kind)))
 		Kit.tint(number, _color_of(kind))
 		var bar: ProgressBar = item.get_child(3)
 		bar.value = clampf(float(stock.amount(kind)) / maxi(stock.capacity, 1), 0.0, 1.0)
 		Kit.paint_bar(bar, &"red" if stock.overflow_free_space(kind) == 0 else &"brass" if stock.free_space(kind) == 0 else &"green")
 		item.tooltip_text = _tip_of(kind)
-	_sheet.reset_size()
 	if _open < 0:
 		return
+	_put(_headline, _headline_of(_open))
+	_sheet.reset_size()
 	var under := _groups[_open].get_global_rect()
 	var bar_rect := _bar.get_global_rect()
 	var room := get_viewport_rect().size.x - _sheet.size.x - 8.0
 	_sheet.global_position = Vector2(clampf(under.get_center().x - _sheet.size.x / 2.0, 8.0, maxf(room, 8.0)), bar_rect.end.y + SHEET_GAP)
+
+
+static func flow_text(made: int, used: int) -> String:
+	return "+%d  −%d" % [made, used]
+
+
+func _headline_of(group: int) -> String:
+	var stock := _sim.town.stock
+	if group == Group.FOOD:
+		var made := 0
+		for kind in Goods.FOODS:
+			made += stock.made_a_day(kind)
+		var days := floori(_sim.counsel.food_days())
+		return "%s   ได้วันละ %d กินวันละ %d" % ["พอกินอีก %d วัน" % days if days < MANY_DAYS else "พอกินอีกนาน", made, ceili(_sim.residents().size() * Needs.MEAL * Counsel.MEALS_A_DAY)]
+	return "คลังเก็บได้ชนิดละ %d" % stock.capacity
+
+
+## ได้มากกว่าใช้หรือไม่ นับรวมทุกชนิดในหมวด
+func _way_of(kinds: Array[int]) -> int:
+	var net := 0
+	for kind in kinds:
+		net += _sim.town.stock.made_a_day(kind) - _sim.town.stock.used_a_day(kind)
+	return 0 if absi(net) <= CALM else signi(net)
 
 
 ## ส้มเมื่อเต็มคลัง แดงเมื่อล้นจนรับไม่ได้แล้ว
@@ -300,12 +394,14 @@ func _tip_of(kind: int) -> String:
 func _refresh() -> void:
 	_fill_people()
 	_put(_coins.number, str(_sim.trade.coins))
+	var gain := _sim.trade.coins - _sim.trade.coins_at_dawn
+	_coins.trend.way = 0 if absi(gain) <= CALM else signi(gain)
+	_coins.tooltip_text = COINS_TIP % ("" if gain == 0 else "\nวันนี้%s %d เหรียญ" % ["เพิ่มขึ้น" if gain > 0 else "ลดลง", absi(gain)])
 	var stock := _sim.town.stock
 	_put(_food.number, str(stock.food()))
-	Kit.tint(_food.number, _worst_of(kinds_of(Group.FOOD)))
-	var days := floori(_sim.counsel.food_days())
-	_put(_food.caption, "อาหาร พอกิน %d วัน" % days if days < MANY_DAYS else "อาหาร พอกินอีกนาน")
-	Kit.tint(_food.caption, Kit.BAD if days < FEW_DAYS else Kit.GOOD)
+	var is_hungry := floori(_sim.counsel.food_days()) < FEW_DAYS
+	_paint(_food, Kit.BAD if is_hungry else _worst_of(kinds_of(Group.FOOD)))
+	_food.trend.way = _way_of(kinds_of(Group.FOOD))
 	var cost := needed()
 	for kind: int in _materials:
 		_fill_material(kind, cost.get(kind, 0))
@@ -316,7 +412,8 @@ func _refresh() -> void:
 	_others.visible = count > 0
 	_lines[Group.OTHERS].visible = count > 0
 	_put(_others.number, str(count))
-	Kit.tint(_others.number, _worst_of(others))
+	_paint(_others, _worst_of(others))
+	_others.trend.way = _way_of(others)
 	if _open >= 0:
 		if _open == Group.OTHERS and count == 0:
 			_close()
@@ -332,7 +429,7 @@ func _fill_people() -> void:
 	var housing := _sim.migration.housing()
 	_put(_people.number, str(population))
 	_put(_people.rest, "/%d" % housing)
-	Kit.tint(_people.number, Kit.WARN if population >= housing else Kit.INK)
+	Kit.tint(_people.number, ON_WOOD[Kit.WARN if population >= housing else Kit.INK])
 	var blocker := _sim.migration.blocker(population)
 	var hint := BLOCKER_TEXT[blocker]
 	if blocker == Migration.Blocker.CROWDED and _sim.town.era == Eras.LAST:
@@ -342,7 +439,9 @@ func _fill_people() -> void:
 		_blocker.texture = Kit.picture(BLOCKER_PICTURES[blocker])
 		# เต้นเบาๆ ให้สังเกตว่ามีเรื่องต้องทำ
 		_blocker.modulate.a = 0.65 + 0.35 * sin(Time.get_ticks_msec() / 420.0)
-	_people.tooltip_text = "คนในเมือง %d คน มีที่อยู่ %d คน%s" % [population, housing, "\n" + hint if hint else ""]
+	var heroes := _sim.villagers.filter(func(who: Villager) -> bool: return Heroes.is_hero(who)).size()
+	var workers := _sim.villagers.filter(func(who: Villager) -> bool: return who.trade != -1 and not Heroes.is_hero(who)).size()
+	_people.tooltip_text = "คนในเมือง %d คน มีที่อยู่ %d คน\nมีอาชีพ %d  ว่างงาน %d  ฮีโร่ %d%s\nกดเพื่อดูรายชื่อทุกคน" % [population, housing, workers, maxi(population - workers - heroes, 0), heroes, "\n" + hint if hint else ""]
 
 
 func _fill_material(kind: int, need: int) -> void:
@@ -351,19 +450,20 @@ func _fill_material(kind: int, need: int) -> void:
 	if not cell.visible:
 		return
 	var have := _sim.town.stock.amount(kind)
-	var name := Goods.NAMES[kind]
 	_put(cell.number, str(have))
 	_put(cell.rest, " / %d" % need if need > 0 else "")
+	cell.trend.visible = need == 0
 	if need > 0:
-		var short := need - have
-		Kit.tint(cell.number, Kit.BAD if short > 0 else Kit.INK)
-		_put(cell.caption, "%s ขาด %d" % [name, short] if short > 0 else "%s พอ" % name)
-		Kit.tint(cell.caption, Kit.BAD if short > 0 else Kit.SOFT)
+		_paint(cell, Kit.BAD if have < need else Kit.INK)
 		return
-	var color := _color_of(kind)
-	Kit.tint(cell.number, color)
-	_put(cell.caption, name if color == Kit.INK else "%s ล้น" % name if color == Kit.BAD else "%s เต็ม" % name)
-	Kit.tint(cell.caption, Kit.SOFT if color == Kit.INK else color)
+	_paint(cell, _color_of(kind))
+	cell.trend.way = _way_of([kind])
+
+
+## สีของจำนวน และจุดเตือนที่มุมภาพ
+func _paint(cell: Cell, color: Color) -> void:
+	Kit.tint(cell.number, ON_WOOD[color])
+	cell.dot.color = Color.TRANSPARENT if color == Kit.INK else ON_WOOD[color]
 
 
 static func _put(label: Label, text: String) -> void:

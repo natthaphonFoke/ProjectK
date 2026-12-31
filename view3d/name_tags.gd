@@ -116,7 +116,7 @@ func _draw_tags() -> void:
 	var taken: Array[Rect2] = []
 	for tag in tags:
 		var place := _find_place(tag, taken)
-		if place.size.x > 0.0:
+		if place.size.x > 0.0 and HudRoom.is_free(place):
 			taken.append(place)
 			_draw_tag(tag, place)
 

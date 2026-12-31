@@ -55,6 +55,7 @@ func _process(delta: float) -> void:
 		if not mark.visible:
 			continue
 		var top := camera.unproject_position(view.crown())
+		mark.visible = HudRoom.is_free(Rect2(top - Vector2(18, 40), Vector2(36, 40)))
 		for other in taken:
 			if other.distance_squared_to(top) < APART * APART:
 				mark.visible = false

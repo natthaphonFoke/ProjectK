@@ -560,6 +560,8 @@ func _end_work_day(homes: int) -> void:
 			break
 	wages.start_day()
 	market.start_day()
+	town.stock.start_day()
+	trade.start_day()
 	fog.start_day()
 
 

@@ -34,6 +34,8 @@ var _button: ToolCard
 var _sides: Dictionary[int, Array] = {}
 ## โหมดที่เปลี่ยนให้เองตอนมีภัย สงบแล้วกลับไปชมเมือง
 var _is_called := false
+## เครื่องมือถูกหยิบให้จากที่อื่น เช่น ย้ายของที่หัวหน้าเสนอ วางเสร็จแล้วไม่ต้องกางสมุด
+var _is_brief := false
 
 
 func setup(controller: BuildController, build_bar: BuildBar) -> void:
@@ -52,11 +54,14 @@ func setup(controller: BuildController, build_bar: BuildBar) -> void:
 	cards[&"post"].pressed.connect(_choose_flag.bind(&"post"))
 	_button = ToolCard.new(Kit.tile(&"mode_build"), BIG, "", "สร้าง")
 	_button.toggle_mode = false
-	_button.tooltip_text = "สร้างเมือง (Tab)\nถนน บ้าน อาคาร ที่ดิน และของตกแต่ง"
+	_button.tooltip_text = "สมุดก่อสร้าง (Tab)\nถนน บ้าน อาคาร ที่ดิน และของตกแต่ง"
 	_button.pressed.connect(_press)
 	add_child(_button)
 	controller.tool_changed.connect(_follow_tool)
-	build_bar.opened.connect(choose.bind(Mode.BUILD))
+	build_bar.opened.connect(func() -> void:
+		_is_brief = false
+		choose(Mode.BUILD))
+	build_bar.closed.connect(choose.bind(Mode.VIEW))
 	controller.sim.battle.flag_changed.connect(_refresh)
 	resized.connect(_place)
 	choose(Mode.VIEW)
@@ -97,12 +102,15 @@ func choose(to: Mode) -> void:
 	_button.rename("เสร็จแล้ว" if mode == Mode.BUILD else "สร้าง")
 	_refresh()
 	_show_sides()
+	if mode == Mode.BUILD and _build_bar.group < 0 and not _is_brief:
+		_build_bar.open()
 	if is_new:
 		mode_changed.emit()
 
 
 func _press() -> void:
 	_is_called = false
+	_is_brief = false
 	choose(Mode.VIEW if mode == Mode.BUILD else Mode.BUILD)
 
 
@@ -123,7 +131,12 @@ static func _mode_of(tool: BuildController.Tool) -> Mode:
 
 func _follow_tool() -> void:
 	if _controller.tool != BuildController.Tool.NONE and _mode_of(_controller.tool) != mode:
+		_is_brief = _mode_of(_controller.tool) == Mode.BUILD
 		choose(_mode_of(_controller.tool))
+	elif _controller.tool == BuildController.Tool.NONE and _is_brief:
+		_is_brief = false
+		if mode == Mode.BUILD:
+			choose(Mode.VIEW)
 	_refresh()
 
 
@@ -160,8 +173,7 @@ func _show_sides() -> void:
 	for of in _sides:
 		for row: HBoxContainer in _sides[of]:
 			var was := row.visible
-			# แถวสร้างกว้างถึงมุมจอ ปุ่มระบบจึงหลบ
-			row.visible = of == mode or of < 0 and mode != Mode.BUILD
+			row.visible = of == mode or of < 0
 			if row.visible and not was and is_inside_tree():
 				row.modulate.a = 0.0
 				row.create_tween().tween_property(row, "modulate:a", 1.0, OPEN_SECONDS)
@@ -197,8 +209,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if key.keycode == KEY_TAB:
 		_press()
-	elif key.keycode == KEY_ESCAPE and mode != Mode.VIEW and _controller.tool == BuildController.Tool.NONE and _build_bar.group < 0 and not has_window.call():
-		# วางเครื่องมือ ปิดตัวเลือก แล้วค่อยกลับไปชมเมือง
+	elif key.keycode == KEY_ESCAPE and mode != Mode.VIEW and _controller.tool == BuildController.Tool.NONE and not has_window.call():
+		# วางเครื่องมือก่อน แล้วค่อยปิดสมุดกลับไปชมเมือง
 		choose(Mode.VIEW)
 	elif FLAG_KEYS.has(key.physical_keycode) and (key.physical_keycode != KEY_V or not cards[&"post"].disabled):
 		_choose_flag(FLAG_KEYS[key.physical_keycode])

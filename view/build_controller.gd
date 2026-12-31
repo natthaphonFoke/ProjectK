@@ -8,6 +8,9 @@ signal preview_changed
 
 enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL, WORKS, TREES, HUNT }
 
+## ขยับไม่เกินกี่จุดและกดไม่นานเกินเท่านี้จึงนับเป็นคลิก
+const CLICK_REACH := 6.0
+const CLICK_MSEC := 350
 const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
 const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
 const ZONE_GOODS: Dictionary[int, Goods.Kind] = {
@@ -159,6 +162,8 @@ var shows_land := false:
 var on_drop: Callable
 var is_ok_at: Callable
 var _hover := NO_CELL
+var _right_at := Vector2.INF
+var _right_since := 0
 var _point := Vector2(NO_CELL)
 var _plan: Building
 var _planned_for := []
@@ -596,7 +601,14 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	# คลิกขวาสั้นๆ วางเครื่องมือลง กดค้างแล้วลากยังหมุนกล้องได้
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.pressed:
+			_right_at = event.position
+			_right_since = Time.get_ticks_msec()
+		elif event.position.distance_to(_right_at) < CLICK_REACH and Time.get_ticks_msec() - _right_since < CLICK_MSEC and tool != Tool.NONE:
+			select_tool(Tool.NONE)
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		select_tool(Tool.NONE)
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
 		toggle_grid()

@@ -126,7 +126,10 @@ func _ready() -> void:
 	_stock_bar.setup(sim, _build)
 	_info.side = $UI/Side
 	_applicant_panel.setup(sim)
-	_target_panel.setup(sim.town)
+	_target_panel.setup(sim)
+	_target_panel.storehouse_requested.connect(func() -> void:
+		_target_panel.hide()
+		_build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.STOREHOUSE))
 	_villager_panel.setup(sim)
 	_person_panel.setup(sim)
 	_villager_panel.person_chosen.connect(func(villager: Villager) -> void:
@@ -137,6 +140,8 @@ func _ready() -> void:
 		_work_panel.hide()
 		_person_panel.open(villager, true))
 	_stock_bar.money_pressed.connect(func() -> void: _work_panel.visible = not _work_panel.visible)
+	_stock_bar.people_pressed.connect(func() -> void: _villager_panel.visible = not _villager_panel.visible)
+	_stock_bar.store_pressed.connect(func() -> void: _target_panel.visible = not _target_panel.visible)
 	_person_panel.watched.connect(_world.watch)
 	_home_panel.setup(sim)
 	_home_panel.chosen.connect(_world.choose)
@@ -284,6 +289,7 @@ func _watch_modes() -> void:
 	var fade := IdleFade.new(parts, func() -> bool:
 		return _modes.mode == ModeBar.Mode.VIEW and not _ring.is_open and not _modes.has_window.call() and _person_panel.person == null and not _home_panel.visible and not _guide.visible and not _alert.visible and not _dock.is_busy())
 	add_child(fade)
+	HudRoom.parts.assign(parts.filter(func(part: Control) -> bool: return part not in [_modes, _info, $UI/Left, $UI/Side]) + $UI/Left.get_children() + $UI/Side.get_children() + _modes.cards.values())
 	($UI/SettingsPanel as SettingsPanel).fade_chosen.connect(func(on: bool) -> void: fade.is_on = on)
 
 
@@ -732,7 +738,7 @@ func _watch_eras() -> void:
 	$UI/VictoryPanel.setup(sim)
 	sim.eras.advanced.connect(func(era: int) -> void:
 		_news.announce(Announcer.Kind.ERA, "ยุคใหม่เริ่มขึ้น", "ที่นี่คือ%sแล้ว" % Eras.NAMES[era])
-		_messages.post("★ ตอนนี้ที่นี่คือ%sแล้ว! สร้างอาคารใหม่ได้ในแถบก่อสร้าง" % Eras.NAMES[era], Kit.TITLE))
+		_messages.post("★ ตอนนี้ที่นี่คือ%sแล้ว! สร้างอาคารใหม่ได้ในสมุดก่อสร้าง" % Eras.NAMES[era], Kit.TITLE))
 	sim.uplift.raised.connect(func(building: Building) -> void:
 		if building.type == BuildingTypes.TOWN_HALL:
 			_messages.post("ศาลากลางหลังใหม่เสร็จแล้ว ช่างจะไล่เปลี่ยนอาคารอื่นทีละหลัง", Kit.TITLE))

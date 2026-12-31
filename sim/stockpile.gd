@@ -34,6 +34,12 @@ var _high: Dictionary[int, int] = {}
 var _wanted: Dictionary[int, bool] = {}
 ## ของที่เจ้าเมืองปิดรับซื้อ ไม่มีใครออกไปหาจนกว่าจะเปิด
 var _closed: Dictionary[int, bool] = {}
+## ของที่เข้าและออกคลังวันนี้ กับเมื่อวาน ใช้บอกผู้เล่นว่าได้และใช้วันละเท่าไร
+var _came: Dictionary[int, int] = {}
+var _went: Dictionary[int, int] = {}
+var _came_before: Dictionary[int, int] = {}
+var _went_before: Dictionary[int, int] = {}
+var _has_a_day := false
 
 
 func _init(start_capacity: int, start: Dictionary[int, int] = START) -> void:
@@ -102,7 +108,7 @@ func overflowing_kinds() -> Array[Goods.Kind]:
 func add(kind: Goods.Kind, count: int) -> int:
 	assert(count >= 0)
 	var accepted := mini(count, free_space(kind))
-	_amounts[kind] += accepted
+	_put_in(kind, accepted)
 	_after_change()
 	return accepted
 
@@ -113,7 +119,7 @@ func add_with_overflow(kind: Goods.Kind, count: int) -> int:
 	var accepted := mini(count, overflow_free_space(kind))
 	if accepted <= 0:
 		return 0
-	_amounts[kind] += accepted
+	_put_in(kind, accepted)
 	_after_change()
 	return accepted
 
@@ -125,14 +131,14 @@ func deliver(kind: Goods.Kind, count: int) -> int:
 	if not allow_overflow:
 		if free_space(kind) == 0:
 			return 0
-		_amounts[kind] += count
+		_put_in(kind, count)
 		_after_change()
 		return count
 	var room := overflow_free_space(kind)
 	if room <= 0:
 		return 0
 	var accepted := mini(count, room)
-	_amounts[kind] += accepted
+	_put_in(kind, accepted)
 	_after_change()
 	return accepted
 
@@ -152,8 +158,31 @@ func spend(cost: Dictionary[int, int]) -> bool:
 		return false
 	for kind in cost:
 		_amounts[kind] -= cost[kind]
+		_went[kind] = _went.get(kind, 0) + cost[kind]
 	_after_change()
 	return true
+
+
+## ได้มาวันละเท่าไร นับจากเมื่อวาน วันแรกนับเท่าที่ผ่านมาของวันนี้
+func made_a_day(kind: Goods.Kind) -> int:
+	return (_came_before if _has_a_day else _came).get(kind, 0)
+
+
+func used_a_day(kind: Goods.Kind) -> int:
+	return (_went_before if _has_a_day else _went).get(kind, 0)
+
+
+func start_day() -> void:
+	_came_before = _came
+	_went_before = _went
+	_came = {}
+	_went = {}
+	_has_a_day = true
+
+
+func _put_in(kind: Goods.Kind, count: int) -> void:
+	_amounts[kind] += count
+	_came[kind] = _came.get(kind, 0) + count
 
 
 func low_target(kind: Goods.Kind) -> int:
@@ -205,6 +234,7 @@ func to_data() -> Dictionary:
 		"amounts": _amounts.duplicate(), "low": _low.duplicate(),
 		"high": _high.duplicate(), "wanted": _wanted.duplicate(),
 		"allow_overflow": allow_overflow, "closed": _closed.duplicate(),
+		"flow": [_came.duplicate(), _went.duplicate(), _came_before.duplicate(), _went_before.duplicate(), _has_a_day],
 	}
 
 
@@ -217,6 +247,12 @@ func load_data(data: Dictionary) -> void:
 	_wanted.merge(data.wanted, true)
 	allow_overflow = data.get("allow_overflow", false)
 	_closed.assign(data.get("closed", {}))
+	var flow: Array = data.get("flow", [{}, {}, {}, {}, false])
+	_came.assign(flow[0])
+	_went.assign(flow[1])
+	_came_before.assign(flow[2])
+	_went_before.assign(flow[3])
+	_has_a_day = flow[4]
 	changed.emit()
 
 

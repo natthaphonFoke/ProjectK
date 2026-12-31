@@ -4671,9 +4671,38 @@ func test_the_top_bar_sorts_goods_into_groups() -> void:
 	check(bar.needed().is_empty(), "nothing is needed before a building is picked")
 	build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.SCHOOL)
 	bar._refresh()
-	check(bar._materials[Goods.Kind.TOOLS].visible and bar._materials[Goods.Kind.TOOLS].caption.text == "เครื่องมือ ขาด 6", "a missing extra shows up beside wood and stone")
+	check(bar._materials[Goods.Kind.TOOLS].visible and bar._materials[Goods.Kind.TOOLS].rest.text == " / 6" and bar._materials[Goods.Kind.TOOLS].dot.color.a > 0.0, "a missing extra shows up beside wood and stone")
 	bar.free()
 	build.free()
+
+
+func test_the_store_knows_what_came_and_went_each_day() -> void:
+	var stock := Stockpile.new(200)
+	var wood := Goods.Kind.WOOD
+	stock.add(wood, 30)
+	stock.spend({wood: 12})
+	check(stock.made_a_day(wood) == 30 and stock.used_a_day(wood) == 12, "the first day counts so far")
+	stock.start_day()
+	stock.add(wood, 5)
+	check(stock.made_a_day(wood) == 30 and stock.used_a_day(wood) == 12, "later days show the whole day before")
+	var copy := Stockpile.new(200)
+	copy.load_data(bytes_to_var(var_to_bytes(stock.to_data())))
+	copy.start_day()
+	check(copy.made_a_day(wood) == 5 and copy.used_a_day(wood) == 0, "and the count survives a save")
+
+
+func test_the_store_window_shows_goods_and_what_to_do_with_them() -> void:
+	Kit.install()
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	var panel := TargetPanel.new()
+	root.add_child(panel)
+	panel.setup(sim)
+	check(panel._rows.size() == Goods.Kind.size(), "every kind has a row")
+	check(panel._rows[Goods.Kind.WOOD].visible and not panel._rows[Goods.Kind.PELT].visible, "but only what the town can get or has is shown")
+	check((panel._rows[Goods.Kind.WOOD].get_child(1).get_child(0) as Label).text.begins_with("%d / %d" % [sim.town.stock.amount(Goods.Kind.WOOD), sim.town.stock.capacity]), "have and room")
+	panel._sell.button_pressed = true
+	check(sim.trade.auto_sell, "the switch sells what is spare")
+	panel.free()
 
 
 func test_the_goal_badge_says_what_is_left() -> void:
@@ -6137,10 +6166,18 @@ func test_one_button_builds_and_flags_come_out_in_danger() -> void:
 	var out := func(name: StringName) -> bool: return (modes.cards[name].get_parent() as Control).visible
 	check(modes.mode == ModeBar.Mode.VIEW and not bar.visible and out.call(&"help") and not out.call(&"attack"), "only small buttons when looking at the town")
 	modes._button.pressed.emit()
-	check(modes.mode == ModeBar.Mode.BUILD and bar.visible and not out.call(&"help"), "one button opens the building tools")
+	check(modes.mode == ModeBar.Mode.BUILD and bar.visible and bar._book.visible and bar.group == BuildBar.FIRST_PAGE, "one button opens the building book")
+	build.select_tool(BuildController.Tool.DECOR, Decor.WELL)
+	check(not bar._book.visible and bar._strip.visible and bar._strip_name.text == Decor.NAMES[Decor.WELL], "the book folds while something is being placed")
+	build.select_tool(BuildController.Tool.NONE)
+	check(bar._book.visible and not bar._strip.visible, "and comes back on the same page")
 	build.select_tool(BuildController.Tool.ROAD)
 	modes._button.pressed.emit()
 	check(modes.mode == ModeBar.Mode.VIEW and build.tool == BuildController.Tool.NONE and not bar.visible, "and puts them away")
+	build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.STOREHOUSE)
+	check(modes.mode == ModeBar.Mode.BUILD and not bar._book.visible, "a tool handed over from elsewhere")
+	build.select_tool(BuildController.Tool.NONE)
+	check(modes.mode == ModeBar.Mode.VIEW, "leaves no book behind")
 	build.select_tool(BuildController.Tool.FLAG_ATTACK)
 	check(modes.mode == ModeBar.Mode.ADVENTURE and build.tool == BuildController.Tool.FLAG_ATTACK, "a flag opens its own row")
 	bar.show_group(2)

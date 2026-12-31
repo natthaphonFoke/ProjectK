@@ -1,29 +1,31 @@
 class_name BuildBar
 extends VBoxContainer
-## เครื่องมือของโหมดสร้างเมือง: แปดหมวดกดด้วยเลข 1 ถึง 8 แล้วตัวเลือกย่อยลอยขึ้นเหนือหมวดนั้น กดซ้ำเพื่อยกเลิก
-## แบ่งซ้ายขวาเท่ากัน ริมซ้ายคือจัดตามช่อง ริมขวาคือรื้อ เว้นกลางไว้ให้ปุ่มโหมด (ModeBar)
+## สมุดก่อสร้าง: ชื่อหมวดเรียงทางซ้าย กดหรือใช้เลข 1 ถึง 8 หน้าขวาเป็นรายการของหมวดนั้น บอกชื่อ ราคา และใช้ทำอะไร
+## เลือกแล้วสมุดพับเหลือแถบเล็กบอกว่ากำลังวางอะไร วางเสร็จกดคลิกขวาหรือ Esc สมุดกางกลับมาหน้าเดิม
 
 ## เปิดหมวดหรือหยิบเครื่องมือจากปุ่มลัด
 signal opened
+signal closed
 
-const TILE := 62.0
-const CHOICE := 58.0
-const SMALL := 54.0
-## ที่ว่างเหนือหมวดสำหรับตัวเลือกย่อย
-const SHELF := 134.0
-## ตัวเลือกย่อยลอยพ้นปุ่มโหมดที่สูงกว่าหมวดข้างๆ
-const LIFT := 26.0
-const EDGE_GAP := 12.0
+const TAB := Vector2(182.0, 35.0)
+const ITEM := Vector2(264.0, 62.0)
+const COLUMNS := 2
+const PAGE_HEIGHT := 334.0
+## ที่ว่างข้างล่างสำหรับปุ่มใหญ่ (ModeBar)
+const ABOVE_BUTTON := 98.0
+## หน้าที่เปิดครั้งแรก
+const FIRST_PAGE := 1
+const TAB_FILL := Color("f3ede4")
 ## ชื่อหมวด ภาพ และสิ่งที่อยู่ในหมวด ตัวเลขคือเครื่องมือ ชื่อคืออาคารหรือของตกแต่ง หมวดแรกมีทางเดินนำหน้า (MAIN_ROADS)
 const GROUPS: Array[Array] = [
-	["ทางเดิน", &"road", []],
+	["ถนนและทางเดิน", &"road", []],
 	["บ้านเมือง", &"homes", [BuildController.Tool.HOMES, BuildController.Tool.UPGRADE, Decor.WELL, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.TRAINING_YARD]],
 	["ไม้และหิน", &"wood", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.MINE]],
 	["อาหารและงานช่าง", &"wheat", [BuildController.Tool.WORKS, BuildingTypes.FARM, BuildingTypes.HUNTER, BuildController.Tool.HUNT, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
 	["ร้านและเมืองใหญ่", &"city", [BuildingTypes.KITCHEN, BuildingTypes.CARVER, BuildingTypes.TAILOR, BuildingTypes.ARMORY, BuildingTypes.HERBALIST, BuildingTypes.INFIRMARY, BuildingTypes.BELL_HALL, BuildingTypes.GUARD_HALL, BuildingTypes.GUILD_HALL, BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.THEATER, BuildingTypes.WATCHTOWER, BuildingTypes.CASTLE]],
 	["ปรับที่ดิน", &"land", [BuildController.Tool.RAISE, BuildController.Tool.LOWER, BuildController.Tool.DIG, BuildController.Tool.FILL]],
 	["ต้นไม้และของตกแต่ง", &"decor", [BuildController.Tool.TREES, Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.STATUE, Decor.FENCE_WOOD, Decor.FENCE_STONE, Decor.PLANTER, Decor.VEGETABLES, Decor.WATTLE_GARDEN, Decor.NOTICE_BOARD, Decor.MARKET_STALL, Decor.FESTIVAL_ARCH, Decor.CAMPFIRE, Decor.HERO_STATUE, Decor.ROSE_ARCH, Decor.SIGNPOST, Decor.BARRELS, Decor.BEEHIVE, Decor.LAUNDRY, Decor.FIREWOOD, Decor.CRATES, Decor.WAGON]],
-	["ของขวัญจากเมืองพี่เมืองน้อง", &"gift", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
+	["ของขวัญเพื่อนบ้าน", &"gift", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
 ]
 ## ชื่อสั้นใต้วงของแต่ละทาง
 const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางขอบไม้", "หินฝังหญ้า", "ถนนหิน", "ถนนใหญ่", "ลานหิน", "ทางขอนไม้", "หินฝังหญ้า", "ถนนหิน"]
@@ -43,115 +45,287 @@ const TOOL_PICTURES: Dictionary[int, StringName] = {
 	BuildController.Tool.ZONE_WOOD: &"zone_wood", BuildController.Tool.ZONE_STONE: &"zone_stone", BuildController.Tool.ZONE_CLEAR: &"zone_clear",
 }
 
+## ปุ่มที่ใช้ตอนกำลังวาง บอกในแถบเล็ก
+const DRAG_KEYS := "กดค้างแล้วลาก   R ขนาด   Shift ลบ"
+const KEYS: Dictionary[int, String] = {
+	BuildController.Tool.ROAD: "กดค้างแล้วลาก   R ขนาด   Shift ลบ", BuildController.Tool.BUILDING: "คลิกเพื่อวาง   R หมุน", BuildController.Tool.DECOR: "คลิกหรือลากเพื่อวาง   R หมุน",
+	BuildController.Tool.DEMOLISH: "ลากคลุมสิ่งที่จะรื้อ", BuildController.Tool.UPGRADE: "คลิกบ้านที่จะยกระดับ",
+	BuildController.Tool.HOMES: DRAG_KEYS, BuildController.Tool.WORKS: DRAG_KEYS, BuildController.Tool.TREES: DRAG_KEYS, BuildController.Tool.HUNT: DRAG_KEYS,
+	BuildController.Tool.RAISE: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.LOWER: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.DIG: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.FILL: "กดค้างแล้วลาก   R ขนาด",
+	BuildController.Tool.ZONE_WOOD: "ลากคลุมต้นไม้", BuildController.Tool.ZONE_STONE: "ลากคลุมก้อนหิน", BuildController.Tool.ZONE_CLEAR: "ลากคลุมเขตที่จะเลิก"}
+
 const HOMES_HINT := "กดค้างแล้วลากเหมือนระบายสี เพื่อเปิดที่ดินให้เช่า ไม่เสียของในคลัง\nคนที่ยังไม่มีบ้านมากางเต็นท์และจ่ายค่าเช่าทุกเย็น เก็บเงินพอแล้วซื้อไม้หินสร้างบ้านเอง\nระบายกว้างได้หลังใหญ่และมีซอยกับลาน วางถนนหรืออาคารทับได้"
 const WORKS_HINT := "ระบายที่ข้างถนนไว้ให้คนทำงาน ชาวบ้านที่มีฝีมือและอยากมีร้านจะมาเปิดเอง\nเลือกจากสิ่งที่เมืองยังขาดกับสิ่งที่คนถนัด วันละร้าน เมื่อของในคลังเหลือพอ"
 
-## หมวดที่เปิดอยู่ -1 คือไม่ได้เปิด
-## ของในเมืองเปลี่ยนแล้วแต่การ์ดยังไม่ได้เขียนใหม่
+## หนึ่งหมวดทางซ้ายของสมุด: ภาพ ชื่อ และเลขปุ่มลัด
+class Tab:
+	extends Button
+	var is_picked := false:
+		set(on):
+			is_picked = on
+			_dress()
+	## กะพริบให้ผู้เล่นใหม่เห็น
+	var is_pointed := false
+
+
+	func _init(picture: Texture2D, title: String, key: String) -> void:
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = TAB
+		var row := HBoxContainer.new()
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 5.0
+		row.offset_right = -7.0
+		row.add_theme_constant_override(&"separation", 6)
+		add_child(row)
+		row.add_child(Kit.image(picture, 32.0))
+		var name := Kit.label(title, 13)
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name)
+		var badge := PanelContainer.new()
+		badge.add_theme_stylebox_override(&"panel", Kit.patch(Color(Kit.SOFT, 0.16), 6, 6, 0))
+		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		badge.add_child(Kit.label(key, 12, Kit.SOFT))
+		row.add_child(badge)
+		for part: Control in [row, row.get_child(0), name, badge]:
+			part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_dress()
+
+
+	func _dress() -> void:
+		var plain := Kit.patch(Kit.PICKED if is_picked else Color.TRANSPARENT, 9)
+		if is_picked:
+			plain.border_width_left = 4
+			plain.border_color = Kit.RING
+		for state: StringName in [&"normal", &"pressed", &"hover_pressed"]:
+			add_theme_stylebox_override(state, plain)
+		add_theme_stylebox_override(&"hover", plain if is_picked else Kit.patch(Color("ffffff"), 9))
+
+
+	func _process(_delta: float) -> void:
+		self_modulate = Color.WHITE
+		modulate = Color(1.0, 0.86, 0.45).lerp(Color.WHITE, 0.5 + 0.5 * sin(Time.get_ticks_msec() / 180.0)) if is_pointed else Color.WHITE
+
+
+## หนึ่งรายการในหน้าสมุด: ภาพ ชื่อ ราคา และประโยคเดียวว่าใช้ทำอะไร
+class Item:
+	extends Button
+	var tool: BuildController.Tool
+	var type: StringName
+	## ลำดับทางเดินใน BuildController.ROADS เฉพาะรายการทาง
+	var choice := -1
+	var price := HBoxContainer.new()
+	## ความคืบหน้าของสิ่งที่ปลดล็อกด้วยไมตรี
+	var progress := Kit.bar(&"red", 6.0)
+	var line := Kit.label("", 12, Kit.SOFT)
+	var is_pointed := false
+	var picture: TextureRect
+	var name_label: Label
+	var _lock := Kit.image(Kit.glyph(&"lock"), 20.0)
+
+
+	func _init(texture: Texture2D, title: String) -> void:
+		toggle_mode = true
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = ITEM
+		clip_contents = true
+		add_theme_stylebox_override(&"normal", Kit.patch(Color("faf7f2"), 11))
+		add_theme_stylebox_override(&"disabled", Kit.patch(Color("f3f3f3"), 11))
+		var row := HBoxContainer.new()
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.offset_left = 6.0
+		row.offset_right = -8.0
+		row.add_theme_constant_override(&"separation", 8)
+		add_child(row)
+		picture = Kit.image(texture, 52.0)
+		row.add_child(picture)
+		picture.add_child(_lock)
+		_lock.position = Vector2(30.0, 28.0)
+		_lock.hide()
+		var words := VBoxContainer.new()
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		words.add_theme_constant_override(&"separation", -1)
+		row.add_child(words)
+		var top := HBoxContainer.new()
+		words.add_child(top)
+		name_label = Kit.label(title, 15)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.clip_text = true
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		top.add_child(name_label)
+		price.add_theme_constant_override(&"separation", 1)
+		top.add_child(price)
+		line.clip_text = true
+		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		words.add_child(line)
+		progress.hide()
+		words.add_child(progress)
+		for part: Control in [row, picture, _lock, words, top, name_label, price, line, progress]:
+			part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+	func set_locked(on: bool) -> void:
+		disabled = on
+		_lock.visible = on
+		price.visible = not on
+		picture.self_modulate = Color(1, 1, 1, 0.45) if on else Color.WHITE
+		Kit.tint(name_label, Kit.SOFT if on else Kit.INK)
+
+
+	func _process(_delta: float) -> void:
+		modulate = Color(1.0, 0.86, 0.45).lerp(Color.WHITE, 0.5 + 0.5 * sin(Time.get_ticks_msec() / 180.0)) if is_pointed else Color.WHITE
+
+
+## ของในเมืองเปลี่ยนแล้วแต่รายการยังไม่ได้เขียนใหม่
 var _is_due := false
+## หมวดที่เปิดอยู่ -1 คือไม่ได้เปิด
 var group := -1
-## มีการ์ดที่ชี้ให้ผู้เล่นใหม่เห็นอยู่ไหม
+## มีรายการที่ชี้ให้ผู้เล่นใหม่เห็นอยู่ไหม
 var is_pointing: bool:
 	get:
 		return _pointed != null
 var _controller: BuildController
-## ทุกวงที่เลือกเครื่องมือได้
-var _cards: Array[ToolCard] = []
-var _tabs: Array[ToolCard] = []
-## ตัวเลือกย่อยของแต่ละหมวด
+## ทุกรายการที่เลือกเครื่องมือได้
+var _cards: Array[Item] = []
+var _tabs: Array[Tab] = []
+## รายการของแต่ละหมวด
 var _members: Array[Array] = []
-var _rows: Array[HBoxContainer] = []
-var _shelf := Control.new()
-var _grid: ToolCard
-## การ์ดที่กำลังชี้ให้ผู้เล่นใหม่เห็น
-var _pointed: ToolCard
+var _pages: Array[GridContainer] = []
+var _book := PanelContainer.new()
+var _scroll := ScrollContainer.new()
+## แถบเล็กตอนกำลังวาง
+var _strip := PanelContainer.new()
+var _strip_picture := Kit.image(null, 34.0)
+var _strip_name := Kit.label("", 15, StockBar.CREAM)
+var _strip_price := HBoxContainer.new()
+var _strip_keys := Kit.label("", 13, StockBar.DIM)
+var _grid: Button
+var _eraser: Item
+## หน้าที่เปิดล่าสุด เปิดสมุดครั้งหน้าอยู่ที่เดิม
+var _last := FIRST_PAGE
+## รายการที่กำลังชี้ให้ผู้เล่นใหม่เห็น
+var _pointed: Item
 
 
 func setup(controller: BuildController) -> void:
 	_controller = controller
+	alignment = BoxContainer.ALIGNMENT_END
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override(&"separation", 0)
-	_shelf.custom_minimum_size.y = SHELF
-	_shelf.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_shelf)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override(&"separation", 12)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(row)
-	_grid = _add_small(row, Kit.tile(&"tile_grid"), "G", controller.toggle_grid)
-	if not controller.pick_point.is_valid():
-		# ยังกินที่เท่าเดิม กลางแถบจึงตรงกับปุ่มโหมด
-		_grid.modulate.a = 0.0
-		_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for i in GROUPS.size():
-		if i == GROUPS.size() / 2:
-			var gap := Control.new()
-			gap.custom_minimum_size.x = ModeBar.GAP
-			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.add_child(gap)
-		var tab := ToolCard.new(Kit.tile("tile_" + GROUPS[i][1]), TILE, str(i + 1))
-		tab.toggle_mode = false
-		tab.tooltip_text = "%s (%d)" % [GROUPS[i][0], i + 1]
-		tab.pressed.connect(toggle_group.bind(i))
-		row.add_child(tab)
-		_tabs.append(tab)
-		_add_choices(i)
-	var eraser := ToolCard.new(Kit.tile(&"card_demolish"), SMALL, "9")
-	eraser.tool = BuildController.Tool.DEMOLISH
-	_add_card(row, eraser)
+	_create_book()
+	_create_strip()
+	var gap := Control.new()
+	gap.custom_minimum_size.y = ABOVE_BUTTON
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(gap)
 	controller.tool_changed.connect(_refresh)
-	# ของในเมืองเปลี่ยนได้หลายครั้งในเฟรมเดียว เขียนการ์ดใหม่ครั้งเดียวพอ
+	# ของในเมืองเปลี่ยนได้หลายครั้งในเฟรมเดียว เขียนรายการใหม่ครั้งเดียวพอ
 	for news: Signal in [controller.town.stock.changed, controller.town.changed, controller.sim.region.changed, controller.sim.trade.changed]:
 		news.connect(func() -> void: _is_due = true)
 	show_group(-1)
-	_refresh()
 
 
-func _add_choices(index: int) -> void:
+func _create_book() -> void:
+	_book.theme_type_variation = &"WindowPanel"
+	_book.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add_child(_book)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override(&"separation", 8)
+	_book.add_child(column)
+	column.add_child(Kit.header("สมุดก่อสร้าง", closed.emit, "ปิดสมุด (Esc)", Kit.picture(&"mode_build"), Kit.LINE_BROWN))
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override(&"separation", 12)
+	column.add_child(body)
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override(&"separation", 2)
+	var shelf := PanelContainer.new()
+	shelf.add_theme_stylebox_override(&"panel", Kit.patch(TAB_FILL, 11, 5, 5))
+	shelf.add_child(side)
+	body.add_child(shelf)
+	_scroll.custom_minimum_size = Vector2(ITEM.x * COLUMNS + 22.0, PAGE_HEIGHT)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(_scroll)
+	var pages := VBoxContainer.new()
+	_scroll.add_child(pages)
+	for i in GROUPS.size():
+		var tab := Tab.new(Kit.picture("tile_" + GROUPS[i][1]), GROUPS[i][0], str(i + 1))
+		tab.pressed.connect(show_group.bind(i))
+		side.add_child(tab)
+		_tabs.append(tab)
+		_add_choices(pages, i)
+	var tools := HBoxContainer.new()
+	tools.add_theme_constant_override(&"separation", 4)
+	side.add_child(tools)
+	_grid = Kit.button("ตามช่อง G", Kit.glyph(&"grid"), _controller.toggle_grid, 13)
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_grid.visible = _controller.pick_point.is_valid()
+	tools.add_child(_grid)
+	var erase := Kit.button("รื้อ 9", Kit.picture(&"card_demolish"), func() -> void: _choose(_eraser), 13)
+	erase.tooltip_text = "รื้อ (9)\nลากคลุมสิ่งที่จะรื้อ"
+	erase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tools.add_child(erase)
+	_eraser = Item.new(Kit.picture(&"card_demolish"), TOOL_NAMES[BuildController.Tool.DEMOLISH])
+	_eraser.tool = BuildController.Tool.DEMOLISH
+	_eraser.hide()
+	side.add_child(_eraser)
+	_cards.append(_eraser)
+
+
+## แถบไม้เข้มแบบเดียวกับแถบของ
+func _create_strip() -> void:
+	var wood := Kit.patch(StockBar.WOOD, 16, 12, 5)
+	wood.set_border_width_all(1)
+	wood.border_color = StockBar.RIM
+	_strip.add_theme_stylebox_override(&"panel", wood)
+	_strip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add_child(_strip)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override(&"separation", 4)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shelf.add_child(row)
-	_rows.append(row)
-	var members: Array[ToolCard] = []
+	row.add_theme_constant_override(&"separation", 10)
+	_strip.add_child(row)
+	row.add_child(_strip_picture)
+	row.add_child(_strip_name)
+	row.add_child(_strip_price)
+	row.add_child(_strip_keys)
+	var back := Kit.button("กลับไปที่สมุด", null, _controller.select_tool.bind(BuildController.Tool.NONE), 13)
+	back.tooltip_text = "คลิกขวาหรือ Esc"
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(back)
+
+
+func _add_choices(pages: Control, index: int) -> void:
+	var page := GridContainer.new()
+	page.columns = COLUMNS
+	page.add_theme_constant_override(&"h_separation", 6)
+	page.add_theme_constant_override(&"v_separation", 6)
+	pages.add_child(page)
+	_pages.append(page)
+	var members: Array[Item] = []
 	if index == 0:
 		for i: int in MAIN_ROADS:
-			var road := ToolCard.new(Kit.tile("card_road_%d" % i), CHOICE, "", ROAD_NAMES[i])
+			var road := Item.new(Kit.picture("card_road_%d" % i), ROAD_NAMES[i])
 			road.tool = BuildController.Tool.ROAD
 			road.choice = i
-			members.append(_add_card(row, road))
+			members.append(_add_card(page, road))
 	for item: Variant in GROUPS[index][2]:
 		var is_type := item is StringName
 		# ปราสาทเป็นของเมืองใหญ่เมืองอื่น เมืองเก่าที่เริ่มสร้างไว้แล้วยังเห็นอยู่
 		if is_type and item == BuildingTypes.CASTLE and _controller.sim.eras.is_endless and _controller.sim.eras.castle() == null:
 			continue
-		var title: String = _name_of(item) if is_type else TOOL_NAMES[item]
-		var card := ToolCard.new(Kit.tile("card_" + (item if is_type else TOOL_PICTURES[item])), CHOICE, "", title)
+		var card := Item.new(Kit.picture("card_" + (item if is_type else TOOL_PICTURES[item])), _name_of(item) if is_type else TOOL_NAMES[item])
 		card.tool = item if not is_type else BuildController.Tool.DECOR if Decor.NAMES.has(item) else BuildController.Tool.BUILDING
 		card.type = item if is_type else &""
-		members.append(_add_card(row, card))
+		members.append(_add_card(page, card))
 	_members.append(members)
 
 
-func _add_card(row: Control, card: ToolCard) -> ToolCard:
-	card.size_flags_vertical = Control.SIZE_SHRINK_END
+func _add_card(page: Control, card: Item) -> Item:
 	card.pressed.connect(_choose.bind(card))
-	row.add_child(card)
+	page.add_child(card)
 	_cards.append(card)
 	return card
 
 
-func _add_small(row: Control, picture: Texture2D, key: String, action: Callable) -> ToolCard:
-	var card := ToolCard.new(picture, SMALL, key)
-	card.size_flags_vertical = Control.SIZE_SHRINK_END
-	card.toggle_mode = false
-	if action.is_valid():
-		card.pressed.connect(action)
-	row.add_child(card)
-	return card
-
-
-func _choose(card: ToolCard) -> void:
+func _choose(card: Item) -> void:
 	if _is_active(card):
 		_controller.select_tool(BuildController.Tool.NONE)
 	elif card.choice >= 0:
@@ -160,26 +334,32 @@ func _choose(card: ToolCard) -> void:
 		_controller.select_tool(card.tool, card.type)
 
 
-## กดหมวดที่เปิดอยู่ซ้ำคือปิดและวางเครื่องมือลง
+## ปุ่มเลข: กำลังวางอยู่ก็กลับมาที่สมุดหน้านั้น
 func toggle_group(index: int) -> void:
-	if group == index:
-		if _members[index].any(_is_active):
-			_controller.select_tool(BuildController.Tool.NONE)
-		show_group(-1)
-	else:
-		show_group(index)
+	if _controller.tool != BuildController.Tool.NONE:
+		_controller.select_tool(BuildController.Tool.NONE)
+	show_group(index)
+
+
+## เปิดสมุดที่หน้าล่าสุด
+func open() -> void:
+	show_group(_last)
 
 
 func show_group(index: int) -> void:
+	var is_new := index != group
 	group = index
 	if index >= 0:
+		_last = index
 		opened.emit()
-	for i in _rows.size():
-		_rows[i].visible = i == group
+	for i in _pages.size():
+		_pages[i].visible = i == group
+	if is_new:
+		_scroll.scroll_vertical = 0
 	_refresh()
 
 
-## กะพริบตัวเลือกนี้ ถ้าหมวดยังไม่เปิดจะกะพริบที่หมวด ไม่ใส่อะไรคือเลิกชี้
+## กะพริบรายการนี้ ถ้ายังไม่เปิดหน้านั้นจะกะพริบที่ชื่อหมวด ไม่ใส่อะไรคือเลิกชี้
 func point_at(tool := BuildController.Tool.NONE, type: StringName = &"") -> void:
 	_pointed = null
 	for card in _cards:
@@ -196,25 +376,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if number >= 0 and number < GROUPS.size():
 		toggle_group(number)
 	elif key.physical_keycode == KEY_9:
-		_choose(_cards.back())
+		_choose(_eraser)
 		opened.emit()
-	elif key.keycode == KEY_ESCAPE and _controller.tool == BuildController.Tool.NONE:
-		# กดครั้งแรกวางเครื่องมือลง กดอีกครั้งปิดตัวเลือก
-		show_group(-1)
 
 
 func _process(_delta: float) -> void:
-	if _is_due:
+	if _is_due and visible:
 		_refresh()
-	if group < 0:
-		return
-	# กลางตัวเลือกตรงกับหมวด แต่ไม่ล้นจอ
-	var row := _rows[group]
-	row.reset_size()
-	var left := _shelf.global_position.x
-	var middle := _tabs[group].global_position.x + _tabs[group].size.x / 2.0
-	var from := clampf(middle - row.size.x / 2.0, EDGE_GAP, maxf(get_viewport_rect().size.x - row.size.x - EDGE_GAP, EDGE_GAP))
-	row.position = Vector2(from - left, SHELF - row.size.y - LIFT)
 
 
 static func _name_of(type: StringName) -> String:
@@ -254,24 +422,52 @@ static func _hint(tool: BuildController.Tool, type: StringName) -> String:
 	return BuildingTypes.HINTS.get(type if type else &"upgrade" if tool == BuildController.Tool.UPGRADE else &"", "")
 
 
-func _is_active(card: ToolCard) -> bool:
+func _is_active(card: Item) -> bool:
 	return card.tool == _controller.tool and card.type == _controller.building_type and (card.choice < 0 or card.choice == _controller.road_choice)
 
 
 func _refresh() -> void:
 	_is_due = false
+	var is_placing := _controller.tool != BuildController.Tool.NONE
+	_book.visible = group >= 0 and not is_placing
+	_strip.visible = is_placing
 	for i in _tabs.size():
-		_tabs[i].is_picked = i == group or _members[i].any(_is_active)
+		_tabs[i].is_picked = i == group
 		_tabs[i].is_pointed = _pointed != null and i != group and _pointed in _members[i]
-	_grid.is_picked = _controller.on_grid
+	_grid.text = "ตามช่อง G" if _controller.on_grid else "อิสระ G"
 	_grid.tooltip_text = "จัดตามช่อง (G)\n%s" % ("ตอนนี้วางตรงตามช่อง กดเพื่อวางอิสระ" if _controller.on_grid else "ตอนนี้วางอิสระ กดเพื่อวางตรงตามช่อง")
 	for card in _cards:
 		card.set_pressed_no_signal(_is_active(card))
 		card.is_pointed = card == _pointed
 		_fill(card)
+	if is_placing:
+		_fill_strip()
+	reset_size()
 
 
-func _fill(card: ToolCard) -> void:
+func _fill_strip() -> void:
+	var tool := _controller.tool
+	var type := _controller.building_type
+	var cost: Dictionary[int, int] = {}
+	_strip_name.text = "ย้ายไปที่ใหม่" if _controller.is_moving() else TOOL_NAMES.get(tool, "")
+	_strip_picture.texture = null
+	for card in _cards:
+		if _is_active(card):
+			_strip_picture.texture = card.picture.texture
+			_strip_name.text = ("ย้าย" if _controller.is_moving() else "") + card.name_label.text
+			cost = cost_of(tool, type, _controller.town)
+	_strip_picture.visible = _strip_picture.texture != null
+	if tool == BuildController.Tool.ROAD:
+		_strip_name.text = BuildController.ROADS[_controller.road_choice][0]
+	_strip_price.visible = not cost.is_empty() and not _controller.is_moving()
+	Kit.fill_price(_strip_price, cost, 14, 0, _controller.town.stock)
+	for part in _strip_price.get_children():
+		if part is Label:
+			Kit.tint(part, StockBar.ON_WOOD[Kit.BAD if part.get_theme_color(&"font_color") == Kit.BAD else Kit.INK])
+	_strip_keys.text = KEYS.get(tool, "")
+
+
+func _fill(card: Item) -> void:
 	var cost := cost_of(card.tool, card.type, _controller.town)
 	var name: String = BuildController.ROADS[card.choice][0] if card.choice >= 0 else _name_of(card.type) if card.type else TOOL_NAMES[card.tool]
 	if card.tool == BuildController.Tool.DEMOLISH:
@@ -307,7 +503,6 @@ func _fill(card: ToolCard) -> void:
 			Kit.fill_price(card.price, cost, 12, coins, _controller.town.stock)
 			if coins > _controller.sim.trade.coins:
 				Kit.tint(card.price.get_child(1), Kit.BAD)
-		card.fit()
 	var words := PackedStringArray([name])
 	if not cost.is_empty():
 		words[0] += "  %s%s" % ["เริ่มที่ " if card.tool == BuildController.Tool.HOMES else "ช่องละ " if BuildController.LAND_WORKS.has(card.tool) else "", Goods.describe(cost)]
@@ -318,4 +513,6 @@ func _fill(card: ToolCard) -> void:
 	var hint := _hint(card.tool, card.type)
 	if hint:
 		words.append(hint)
+	card.line.text = note if note else hint.get_slice("\n", 0)
+	Kit.tint(card.line, Kit.WARN if is_locked else Kit.SOFT)
 	card.tooltip_text = "\n".join(words)

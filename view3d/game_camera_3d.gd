@@ -64,6 +64,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			yaw -= event.relative.x * 0.35
 			pitch = clampf(pitch + event.relative.y * 0.25, PITCH_MIN, PITCH_MAX)
 	elif event is InputEventMouseButton and event.pressed:
+		# หน้าต่างที่เลื่อนจนสุดแล้วปล่อยลูกกลิ้งหลุดมาถึงตรงนี้ เมาส์อยู่บนหน้าต่างหรือปุ่มจึงไม่ซูม
+		if get_viewport().gui_get_hovered_control() != null:
+			return
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			distance = maxf(distance / 1.12, DISTANCE_MIN)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:

@@ -410,8 +410,8 @@ static func _dress_theme(made: Theme) -> void:
 		_ink_button(made, kind)
 	made.set_icon(&"checked", &"CheckBox", _small(&"check_on", 24))
 	made.set_icon(&"unchecked", &"CheckBox", _small(&"check_off", 24))
-	made.set_icon(&"checked", &"CheckButton", _small(&"switch_on", 46))
-	made.set_icon(&"unchecked", &"CheckButton", _small(&"switch_off", 46))
+	made.set_icon(&"checked", &"CheckButton", _small(&"switch_on", 46, true))
+	made.set_icon(&"unchecked", &"CheckButton", _small(&"switch_off", 46, true))
 	made.set_stylebox(&"background", &"ProgressBar", _flat(Color("e4e8ed"), 8))
 	made.set_stylebox(&"fill", &"ProgressBar", _flat(BARS[&"brass"], 8))
 	made.set_stylebox(&"slider", &"HSlider", _flat(Color("e0e5ea"), 5, 0, 4))
@@ -440,8 +440,14 @@ static func _ink_button(made: Theme, kind: StringName) -> void:
 
 
 ## ไอคอนในธีมวาดเท่าขนาดภาพเสมอ จึงย่อไว้ก่อน แต่เก็บความละเอียดเดิม
-static func _small(name: StringName, width: int) -> ImageTexture:
-	var source := glyph(name)
-	var made := ImageTexture.create_from_image(source.get_image())
+## is_tight ตัดที่ว่างบนล่างออก แถวที่มีสวิตช์จึงไม่สูงเกิน
+static func _small(name: StringName, width: int, is_tight := false) -> ImageTexture:
+	var source := glyph(name).get_image()
+	if is_tight:
+		var used := source.get_used_rect()
+		source = source.get_region(Rect2i(0, used.position.y, source.get_width(), used.size.y))
+		# ภาพที่ตัดมาไม่มีขนาดย่อย ถ้าไม่สร้างใหม่จะวาดออกมาว่าง
+		source.generate_mipmaps()
+	var made := ImageTexture.create_from_image(source)
 	made.set_size_override(Vector2i(width, roundi(width * float(source.get_height()) / source.get_width())))
 	return made
