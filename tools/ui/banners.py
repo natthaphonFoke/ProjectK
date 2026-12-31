@@ -350,11 +350,7 @@ def between(a, ys, xs):
 def painted(name):
     """ลงเส้นสีน้ำตาลหม่นบางๆ แทนเส้นดำ แล้วระบายทับให้เห็นรอยพู่กันและขอบสั่นนิดๆ เหมือนวาดมือ"""
     kept, icons.LINE = icons.LINE, np.array([0.33, 0.24, 0.25], np.float32)
-    color = icons.shoot()
-    icons.flatten(True)
-    flat = icons.shoot('flat')
-    icons.flatten(False)
-    im = icons.inked(color, flat, icons.shoot('normal'), icons.shoot('depth'), 3, 0.42)
+    im = icons.inked(icons.shoot(), icons.shoot('normal'), icons.shoot('depth'), 3, 0.42)
     icons.LINE = kept
     a = np.array(im).astype(np.float32)
     high, wide = a.shape[:2]

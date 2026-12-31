@@ -9,7 +9,7 @@ from mathutils import Matrix, Vector
 from PIL import Image, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
-OUT, MODELS = os.environ.get('ICONS_OUT') or os.path.join(ROOT, 'assets/ui/pictures'), os.path.join(ROOT, 'assets/models')
+OUT, MODELS = os.path.join(ROOT, 'assets/ui/pictures'), os.path.join(ROOT, 'assets/models')
 WIDE, HIGH, ZOOM = 256, 320, 2
 SETTINGS = '[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\ncompress/mode=0\nmipmaps/generate=true\nprocess/fix_alpha_border=true\ndetect_3d/compress_to=0\n'
 LINE = np.array([0.155, 0.115, 0.125], np.float32)
@@ -575,7 +575,7 @@ PROP_CARDS = {
     'market_stall': ('p_market_stall', 1.72, 1.85, math.radians(14), (200, 150, 78), (88, 126, 100)),
     'festival_arch': ('p_festival_arch', 1.76, 2.15, math.radians(8), (168, 88, 72), (82, 130, 118)),
     'campfire_camp': ('p_campfire_camp', 1.66, 1.45, math.radians(12), (142, 88, 66), (88, 118, 92)),
-    'hero_statue': ('p_hero_statue', 1.30, 2.70, math.radians(24), (134, 138, 143), (134, 138, 143)),
+    'hero_statue': ('p_hero_statue', 1.60, 3.30, math.radians(24), (134, 138, 143), (134, 138, 143)),
 }
 
 
@@ -1151,6 +1151,40 @@ def _(c, name):
         c.cone((x, y, z), r, r, 0.03, (240, 176, 50), 26, top=(255, 224, 120))
 
 
+def person(c, x, y, coat, hat, skin=(248, 210, 176), size=1.0, hair=(134, 92, 62), nod=0.0, turn=0.0, long=False):
+    """คนตัวเล็กไหล่มน หน้ากลม หมวกปีกอ่อน ไม่มีเหลี่ยม"""
+    c.moves.append(Matrix.Translation((x, y, 0)) @ Matrix.Rotation(math.radians(45 + turn), 4, 'Z') @ Matrix.Scale(size, 4))
+    c.lathe([(0.0, 0.0), (0.30, 0.0), (0.37, 0.04), (0.385, 0.14), (0.36, 0.30), (0.31, 0.45), (0.23, 0.57), (0.12, 0.64), (0.0, 0.65)], coat)
+    for s in (-1, 1):
+        c.rod((s * 0.22, -0.03, 0.50), (s * 0.33, -0.10, 0.22), 0.095, mixed(coat, (60, 40, 50), 0.12), 0.085)
+        c.ball((s * 0.22, -0.03, 0.50), 0.098, mixed(coat, (60, 40, 50), 0.12))
+        c.ball((s * 0.335, -0.115, 0.18), 0.085, skin)
+    # ผ้าพันคอ
+    c.ball((0, -0.01, 0.60), (0.215, 0.205, 0.085), mixed(hat, (255, 250, 236), 0.45), detail=3)
+    c.moves.append(c.moves[-1] @ Matrix.Translation((0, 0, 0.62)) @ Matrix.Rotation(math.radians(nod), 4, 'Y'))
+    c.ball((0, 0, 0.34), (0.355, 0.33, 0.325), skin, detail=4)
+    c.ball((0, 0.075, 0.40), (0.375, 0.315, 0.335), hair, detail=4)
+    for s in (-1, 1):
+        # ปอยผมข้างแก้ม แล้วตาและแก้ม
+        c.ball((s * 0.31, -0.06, 0.29 if long else 0.36), (0.085, 0.13, 0.22 if long else 0.13), hair, detail=3)
+        c.ball((s * 0.125, -0.305, 0.325), (0.040, 0.030, 0.056), (74, 50, 46), detail=3)
+        c.ball((s * 0.213, -0.262, 0.235), (0.066, 0.030, 0.042), (244, 164, 146), detail=3)
+    for i in range(17):
+        a = (i / 16 - 0.5) * 1.9
+        c.ball((0.066 * math.sin(a), -0.318, 0.235 - 0.045 * math.cos(a)), 0.010, (158, 92, 80))
+    lean = Matrix.Translation((0, 0.07, 0.50)) @ Matrix.Rotation(math.radians(-15), 4, 'X') @ Matrix.Scale(0.94, 4)
+    c.lathe([(0.20, -0.02), (0.42, -0.045), (0.525, -0.085), (0.545, -0.075), (0.50, -0.035), (0.38, 0.02), (0.315, 0.05), (0.30, 0.13), (0.265, 0.22), (0.18, 0.285), (0.08, 0.305), (0.0, 0.308)], hat, lean)
+    c.lathe([(0.326, 0.035), (0.332, 0.05), (0.324, 0.10), (0.309, 0.115)], mixed(coat, (255, 246, 230), 0.25), lean)
+    c.moves.pop()
+    c.moves.pop()
+
+
+@icon('people', thing=True, tilt=13.0)
+def _(c, name):
+    person(c, 0.31, 0.37, (92, 144, 192), (210, 160, 98), hair=(226, 178, 104), nod=-6, turn=14, long=True, size=0.95)
+    person(c, -0.33, -0.33, (212, 98, 82), (244, 208, 120), nod=5, turn=-10)
+
+
 @icon('card_demolish', thing=True)
 def _(c, name):
     c.box((-0.38, 0, 0), (0.80, 0.86, 0.48), (252, 250, 244))
@@ -1297,6 +1331,23 @@ def _(c, name):
     c.moves.pop()
 
 
+@icon('mode_talk', wide=3.1)
+def _(c, name):
+    """สองคนคุยกัน มีป้ายคำพูด: พูดคุย"""
+    lawn(c, lambda x, y: abs(x + y) > 0.36, 320)
+    person(c, 0.40, 0.40, (92, 144, 192), (210, 160, 98), size=0.86, hair=(226, 178, 104), turn=24, long=True)
+    person(c, -0.40, -0.40, (212, 98, 82), (244, 208, 120), size=0.86, turn=-24)
+    c.moves.append(Matrix.Translation((0.0, 0.0, 1.42)) @ Matrix.Rotation(math.radians(45), 4, 'Z'))
+    shape = []
+    for x, z, start in ((0.44, 0.60, 0), (-0.44, 0.60, 90), (-0.44, 0.22, 180), (0.44, 0.22, 270)):
+        shape += [(x + 0.17 * math.cos(math.radians(start + 15 * i)), z + 0.17 * math.sin(math.radians(start + 15 * i))) for i in range(7)]
+    c.wall(shape, 0.12, WHITE)
+    c.wall([(-0.20, 0.10), (0.08, 0.10), (-0.22, -0.20)], 0.12, WHITE)
+    for i in range(3):
+        c.ball((-0.30 + i * 0.30, -0.075, 0.41), (0.082, 0.04, 0.082), ((72, 132, 196), GOLD, RED)[i], detail=3)
+    c.moves.pop()
+
+
 @icon('mode_care', wide=2.98)
 def _(c, name):
     """สมุดบัญชีกับกองเหรียญหน้าศาลา: ดูแลเมือง"""
@@ -1320,9 +1371,9 @@ def stage():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.render.engine = 'CYCLES'
-    scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = 'CPU', 14, True
+    scene.cycles.device, scene.cycles.samples, scene.cycles.use_denoising = 'CPU', 40, True
     scene.cycles.max_bounces, scene.cycles.diffuse_bounces = 3, 2
-    scene.render.threads_mode, scene.render.threads = 'FIXED', int(os.environ.get('ICONS_THREADS') or max(1, (os.cpu_count() or 4) - 1))
+    scene.render.threads_mode, scene.render.threads = 'FIXED', max(1, (os.cpu_count() or 4) - 1)
     scene.render.film_transparent = True
     scene.render.resolution_x, scene.render.resolution_y = WIDE * ZOOM, HIGH * ZOOM
     scene.render.image_settings.file_format, scene.render.image_settings.color_mode, scene.render.image_settings.color_depth = 'PNG', 'RGBA', '16'
@@ -1391,30 +1442,12 @@ def layer(kind):
     return paint
 
 
-def flatten(on):
-    """สลับวัสดุทุกชิ้นเป็นสีเรียบไม่มีแสง ใช้หาสีพื้นของแต่ละช่องสี"""
-    for paint in bpy.data.materials:
-        if not paint.use_nodes or 'Principled BSDF' not in paint.node_tree.nodes:
-            continue
-        nodes, links = paint.node_tree.nodes, paint.node_tree.links
-        base, out = nodes['Principled BSDF'], next(n for n in nodes if n.type == 'OUTPUT_MATERIAL')
-        glow = nodes.get('flat')
-        if glow is None:
-            glow = nodes.new('ShaderNodeEmission')
-            glow.name = 'flat'
-            if base.inputs['Base Color'].links:
-                links.new(base.inputs['Base Color'].links[0].from_socket, glow.inputs[0])
-            else:
-                glow.inputs[0].default_value = base.inputs['Base Color'].default_value
-        links.new((glow if on else base).outputs[0], out.inputs[0])
-
-
 def shoot(kind=None):
     scene = bpy.context.scene
     path = os.path.join(tempfile.gettempdir(), f'icon_{os.getpid()}.png')
-    scene.view_layers[0].material_override = layer(kind) if kind in ('normal', 'depth') else None
-    scene.cycles.samples, scene.cycles.use_denoising = (4, False) if kind else (14, True)
-    scene.view_settings.view_transform = 'Raw' if kind in ('normal', 'depth') else 'Standard'
+    scene.view_layers[0].material_override = layer(kind) if kind else None
+    scene.cycles.samples, scene.cycles.use_denoising = (4, False) if kind else (40, True)
+    scene.view_settings.view_transform = 'Raw' if kind else 'Standard'
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
     picture = bpy.data.images.load(path)
@@ -1458,35 +1491,21 @@ def grown(mask, r):
     return out
 
 
-GREY = np.array([0.3, 0.59, 0.11], np.float32)
-# สามน้ำหนักของงานวาด: เงา สีจริง แสง
-SHADE, SHINE = np.array([0.56, 0.55, 0.72], np.float32), 0.30
-
-
-def toned(color, flat, solid):
-    """ระบายใหม่เป็นภาพกราฟิก: ช่องสีเรียบ เงาก้อนเดียวขอบคม และแถบแสงหนึ่งแถบ ไม่เหลือการไล่แสงแบบภาพถ่ายโมเดล"""
-    body = np.maximum(smooth(solid, 1.6), 1e-3)
-    lit = smooth((color[..., :3] @ GREY) / np.maximum(flat @ GREY, 0.04) * solid, 1.6) / body
-    dark, light = 1 - ramp(lit, 0.70, 0.76), ramp(lit, 1.13, 1.17)
-    grey = (flat @ GREY)[..., None]
-    base = np.clip(grey + (flat - grey) * 1.10, 0, 1)
-    shade = base * SHADE
-    shine = base + (np.array([1.0, 0.97, 0.86], np.float32) - base) * SHINE
-    rgb = base + (shine - base) * light[..., None]
-    return rgb + (shade - rgb) * dark[..., None]
-
-
-def inked(color, flat, normal, depth, rim=5, fine=1.0):
-    """ระบายเป็นช่องสี แล้วลงเส้นเข้ม: หนาที่ขอบนอก บางที่ของบังกันและรอยพับ"""
+def inked(color, normal, depth, rim=4, fine=1.0):
+    """สีสดขึ้นนิด แล้วลงเส้นเข้ม: หนาที่ขอบนอก บางที่ของบังกันและรอยพับ"""
     alpha = color[..., 3]
+    rgb = np.where(alpha[..., None] > 0.003, color[..., :3], 0)
+    grey = rgb @ np.array([0.3, 0.59, 0.11], np.float32)
+    rgb = grey[..., None] + (rgb - grey[..., None]) * 1.08
+    rgb = np.clip(rgb, 0, 1)
+    rgb = rgb * 0.82 + (rgb * rgb * (3 - 2 * rgb)) * 0.18
     solid = (alpha > 0.5).astype(np.float32)
-    rgb = np.clip(toned(color, np.where(alpha[..., None] > 0.003, flat[..., :3], 0), solid), 0, 1)
     away = slope(smooth(depth[..., 0] * solid, 1.3))
     # พื้นเอียงก็ไกลออกไปเรื่อยๆ ตัดส่วนนั้นออก เหลือเฉพาะจุดที่ของชิ้นหนึ่งบังอีกชิ้น
     away = away - (1 - grown(1 - away, 5))
     jump = ramp(away, 0.0022, 0.0075) * solid
     fold = ramp(slope(smooth(normal[..., :3] * solid[..., None], 1.3)), 0.11, 0.26) * solid
-    inner = np.clip(np.maximum(jump * 0.95, fold * 0.55) * fine, 0, 0.95)
+    inner = np.clip(np.maximum(jump * 0.72, fold * 0.34) * fine, 0, 0.76)
     rgb = rgb * (1 - inner[..., None]) + LINE * inner[..., None]
     around = grown(np.clip(alpha, 0, 1), rim)
     body = np.clip(alpha, 0, 1)
@@ -1530,11 +1549,7 @@ def main():
             aim_at(set(bpy.context.scene.collection.objects) - keep, options.get('turn', 0.0), options.get('tilt', 33.0))
         else:
             aim(options.get('wide', 3.30), options.get('lift', 0.0), options.get('tilt', 33.0))
-        color = shoot()
-        flatten(True)
-        flat = shoot('flat')
-        flatten(False)
-        save(name, inked(color, flat, shoot('normal'), shoot('depth'), options.get('rim', 5), options.get('fine', 1.0)))
+        save(name, inked(shoot(), shoot('normal'), shoot('depth'), options.get('rim', 4), options.get('fine', 1.0)))
         for thing in set(bpy.context.scene.collection.objects) - keep:
             bpy.data.objects.remove(thing)
         print('done', name, flush=True)

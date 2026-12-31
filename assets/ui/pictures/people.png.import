@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d0o1xrtniwacs"
-path="res://.godot/imported/foe_ogre.svg-1aa3acc60e2a605a397dd422fc1c715c.ctex"
+uid="uid://bb5yrsl8s56wp"
+path="res://.godot/imported/people.png-68daadb88627f194493d4cec6eec2462.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/portraits/foe_ogre.svg"
-dest_files=["res://.godot/imported/foe_ogre.svg-1aa3acc60e2a605a397dd422fc1c715c.ctex"]
+source_file="res://assets/ui/pictures/people.png"
+dest_files=["res://.godot/imported/people.png-68daadb88627f194493d4cec6eec2462.ctex"]
 
 [params]
 
@@ -24,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
@@ -41,6 +41,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=0
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

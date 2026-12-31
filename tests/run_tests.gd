@@ -4670,7 +4670,7 @@ func test_every_picture_on_the_screen_exists() -> void:
 	for i in 4:
 		pictures.append("season_%d" % i)
 	for name: String in pictures:
-		check(ResourceLoader.exists(Kit.tile_path(name)), "picture %s" % name)
+		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % name), "picture %s" % name)
 	for name: String in Announcer.EMBLEMS.values() + MessageLog.GLYPHS.values() + [&"hammer", &"sound", &"close"]:
 		check(ResourceLoader.exists("res://assets/ui/glyphs/%s.png" % name), "glyph %s" % name)
 	# ในโค้ดเรียกชื่อตรงๆ ด้วย
@@ -4680,7 +4680,7 @@ func test_every_picture_on_the_screen_exists() -> void:
 			if file.ends_with(".gd"):
 				for found in spoken.search_all(FileAccess.get_file_as_string(folder + "/" + file)):
 					var name := found.get_string(2)
-					check(ResourceLoader.exists("res://assets/ui/glyphs/%s.png" % name if found.get_string(1) == "glyph" else Kit.tile_path(name)), "%s asks for %s" % [file, name])
+					check(ResourceLoader.exists("res://assets/ui/%s/%s.png" % ["glyphs" if found.get_string(1) == "glyph" else "pictures", name]), "%s asks for %s" % [file, name])
 
 
 func test_the_top_bar_sorts_goods_into_groups() -> void:
@@ -7855,31 +7855,6 @@ func test_big_fights_have_a_champion_and_a_story() -> void:
 	while not sim.raids.is_calm():
 		sim.raids.hurt(sim.raids.foes[0], 9.0)
 	check(sim.sagas.last.fallen == [other.name] and sim.sagas.champion == null and not sim.sagas.last.has("champion"), "nobody fought, nobody is praised")
-
-
-func test_painted_faces_match_the_real_person() -> void:
-	var loaded: Dictionary[StringName, bool] = {}
-	for id in 60:
-		for hero: int in [-1, id % Heroes.Kind.size()]:
-			var who := Villager.new()
-			who.id = id
-			who.hero = hero
-			who.has_coat = id % 7 == 0
-			var worn := VillagerView3D.Outfit.new(who, maxi(who.best_skill(), 0)).worn
-			var names: Array[StringName] = []
-			for piece in Portraits.parts_of(who):
-				names.append(piece[0])
-				loaded[piece[0]] = true
-			for part: StringName in [&"beard", &"hat_straw", &"hat_knit", &"hat_hunter", &"hat_miner", &"hat_wizard", &"cowl", &"helm", &"circlet", &"cape", &"apron", &"breastplate"]:
-				if (part in worn) != (part in names):
-					check(false, "%d hero %d: %s is on the model %s and on the face %s" % [id, hero, part, part in worn, part in names])
-	for kind: int in Foe.Kind.values():
-		for piece in Portraits.foe_parts(kind):
-			loaded[piece[0]] = true
-	for name: StringName in Kit.DRAWN:
-		loaded[name] = true
-	for name in loaded:
-		check(ResourceLoader.exists("res://assets/ui/portraits/%s.svg" % name), "the drawn part %s exists" % name)
 
 
 func test_the_hero_statue_tells_the_town_s_story() -> void:

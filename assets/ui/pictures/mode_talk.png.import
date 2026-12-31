@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b3ed7tb0iw0pc"
-path="res://.godot/imported/circlet.svg-5b3d8f4848953ba84676abdb7eeb5210.ctex"
+uid="uid://drlbepi74n7tb"
+path="res://.godot/imported/mode_talk.png-5b3c55f444889df8353d6819dbf37b49.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/portraits/circlet.svg"
-dest_files=["res://.godot/imported/circlet.svg-5b3d8f4848953ba84676abdb7eeb5210.ctex"]
+source_file="res://assets/ui/pictures/mode_talk.png"
+dest_files=["res://.godot/imported/mode_talk.png-5b3c55f444889df8353d6819dbf37b49.ctex"]
 
 [params]
 
@@ -24,7 +24,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
@@ -41,6 +41,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=0
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false
