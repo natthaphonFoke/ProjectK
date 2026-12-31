@@ -66,6 +66,7 @@ var _town_view: Dictionary = {}
 var _job_board: JobBoard
 @onready var _home_panel: HomePanel = $UI/Side/HomePanel
 @onready var _modes: ModeBar = $UI/ModeBar
+var _ring := HallRing.new()
 @onready var _talk_panel: TalkPanel = $UI/TalkPanel
 @onready var _hero_bar: HeroBar = $UI/Left/HeroBar
 @onready var _alert: AlertPanel = $UI/Left/AlertPanel
@@ -119,6 +120,9 @@ func _ready() -> void:
 	_world.setup(sim, _build, data.get("info", {}))
 	_build_bar.setup(_build)
 	_modes.setup(_build, _build_bar)
+	$UI.add_child(_ring)
+	$UI.move_child(_ring, _modes.get_index())
+	_ring.setup(_build)
 	_stock_bar.setup(sim, _build)
 	_info.side = $UI/Side
 	_applicant_panel.setup(sim)
@@ -145,11 +149,11 @@ func _ready() -> void:
 	settings.painted_chosen.connect(func(on: bool) -> void:
 		Look.choose(on)
 		_switch_to({"sim": sim.to_data(), "info": {"town_id": _town_id}.merged(_world.view_state())}))
-	_modes.cards[&"accept"].set_pressed_no_signal(sim.migration.auto_accept)
-	_modes.cards[&"accept"].toggled.connect(func(on: bool) -> void:
+	_ring.cards[&"accept"].set_pressed_no_signal(sim.migration.auto_accept)
+	_ring.cards[&"accept"].toggled.connect(func(on: bool) -> void:
 		sim.migration.auto_accept = on
 		_applicant_panel.show_auto(on))
-	_applicant_panel.auto_changed.connect(func(on: bool) -> void: _modes.cards[&"accept"].button_pressed = on)
+	_applicant_panel.auto_changed.connect(func(on: bool) -> void: _ring.cards[&"accept"].button_pressed = on)
 	_applicant_panel.person_chosen.connect(func(villager: Villager) -> void: _person_panel.open(villager, true))
 	sim.villager_joined.connect(func(villager: Villager) -> void:
 		_messages.post("%s ย้ายเข้ามาอยู่แล้ว  %s" % [villager.name, Traits.text(villager.traits)], Kit.GOOD, villager.cell(), "joined", "มีคนย้ายเข้ามาใหม่ %d คน"))
@@ -232,13 +236,13 @@ func _dress_buttons() -> void:
 	var windows: Dictionary[StringName, Control] = {
 		&"map": _map_panel, &"people": _villager_panel, &"targets": _target_panel, &"work": _work_panel, &"settings": $UI/SettingsPanel, &"help": $UI/HelpPanel, &"save": _save_menu}
 	for name in windows:
-		var card := _modes.cards[name]
+		var card: ToolCard = _ring.cards[name] if _ring.cards.has(name) else _modes.cards[name]
 		var window := windows[name]
 		card.pressed.connect(func() -> void: window.visible = not window.visible)
 		window.visibility_changed.connect(func() -> void:
 			card.is_picked = window.visible
 			if window.visible:
-				_modes.pick(false)
+				_ring.close()
 				for other: Control in windows.values():
 					if other != window:
 						other.hide()
@@ -257,8 +261,17 @@ func _dress_buttons() -> void:
 func _watch_modes() -> void:
 	_modes.has_window = func() -> bool: return _windows().any(func(window: Control) -> bool: return window.visible)
 	_modes.cards[&"home"].pressed.connect(_world.go_home)
-	_modes.cards[&"team"].pressed.connect(_open_team)
-	_modes.talkers.chosen.connect(_talk_to)
+	_ring.cards[&"team"].pressed.connect(_open_team)
+	_ring.cards[&"chief"].pressed.connect(_talk_to_chief)
+	_ring.anchor = func() -> Vector2:
+		var hall := sim.town.building_at(sim.town.hall_cells()[0])
+		return (_world as World3DView).screen_spot(hall) if _world is World3DView and hall else _ring.size / 2.0
+	_talk_panel.visibility_changed.connect(func() -> void: NameTags.is_talking = _talk_panel.visible)
+	_ring.opened.connect(func() -> void:
+		_close_windows(null)
+		_person_panel.close()
+		_home_panel.close()
+		_modes.choose(ModeBar.Mode.VIEW))
 	_talk_panel.setup(sim)
 	_talk_panel.look_requested.connect(_world.look_at_cell)
 	_talk_panel.details_requested.connect(func(villager: Villager) -> void:
@@ -269,7 +282,7 @@ func _watch_modes() -> void:
 	_dress_mode()
 	var parts: Array[Control] = [_clock, _speed_bar, _stock_bar, $UI/Left, $UI/Side, _compass, _modes, _info]
 	var fade := IdleFade.new(parts, func() -> bool:
-		return _modes.mode == ModeBar.Mode.VIEW and not _modes.is_picking and not _modes.has_window.call() and _person_panel.person == null and not _home_panel.visible and not _guide.visible and not _alert.visible and not _dock.is_busy())
+		return _modes.mode == ModeBar.Mode.VIEW and not _ring.is_open and not _modes.has_window.call() and _person_panel.person == null and not _home_panel.visible and not _guide.visible and not _alert.visible and not _dock.is_busy())
 	add_child(fade)
 	($UI/SettingsPanel as SettingsPanel).fade_chosen.connect(func(on: bool) -> void: fade.is_on = on)
 
@@ -278,20 +291,30 @@ func _dress_mode() -> void:
 	_hero_bar.visible = _modes.mode == ModeBar.Mode.ADVENTURE
 	NameTags.is_quiet = _modes.mode == ModeBar.Mode.BUILD
 	NameTags.is_adventure = _modes.mode == ModeBar.Mode.ADVENTURE
-	NameTags.is_talking = _modes.mode == ModeBar.Mode.TALK
 	($UI/Side/GoalPanel as GoalPanel).fold()
-	if _modes.mode == ModeBar.Mode.TALK:
-		_person_panel.close()
-		_home_panel.close()
-	elif _talk_panel.visible:
-		_talk_panel.close()
+	if _modes.mode != ModeBar.Mode.VIEW:
+		_ring.close()
+		if _talk_panel.visible:
+			_talk_panel.close()
 
 
 func _talk_to(villager: Villager) -> void:
 	_close_windows(_talk_panel)
-	_modes.pick(false)
+	_ring.close()
 	_person_panel.close()
+	_home_panel.close()
 	_talk_panel.open(villager)
+
+
+## หัวหน้ามีเรื่องรออยู่ก็เปิดใบเรื่อง ไม่มีก็คุยกันเฉยๆ
+func _talk_to_chief() -> void:
+	var chief := sim.elder.head()
+	if _counsel_panel.visible or _initiative_panel.visible or not sim.counsel.top().is_empty():
+		_dock.open(&"chief")
+	elif chief:
+		_talk_to(chief)
+	else:
+		_messages.reply("ยังไม่มีหัวหน้า ชาวบ้านจะเลือกกันเองเมื่อรู้จักกันมากพอ", Kit.TITLE)
 
 
 ## ย้ายแผ่นของแต่ละเรื่องเข้าไปอยู่หลังวงกลม
@@ -332,15 +355,15 @@ func _has_seen_foe() -> bool:
 func _refresh_modes() -> void:
 	var has_foe := _has_seen_foe()
 	var has_pack := not sim.packs.seen().is_empty()
-	var team := _modes.cards[&"team"]
+	var team := _ring.cards[&"team"]
 	team.set_locked(not has_foe and not has_pack)
 	team.tooltip_text = "เรียกคนไปสู้\n%s" % ("ตีระฆังเรียกคนกล้ามาสู้พวกที่บุกมา" if has_foe else "ติดประกาศหาคนไปไล่ฝูงนอกหมู่บ้าน" if has_pack else "ตอนนี้ไม่มีศัตรู")
 	var trips := sim.expeditions.trips
-	_modes.cards[&"map"].has_news = trips.any(func(trip: Trip) -> bool: return trip.state == Trip.State.STRANDED)
-	_modes.tell(ModeBar.Mode.ADVENTURE, has_foe or has_pack or _modes.cards[&"map"].has_news or trips.any(func(trip: Trip) -> bool: return trip.state == Trip.State.FIGHTING))
-	_modes.tell(ModeBar.Mode.TALK, sim.villagers.any(Departures.is_considering))
-	_modes.cards[&"work"].has_news = sim.villagers.any(func(who: Villager) -> bool: return who.unpaid > 0)
-	_modes.tell(ModeBar.Mode.CARE, _modes.cards[&"work"].has_news)
+	_ring.cards[&"map"].has_news = trips.any(func(trip: Trip) -> bool: return trip.state == Trip.State.STRANDED)
+	_ring.cards[&"post"].has_news = has_foe or has_pack or _ring.cards[&"map"].has_news
+	_ring.cards[&"chief"].has_news = not sim.counsel.top().is_empty()
+	_ring.cards[&"work"].has_news = sim.villagers.any(func(who: Villager) -> bool: return who.unpaid > 0)
+	_ring.cards[&"care"].has_news = _ring.cards[&"work"].has_news
 
 
 ## เมืองที่เล่นล่าสุดและยังเปิดได้ ว่างเปล่าถ้าไม่มี
@@ -507,7 +530,7 @@ func _watch_trips() -> void:
 	_map_panel.setup(sim)
 	var trips := sim.expeditions
 	var update := func() -> void:
-		_modes.cards[&"map"].tooltip_text = "แผนที่โลก (M)" + ("" if trips.trips.is_empty() else "\nมี %d กลุ่มอยู่ข้างนอก" % trips.trips.size())
+		_ring.cards[&"map"].tooltip_text = "แผนที่โลก (M)" + ("" if trips.trips.is_empty() else "\nมี %d กลุ่มอยู่ข้างนอก" % trips.trips.size())
 	trips.changed.connect(update)
 	update.call()
 	trips.set_out.connect(func(trip: Trip) -> void:
@@ -661,7 +684,7 @@ func _watch_stories() -> void:
 		_messages.post("%s สมัครเป็น%sตามใบประกาศ" % [who.name, Shops.TITLES[type]], Kit.GOOD))
 	sim.shops.quit.connect(func(who: Villager, type: StringName) -> void:
 		_messages.post("%s เลิกเป็น%s" % [who.name, Shops.TITLES[type]], Kit.SOFT))
-	_modes.cards[&"scout"].pressed.connect(_posting_panel.toggle_scout)
+	_ring.cards[&"scout"].pressed.connect(_posting_panel.toggle_scout)
 	_watch_postings()
 	sim.fog.mission_started.connect(func(m: Dictionary) -> void:
 		_messages.post("%s ออกสำรวจ%s" % [", ".join(m.member_names), str(m.dir_name)], Kit.TITLE, m.exit, "scouts", "คณะสำรวจออกเดินทาง %d ชุด"))
@@ -689,7 +712,7 @@ func _watch_stories() -> void:
 		if not r.rumors.is_empty():
 			extra += " | ?: %s" % str(r.rumors[0].label)
 		_messages.note("คณะ%sกลับมาแล้ว" % r.dir_name, "★ คณะสำรวจ%sกลับมาแล้ว! เปิดแผนที่ +%d ช่อง%s" % [str(r.dir_name), int(r.cells_revealed), extra], Kit.GOOD))
-	_modes.cards[&"festival"].pressed.connect(func() -> void: sim.festival.hold(sim.day(), sim.hour(), sim.raids.is_calm()))
+	_ring.cards[&"festival"].pressed.connect(func() -> void: sim.festival.hold(sim.day(), sim.hour(), sim.raids.is_calm()))
 	sim.festival.planned.connect(func() -> void:
 		_messages.post("%sนี้มีงานเทศกาลที่ลานกลางเมือง" % ("เย็น" if sim.festival.on_day == sim.day() else "เย็นวันพรุ่ง"), Kit.TITLE))
 	sim.festival.began.connect(func() -> void:
@@ -732,7 +755,7 @@ func _watch_eras() -> void:
 func _refresh_festival() -> void:
 	var festival := sim.festival
 	var error := festival.check_hold(sim.day(), sim.raids.is_calm())
-	_modes.cards[&"festival"].set_locked(error != Festival.HoldError.OK)
+	_ring.cards[&"festival"].set_locked(error != Festival.HoldError.OK)
 	var price := "ใช้ %s" % Goods.describe(festival.cost())
 	match error:
 		Festival.HoldError.ALREADY:
@@ -743,7 +766,7 @@ func _refresh_festival() -> void:
 			price = "มีภัยอยู่ จัดงานไม่ได้"
 		Festival.HoldError.NO_GOODS:
 			price = "ของไม่พอ %s" % price
-	_modes.cards[&"festival"].tooltip_text = "จัดเทศกาล\nงานเลี้ยงเย็นนี้ที่ลานกลางเมือง ทุกคนสนุกและสนิทกันมากขึ้น\n" + price
+	_ring.cards[&"festival"].tooltip_text = "จัดเทศกาล\nงานเลี้ยงเย็นนี้ที่ลานกลางเมือง ทุกคนสนุกและสนิทกันมากขึ้น\n" + price
 
 
 ## ข่าวของประกาศ: ออกเดินทาง ไม่มีใครมา รออะไรอยู่ หรือไม่ต้องไปแล้ว
@@ -1029,11 +1052,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_dock.open(&"letters")
 		else:
 			_messages.reply("%s ฮีโร่จาก%s" % [sim.duels.guest.title(), Region.NAMES[sim.duels.guest.place]], Kit.TITLE)
-	elif villager and _modes.mode == ModeBar.Mode.TALK:
-		_talk_to(villager)
 	elif villager:
-		_home_panel.close()
-		_person_panel.open(villager, false)
+		_talk_to(villager)
+	elif building and building.type == BuildingTypes.TOWN_HALL:
+		_ring.open()
 	elif building and building.type == BuildingTypes.COTTAGE:
 		_person_panel.close()
 		_home_panel.open(building)
@@ -1133,7 +1155,7 @@ func _update_info() -> void:
 		var reason := VillagerPanel.reason_text(villager)
 		if reason:
 			info += "\nเพราะ" + reason
-		info += "\n%s\nอารมณ์: %s\nคลิกเพื่อ%s" % [Traits.text(villager.traits), Memories.level_name(villager.mood), "คุยด้วย" if _modes.mode == ModeBar.Mode.TALK else "ดูประวัติ"]
+		info += "\n%s\nอารมณ์: %s\nคลิกเพื่อ%s" % [Traits.text(villager.traits), Memories.level_name(villager.mood), "คุยด้วย"]
 		if Departures.is_considering(villager):
 			info += "\nกำลังคิดจะย้ายออก"
 	if not in_fog and sim.town.decor_at(cell):

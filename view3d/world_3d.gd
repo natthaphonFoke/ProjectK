@@ -657,6 +657,11 @@ func choose(building: Building) -> void:
 	_chosen.outline(ChalkRing.corners_of(building) if building else PackedVector2Array())
 
 
+## กลางอาคารอยู่ตรงไหนของจอ
+func screen_spot(building: Building) -> Vector2:
+	return camera.unproject_position(Grid3D.to_world(building.middle()) + Vector3.UP * 1.4)
+
+
 ## วงแหวนใต้คนที่เลือก null คือไม่เลือกใคร
 func watch(villager: Villager, following: bool) -> void:
 	_watched = villager

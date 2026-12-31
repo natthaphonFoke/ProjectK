@@ -6124,7 +6124,7 @@ func test_people_open_shops_in_the_work_quarter() -> void:
 	check(works.erase(works.cells()) and works.cells().is_empty() and sim.town.buildings.has(shop.id), "erased, the shop stays")
 
 
-func test_one_button_holds_every_mode() -> void:
+func test_one_button_builds_and_flags_come_out_in_danger() -> void:
 	var sim := Simulation.new(Vector2i(32, 32), 5)
 	var build := BuildController.new()
 	build.sim = sim
@@ -6134,35 +6134,66 @@ func test_one_button_holds_every_mode() -> void:
 	modes.has_window = func() -> bool: return false
 	modes.size = Vector2(1600, 900)
 	modes.setup(build, bar)
-	check(ModeBar.NAMES.size() == ModeBar.Mode.size() and ModeBar.HINTS.size() == ModeBar.NAMES.size() and ModeBar.PICTURES.size() == ModeBar.NAMES.size(), "every mode is described")
-	for picture in ModeBar.PICTURES:
-		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % picture), "picture of %s" % picture)
-	var out := func() -> int:
-		return modes.cards.values().filter(func(card: ToolCard) -> bool: return card != modes.talkers.everyone and (card.get_parent() as Control).visible).size()
-	check(modes.mode == ModeBar.Mode.VIEW and not bar.visible and out.call() == 0, "nothing but the button when looking at the town")
-	modes.choose(ModeBar.Mode.BUILD)
-	check(bar.visible and out.call() == 0, "building tools only")
+	var out := func(name: StringName) -> bool: return (modes.cards[name].get_parent() as Control).visible
+	check(modes.mode == ModeBar.Mode.VIEW and not bar.visible and out.call(&"help") and not out.call(&"attack"), "only small buttons when looking at the town")
+	modes._button.pressed.emit()
+	check(modes.mode == ModeBar.Mode.BUILD and bar.visible and not out.call(&"help"), "one button opens the building tools")
 	build.select_tool(BuildController.Tool.ROAD)
-	modes.choose(ModeBar.Mode.CARE)
-	check(build.tool == BuildController.Tool.NONE and not bar.visible and out.call() == 4, "tools are put down with their mode")
+	modes._button.pressed.emit()
+	check(modes.mode == ModeBar.Mode.VIEW and build.tool == BuildController.Tool.NONE and not bar.visible, "and puts them away")
 	build.select_tool(BuildController.Tool.FLAG_ATTACK)
-	check(modes.mode == ModeBar.Mode.ADVENTURE and build.tool == BuildController.Tool.FLAG_ATTACK, "a flag opens its own mode")
+	check(modes.mode == ModeBar.Mode.ADVENTURE and build.tool == BuildController.Tool.FLAG_ATTACK, "a flag opens its own row")
 	bar.show_group(2)
 	check(modes.mode == ModeBar.Mode.BUILD and bar.group == 2 and build.tool == BuildController.Tool.NONE, "a key of the building bar opens it")
+	modes.call_to_arms(true)
+	modes.call_to_arms(false)
+	check(modes.mode == ModeBar.Mode.BUILD, "someone who builds is left alone")
 	modes.choose(ModeBar.Mode.VIEW)
 	check(bar.group == -1, "and it closes behind")
 	modes.call_to_arms(true)
-	check(modes.mode == ModeBar.Mode.ADVENTURE, "flags come out in a raid")
+	check(modes.mode == ModeBar.Mode.ADVENTURE and out.call(&"attack"), "flags come out in a raid")
 	modes.call_to_arms(false)
 	check(modes.mode == ModeBar.Mode.VIEW, "and go away after it")
-	modes.choose(ModeBar.Mode.TALK)
-	modes.call_to_arms(true)
-	modes.call_to_arms(false)
-	check(modes.mode == ModeBar.Mode.TALK, "a chosen mode is left alone")
-	modes.tell(ModeBar.Mode.CARE, true)
-	check(modes._button.has_news and not modes._fan[ModeBar.Mode.VIEW].has_news, "news shows on the button")
 	modes.free()
 	bar.free()
+	build.free()
+
+
+func test_the_hall_holds_the_orders_of_the_town() -> void:
+	var sim := Simulation.new(Vector2i(32, 32), 5)
+	var build := BuildController.new()
+	build.sim = sim
+	var ring := HallRing.new()
+	ring.setup(build)
+	ring.size = Vector2(1280, 720)
+	var shown := func() -> Array: return ring.cards.keys().filter(func(name: StringName) -> bool: return ring.cards[name].visible)
+	check(shown.call().is_empty(), "nothing before the hall is clicked")
+	for at: Vector2 in [Vector2(640, 360), Vector2(-300, 40), Vector2(1500, 900)]:
+		ring.anchor = func() -> Vector2: return at
+		ring.open()
+		ring._process(1.0)
+		check(shown.call().size() == 5, "five orders")
+		var rects: Array[Rect2] = []
+		for name: StringName in shown.call():
+			var card := ring.cards[name]
+			var rect := Rect2(card.position, Vector2(card.size.x, card.size.y))
+			check(Rect2(Vector2.ZERO, ring.size).encloses(rect), "%s is on the screen from %s: %s" % [name, at, rect])
+			check(not rects.any(func(other: Rect2) -> bool: return other.intersects(rect)), "%s has its own place" % name)
+			rects.append(rect)
+		ring.close()
+	ring.open()
+	ring.cards[&"care"].pressed.emit()
+	check(ring.level == &"care" and &"work" in shown.call() and &"scout" not in shown.call(), "work and money open their own ring")
+	ring.cards[&"accept"].pressed.emit()
+	check(ring.is_open, "a switch leaves the ring open")
+	ring.back()
+	check(ring.is_open and ring.level == HallRing.MAIN, "one step back")
+	ring.cards[&"scout"].pressed.emit()
+	check(not ring.is_open and shown.call().is_empty(), "an order closes the ring")
+	ring.open()
+	build.select_tool(BuildController.Tool.ROAD)
+	check(not ring.is_open, "and so does a tool")
+	ring.free()
 	build.free()
 
 

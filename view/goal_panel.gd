@@ -16,6 +16,7 @@ const ERA_PICTURES: Array[StringName] = [&"card_farm", &"tile_homes", &"card_cas
 const HELPED: Array[StringName] = [&"people", &"tavern", &"homes", &"tools", &"castle", &"tents", &"store", &"woodcutter", &"wood", &"stone"]
 const NEW_THINGS := 5
 const TICK := Vector2(26, 5)
+const TICKS_WIDE := 116.0
 
 var _sim: Simulation
 var _badge := Button.new()
@@ -176,6 +177,8 @@ func _refresh() -> void:
 	for i in _ticks.get_child_count():
 		var tick: Panel = _ticks.get_child(i)
 		tick.visible = i < goals.size()
+		# หลายข้อขีดสั้นลง แถวกว้างเท่าเดิม
+		tick.custom_minimum_size.x = minf(TICK.x, (TICKS_WIDE - 4.0 * (goals.size() - 1)) / goals.size())
 		tick.add_theme_stylebox_override(&"panel", Kit.patch(Kit.LINE_GREEN if i < done else Color("dfe3e8"), 3))
 	_sheet.visible = _open
 	if _open:
