@@ -13,6 +13,9 @@ const SPIKES: Array[Color] = [Color("a98be6"), Color("c79af0"), Color("8f8fe8"),
 const EDGE_SPIKES: Array[Color] = [Color("f4cf52"), Color("f8e27c"), Color("f19a8c"), Color("f3b7a0"), Color("ea6f5e"), Color("ef8a6a")]
 ## กอดอกแน่นริมน้ำและรอบบ้าน แดงส้ม เหลือง ม่วง ชมพู
 const DRIFTS: Array[Color] = [Color("e8705f"), Color("f0cf5a"), Color("ab90e4"), Color("ee8f86"), Color("e7a3c0"), Color("f3b95a")]
+## ดอกไม้ป่าในทุ่ง และสัดส่วนช่องที่มีดอก
+const WILD: Array[Color] = [Color("ea6f5e"), Color("d98be0"), Color("f19a8c"), Color("a98be6"), Color("f0cf5a"), Color("f3b7a0")]
+const BLOOMS := 0.34
 const CUPS: Array[Color] = [Color("f4716e"), Color("f7d25a"), Color("fbf3e4"), Color("f59ab2")]
 const ZONE_TINT := Color(1.25, 1.1, 0.72)
 const FALL_SECONDS := 1.1
@@ -69,18 +72,10 @@ func setup(sim: Simulation) -> void:
 
 ## หญ้ารอบตัวบ้านขึ้นชิดผนังและชิดริมทาง shader ตัดส่วนที่อยู่ใต้ฐาน บนทาง และบนลานหินออกเอง (Footings)
 func _plant_yard(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dictionary[StringName, Array]) -> void:
-	if not _sim.world.is_plain(cell) or _is_bare(cell):
+	if not _sim.world.is_plain(cell):
 		return
 	places.get_or_add(&"p_grass", []).append(Transform3D(Basis(Vector3.UP, absi(hash(cell)) % 4 * PI / 2.0), Grid3D.to_world(Vector2(cell))))
 	colors.get_or_add(&"p_grass", []).append(Color.WHITE)
-
-
-## พื้นที่ของบ้านและซอยในย่านโล่งเตียน เห็นแค่ตัวบ้าน (Town.has_plain_homes)
-func _is_bare(cell: Vector2i) -> bool:
-	if not _sim.town.has_plain_homes:
-		return false
-	var home := _sim.town.building_at(cell)
-	return _sim.town.quarter.is_way(cell) or (home != null and home.type == BuildingTypes.COTTAGE)
 
 
 ## วาดใหม่เฉพาะผืนที่มีช่องเปลี่ยนฝั่งหรือมีของมาตั้ง
@@ -330,6 +325,10 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 				add.call(&"p_poppies", _spot(rng) * 0.7, rng.randf_range(0.6, 0.8), _pick(CUPS, cell, 4))
 		WorldMap.Terrain.GRASS when _sides.has(cell) and _sides[cell] != Surroundings.Ground.FARM:
 			if _sides[cell] == Surroundings.Ground.WORK or (_sim.town.has_plain_homes and _sides[cell] == Surroundings.Ground.HOME):
+				# รอบโรงงานและรอบบ้านเป็นทุ่งเดียวกับที่อื่น ไม่มีสวนแต่ง
+				tuft.call(&"p_grass")
+				if not furnished.has(cell):
+					_bloom(cell, rng, add)
 				return
 			tuft.call(&"p_grass")
 			tuft.call(&"p_grass")
@@ -354,8 +353,8 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			tuft.call(&"p_grass_tall" if soils.tall_at(cell) > 0.62 else &"p_grass")
 			_hint_land(cell, add)
 			var bloom := _flowers.get_noise_2dv(cell)
-			if soils.earth_at(cell) + soils.sand_at(cell) > 0.45:
-				# บนทรายและดินมีแต่กอหญ้าแห้งห่างๆ กับกรวด
+			if soils.sand_at(cell) > 0.45:
+				# บนทรายมีแต่กอหญ้าแห้งห่างๆ กับกรวด
 				if rng.randf() < 0.16:
 					add.call(&"p_lavender", _spot(rng), rng.randf_range(0.6, 0.95), Color("d9cf86"))
 				elif rng.randf() < 0.10:
@@ -378,10 +377,22 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 					add.call(&"p_lavender", _spot(rng) * 0.6, rng.randf_range(0.85, 1.15), _pick(SPIKES, cell, 7))
 			elif bloom < -0.24 and rng.randf() < 0.6:
 				add.call(&"p_poppies", _spot(rng) * 0.6, rng.randf_range(0.9, 1.2), _pick(CUPS, cell, 5))
+			else:
+				_bloom(cell, rng, add)
 			if rng.randf() < 0.035:
 				add.call(&"p_blossom_bush", _spot(rng) * 0.6, rng.randf_range(0.8, 1.25), GREENS[rng.randi() % GREENS.size()])
 			elif rng.randf() < 0.014:
 				_add_leafy(cell, _spot(rng) * 0.5, rng, add)
+
+
+## ดอกไม้ป่าแซมทุ่งทั่วแผนที่ เป็นกอเล็กสีเดียวกันในละแวก บางช่องมีแต่หญ้า
+func _bloom(cell: Vector2i, rng: RandomNumberGenerator, add: Callable) -> void:
+	if rng.randf() > BLOOMS:
+		return
+	var color := _pick(WILD, cell, 3)
+	var heart := _spot(rng) * 0.5
+	for i in rng.randi_range(1, 3):
+		add.call(&"p_lavender", heart + _spot(rng) * 0.4, rng.randf_range(0.80, 1.15), color)
 
 
 ## ที่ดินที่มีจุดเด่นดูออกได้จากของที่ขึ้นเอง: รวงทอง พุ่มเขียวเข้ม ดอกชมพู ปุยขาว หรือกรวด
@@ -427,7 +438,7 @@ func _add_drift(cell: Vector2i, rng: RandomNumberGenerator, add: Callable, often
 
 func _is_edge(cell: Vector2i) -> bool:
 	return soils.tall_at(cell) > 0.42 and (soils.water_near(cell) < 1.6 or Town.NEIGHBORS.any(func(step: Vector2i) -> bool:
-		return _sim.world.in_bounds(cell + step) and soils.earth_at(cell + step) + soils.sand_at(cell + step) > 0.45) or soils.tall_at(cell) > 0.86)
+		return _sim.world.in_bounds(cell + step) and soils.sand_at(cell + step) > 0.45) or soils.tall_at(cell) > 0.86)
 
 
 ## ช่องนี้กับอีกสามช่องทางมุมนั้นเป็นหินทั้งหมดหรือไม่

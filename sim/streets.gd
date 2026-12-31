@@ -5,11 +5,11 @@ extends RefCounted
 
 enum Kind { STREET, PLAZA, QUAY, BRIDGE, STONE_BRIDGE, PIER }
 enum Thing { FOUNTAIN, STALL, BENCH, TREE, STATUE, BED }
-## ผิวทาง เพิ่มแบบใหม่ต่อท้ายเท่านั้น เมนูมีสี่แบบคือ PATH PLANKS STEPS COBBLE ส่วน LOGS GRAVEL กับ BRICK มีเฉพาะเซฟเก่า
+## ผิวทาง เพิ่มแบบใหม่ต่อท้ายเท่านั้น เมนูมีสามแบบคือ PATH STEPS COBBLE ส่วน LOGS PLANKS GRAVEL กับ BRICK มีเฉพาะเซฟเก่า
 enum Way { PATH, GRAVEL, COBBLE, LOGS, PLANKS, STEPS, BRICK }
-const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดิน", Way.GRAVEL: "ทางหินฝังหญ้า", Way.COBBLE: "ถนนหินเมือง", Way.LOGS: "ทางดิน", Way.PLANKS: "ทางขอนไม้", Way.STEPS: "ทางหินฝังหญ้า", Way.BRICK: "ถนนหินเมือง"}
+const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดิน", Way.GRAVEL: "ทางหินฝังหญ้า", Way.COBBLE: "ถนนหินเมือง", Way.LOGS: "ทางดิน", Way.PLANKS: "ทางดิน", Way.STEPS: "ทางหินฝังหญ้า", Way.BRICK: "ถนนหินเมือง"}
 ## ทางเก่าที่เลิกใช้หน้าตาเหมือนแบบใหม่ที่ใกล้สุด
-const LOOKS: Dictionary[Way, Way] = {Way.LOGS: Way.PATH, Way.GRAVEL: Way.STEPS, Way.BRICK: Way.COBBLE}
+const LOOKS: Dictionary[Way, Way] = {Way.LOGS: Way.PATH, Way.PLANKS: Way.PATH, Way.GRAVEL: Way.STEPS, Way.BRICK: Way.COBBLE}
 
 ## สะพานหินต้องข้ามน้ำไม่เกินกี่ช่อง และมีบ้านหรืออาคารใกล้ๆ กี่หลัง
 const STONE_SPAN := 3

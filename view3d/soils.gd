@@ -1,22 +1,20 @@
 class_name Soils
 extends RefCounted
-## ผืนดินหลายแบบของแผนที่: หาดทราย หย่อมดิน หญ้าสูงต่ำ เนินเตี้ยลาดนุ่ม และลำธารเล็กที่ก้าวข้ามได้
+## ผืนดินหลายแบบของแผนที่: หาดทราย หญ้าสูงต่ำ เนินเตี้ยลาดนุ่ม และลำธารเล็กที่ก้าวข้ามได้
 ## คิดจากน้ำ ผา และป่ารอบช่อง เป็นภาพล้วน ไม่มีผลกับเกมและไม่อยู่ในไฟล์บันทึก เมืองเก่าจึงมีด้วย
 ## มีของมาสร้างบนเนินเตี้ยแล้วเนินนั้นถูกปรับให้ราบ ลำธารที่มีของมาทับลอดหายไปใต้ของนั้น
 
 const PAD := GroundView.PAD
 ## หาดกว้างได้กี่ช่อง ริมบ่อเล็กถึงริมทะเล
-const BEACH := Vector2(0.3, 3.4)
-const EARTH_AT := 0.44
+const BEACH := Vector2(0.3, 1.1)
 ## เนินเตี้ย: ระยะระหว่างจุดที่ลอง รัศมี และความสูงต่อรัศมี
 const KNOLL_GAP := 5
 const KNOLL_SIZES := Vector2(2.0, 6.2)
 const KNOLL_RISE := Vector2(0.30, 0.46)
-## เนินทรายเล็กบนหาด และเนินดินที่หญ้าไม่ขึ้น
+## เนินทรายเล็กบนหาด 
 const DUNE_GAP := 3
 const DUNE_SIZES := Vector2(1.1, 2.3)
 const DUNE_RISE := 0.30
-const BALD_CHANCE := 0.20
 ## กลางแผนที่ราบไว้ตั้งเมือง
 const CLEARING := Brooks.CLEARING
 ## ร่องลำธาร: จากกลางร่องถึงตลิ่งกี่ช่อง และลึกเท่าไร
@@ -37,7 +35,6 @@ class Knoll:
 	var squash: float
 	var phase: float
 	var is_levelled := false
-	var is_bald := false
 	var reach: float
 
 	## point หน่วยเป็นช่อง
@@ -62,7 +59,6 @@ var _town: Town
 var _size: Vector2i
 ## ต่อช่อง 0 ถึง 1
 var _sand := PackedFloat32Array()
-var _earth := PackedFloat32Array()
 var _tall := PackedFloat32Array()
 ## ระยะถึงน้ำที่ใกล้ที่สุด หน่วยเป็นช่อง
 var _to_water := PackedFloat32Array()
@@ -83,7 +79,7 @@ func _init(town: Town) -> void:
 
 func _lay_all() -> void:
 	var whole := Rect2i(Vector2i.ZERO, _size)
-	for field: PackedFloat32Array in [_sand, _earth, _tall, _to_water, _to_cliff]:
+	for field: PackedFloat32Array in [_sand, _tall, _to_water, _to_cliff]:
 		field.resize(_size.x * _size.y)
 	_find_soils(whole)
 	_find_knolls()
@@ -106,8 +102,6 @@ func reshape(changed: Array[Vector2i], is_wet := true) -> Array[Vector2i]:
 			knolls.erase(knoll)
 			for cell in Town.cells_in(Rect2i(Vector2i(knoll.middle.round()), Vector2i.ONE).grow(ceili(knoll.reach))):
 				dirty[cell] = true
-				if knoll.is_bald:
-					area = area.expand(cell).intersection(Rect2i(Vector2i.ZERO, _size))
 	var lost := false
 	for brook: Brooks.Brook in _drawn.keys():
 		if brook not in brooks:
@@ -115,14 +109,11 @@ func reshape(changed: Array[Vector2i], is_wet := true) -> Array[Vector2i]:
 			lost = true
 			for point in brook.points:
 				dirty[Vector2i(point.round())] = true
-	var before: Array[PackedFloat32Array] = [_sand.duplicate(), _earth.duplicate(), _tall.duplicate()]
+	var before: Array[PackedFloat32Array] = [_sand.duplicate(), _tall.duplicate()]
 	_find_soils(area)
-	for knoll in knolls:
-		if knoll.is_bald:
-			_bare_top(knoll, area)
 	for cell in Town.cells_in(area):
 		var index := cell.y * _size.x + cell.x
-		if absf(before[0][index] - _sand[index]) + absf(before[1][index] - _earth[index]) + absf(before[2][index] - _tall[index]) > 0.1:
+		if absf(before[0][index] - _sand[index]) + absf(before[1][index] - _tall[index]) > 0.1:
 			dirty[cell] = true
 	for cell in settle():
 		dirty[cell] = true
@@ -136,10 +127,6 @@ func reshape(changed: Array[Vector2i], is_wet := true) -> Array[Vector2i]:
 
 func sand_at(cell: Vector2i) -> float:
 	return _sand[cell.y * _size.x + cell.x]
-
-
-func earth_at(cell: Vector2i) -> float:
-	return _earth[cell.y * _size.x + cell.x]
 
 
 ## 0 หญ้าสั้นเกรียน 1 ทุ่งหญ้าสูง
@@ -199,7 +186,6 @@ func _find_soils(area: Rect2i) -> void:
 	for cell in Town.cells_in(area):
 		var index := cell.y * _size.x + cell.x
 		_sand[index] = 0.0
-		_earth[index] = 0.0
 		var terrain := world.terrain_at(cell)
 		var far := _to_water[index]
 		if world.level_at(cell) == 0 and far < BEACH.y + 1.0 and terrain in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST]:
@@ -211,18 +197,6 @@ func _find_soils(area: Rect2i) -> void:
 			_sand[index] = smoothstep(width + 0.7, width - 0.5, far) if width > 0.35 else 0.0
 			if terrain == WorldMap.Terrain.FOREST:
 				_sand[index] *= 0.5
-		if terrain == WorldMap.Terrain.GRASS or terrain == WorldMap.Terrain.SLOPE or terrain == WorldMap.Terrain.CLIFF:
-			var bare := _patches.get_noise_2d(cell.x * 1.5 + 70.0, cell.y * 1.5 + 30.0)
-			_earth[index] = smoothstep(EARTH_AT - 0.06, EARTH_AT + 0.10, bare) * smoothstep(3.5, 6.0, Vector2(cell).distance_to(center))
-			# ตีนผามีดินกับเศษหิน
-			if terrain == WorldMap.Terrain.CLIFF and Relief.rockiness(cell) < 0.8:
-				_earth[index] = 0.0
-			else:
-				_earth[index] = maxf(_earth[index], smoothstep(1.9, 0.8, _to_cliff[index]) * smoothstep(-0.10, 0.20, bare) * 0.7)
-			# เกาะเล็กเป็นหญ้าเต็มเกาะ เห็นทรายแค่ริมน้ำ
-			if _earth[index] > 0.0 and _to_water[index] < 6.0:
-				_earth[index] *= 1.0 - _smallness(cell) / 0.7
-			_earth[index] *= 1.0 - _sand[index]
 		var grow := 0.46 + _patches.get_noise_2d(cell.x * 1.1 + 300.0, cell.y * 1.1) * 1.25
 		# ริมน้ำที่ไม่ใช่หาดหญ้าขึ้นรก ใกล้ศาลากลางสั้น
 		grow += smoothstep(3.0, 1.0, far) * 0.30 * (1.0 - _sand[index])
@@ -255,7 +229,7 @@ func _paint() -> void:
 		for x in size.x:
 			var cell := Vector2i(x, y) - Vector2i(PAD, PAD)
 			if _town.world.in_bounds(cell):
-				image.set_pixel(x, y, Color(sand_at(cell), earth_at(cell), tall_at(cell), clampf(water_near(cell) / 3.0, 0.0, 1.0)))
+				image.set_pixel(x, y, Color(sand_at(cell), 0.0, tall_at(cell), clampf(water_near(cell) / 3.0, 0.0, 1.0)))
 			else:
 				# ชายฝั่งนอกแผนที่ต่อจากหาดข้างใน
 				var inside := cell.clamp(Vector2i.ZERO, _size - Vector2i.ONE)
@@ -297,9 +271,6 @@ func _find_knolls() -> void:
 			knoll.reach = knoll.radius * 1.17
 			if knoll.radius >= KNOLL_SIZES.x:
 				knolls.append(knoll)
-				if rng.randf() < BALD_CHANCE:
-					knoll.is_bald = true
-					_bare_top(knoll, Rect2i(Vector2i.ZERO, _size))
 	for y in range(1, _size.y, DUNE_GAP):
 		for x in range(1, _size.x, DUNE_GAP):
 			rng.seed = hash(Vector2i(x, y)) + 29
@@ -326,15 +297,6 @@ func _to_brook(point: Vector2) -> float:
 		for spot in brook.points:
 			best = minf(best, spot.distance_squared_to(point))
 	return sqrt(best)
-
-
-## ยอดเนินเป็นดินเปลือย
-func _bare_top(knoll: Knoll, area: Rect2i) -> void:
-	for cell in Town.cells_in(Rect2i(Vector2i(knoll.middle.round()), Vector2i.ONE).grow(ceili(knoll.reach))):
-		if area.has_point(cell):
-			var index := cell.y * _size.x + cell.x
-			_earth[index] = maxf(_earth[index], smoothstep(0.25, 0.55, knoll.rise_at(cell) / knoll.height))
-			_tall[index] *= 1.0 - _earth[index] * 0.6
 
 
 ## 1 กลางลำธาร ลดเป็น 0 เมื่อห่างหนึ่งช่อง

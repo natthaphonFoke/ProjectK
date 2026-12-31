@@ -29,6 +29,25 @@ static func wall_between(town: Town, from: Vector2, to: Vector2, is_flipped: boo
 	return town.plan_free(BuildingTypes.RAMPART, middle, Plot.heading_to(out), length)
 
 
+## กำแพงตรงตามช่องเสมอ: ขนานแกนที่ลากยาวกว่า และขอบทับเส้นช่องพอดี
+static func wall_on_grid(town: Town, from: Vector2, to: Vector2, is_flipped: bool) -> Building:
+	var off := to - from
+	var way := Vector2(signf(off.x), 0) if absf(off.x) >= absf(off.y) else Vector2(0, signf(off.y))
+	var plan := wall_between(town, from, from + way * absf(off.dot(way)), is_flipped)
+	return _to_grid(town, plan)
+
+
+static func wall_on_grid_at(town: Town, point: Vector2, aim: float) -> Building:
+	return _to_grid(town, wall_at(town, point, aim))
+
+
+static func _to_grid(town: Town, plan: Building) -> Building:
+	var turn := roundf(plan.yaw() / (PI / 2.0))
+	var wide := Vector2(plan.extent) if int(turn) % 2 == 0 else Vector2(plan.extent.y, plan.extent.x)
+	var corner := (plan.middle() - wide / 2.0 + Vector2(0.5, 0.5)).round() - Vector2(0.5, 0.5)
+	return town.plan_free(BuildingTypes.RAMPART, corner + wide / 2.0, turn * PI / 2.0, plan.extent.x)
+
+
 ## จุดบนแนวกลางถนนที่ใกล้ที่สุด {at, along} ว่างถ้าไม่มีในระยะ
 static func nearest_road(town: Town, point: Vector2, reach: float) -> Dictionary:
 	var shape := town.road_shape()

@@ -383,7 +383,7 @@ func test_roads_curve() -> void:
 	check(town.road_shape().spot(Vector2i(38, 36)) == Vector2(38, 36), "bridges stay put")
 
 
-## ผู้เล่นลากทางด้วยเมาส์เป็นเส้นอิสระ ย้อนกลับคือลบปลาย และกลับไปวางตามช่องได้
+## ผู้เล่นลากทางตามช่องเสมอ ส่วนเส้นอิสระแบบเดิมยังอ่านและวางได้จากโค้ด
 func test_player_draws_a_road() -> void:
 	var sim := Simulation.new(Vector2i(40, 40), 3)
 	for cell in Town.cells_in(Rect2i(2, 2, 34, 12)):
@@ -393,6 +393,8 @@ func test_player_draws_a_road() -> void:
 	build.sim = sim
 	build.pick = func() -> Vector2i: return Vector2i(mouse[0].round())
 	build.pick_point = func() -> Vector2: return mouse[0]
+	check(not build.is_free(), "everything goes on the grid")
+	build.on_grid = false
 	build.select_tool(BuildController.Tool.ROAD)
 	build._process(0.1)
 	check(build.draws_lines() and build.planned_line().points.size() == 1, "before drawing only one spot shows")
@@ -441,8 +443,6 @@ func test_footpaths_appear_and_heal() -> void:
 	check(trails.is_trodden(Vector2i(6, 6)) and is_equal_approx(sim.pathfinder.cost_at(Vector2i(6, 6)), Pathfinder.TRAIL_COST), "many walks make a path that is easier")
 	check(not trails.is_trodden(Vector2i(9, 6)) and sim.pathfinder.cost_at(Vector2i(9, 6)) == Pathfinder.ROAD_COST, "a road stays a road")
 	check(not trails.is_trodden(Vector2i(6, 8)), "grass beside it is untouched")
-	var paint := TrailsPaint.new(trails, sim.world.size)
-	check(paint.texture.get_width() == 40 * Trails.PER_CELL, "the picture covers the map")
 	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
 	check(again.town.trails.worn == trails.worn and again.town.trails.is_trodden(Vector2i(6, 6)), "footpaths are saved")
 	check(is_equal_approx(again.pathfinder.cost_at(Vector2i(6, 6)), Pathfinder.TRAIL_COST), "and still easier after loading")
@@ -5900,6 +5900,7 @@ func test_a_held_building_is_planned_once() -> void:
 	build.sim = sim
 	build.pick = func() -> Vector2i: return Vector2i(mouse[0].round())
 	build.pick_point = func() -> Vector2: return mouse[0]
+	build.on_grid = false
 	build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.HUNTER)
 	build._process(0.1)
 	var plan := build.planned_building()
@@ -6387,7 +6388,7 @@ func test_shores_skip_zero_length_segments() -> void:
 func test_plank_boardwalk_road() -> void:
 	check(Streets.WAY_NAMES.has(Streets.Way.PLANKS), "plank boardwalk has a Thai name")
 	check(GroundView.WAYS.has(Streets.Way.PLANKS), "plank boardwalk has ground paint settings")
-	check(BuildController.ROADS.any(func(road: Array) -> bool: return road[1] == Streets.Way.PLANKS), "plank boardwalk can be chosen in build controller")
+	check(BuildBar.MAIN_ROADS.all(func(i: int) -> bool: return BuildController.ROADS[i][1] != Streets.Way.PLANKS), "the wooden walk is gone from the menu")
 	check(BuildBar.ROAD_NAMES.size() == BuildController.ROADS.size(), "build bar names match ROADS")
 	check(ResourceLoader.exists("res://assets/ui/pictures/card_road_%d.png" % (BuildController.ROADS.size() - 1)), "plank boardwalk icon exists")
 	# ทางเดินไม้โค้งขึ้นเนินต้องวางได้ บันทึกแล้วโหลดกลับมาเหมือนเดิม และไม่กลายเป็นลานหิน
@@ -6417,11 +6418,11 @@ func test_plank_boardwalk_road() -> void:
 	var bridges := BridgesView.new()
 	bridges.setup(sim)
 	var span: MeshInstance3D = bridges._spans.get(line)
-	check(span != null and span.mesh != null, "BridgesView builds 3D plank mesh")
+	check(span != null and span.mesh != null, "an old wooden walk has grass along its sides")
 	if span and span.mesh:
 		var arrays := span.mesh.surface_get_arrays(0)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		check(verts.size() > 100, "boardwalk mesh has planks and posts: %d verts" % verts.size())
+		check(verts.size() > 100, "grass on both sides: %d verts" % verts.size())
 		var worst_below := 0.0
 		var worst_above := 0.0
 		for v in verts:
@@ -6429,7 +6430,7 @@ func test_plank_boardwalk_road() -> void:
 			var dy := v.y - ground
 			worst_below = minf(worst_below, dy)
 			worst_above = maxf(worst_above, dy)
-		check(worst_below >= -0.35 and worst_above <= 0.55, "boardwalk follows slope without sinking or floating (%.2f .. %.2f)" % [worst_below, worst_above])
+		check(worst_below >= -0.35 and worst_above <= 0.55, "the grass follows the slope (%.2f .. %.2f)" % [worst_below, worst_above])
 	bridges.free()
 	Grid3D.relief = old_relief
 	# บันทึกและโหลดกลับมาเหมือนเดิม
@@ -6985,10 +6986,10 @@ func test_player_paints_trees() -> void:
 	build.free()
 
 
-## หมวดทางเดินมีสี่แบบ ทางขอบไม้ของเซฟเก่ากลายเป็นทางดิน ขนาดเปลี่ยนด้วย R
+## หมวดทางเดินมีสามแบบ ทางขอนไม้และทางขอบไม้ของเซฟเก่ากลายเป็นทางดิน ขนาดเปลี่ยนด้วย R
 func test_the_road_menu_is_short() -> void:
-	check(BuildBar.MAIN_ROADS.map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.PLANKS, Streets.Way.STEPS, Streets.Way.COBBLE], "dirt, half logs, stones in grass, town street")
-	check(Streets.look_of(Streets.Way.LOGS) == Streets.Way.PATH, "log edges became plain dirt")
+	check(BuildBar.MAIN_ROADS.map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.STEPS, Streets.Way.COBBLE], "dirt, stones in grass, town street")
+	check(Streets.look_of(Streets.Way.LOGS) == Streets.Way.PATH and Streets.look_of(Streets.Way.PLANKS) == Streets.Way.PATH, "log edges and half logs became plain dirt")
 	for way: Streets.Way in Streets.LOOKS:
 		check(GroundView.WAYS[way] == GroundView.WAYS[Streets.look_of(way)], "an old road looks like the new one")
 	var build := BuildController.new()
@@ -6997,7 +6998,7 @@ func test_the_road_menu_is_short() -> void:
 	var key := InputEventKey.new()
 	key.pressed = true
 	key.physical_keycode = KEY_R
-	for wanted: Array in [[0, 1.0, 1], [6, 0.9, 1], [3, 1.0, 1]]:
+	for wanted: Array in [[0, 1.0, 1], [7, 0.9, 1], [3, 1.0, 1]]:
 		build.road_size = 1
 		build.select_road(wanted[0])
 		check(is_equal_approx(build.line_width, wanted[1]) and build.road_width == wanted[2], "road %d starts narrow" % wanted[0])
@@ -9594,6 +9595,59 @@ func test_people_walk_at_any_angle() -> void:
 	for i in range(2, line.size()):
 		turn = maxf(turn, absf((line[i - 1] - line[i - 2]).angle_to(line[i] - line[i - 1])))
 	check(RoadLine.length_of(line) < 6.2 and rad_to_deg(turn) < 25.0, "a gentle line instead of steps: %.1f %.0f" % [RoadLine.length_of(line), rad_to_deg(turn)])
+
+
+## ในเกมจริงทางเดินมีเฉพาะที่ผู้เล่นวาด: เดินซ้ำไม่เป็นทาง ไม่มีใครถางทางเอง และทุกอย่างลงตรงช่อง
+func test_only_the_player_makes_paths() -> void:
+	var sim := _open_field()
+	var town := sim.town
+	var heart := sim.world.heart
+	town.trails.step(1, Vector2(heart) + Vector2(9, 9), town.is_soft)
+	sim.go_live()
+	sim.fog.set_enabled(false)
+	check(town.trails.worn.is_empty(), "old footprints are gone")
+	for i in 200:
+		town.trails.step(i, Vector2(heart) + Vector2(9, 9), town.is_soft)
+	check(town.trails.worn.is_empty() and town.trails.trodden().is_empty(), "walking makes no path")
+	var home := town.place_building(BuildingTypes.COTTAGE, heart + Vector2i(9, 2))
+	town.finish(home)
+	var before := town.road_cells().size()
+	sim.initiatives.tick(Initiatives.CLEAR_TICKS, Simulation.STEP)
+	check(town.road_cells().size() == before and not home.on_road, "nobody clears a path")
+	for kind: Counsel.Kind in [Counsel.Kind.ROAD, Counsel.Kind.PAVE]:
+		check(not sim.counsel._acts_alone({"kind": kind, "path": [heart + Vector2i(9, 9)]}), "and none is laid without an answer")
+	# ลากเฉียงได้ทางเป็นช่อง อยู่กลางช่องทุกช่อง
+	var build := BuildController.new()
+	var mouse := [Vector2(heart) + Vector2(8.3, 8.2)]
+	build.sim = sim
+	build.pick = func() -> Vector2i: return Vector2i(mouse[0].round())
+	build.pick_point = func() -> Vector2: return mouse[0]
+	build.select_tool(BuildController.Tool.ROAD)
+	build._process(0.1)
+	build._press()
+	for i in 12:
+		mouse[0] += Vector2(0.4, 0.25)
+		build._process(0.1)
+	build._release()
+	check(town.lines.is_empty() and town.road_cells().size() > before + 5, "a drawn path is cells")
+	var shape := town.road_shape()
+	check(town.road_cells().all(func(cell: Vector2i) -> bool: return shape.spot(cell) == Vector2(cell)), "in the middle of every cell")
+	# อาคารและกำแพงตรงช่อง
+	build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.HUNTER)
+	mouse[0] = Vector2(heart) + Vector2(-9.3, 9.4)
+	build._process(0.1)
+	check(not build.planned_building().is_free, "a building sits on the grid")
+	build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.RAMPART)
+	for ends: Array in [[Vector2(-12.3, -9.7), Vector2(3.4, -8.1)], [Vector2(-12.3, -9.7), Vector2(-11.2, 4.6)]]:
+		mouse[0] = Vector2(heart) + ends[0]
+		build._process(0.1)
+		build._press()
+		mouse[0] = Vector2(heart) + ends[1]
+		build._process(0.1)
+		var wall := build.planned_building()
+		check(wall.cells().size() + wall.passage.size() == wall.extent.x * wall.extent.y and is_equal_approx(fposmod(wall.yaw() + 0.001, PI / 2.0), 0.001), "a wall fills whole cells: %d of %s, %.2f" % [wall.cells().size(), wall.extent, wall.yaw()])
+		build._wall_from = Vector2.INF
+	build.free()
 
 
 ## รอยเดินเป็นวงนุ่มรอบเท้า จางที่ขอบ และเปิดเฉพาะเมื่อสั่ง

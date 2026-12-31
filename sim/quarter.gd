@@ -273,7 +273,7 @@ func _plan_out() -> void:
 		_ways = ways
 		_was_held = marks
 		_was_square = squares.duplicate()
-		plan = HomePlan.new(open, ways, held, squares)
+		plan = HomePlan.new(open, ways, held, squares, not _town.keeps_to_grid)
 		_lot_at.clear()
 		for lot in plan.lots:
 			for cell in lot.cells():

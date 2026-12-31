@@ -127,8 +127,8 @@ var town: Town:
 var pick: Callable
 ## คืนจุดที่เมาส์ชี้ หน่วยเป็นช่อง ไม่มีในภาพ 2D ซึ่งวางตามช่องอย่างเดียว
 var pick_point: Callable
-## วางตามช่องแทนการวางอิสระ สลับด้วยปุ่ม G
-var on_grid := false
+## ทุกอย่างวางตรงตามช่อง (เจ้าของสั่ง) ปิดได้จากเทสต์เท่านั้น ผู้เล่นไม่มีปุ่มสลับ
+var on_grid := true
 ## มุมที่ผู้เล่นหมุนไว้ตอนวางอิสระ NAN คือหันหาถนนเอง
 var aim := NAN
 var tool := Tool.NONE
@@ -139,7 +139,7 @@ var turned := -1
 var brush := 2
 ## ทางที่เลือกวางได้: ชื่อ ผิวทาง ความกว้างเป็นช่อง และความกว้างตอนลากเป็นเส้นอิสระ (0 คือวางตามช่องเสมอ)
 ## ทางเล็กมาก่อนเพราะพอดีกับตัวคน
-const ROADS: Array[Array] = [["ทางดิน", Streets.Way.PATH, 1, 1.0], ["ทางดิน", Streets.Way.LOGS, 1, 1.0], ["ทางหินฝังหญ้า", Streets.Way.GRAVEL, 1, 1.0], ["ถนนหินเมือง", Streets.Way.COBBLE, 1, 1.0], ["ถนนหินกว้าง 2 ช่อง", Streets.Way.COBBLE, 2, 2.0], ["ลานหินกว้าง 3 ช่อง", Streets.Way.COBBLE, 3, 0.0], ["ทางขอนไม้ผ่าครึ่ง", Streets.Way.PLANKS, 1, 0.9], ["ทางหินฝังหญ้า", Streets.Way.STEPS, 1, 0.9], ["ถนนหินเมือง", Streets.Way.BRICK, 1, 1.15]]
+const ROADS: Array[Array] = [["ทางดิน", Streets.Way.PATH, 1, 1.0], ["ทางดิน", Streets.Way.LOGS, 1, 1.0], ["ทางหินฝังหญ้า", Streets.Way.GRAVEL, 1, 1.0], ["ถนนหินเมือง", Streets.Way.COBBLE, 1, 1.0], ["ถนนหินกว้าง 2 ช่อง", Streets.Way.COBBLE, 2, 2.0], ["ลานหินกว้าง 3 ช่อง", Streets.Way.COBBLE, 3, 0.0], ["ทางดิน", Streets.Way.PLANKS, 1, 0.9], ["ทางหินฝังหญ้า", Streets.Way.STEPS, 1, 0.9], ["ถนนหินเมือง", Streets.Way.BRICK, 1, 1.15]]
 ## จุดของเส้นที่ลากห่างกันอย่างน้อยเท่านี้ช่อง และเมาส์ที่ย้อนมาใกล้เส้นเดิมเท่านี้คือลบปลาย
 const TRAIL_STEP := 0.15
 const TRAIL_BACK := 0.2
@@ -277,17 +277,6 @@ func select_road(index: int) -> void:
 		road_choice = STONE_SIZES[0]
 		road_size = maxi(STONE_SIZES.find(index) + 1, road_size)
 	select_tool(Tool.ROAD)
-
-
-## สลับระหว่างวางอิสระกับวางตรงตามช่อง ภาพ 2D วางตามช่องอย่างเดียว
-func toggle_grid() -> void:
-	if not pick_point.is_valid():
-		return
-	on_grid = not on_grid
-	aim = NAN
-	turned = -1
-	preview_changed.emit()
-	tool_changed.emit()
 
 
 ## เหตุผลที่วางตรงที่ชี้อยู่ไม่ได้ ว่างเปล่าถ้าวางได้
@@ -468,17 +457,15 @@ func _road_hint() -> String:
 	elif not _stroke.is_empty():
 		lines.append("ลากย้อนกลับเพื่อลบปลาย")
 	if draws_lines():
-		lines.append("ลากเป็นเส้นเหมือนวาดรูป กด Shift ค้างให้ตรง, Ctrl ค้างไม่ให้ปลายดูดเข้าทางเดิม, G วางตามช่อง")
+		lines.append("ลากเป็นเส้นเหมือนวาดรูป กด Shift ค้างให้ตรง, Ctrl ค้างไม่ให้ปลายดูดเข้าทางเดิม")
 	else:
-		lines.append("ลากโค้งตามมือได้ กด Shift ค้างให้ตรง" + (", G ลากเป็นเส้นอิสระ" if on_grid and pick_point.is_valid() else ""))
+		lines.append("ลากไปตามช่อง กด Shift ค้างให้ตรง")
 	lines.append("ขนาด%s กด R เปลี่ยนขนาด" % SIZE_NAMES[road_size - 1])
 	return "\n".join(lines)
 
 
 func _turn_hint() -> String:
-	if not pick_point.is_valid():
-		return "กด R เพื่อหมุน"
-	return "กด R หมุน, G วางอิสระ" if on_grid else "กด R หมุนทีละนิด (Shift+R ย้อน), G จัดตามช่อง"
+	return "กด R หมุนทีละนิด (Shift+R ย้อน)" if is_free() else "กด R เพื่อหมุน"
 
 
 ## ระหว่างลากเห็นว่าแต่ละกระท่อมได้สัตว์กี่ส่วน
@@ -709,16 +696,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		select_tool(Tool.NONE)
 	elif event is InputEventKey and event.pressed and event.ctrl_pressed and event.physical_keycode in [KEY_Z, KEY_Y] and LAND_WORKS.has(tool):
 		step_land(event.physical_keycode == KEY_Y or event.shift_pressed)
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
-		toggle_grid()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.BUILDING and _is_pulling_wall():
 		_wall_flipped = not _wall_flipped
 		preview_changed.emit()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in [Tool.BUILDING, Tool.DECOR] and (is_free() or draws_wall()):
 		var now := planned_building().yaw() if tool == Tool.BUILDING else decor_yaw()
 		var way := -1.0 if event.shift_pressed else 1.0
-		# ลงมุมที่หาร 15 องศาลงตัวเสมอ จึงหมุนกลับมาตรงได้
-		aim = (floorf(now / TURN * way + 0.01) + 1.0) * TURN * way
+		# ลงมุมที่หาร 15 องศาลงตัวเสมอ จึงหมุนกลับมาตรงได้ ตามช่องหมุนทีละ 90 องศา
+		var turn := TURN if is_free() else PI / 2.0
+		aim = (floorf(now / turn * way + 0.01) + 1.0) * turn * way
 		preview_changed.emit()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in [Tool.BUILDING, Tool.DECOR]:
 		# เริ่มหมุนต่อจากทิศที่เห็นอยู่
@@ -1232,7 +1218,10 @@ func planned_building() -> Building:
 		var spot := [_wall_from, _point, _wall_flipped, null if is_nan(aim) else aim, town.version]
 		if spot != _planned_for:
 			_planned_for = spot
-			_plan = Siting.wall_between(town, _wall_from, _point, _wall_flipped) if _is_pulling_wall() else Siting.wall_at(town, _point, aim)
+			if on_grid:
+				_plan = Siting.wall_on_grid(town, _wall_from, _point, _wall_flipped) if _is_pulling_wall() else Siting.wall_on_grid_at(town, _point, aim)
+			else:
+				_plan = Siting.wall_between(town, _wall_from, _point, _wall_flipped) if _is_pulling_wall() else Siting.wall_at(town, _point, aim)
 		return _plan
 	if not is_free():
 		return town.plan_building(building_type, _building_origin(), turned)

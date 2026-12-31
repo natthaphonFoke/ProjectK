@@ -10,26 +10,10 @@ const WATER_HEIGHT := -0.5
 const WATER_SIZE := 1200.0
 const GRID_STRENGTH := 0.10
 ## ความกว้างที่กลางทางของแต่ละผิว ถนนหินเต็มช่องเป็น 1 ทางดินแคบพอดีตัวคน และเลขผิวที่ shader ใช้แยก
-## พื้นลานตามจุดเด่น สวนกับใต้ต้นไม้เป็นหญ้า
-const COURT_WAYS: Dictionary[Courts.Feature, Streets.Way] = {
-	Courts.Feature.WELL: Streets.Way.PATH, Courts.Feature.TABLE: Streets.Way.PATH, Courts.Feature.BOARD: Streets.Way.PATH, Courts.Feature.FOUNTAIN: Streets.Way.COBBLE}
-const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.76, 2.0), Streets.Way.COBBLE: Vector2(1.0, 1.0), Streets.Way.LOGS: Vector2(0.66, 0.0), Streets.Way.PLANKS: Vector2(0.74, 0.0), Streets.Way.STEPS: Vector2(0.76, 2.0), Streets.Way.BRICK: Vector2(1.0, 1.0)}
-## ซอยในย่าน และพื้นที่คนย่ำรอบเรือนแถว
-const TOWN_LANE := Vector2(0.82, 1.0)
-const LANE := Vector2(0.72, 0.0)
-## หมู่บ้านเริ่มต้นมีแค่รอยเท้าแคบๆ ระหว่างบ้าน ที่ว่างเป็นหญ้า
-const VILLAGE_LANE := Vector2(0.46, 0.0)
-const UNDER_ROW := Vector2(0.56, 0.0)
-const PAVED_LOOKS: Array[StringName] = [HomeRules.TOWN, HomeRules.BELFRY]
+const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.76, 2.0), Streets.Way.COBBLE: Vector2(1.0, 1.0), Streets.Way.LOGS: Vector2(0.66, 0.0), Streets.Way.PLANKS: Vector2(0.66, 0.0), Streets.Way.STEPS: Vector2(0.76, 2.0), Streets.Way.BRICK: Vector2(1.0, 1.0)}
 ## ขอบลานเข้ามาจากขอบช่องเล็กน้อย เห็นถนนหินล้อมลาน
 const PLAZA_PAVING := 0.86
 const PAVED_TYPES: Array[StringName] = [BuildingTypes.TOWN_HALL, BuildingTypes.STOREHOUSE]
-## หญ้าบางแค่ไหนรอบโรงงาน และในรั้วของอาคารที่มีลาน
-const WORK_WEAR := 0.66
-const WEARS: Dictionary[StringName, float] = {
-	BuildingTypes.STOREHOUSE: WORK_WEAR, BuildingTypes.WOODCUTTER: WORK_WEAR, BuildingTypes.QUARRY: WORK_WEAR, BuildingTypes.HUNTER: WORK_WEAR, BuildingTypes.FISHERY: WORK_WEAR,
-	BuildingTypes.WEAVER: WORK_WEAR, BuildingTypes.MINE: WORK_WEAR, BuildingTypes.SMITHY: WORK_WEAR, BuildingTypes.WATCHTOWER: WORK_WEAR,
-	BuildingTypes.PASTURE: 0.40, BuildingTypes.ORCHARD: 0.35, BuildingTypes.SCHOOL: 0.40, BuildingTypes.TRAINING_YARD: 0.62, BuildingTypes.ARENA: 0.62, BuildingTypes.CASTLE: 0.5}
 
 ## ผืนดินหลายแบบ มีในแนวภาพวาดเท่านั้น
 var soils: Soils
@@ -47,7 +31,6 @@ var _cells: Image
 var _walks: Dictionary[Vector2i, Vector2] = {}
 var _texture: ImageTexture
 var _road_paint: RoadPaint
-var _trails: TrailsPaint
 ## ของที่ตั้งบนพื้นนอกจากอาคาร แต่ละวิวคืนรอยฐานของตัวเอง
 var things: Array[Callable] = []
 var footings: Footings
@@ -98,9 +81,6 @@ func setup(sim: Simulation) -> void:
 		users.append(Look.wheat())
 		for material: ShaderMaterial in [Look.grass(), Look.wheat()]:
 			material.set_shader_parameter(&"paved", _paved_texture)
-		_trails = TrailsPaint.new(sim.town.trails, sim.world.size)
-		for material: ShaderMaterial in [_ground, Look.grass()]:
-			material.set_shader_parameter(&"trails", _trails.texture)
 		for material: ShaderMaterial in [_ground, Look.grass()]:
 			material.set_shader_parameter(&"feet", footings.texture)
 		_water.set_shader_parameter(&"feet", footings.texture)
@@ -311,43 +291,14 @@ static func is_beach(cell: Vector2i, size: Vector2i) -> bool:
 	return out < 2.3 + 1.5 * sin(at.x * 0.31 + at.y * 0.23) + 1.2 * sin(at.x * 0.17 - at.y * 0.39 + 2.0)
 
 
-func _process(delta: float) -> void:
-	if _trails:
-		_trails.update(delta)
-
-
 func show_grid(on: bool) -> void:
 	_ground.set_shader_parameter(&"grid", GRID_STRENGTH if on else 0.0)
 
 
-## ซอยแคบกว่าถนน และพื้นรอบเรือนแถวต่อเนื่องกับถนนหน้าบ้าน
+## ทางเดินมีเฉพาะที่วาดไว้ ซอยในย่าน ลาน และรอบอาคารเป็นหญ้าเหมือนที่อื่น
 func _find_walks() -> Dictionary[Vector2i, Vector2]:
 	var walks: Dictionary[Vector2i, Vector2] = {}
 	var town := _sim.town
-	if town.quarter.plan:
-		var paved: Dictionary[Vector2i, bool] = {}
-		for building: Building in town.buildings.values():
-			if town.look_of(building) in PAVED_LOOKS:
-				for cell in building.cells():
-					if town.is_water(cell):
-						continue
-					walks[cell] = UNDER_ROW
-					for step in Town.NEIGHBORS:
-						paved[cell + step] = true
-		for cell in town.quarter.plan.lanes:
-			if town.is_water(cell):
-				continue
-			walks[cell] = TOWN_LANE if paved.has(cell) and town.era > 0 else (LANE if town.era > 0 else VILLAGE_LANE)
-		for cell in town.quarter.plan.greens:
-			if town.is_water(cell) or town.era == 0:
-				continue
-			walks[cell] = WAYS[Streets.Way.COBBLE]
-	for court in town.courts().courts:
-		for cell in court.cells:
-			if COURT_WAYS.has(court.feature) and not town.is_water(cell):
-				# ลานของหมู่บ้านเริ่มต้นเป็นหญ้า
-				if town.era > 0:
-					walks[cell] = WAYS[Streets.Way.COBBLE if court.cells.size() >= Courts.WIDE else COURT_WAYS[court.feature]]
 	for cell in town.road_cells():
 		if not town.is_water(cell) and not town.is_stairs(cell):
 			walks[cell] = WAYS[town.way_of(cell)]
@@ -385,16 +336,11 @@ func _paint_yards() -> void:
 		if building.type in PAVED_TYPES and building.level == BuildingLevels.LAST or building.is_merged():
 			for cell in building.cells():
 				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(1, 0, 0))
-	if Look.painted:
-		var sides := Surroundings.sides(_sim.town)
-		for cell in sides:
-			if sides[cell] == Surroundings.Ground.WORK:
-				_wear(cell, WORK_WEAR)
-		for building: Building in _sim.town.buildings.values():
-			if WEARS.has(building.type) or building.level < BuildingLevels.LAST:
-				for cell in building.cells():
-					# ในรั้วเวทีเป็นทราย ไม่มีหญ้าโผล่
-					_wear(cell, 1.0 if _sim.town.is_arena_floor(cell) else WEARS.get(building.type, WORK_WEAR))
+	for building: Building in _sim.town.buildings.values():
+		for cell in building.cells():
+			# ในรั้วเวทีเป็นทราย ไม่มีหญ้าโผล่
+			if _sim.town.is_arena_floor(cell):
+				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(_paved.get_pixelv(cell + Vector2i(PAD, PAD)).r, 1.0, 0))
 	if _sim.town.era > 0:
 		# ลานของเมืองปูแผ่นหินใหญ่ ต่างจากถนนที่ปูหินก้อน
 		var kinds := _sim.town.street_kinds()
@@ -406,9 +352,9 @@ func _paint_yards() -> void:
 	for yard in _sim.town.yards:
 		var spot := yard.cell + Vector2i(PAD, PAD)
 		for around in Neighborhoods.around(spot):
-			_paved.set_pixelv(around, Color(_paved.get_pixelv(around).r, 0.5 if _sim.town.era > 0 else 0.16, 0))
-		# รอบกองไฟของหมู่บ้านเป็นวงดินเล็กๆ นอกนั้นเป็นหญ้า
-		_paved.set_pixelv(spot, Color(0, 1.0 if _sim.town.era > 0 else 0.30, 0))
+			_paved.set_pixelv(around, Color(_paved.get_pixelv(around).r, 0.16, 0))
+		# รอบกองไฟเป็นวงดินเล็กๆ นอกนั้นเป็นหญ้า
+		_paved.set_pixelv(spot, Color(0, 0.30, 0))
 	if Look.painted:
 		# แปลงผักเป็นดินขุด ไม่ใช่ฟาง
 		for cell in WheatLand.greens(_sim.town, WheatLand.cells(_sim.town)):
@@ -419,12 +365,6 @@ func _paint_yards() -> void:
 			var dot := cell + Vector2i(PAD, PAD)
 			var was := _paved.get_pixelv(dot)
 			_paved.set_pixelv(dot, Color(was.r, was.g, 1.0))
-
-
-## คนย่ำจนหญ้าบาง ไม่ทับลานหินที่วาดไว้
-func _wear(cell: Vector2i, much: float) -> void:
-	var dot := cell + Vector2i(PAD, PAD)
-	_paved.set_pixelv(dot, Color(_paved.get_pixelv(dot).r, much, 0))
 
 
 ## มุมลานมน ริมลานค่อยๆ จาง shader ใช้ค่านี้เลือกว่าหินแผ่นไหนยังอยู่

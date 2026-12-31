@@ -190,7 +190,7 @@ func _people(card: Dictionary) -> Array[Villager]:
 
 ## ทางที่ดีที่สุดที่เมืองปูได้ตอนนี้
 func best_way() -> Streets.Way:
-	return Streets.Way.COBBLE if _sim.town.is_way_known(Streets.Way.COBBLE) else Streets.Way.PLANKS
+	return Streets.Way.COBBLE if _sim.town.is_way_known(Streets.Way.COBBLE) else Streets.Way.STEPS
 
 
 ## ทางไปบ้านที่ยังไม่ติดถนน เมืองเล็กถางเป็นทางดิน
@@ -384,6 +384,8 @@ func _lay(plan: Dictionary) -> bool:
 	path.assign(plan.path)
 	if town.check_path(path) != Town.BuildError.OK:
 		return false
+	if town.keeps_to_grid:
+		return town.place_road(path.filter(is_new.bind(plan.way)), plan.way)
 	var home: Building = town.buildings.get(plan.home)
 	# เส้นโค้งแบบเดียวกับที่ลากเอง ทางเดิมที่ผ่านไม่ถูกแตะ ถ้าโค้งแล้วหลุดหน้าบ้านก็ปูตามช่อง
 	var is_laid := true

@@ -10,8 +10,6 @@ uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D walls : filter_linear, repeat_disable;
 uniform sampler2D roads : filter_linear, repeat_disable;
 uniform sampler2D paved : filter_linear, repeat_disable;
-// รอยเท้าดินที่คนเดินซ้ำจนเกิดเอง 0 หญ้าเต็ม 1 ดินล้วน (TrailsPaint)
-uniform sampler2D trails : filter_linear, repeat_disable;
 uniform sampler2D paving_paint : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 // ลายดินที่วาดด้วยรอยพู่กัน: r ดินบนพื้นราบ g หน้าตลิ่ง b หินที่ฝังในตลิ่ง a ขีดพู่กันเล็กๆ (tools/ground/soil.py)
@@ -31,7 +29,7 @@ uniform vec2 map_size;
 uniform float cell_size;
 uniform float pad;
 uniform float grid = 0.0;
-// r ทราย g ดินเปลือย b ความสูงของหญ้า (Soils)
+// r ทราย b ความสูงของหญ้า (Soils)
 uniform sampler2D soils : filter_linear, repeat_disable;
 // 1 กลางลำธาร 0 ห่างหนึ่งช่อง
 uniform sampler2D brooks : filter_linear, repeat_disable;
@@ -153,6 +151,38 @@ vec3 boulder_paint(vec3 at, vec3 way, float down, float big) {
 	return color * LESS_YELLOW;
 }
 
+// ทางดินที่คนเดินมานาน: กลางทางอัดแน่นเรียบสีอ่อน มีริ้วยาวตามแนวทาง รอยเท้าตื้นๆ เม็ดกรวด และขอบเป็นดินร่วนสีเข้ม
+// deep คือระยะจากขอบถึงกลางทาง (ค่า r ของ roads) ริ้วจึงโค้งตามทางเอง
+vec3 trodden_earth(float deep, float cloud, float stroke, vec2 brush) {
+	float along = dot(place, vec2(0.71, 0.70));
+	float streak = texture(noise, vec2(deep * 1.7 + 0.13, along * 0.035)).r * 0.6 + texture(noise, vec2(deep * 4.1 + 0.57, along * 0.06)).r * 0.4;
+	float packed = smoothstep(0.44, 0.64, deep + (stroke - 0.5) * 0.22);
+	vec3 soil = mix(vec3(0.545, 0.415, 0.300), vec3(0.700, 0.560, 0.415), smoothstep(0.34, 0.62, cloud * 0.55 + streak * 0.45));
+	soil = mix(soil * vec3(0.90, 0.88, 0.86), mix(soil, vec3(0.775, 0.645, 0.495), 0.45), packed);
+	soil *= 1.0 + (streak - 0.5) * 0.62 + brush.x * 0.55 + brush.y * 0.60;
+	// ไกลจนมองไม่เห็นเม็ดแล้วไม่ต้องวาด
+	float near_by = 1.0 - smoothstep(0.05, 0.14, fwidth(place.x) + fwidth(place.y));
+	if (near_by > 0.0) {
+		// รอยเท้าตื้นๆ ด้านบนซ้ายเป็นเงา ด้านล่างขวารับแสง
+		vec2 at = place / 0.62;
+		vec4 step_at = nearest_stone(at);
+		float turn = step_at.w * 6.283;
+		vec2 off = mat2(vec2(cos(turn), sin(turn)), vec2(-sin(turn), cos(turn))) * (at - step_at.xy) * vec2(1.0, 1.9);
+		float dent = (1.0 - smoothstep(0.20, 0.36, length(off))) * step(0.45, step_at.w) * packed;
+		soil *= 1.0 + dent * (dot(at - step_at.xy, vec2(0.55, 0.83)) * 0.75 - 0.07) * near_by;
+		// เม็ดดินกับกรวดเล็ก
+		float grit = texture(noise, place * 2.7 + 0.41).r;
+		soil *= 1.0 + near_by * (0.10 * smoothstep(0.60, 0.70, grit) - 0.13 * smoothstep(0.40, 0.30, grit));
+		vec2 bit_at = place / 0.19;
+		vec4 bit = nearest_stone(bit_at);
+		vec2 out_from = bit_at - bit.xy;
+		float size = (0.16 + 0.16 * fract(bit.w * 17.0)) * step(mix(0.72, 0.88, packed), bit.w);
+		soil = mix(soil, soil * 0.66, near_by * smoothstep(size + 0.10, size, length(out_from - vec2(0.06, 0.09))) * step(0.01, size));
+		soil = mix(soil, mix(vec3(0.66, 0.60, 0.54), vec3(0.80, 0.74, 0.66), fract(bit.w * 7.0)) * (1.0 + dot(out_from, vec2(-0.55, -0.83)) * 0.5), near_by * smoothstep(size, size - 0.06, length(out_from)) * step(0.01, size));
+	}
+	return paint(soil);
+}
+
 void vertex() {
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	place = world.xz;
@@ -203,8 +233,6 @@ void fragment() {
 	color = mix(color, rock, smoothstep(0.35, 0.6, near.b));
 	// ขอบหญ้ากับดินค่อยๆ จางเข้าหากัน ใบหญ้าเป็นตัวแทรกให้
 	float ragged = (fine - 0.5) * 0.30 + (stroke - 0.5) * 0.35;
-	float earthy = soil.g + ragged * 0.8;
-	color = mix(color, loam, smoothstep(0.18, 0.60, earthy));
 	float sandy = soil.r + ragged * 0.6;
 	color = mix(color, sand, smoothstep(0.16, 0.56, sandy));
 	// ตลิ่งลำธารเล็กเป็นดินชื้นปนกรวด ท้องน้ำเข้ม
@@ -221,7 +249,7 @@ void fragment() {
 		steep = smoothstep(0.80, 0.68, facet.y + (stroke - 0.5) * 0.14);
 		lie = normalize(vec3(clamp(facet.xz / max(facet.y, 0.4), vec2(-0.32), vec2(0.32)) * SWELL + lumps(noise, place), 1.0).xzy);
 	}
-	color = rolled(color, lie, max(smoothstep(0.18, 0.60, earthy), smoothstep(0.16, 0.56, sandy)));
+	color = rolled(color, lie, smoothstep(0.16, 0.56, sandy));
 	if (is_hilly) {
 		vec2 fell = texture(crags, ((place / cell_size + 0.5) * 4.0 + 0.5) / vec2(textureSize(crags, 0))).rg;
 		// หน้าหินกลืนกับหญ้าเป็นขอบแหว่ง ภูเขาเป็นหินล้วน
@@ -280,19 +308,10 @@ void fragment() {
 	// พื้นใต้ทุ่งข้าว: ฟางทองปนดิน ขอบแหว่ง
 	float straw = smoothstep(0.34, 0.62, texture(paved, cell_uv(place + wobble * 0.4)).b + fray * 0.5);
 	color = mix(color, paint(mix(vec3(0.72, 0.58, 0.32), mix(vec3(0.88, 0.72, 0.37), vec3(0.82, 0.73, 0.38), season.x), 0.45 + 0.55 * tuft)), straw * 0.86);
-	// รอยเท้าที่เกิดเอง แคบ ขอบแหว่ง หญ้าบางลงก่อนแล้วค่อยเห็นดิน
-	float trail = texture(trails, (place / cell_size + 0.5) / map_size + wobble * 0.10 / (map_size * cell_size)).r;
-	float trod = trail + (fray * 0.75 + drift * 0.16) * smoothstep(0.05, 0.25, trail);
-	color = mix(color, thin, smoothstep(0.18, 0.42, trod) * 0.80);
-	color = mix(color, dirt * vec3(0.96, 0.94, 0.92), smoothstep(0.42, 0.66, trod) * 0.90);
-	// เดินกันเป็นประจำ: กลางรอยอัดแน่นสีอ่อนเรียบ ขอบเป็นดินเข้ม เห็นเป็นทางจากไกลๆ
-	color = mix(color, dirt * vec3(0.78, 0.72, 0.68), smoothstep(0.50, 0.60, trod) * (1.0 - smoothstep(0.62, 0.78, trod)) * 0.55);
-	color = mix(color, dirt * vec3(1.14, 1.10, 1.04), smoothstep(0.66, 0.90, trod) * 0.75);
-	// ริมผนังและฐานของทุกอย่างหญ้าบางลงเป็นดินย่ำ กว้างแคบไม่เท่ากัน
+	// หญ้าขึ้นชิดผนังและฐานของทุกอย่าง เห็นดินแค่เส้นบางๆ ใต้ผนัง
 	float foot = texture(feet, cell_uv(place)).r;
 	float rim = foot + drift * 0.30 + fray * 0.55;
-	color = mix(color, thin, smoothstep(0.58, 0.78, rim) * 0.85);
-	color = mix(color, dirt * 0.90, smoothstep(0.80, 0.92, rim) * step(0.45, foot));
+	color = mix(color, thin, smoothstep(0.88, 1.02, rim) * 0.7);
 	vec4 way = texture(roads, cell_uv(place + wobble * 0.30));
 	float steps_w = smoothstep(0.35, 0.65, way.b);
 	float road = way.r + fray * 0.55 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r);
@@ -300,13 +319,16 @@ void fragment() {
 	float paving = step(0.70, kind) * (1.0 - steps_w);
 	float path = (1.0 - paving) * (1.0 - steps_w);
 	// กลางทางที่คนย่ำอัดแน่นจนเข้ม ริมทางยังมีหญ้าเป็นกระจุก (ทางแผ่นหินเว้นหญ้าไว้ระหว่างก้อน)
-	vec3 earth = mix(dirt * vec3(1.02, 0.99, 0.96), dirt * vec3(0.86, 0.81, 0.78), smoothstep(0.44, 0.78, way.r + (stroke - 0.5) * 0.3) * path);
+	vec3 earth = dirt * vec3(1.02, 0.99, 0.96);
+	if (path > 0.0 && way.r > 0.05) {
+		earth = mix(earth, trodden_earth(way.r, cloud, stroke, brush), path);
+	}
 	float bed_road = road * (1.0 - steps_w * 0.75);
 	color = mix(color, thin, smoothstep(0.20, 0.40, bed_road) * 0.9);
-	color = mix(color, earth, smoothstep(0.32, 0.50, bed_road));
+	color = mix(color, earth, smoothstep(0.32, mix(0.50, 0.42, path), bed_road));
 	color = mix(color, grass * 0.92, smoothstep(0.60, 0.68, tuft) * smoothstep(0.38, 0.42, bed_road) * (1.0 - smoothstep(0.50, 0.66, way.r)));
-	float open = max(sandy, earthy) - 0.12;
-	if (max(max(road, worn), max(open, rim - 0.45)) > 0.20) {
+	float open = sandy - 0.12;
+	if (max(max(road, worn), open) > 0.20) {
 		float block = STONE;
 		vec2 spot = place / block;
 		vec4 rock_at = nearest_stone(spot);
@@ -340,7 +362,7 @@ void fragment() {
 		// ก้อนหินกระจายบนทางดิน
 		float round_at = length(away);
 		float size = 0.08 + 0.13 * fract(rock_at.w * 13.0);
-		float pebble = max(max(step(0.78, rock_at.w) * smoothstep(0.34, 0.42, max(bed_road, worn)), step(0.58, rock_at.w) * smoothstep(0.76, 0.84, rim) * step(0.45, foot)), step(0.93, rock_at.w) * smoothstep(0.34, 0.42, open) * (1.0 - steep)) * crisp * (1.0 - max(paving, steps_w) * smoothstep(0.34, 0.42, road));
+		float pebble = max(step(0.78, rock_at.w) * smoothstep(0.34, 0.42, max(bed_road, worn)), step(0.93, rock_at.w) * smoothstep(0.34, 0.42, open) * (1.0 - steep)) * crisp * (1.0 - max(paving, steps_w) * smoothstep(0.34, 0.42, road));
 		color = mix(color, dirt * 0.62, pebble * smoothstep(size + 0.05, size + 0.02, length(away - vec2(0.03, 0.05))));
 		color = mix(color, paint(vec3(0.72, 0.70, 0.67) + slope * 4.0), pebble * smoothstep(size, size - 0.03, round_at));
 	}
@@ -368,7 +390,7 @@ void fragment() {
 	color *= 1.0 - 0.26 * smoothstep(0.86, 0.99, foot);
 
 	// หิมะบางตรงที่คนเดินและในป่า เห็นพื้นลอดเป็นปื้น
-	float bare = max(max(smoothstep(0.30, 0.50, road), max(smoothstep(0.26, 0.40, worn), smoothstep(0.36, 0.60, trod))) * 0.75, yard * 0.65);
+	float bare = max(max(smoothstep(0.30, 0.50, road), smoothstep(0.26, 0.40, worn)) * 0.75, yard * 0.65);
 	bare = max(bare, smoothstep(0.35, 0.6, near.b) * 0.35);
 	bare = max(bare, smoothstep(0.42, 0.60, shore));
 	float snow = smoothstep(0.0, 0.35, season.w * 1.25 - bare - (stroke * 0.7 + fine * 0.3) * 0.55 * (0.4 + bare));

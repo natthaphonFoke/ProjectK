@@ -216,46 +216,6 @@ func slab(middle: Vector3, basis: Basis, radii: PackedFloat32Array, high: float,
 			[light * 0.70, light * 0.88, light * 0.88, light * 0.70], tone, mark, tint, foot)
 
 
-## ขอนผ่าครึ่งหงายหน้าเรียบ จาก a ถึง b ซึ่งอยู่กลางหน้าไม้ up คือทิศที่หน้าไม้หงาย half คือครึ่งความกว้าง deep คือความหนา
-## หน้าเรียบเป็นริ้วไม่เท่ากัน ข้างเป็นเปลือก หัวท้ายสีอ่อน
-func half_log(a: Vector3, b: Vector3, up: Vector3, half: float, deep: float, light := 1.0, tint := Color.WHITE, bark := Color.WHITE) -> void:
-	const STRIPS := 3
-	var way := (b - a).normalized()
-	var side := way.cross(up).normalized()
-	var top := side.cross(way).normalized()
-	var mark := rng.randf()
-	var parts := clampi(roundi(a.distance_to(b) / 0.42), 2, 5)
-	var strips: Array[float] = []
-	for i in STRIPS:
-		strips.append(light * rng.randf_range(0.90, 1.08))
-	# แนวตัดขวางของแต่ละจุดตามยาว: ขอบซ้าย ริ้ว ขอบขวา แล้วเปลือกสองข้าง
-	var tops: Array[PackedVector3Array] = []
-	var skins: Array[PackedVector3Array] = []
-	for i in parts + 1:
-		var wide := half * rng.randf_range(0.88, 1.08)
-		var at := a.lerp(b, float(i) / parts) + side * rng.randf_range(-0.05, 0.05) * half + top * rng.randf_range(-0.006, 0.006)
-		var row := PackedVector3Array()
-		for k in STRIPS + 1:
-			row.append(at + side * wide * lerpf(-0.86, 0.86, float(k) / STRIPS))
-		tops.append(row)
-		skins.append(PackedVector3Array([at - side * wide - top * deep * 0.40, at - side * wide * 0.94 - top * deep, at + side * wide - top * deep * 0.40, at + side * wide * 0.94 - top * deep]))
-	for i in parts:
-		for k in STRIPS:
-			_quad([tops[i][k], tops[i][k + 1], tops[i + 1][k + 1], tops[i + 1][k]], [top, top, top, top], [strips[k], strips[k], strips[k], strips[k]], Tone.WOOD, mark, tint)
-		for e in 2:
-			var out := side * (1.0 if e else -1.0)
-			var lean := (out + top * 0.7).normalized()
-			var edge := STRIPS * e
-			var upper := e * 2
-			_quad([skins[i][upper], tops[i][edge], tops[i + 1][edge], skins[i + 1][upper]], [out, lean, lean, out], [light * 0.86, light * 0.98, light * 0.98, light * 0.86], Tone.WOOD, mark, bark)
-			_quad([skins[i][upper + 1], skins[i][upper], skins[i + 1][upper], skins[i + 1][upper + 1]], [out, out, out, out], [light * 0.62, light * 0.80, light * 0.80, light * 0.62], Tone.WOOD, mark, bark)
-	for i: int in [0, parts]:
-		var out := -way if i == 0 else way
-		var pale := light * 1.10
-		_quad([tops[i][0], tops[i][STRIPS], skins[i][2], skins[i][0]], [out, out, out, out], [pale, pale, pale, pale], Tone.WOOD, mark, tint)
-		_quad([skins[i][0], skins[i][2], skins[i][3], skins[i][1]], [out, out, out, out], [pale, pale, pale * 0.8, pale * 0.8], Tone.WOOD, mark, tint)
-
-
 ## กอหญ้าเล็กๆ ที่ขึ้นริมของ ใบแหลมไม่กี่ใบ
 func tuft(foot: Vector3, high: float, tint: Color) -> void:
 	for i in 5:

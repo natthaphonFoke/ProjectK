@@ -17,6 +17,8 @@ const ENOUGH := 2
 ## เหยียบไปถึงเท่านี้คือมีคนผ่านเป็นประจำ
 const WORN := 40
 
+## ในเกมจริงปิดไว้ ทางเดินมีเฉพาะที่ผู้เล่นวาด พื้นที่อื่นเป็นหญ้าไม่ว่าใครเดินผ่าน (stop)
+var enabled := true
 ## รอยนุ่มกระจายรอบเท้าเป็นวงกลม แทนรูปกากบาท เปิดในเกมจริง
 var is_soft_edged := false
 const FOOT := 1.45
@@ -30,6 +32,15 @@ var version := 0
 var _last: Dictionary[int, Vector2i] = {}
 ## ช่องที่เป็นทางแล้ว
 var _trodden: Dictionary[Vector2i, bool] = {}
+
+
+## เลิกให้คนเดินแล้วเกิดรอย และลบรอยที่มีอยู่ของเซฟเก่า
+func stop() -> void:
+	enabled = false
+	worn.clear()
+	_last.clear()
+	_trodden.clear()
+	version += 1
 
 
 static func spot_at(place: Vector2) -> Vector2i:
@@ -58,7 +69,7 @@ func is_worn(cell: Vector2i) -> bool:
 func step(who: int, place: Vector2, is_soft: Callable) -> Array[Vector2i]:
 	var spot := spot_at(place)
 	var found: Array[Vector2i] = []
-	if _last.get(who, Vector2i.MIN) == spot:
+	if not enabled or _last.get(who, Vector2i.MIN) == spot:
 		return found
 	_last[who] = spot
 	if is_soft_edged:

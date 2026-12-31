@@ -348,8 +348,9 @@ func go_live() -> void:
 	town.stock.allow_overflow = true
 	pathfinder.feels_ways = true
 	pathfinder.walks_free = true
-	town.trails.is_soft_edged = true
-	town.trails.beside_road = town.is_beside_road
+	town.trails.stop()
+	town.keeps_to_grid = true
+	initiatives.clears_paths = false
 	pathfinder.rebuild(town)
 
 

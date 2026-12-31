@@ -17,8 +17,9 @@ var _spots: Dictionary[Vector2i, Vector2] = {}
 var _lines_at: Dictionary[Vector2i, RoadLine] = {}
 
 
+## eases คือเกลี่ยทางที่เป็นขั้นบันไดให้โค้ง ไม่เกลี่ยคืออยู่กลางช่องทุกช่อง
 ## fixed คือช่องที่ต้องอยู่กลางช่อง เช่น สะพาน ท่าเรือ และขอบน้ำ
-func _init(cells: Array[Vector2i], fixed: Dictionary[Vector2i, bool] = {}, lines: Array[RoadLine] = []) -> void:
+func _init(cells: Array[Vector2i], fixed: Dictionary[Vector2i, bool] = {}, lines: Array[RoadLine] = [], eases := true) -> void:
 	var beside: Dictionary[Vector2i, Array] = {}
 	for cell in cells:
 		_spots[cell] = Vector2(cell)
@@ -30,6 +31,8 @@ func _init(cells: Array[Vector2i], fixed: Dictionary[Vector2i, bool] = {}, lines
 			if not _lines_at.has(cell) or spot.distance_squared_to(cell) < _spots[cell].distance_squared_to(cell):
 				_spots[cell] = spot
 				_lines_at[cell] = line
+	if not eases:
+		return
 	for cell in cells:
 		if fixed.has(cell) or _lines_at.has(cell):
 			continue

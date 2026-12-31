@@ -129,6 +129,9 @@ func _pace_of(kind: Kind) -> float:
 func _acts_alone(card: Dictionary) -> bool:
 	if card.kind == Kind.URGENT:
 		return _sim.initiatives.auto_act or not _sim.attention.enabled
+	# ทางเดินมีเฉพาะที่ผู้เล่นวาดหรือตอบตกลง
+	if card.kind in [Kind.ROAD, Kind.PAVE] and not _sim.initiatives.clears_paths:
+		return false
 	return card.kind in BUILDS and _sim.initiatives.auto_act and _sim.initiatives._can_spare(price_of(card))
 
 

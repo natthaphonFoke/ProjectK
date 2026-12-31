@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
-// หญ้าหนึ่งกอต่อหนึ่งช่อง โคนสีเดียวกับพื้น หายไปเองตรงถนน น้ำ และลานดิน
+// หญ้าหนึ่งกอต่อหนึ่งช่อง โคนสีเดียวกับพื้น หายไปเองตรงถนน และน้ำ
 
 #include "painted.gdshaderinc"
 #include "sunlight.gdshaderinc"
@@ -9,7 +9,6 @@ uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D walls : filter_linear, repeat_disable;
 uniform sampler2D roads : filter_linear, repeat_disable;
 uniform sampler2D paved : filter_linear, repeat_disable;
-uniform sampler2D trails : filter_linear, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D feet : filter_linear, repeat_disable;
 // รอยเท้า 0.5 คือไม่มีใครเหยียบ มากกว่านั้นคือลู่ลง น้อยกว่าคือดีดกลับ
@@ -76,13 +75,11 @@ void vertex() {
 	float clear_road = way.r * (1.0 - 0.16 * way.b);
 	room *= 1.0 - smoothstep(0.30, 0.48, clear_road + tuft * 0.32 + drift * mix(0.18, 0.42, max(step(0.70, way.g), way.a)) * step(0.02, way.r));
 	room *= 1.0 - smoothstep(0.14, 0.40, floor_kind.g + tuft * 0.4 + drift * 0.75 * smoothstep(0.02, 0.10, floor_kind.g));
-	room *= 1.0 - 0.96 * smoothstep(0.26, 0.60, textureLod(trails, (at.xz / cell_size + 0.5) / map_size, 0.0).r + tuft * 0.45);
 	room *= 1.0 - smoothstep(0.34, 0.56, floor_kind.r + drift * 0.6 + tuft * 0.3);
 	// ขึ้นชิดผนังเป็นหย่อมๆ ไม่ทะลุเข้าไปในตัวบ้าน
 	float foot = textureLod(feet, cell_uv(at.xz), 0.0).r;
-	room *= (1.0 - 0.9 * smoothstep(0.72, 0.94, foot + drift * 0.30 + tuft * 0.5)) * (1.0 - smoothstep(0.95, 0.99, foot));
+	room *= (1.0 - 0.6 * smoothstep(0.86, 1.0, foot + tuft * 0.3)) * (1.0 - smoothstep(0.95, 0.99, foot));
 	room *= 1.0 - 0.75 * smoothstep(0.35, 0.65, here.b);
-	room *= 1.0 - 0.90 * smoothstep(0.16, 0.62, soil.g + rough * 0.3 + tuft * 0.45);
 	room *= 1.0 - smoothstep(0.14, 0.56, soil.r + rough * 0.3 + tuft * 0.45);
 	room *= 1.0 - smoothstep(0.38, 0.60, textureLod(brooks, cell_uv(at.xz), 0.0).r + tuft * 0.3);
 	if (is_hilly) {

@@ -42,6 +42,8 @@ var builds_wooden := false
 var theme := &""
 ## ที่ดินของบ้านมีแค่ตัวบ้าน ไม่มีสวน ต้นไม้ รั้ว ของวาง หรือลานที่ขึ้นเองระหว่างบ้าน เหลือแค่กองไฟที่ใช้กินข้าว เปิดใน go_live
 var has_plain_homes := false
+## ทุกอย่างวางตรงตามช่อง ทางเดินไม่โค้ง และย่านบ้านไม่มีแปลงเอียง เปิดในเกมจริง
+var keeps_to_grid := false
 ## ล่าสัตว์ ตกปลา เก็บของป่าได้โดยไม่ต้องมีอาคาร เปิดใน Main
 var forages := false
 ## มีโรงเรียนที่ใช้งานได้ ทุกคนจึงเก่งขึ้นเร็ว
@@ -166,7 +168,7 @@ func bend_roads(cells: Array[Vector2i]) -> RoadShape:
 	for cell in cells:
 		if is_water(cell) or not world.is_plain(cell) or _street_kinds.get(cell, Streets.Kind.STREET) == Streets.Kind.QUAY:
 			fixed[cell] = true
-	return RoadShape.new(cells, fixed, lines)
+	return RoadShape.new(cells, fixed, lines, not keeps_to_grid)
 
 
 func _find_streets() -> void:

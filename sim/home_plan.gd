@@ -147,8 +147,9 @@ var _held: Dictionary[Vector2i, bool] = {}
 
 
 ## open คือช่องที่ระบายไว้และว่างให้สร้าง ways คือช่องรอบนอกที่ติดกัน 0 เดินผ่านไม่ได้ 1 ที่โล่ง 4 ถนน
+## leans คือบ้านริมย่านที่เฉียงหันเอียงตามขอบได้
 ## held คือแปลงของบ้านที่อยู่กับที่ squares คือลานหน้าอาคารสาธารณะที่บ้านหันหน้าเข้าหา
-func _init(open: Dictionary[Vector2i, bool], ways: Dictionary[Vector2i, int], held: Array[Lot] = [], squares: Dictionary[Vector2i, bool] = {}) -> void:
+func _init(open: Dictionary[Vector2i, bool], ways: Dictionary[Vector2i, int], held: Array[Lot] = [], squares: Dictionary[Vector2i, bool] = {}, leans := true) -> void:
 	_open = open
 	_ways = ways.duplicate()
 	for lot in held:
@@ -159,8 +160,9 @@ func _init(open: Dictionary[Vector2i, bool], ways: Dictionary[Vector2i, int], he
 		if not lot.is_free:
 			lot.facing = _front_of(lot.rect, lot.facing)
 		_place(lot)
-	for rim in Rim.runs(_open):
-		_line_up(rim)
+	if leans:
+		for rim in Rim.runs(_open):
+			_line_up(rim)
 	_divide()
 	for lot in lots:
 		for cell in lot.cells():

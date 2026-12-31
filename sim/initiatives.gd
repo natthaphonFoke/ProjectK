@@ -97,6 +97,8 @@ const DREAMERS: Dictionary[StringName, Minds.Dream] = {
 const HALL_REACH := 10
 
 ## ดูว่ามีอาคารที่ยังไม่ติดถนนทุกครึ่งชั่วโมงในเกม
+## ชาวบ้านถางทางไปหาอาคารที่ยังไม่ติดถนนเอง ในเกมจริงปิดไว้ ผู้เล่นวาดทางเอง
+var clears_paths := true
 const CLEAR_TICKS := roundi(Simulation.DAY_SECONDS / 48.0 / Simulation.STEP)
 
 ## เปิดระบบในเกมจริง (Main เปิดให้อัตโนมัติ ส่วนการทดสอบแยกเปิดเองเพื่อไม่กวนชุดเทสต์เดิม)
@@ -135,7 +137,7 @@ func tick(now: int, delta: float) -> void:
 	# เรื่องของหัวหน้าหมู่บ้านมาก่อน ระหว่างนั้นไม่นับเวลา
 	if not enabled:
 		return
-	if now % CLEAR_TICKS == 0:
+	if clears_paths and now % CLEAR_TICKS == 0:
 		clear_paths()
 	if not _sim.counsel.top().is_empty():
 		return
@@ -144,7 +146,8 @@ func tick(now: int, delta: float) -> void:
 			return
 		pending.time_left = maxf(float(pending.time_left) - delta * _sim.attention.pace(Attention.Topic.PROPOSAL, PATIENCE), 0.0)
 		if float(pending.time_left) <= 0.0:
-			if auto_act:
+			# สะพานและบันไดเป็นทางเดิน สร้างเมื่อผู้เล่นตอบเท่านั้น
+			if auto_act and (clears_paths or pending.kind not in [Kind.ROAD, Kind.BRIDGE]):
 				_execute(true)
 			else:
 				_clear_pending(now)

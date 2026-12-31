@@ -46,7 +46,7 @@ const BEACH_DIP := 0.475
 const BEACH_CALM := 0.94
 ## ช่องที่ห่างแนวไม้ไม่เกินนี้พื้นราบถึงแนว
 const BEHIND_WALL := 0.95
-const BEACH_FROM := Vector2(3.9, 0.9)
+const BEACH_FROM := Vector2(2.2, 0.7)
 
 var top := 0.0
 ## เพิ่มทุกครั้งที่ความสูงเปลี่ยน และอายุของแต่ละแถบกว้าง AGE_AREA ช่อง (MarksView ใช้ดูว่าต้องคิดใหม่ไหม)

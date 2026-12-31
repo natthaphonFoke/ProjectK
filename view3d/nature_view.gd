@@ -130,13 +130,7 @@ func _find_occupied() -> Dictionary[Vector2i, bool]:
 			# ต้นไม้ในไซต์ยังอยู่จนกว่าคนจะมาโค่น
 			if not _sim.town.is_wooded_cell(cell):
 				found[cell] = true
-	if _sim.town.quarter.plan:
-		found.merge(_sim.town.quarter.plan.lanes)
-		found.merge(_sim.town.quarter.plan.greens)
 	for court in _sim.town.courts().courts:
-		if GroundView.COURT_WAYS.has(court.feature):
-			for cell in court.cells:
-				found[cell] = true
 		found[court.heart] = true
 	for yard in _sim.town.yards:
 		found[yard.cell] = true

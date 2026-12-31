@@ -28,9 +28,9 @@ const GROUPS: Array[Array] = [
 	["ของขวัญเพื่อนบ้าน", &"gift", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
 ]
 ## ชื่อสั้นใต้วงของแต่ละทาง
-const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางดิน", "หินฝังหญ้า", "ถนนหิน", "ถนนใหญ่", "ลานหิน", "ทางขอนไม้", "หินฝังหญ้า", "ถนนหิน"]
+const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางดิน", "หินฝังหญ้า", "ถนนหิน", "ถนนใหญ่", "ลานหิน", "ทางดิน", "หินฝังหญ้า", "ถนนหิน"]
 ## ทางที่เลือกวางได้ ถนนใหญ่กับลานหินเป็นขนาดของถนนหิน (R) ที่เหลือใน ROADS เป็นทางของเซฟเก่า
-const MAIN_ROADS: Array[int] = [0, 6, 7, 3]
+const MAIN_ROADS: Array[int] = [0, 7, 3]
 const TREES_HINT := "กดค้างแล้วลากเพื่อปลูกต้นไม้ ไม่เสียของ แต่ตัดแล้วได้ไม้น้อยกว่าป่าเดิม\nกด R เปลี่ยนขนาด, Shift ค้างเพื่อถอน"
 const HUNT_HINT := "กดค้างแล้วลากบนป่าให้พรานไปล่าตรงนั้น ป่า 40 ช่องต่อกระท่อมได้สัตว์เต็มที่\nหลายกระท่อมใช้เขตเดียวกันได้แต่แบ่งสัตว์กัน ตัดไม้ในเขตแล้วสัตว์ลดลง"
 const ROAD_HINT := "กดค้างแล้วลากเหมือนระบายสี\nกด R เปลี่ยนขนาด เล็ก กลาง ใหญ่"
@@ -208,7 +208,6 @@ var _strip_keys := Kit.label("", 13, StockBar.DIM)
 var _strip_seasons: HBoxContainer
 var _undo: Button
 var _redo: Button
-var _grid: Button
 var _eraser: Item
 ## หน้าที่เปิดล่าสุด เปิดสมุดครั้งหน้าอยู่ที่เดิม
 var _last := FIRST_PAGE
@@ -265,10 +264,6 @@ func _create_book() -> void:
 	var tools := HBoxContainer.new()
 	tools.add_theme_constant_override(&"separation", 4)
 	side.add_child(tools)
-	_grid = Kit.button("ตามช่อง G", Kit.glyph(&"grid"), _controller.toggle_grid, 13)
-	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_grid.visible = _controller.pick_point.is_valid()
-	tools.add_child(_grid)
 	var erase := Kit.button("รื้อ 9", Kit.picture(&"card_demolish"), func() -> void: _choose(_eraser), 13)
 	erase.tooltip_text = "รื้อ (9)\nลากคลุมสิ่งที่จะรื้อ"
 	erase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -459,8 +454,6 @@ func _refresh() -> void:
 	for i in _tabs.size():
 		_tabs[i].is_picked = i == group
 		_tabs[i].is_pointed = _pointed != null and i != group and _pointed in _members[i]
-	_grid.text = "ตามช่อง G" if _controller.on_grid else "อิสระ G"
-	_grid.tooltip_text = "จัดตามช่อง (G)\n%s" % ("ตอนนี้วางตรงตามช่อง กดเพื่อวางอิสระ" if _controller.on_grid else "ตอนนี้วางอิสระ กดเพื่อวางตรงตามช่อง")
 	for card in _cards:
 		card.set_pressed_no_signal(_is_active(card))
 		card.is_pointed = card == _pointed
