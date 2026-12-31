@@ -118,6 +118,17 @@ const LONG_PART := 5.0
 var builds_on_trees := false
 ## ผู้เล่นวางอาคารทับหินและทางเดินได้ด้วย ชาวบ้านมาขุดและรื้อก่อน
 var clears_ground := false
+## เมืองที่มีแค่บ้านกับทาง (SimpleTown): ไม่ใช้ของ บ้านอยู่กับที่ ทุกหลังอยู่ได้โดยไม่ต้องติดทาง และต้นไม้กับหินหายทันทีเมื่อวางทับ
+var is_simple := false:
+	set(on):
+		if on == is_simple:
+			return
+		is_simple = on
+		stock.is_endless = on
+		quarter.is_fixed = on
+		_after_change()
+## กำลังเก็บต้นไม้กับหินหลายช่องพร้อมกัน เมืองคิดใหม่ครั้งเดียวตอนจบ
+var is_clearing := false
 ## ช่องของไซต์ที่ยังมีต้นไม้ค้าง เดินเข้าไปโค่นได้จนกว่าจะโล่ง
 var _wooded: Dictionary[Vector2i, bool] = {}
 var _next_id := 1
@@ -819,6 +830,8 @@ func check_road(cell: Vector2i) -> BuildError:
 			return BuildError.OK if has_ramps or world.uphill(cell) != Vector2i.ZERO else BuildError.TOO_STEEP
 		WorldMap.Terrain.PEAK:
 			return BuildError.TOO_STEEP
+	if is_simple:
+		return BuildError.OCCUPIED if building_at(cell) or _decor.has(cell) else BuildError.OK if can_clear(cell) else check_cell(cell)
 	return check_spot(cell)
 
 
@@ -874,11 +887,69 @@ func lay_old_road(path: Array[Vector2i]) -> void:
 	_after_change()
 
 
+## แผนที่ที่ยังไม่มีใครมาอยู่ ใช้ตอนเริ่ม SimpleTown เท่านั้น
+func clear_old_things() -> void:
+	_roads.clear()
+	_ways.clear()
+	_decor.clear()
+	_after_change()
+
+
+## เอาศาลากลางออก ใช้ตอนเริ่ม SimpleTown เท่านั้น ผู้เรียกต้องเรียก _after_change() ต่อ
+func lift_hall() -> void:
+	for building: Building in buildings.values():
+		if building.type == BuildingTypes.TOWN_HALL:
+			_release(building)
+
+
+## ต้นไม้กับหินตรงนี้หายไปเลย ผู้เรียกต้องเรียก _after_change() ต่อ
+func _clear_ground(cells: Array[Vector2i]) -> void:
+	is_clearing = true
+	for cell in cells:
+		if can_clear(cell):
+			world.take(cell, world.remaining_at(cell))
+	is_clearing = false
+
+
+func can_clear(cell: Vector2i) -> bool:
+	return is_simple and world.terrain_at(cell) in [WorldMap.Terrain.FOREST, WorldMap.Terrain.ROCK]
+
+
+## บ้านขึ้นเต็มกรอบทันที คืนบ้านที่ได้
+func raise_homes(area: Rect2i) -> Array[Building]:
+	var homes := quarter.raise_in(area)
+	if not homes.is_empty():
+		_after_change()
+		quarter.planned.emit()
+	return homes
+
+
+## เอาบ้านทุกหลังที่แตะกรอบออก คืนจำนวนหลัง
+func remove_homes(area: Rect2i) -> int:
+	var homes := homes_in(area)
+	if homes.is_empty():
+		return 0
+	quarter.remove(homes)
+	_after_change()
+	quarter.planned.emit()
+	return homes.size()
+
+
+func homes_in(area: Rect2i) -> Array[Building]:
+	var found: Array[Building] = []
+	for cell in cells_in(area):
+		var home := building_at(cell)
+		if home and home.in_quarter and home not in found:
+			found.append(home)
+	return found
+
+
 ## วางทั้งแนวหรือไม่วางเลย ถ้ามีช่องใดวางไม่ได้จะคืน false วางทับทางเดิมคือเปลี่ยนผิว way ติดลบคือไม่เลือก
 func place_road(path: Array[Vector2i], way := -1) -> bool:
 	if path.is_empty() or check_path(path) != BuildError.OK:
 		return false
 	stock.spend(path_cost(path))
+	_clear_ground(path)
 	quarter.lift(path)
 	if keeps_to_grid and way >= 0:
 		_take_over(path)
@@ -1455,7 +1526,7 @@ func open_up(type: StringName) -> void:
 
 ## วางทางแบบนี้ได้แล้วหรือยัง
 func is_way_known(way: Streets.Way) -> bool:
-	return not has_levels or BuildingLevels.WAYS.get(way, 0) <= level()
+	return is_simple or not has_levels or BuildingLevels.WAYS.get(way, 0) <= level()
 
 
 ## เกมใหม่เริ่มจากค่าย ศาลากลางเป็นกระโจม เซฟเก่าไม่เรียก
@@ -1540,7 +1611,7 @@ func to_data() -> Dictionary:
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
-	return {"era": era, "has_levels": has_levels, "is_camp": is_camp, "is_roomy": is_roomy, "quarter": quarter.cells(), "makes_room": quarter.makes_room, "squares": quarter.squares.keys(), "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
+	return {"era": era, "has_levels": has_levels, "is_camp": is_camp, "is_roomy": is_roomy, "quarter": quarter.cells(), "makes_room": quarter.makes_room, "squares": quarter.squares.keys(), "is_simple": is_simple, "lanes": quarter.plan.lanes.keys() if is_simple and quarter.plan else [], "greens": quarter.plan.greens.keys() if is_simple and quarter.plan else [], "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
 		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data()), "trails": trails.to_data(), "brooks": brooks.to_data(), "land_log": land_log.to_data()}
 
 
@@ -1604,6 +1675,13 @@ func load_data(data: Dictionary) -> void:
 	quarter.makes_room = data.get("makes_room", false)
 	for cell: Vector2i in data.get("squares", []):
 		quarter.squares[cell] = true
+	# บ้านในเมืองแบบนี้อยู่กับที่ ต้องรู้ก่อนคิดผัง
+	stock.is_endless = data.get("is_simple", false)
+	quarter.is_fixed = stock.is_endless
+	if quarter.is_fixed:
+		quarter.load_plan(data.lanes, data.greens)
+	if is_simple != stock.is_endless:
+		is_simple = stock.is_endless
 	yards.clear()
 	for saved: Dictionary in data.get("yards", []):
 		yards.append(Yard.from_data(saved))
@@ -1752,7 +1830,7 @@ func _refresh_connections() -> void:
 	var reached := main_roads()
 	var joined := _reached_quarter(reached)
 	for building: Building in buildings.values():
-		building.on_road = _is_joined(building, reached, joined)
+		building.on_road = is_simple or _is_joined(building, reached, joined)
 		building.connected = building.on_road and building.is_open()
 	has_school = count_of(BuildingTypes.SCHOOL) > 0
 

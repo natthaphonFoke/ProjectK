@@ -180,7 +180,11 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.villager_set_out.connect(_remove_villager)
 	sim.villager_returned.connect(_add_villager)
 	sim.construction.finished.connect(func(_done: Building) -> void: _sounds.event(&"build"))
-	sim.villager_joined.connect(func(_who: Villager) -> void: _sounds.event(&"welcome"))
+	if sim.simple == null:
+		sim.villager_joined.connect(func(_who: Villager) -> void: _sounds.event(&"welcome"))
+	sim.town.quarter.planned.connect(func() -> void:
+		if sim.simple:
+			_sounds.event(&"build"))
 	sim.villager_died.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
 	sim.villager_left.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
 	sim.memories.recorded.connect(_show_feeling)
@@ -201,7 +205,9 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.festival.began.connect(func() -> void: _sounds.event(&"glory"))
 	_road_count = sim.town.road_cells().size()
 	_sync_buildings(false)
-	add_child(NeedMarks.new(sim, _buildings))
+	# เมืองที่มีแค่บ้านกับทางไม่มีอะไรให้ขาด
+	if sim.simple == null:
+		add_child(NeedMarks.new(sim, _buildings))
 	add_child(NameTags.new(sim, _villagers, _foes, hovered_villager))
 	add_child(_packs)
 	_packs.setup(sim)

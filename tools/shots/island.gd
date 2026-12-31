@@ -46,7 +46,7 @@ func pts(a:Array)->PackedVector2Array:
 func go()->void:
 	RenderingServer.render_loop_enabled=false
 	var big:=OS.get_environment("BIGSHOT")!=""; DisplayServer.window_set_size(Vector2i(1920,1080) if big else Vector2i(1280,720)); root.scaling_3d_scale=1.5 if big else 1.0
-	var M=load("res://view/main.gd"); M.shows_title=false
+	var M=load("res://view/main.gd"); M.shows_title=false; SimpleTown.is_chosen=false
 	var sm:=Simulation.new(Vector2i(64,64),3,true)
 	var w:=sm.world
 	for y in range(O.y-6,64):

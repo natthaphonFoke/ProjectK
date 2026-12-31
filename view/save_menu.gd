@@ -53,6 +53,11 @@ static func saved_paths() -> Array[String]:
 	return paths
 
 
+## ไฟล์นี้เป็นเมืองแบบเดียวกับเกมที่เปิดอยู่ไหม เมืองเกมเต็มไม่เปิดในเมืองที่มีแค่บ้านกับทาง (SimpleTown) และกลับกัน
+static func fits(data: Dictionary) -> bool:
+	return data.sim.get("town", {}).get("is_simple", false) == SimpleTown.is_chosen
+
+
 ## in_town เป็น false ที่หน้าแรก ซึ่งมีแต่รายชื่อเมืองให้โหลด
 func setup(in_town := true) -> void:
 	var column := VBoxContainer.new()
@@ -68,10 +73,11 @@ func setup(in_town := true) -> void:
 	column.add_child(row)
 	row.add_child(Kit.button("บันทึก (F5)", Kit.glyph(&"save"), save_requested.emit))
 	row.add_child(Kit.button("เมืองใหม่", Kit.glyph(&"flag"), new_town_requested.emit))
-	row.add_child(Kit.button("อพยพ", Kit.glyph(&"retreat"), exodus_requested.emit))
+	if not SimpleTown.is_chosen:
+		row.add_child(Kit.button("อพยพ", Kit.glyph(&"retreat"), exodus_requested.emit))
 	row.add_child(Kit.button("หน้าแรก", Kit.glyph(&"home"), title_requested.emit))
 	row.add_child(Kit.button("ออกจากเกม", Kit.glyph(&"leave"), quit_requested.emit))
-	level_picker.visible = in_town
+	level_picker.visible = in_town and not SimpleTown.is_chosen
 	level_picker.chosen.connect(level_chosen.emit)
 	column.add_child(level_picker)
 	_scroll.custom_minimum_size = Vector2(520, LIST_HEIGHT)
@@ -89,18 +95,27 @@ func refresh() -> void:
 	for child in _list.get_children():
 		_list.remove_child(child)
 		child.queue_free()
+	var kept: Dictionary[String, bool] = {}
 	for path in saved_paths():
-		_list.add_child(_create_row(path))
+		var result := SaveFile.read(path)
+		if result.data.is_empty() or fits(result.data):
+			_list.add_child(_create_row(path, result))
+		else:
+			kept[str(result.data.info.town_id)] = true
 	if _list.get_child_count() == 0:
 		var label := Kit.label("ยังไม่มีเมืองที่บันทึกไว้", 15, Kit.SOFT)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_list.add_child(label)
+	if not kept.is_empty():
+		var note := Kit.label("%s %d เมืองยังเก็บไว้ครบ" % ["เมืองจากเกมเต็ม" if SimpleTown.is_chosen else "เมืองที่มีแค่บ้านกับทาง", kept.size()], 14, Kit.SOFT)
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_list.add_child(note)
 	# หน้าต่างสูงเท่าที่มีจริง ยาวเกินค่อยเลื่อน
 	_scroll.custom_minimum_size.y = minf(_list.get_combined_minimum_size().y, LIST_HEIGHT)
 	reset_size()
 
 
-func _create_row(path: String) -> Button:
+func _create_row(path: String, result: SaveFile.Result) -> Button:
 	var button := Kit.button("", null, load_requested.emit.bind(path))
 	button.theme_type_variation = &"CellButton"
 	button.custom_minimum_size.y = 46.0
@@ -110,7 +125,6 @@ func _create_row(path: String) -> Button:
 	row.offset_right = -14.0
 	row.add_theme_constant_override(&"separation", 8)
 	button.add_child(row)
-	var result := SaveFile.read(path)
 	if result.data.is_empty():
 		row.add_child(Kit.image(Kit.glyph(&"alert"), 26.0))
 		row.add_child(Kit.label("%s (%s)" % ["บันทึกจากเกมคนละรุ่น เปิดไม่ได้" if result.status == SaveFile.Status.OTHER_VERSION else "ไฟล์เสีย เปิดไม่ได้", path.get_file()], 14, Kit.BAD))

@@ -54,7 +54,7 @@ func setup(controller: BuildController, build_bar: BuildBar) -> void:
 	cards[&"post"].pressed.connect(_choose_flag.bind(&"post"))
 	_button = ToolCard.new(Kit.tile(&"mode_build"), BIG, "", "สร้าง")
 	_button.toggle_mode = false
-	_button.tooltip_text = "สมุดก่อสร้าง (Tab)\nถนน บ้าน อาคาร ที่ดิน และของตกแต่ง"
+	_button.tooltip_text = "สมุดก่อสร้าง (Tab)\n%s" % (("ทางเดินและบ้าน" if SimpleTown.has_homes else "ทางเดิน") if controller.sim.simple else "ถนน บ้าน อาคาร ที่ดิน และของตกแต่ง")
 	_button.pressed.connect(_press)
 	add_child(_button)
 	controller.tool_changed.connect(_follow_tool)
@@ -212,6 +212,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif key.keycode == KEY_ESCAPE and mode != Mode.VIEW and _controller.tool == BuildController.Tool.NONE and not has_window.call():
 		# วางเครื่องมือก่อน แล้วค่อยปิดสมุดกลับไปชมเมือง
 		choose(Mode.VIEW)
+	elif _controller.sim.simple:
+		return
 	elif FLAG_KEYS.has(key.physical_keycode) and not key.ctrl_pressed and (key.physical_keycode != KEY_V or not cards[&"post"].disabled):
 		_choose_flag(FLAG_KEYS[key.physical_keycode])
 	elif key.physical_keycode == KEY_C:

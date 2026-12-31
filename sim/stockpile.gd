@@ -20,6 +20,8 @@ const MIN_OVERFLOW := 16
 
 ## เปิดรับของล้นคลังแบบจำกัดเพดานเมื่อชาวบ้านขนมาส่ง (ปิดใน Simulation.new() เพื่อไม่กระทบเทสต์เก่า เปิดอัตโนมัติใน Main)
 var allow_overflow := false
+## ไม่มีระบบของ สร้างอะไรก็ไม่ต้องใช้ของ (SimpleTown)
+var is_endless := false
 var capacity := 0:
 	set(value):
 		# เป้าหมายโตตามคลัง คลังใหม่จึงมีคนหาของมาเติมเอง
@@ -155,6 +157,8 @@ func deliver(kind: Goods.Kind, count: int) -> int:
 ## ส่วนที่ยังขาด ว่างเปล่าถ้าของพอ
 func missing(cost: Dictionary[int, int]) -> Dictionary[int, int]:
 	var lacking: Dictionary[int, int] = {}
+	if is_endless:
+		return lacking
 	for kind in cost:
 		if _amounts[kind] < cost[kind]:
 			lacking[kind] = cost[kind] - _amounts[kind]
@@ -165,6 +169,8 @@ func missing(cost: Dictionary[int, int]) -> Dictionary[int, int]:
 func spend(cost: Dictionary[int, int]) -> bool:
 	if not missing(cost).is_empty():
 		return false
+	if is_endless:
+		return true
 	for kind in cost:
 		_amounts[kind] -= cost[kind]
 		_went[kind] = _went.get(kind, 0) + cost[kind]

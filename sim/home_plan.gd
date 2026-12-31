@@ -264,6 +264,15 @@ func _march(rim: Rim, start: float, way: float) -> void:
 		at = next if next >= 0.0 else at + way * MARCH
 
 
+## แปลงของบ้านที่ตั้งอยู่แล้วเท่านั้น ใช้กับย่านที่บ้านอยู่กับที่ (Quarter.is_fixed)
+func hold(homes: Array[Lot]) -> void:
+	lots = homes
+	_covered.clear()
+	for lot in lots:
+		for cell in lot.cells():
+			_covered[cell] = true
+
+
 func has_lot(cell: Vector2i) -> bool:
 	return _covered.has(cell)
 

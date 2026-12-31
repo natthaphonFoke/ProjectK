@@ -54,6 +54,11 @@ func pause() -> void:
 	_select(0)
 
 
+func resume() -> void:
+	if _selected == 0:
+		_select(_before_pause)
+
+
 ## มีเรื่องด่วน กลับมาความเร็วปกติให้ผู้เล่นตั้งตัวทัน
 func slow_down() -> void:
 	if _selected > 1:

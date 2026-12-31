@@ -115,6 +115,8 @@ var guild: Guild
 var duels: Duels
 var fog: FogOfWar
 var market: Market
+## เมืองที่มีแค่บ้านกับทางเดิน null คือเกมเต็ม
+var simple: SimpleTown
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -357,7 +359,44 @@ func go_live() -> void:
 	pathfinder.rebuild(town)
 
 
+## เปิดแค่บ้านกับทางเดิน เรียกแทน go_live() ระบบอื่นไม่ถูกเปิดและไม่เดินเวลา
+func go_simple() -> void:
+	if simple == null:
+		simple = SimpleTown.new(self)
+	if not town.is_simple:
+		# ศาลากลางและบ้านเป็นไม้แบบหมู่บ้าน
+		town.has_levels = true
+		town.builds_wooden = true
+		for building: Building in town.buildings.values():
+			building.level = town.build_level(building.type)
+	town.builds_wooden = true
+	town.arranges_itself = false
+	town.has_plain_homes = true
+	town.theme = HomeRules.STREET
+	town.keeps_to_grid = true
+	town.has_ramps = true
+	town.is_simple = true
+	town.trails.stop()
+	pathfinder.feels_ways = true
+	pathfinder.walks_free = true
+	pathfinder.rebuild(town)
+	ticks = roundi((SimpleTown.HOUR - START_HOUR) / 24.0 * DAY_SECONDS / STEP)
+	memories.now = ticks
+
+
+## คนใหม่หนึ่งคนเดินเข้ามาอยู่ ใช้กับ SimpleTown
+func welcome_stranger() -> void:
+	_welcome(migration.stranger(villagers))
+
+
+func random_between(span: Vector2) -> float:
+	return _rng.randf_range(span.x, span.y)
+
+
 func tick() -> void:
+	if simple:
+		simple.tick(STEP)
+		return
 	ticks += 1
 	var now_hour := hour()
 	memories.now = ticks
@@ -518,7 +557,7 @@ func tick() -> void:
 		else:
 			villager.rest_time -= STEP
 			if villager.rest_time <= 0.0 and not _decide(villager):
-				_wander(villager)
+				wander(villager)
 	var dead := villagers.filter(func(v: Villager) -> bool: return _needs.is_dead(v) or Battle.is_dead(v) or sickness.dying.has(v.id))
 	for villager: Villager in dead:
 		villagers.erase(villager)
@@ -642,7 +681,7 @@ static func day_at(tick_number: int) -> int:
 
 
 func seconds_played() -> float:
-	return ticks * STEP
+	return simple.seconds if simple else ticks * STEP
 
 
 func to_data() -> Dictionary:
@@ -656,6 +695,7 @@ func to_data() -> Dictionary:
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
 		"packs": packs.to_data(), "ramparts": ramparts.to_data(), "groundwork": groundwork.to_data(), "initiatives": initiatives.to_data(), "notices": notices.to_data(), "fitness": fitness.to_data(), "potions": potions.to_data(), "medicine": medicine.to_data(), "unlocks": unlocks.to_data(), "guild": guild.to_data(), "duels": duels.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(), "sagas": sagas.to_data(),
+		"simple_seconds": simple.seconds if simple else 0.0,
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -741,6 +781,9 @@ static func from_data(data: Dictionary) -> Simulation:
 	if data.has("chronicle"):
 		sim.chronicle.load_data(data.chronicle)
 	sim.sagas.load_data(data.get("sagas", {}))
+	if sim.town.is_simple:
+		sim.simple = SimpleTown.new(sim)
+		sim.simple.seconds = data.simple_seconds
 	# การสร้างเมืองใช้เลขสุ่มไปแล้ว จึงตั้งกลับเป็นลำดับสุดท้าย
 	sim._rng.seed = data.rng_seed
 	sim._rng.state = data.rng_state
@@ -1091,7 +1134,7 @@ func _add_villager(villager_name: String, practice: Dictionary[int, int], traits
 
 
 ## เดินเล่นแถวศาลากลางเมื่อไม่มีงาน
-func _wander(villager: Villager) -> void:
+func wander(villager: Villager) -> void:
 	var offset := Vector2i(
 		_rng.randi_range(-WANDER_RADIUS, WANDER_RADIUS),
 		_rng.randi_range(-WANDER_RADIUS, WANDER_RADIUS))
@@ -1103,6 +1146,8 @@ func _wander(villager: Villager) -> void:
 
 
 func _on_terrain_changed(cell: Vector2i) -> void:
+	if town.is_clearing:
+		return
 	pathfinder.refresh_cost(town, cell)
 	if world.terrain_at(cell) == WorldMap.Terrain.GRASS:
 		regrowth.note_cut(cell, ticks)

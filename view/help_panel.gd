@@ -11,6 +11,21 @@ const KEYS: Array[Array] = [
 	["Z X", "จุดบุก จุดป้องกัน"], ["C", "ถอย ทุกคนหลบเข้าบ้าน"], ["V", "จุดเฝ้าย่าน เมื่อมีฮีโร่"], ["M", "แผนที่โลก"], ["J", "งานและเงิน"],
 	["T", "แสงกลางวันตลอด"], ["F5", "บันทึก"], ["F11", "เต็มจอ"], ["F1", "เปิดหรือปิดหน้านี้"],
 ]
+## เมืองที่มีแค่บ้านกับทางเดิน (SimpleTown)
+const SIMPLE_KEYS: Array[Array] = [
+	["W A S D หรือลูกศร", "เลื่อนกล้อง"], ["Q E หรือลากเมาส์ขวา", "หมุนกล้อง"], ["ลูกกลิ้งเมาส์", "ซูม"], ["Home", "กลับกลางเมือง"],
+	["Tab", "สร้าง หรือเลิกสร้าง"], ["R", "เปลี่ยนขนาดทาง"], ["Shift ค้างตอนลากทาง", "ลากเป็นเส้นตรง"], ["คลิกขวา หรือ Esc", "ยกเลิก"],
+	["F5", "บันทึก"], ["F11", "เต็มจอ"], ["F1", "เปิดหรือปิดหน้านี้"],
+]
+const SIMPLE_TIPS: Array[Array] = [
+	[&"card_road_0", "ลากทางไปตามช่อง ทับต้นไม้และหินได้ ข้ามน้ำเป็นสะพาน กด R เปลี่ยนขนาด"],
+]
+## เพิ่มเมื่อเปิด SimpleTown.has_homes
+const HOME_KEYS: Array[Array] = [["Shift ค้างตอนลากบ้าน", "เอาบ้านออก"]]
+const HOME_TIPS: Array[Array] = [
+	[&"card_homes", "ลากเป็นกรอบแล้วบ้านขึ้นเต็มกรอบทันที ข้างเมาส์บอกว่าได้กี่หลังและอยู่ได้กี่คน"],
+	[&"people", "มีบ้านว่างแล้วคนจะเดินเข้ามาอยู่เองทีละคน"],
+]
 ## ภาพและคำแนะนำ
 const TIPS: Array[Array] = [
 	[&"card_road_3", "อาคารต้องติดถนนที่ต่อถึงศาลากลาง และต้องมีคนมาสร้างให้เสร็จก่อน"],
@@ -35,7 +50,8 @@ func setup() -> void:
 	grid.add_theme_constant_override(&"h_separation", 12)
 	grid.add_theme_constant_override(&"v_separation", 4)
 	column.add_child(grid)
-	for pair in KEYS:
+	var with_homes := SimpleTown.has_homes
+	for pair in SIMPLE_KEYS + (HOME_KEYS if with_homes else []) if SimpleTown.is_chosen else KEYS:
 		var cap := PanelContainer.new()
 		cap.theme_type_variation = &"NotePanel"
 		cap.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -44,12 +60,14 @@ func setup() -> void:
 		grid.add_child(cap)
 		grid.add_child(Kit.label(pair[1], 14))
 	column.add_child(Kit.divider(220.0, true))
-	for tip in TIPS:
+	for tip in SIMPLE_TIPS + (HOME_TIPS if with_homes else []) if SimpleTown.is_chosen else TIPS:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override(&"separation", 8)
 		column.add_child(row)
 		row.add_child(Kit.image(Kit.picture(tip[0]), 26.0))
 		row.add_child(Kit.label(tip[1], 14))
+	if SimpleTown.is_chosen:
+		return
 	var again := Kit.button("สอนทีละขั้นอีกครั้ง", Kit.glyph(&"next"), func() -> void:
 		closed.emit()
 		guide_requested.emit())

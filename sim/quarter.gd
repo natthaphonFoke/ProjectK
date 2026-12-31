@@ -24,6 +24,8 @@ var is_leased := false
 var pays: Callable
 ## วางของทับบ้านแล้วบ้านขยับไปที่ใกล้ๆ โดยไม่มีครอบครัวไหนเสียบ้าน (HomeShift) ปิดอยู่บ้านเปลี่ยนรูปตามที่เหลือแบบเดิม
 var makes_room := false
+## บ้านอยู่กับที่ แต่ละกรอบที่ลากมีผังของตัวเอง ไม่คิดผังทั้งย่านใหม่ (SimpleTown)
+var is_fixed := false
 ## ลานทางเดินหน้าอาคารสาธารณะในย่าน
 var squares: Dictionary[Vector2i, bool] = {}
 ## lived(เลขบ้าน) -> จำนวนคนที่อยู่จริง และ is_taken(ช่อง) -> bool คือที่ที่กันไว้ให้อย่างอื่น ย่านจึงไม่ขยายไปทับ
@@ -203,8 +205,110 @@ func _is_square(cell: Vector2i) -> bool:
 		return (building != null and (building.type in HomeShift.PUBLIC or building.type in HomeShift.LANDMARKS)) or _town.decor_at(near) in HomeShift.LANDMARKS)
 
 
+## ผังของกรอบเดียว ไม่แตะบ้าน ซอย และทางที่มีอยู่แล้ว
+func plan_in(area: Rect2i) -> HomePlan:
+	var open: Dictionary[Vector2i, bool] = {}
+	for cell in Town.cells_in(area.intersection(Rect2i(Vector2i.ZERO, _town.world.size))):
+		if not is_way(cell) and _town.building_at(cell) == null and not _town.decor_at(cell) and (can_paint(cell) or (_town.can_clear(cell) and not _town.has_road(cell))):
+			open[cell] = true
+	var ways: Dictionary[Vector2i, int] = {}
+	for cell in open:
+		for side in HomePlan.SIDES:
+			if not open.has(cell + side) and not ways.has(cell + side):
+				ways[cell + side] = 2 if is_way(cell + side) else _way_at(cell + side, open)
+	return HomePlan.new(open, ways, [], {}, false)
+
+
+## บ้านทุกหลังในกรอบเสร็จทันที ต้นไม้และหินใต้บ้านกับซอยหายไป เศษที่เหลือเป็นหญ้าหรือป่าตามเดิม
+func raise_in(area: Rect2i) -> Array[Building]:
+	var part := plan_in(area)
+	var homes: Array[Building] = []
+	if part.lots.is_empty():
+		return homes
+	if plan == null:
+		load_plan([], [])
+	var used: Array[Vector2i] = []
+	for lot in part.lots:
+		used.append_array(lot.cells())
+	used.append_array(part.lanes.keys())
+	used.append_array(part.greens.keys())
+	_town._clear_ground(used)
+	for cell in used:
+		_cells[cell] = true
+	plan.lanes.merge(part.lanes)
+	plan.greens.merge(part.greens)
+	for lot in part.lots:
+		var home := Building.new()
+		_town.put_home(home, lot, 0)
+		home.held = true
+		homes.append(home)
+	return homes
+
+
+## เอาบ้านออก ซอยที่ไม่มีบ้านข้างๆ แล้วหายไปด้วย
+func remove(homes: Array[Building]) -> void:
+	for home in homes:
+		for cell in home.cells():
+			_cells.erase(cell)
+		_town.lift_home(home)
+	_keep_plan()
+	# ซอยและลานที่ต่อกันเป็นผืนเดียวอยู่ต่อถ้ายังมีบ้านติดอยู่สักหลัง
+	var seen: Dictionary[Vector2i, bool] = {}
+	for from: Vector2i in plan.lanes.keys() + plan.greens.keys():
+		if seen.has(from):
+			continue
+		seen[from] = true
+		var part: Array[Vector2i] = [from]
+		var has_home := false
+		var next := 0
+		while next < part.size():
+			for side in HomePlan.SIDES:
+				var near := part[next] + side
+				var building := _town.building_at(near)
+				has_home = has_home or (building != null and building.in_quarter)
+				if is_way(near) and not seen.has(near):
+					seen[near] = true
+					part.append(near)
+			next += 1
+		if not has_home:
+			for cell in part:
+				_cells.erase(cell)
+				plan.lanes.erase(cell)
+				plan.greens.erase(cell)
+
+
+## ผังของบ้านที่อยู่กับที่ ซอยและลานคิดใหม่ไม่ได้จึงบันทึกไว้
+func load_plan(lanes: Array, greens: Array) -> void:
+	plan = HomePlan.new({} as Dictionary[Vector2i, bool], {} as Dictionary[Vector2i, int])
+	for cell: Vector2i in lanes:
+		plan.lanes[cell] = true
+	for cell: Vector2i in greens:
+		plan.greens[cell] = true
+
+
+## แปลงมีเท่าบ้านที่ตั้งอยู่จริง ทางที่ผู้เล่นวางทับซอยเป็นของผู้เล่น
+func _keep_plan() -> void:
+	if plan == null:
+		load_plan([], [])
+	for way: Dictionary in [plan.lanes, plan.greens]:
+		for cell: Vector2i in way.keys():
+			if _town.has_road(cell) or _town.building_at(cell):
+				way.erase(cell)
+				_cells.erase(cell)
+	var lots: Array[HomePlan.Lot] = []
+	for home: Building in _town.buildings.values():
+		if home.in_quarter:
+			lots.append(HomePlan.Lot.of(home))
+	plan.hold(lots)
+	_waiting.clear()
+	_lot_at.clear()
+
+
 ## คิดผังใหม่ถ้าที่ว่างในย่านเปลี่ยนไป
 func replan() -> void:
+	if is_fixed:
+		_keep_plan()
+		return
 	var fits: Array[Building] = []
 	if _keeps:
 		fits = _fitting()

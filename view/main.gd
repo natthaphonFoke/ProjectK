@@ -111,13 +111,19 @@ func _ready() -> void:
 	if is_new:
 		sim = Simulation.new(MAP_SIZE, _next_seed, true, true)
 		sim.raids.level = _next_level
-		sim.town.begin_camp()
+		if not SimpleTown.is_chosen:
+			sim.town.begin_camp()
 		_town_id = _new_id()
 	else:
 		sim = Simulation.from_data(data.sim)
 		_town_id = data.info.town_id
-	sim.go_live()
-	if is_new:
+	if SimpleTown.is_chosen:
+		sim.go_simple()
+		if is_new:
+			sim.simple.clear_old_things()
+	else:
+		sim.go_live()
+	if is_new and sim.simple == null:
 		sim.virtues.bare_the_ore()
 	_saved_hash = _state_hash()
 	get_tree().auto_accept_quit = false
@@ -169,6 +175,8 @@ func _ready() -> void:
 	_applicant_panel.auto_changed.connect(func(on: bool) -> void: _ring.cards[&"accept"].button_pressed = on)
 	_applicant_panel.person_chosen.connect(func(villager: Villager) -> void: _person_panel.open(villager, true))
 	sim.villager_joined.connect(func(villager: Villager) -> void:
+		if sim.simple:
+			return
 		_messages.post("%s ย้ายเข้ามาอยู่แล้ว  %s" % [villager.name, Traits.text(villager.traits)], Kit.GOOD, villager.cell(), "joined", "มีคนย้ายเข้ามาใหม่ %d คน"))
 	sim.villager_died.connect(func(villager: Villager) -> void:
 		_news.announce(Announcer.Kind.LOSS, "หมู่บ้านสูญเสียคนไป", "ลาก่อน %s" % villager.name, villager)
@@ -241,6 +249,8 @@ func _ready() -> void:
 	_compass.pressed.connect(func() -> void:
 		if _world is World3DView:
 			_world.camera.yaw = GameCamera3D.HOME_YAW)
+	if sim.simple:
+		_leave_only_homes()
 	_music.sim = null if on_title else sim
 	add_child(_music)
 	if on_title:
@@ -248,6 +258,9 @@ func _ready() -> void:
 	elif data.get("info", {}).get("exodus", false):
 		_speed_bar.pause()
 		_news.announce(Announcer.Kind.ERA, "เริ่มต้นใหม่ด้วยกัน", "ที่ราบ%s" % sim.world.place_name())
+	elif sim.simple:
+		if is_new:
+			_messages.reply("กดปุ่มสร้างข้างล่าง แล้วเลือกทางเดิน%s" % ("หรือบ้าน" if SimpleTown.has_homes else ""), Kit.GOOD)
 	elif not is_new:
 		_speed_bar.pause()
 		_messages.reply("โหลดแล้ว กดเว้นวรรคเพื่อเล่นต่อ", Kit.GOOD)
@@ -255,6 +268,13 @@ func _ready() -> void:
 		_guide.start()
 		$UI/Side/GoalPanel.muted = true
 	_started = true
+
+
+## เมืองที่มีแค่บ้านกับทาง: หน้าจอเหลือปุ่มสร้าง ปุ่มระบบ เข็มทิศ และข้อความ แผ่นอื่นยังอยู่แต่ซ่อนและไม่รับปุ่มลัด
+func _leave_only_homes() -> void:
+	for part: Control in [_stock_bar, _clock, _speed_bar, $UI/Left, $UI/Side, _ring]:
+		part.hide()
+		part.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 ## ปุ่มในโหมดต่างๆ แต่ละปุ่มเปิดหน้าต่างของตัวเอง เปิดได้ทีละหน้าต่าง
@@ -397,7 +417,7 @@ func _refresh_modes() -> void:
 static func _latest_town() -> Dictionary:
 	for path in SaveMenu.saved_paths():
 		var result := SaveFile.read(path)
-		if not result.data.is_empty():
+		if not result.data.is_empty() and SaveMenu.fits(result.data):
 			return result.data
 	return {}
 
@@ -436,7 +456,10 @@ func _leave_title() -> void:
 		tween.tween_property(camera, "distance", view.distance, TITLE_SECONDS)
 		tween.tween_property(camera, "focus", view.focus, TITLE_SECONDS)
 		tween.tween_property(camera, "h_offset", 0.0, TITLE_SECONDS)
-	_messages.reply("กดเว้นวรรคเพื่อเดินเวลาต่อ", Kit.GOOD)
+	if sim.simple:
+		_speed_bar.resume()
+	else:
+		_messages.reply("กดเว้นวรรคเพื่อเดินเวลาต่อ", Kit.GOOD)
 
 
 func _start_new_town(map_seed: int, level: Raids.Level) -> void:
@@ -1028,6 +1051,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		$UI/HelpPanel.visible = not $UI/HelpPanel.visible
 	elif (event as InputEventKey).keycode == KEY_F11:
 		SettingsPanel.set_full_screen(not SettingsPanel.is_full_screen())
+	elif (event as InputEventKey).physical_keycode in [KEY_M, KEY_J] and sim.simple:
+		return
 	elif (event as InputEventKey).physical_keycode == KEY_M:
 		_map_panel.visible = not _map_panel.visible
 	elif (event as InputEventKey).physical_keycode == KEY_J:
@@ -1076,6 +1101,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	var button := event as InputEventMouseButton
 	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT or _build.tool != BuildController.Tool.NONE:
 		return
+	if sim.simple:
+		return
 	if _world is World3DView:
 		var fight: Trip = _world.hovered_fight()
 		var pack: Pack = _world.hovered_pack()
@@ -1122,8 +1149,8 @@ func _autosave() -> bool:
 	_until_autosave = AUTOSAVE_SECONDS
 	if _state_hash() == _saved_hash:
 		return true
-	var untouched := sim.town.buildings.size() == 1 and sim.town.main_roads().is_empty() and sim.zones.cells().is_empty()
-	if untouched and sim.seconds_played() < AUTOSAVE_MIN_PLAYED:
+	var untouched := sim.town.buildings.size() <= 1 and (sim.town.road_cells() if sim.simple else sim.town.main_roads().keys()).is_empty() and sim.zones.cells().is_empty()
+	if untouched and (sim.simple or sim.seconds_played() < AUTOSAVE_MIN_PLAYED):
 		return true
 	if not _save(true):
 		return false
@@ -1166,6 +1193,9 @@ func _switch_to(data: Dictionary) -> void:
 
 
 func _update_info() -> void:
+	if sim.simple:
+		_update_simple_info()
+		return
 	_refresh_festival()
 	_refresh_modes()
 	_clock.show_time(sim.day(), sim.hour(), sim.season(), sim.rest.sleeping(), sim.shifts.working() + sim.watch.guards(), _world.time_note())
@@ -1263,6 +1293,29 @@ func _update_info() -> void:
 		tips = _first_look(building.type if building and not in_fog and _build.tool == BuildController.Tool.NONE else &"")
 	_info.show_tips(tips.get(&"good", PackedStringArray()), tips.get(&"bad", PackedStringArray()))
 	_info.show_text(info.strip_edges(), _build.problem_text())
+
+
+## ชื่อของที่ชี้ คนในบ้าน และจำนวนบ้านในกรอบที่ลาก
+func _update_simple_info() -> void:
+	if _world is World3DView:
+		_compass.turn(_world.camera.yaw - GameCamera3D.HOME_YAW)
+	var cell: Vector2i = _world.hovered_cell()
+	var info := _build.hint_text()
+	if _build.tool == BuildController.Tool.NONE:
+		var villager: Villager = _world.hovered_villager()
+		var building := sim.town.building_at(cell)
+		if villager:
+			info = villager.name
+		elif building:
+			info = sim.town.name_of(building)
+			if building.type == BuildingTypes.COTTAGE:
+				var people := sim.villagers.filter(func(who: Villager) -> bool: return who.home == building.id).size()
+				info += "\nคนในบ้าน %d/%d" % [people, Housing.places_of(building)]
+	_info.low = maxf(HoverPanel.ABOVE_BAR if _build_bar.visible else HoverPanel.LOW, HoverPanel.LOW + Compass.SIZE + 8.0 if _compass.visible else 0.0)
+	_info.is_near = _build.frames_homes()
+	_info.is_instant = _info.is_near
+	_info.show_tips(PackedStringArray(), PackedStringArray())
+	_info.show_text(info, _build.problem_text())
 
 
 ## ชี้อาคารชนิดนี้ครั้งแรกๆ บอกว่าวางตรงไหนดีและควรเลี่ยงอะไร อ่านจบแล้วไม่ขึ้นอีก

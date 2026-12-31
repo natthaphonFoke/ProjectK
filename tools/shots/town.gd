@@ -17,7 +17,7 @@ func snap()->void:
 func go()->void:
 	RenderingServer.render_loop_enabled=false
 	var big:=OS.get_environment("BIGSHOT")!=""; DisplayServer.window_set_size(Vector2i(1920,1080) if big else Vector2i(1280,720)); root.scaling_3d_scale=1.5 if big else 1.0
-	var M=load("res://view/main.gd"); M.shows_title=false
+	var M=load("res://view/main.gd"); M.shows_title=false; SimpleTown.is_chosen=false
 	var sm:=Simulation.new(Vector2i(64,64),int(OS.get_environment("SEED")) if OS.get_environment("SEED") else 3,true)
 	M._next_data={"sim":sm.to_data(),"info":{"town_id":"1"}}
 	if OS.get_environment("OLDT"): M._next_data=SaveFile.read(OS.get_environment("OLDT")).data

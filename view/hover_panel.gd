@@ -24,6 +24,8 @@ var _tips := VBoxContainer.new()
 var _shown := ""
 ## ขึ้นข้างเมาส์แทนมุมจอ และรอให้เมาส์หยุดนิ่งก่อน
 var is_near := false
+## ขึ้นข้างเมาส์ทันที ไม่รอให้หยุดนิ่ง
+var is_instant := false
 var _mouse := Vector2.ZERO
 var _still := 0.0
 
@@ -96,7 +98,7 @@ func _process(delta: float) -> void:
 		return
 	reset_size()
 	if is_near:
-		modulate.a = clampf((_still - DWELL) / 0.15, 0.0, 1.0) if get_viewport().gui_get_hovered_control() == null else 0.0
+		modulate.a = 1.0 if is_instant else clampf((_still - DWELL) / 0.15, 0.0, 1.0) if get_viewport().gui_get_hovered_control() == null else 0.0
 		global_position = WindowGrip.fit(self, mouse + Vector2(18, 18))
 		return
 	var is_blocked := side != null and side.position.y + side.size.y > position.y - GAP

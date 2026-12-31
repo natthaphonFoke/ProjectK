@@ -27,6 +27,10 @@ const GROUPS: Array[Array] = [
 	["ต้นไม้และของตกแต่ง", &"decor", [BuildController.Tool.TREES, Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.STATUE, Decor.FENCE_WOOD, Decor.FENCE_STONE, Decor.PLANTER, Decor.VEGETABLES, Decor.WATTLE_GARDEN, Decor.NOTICE_BOARD, Decor.MARKET_STALL, Decor.FESTIVAL_ARCH, Decor.HERO_STATUE, Decor.ROSE_ARCH, Decor.SIGNPOST, Decor.BARRELS, Decor.BEEHIVE, Decor.LAUNDRY, Decor.FIREWOOD, Decor.CRATES, Decor.WAGON]],
 	["ของขวัญเพื่อนบ้าน", &"gift", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
 ]
+## เมืองที่มีแค่บ้านกับทางเดิน (SimpleTown)
+const SIMPLE_GROUPS: Array[Array] = [["ทางเดิน", &"road", []], ["บ้าน", &"homes", [BuildController.Tool.HOMES]]]
+const FRAME_HINT := "กดค้างแล้วลากเป็นกรอบ เห็นก่อนว่าได้บ้านกี่หลัง อยู่ได้กี่คน\nปล่อยเมาส์แล้วบ้านขึ้นเต็มกรอบทันที กด Shift ค้างแล้วลากเพื่อเอาบ้านออก"
+const FRAME_KEYS := "กดค้างแล้วลากเป็นกรอบ   Shift เอาบ้านออก"
 ## ชื่อสั้นใต้วงของแต่ละทาง
 const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางไม้", "ทางหิน", "ถนนใหญ่", "ลานหิน"]
 ## ทางที่เลือกวางได้ ถนนใหญ่กับลานหินเป็นขนาดของทางหิน (R)
@@ -50,7 +54,7 @@ const TOOL_PICTURES: Dictionary[int, StringName] = {
 const WALL_KEYS := "กดค้างแล้วลากเป็นแนว   คลิกวางขนาดปกติ   R หมุน"
 const DRAG_KEYS := "กดค้างแล้วลาก   R ขนาด   Shift ลบ"
 const KEYS: Dictionary[int, String] = {
-	BuildController.Tool.ROAD: "กดค้างแล้วลาก   R ขนาด   Shift ลบ", BuildController.Tool.BUILDING: "คลิกเพื่อวาง   R หมุน", BuildController.Tool.DECOR: "คลิกหรือลากเพื่อวาง   R หมุน",
+	BuildController.Tool.ROAD: "กดค้างแล้วลาก   R ขนาด   Shift เส้นตรง", BuildController.Tool.BUILDING: "คลิกเพื่อวาง   R หมุน", BuildController.Tool.DECOR: "คลิกหรือลากเพื่อวาง   R หมุน",
 	BuildController.Tool.UPGRADE: "คลิกบ้านที่จะยกระดับ",
 	BuildController.Tool.HOMES: DRAG_KEYS, BuildController.Tool.WORKS: DRAG_KEYS, BuildController.Tool.TREES: DRAG_KEYS, BuildController.Tool.HUNT: DRAG_KEYS,
 	BuildController.Tool.RAISE: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.LOWER: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.DIG: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.FILL: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.RESTORE: "กดค้างแล้วลาก   R ขนาด",
@@ -184,6 +188,8 @@ class Item:
 
 ## ของในเมืองเปลี่ยนแล้วแต่รายการยังไม่ได้เขียนใหม่
 var _is_due := false
+## หมวดที่มีในเมืองนี้
+var _groups := GROUPS
 ## หมวดที่เปิดอยู่ -1 คือไม่ได้เปิด
 var group := -1
 ## มีรายการที่ชี้ให้ผู้เล่นใหม่เห็นอยู่ไหม
@@ -216,6 +222,9 @@ var _pointed: Item
 
 func setup(controller: BuildController) -> void:
 	_controller = controller
+	if controller.sim.simple:
+		_groups = SIMPLE_GROUPS.slice(0, 2 if SimpleTown.has_homes else 1)
+		_last = 0
 	alignment = BoxContainer.ALIGNMENT_END
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override(&"separation", 0)
@@ -254,8 +263,8 @@ func _create_book() -> void:
 	body.add_child(_scroll)
 	var pages := VBoxContainer.new()
 	_scroll.add_child(pages)
-	for i in GROUPS.size():
-		var tab := Tab.new(Kit.picture("tile_" + GROUPS[i][1]), GROUPS[i][0], str(i + 1))
+	for i in _groups.size():
+		var tab := Tab.new(Kit.picture("tile_" + _groups[i][1]), _groups[i][0], str(i + 1))
 		tab.pressed.connect(show_group.bind(i))
 		side.add_child(tab)
 		_tabs.append(tab)
@@ -306,12 +315,12 @@ func _add_choices(pages: Control, index: int) -> void:
 			road.tool = BuildController.Tool.ROAD
 			road.choice = i
 			members.append(_add_card(page, road))
-	for item: Variant in GROUPS[index][2]:
+	for item: Variant in _groups[index][2]:
 		var is_type := item is StringName
 		# ปราสาทเป็นของเมืองใหญ่เมืองอื่น เมืองเก่าที่เริ่มสร้างไว้แล้วยังเห็นอยู่
 		if is_type and item == BuildingTypes.CASTLE and _controller.sim.eras.is_endless and _controller.sim.eras.castle() == null:
 			continue
-		var card := Item.new(Kit.picture("card_" + (item if is_type else TOOL_PICTURES[item])), _name_of(item) if is_type else TOOL_NAMES[item])
+		var card := Item.new(Kit.picture("card_" + (item if is_type else TOOL_PICTURES[item])), _name_of(item) if is_type else _tool_name(item))
 		card.tool = item if not is_type else BuildController.Tool.DECOR if Decor.NAMES.has(item) else BuildController.Tool.BUILDING
 		card.type = item if is_type else &""
 		if card.type in Crops.GROWERS:
@@ -375,13 +384,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key == null or not key.pressed or key.echo or key.ctrl_pressed:
 		return
 	var number := key.physical_keycode - KEY_1
-	if number >= 0 and number < GROUPS.size():
+	if number >= 0 and number < _groups.size():
 		toggle_group(number)
 
 
 func _process(_delta: float) -> void:
 	if _is_due and visible:
 		_refresh()
+
+
+func _tool_name(tool: BuildController.Tool) -> String:
+	return "สร้างบ้าน" if _controller.sim.simple and tool == BuildController.Tool.HOMES else TOOL_NAMES.get(tool, "")
 
 
 static func _name_of(type: StringName) -> String:
@@ -451,7 +464,7 @@ func _fill_strip() -> void:
 	var tool := _controller.tool
 	var type := _controller.building_type
 	var cost: Dictionary[int, int] = {}
-	_strip_name.text = "ย้ายไปที่ใหม่" if _controller.is_moving() else TOOL_NAMES.get(tool, "")
+	_strip_name.text = "ย้ายไปที่ใหม่" if _controller.is_moving() else _tool_name(tool)
 	_strip_picture.texture = null
 	for card in _cards:
 		if _is_active(card):
@@ -467,7 +480,7 @@ func _fill_strip() -> void:
 		if part is Label:
 			Kit.tint(part, StockBar.ON_WOOD[Kit.BAD if part.get_theme_color(&"font_color") == Kit.BAD else Kit.INK])
 	_strip_seasons.visible = type in Crops.GROWERS and tool == BuildController.Tool.BUILDING
-	_strip_keys.text = KEYS.get(tool, "")
+	_strip_keys.text = FRAME_KEYS if _controller.frames_homes() else KEYS.get(tool, "")
 	var is_land := BuildController.LAND_WORKS.has(tool)
 	_undo.visible = is_land
 	_redo.visible = is_land
@@ -481,7 +494,7 @@ func _fill_strip() -> void:
 
 func _fill(card: Item) -> void:
 	var cost := cost_of(card.tool, card.type, _controller.town)
-	var name: String = BuildController.ROADS[card.choice][0] if card.choice >= 0 else _name_of(card.type) if card.type else TOOL_NAMES[card.tool]
+	var name: String = BuildController.ROADS[card.choice][0] if card.choice >= 0 else _name_of(card.type) if card.type else _tool_name(card.tool)
 	var note := ""
 	var coins := 0
 	var is_locked := false
@@ -520,7 +533,7 @@ func _fill(card: Item) -> void:
 		words[0] += "  " + Decor.describe_cost(card.type)
 	if note:
 		words.append(note)
-	var hint := _hint(card.tool, card.type)
+	var hint := FRAME_HINT if _controller.sim.simple and card.tool == BuildController.Tool.HOMES else _hint(card.tool, card.type)
 	if hint:
 		words.append(hint)
 	card.line.text = note if note else hint.get_slice("\n", 0)

@@ -64,6 +64,8 @@ const AIR_COLORS: Array[Color] = [Color("8a3fc0"), Color("e09a14"), Color("6fae1
 ## ย่านบ้านที่ระบายแล้ว และแปลงที่ยังรอของ
 const QUARTER_COLOR := Color(1.0, 0.93, 0.76, 0.17)
 const LOT_COLOR := Color(1.0, 0.97, 0.88, 0.75)
+## บ้านที่จะได้จากกรอบที่ลาก
+const FRAME_COLOR := Color(0.45, 0.95, 0.55, 0.42)
 const BRUSH_COLOR := Color(1.0, 0.98, 0.90, 0.42)
 ## ที่เดิมและที่ใหม่ของบ้านที่ต้องขยับ หน้าบ้านใหม่ และลานที่จะได้
 const LEAVING_COLOR := Color(1.0, 0.62, 0.30, 0.85)
@@ -195,6 +197,9 @@ var _line_for := []
 ## กดค้างแล้วลากเพื่อวางของตกแต่งต่อเนื่อง
 var _painting := false
 var _painted_at := Vector2.INF
+## ผังบ้านในกรอบที่ลากอยู่ (SimpleTown) และกรอบกับเมืองที่คิดไว้
+var _homes_plan: HomePlan
+var _homes_for := []
 ## กำลังลากแนวกำแพงจากจุดนี้ INF คือยังไม่ได้กด สั้นกว่านี้คือคลิกวางขนาดปกติ
 var _wall_from := Vector2.INF
 var _wall_flipped := false
@@ -308,6 +313,9 @@ func problem_text() -> String:
 			if error not in [Town.BuildError.OK, Town.BuildError.NO_SHORE] and planned_line() and not town.open_parts(planned_line()).is_empty():
 				return "ช่วงสีแดงวางไม่ได้ จะเว้นไว้"
 			return ERROR_TEXT[error]
+		Tool.HOMES when frames_homes():
+			if not is_erasing() and planned_homes().is_empty():
+				return "ตรงนี้ไม่มีที่ว่างให้สร้างบ้าน"
 		Tool.HOMES:
 			if not is_erasing() and not _brush_cells().any(func(cell: Vector2i) -> bool: return town.quarter.has(cell) or town.quarter.can_paint(cell)):
 				return "ระบายบ้านได้บนทุ่งหญ้าหรือป่า"
@@ -397,7 +405,7 @@ func _land_hint() -> String:
 
 ## กด Shift ค้างคือลบย่าน
 func is_erasing() -> bool:
-	return _erasing if _brushing else Input.is_key_pressed(KEY_SHIFT)
+	return _erasing if _brushing or is_framing() else Input.is_key_pressed(KEY_SHIFT)
 
 
 func is_brushing() -> bool:
@@ -405,6 +413,8 @@ func is_brushing() -> bool:
 
 
 func _homes_hint() -> String:
+	if sim.simple:
+		return _frame_hint()
 	var lines := PackedStringArray()
 	var quarter := town.quarter
 	if is_erasing():
@@ -428,6 +438,68 @@ func _homes_hint() -> String:
 	return "\n".join(lines)
 
 
+## ลากกรอบบ้านทีเดียว แทนการระบายย่าน
+func frames_homes() -> bool:
+	return tool == Tool.HOMES and sim.simple != null
+
+
+func is_framing() -> bool:
+	return frames_homes() and _drag_start != NO_CELL
+
+
+## กรอบบ้านที่ลากอยู่ กว้างไม่เกิน SimpleTown.MOST_ACROSS และไม่ออกนอกแผนที่
+func homes_frame() -> Rect2i:
+	var start := _hover if _drag_start == NO_CELL else _drag_start
+	var most := Vector2i.ONE * (SimpleTown.MOST_ACROSS - 1)
+	return Rect2i(start, (_hover - start).clamp(-most, most)).abs().grow_individual(0, 0, 1, 1).intersection(Rect2i(Vector2i.ZERO, sim.world.size))
+
+
+func planned_homes() -> Array[HomePlan.Lot]:
+	var wanted := [homes_frame(), town.version]
+	if wanted != _homes_for:
+		_homes_for = wanted
+		_homes_plan = sim.simple.plan(homes_frame())
+	return _homes_plan.lots
+
+
+func _frame_hint() -> String:
+	var frame := homes_frame()
+	if is_erasing():
+		var homes := town.homes_in(frame)
+		return "จะเอาบ้านออก %d หลัง" % homes.size() if not homes.is_empty() else "ลากคลุมบ้านที่จะเอาออก"
+	if not is_framing():
+		return "กดค้างแล้วลากเป็นกรอบ บ้านจะขึ้นเต็มกรอบ\nกด Shift ค้างแล้วลาก เพื่อเอาบ้านออก"
+	var lots := planned_homes()
+	var text := "ได้บ้าน %d หลัง อยู่ได้ %d คน\nกรอบ %d x %d ช่อง" % [lots.size(), SimpleTown.people_in(lots), frame.size.x, frame.size.y]
+	if maxi(frame.size.x, frame.size.y) >= SimpleTown.MOST_ACROSS:
+		text += " ใหญ่สุดแล้ว"
+	return text + "\nปล่อยเมาส์เพื่อสร้าง คลิกขวาเพื่อยกเลิก"
+
+
+## กรอบ แปลงบ้านแต่ละหลัง และแถบหน้าบ้าน
+func _frame_marks() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var frame := homes_frame()
+	if not frame.has_area():
+		return result
+	var is_out := is_erasing()
+	if is_out:
+		for home in town.homes_in(frame):
+			result.append(_fill(home.footprint(), false))
+	var lots: Array[HomePlan.Lot] = []
+	if not is_out:
+		lots = planned_homes()
+	result.append(_outline(frame, BAD_COLOR if lots.is_empty() else LOT_COLOR))
+	for lot in lots:
+		result.append(_fill_lot(lot.rect, lot, FRAME_COLOR, true))
+		result.append(_fill_lot(lot.rect, lot, LOT_COLOR, false))
+		result.append(_door_mark(lot))
+	# บ้านทับป่าได้ และบ้านที่จะเอาออกบังพื้นอยู่ จึงต้องเห็นทะลุ
+	for mark in result:
+		mark["on_trees"] = true
+	return result
+
+
 func _works_hint() -> String:
 	var lines := PackedStringArray()
 	var works := sim.works
@@ -448,9 +520,11 @@ func _works_hint() -> String:
 func _road_hint() -> String:
 	var lines := PackedStringArray()
 	var cost := town.path_cost(_road_cells())
-	if not cost.is_empty():
+	if sim.simple and not cost.is_empty():
+		lines.append("ข้ามน้ำถึงอีกฝั่งเป็นสะพาน ไม่ถึงเป็นท่าเรือ")
+	elif not cost.is_empty():
 		lines.append("ข้ามน้ำใช้ %s ถึงอีกฝั่งเป็นสะพาน ไม่ถึงเป็นท่าเรือ" % Goods.describe(cost))
-	elif road_width == 3 and road_choice in STONE_SIZES:
+	elif road_width == 3 and not sim.simple and road_choice in STONE_SIZES:
 		lines.append("ลานกว้างที่มีอาคารล้อมจะมีน้ำพุ แผงขายของ และม้านั่ง")
 	elif not _stroke.is_empty():
 		lines.append("ลากย้อนกลับเพื่อลบปลาย")
@@ -646,10 +720,14 @@ func _shift_marks() -> Array[Dictionary]:
 		result.append(_fill_lot(move.home.footprint(), HomePlan.Lot.of(move.home), LEAVING_COLOR, false))
 		result.append(_fill_lot(move.lot.rect, move.lot, MOVED_COLOR, true))
 		result.append(_fill_lot(move.lot.rect, move.lot, MOVED_COLOR, false))
-		var front := Plot.front_of(move.lot.yaw())
-		var wide := Vector2(move.lot.front())
-		result.append({"rect": move.lot.rect, "plot": {"corners": Plot.corners(move.lot.middle() + front * (wide.y / 2.0 - 0.14), Vector2(wide.x * 0.6, 0.2), move.lot.yaw())}, "color": DOOR_COLOR, "filled": true})
+		result.append(_door_mark(move.lot))
 	return result
+
+
+func _door_mark(lot: HomePlan.Lot) -> Dictionary:
+	var front := Plot.front_of(lot.yaw())
+	var wide := Vector2(lot.front())
+	return {"rect": lot.rect, "plot": {"corners": Plot.corners(lot.middle() + front * (wide.y / 2.0 - 0.14), Vector2(wide.x * 0.6, 0.2), lot.yaw())}, "color": DOOR_COLOR, "filled": true}
 
 
 func _fill_lot(rect: Rect2i, lot: HomePlan.Lot, color: Color, is_filled: bool) -> Dictionary:
@@ -681,6 +759,13 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# กำลังลากกรอบบ้านอยู่ คลิกขวาหรือ Esc เลิกแค่กรอบนี้
+	if is_framing() and (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT or event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE):
+		_drag_start = NO_CELL
+		_right_at = Vector2.INF
+		preview_changed.emit()
+		get_viewport().set_input_as_handled()
+		return
 	# คลิกขวาสั้นๆ วางเครื่องมือลง กดค้างแล้วลากยังหมุนกล้องได้
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		if event.pressed:
@@ -706,7 +791,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# เริ่มหมุนต่อจากทิศที่เห็นอยู่
 		turned = ((planned_building().facing if tool == Tool.BUILDING else town.planned_facing(_hover, turned)) + 1) % 4
 		preview_changed.emit()
-	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in BRUSHES:
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in BRUSHES and not frames_homes():
 		brush = brush % MAX_BRUSH + 1
 		preview_changed.emit()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and LAND_WORKS.has(tool) and _land_cells.is_empty():
@@ -756,6 +841,9 @@ func _press() -> void:
 				sim.build_free(building_type, plan.middle(), plan.yaw())
 			else:
 				sim.build(building_type, _building_origin(), turned)
+		Tool.HOMES when frames_homes():
+			_erasing = Input.is_key_pressed(KEY_SHIFT)
+			_drag_start = _hover
 		Tool.HOMES, Tool.WORKS, Tool.TREES, Tool.HUNT:
 			_erasing = Input.is_key_pressed(KEY_SHIFT)
 			_brushing = true
@@ -802,6 +890,11 @@ func _release() -> void:
 		_land_cells.clear()
 	if _drag_start != NO_CELL:
 		match tool:
+			Tool.HOMES:
+				if _erasing:
+					town.remove_homes(homes_frame())
+				else:
+					town.raise_homes(homes_frame())
 			Tool.ZONE_WOOD, Tool.ZONE_STONE:
 				sim.mark_zone(_drag_rect(), ZONE_GOODS[tool])
 			Tool.ZONE_CLEAR:
@@ -1027,6 +1120,8 @@ func marks() -> Array[Dictionary]:
 			var hut := town.building_at(_hover)
 			if hut and hut.type == BuildingTypes.HUNTER and not town.is_hidden(_hover):
 				result.append_array(_hunt_marks(hut))
+		Tool.HOMES when frames_homes():
+			result.append_array(_frame_marks())
 		Tool.HOMES:
 			var erasing := is_erasing()
 			for cell in town.quarter.cells():

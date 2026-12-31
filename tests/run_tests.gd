@@ -10394,3 +10394,99 @@ func test_paths_level_the_ground_and_ramp_up_cliffs() -> void:
 			town.place_road(beside, Streets.Way.COBBLE)
 			relief.level_roads()
 		check(absf(relief.height_at(Vector2(box.position) + Vector2(box.size - Vector2i.ONE) / 2.0) - before) < 0.01, "the ground under a building stays")
+
+
+## เมืองที่มีแค่บ้านกับทางเดิน: ลากกรอบแล้วบ้านขึ้นครบตามที่บอกไว้ คนมาอยู่จนเต็ม เดินเล่นอย่างเดียว
+func test_a_town_of_only_homes_and_paths() -> void:
+	SimpleTown.has_homes = true
+	SimpleTown.has_people = true
+	SimpleTown.has_hall = true
+	_try_a_town_of_homes()
+	SimpleTown.has_homes = false
+	SimpleTown.has_people = false
+	SimpleTown.has_hall = false
+
+
+func _try_a_town_of_homes() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	var town := sim.town
+	check(town.road_cells().is_empty() and town.ruins().is_empty() and town.buildings.size() == 1, "only the hall stands at first")
+	var start := sim.world.heart
+	var frame := Rect2i(start + Vector2i(4, -4), Vector2i(9, 8))
+	var held := town.stock.to_data()
+	var lots := sim.simple.plan(frame).lots
+	var promised := SimpleTown.people_in(lots)
+	check(lots.size() > 3 and promised > 3 and town.buildings.size() == 1, "the number of homes is told before they are built")
+	var homes := town.raise_homes(frame)
+	check(homes.size() == lots.size() and sim.simple.places() == promised, "as many homes and places as promised")
+	check(homes.all(func(home: Building) -> bool: return home.is_done() and home.connected and frame.encloses(home.footprint())), "ready at once, inside the frame, no road needed")
+	check(homes.all(func(home: Building) -> bool: return home.cells().all(func(cell: Vector2i) -> bool: return sim.world.terrain_at(cell) not in [WorldMap.Terrain.FOREST, WorldMap.Terrain.ROCK])), "the trees under them are gone")
+	check(town.stock.to_data() == held, "it costs nothing")
+	check(sim.simple.plan(frame).lots.size() < lots.size() and town.check_road(homes[0].origin) == Town.BuildError.OCCUPIED, "homes stay where they are")
+	# กรอบที่สองไม่เปลี่ยนบ้านหลังเดิม
+	var shapes := homes.map(func(home: Building) -> Rect2i: return home.footprint())
+	town.raise_homes(Rect2i(start + Vector2i(4, 4), Vector2i(9, 5)))
+	check(homes.map(func(home: Building) -> Rect2i: return home.footprint()) == shapes and homes.all(func(home: Building) -> bool: return town.buildings.has(home.id)), "a new frame leaves them alone")
+	var path: Array[Vector2i] = []
+	for x in range(-3, 4):
+		path.append(start + Vector2i(x, 3))
+	check(town.place_road(path, Streets.Way.COBBLE), "a stone path can be laid from the start")
+	check(town.stock.to_data() == held, "paths cost nothing")
+	var ticks := sim.ticks
+	var stayed_in := false
+	var moved := false
+	var from := sim.villagers[0].position
+	var hunger := sim.villagers[0].hunger
+	for i in 6000:
+		sim.tick()
+		stayed_in = stayed_in or sim.villagers.any(func(who: Villager) -> bool: return who.indoors)
+		moved = moved or sim.villagers[0].position.distance_to(from) > 2.0
+	check(sim.ticks == ticks, "it is always the same bright day")
+	check(sim.villagers.size() == mini(sim.simple.places(), SimpleTown.MOST_PEOPLE), "people move in until the homes are full")
+	check(stayed_in and moved, "they stroll and go home")
+	check(sim.villagers.all(func(who: Villager) -> bool: return who.health == 1.0 and who.task in [Villager.Task.NONE, Villager.Task.GO_TO_BED, Villager.Task.SLEEP]) and sim.villagers[0].hunger == hunger, "no hunger, no wounds and no work")
+	# บันทึกแล้วโหลด
+	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	again.go_simple()
+	check(again.simple != null and again.town.is_simple and again.simple.places() == sim.simple.places(), "the same homes after loading")
+	check(again.town.quarter.plan.lanes == town.quarter.plan.lanes and again.town.buildings.size() == town.buildings.size(), "the same lanes after loading")
+	check(again.villagers.size() == sim.villagers.size() and is_equal_approx(again.seconds_played(), sim.seconds_played()), "the same people after loading")
+	for i in 50:
+		again.tick()
+	# เอาบ้านออก
+	var gone := town.remove_homes(frame)
+	check(gone >= homes.size() and town.homes_in(frame).is_empty(), "homes can be taken away")
+	for i in 50:
+		sim.tick()
+	check(sim.simple.plan(frame).lots.size() == lots.size(), "and the land is free again")
+	var all := town.remove_homes(Rect2i(Vector2i.ZERO, sim.world.size))
+	check(all > 0 and town.quarter.cells().is_empty() and town.quarter.plan.lanes.is_empty(), "nothing is left behind")
+	check(Simulation.new(Vector2i(40, 40), 7).simple == null, "the full game is still there")
+
+
+## เกมที่เปิดอยู่ตอนนี้: พื้นดินกับทางเดินเท่านั้น ไม่มีอาคารและคน
+func test_the_game_is_only_land_and_paths() -> void:
+	check(SimpleTown.is_chosen and not SimpleTown.has_homes and not SimpleTown.has_people and not SimpleTown.has_hall, "only land and paths are switched on")
+	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	var town := sim.town
+	check(town.buildings.is_empty() and sim.villagers.is_empty() and town.road_cells().is_empty() and town.ruins().is_empty(), "nothing but land")
+	var heart := sim.world.heart
+	var path := Town.road_path(heart + Vector2i(-3, 0), heart + Vector2i(3, 0))
+	check(town.place_road(path, Streets.Way.PATH), "a path crosses where the hall was")
+	var woods: Array[Vector2i] = [heart]
+	for cell in Town.cells_in(Rect2i(heart - Vector2i(20, 20), Vector2i(40, 40))):
+		if sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST:
+			woods = [cell]
+			break
+	check(woods[0] != heart and town.place_road(woods, Streets.Way.COBBLE) and sim.world.terrain_at(woods[0]) == WorldMap.Terrain.GRASS, "a path clears the trees in its way")
+	for i in 600:
+		sim.tick()
+	check(sim.villagers.is_empty() and town.buildings.is_empty(), "nobody comes and nothing is built")
+	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	again.go_simple()
+	check(again.town.road_cells().size() == town.road_cells().size() and again.villagers.is_empty() and again.town.buildings.is_empty(), "the same after loading")
+	again.tick()
