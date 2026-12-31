@@ -461,6 +461,9 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.BUILD:
 		pose = &"chop"
 		tool = &"axe"
+	elif villager.task == Villager.Task.DIG:
+		pose = &"chop"
+		tool = &"pick"
 	elif villager.task == Villager.Task.GARDEN:
 		pose = &"work"
 		tool = &"rake"
@@ -548,6 +551,9 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		var water := Leisure.water_beside(_sim.town, villager.cell())
 		if water != Vector2i.ZERO:
 			_face(atan2(water.x, water.y), turn)
+	elif villager.task == Villager.Task.DIG:
+		var toward := Vector2(_sim.groundwork.cell_of(villager)) - place
+		_face(atan2(toward.x, toward.y), turn)
 	elif villager.task == Villager.Task.DRAW_WATER:
 		var toward := _sim.water.looks_at(villager.work_cell) - place
 		_face(atan2(toward.x, toward.y), turn)

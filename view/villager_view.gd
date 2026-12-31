@@ -91,7 +91,7 @@ func _current_pose() -> Pose:
 	if villager.is_walking():
 		return Pose.WALK
 	match villager.task:
-		Villager.Task.GATHER, Villager.Task.BUILD, Villager.Task.GARDEN:
+		Villager.Task.GATHER, Villager.Task.BUILD, Villager.Task.DIG, Villager.Task.GARDEN:
 			return Pose.WORK
 		Villager.Task.EAT:
 			return Pose.EAT

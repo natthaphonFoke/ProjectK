@@ -177,15 +177,15 @@ func _tell_heights() -> void:
 
 ## ผู้เล่นปรับที่ดิน เปลี่ยนรูปพื้นทันที ของอื่นในฉากอ่านความสูงจากที่นี่
 ## คืนช่องที่ของบนพื้นต้องวาดใหม่ กว้างกว่า cells เมื่อเนินเตี้ยหรือลำธารหายไปด้วย
-func reshape(cells: Array[Vector2i]) -> Array[Vector2i]:
+func reshape(cells: Array[Vector2i], is_wet := true) -> Array[Vector2i]:
 	if soils:
-		var around := soils.reshape(cells)
+		var around := soils.reshape(cells, is_wet)
 		_tell_soils()
-		if shores:
+		if shores and is_wet:
 			shores.measure()
 			_tell_water()
 			shores.refresh()
-		cells = Grid3D.relief.reshape(cells, around)
+		cells = Grid3D.relief.reshape(cells, around, is_wet)
 	elif Grid3D.relief:
 		Grid3D.relief.reshape(cells, cells)
 	elif _sim.world.is_hilly():
@@ -194,10 +194,10 @@ func reshape(cells: Array[Vector2i]) -> Array[Vector2i]:
 	_shape_around(cells)
 	for cell in cells:
 		_paint(cell)
-	if shores:
+	if shores and is_wet:
 		_paint_outside()
 	_texture.update(_cells)
-	if shores:
+	if shores and is_wet:
 		_palisade.rebuild()
 	return cells
 

@@ -31,6 +31,8 @@ const LAND_TEXT: Dictionary[int, String] = {
 	Earthworks.Problem.TOO_HIGH: "สูงได้อีกไม่เกินนี้ ต้องยกทีละชั้นและเว้นชั้นล่างไว้หนึ่งช่อง",
 	Earthworks.Problem.WOULD_SPILL: "น้ำจะล้นลงข้างเนิน ถอยเข้ามา หรือขุดตรงกลางขอบผาที่ตรงเพื่อให้เป็นน้ำตก",
 	Earthworks.Problem.WOULD_SHUT_IN: "เมืองจะไม่เหลือทางเข้าออก",
+	Earthworks.Problem.CANT_PAY: "เงินค่าแรงไม่พอ",
+	Earthworks.Problem.CANT_REACH: "ไกลจากที่ที่คนเดินไปถึง เริ่มจากริมฝั่งก่อน",
 	Earthworks.Problem.CHANGED_SINCE: "มีของมาวางหรือที่ดินเปลี่ยนไปแล้ว ย้อนครั้งนั้นไม่ได้",
 }
 const NOT_HERE_TEXT: Dictionary[int, String] = {
@@ -40,11 +42,11 @@ const NOT_HERE_TEXT: Dictionary[int, String] = {
 }
 const DRY_HINT := "แถวนี้ไม่มีน้ำใช้ ต้องขุดบ่อน้ำใกล้ๆ ด้วย"
 const LAND_HINTS: Dictionary[int, String] = {
-	Tool.RAISE: "ลากเพื่อยกพื้นขึ้นหนึ่งชั้น ขอบเป็นหน้าผา ลากทางเดินทับหน้าผาจะได้บันได",
-	Tool.LOWER: "ลากเพื่อลดเนินลงหนึ่งชั้น",
-	Tool.DIG: "ลากเพื่อขุดสระหรือลำธาร ขุดถึงริมผาจะเป็นน้ำตก",
-	Tool.FILL: "ลากเพื่อถมน้ำให้เป็นดิน",
-	Tool.RESTORE: "ลากเพื่อคืนเนินและน้ำที่ปรับไว้ให้เป็นที่ดินเดิม ไม่เสียของแต่ไม่ได้ของคืน",
+	Tool.RAISE: "ลากเพื่อจ้างคนมายกพื้นขึ้นหนึ่งชั้น ขอบเป็นหน้าผา ลากทางเดินทับหน้าผาจะได้บันได",
+	Tool.LOWER: "ลากเพื่อจ้างคนมาลดเนินลงหนึ่งชั้น",
+	Tool.DIG: "ลากเพื่อจ้างคนมาขุดสระหรือลำธาร ขุดถึงริมผาจะเป็นน้ำตก",
+	Tool.FILL: "ลากเพื่อจ้างคนมาถมน้ำให้เป็นดิน",
+	Tool.RESTORE: "ลากทับแผนที่ยังไม่ได้ทำเพื่อยกเลิก ได้ของคืน ลากทับที่ปรับไปแล้วเพื่อจ้างคนมาคืนเป็นที่ดินเดิม",
 }
 const MAX_LAND_BRUSH := 6
 const FLAG_ORDERS: Dictionary[int, Battle.Order] = {
@@ -350,7 +352,7 @@ func _land_problem_text() -> String:
 		Earthworks.Problem.NOT_HERE:
 			return NOT_HERE_TEXT[tool]
 		Earthworks.Problem.CANT_AFFORD:
-			var cost := Earthworks.cost_of(work, Earthworks.able(town, land_cells(), work, land_base()).size())
+			var cost := Earthworks.cost_of(work, sim.able_land(land_cells(), work, land_base()).size())
 			return "ทรัพยากรไม่พอ ขาด %s" % Goods.describe(town.stock.missing(cost))
 	return LAND_TEXT[problem]
 
@@ -391,11 +393,18 @@ func step_land(is_redo: bool) -> void:
 
 func _land_hint() -> String:
 	var lines := PackedStringArray([LAND_HINTS[tool]])
-	var able := Earthworks.able(town, land_cells(), LAND_WORKS[tool], land_base())
+	var able := sim.able_land(land_cells(), LAND_WORKS[tool], land_base())
 	if not able.is_empty():
 		var cost := Earthworks.cost_of(LAND_WORKS[tool], able.size())
-		lines.append("%d ช่อง %s" % [able.size(), "ใช้ " + Goods.describe(cost) if not cost.is_empty() else "ไม่เสียของ"])
-	lines.append("พู่กันกว้าง %d ช่อง กด R เปลี่ยนขนาด  Ctrl+Z ย้อน  Ctrl+Y ทำซ้ำ" % land_brush)
+		var parts := PackedStringArray(["%d ช่อง" % able.size()])
+		if not cost.is_empty():
+			parts.append("ใช้ " + Goods.describe(cost))
+		if sim.groundwork.enabled:
+			parts.append("ค่าแรง %d เหรียญ" % sim.groundwork.wage(able.size()))
+		lines.append(" ".join(parts))
+	if not sim.groundwork.is_empty():
+		lines.append("รอทำอีก %d ช่อง มีคนทำอยู่ %d คน" % [sim.groundwork.cells_left(), sim.groundwork.workers()])
+	lines.append("พู่กันกว้าง %d ช่อง กด R เปลี่ยนขนาด  Ctrl+Z ยกเลิกแผนล่าสุด  Ctrl+Y ทำซ้ำ" % land_brush)
 	return "\n".join(lines)
 
 

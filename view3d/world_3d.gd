@@ -251,6 +251,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	virtues.setup(sim, build)
 	add_child(_pop)
 	_pop.setup(sim.world)
+	add_child(LandPlansView.new(sim, _pop))
 	var sculpt := SculptView.new()
 	add_child(sculpt)
 	sculpt.setup(sim, build)
@@ -276,11 +277,16 @@ func _reset_around(cells: Array[Vector2i], nature: NatureView) -> void:
 func _reshape_land(cells: Array[Vector2i], nature: NatureView) -> void:
 	var shaped := cells
 	_pop.before(shaped)
-	cells = _ground.reshape(cells)
+	var is_wet := _pop.touches_water(shaped)
+	cells = _ground.reshape(cells, is_wet)
 	_pop.after(shaped)
 	if Look.painted:
-		for chore: Callable in [_cliffs.reshape, _brooks.reshape, _streams.reshape, _bridges.reshape, _critters.reshape, _wildlife.reshape, _ruins.reshape, _water_plants.reshape]:
-			_chores.append(chore)
+		var chores: Array[Callable] = [_cliffs.reshape, _brooks.reshape, _bridges.reshape, _critters.reshape, _wildlife.reshape, _ruins.reshape]
+		if is_wet:
+			chores.append_array([_streams.reshape, _water_plants.reshape])
+		for chore in chores:
+			if chore not in _chores:
+				_chores.append(chore)
 	_chores.push_front(nature.reshape.bind(cells))
 	_sounds.event(&"build")
 

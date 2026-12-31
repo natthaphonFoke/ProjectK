@@ -1001,13 +1001,43 @@ func test_land_brush_redoes_only_around() -> void:
 				tried += 1
 				break
 	check(tried == 2, "raised and dug: %d" % tried)
+	_check_same_ground(sim, soils, relief, "the brush")
+	# คนขุดทีละช่อง: ไม่มีน้ำเปลี่ยน คิดใหม่แคบกว่าเดิม
+	var dry := 0
+	for spot in Town.cells_in(Rect2i(8, 8, 48, 48)):
+		if dry >= 25 or (spot.x * 5 + spot.y * 3) % 11 != 0:
+			continue
+		var cells: Array[Vector2i] = [spot]
+		var is_by_water := Town.cells_in(Rect2i(spot, Vector2i.ONE).grow(1)).any(sim.world.is_water)
+		if not is_by_water and sim.work_land(cells, Earthworks.Work.RAISE if dry % 3 else Earthworks.Work.LOWER, sim.world.level_at(spot)) == Earthworks.Problem.OK:
+			relief.reshape(cells, soils.reshape(cells, false), false)
+			dry += 1
+	check(dry > 10, "single dry cells were shaped: %d" % dry)
+	_check_same_ground(sim, soils, relief, "one dry cell at a time")
+	# ทางเดินที่ดูใหม่เฉพาะช่องที่เปลี่ยน ต้องเท่ากับที่คิดใหม่ทั้งแผนที่
+	var walked := _walk_costs(sim)
+	sim.pathfinder.forget()
+	sim.pathfinder.rebuild(sim.town)
+	check(walked == _walk_costs(sim), "looking again only at the shaped cells gives the same ways to walk")
+
+
+func _walk_costs(sim: Simulation) -> PackedFloat32Array:
+	var costs := PackedFloat32Array()
+	var home := sim.pathfinder.in_town(sim.world.heart + Vector2i(3, 3))
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		costs.append(-1.0 if sim.pathfinder._grid.is_point_solid(cell) else sim.pathfinder._grid.get_point_weight_scale(cell))
+		costs.append(float(sim.pathfinder.is_reachable(home, cell)))
+	return costs
+
+
+func _check_same_ground(sim: Simulation, soils: Soils, relief: Relief, how: String) -> void:
 	var fresh := Soils.new(sim.town)
 	var whole := Relief.new(sim.town, soils)
 	var wrong := 0
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
 		wrong += int(absf(fresh.sand_at(cell) - soils.sand_at(cell)) > 0.01)
 		wrong += int(absf(whole.height_at(cell) - relief.height_at(cell)) > 0.01)
-	check(wrong == 0, "redoing the land around the brush gives the same land as redoing all of it: %d wrong" % wrong)
+	check(wrong == 0, "redoing the land around %s gives the same land as redoing all of it: %d wrong" % [how, wrong])
 
 
 func test_soils_make_the_land_varied() -> void:
@@ -9841,3 +9871,69 @@ func test_every_working_building_has_a_sign() -> void:
 		if BuildingSign.has(type):
 			check(ResourceLoader.exists(BuildingSign.FOLDER % type), "a sign for %s" % type)
 	check(not BuildingSign.has(BuildingTypes.COTTAGE), "homes have none")
+
+
+## ระบายที่ดินแล้วเป็นแผน ชาวบ้านมาทำทีละช่อง มีค่าแรง ยกเลิกแล้วได้คืน (T121)
+func test_villagers_are_hired_to_shape_the_land() -> void:
+	var sim := _open_town(0)
+	sim.raids.peaceful = true
+	sim.groundwork.enabled = true
+	var town := sim.town
+	town.stock.capacity = 9000
+	for kind: Goods.Kind in [Goods.Kind.STONE, Goods.Kind.WOOD, Goods.Kind.BREAD]:
+		town.stock.add(kind, 900)
+	sim.trade.coins = 500
+	while sim.villagers.size() < 8:
+		_newcomer(sim, sim.world.heart)
+	# ที่ว่างผืนหนึ่งใกล้เมืองที่ยกได้ทั้งผืน
+	var hill: Array[Vector2i] = []
+	for cell in Town.cells_in(Rect2i(sim.world.heart, Vector2i.ONE).grow(14)):
+		var tried := Town.cells_in(Rect2i(cell, Vector2i(4, 3)))
+		if sim.able_land(tried, Earthworks.Work.RAISE, 0).size() == 12:
+			hill = tried
+			break
+	check(not hill.is_empty(), "room for a hill")
+	var stone := town.stock.amount(Goods.Kind.STONE)
+	var first := sim.world.to_data()
+	check(sim.work_land(hill, Earthworks.Work.RAISE, 0) == Earthworks.Problem.OK, "ordered")
+	check(sim.world.to_data() == first and sim.groundwork.cells_left() == 12, "the land waits for people")
+	check(town.stock.amount(Goods.Kind.STONE) == stone - 24 and sim.trade.coins == 500 - 12 * Groundwork.WAGE, "paid when ordered")
+	check(sim.able_land(hill, Earthworks.Work.RAISE, 0).is_empty(), "not sold twice")
+	check(sim.undo_land() == Earthworks.Problem.OK and sim.trade.coins == 500 and town.stock.amount(Goods.Kind.STONE) == stone, "called off, all back")
+	check(sim.redo_land() == Earthworks.Problem.OK and sim.groundwork.cells_left() == 12, "and ordered again")
+	var up := func() -> int: return hill.filter(func(cell: Vector2i) -> bool: return sim.world.level_at(cell) == 1).size()
+	check(_wait_for(sim, roundi(Simulation.DAY_SECONDS / Simulation.STEP), func() -> bool: return up.call() >= 3), "people come and raise it")
+	check(up.call() < 12, "bit by bit")
+	# บันทึกแล้วเปิดใหม่ก็ทำต่อ
+	var again := Simulation.from_data(sim.to_data())
+	check(again.groundwork.cells_left() == sim.groundwork.cells_left() and again.groundwork.enabled, "the plan is saved")
+	check(_wait_for(sim, roundi(3.0 * Simulation.DAY_SECONDS / Simulation.STEP), sim.groundwork.is_empty), "finished within three days")
+	check(up.call() == 12 and _land_faults(sim.world).is_empty(), "the whole hill stands")
+	check(sim.villagers.all(func(who: Villager) -> bool: return who.task not in Groundwork.TASKS), "and everyone goes on with other things")
+	# สระบนเนิน แล้วจ้างคืนที่ดินเดิมทั้งหมด
+	sim.trade.coins = 500
+	check(sim.work_land(hill, Earthworks.Work.RESTORE, 0) == Earthworks.Problem.OK, "hired to put it back")
+	check(_wait_for(sim, roundi(4.0 * Simulation.DAY_SECONDS / Simulation.STEP), sim.groundwork.is_empty), "done")
+	check(up.call() == 0 and _land_faults(sim.world).is_empty(), "flat again")
+
+
+## ช่องในแผนที่มีของมาวางถูกตัดออกและคืนเงิน ยางลบยกเลิกแผนได้ (T121)
+func test_land_plans_give_way() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	sim.groundwork.enabled = true
+	sim.trade.coins = 100
+	sim.town.stock.capacity = 9000
+	sim.town.stock.add(Goods.Kind.WOOD, 500)
+	var spot := Vector2i(24, 26)
+	for cell in Town.cells_in(Rect2i(spot, Vector2i(6, 6)).grow(3)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var pond := Town.cells_in(Rect2i(spot, Vector2i(5, 1)))
+	var wood := sim.town.stock.amount(Goods.Kind.WOOD)
+	check(sim.work_land(pond, Earthworks.Work.DIG, 0) == Earthworks.Problem.OK, "a ditch is planned")
+	check(sim.work_land([spot] as Array[Vector2i], Earthworks.Work.RESTORE, 0) == Earthworks.Problem.OK and sim.groundwork.cells_left() == 4, "the eraser takes one cell out")
+	check(sim.town.stock.amount(Goods.Kind.WOOD) == wood - 8 and sim.trade.coins == 100 - 4 * Groundwork.WAGE, "and gives its price back")
+	check(sim.town.place_road([spot + Vector2i(1, 0)] as Array[Vector2i]), "a path over the plan")
+	sim.groundwork._ready_cells(sim.groundwork.orders()[0])
+	check(sim.groundwork.cells_left() == 3, "that cell drops out")
+	sim.trade.coins = 1
+	check(sim.work_land(Town.cells_in(Rect2i(spot + Vector2i(0, 3), Vector2i(4, 1))), Earthworks.Work.DIG, 0) == Earthworks.Problem.CANT_PAY, "no work without wages")

@@ -59,9 +59,12 @@ func _draw() -> void:
 	for line in Grid3D.relief.brinks():
 		_line_brink(line, places)
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, world.size)):
+		var is_peak := world.terrain_at(cell) == WorldMap.Terrain.PEAK
+		if not is_peak and (world.level_at(cell) == 0 or Rect2i(Vector2i.ONE, world.size - Vector2i.ONE * 2).has_point(cell)):
+			continue
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(cell) + 3
-		if world.terrain_at(cell) == WorldMap.Terrain.PEAK:
+		if is_peak:
 			if rng.randf() < PEAK_ROCKS and Grid3D.height_at(cell) < BARE:
 				var at := Vector2(cell) + Vector2(rng.randf_range(-0.3, 0.3), rng.randf_range(-0.3, 0.3))
 				var size := rng.randf_range(0.9, 1.9)

@@ -337,6 +337,10 @@ static func activity(villager: Villager) -> String:
 			return "กำลังไปช่วยก่อสร้าง"
 		Villager.Task.BUILD:
 			return "กำลังก่อสร้าง"
+		Villager.Task.GO_TO_DIG:
+			return "กำลังไปทำงานปรับที่ดิน"
+		Villager.Task.DIG:
+			return "กำลังปรับที่ดิน"
 		Villager.Task.LEAVE:
 			return "กำลังย้ายออกจากหมู่บ้าน"
 		Villager.Task.MEET_TRADER:
@@ -474,6 +478,8 @@ static func reason_text(villager: Villager) -> String:
 			return "มีอาคารที่ยังสร้างไม่เสร็จ"
 		Villager.Reason.CLEARING:
 			return "ถางที่ไว้สร้างบ้านและอาคาร"
+		Villager.Reason.GROUNDWORK:
+			return "รับจ้างปรับที่ดิน"
 		Villager.Reason.NO_JOBS:
 			return "ไม่มีงานให้ทำ"
 		Villager.Reason.STOCK_FULL:

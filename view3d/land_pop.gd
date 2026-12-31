@@ -39,6 +39,11 @@ func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set(&"land_pop_left", 0.0)
 
 
+## มีช่องที่เป็นน้ำ เคยเป็นน้ำ หรือติดน้ำ เรียกก่อน after()
+func touches_water(cells: Array[Vector2i]) -> bool:
+	return cells.any(func(cell: Vector2i) -> bool: return _wet.has(cell) or Water.is_by_water(cell, _world))
+
+
 ## เรียกก่อนพื้นเปลี่ยนรูป
 func before(cells: Array[Vector2i]) -> void:
 	_box = Rect2i(cells[0], Vector2i.ONE)
@@ -112,6 +117,17 @@ func _heights(is_wet: Callable) -> PackedFloat32Array:
 			var deep := lerpf(lerpf(wet[i], wet[i + 1], part.x), lerpf(wet[i + wide], wet[i + wide + 1], part.x), part.y)
 			heights[y * size.x + x] = Grid3D.height_at(Vector2(_box.position) + at) - BED * smoothstep(0.35, 0.95, deep)
 	return heights
+
+
+## คนกำลังขุดช่องนี้อยู่
+func kick_up(cell: Vector2i) -> void:
+	var place := Grid3D.to_world(Vector2(cell))
+	if _world.is_water(cell):
+		place.y = _world.level_at(cell) * Relief.RISE + GroundView.WATER_HEIGHT + 0.06
+		_puff(place, 5, SPRAY, 0.4, Vector2(1.0, 1.9), 7.5)
+	else:
+		_puff(place + Vector3.UP * 0.15, 3, DUST, 0.7, Vector2(0.5, 1.1), 0.0)
+		_puff(place + Vector3.UP * 0.15, 3, CHIP, 0.12, Vector2(1.6, 2.6), 9.5)
 
 
 func _burst(cells: Array[Vector2i]) -> void:

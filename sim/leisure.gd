@@ -58,6 +58,12 @@ func map_loaded() -> void:
 	refresh()
 
 
+## ที่ดินบางช่องเปลี่ยน ส่วนใหญ่ไม่แตะริมน้ำ ลำดับในรายการต้องเหมือนตอนโหลดใหม่เสมอ
+func land_changed(cells: Array[Vector2i]) -> void:
+	if cells.any(Water.is_by_water.bind(_town.world)):
+		map_loaded()
+
+
 ## ทิศที่มีน้ำติดกับช่องนี้ ZERO ถ้าไม่มี
 static func water_beside(town: Town, cell: Vector2i) -> Vector2i:
 	for step in Town.NEIGHBORS:

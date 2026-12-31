@@ -1,4 +1,4 @@
-"""ตราบอกชนิดอาคารที่ลอยเหนือหลังคา (T120 แบบ A): พื้นขาว รูปกับขอบวงเป็นสีของหมวด
+"""ตราบอกชนิดอาคารที่ลอยเหนือหลังคา (T120 แบบ A): สีพื้นบอกหมวด รูปขาวบอกว่าเป็นอาคารอะไร
 รัน: python tools/ui/signs.py        ต้องมี pillow แล้ว godot --headless --path . --import
 ผล: assets/ui/signs/<ชนิดอาคาร>.png ภาพ 120x144 พิกัดในโค้ดเป็น 0 ถึง 100 แกน y ชี้ลง"""
 import os
@@ -8,7 +8,7 @@ from glyphs import SETTINGS
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets/ui/signs')
 Z = 8
 WHITE = (255, 253, 246)
-TOWN, FOOD, WORK, CARE, GUARD, FUN = (222, 156, 18), (78, 152, 48), (204, 104, 40), (38, 128, 196), (206, 56, 50), (150, 80, 184)
+TOWN, FOOD, WORK, CARE, GUARD, FUN = (196, 146, 40), (92, 150, 58), (190, 108, 52), (62, 132, 178), (178, 66, 62), (150, 92, 170)
 
 
 class P:
@@ -107,15 +107,16 @@ KIND = {'town_hall': TOWN, 'castle': TOWN, 'storehouse': TOWN, 'guild_hall': TOW
 
 def badge(kind):
     color = KIND[kind]
-    im = Image.new('RGBA', (60 * Z, 72 * Z), color + (0,))
+    edge = tuple(int(v * 0.62) for v in color)
+    im = Image.new('RGBA', (60 * Z, 72 * Z), edge + (0,))
     d = ImageDraw.Draw(im)
-    d.polygon([(22 * Z, 46 * Z), (38 * Z, 46 * Z), (30 * Z, 61 * Z)], fill=color + (255,))
-    for inset, fill in ((0, color), (3.2, WHITE)):
+    d.polygon([(22 * Z, 46 * Z), (38 * Z, 46 * Z), (30 * Z, 61 * Z)], fill=edge + (255,))
+    for inset, fill in ((0, edge), (2.5, WHITE), (5, color)):
         d.ellipse(((6 + inset) * Z, (4 + inset) * Z, (54 - inset) * Z, (52 - inset) * Z), fill=fill + (255,))
-    pen = P(color + (255,), WHITE + (255,))
+    pen = P(WHITE + (255,), color + (255,))
     globals()[kind](pen)
-    symbol = pen.im.resize((30 * Z, 30 * Z), Image.LANCZOS)
-    im.alpha_composite(symbol, (15 * Z, 13 * Z))
+    symbol = pen.im.resize((26 * Z, 26 * Z), Image.LANCZOS)
+    im.alpha_composite(symbol, (17 * Z, 15 * Z))
     shade = im.getchannel('A').filter(ImageFilter.GaussianBlur(1.5 * Z)).point(lambda v: int(v * 0.45))
     back = Image.new('RGBA', im.size, (15, 18, 26, 0))
     back.putalpha(shade)

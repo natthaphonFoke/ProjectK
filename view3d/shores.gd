@@ -310,13 +310,17 @@ func measure() -> void:
 				far[index] = least
 	_ponds = ponds_of(world)
 	currents = Currents.new(world)
+	# ริมบ่อก็ต้องเป็นสีบ่อ
+	var calm: Dictionary[Vector2i, bool] = {}
+	for cell in _ponds:
+		calm[cell] = true
+		for near in Neighborhoods.around(cell):
+			calm[near] = true
 	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGB8)
 	for y in size.y:
 		for x in size.x:
 			var cell := Vector2i(x - PAD, y - PAD)
-			# ริมบ่อก็ต้องเป็นสีบ่อ
-			var calm := Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)).any(is_pond)
-			image.set_pixel(x, y, Color(far[y * size.x + x] / FAR, float(calm), currents.seen_at(cell)))
+			image.set_pixel(x, y, Color(far[y * size.x + x] / FAR, float(calm.has(cell)), currents.seen_at(cell)))
 	far_texture = ImageTexture.create_from_image(image)
 
 

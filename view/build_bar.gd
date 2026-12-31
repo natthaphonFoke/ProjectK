@@ -297,12 +297,13 @@ func _create_strip() -> void:
 	_strip_seasons = Kit.seasons([true, true, true, false], 18.0)
 	row.add_child(_strip_seasons)
 	row.add_child(_strip_keys)
-	_undo = Kit.round_button(&"undo", "ย้อน (Ctrl+Z)", _controller.step_land.bind(false), 30.0)
+	_undo = Kit.round_button(&"undo", "ยกเลิกแผนล่าสุด (Ctrl+Z)", _controller.step_land.bind(false), 30.0)
 	_redo = Kit.round_button(&"redo", "ทำซ้ำ (Ctrl+Y)", _controller.step_land.bind(true), 30.0)
 	for step: Button in [_undo, _redo]:
 		step.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(step)
 	_controller.town.land_log.changed.connect(func() -> void: _is_due = true)
+	_controller.sim.groundwork.changed.connect(func() -> void: _is_due = true)
 	var back := Kit.button("กลับไปที่สมุด", null, _controller.select_tool.bind(BuildController.Tool.NONE), 13)
 	back.tooltip_text = "คลิกขวาหรือ Esc"
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -493,8 +494,9 @@ func _fill_strip() -> void:
 	var is_land := BuildController.LAND_WORKS.has(tool)
 	_undo.visible = is_land
 	_redo.visible = is_land
-	_undo.disabled = not _controller.town.land_log.can_undo()
-	_redo.disabled = not _controller.town.land_log.can_redo()
+	var work := _controller.sim.groundwork
+	_undo.disabled = not (work.can_undo() if work.enabled else _controller.town.land_log.can_undo())
+	_redo.disabled = not (work.can_redo() if work.enabled else _controller.town.land_log.can_redo())
 	if _controller.draws_wall():
 		_strip_keys.text = WALL_KEYS
 		Kit.fill_price(_strip_price, {}, 14, 0, _controller.town.stock)

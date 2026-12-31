@@ -52,6 +52,15 @@ func _init(town: Town, pathfinder: Pathfinder, villagers: Array[Villager], rest:
 
 
 ## เรียกเมื่อได้แผนที่ใหม่หรือผู้เล่นปรับที่ดิน
+func land_changed(cells: Array[Vector2i]) -> void:
+	if cells.any(is_by_water.bind(_town.world)):
+		map_loaded()
+
+
+static func is_by_water(cell: Vector2i, world: WorldMap) -> bool:
+	return world.is_water(cell) or Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return world.is_water(cell + step))
+
+
 func map_loaded() -> void:
 	_banks.clear()
 	var world := _town.world

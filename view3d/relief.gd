@@ -129,8 +129,8 @@ func _init(town: Town, soils: Soils = null, shores: Shores = null) -> void:
 	settle()
 
 
-## ผู้เล่นปรับที่ดิน changed คือช่องที่เปลี่ยน redo คือช่องที่เนินเตี้ยหรือลำธารเปลี่ยนตามไปด้วย คืนทุกช่องที่พื้นอาจเปลี่ยน
-func reshape(changed: Array[Vector2i], redo: Array[Vector2i]) -> Array[Vector2i]:
+## ผู้เล่นปรับที่ดิน is_wet คือมีน้ำเปลี่ยน ถ้าไม่มีคิดใหม่เฉพาะรอบๆ changed คือช่องที่เปลี่ยน redo คือช่องที่เนินเตี้ยหรือลำธารเปลี่ยนตามไปด้วย คืนทุกช่องที่พื้นอาจเปลี่ยน
+func reshape(changed: Array[Vector2i], redo: Array[Vector2i], is_wet := true) -> Array[Vector2i]:
 	_find_stairs()
 	var area := Rect2i(changed[0], Vector2i.ONE)
 	for cell in changed:
@@ -141,9 +141,10 @@ func reshape(changed: Array[Vector2i], redo: Array[Vector2i]) -> Array[Vector2i]
 		if _town.world.in_bounds(cell):
 			cells.append(cell)
 	if _soils:
-		cells.append_array(_find_lifts())
-		cells.append_array(_find_dips())
-		cells.append_array(_find_aprons())
+		var part := Rect2i(Vector2i.ZERO, _size) if is_wet else area.grow(REACH + 1).intersection(Rect2i(Vector2i.ZERO, _size))
+		cells.append_array(_find_lifts(part))
+		cells.append_array(_find_dips(part))
+		cells.append_array(_find_aprons(part))
 		cells.append_array(_find_lots())
 	settle(cells)
 	return cells
@@ -159,10 +160,9 @@ func meet_shores() -> Array[Vector2i]:
 	return _find_dips() if _soils else [] as Array[Vector2i]
 
 
-func _find_dips() -> Array[Vector2i]:
+func _find_dips(area := Rect2i(Vector2i.ZERO, _size)) -> Array[Vector2i]:
 	var before := _dips
-	_dips = PackedFloat32Array()
-	_dips.resize(_size.x * _size.y)
+	_dips = _emptied(before, area)
 	var walled: Dictionary[Vector2i, bool] = {}
 	if _shores:
 		for wall in _shores.walls:
@@ -174,40 +174,41 @@ func _find_dips() -> Array[Vector2i]:
 						if spot.distance_to(near) < BEHIND_WALL:
 							walled[near] = true
 	var world := _town.world
-	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+	for cell in Town.cells_in(area.grow(2).intersection(Rect2i(Vector2i.ZERO, _size))):
 		if walled.has(cell) or not world.is_plain(cell) or world.level_at(cell) != 0:
 			continue
 		var far := _soils.water_near(cell)
 		if far >= BEACH_FROM.x:
 			continue
-		_dips[cell.y * _size.x + cell.x] = smoothstep(BEACH_FROM.x, BEACH_FROM.y, far)
+		if area.has_point(cell):
+			_dips[cell.y * _size.x + cell.x] = smoothstep(BEACH_FROM.x, BEACH_FROM.y, far)
 		if far > 1.6:
 			continue
 		# ท้องน้ำข้างๆ ต่ำเท่ากัน หาดจึงลงน้ำต่อเนื่อง
 		for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(2)):
-			if world.in_bounds(near) and world.is_water(near) and world.level_at(near) == 0 and not walled.has(near):
+			if area.has_point(near) and world.is_water(near) and world.level_at(near) == 0 and not walled.has(near):
 				var index := near.y * _size.x + near.x
 				_dips[index] = maxf(_dips[index], 1.0 if maxi(absi(near.x - cell.x), absi(near.y - cell.y)) < 2 else 0.6)
 	var changed: Array[Vector2i] = []
 	if before.size() == _dips.size():
-		for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+		for cell in Town.cells_in(area):
 			if before[cell.y * _size.x + cell.x] != _dips[cell.y * _size.x + cell.x]:
 				_add_around(cell, changed)
 	return changed
 
 
 ## ที่ราบชิดผาโค้งลงที่ขอบบนและผายขึ้นที่ตีน กว้างแคบไม่เท่ากัน ข้างบันไดราบตามเดิม คืนช่องที่เปลี่ยน
-func _find_aprons() -> Array[Vector2i]:
+func _find_aprons(area := Rect2i(Vector2i.ZERO, _size)) -> Array[Vector2i]:
 	var before := _aprons
-	_aprons = PackedFloat32Array()
-	_aprons.resize(_size.x * _size.y)
+	_aprons = _emptied(before, area)
+	var near_area := area.grow(1).intersection(Rect2i(Vector2i.ZERO, _size))
 	var world := _town.world
-	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+	for cell in Town.cells_in(near_area):
 		if world.terrain_at(cell) != WorldMap.Terrain.CLIFF or _stairs.has(cell):
 			continue
 		var low := world.level_at(cell)
 		for near in Neighborhoods.around(cell):
-			if not world.in_bounds(near) or not world.is_plain(near):
+			if not area.has_point(near) or not world.is_plain(near):
 				continue
 			var much := 0.62 + 0.38 * _ribs.get_noise_2d(near.x * 0.8 + 70.0, near.y * 0.8)
 			var index := near.y * _size.x + near.x
@@ -215,19 +216,19 @@ func _find_aprons() -> Array[Vector2i]:
 				_aprons[index] = maxf(_aprons[index], SKIRT * much)
 			elif world.level_at(near) == low + 1 and _aprons[index] <= 0.0:
 				_aprons[index] = -SHOULDER * much
-	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+	for cell in Town.cells_in(near_area):
 		if _stairs.has(cell) or world.terrain_at(cell) == WorldMap.Terrain.SLOPE:
 			for near in Neighborhoods.around(cell):
-				if world.in_bounds(near):
+				if area.has_point(near):
 					_aprons[near.y * _size.x + near.x] = 0.0
 	for brook in _soils.brooks:
 		for point in brook.points:
 			for near in Neighborhoods.around(Vector2i(point.round())):
-				if world.in_bounds(near):
+				if area.has_point(near):
 					_aprons[near.y * _size.x + near.x] = 0.0
 	var changed: Array[Vector2i] = []
 	if before.size() == _aprons.size():
-		for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+		for cell in Town.cells_in(area):
 			if before[cell.y * _size.x + cell.x] != _aprons[cell.y * _size.x + cell.x]:
 				_add_around(cell, changed)
 	return changed
@@ -250,11 +251,10 @@ func _make_waves() -> void:
 
 
 ## ลอนแรงแค่ไหนในแต่ละช่อง ริมน้ำ ริมผา และริมลำธารราบลง คืนช่องที่เปลี่ยน
-func _find_lifts() -> Array[Vector2i]:
+func _find_lifts(area := Rect2i(Vector2i.ZERO, _size)) -> Array[Vector2i]:
 	var before := _lifts
-	_lifts = PackedFloat32Array()
-	_lifts.resize(_size.x * _size.y)
-	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+	_lifts = _emptied(before, area)
+	for cell in Town.cells_in(area):
 		_lifts[cell.y * _size.x + cell.x] = 0.0 if _town.world.is_water(cell) else smoothstep(FROM_WATER.x, FROM_WATER.y, _soils.water_near(cell)) * smoothstep(FROM_CLIFF.x, FROM_CLIFF.y, _soils.cliff_near(cell))
 	for brook in _soils.brooks:
 		var last := Vector2i.MAX
@@ -264,12 +264,12 @@ func _find_lifts() -> Array[Vector2i]:
 				continue
 			last = middle
 			for cell in Town.cells_in(Rect2i(middle, Vector2i.ONE).grow(2)):
-				if _town.world.in_bounds(cell):
+				if area.has_point(cell):
 					var index := cell.y * _size.x + cell.x
 					_lifts[index] = minf(_lifts[index], smoothstep(0.9, 3.2, Vector2(cell - middle).length()) * 0.8)
 	var changed: Array[Vector2i] = []
 	if before.size() == _lifts.size():
-		for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+		for cell in Town.cells_in(area):
 			if before[cell.y * _size.x + cell.x] != _lifts[cell.y * _size.x + cell.x]:
 				_add_around(cell, changed)
 	return changed
@@ -296,6 +296,16 @@ func _find_lots() -> Array[Vector2i]:
 		if before.get(cell, -1.0) != _lots.get(cell, -1.0):
 			_add_around(cell, changed)
 	return changed
+
+
+## สำเนาของค่าต่อช่องที่ล้างเฉพาะใน area
+func _emptied(before: PackedFloat32Array, area: Rect2i) -> PackedFloat32Array:
+	var made := before.duplicate()
+	made.resize(_size.x * _size.y)
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			made[y * _size.x + x] = 0.0
+	return made
 
 
 func _add_around(cell: Vector2i, cells: Array[Vector2i]) -> void:
@@ -416,8 +426,10 @@ func _find_stairs() -> void:
 ## คิดความสูงของช่องใน area ใหม่ จุดบนขอบของ area เป็นของช่องข้างนอกด้วยจึงคงไว้
 func _shape(area: Rect2i) -> void:
 	var world := _town.world
-	for y in range(-PAD, _size.y + PAD):
-		for x in range(-PAD, _size.x + PAD):
+	# ขอบแผนที่มีขอบเผื่อรอบนอกด้วย
+	var known := Rect2i(Vector2i.ZERO, _size).grow(PAD).intersection(area.grow(PAD))
+	for y in range(known.position.y, known.end.y):
+		for x in range(known.position.x, known.end.x):
 			var cell := Vector2i(x, y)
 			_levels[(y + PAD) * _wide + x + PAD] = world.level_at(cell)
 			var terrain := world.terrain_at(cell) if world.in_bounds(cell) else WorldMap.Terrain.WATER
@@ -493,9 +505,10 @@ func settle(cells: Array[Vector2i] = []) -> void:
 				_raise_knoll(knoll, box)
 		for brook in _soils.brooks:
 			_dig(brook, box)
-	top = 0.0
-	for height in _heights:
-		top = maxf(top, height)
+	# เนินที่ลดลงแล้วไม่ต้องลด top ใช้แค่เริ่มหาจุดที่เมาส์ชี้
+	for y in range(box.position.y, box.end.y):
+		for x in range(box.position.x, box.end.x):
+			top = maxf(top, _heights[y * _across + x])
 	var image := Image.create_from_data(_across, _size.y * STEPS + 1, false, Image.FORMAT_RF, _heights.to_byte_array())
 	image.convert(Image.FORMAT_RH)
 	if texture:

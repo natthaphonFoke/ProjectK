@@ -65,6 +65,14 @@ func forget() -> void:
 	_area_of.clear()
 
 
+## ที่ดินช่องเหล่านี้เปลี่ยน rebuild ครั้งต่อไปดูช่องเหล่านี้กับช่องติดกันใหม่ด้วย
+func look_again(cells: Array[Vector2i]) -> void:
+	for cell in cells:
+		for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)):
+			if _grid.region.has_point(near):
+				_used.append(near)
+
+
 ## คิดใหม่เฉพาะช่องที่เมืองใช้อยู่ตอนนี้หรือเคยใช้ครั้งก่อน พื้นที่เปลี่ยนเองผ่าน refresh_cost แล้ว
 func rebuild(town: Town) -> void:
 	var fences: Dictionary[Vector2i, bool] = {}
@@ -207,6 +215,11 @@ func refresh_trails(town: Town, cells: Array[Vector2i]) -> void:
 
 func is_reachable(from: Vector2i, to: Vector2i) -> bool:
 	return _area_of.has(from) and _area_of.get(to, -1) == _area_of[from]
+
+
+## เดินไปมาระหว่างช่องนี้กับศาลากลางได้
+func reaches_town(cell: Vector2i) -> bool:
+	return _area_of.has(cell) and not is_cut_off(cell)
 
 
 ## ถูกอาคารล้อมจนเดินไปศาลากลางไม่ได้

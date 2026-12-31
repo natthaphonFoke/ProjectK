@@ -61,6 +61,7 @@ func setup(sim: Simulation, build: BuildController) -> void:
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layer.add_child(_pill)
 	build.preview_changed.connect(refresh)
+	sim.groundwork.changed.connect(refresh)
 	# ปล่อยเมาส์แล้วผืนที่ลากหายไปพร้อมที่ดินเปลี่ยน
 	sim.world.land_changed.connect(refresh.unbind(1), CONNECT_DEFERRED)
 	refresh()
@@ -81,18 +82,19 @@ func refresh() -> void:
 	visible = true
 	var work := BuildController.LAND_WORKS[_build.tool]
 	var cells := _build.land_cells()
-	var able := Earthworks.able(_sim.town, cells, work, _build.land_base())
+	var able := _sim.able_land(cells, work, _build.land_base())
 	var cost := Earthworks.cost_of(work, able.size())
-	var is_paid := _sim.town.stock.missing(cost).is_empty()
+	var wage := _sim.groundwork.wage(able.size())
+	var is_paid := _sim.town.stock.missing(cost).is_empty() and _sim.trade.coins >= wage
 	_tint = TINTS[_build.tool] if is_paid and not able.is_empty() else REFUSED
 	var zones: Array[Dictionary] = []
 	if not able.is_empty():
 		zones.append({"cells": able, "color": _tint, "level": _goal(work, able[0])})
 	_zones.show_zones(zones)
 	_layer.visible = not able.is_empty()
-	_count.text = "%d ช่อง%s" % [able.size(), "  ไม่เสียของ" if cost.is_empty() else ""]
-	Kit.fill_price(_price, cost, 14, 0, _sim.town.stock)
-	_price.visible = not cost.is_empty()
+	_count.text = "%d ช่อง" % able.size()
+	Kit.fill_price(_price, cost, 14, wage, _sim.town.stock)
+	_price.visible = not cost.is_empty() or wage > 0
 	for part: Control in _price.get_children():
 		part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pill.reset_size()

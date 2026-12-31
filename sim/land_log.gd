@@ -28,7 +28,7 @@ func latest(is_redo: bool) -> Dictionary:
 
 
 ## จดงานที่เพิ่งทำ snapshot คือที่ดินก่อนทำ
-func add(world: WorldMap, snapshot: Array, cells: Array[Vector2i], cost: Dictionary[int, int], brooks: Array[Brooks.Brook]) -> void:
+func add(world: WorldMap, snapshot: Array, cells: Array[Vector2i], cost: Dictionary[int, int], brooks: Array[Brooks.Brook], can_step_back := true) -> void:
 	var entry := {"cost": cost, "before": {}, "after": {}, "brooks": brooks}
 	for cell in cells:
 		var index := cell.y * world.size.x + cell.x
@@ -36,6 +36,8 @@ func add(world: WorldMap, snapshot: Array, cells: Array[Vector2i], cost: Diction
 		entry.after[cell] = Vector3i(world.terrain_at(cell), world.level_at(cell), world.remaining_at(cell))
 		if not _natural.has(cell):
 			_natural[cell] = Vector2i(snapshot[0][index], snapshot[2][index])
+	if not can_step_back:
+		return
 	_done.append(entry)
 	if _done.size() > MOST:
 		_done.pop_front()

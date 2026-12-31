@@ -25,6 +25,8 @@ const DEEP := 0.34
 const DOTS := 5
 ## ปรับที่ดินแล้วคิดดินใหม่ห่างออกไปกี่ช่อง ต้องกว้างกว่าหาด
 const REACH := 8
+## ไม่มีน้ำเปลี่ยน เหลือแค่ระยะที่หน้าผามีผลกับดิน
+const DRY_REACH := 4
 
 
 class Knoll:
@@ -90,14 +92,14 @@ func _lay_all() -> void:
 
 
 ## ผู้เล่นปรับที่ดินตรง changed: คิดดินใหม่เฉพาะรอบๆ เนินและลำธารที่โดนหายไป ที่อื่นอยู่ที่เดิม คืนช่องที่ต้องวาดใหม่
-func reshape(changed: Array[Vector2i]) -> Array[Vector2i]:
+func reshape(changed: Array[Vector2i], is_wet := true) -> Array[Vector2i]:
 	var dirty: Dictionary[Vector2i, bool] = {}
 	var area := Rect2i(changed[0], Vector2i.ONE)
 	for cell in changed:
 		area = area.merge(Rect2i(cell, Vector2i.ONE))
 		for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(2)):
 			dirty[near] = true
-	area = area.grow(REACH).intersection(Rect2i(Vector2i.ZERO, _size))
+	area = area.grow(REACH if is_wet else DRY_REACH).intersection(Rect2i(Vector2i.ZERO, _size))
 	var is_near := func(point: Vector2, reach: float) -> bool: return changed.any(func(cell: Vector2i) -> bool: return point.distance_to(cell) < reach)
 	for knoll: Knoll in knolls.duplicate():
 		if is_near.call(knoll.middle, knoll.reach + 1.6):

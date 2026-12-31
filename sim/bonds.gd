@@ -14,7 +14,7 @@ const HOBBY_SPEED := 0.004
 const JOB_SPEED := 0.002
 const SHARED_DISTANCE := 5.0
 const HOBBIES: Array[Villager.Task] = [Villager.Task.FISH, Villager.Task.GARDEN, Villager.Task.STUDY, Villager.Task.CHEER, Villager.Task.CELEBRATE, Villager.Task.DRINK]
-const JOBS: Array[Villager.Task] = [Villager.Task.GATHER, Villager.Task.CRAFT, Villager.Task.BUILD, Villager.Task.TRAIN, Villager.Task.DRAW_WATER, Villager.Task.PATROL]
+const JOBS: Array[Villager.Task] = [Villager.Task.GATHER, Villager.Task.CRAFT, Villager.Task.BUILD, Villager.Task.DIG, Villager.Task.TRAIN, Villager.Task.DRAW_WATER, Villager.Task.PATROL]
 ## กองไฟวงใหญ่สนิทเฉพาะคนที่อยู่ใกล้กัน (ช่อง)
 const FIRE_DISTANCE := 2.3
 ## ทำงานห่างกันไม่เกินนี้ถือว่าอยู่ข้างกัน หน่วยเป็นช่อง

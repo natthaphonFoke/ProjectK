@@ -4,7 +4,7 @@ extends RefCounted
 ## รักษากติกาของ Land ไว้เสมอ: ช่องที่ระดับต่างกันมีหน้าผาหรือทางลาดคั่น และน้ำไม่ล้นลงข้างเนิน
 
 enum Work { RAISE, LOWER, DIG, FILL, RESTORE }
-enum Problem { OK, OUT_OF_BOUNDS, NOT_HERE, IN_USE, NEAR_WATER, NEAR_MOUNTAIN, TOO_HIGH, WOULD_SPILL, CANT_AFFORD, WOULD_SHUT_IN, IN_FOG, CHANGED_SINCE }
+enum Problem { OK, OUT_OF_BOUNDS, NOT_HERE, IN_USE, NEAR_WATER, NEAR_MOUNTAIN, TOO_HIGH, WOULD_SPILL, CANT_AFFORD, WOULD_SHUT_IN, IN_FOG, CHANGED_SINCE, CANT_PAY, CANT_REACH }
 
 ## ของที่ใช้ต่อช่อง
 const COSTS: Dictionary[int, Dictionary] = {

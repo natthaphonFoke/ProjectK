@@ -8,7 +8,7 @@ signal nagged(idler: Villager, by: Villager, gets_up: bool)
 
 const CHECK_TICKS := 40
 const WORK: Array[Villager.Task] = [Villager.Task.GATHER, Villager.Task.HAUL, Villager.Task.BUILD, Villager.Task.CRAFT,
-	Villager.Task.FETCH_INPUT, Villager.Task.CARRY_INPUT, Villager.Task.GO_TO_WORK, Villager.Task.GO_TO_BUILD]
+	Villager.Task.FETCH_INPUT, Villager.Task.CARRY_INPUT, Villager.Task.GO_TO_WORK, Villager.Task.GO_TO_BUILD, Villager.Task.GO_TO_DIG, Villager.Task.DIG]
 ## กินข้าวต้มแล้วยังหิวเท่านี้ และใช้อาหารเท่านี้
 const SOUP_HUNGER := 0.35
 const SOUP := 1

@@ -49,6 +49,7 @@ var departures: Departures
 var surroundings: Surroundings
 var chronicle := Chronicle.new()
 var construction: Construction
+var groundwork: Groundwork
 var leisure: Leisure
 var hearth: Hearth
 var regrowth: Regrowth
@@ -150,6 +151,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	neighbors.bonds = bonds
 	departures = Departures.new(world, pathfinder, villagers, bonds)
 	construction = Construction.new(town, pathfinder, villagers, memories)
+	groundwork = Groundwork.new(self)
 	leisure = Leisure.new(town, pathfinder, villagers, memories, _rng)
 	leisure.map_loaded()
 	leisure.bonds = bonds
@@ -323,6 +325,7 @@ func go_live() -> void:
 	town.clears_ground = true
 	town.is_roomy = true
 	clearing.enabled = true
+	groundwork.enabled = true
 	town.big_yards = true
 	bonds.is_social = true
 	saplings.enabled = true
@@ -454,11 +457,13 @@ func tick() -> void:
 			neighbors.advance(villager, STEP, now_hour)
 		elif villager.task in Rest.TASKS:
 			rest.advance(villager, STEP, now_hour)
-		elif villager.task == Villager.Task.BUILD and (_needs.seek_food(villager) or rest.seek_sleep(villager, now_hour)):
+		elif villager.task in [Villager.Task.BUILD, Villager.Task.DIG] and (_needs.seek_food(villager) or rest.seek_sleep(villager, now_hour)):
 			# งานใหญ่ใช้เวลาหลายวัน ต้องหยุดไปกินและนอน
 			pass
 		elif villager.task in Construction.TASKS:
 			construction.advance(villager, STEP)
+		elif villager.task in Groundwork.TASKS:
+			groundwork.advance(villager, STEP)
 		elif villager.task in Leisure.TASKS:
 			leisure.advance(villager, STEP)
 		elif villager.task in Water.TASKS:
@@ -570,7 +575,7 @@ func _decide(villager: Villager) -> bool:
 		or minds.seek_practice(villager, now_hour) or obsession.seek(villager, now_hour) \
 		or neighbors.seek_company(villager, now_hour < EVENING) \
 		or tavern.seek(villager, now_hour) or shops.seek(villager, now_hour) or heroes.seek(villager, now_hour) or minds.seek_idle(villager, now_hour) \
-		or (now_hour < EVENING and (construction.seek(villager) or clearing.seek(villager))) or shops.seek_work(villager, now_hour) or _work.assign(villager) \
+		or (now_hour < EVENING and (construction.seek(villager) or groundwork.seek(villager) or clearing.seek(villager))) or shops.seek_work(villager, now_hour) or _work.assign(villager) \
 		or neighbors.seek_company(villager, false) or (not Rest.is_late(now_hour) and (heroes.seek_lesson(villager) or leisure.seek(villager)))
 
 
@@ -643,7 +648,7 @@ func to_data() -> Dictionary:
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
-		"packs": packs.to_data(), "ramparts": ramparts.to_data(), "initiatives": initiatives.to_data(), "notices": notices.to_data(), "fitness": fitness.to_data(), "potions": potions.to_data(), "medicine": medicine.to_data(), "unlocks": unlocks.to_data(), "guild": guild.to_data(), "duels": duels.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(), "sagas": sagas.to_data(),
+		"packs": packs.to_data(), "ramparts": ramparts.to_data(), "groundwork": groundwork.to_data(), "initiatives": initiatives.to_data(), "notices": notices.to_data(), "fitness": fitness.to_data(), "potions": potions.to_data(), "medicine": medicine.to_data(), "unlocks": unlocks.to_data(), "guild": guild.to_data(), "duels": duels.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(), "sagas": sagas.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -703,6 +708,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.works.load_data(data.get("works", {}))
 	sim.packs.load_data(data.get("packs", {}))
 	sim.ramparts.load_data(data.get("ramparts", {}))
+	sim.groundwork.load_data(data.get("groundwork", {}))
 	sim.initiatives.load_data(data.get("initiatives", {}), sim.ticks)
 	sim.notices.load_data(data.get("notices", {}))
 	sim.fitness.load_data(data.get("fitness", {}))
@@ -820,33 +826,51 @@ func move_site(site: Building, at: Vector2, heading: float) -> bool:
 	return true
 
 
+## ช่องที่พู่กันปรับที่ดินทำได้ ไม่รวมที่จ้างไว้แล้ว
+func able_land(cells: Array[Vector2i], work: Earthworks.Work, base: int) -> Array[Vector2i]:
+	return groundwork.able(cells, work, base)
+
+
 ## ช่องที่พู่กันปรับที่ดินทำได้ และเหตุผลถ้าทำไม่ได้เลย at คือช่องใต้เมาส์
 func check_land(cells: Array[Vector2i], work: Earthworks.Work, base: int, at: Vector2i) -> Earthworks.Problem:
-	var able := Earthworks.able(town, cells, work, base)
+	var able := able_land(cells, work, base)
 	if able.is_empty():
-		return Earthworks.check(town, at, work, base)
+		return Earthworks.Problem.OK if groundwork.has(at) else Earthworks.check(town, at, work, base)
+	if groundwork.enabled:
+		return groundwork.check(able, work)
 	return Earthworks.Problem.OK if town.stock.missing(Earthworks.cost_of(work, able.size())).is_empty() else Earthworks.Problem.CANT_AFFORD
 
 
-## ปรับที่ดินทั้งแนวที่ระบาย ทำเฉพาะช่องที่ทำได้ ถ้าเมืองจะถูกปิดทางเข้าออกทั้งหมดจะไม่ทำเลย
+## คนที่จ้างปรับเสร็จหนึ่งช่อง จ่ายไปแล้วตอนสั่ง
+func shape_cell(cell: Vector2i, work: Earthworks.Work) -> Earthworks.Problem:
+	var step := town.land_log.way_back(world, cell) if work == Earthworks.Work.RESTORE else work
+	return _shape_land(func() -> Array[Vector2i]: return Earthworks.apply(town, [cell], step), {}, false)
+
+
+## ปรับที่ดินทั้งแนวที่ระบาย ในเกมจริงเป็นการจ้างคนมาทำ (Groundwork) ทำเฉพาะช่องที่ทำได้ ถ้าเมืองจะถูกปิดทางเข้าออกทั้งหมดจะไม่ทำเลย
 func work_land(cells: Array[Vector2i], work: Earthworks.Work, base: int) -> Earthworks.Problem:
-	var able := Earthworks.able(town, cells, work, base)
+	if work == Earthworks.Work.RESTORE and groundwork.cancel(cells) > 0:
+		# ลบแผนที่ยังไม่ได้ทำก่อน ลบซ้ำอีกครั้งจึงจ้างคืนที่ดินเดิม
+		return Earthworks.Problem.OK
+	var able := able_land(cells, work, base)
 	if able.is_empty():
 		return Earthworks.check(town, cells[0], work, base) if not cells.is_empty() else Earthworks.Problem.NOT_HERE
 	var cost := Earthworks.cost_of(work, able.size())
 	if not town.stock.missing(cost).is_empty():
 		return Earthworks.Problem.CANT_AFFORD
+	if groundwork.enabled:
+		return groundwork.order(able, work, base)
 	return _shape_land(func() -> Array[Vector2i]:
 		return Earthworks.restore(town, able) if work == Earthworks.Work.RESTORE else Earthworks.apply(town, able, work), cost)
 
 
 ## ย้อนการปรับที่ดินครั้งล่าสุด ได้ของที่ใช้ไปคืนครบ
 func undo_land() -> Earthworks.Problem:
-	return _step_land(false)
+	return groundwork.undo() if groundwork.enabled else _step_land(false)
 
 
 func redo_land() -> Earthworks.Problem:
-	return _step_land(true)
+	return groundwork.redo() if groundwork.enabled else _step_land(true)
 
 
 func _step_land(is_redo: bool) -> Earthworks.Problem:
@@ -859,11 +883,13 @@ func _step_land(is_redo: bool) -> Earthworks.Problem:
 	if is_redo and not town.stock.missing(cost).is_empty():
 		return Earthworks.Problem.CANT_AFFORD
 	var before := world.snapshot()
+	var changed: Array[Vector2i] = []
+	changed.assign(entry.before.keys())
 	var had_way_in := _has_way_in()
 	var problem := Earthworks.put(town, entry.before if is_redo else entry.after, entry.after if is_redo else entry.before)
 	if problem != Earthworks.Problem.OK:
 		return problem
-	if not _keeps_way_in(before, had_way_in):
+	if not _keeps_way_in(before, changed, had_way_in):
 		return Earthworks.Problem.WOULD_SHUT_IN
 	if is_redo:
 		town.stock.spend(cost)
@@ -871,40 +897,38 @@ func _step_land(is_redo: bool) -> Earthworks.Problem:
 		town.stock.give_back(cost)
 		town.brooks.all.append_array(entry.brooks)
 	land.move(is_redo)
-	var changed: Array[Vector2i] = []
-	changed.assign(entry.before.keys())
 	if is_redo:
 		town.brooks.lose_near(changed)
 	_tell_land(changed)
 	return Earthworks.Problem.OK
 
 
-func _shape_land(work: Callable, cost: Dictionary[int, int]) -> Earthworks.Problem:
+func _shape_land(work: Callable, cost: Dictionary[int, int], can_step_back := true) -> Earthworks.Problem:
 	var before := world.snapshot()
 	var had_way_in := _has_way_in()
 	var changed: Array[Vector2i] = work.call()
 	if changed.is_empty():
 		return Earthworks.Problem.IN_USE
-	if not _keeps_way_in(before, had_way_in):
+	if not _keeps_way_in(before, changed, had_way_in):
 		return Earthworks.Problem.WOULD_SHUT_IN
 	town.stock.spend(cost)
 	var brooks := town.brooks.all.duplicate()
 	town.brooks.lose_near(changed)
 	var lost: Array[Brooks.Brook] = []
 	lost.assign(brooks.filter(func(brook: Brooks.Brook) -> bool: return brook not in town.brooks.all))
-	town.land_log.add(world, before, changed, cost, lost)
+	town.land_log.add(world, before, changed, cost, lost, can_step_back)
 	_tell_land(changed)
 	return Earthworks.Problem.OK
 
 
 ## ที่ดินใหม่ปิดทางเข้าออกเมืองไหม ถ้าปิดก็คืนที่ดินเดิม
-func _keeps_way_in(before: Array, had_way_in: bool) -> bool:
-	pathfinder.forget()
+func _keeps_way_in(before: Array, changed: Array[Vector2i], had_way_in: bool) -> bool:
+	pathfinder.look_again(changed)
 	pathfinder.rebuild(town)
 	if not had_way_in or _has_way_in():
 		return true
 	world.put_back(before)
-	pathfinder.forget()
+	pathfinder.look_again(changed)
 	pathfinder.rebuild(town)
 	return false
 
@@ -914,8 +938,8 @@ func _tell_land(changed: Array[Vector2i]) -> void:
 	world.land_changed.emit(changed)
 	zones.drop_spent(changed)
 	_production.refresh()
-	leisure.map_loaded()
-	water.map_loaded()
+	leisure.land_changed(changed)
+	water.land_changed(changed)
 	town.land_reshaped()
 
 
