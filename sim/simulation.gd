@@ -836,18 +836,80 @@ func work_land(cells: Array[Vector2i], work: Earthworks.Work, base: int) -> Eart
 	var cost := Earthworks.cost_of(work, able.size())
 	if not town.stock.missing(cost).is_empty():
 		return Earthworks.Problem.CANT_AFFORD
+	return _shape_land(func() -> Array[Vector2i]:
+		return Earthworks.restore(town, able) if work == Earthworks.Work.RESTORE else Earthworks.apply(town, able, work), cost)
+
+
+## ย้อนการปรับที่ดินครั้งล่าสุด ได้ของที่ใช้ไปคืนครบ
+func undo_land() -> Earthworks.Problem:
+	return _step_land(false)
+
+
+func redo_land() -> Earthworks.Problem:
+	return _step_land(true)
+
+
+func _step_land(is_redo: bool) -> Earthworks.Problem:
+	var land := town.land_log
+	if not (land.can_redo() if is_redo else land.can_undo()):
+		return Earthworks.Problem.NOT_HERE
+	var entry := land.latest(is_redo)
+	var cost: Dictionary[int, int] = {}
+	cost.assign(entry.cost)
+	if is_redo and not town.stock.missing(cost).is_empty():
+		return Earthworks.Problem.CANT_AFFORD
 	var before := world.snapshot()
 	var had_way_in := _has_way_in()
-	var changed := Earthworks.apply(town, able, work)
-	pathfinder.forget()
-	pathfinder.rebuild(town)
-	if had_way_in and not _has_way_in():
-		world.put_back(before)
-		pathfinder.forget()
-		pathfinder.rebuild(town)
+	var problem := Earthworks.put(town, entry.before if is_redo else entry.after, entry.after if is_redo else entry.before)
+	if problem != Earthworks.Problem.OK:
+		return problem
+	if not _keeps_way_in(before, had_way_in):
+		return Earthworks.Problem.WOULD_SHUT_IN
+	if is_redo:
+		town.stock.spend(cost)
+	else:
+		town.stock.give_back(cost)
+		town.brooks.all.append_array(entry.brooks)
+	land.move(is_redo)
+	var changed: Array[Vector2i] = []
+	changed.assign(entry.before.keys())
+	if is_redo:
+		town.brooks.lose_near(changed)
+	_tell_land(changed)
+	return Earthworks.Problem.OK
+
+
+func _shape_land(work: Callable, cost: Dictionary[int, int]) -> Earthworks.Problem:
+	var before := world.snapshot()
+	var had_way_in := _has_way_in()
+	var changed: Array[Vector2i] = work.call()
+	if changed.is_empty():
+		return Earthworks.Problem.IN_USE
+	if not _keeps_way_in(before, had_way_in):
 		return Earthworks.Problem.WOULD_SHUT_IN
 	town.stock.spend(cost)
+	var brooks := town.brooks.all.duplicate()
 	town.brooks.lose_near(changed)
+	var lost: Array[Brooks.Brook] = []
+	lost.assign(brooks.filter(func(brook: Brooks.Brook) -> bool: return brook not in town.brooks.all))
+	town.land_log.add(world, before, changed, cost, lost)
+	_tell_land(changed)
+	return Earthworks.Problem.OK
+
+
+## ที่ดินใหม่ปิดทางเข้าออกเมืองไหม ถ้าปิดก็คืนที่ดินเดิม
+func _keeps_way_in(before: Array, had_way_in: bool) -> bool:
+	pathfinder.forget()
+	pathfinder.rebuild(town)
+	if not had_way_in or _has_way_in():
+		return true
+	world.put_back(before)
+	pathfinder.forget()
+	pathfinder.rebuild(town)
+	return false
+
+
+func _tell_land(changed: Array[Vector2i]) -> void:
 	# ภาพต้องได้ความสูงใหม่ก่อนทุกอย่างที่วาดตาม
 	world.land_changed.emit(changed)
 	zones.drop_spent(changed)
@@ -855,7 +917,6 @@ func work_land(cells: Array[Vector2i], work: Earthworks.Work, base: int) -> Eart
 	leisure.map_loaded()
 	water.map_loaded()
 	town.land_reshaped()
-	return Earthworks.Problem.OK
 
 
 func _has_way_in() -> bool:

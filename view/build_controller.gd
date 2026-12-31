@@ -6,7 +6,7 @@ extends Node
 signal tool_changed
 signal preview_changed
 
-enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL, WORKS, TREES, HUNT }
+enum Tool { NONE, ROAD, BUILDING, DEMOLISH, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL, WORKS, TREES, HUNT, RESTORE }
 
 ## ขยับไม่เกินกี่จุดและกดไม่นานเกินเท่านี้จึงนับเป็นคลิก
 const CLICK_REACH := 6.0
@@ -20,6 +20,7 @@ const ZONE_GOODS: Dictionary[int, Goods.Kind] = {
 const LAND_WORKS: Dictionary[int, Earthworks.Work] = {
 	Tool.RAISE: Earthworks.Work.RAISE, Tool.LOWER: Earthworks.Work.LOWER,
 	Tool.DIG: Earthworks.Work.DIG, Tool.FILL: Earthworks.Work.FILL,
+	Tool.RESTORE: Earthworks.Work.RESTORE,
 }
 const LAND_TEXT: Dictionary[int, String] = {
 	Earthworks.Problem.OUT_OF_BOUNDS: "อยู่นอกแผนที่",
@@ -30,10 +31,12 @@ const LAND_TEXT: Dictionary[int, String] = {
 	Earthworks.Problem.TOO_HIGH: "สูงได้อีกไม่เกินนี้ ต้องยกทีละชั้นและเว้นชั้นล่างไว้หนึ่งช่อง",
 	Earthworks.Problem.WOULD_SPILL: "น้ำจะล้นลงข้างเนิน ถอยเข้ามา หรือขุดตรงกลางขอบผาที่ตรงเพื่อให้เป็นน้ำตก",
 	Earthworks.Problem.WOULD_SHUT_IN: "เมืองจะไม่เหลือทางเข้าออก",
+	Earthworks.Problem.CHANGED_SINCE: "มีของมาวางหรือที่ดินเปลี่ยนไปแล้ว ย้อนครั้งนั้นไม่ได้",
 }
 const NOT_HERE_TEXT: Dictionary[int, String] = {
 	Tool.RAISE: "ยกได้บนพื้นดินที่สูงเท่าจุดที่เริ่มลาก", Tool.LOWER: "ลดได้เฉพาะบนเนิน",
 	Tool.DIG: "ขุดได้บนพื้นราบ", Tool.FILL: "ถมได้เฉพาะในน้ำ",
+	Tool.RESTORE: "ตรงนี้ยังเป็นที่ดินเดิม ไม่มีอะไรให้ลบ",
 }
 const DRY_HINT := "แถวนี้ไม่มีน้ำใช้ ต้องขุดบ่อน้ำใกล้ๆ ด้วย"
 const LAND_HINTS: Dictionary[int, String] = {
@@ -41,8 +44,9 @@ const LAND_HINTS: Dictionary[int, String] = {
 	Tool.LOWER: "ลากเพื่อลดเนินลงหนึ่งชั้น",
 	Tool.DIG: "ลากเพื่อขุดสระหรือลำธาร ขุดถึงริมผาจะเป็นน้ำตก",
 	Tool.FILL: "ลากเพื่อถมน้ำให้เป็นดิน",
+	Tool.RESTORE: "ลากเพื่อคืนเนินและน้ำที่ปรับไว้ให้เป็นที่ดินเดิม ไม่เสียของแต่ไม่ได้ของคืน",
 }
-const MAX_LAND_BRUSH := 4
+const MAX_LAND_BRUSH := 6
 const FLAG_ORDERS: Dictionary[int, Battle.Order] = {
 	Tool.FLAG_ATTACK: Battle.Order.ATTACK, Tool.FLAG_DEFEND: Battle.Order.DEFEND,
 }
@@ -80,6 +84,7 @@ const TREES_COLOR := Color(0.62, 0.95, 0.55, 0.42)
 const LAND_COLORS: Dictionary[int, Color] = {
 	Tool.RAISE: Color(0.98, 0.90, 0.62, 0.55), Tool.LOWER: Color(0.80, 0.62, 0.42, 0.55),
 	Tool.DIG: Color(0.42, 0.78, 1.0, 0.55), Tool.FILL: Color(0.72, 0.86, 0.46, 0.55),
+	Tool.RESTORE: Color(1.0, 1.0, 1.0, 0.45),
 }
 const FAINT_COLOR := Color(1.0, 0.45, 0.35, 0.22)
 ## ลากย้อนกลับไม่เกินกี่ช่องจึงนับว่าลบปลาย ไกลกว่านั้นคือวนมาตัดแนวเดิม
@@ -329,7 +334,7 @@ func problem_text() -> String:
 					return "ถอนได้เฉพาะต้นไม้ที่ปลูกเอง ป่าเดิมให้ชาวบ้านไปตัด"
 			elif not _brush_cells().any(func(cell: Vector2i) -> bool: return sim.groves.can_plant(cell) or sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST):
 				return "ปลูกต้นไม้ได้บนทุ่งหญ้าที่ว่าง"
-		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL:
+		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL, Tool.RESTORE:
 			return _land_problem_text()
 	return ""
 
@@ -362,15 +367,35 @@ func land_base() -> int:
 
 
 func _land_brush_cells(at := _hover) -> Array[Vector2i]:
-	return Town.cells_in(Rect2i(at - Vector2i(land_brush, land_brush) / 2, Vector2i(land_brush, land_brush)).intersection(Rect2i(Vector2i.ZERO, sim.world.size)))
+	# พู่กันใหญ่เป็นวงกลม เนินและเกาะที่ได้จึงมน
+	var box := Rect2i(at - Vector2i(land_brush, land_brush) / 2, Vector2i(land_brush, land_brush))
+	var middle := Vector2(box.position) + Vector2(land_brush - 1, land_brush - 1) / 2.0
+	return Town.cells_in(box.intersection(Rect2i(Vector2i.ZERO, sim.world.size))).filter(func(cell: Vector2i) -> bool:
+		return middle.distance_to(cell) <= land_brush / 2.0 + 0.1)
+
+
+## กลางวงของพู่กันปั้นที่ดิน หน่วยเป็นช่อง ตามเมาส์จริงไม่กระโดดตามช่อง
+func brush_spot() -> Vector2:
+	var middle := _point if pick_point.is_valid() else Vector2(_hover)
+	return middle - (Vector2(0.5, 0.5) if land_brush % 2 == 0 else Vector2.ZERO)
+
+
+## ย้อนหรือทำซ้ำการปั้นที่ดินครั้งล่าสุด
+func step_land(is_redo: bool) -> void:
+	if not _land_cells.is_empty():
+		return
+	var problem := sim.redo_land() if is_redo else sim.undo_land()
+	_land_problem = problem if problem != Earthworks.Problem.NOT_HERE else Earthworks.Problem.OK
+	preview_changed.emit()
 
 
 func _land_hint() -> String:
 	var lines := PackedStringArray([LAND_HINTS[tool]])
 	var able := Earthworks.able(town, land_cells(), LAND_WORKS[tool], land_base())
 	if not able.is_empty():
-		lines.append("%d ช่อง ใช้ %s" % [able.size(), Goods.describe(Earthworks.cost_of(LAND_WORKS[tool], able.size()))])
-	lines.append("พู่กัน %dx%d กด R เปลี่ยนขนาด" % [land_brush, land_brush])
+		var cost := Earthworks.cost_of(LAND_WORKS[tool], able.size())
+		lines.append("%d ช่อง %s" % [able.size(), "ใช้ " + Goods.describe(cost) if not cost.is_empty() else "ไม่เสียของ"])
+	lines.append("พู่กันกว้าง %d ช่อง กด R เปลี่ยนขนาด  Ctrl+Z ย้อน  Ctrl+Y ทำซ้ำ" % land_brush)
 	return "\n".join(lines)
 
 
@@ -673,6 +698,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			select_tool(Tool.NONE)
 	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		select_tool(Tool.NONE)
+	elif event is InputEventKey and event.pressed and event.ctrl_pressed and event.physical_keycode in [KEY_Z, KEY_Y] and LAND_WORKS.has(tool):
+		step_land(event.physical_keycode == KEY_Y or event.shift_pressed)
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
 		toggle_grid()
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.BUILDING and _is_pulling_wall():
@@ -743,7 +770,7 @@ func _press() -> void:
 			_brushing = true
 			_brushed = _hover
 			_brush_to(_hover)
-		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL:
+		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL, Tool.RESTORE:
 			_land_base = Earthworks.base_of(town, _hover, _land_brush_cells(), LAND_WORKS[tool])
 			_brushed = _hover
 			_land_to(_hover)
@@ -1045,7 +1072,10 @@ func marks() -> Array[Dictionary]:
 			for cell in _brush_cells():
 				if sim.groves.can_lift(cell) if erasing else sim.groves.can_plant(cell):
 					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": BAD_COLOR if erasing else TREES_COLOR, "filled": true})
-		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL:
+		Tool.RAISE, Tool.LOWER, Tool.DIG, Tool.FILL, Tool.RESTORE:
+			if pick_point.is_valid():
+				# ภาพ 3D วาดผืนและวงพู่กันเอง (SculptView)
+				return result
 			var base := land_base()
 			var is_paid := sim.check_land(land_cells(), LAND_WORKS[tool], base, _hover) == Earthworks.Problem.OK
 			for cell in land_cells():

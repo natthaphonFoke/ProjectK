@@ -212,7 +212,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif key.keycode == KEY_ESCAPE and mode != Mode.VIEW and _controller.tool == BuildController.Tool.NONE and not has_window.call():
 		# วางเครื่องมือก่อน แล้วค่อยปิดสมุดกลับไปชมเมือง
 		choose(Mode.VIEW)
-	elif FLAG_KEYS.has(key.physical_keycode) and (key.physical_keycode != KEY_V or not cards[&"post"].disabled):
+	elif FLAG_KEYS.has(key.physical_keycode) and not key.ctrl_pressed and (key.physical_keycode != KEY_V or not cards[&"post"].disabled):
 		_choose_flag(FLAG_KEYS[key.physical_keycode])
 	elif key.physical_keycode == KEY_C:
 		_controller.sim.battle.place_flag(Battle.Order.RETREAT, _controller.town.hall_cells()[0])

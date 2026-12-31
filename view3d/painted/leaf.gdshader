@@ -95,6 +95,7 @@ void vertex() {
 		}
 	}
 	vec3 root = MODEL_MATRIX[3].xyz;
+	VERTEX.y += popped(root.xz) / length(MODEL_MATRIX[1].xyz);
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float power = gust(root.xz);
 	vec3 push = vec3(0.0);

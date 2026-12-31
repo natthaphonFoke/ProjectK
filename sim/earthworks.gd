@@ -3,13 +3,15 @@ extends RefCounted
 ## ปรับที่ดินตามที่ผู้เล่นสั่ง: ยกเนิน ลดเนิน ขุดน้ำ ถมน้ำ
 ## รักษากติกาของ Land ไว้เสมอ: ช่องที่ระดับต่างกันมีหน้าผาหรือทางลาดคั่น และน้ำไม่ล้นลงข้างเนิน
 
-enum Work { RAISE, LOWER, DIG, FILL }
-enum Problem { OK, OUT_OF_BOUNDS, NOT_HERE, IN_USE, NEAR_WATER, NEAR_MOUNTAIN, TOO_HIGH, WOULD_SPILL, CANT_AFFORD, WOULD_SHUT_IN, IN_FOG }
+enum Work { RAISE, LOWER, DIG, FILL, RESTORE }
+enum Problem { OK, OUT_OF_BOUNDS, NOT_HERE, IN_USE, NEAR_WATER, NEAR_MOUNTAIN, TOO_HIGH, WOULD_SPILL, CANT_AFFORD, WOULD_SHUT_IN, IN_FOG, CHANGED_SINCE }
 
 ## ของที่ใช้ต่อช่อง
 const COSTS: Dictionary[int, Dictionary] = {
 	Work.RAISE: {Goods.Kind.STONE: 2}, Work.LOWER: {Goods.Kind.WOOD: 1},
-	Work.DIG: {Goods.Kind.WOOD: 2}, Work.FILL: {Goods.Kind.STONE: 2}}
+	Work.DIG: {Goods.Kind.WOOD: 2}, Work.FILL: {Goods.Kind.STONE: 2},
+	# ยางลบไม่คิดของ และไม่คืนของที่ใช้ไป ถ้าอยากได้คืนให้กดย้อน
+	Work.RESTORE: {}}
 ## เนินที่ผู้เล่นยกได้สูงสุดกี่ชั้น
 const HIGHEST := 3
 
@@ -39,6 +41,10 @@ static func check(town: Town, cell: Vector2i, work: Work, base := 0) -> Problem:
 		return Problem.OUT_OF_BOUNDS
 	if town.is_hidden(cell):
 		return Problem.IN_FOG
+	if work == Work.RESTORE:
+		if not town.land_log.is_shaped(world, cell):
+			return Problem.NOT_HERE
+		return check(town, cell, town.land_log.way_back(world, cell), world.level_at(cell))
 	var terrain := world.terrain_at(cell)
 	var is_right := world.is_plain(cell)
 	match work:
@@ -73,6 +79,9 @@ static func check(town: Town, cell: Vector2i, work: Work, base := 0) -> Problem:
 
 ## ช่องที่ทำได้จากที่ระบายไว้
 static func able(town: Town, cells: Array[Vector2i], work: Work, base := 0) -> Array[Vector2i]:
+	if work == Work.RESTORE:
+		# สระบนเนินต้องถมก่อนจึงลดเนินได้ restore() ไล่ทีละขั้นเอง
+		return cells.filter(func(cell: Vector2i) -> bool: return town.land_log.is_shaped(town.world, cell) and _is_unused(town, cell))
 	return cells.filter(func(cell: Vector2i) -> bool: return check(town, cell, work, base) == Problem.OK)
 
 
@@ -102,6 +111,54 @@ static func apply(town: Town, cells: Array[Vector2i], work: Work) -> Array[Vecto
 	for cell in _mend(world, changed):
 		changed[cell] = true
 	return changed.keys()
+
+
+## ยางลบ: พาทุกช่องกลับไปเป็นที่ดินเดิมทีละขั้น ใช้งานเดิมทั้งสี่จึงไม่ผิดกติกาของที่ดิน คืนช่องที่เปลี่ยน
+static func restore(town: Town, cells: Array[Vector2i]) -> Array[Vector2i]:
+	var world := town.world
+	var changed: Dictionary[Vector2i, bool] = {}
+	for turn in (HIGHEST + 1) * 2:
+		var is_done := true
+		for work: Work in [Work.FILL, Work.LOWER, Work.RAISE, Work.DIG]:
+			var by_level: Dictionary[int, Array] = {}
+			for cell in cells:
+				if world.in_bounds(cell) and town.land_log.is_shaped(world, cell) and town.land_log.way_back(world, cell) == work:
+					by_level.get_or_add(world.level_at(cell), []).append(cell)
+			for level in by_level:
+				var here: Array[Vector2i] = []
+				here.assign(by_level[level])
+				here = able(town, here, work, level)
+				if not here.is_empty():
+					is_done = false
+					for cell in apply(town, here, work):
+						changed[cell] = true
+		if is_done:
+			break
+	return changed.keys()
+
+
+## คืนช่องที่จดไว้ให้เป็นอย่างที่จด CHANGED_SINCE ถ้ามีของมาวางหรือที่ดินเปลี่ยนไปแล้ว
+static func put(town: Town, from: Dictionary, to: Dictionary) -> Problem:
+	var world := town.world
+	for cell: Vector2i in from:
+		if not _is_unused(town, cell) or world.level_at(cell) != from[cell].y or _shape_of(world.terrain_at(cell)) != _shape_of(from[cell].x):
+			return Problem.CHANGED_SINCE
+	for cell: Vector2i in from:
+		var goal: Vector3i = to[cell]
+		var is_same: bool = world.terrain_at(cell) == from[cell].x and world.remaining_at(cell) == from[cell].z
+		world.set_level(cell, goal.y)
+		# ต้นไม้ที่ตัดไปแล้วหลังจากนั้นไม่กลับมา
+		if is_same or _shape_of(goal.x) != 0:
+			world.set_terrain(cell, goal.x)
+			world.set_remaining(cell, goal.z)
+		elif _shape_of(world.terrain_at(cell)) != 0:
+			world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	return Problem.OK
+
+
+## 0 คือที่ราบทุกแบบ นอกนั้นแยกตามชนิด
+static func _shape_of(terrain: int) -> int:
+	return 0 if terrain <= WorldMap.Terrain.ROCK else terrain
 
 
 ## ช่องล่างที่จะกลายเป็นหน้าผาต้องว่าง และไม่ใช่น้ำ

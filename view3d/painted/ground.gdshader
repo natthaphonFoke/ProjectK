@@ -160,7 +160,7 @@ void vertex() {
 	vec2 wall = textureLod(walls, cell_uv(place), 0.0).rg;
 	float wet = behind_wall(wetness(cells, noise, place, cell_size, pad), wall);
 	sunk = bank_drop(wet, wall.r);
-	VERTEX.y -= sunk;
+	VERTEX.y += popped(place) - sunk;
 	bank_way = vec3(0.0, 1.0, 0.0);
 	if (wet > 0.20 && wet < 0.995) {
 		vec2 fall = vec2(dip(place + vec2(0.3, 0.0)) - dip(place - vec2(0.3, 0.0)), dip(place + vec2(0.0, 0.3)) - dip(place - vec2(0.0, 0.3))) / 0.6;

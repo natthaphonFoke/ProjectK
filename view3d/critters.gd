@@ -95,6 +95,9 @@ func setup(sim: Simulation) -> void:
 ## ผู้เล่นปรับที่ดิน ตัวที่ยืนอยู่ไม่ได้แล้วย้ายไปที่อื่น
 func reshape() -> void:
 	for critter in _critters:
+		# ถมน้ำตรงที่เรือจอด เรือย้ายไปลอยที่อื่น
+		if WAYS[critter.kind] == Way.SAIL and critter.index < 2 and critter.place != Vector3.ZERO and not _suits(critter.kind, Grid3D.to_cell(critter.place)):
+			critter.place = _first_place(critter.kind, critter.index)
 		if critter.pen or WAYS[critter.kind] not in [Way.WALK, Way.SWIM]:
 			continue
 		if not _suits(critter.kind, Grid3D.to_cell(critter.place)) or not _suits(critter.kind, Grid3D.to_cell(critter.to)):

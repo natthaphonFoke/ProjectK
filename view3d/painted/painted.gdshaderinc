@@ -8,6 +8,10 @@ global uniform vec4 season;
 global uniform float mirror_plane;
 // ทิศไปหาดวงอาทิตย์หรือดวงจันทร์ ตั้งจาก Daylight
 global uniform vec3 sun_way;
+// ที่ดินที่เพิ่งปั้น (LandPop): รูปเดิมต่างจากรูปใหม่เท่าไร กรอบ (มุม, ขนาด) และความต่างที่เหลือ
+global uniform sampler2D land_pop : filter_linear, repeat_disable;
+global uniform vec4 land_pop_box;
+global uniform float land_pop_left;
 const vec3 SNOW = vec3(0.835, 0.87, 0.91);
 const vec2 WIND = vec2(0.93, 0.36);
 // แดดสีเหลืองทำให้ดิน ทราย และหินออกสีกากี ชดเชยให้ยังเป็นน้ำตาลอมชมพูกับเทา
@@ -26,6 +30,18 @@ float gust(vec2 at) {
 	float across = dot(at, vec2(-WIND.y, WIND.x)) * 0.07;
 	float wave = sin(along + across) + 0.55 * sin(along * 0.43 + across * 2.1 + 1.7) + 0.3 * sin(along * 2.7 + across * 3.0);
 	return clamp(0.40 + 0.34 * wave, 0.04, 1.2);
+}
+
+// จุดนี้ยังอยู่สูงหรือต่ำกว่ารูปใหม่เท่าไร บวกเข้ากับความสูงตอนวาด
+float popped(vec2 at) {
+	if (land_pop_left == 0.0) {
+		return 0.0;
+	}
+	vec2 spot = (at - land_pop_box.xy) / land_pop_box.zw;
+	if (min(spot.x, spot.y) < 0.0 || max(spot.x, spot.y) > 1.0) {
+		return 0.0;
+	}
+	return textureLod(land_pop, spot, 0.0).r * land_pop_left;
 }
 
 // ของที่เพิ่งงอกโผล่จากพื้นแบบเด้ง born คือเวลาเกิด 0 คือมีอยู่แล้ว

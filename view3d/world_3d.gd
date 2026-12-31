@@ -9,7 +9,6 @@ signal site_move_requested(site: Building)
 ## ปรับที่ดินผืนใหญ่มีฝุ่นไม่เกินราวนี้จุด
 ## สีคำที่ลอยขึ้นตอนดื่มยาแต่ละชนิด (Potions.Kind)
 const POTION_COLORS: Array[Color] = [Color("ff9c90"), Color("ffc27a"), Color("a9d2f7")]
-const MOST_DUST := 30
 const HEAD := Vector3(0, 1.6, 0)
 const ZONE_COLOR := Color(1.0, 0.85, 0.3)
 const GHOST_OK := Color(0.45, 1.0, 0.45, 0.45)
@@ -39,6 +38,7 @@ var _build: BuildController
 var _ground := GroundView.new()
 var _zones := MarksView.new(0.035)
 var _preview := MarksView.new(0.055)
+var _pop := LandPop.new()
 ## เขตล่าสัตว์อยู่บนป่าเสมอ ต้นไม้บังพื้นมิด จึงระบายสีที่ระดับพุ่มใบ
 var _canopy := MarksView.new(1.8, true)
 var _cursor := ChalkRing.new()
@@ -249,6 +249,11 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	var virtues := VirtuesView.new()
 	add_child(virtues)
 	virtues.setup(sim, build)
+	add_child(_pop)
+	_pop.setup(sim.world)
+	var sculpt := SculptView.new()
+	add_child(sculpt)
+	sculpt.setup(sim, build)
 	build.preview_changed.connect(_show_preview)
 	var fire := FireView.new()
 	add_child(fire)
@@ -269,29 +274,15 @@ func _reset_around(cells: Array[Vector2i], nature: NatureView) -> void:
 
 ## พื้นเปลี่ยนรูปทันที ของที่เหลือวาดใหม่เฟรมละอย่าง ฝุ่นช่วยบังระหว่างนั้น
 func _reshape_land(cells: Array[Vector2i], nature: NatureView) -> void:
+	var shaped := cells
+	_pop.before(shaped)
 	cells = _ground.reshape(cells)
+	_pop.after(shaped)
 	if Look.painted:
 		for chore: Callable in [_cliffs.reshape, _brooks.reshape, _streams.reshape, _bridges.reshape, _critters.reshape, _wildlife.reshape, _ruins.reshape, _water_plants.reshape]:
 			_chores.append(chore)
 	_chores.push_front(nature.reshape.bind(cells))
 	_sounds.event(&"build")
-	var gap := maxi(1, cells.size() / MOST_DUST)
-	for i in range(0, cells.size(), gap):
-		_kick_up(cells[i])
-
-
-func _kick_up(cell: Vector2i) -> void:
-	var is_wet := _sim.town.is_water(cell)
-	var dust := Puffs.create(7, 1.1, Color(0.80, 0.94, 0.98, 0.75) if is_wet else Color(0.80, 0.70, 0.55, 0.62), 1.1, null)
-	dust.one_shot = true
-	dust.explosiveness = 0.85
-	dust.spread = 70.0
-	dust.initial_velocity_min = 0.8
-	dust.initial_velocity_max = 1.9
-	dust.position = Grid3D.to_world(cell) + Vector3.UP * 0.2
-	add_child(dust)
-	dust.emitting = true
-	dust.finished.connect(dust.queue_free)
 
 
 func _watch_battle() -> void:

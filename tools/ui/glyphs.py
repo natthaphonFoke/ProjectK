@@ -561,6 +561,12 @@ def undo(p):
 
 
 @glyph
+def redo(p):
+    p.arc(STEEL, 17, 46, 54, 25, 90, 280)
+    p.poly(STEEL, (94, 30), (54, 4), (54, 56))
+
+
+@glyph
 def welcome(p):
     bust(p, 38, 36, 1.12, GREEN, (150, 96, 58))
     p.slab(GOLD, 62, 34, 96, 46, 4)

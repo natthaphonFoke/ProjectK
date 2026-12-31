@@ -108,6 +108,7 @@ void vertex() {
 	if (INV_VIEW_MATRIX[2].y < 0.0) {
 		at.y = max(room < 0.10 ? ground - bank_drop(here.r, wall.r) : at.y, mirror_plane);
 	}
+	at.y += popped(at.xz);
 	mat3 turn = mat3(MODEL_MATRIX);
 	VERTEX = transpose(turn) * (at - MODEL_MATRIX[3].xyz) / dot(turn[0], turn[0]);
 	NORMAL = vec3(0.0, 1.0, 0.0);

@@ -9747,3 +9747,89 @@ func test_land_zones_follow_the_land() -> void:
 		for i in mask.size() - 1:
 			steepest = maxf(steepest, absf(mask[i + 1] - mask[i]))
 		check(steepest < 0.35 and Array(mask).max() > 0.9, "the border is soft, not a step: %.2f" % steepest)
+
+
+## ปั้นที่ดินแล้วย้อน ทำซ้ำ และลบกลับเป็นของเดิม (playtest 012)
+func test_land_work_can_be_undone_and_rubbed_out() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var town := sim.town
+	town.stock.capacity = 9000
+	town.stock.add(Goods.Kind.STONE, 1500)
+	town.stock.add(Goods.Kind.WOOD, 1500)
+	var spot := Vector2i(24, 26)
+	for cell in Town.cells_in(Rect2i(spot, Vector2i(5, 5)).grow(3)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	sim.world.set_terrain(spot, WorldMap.Terrain.FOREST)
+	var first := sim.world.to_data()
+	var stone := town.stock.amount(Goods.Kind.STONE)
+	check(sim.undo_land() == Earthworks.Problem.NOT_HERE, "nothing to take back yet")
+	var hill := Town.cells_in(Rect2i(spot, Vector2i(5, 5)))
+	check(sim.work_land(hill, Earthworks.Work.RAISE, 0) == Earthworks.Problem.OK, "a hill")
+	var second := sim.world.to_data()
+	check(sim.work_land([spot + Vector2i(2, 2)] as Array[Vector2i], Earthworks.Work.DIG, 1) == Earthworks.Problem.OK, "a pond on it")
+	check(sim.undo_land() == Earthworks.Problem.OK and sim.world.to_data() == second, "one step back")
+	check(sim.undo_land() == Earthworks.Problem.OK and sim.world.to_data() == first, "all the way back, trees too")
+	check(town.stock.amount(Goods.Kind.STONE) == stone, "and the stone is back in store: %d of %d" % [town.stock.amount(Goods.Kind.STONE), stone])
+	check(sim.redo_land() == Earthworks.Problem.OK and sim.world.to_data() == second, "forward again")
+	check(town.stock.amount(Goods.Kind.STONE) == stone - 50, "paid for again")
+	check(town.place_road([spot + Vector2i(1, 6), spot + Vector2i(1, 5), spot + Vector2i(1, 4)] as Array[Vector2i]), "stairs up")
+	check(sim.undo_land() == Earthworks.Problem.CHANGED_SINCE and sim.world.level_at(spot) == 1, "a hill with stairs on it stays")
+	for i in range(6, 3, -1):
+		town.demolish(spot + Vector2i(1, i))
+	sim.work_land([spot + Vector2i(3, 2)] as Array[Vector2i], Earthworks.Work.DIG, 1)
+	check(not town.land_log.can_redo(), "new work drops what was taken back")
+	# ยางลบใช้ได้หลังโหลดด้วย
+	var again := Simulation.from_data(sim.to_data())
+	check(not again.town.land_log.can_undo(), "steps are not kept in a save")
+	var wood := again.town.stock.amount(Goods.Kind.WOOD)
+	check(again.work_land(hill, Earthworks.Work.RESTORE, 0) == Earthworks.Problem.OK, "rubbing it out")
+	check(hill.all(func(cell: Vector2i) -> bool: return again.world.level_at(cell) == 0 and again.world.is_plain(cell)), "the hill and its pond are gone")
+	check(_land_faults(again.world).is_empty() and again.town.stock.amount(Goods.Kind.WOOD) == wood, "well formed, and free")
+	check(Earthworks.check(again.town, spot, Earthworks.Work.RESTORE) == Earthworks.Problem.NOT_HERE, "natural land has nothing to rub out")
+
+
+## ปั้นมั่วๆ แล้วย้อนหมดต้องได้แผนที่เดิมทุกช่อง และยางลบไม่ทำให้ที่ดินเสียรูป
+func test_random_land_work_comes_back_whole() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true)
+	sim.raids.peaceful = true
+	sim.town.stock.capacity = 90000
+	sim.town.stock.add(Goods.Kind.STONE, 80000)
+	sim.town.stock.add(Goods.Kind.WOOD, 80000)
+	var first := sim.world.to_data()
+	var brooks := sim.town.brooks.all.size()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8
+	var steps := 0
+	while steps < LandLog.MOST:
+		var cells := Town.cells_in(Rect2i(Vector2i(rng.randi_range(3, 57), rng.randi_range(3, 57)), Vector2i(rng.randi_range(2, 5), rng.randi_range(2, 5))))
+		var work := rng.randi_range(0, 4) as Earthworks.Work
+		steps += int(sim.work_land(cells, work, Earthworks.base_of(sim.town, cells[0], cells, work)) == Earthworks.Problem.OK)
+		check(_land_faults(sim.world).is_empty(), "sound after %s" % Earthworks.Work.keys()[work])
+	var last := sim.world.to_data()
+	for i in steps:
+		check(sim.undo_land() == Earthworks.Problem.OK, "step %d back" % i)
+	check(sim.world.to_data() == first and sim.town.brooks.all.size() == brooks, "the first map is back")
+	for i in steps:
+		check(sim.redo_land() == Earthworks.Problem.OK, "step %d again" % i)
+	check(sim.world.to_data() == last, "and the last one")
+
+
+## ขุดคลองแล้วลากทางข้าม ได้สะพานไม้เอง และขุดคืนใต้สะพานไม่ได้ (playtest 012)
+func test_path_over_a_dug_canal_is_a_bridge() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 1)
+	var town := sim.town
+	town.stock.capacity = 9000
+	town.stock.add(Goods.Kind.STONE, 500)
+	town.stock.add(Goods.Kind.WOOD, 500)
+	var spot := Vector2i(24, 26)
+	for cell in Town.cells_in(Rect2i(spot, Vector2i(8, 6)).grow(3)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	check(sim.work_land(Town.cells_in(Rect2i(spot + Vector2i(3, -2), Vector2i(2, 9))), Earthworks.Work.DIG, 0) == Earthworks.Problem.OK, "a canal")
+	var path: Array[Vector2i] = []
+	for x in 8:
+		path.append(spot + Vector2i(x, 2))
+	var wood := town.stock.amount(Goods.Kind.WOOD)
+	check(town.place_road(path) and town.stock.amount(Goods.Kind.WOOD) < wood, "a path across it takes wood for the bridge")
+	check(town.has_road(spot + Vector2i(3, 2)) and town.is_water(spot + Vector2i(3, 2)), "with the water still under it")
+	check(Earthworks.check(town, spot + Vector2i(3, 2), Earthworks.Work.RESTORE) == Earthworks.Problem.IN_USE, "the eraser leaves the bridge alone")
+	check(sim.undo_land() == Earthworks.Problem.CHANGED_SINCE, "and so does undo")

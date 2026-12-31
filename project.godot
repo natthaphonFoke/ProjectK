@@ -57,6 +57,18 @@ sun_way={
 "type": "vec3",
 "value": Vector3(-0.46, 0.76, 0.46)
 }
+land_pop={
+"type": "sampler2D",
+"value": ""
+}
+land_pop_box={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 1)
+}
+land_pop_left={
+"type": "float",
+"value": 0.0
+}
 cloud_map={
 "type": "sampler2D",
 "value": ""

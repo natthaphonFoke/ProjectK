@@ -115,6 +115,13 @@ func add(kind: Goods.Kind, count: int) -> int:
 	return accepted
 
 
+## คืนของที่เพิ่งจ่ายไป ได้ครบแม้คลังเต็ม เพราะเป็นของที่เคยอยู่ในคลัง
+func give_back(cost: Dictionary[int, int]) -> void:
+	for kind in cost:
+		_put_in(kind, cost[kind])
+	_after_change()
+
+
 ## รับของเข้าคลังรวมส่วนล้นได้ไม่เกิน overflow_cap() (ใช้ตอนชาวบ้านขนของมาขาย/ส่งหน้าคลัง)
 func add_with_overflow(kind: Goods.Kind, count: int) -> int:
 	assert(count >= 0)

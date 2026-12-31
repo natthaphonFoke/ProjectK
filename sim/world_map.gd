@@ -133,6 +133,10 @@ func set_terrain(cell: Vector2i, terrain: Terrain) -> void:
 	_remaining[cell.y * size.x + cell.x] = YIELDS.get(terrain, 0)
 
 
+func set_remaining(cell: Vector2i, amount: int) -> void:
+	_remaining[cell.y * size.x + cell.x] = amount
+
+
 func set_level(cell: Vector2i, level: int) -> void:
 	_levels[cell.y * size.x + cell.x] = level
 

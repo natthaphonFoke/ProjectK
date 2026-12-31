@@ -25,6 +25,7 @@ void vertex() {
 		float phase = UV2.x * 40.0;
 		VERTEX += vec3(sin(now * 4.9 + phase), cos(now * 4.1 + phase * 1.7), sin(now * 5.7 + phase * 2.3)) * 0.018 * (0.3 + gust(at.xz));
 	}
+	VERTEX.y += popped(MODEL_MATRIX[3].xz) / length(MODEL_MATRIX[1].xyz);
 	facing = normalize(mat3(MODEL_MATRIX) * NORMAL);
 }
 

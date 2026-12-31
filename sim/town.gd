@@ -63,6 +63,8 @@ var trails := Trails.new()
 var crops := Crops.new()
 ## ลำธารเล็กบนแผนที่
 var brooks := Brooks.new()
+## ที่ดินก่อนผู้เล่นปรับ
+var land_log := LandLog.new()
 ## ช่องของทางที่ลากเองซึ่งกว้างพอเป็นลาน และช่องของทางที่แคบกว่านั้น
 var _drawn: Dictionary[Vector2i, bool] = {}
 var _building_at: Dictionary[Vector2i, int] = {}
@@ -1458,7 +1460,7 @@ func to_data() -> Dictionary:
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
 	return {"era": era, "has_levels": has_levels, "is_camp": is_camp, "is_roomy": is_roomy, "quarter": quarter.cells(), "makes_room": quarter.makes_room, "squares": quarter.squares.keys(), "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
-		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data()), "trails": trails.to_data(), "brooks": brooks.to_data()}
+		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data()), "trails": trails.to_data(), "brooks": brooks.to_data(), "land_log": land_log.to_data()}
 
 
 ## สิ่งที่คำนวณได้จากตำแหน่ง เช่น การติดถนนและการรวมบ้าน ไม่ได้บันทึกแต่คิดใหม่
@@ -1514,6 +1516,7 @@ func load_data(data: Dictionary) -> void:
 		lines.append(RoadLine.from_data(saved))
 	trails.load_data(data.get("trails", {}))
 	brooks.load_data(data, world)
+	land_log.load_data(data.get("land_log", {}))
 	_decor.assign(data.get("decor", {}).duplicate(true))
 	_next_id = data.next_id
 	quarter.load_cells(data.get("quarter", []))

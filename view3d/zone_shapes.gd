@@ -21,7 +21,7 @@ func _enter_tree() -> void:
 	WaterMirror.hide_from(self)
 
 
-## แต่ละผืนคือ {cells: Array[Vector2i], color: Color}
+## แต่ละผืนคือ {cells: Array[Vector2i], color: Color} ใส่ level ถ้าให้ลอยที่ความสูงนี้เมื่อพื้นต่ำกว่า
 func show_zones(zones: Array[Dictionary]) -> void:
 	mesh = null
 	if zones.is_empty():
@@ -91,6 +91,7 @@ func _add(zone: Dictionary, spots: PackedVector3Array, values: PackedVector2Arra
 	var high := box.size.y * PARTS
 	var color := (zone.color as Color).srgb_to_linear()
 	var known: Dictionary[int, int] = {}
+	var level: float = zone.get("level", -INF)
 	for y in high - 1:
 		for x in wide - 1:
 			var corners: Array[int] = [y * wide + x, y * wide + x + 1, (y + 1) * wide + x + 1, (y + 1) * wide + x]
@@ -100,7 +101,8 @@ func _add(zone: Dictionary, spots: PackedVector3Array, values: PackedVector2Arra
 				if not known.has(corner):
 					known[corner] = spots.size()
 					var at := Vector2(box.position) - Vector2(0.5, 0.5) + (Vector2(corner % wide, corner / wide) + Vector2(0.5, 0.5)) / PARTS
-					spots.append(Grid3D.to_world(at) + Vector3.UP * _height)
+					var place := Grid3D.to_world(at)
+					spots.append(Vector3(place.x, maxf(place.y, level) + _height, place.z))
 					values.append(Vector2(mask[corner], 0.0))
 					colors.append(color)
 			for i: int in [0, 1, 2, 0, 2, 3]:

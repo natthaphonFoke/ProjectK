@@ -836,6 +836,17 @@ def _(c, name):
     spade(c, (0.42, -0.42, 0.10), math.radians(45), math.radians(12), 1.10)
 
 
+@icon('card_restore')
+def _(c, name):
+    lawn(c, lambda x, y: not (x < 0.42 and y > -0.42))
+    cliff_block(c, -0.98, 0.40, -0.40, 0.98, 0.34)
+    c.moves.append(Matrix.Translation((0.20, -0.30, 0.62)) @ Matrix.Rotation(math.radians(-32), 4, 'Z') @ Matrix.Rotation(math.radians(24), 4, 'Y'))
+    c.box((0.0, 0.0, 0.16), (0.62, 0.52, 0.40), (238, 146, 150))
+    c.box((0.52, 0.0, 0.16), (0.52, 0.55, 0.43), (92, 142, 196))
+    c.box((0.52, 0.0, 0.16), (0.13, 0.56, 0.44), (240, 236, 224))
+    c.moves.pop()
+
+
 # ===== ของตกแต่ง
 DECOR = {'flowerbed': ('q_flowerbed', 1.70, 9), 'park_seat': ('q_seat', 1.55, 9), 'park_lamp': ('q_lamp', 9, 2.35), 'topiary': ('q_topiary', 1.5, 2.1), 'banner': ('q_banner', 1.6, 2.3), 'well': ('q_well', 1.5, 1.95),
          'statue': ('q_statue', 1.5, 2.3), 'lighthouse': ('q_lighthouse', 1.6, 2.6), 'silk_arch': ('q_silkarch', 1.7, 2.1), 'crystal': ('q_crystal', 1.5, 2.1), 'windmill': ('q_windmill', 1.6, 2.2)}

@@ -23,7 +23,7 @@ const GROUPS: Array[Array] = [
 	["ไม้และหิน", &"wood", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.MINE]],
 	["อาหารและงานช่าง", &"wheat", [BuildController.Tool.WORKS, BuildingTypes.FARM, BuildingTypes.HUNTER, BuildController.Tool.HUNT, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
 	["ร้านและเมืองใหญ่", &"city", [BuildingTypes.KITCHEN, BuildingTypes.CARVER, BuildingTypes.TAILOR, BuildingTypes.ARMORY, BuildingTypes.INFIRMARY, BuildingTypes.HERBALIST, BuildingTypes.POTION_SHOP, BuildingTypes.BELL_HALL, BuildingTypes.GUARD_HALL, BuildingTypes.GUILD_HALL, BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.THEATER, BuildingTypes.WATCHTOWER, BuildingTypes.RAMPART, BuildingTypes.CASTLE]],
-	["ปรับที่ดิน", &"land", [BuildController.Tool.RAISE, BuildController.Tool.LOWER, BuildController.Tool.DIG, BuildController.Tool.FILL]],
+	["ปรับที่ดิน", &"land", [BuildController.Tool.RAISE, BuildController.Tool.LOWER, BuildController.Tool.DIG, BuildController.Tool.FILL, BuildController.Tool.RESTORE]],
 	["ต้นไม้และของตกแต่ง", &"decor", [BuildController.Tool.TREES, Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.STATUE, Decor.FENCE_WOOD, Decor.FENCE_STONE, Decor.PLANTER, Decor.VEGETABLES, Decor.WATTLE_GARDEN, Decor.NOTICE_BOARD, Decor.MARKET_STALL, Decor.FESTIVAL_ARCH, Decor.CAMPFIRE, Decor.HERO_STATUE, Decor.ROSE_ARCH, Decor.SIGNPOST, Decor.BARRELS, Decor.BEEHIVE, Decor.LAUNDRY, Decor.FIREWOOD, Decor.CRATES, Decor.WAGON]],
 	["ของขวัญเพื่อนบ้าน", &"gift", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
 ]
@@ -36,12 +36,12 @@ const HUNT_HINT := "กดค้างแล้วลากบนป่าให
 const ROAD_HINT := "กดค้างแล้วลากเหมือนระบายสี\nกด R เปลี่ยนขนาด เล็ก กลาง ใหญ่"
 const TOOL_NAMES: Dictionary[int, String] = {
 	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อ", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ที่ดินให้เช่า", BuildController.Tool.WORKS: "ระบายย่านงาน", BuildController.Tool.TREES: "ระบายต้นไม้", BuildController.Tool.HUNT: "เขตล่าสัตว์",
-	BuildController.Tool.RAISE: "ยกเนิน", BuildController.Tool.LOWER: "ลดเนิน", BuildController.Tool.DIG: "ขุดน้ำ", BuildController.Tool.FILL: "ถมน้ำ",
+	BuildController.Tool.RAISE: "ยกเนิน", BuildController.Tool.LOWER: "ลดเนิน", BuildController.Tool.DIG: "ขุดน้ำ", BuildController.Tool.FILL: "ถมน้ำ", BuildController.Tool.RESTORE: "ลบที่ปรับ",
 	BuildController.Tool.ZONE_WOOD: "ตัดตรงนี้ก่อน", BuildController.Tool.ZONE_STONE: "ขุดตรงนี้ก่อน", BuildController.Tool.ZONE_CLEAR: "เลิกที่สั่งไว้",
 }
 const TOOL_PICTURES: Dictionary[int, StringName] = {
 	BuildController.Tool.DEMOLISH: &"demolish", BuildController.Tool.UPGRADE: &"upgrade", BuildController.Tool.HOMES: &"homes", BuildController.Tool.WORKS: &"works", BuildController.Tool.TREES: &"trees", BuildController.Tool.HUNT: &"zone_hunt",
-	BuildController.Tool.RAISE: &"raise", BuildController.Tool.LOWER: &"lower", BuildController.Tool.DIG: &"dig", BuildController.Tool.FILL: &"fill",
+	BuildController.Tool.RAISE: &"raise", BuildController.Tool.LOWER: &"lower", BuildController.Tool.DIG: &"dig", BuildController.Tool.FILL: &"fill", BuildController.Tool.RESTORE: &"restore",
 	BuildController.Tool.ZONE_WOOD: &"zone_wood", BuildController.Tool.ZONE_STONE: &"zone_stone", BuildController.Tool.ZONE_CLEAR: &"zone_clear",
 }
 
@@ -53,7 +53,7 @@ const KEYS: Dictionary[int, String] = {
 	BuildController.Tool.ROAD: "กดค้างแล้วลาก   R ขนาด   Shift ลบ", BuildController.Tool.BUILDING: "คลิกเพื่อวาง   R หมุน", BuildController.Tool.DECOR: "คลิกหรือลากเพื่อวาง   R หมุน",
 	BuildController.Tool.DEMOLISH: "ลากคลุมสิ่งที่จะรื้อ", BuildController.Tool.UPGRADE: "คลิกบ้านที่จะยกระดับ",
 	BuildController.Tool.HOMES: DRAG_KEYS, BuildController.Tool.WORKS: DRAG_KEYS, BuildController.Tool.TREES: DRAG_KEYS, BuildController.Tool.HUNT: DRAG_KEYS,
-	BuildController.Tool.RAISE: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.LOWER: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.DIG: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.FILL: "กดค้างแล้วลาก   R ขนาด",
+	BuildController.Tool.RAISE: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.LOWER: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.DIG: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.FILL: "กดค้างแล้วลาก   R ขนาด", BuildController.Tool.RESTORE: "กดค้างแล้วลาก   R ขนาด",
 	BuildController.Tool.ZONE_WOOD: "ชาวบ้านตัดไม้ใกล้ๆ เองอยู่แล้ว ลากคลุมต้นที่อยากให้ตัดก่อน", BuildController.Tool.ZONE_STONE: "ชาวบ้านขุดหินใกล้ๆ เองอยู่แล้ว ลากคลุมก้อนที่อยากให้ขุดก่อน", BuildController.Tool.ZONE_CLEAR: "ลากคลุมที่ที่สั่งไว้"}
 
 const HOMES_HINT := "กดค้างแล้วลากเหมือนระบายสี เพื่อเปิดที่ดินให้เช่า ไม่เสียของในคลัง\nคนที่ยังไม่มีบ้านมากางเต็นท์และจ่ายค่าเช่าทุกเย็น เก็บเงินพอแล้วซื้อไม้หินสร้างบ้านเอง\nระบายกว้างได้หลังใหญ่และมีซอยกับลาน วางถนนหรืออาคารทับได้"
@@ -206,6 +206,8 @@ var _strip_name := Kit.label("", 15, StockBar.CREAM)
 var _strip_price := HBoxContainer.new()
 var _strip_keys := Kit.label("", 13, StockBar.DIM)
 var _strip_seasons: HBoxContainer
+var _undo: Button
+var _redo: Button
 var _grid: Button
 var _eraser: Item
 ## หน้าที่เปิดล่าสุด เปิดสมุดครั้งหน้าอยู่ที่เดิม
@@ -295,6 +297,12 @@ func _create_strip() -> void:
 	_strip_seasons = Kit.seasons([true, true, true, false], 18.0)
 	row.add_child(_strip_seasons)
 	row.add_child(_strip_keys)
+	_undo = Kit.round_button(&"undo", "ย้อน (Ctrl+Z)", _controller.step_land.bind(false), 30.0)
+	_redo = Kit.round_button(&"redo", "ทำซ้ำ (Ctrl+Y)", _controller.step_land.bind(true), 30.0)
+	for step: Button in [_undo, _redo]:
+		step.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(step)
+	_controller.town.land_log.changed.connect(func() -> void: _is_due = true)
 	var back := Kit.button("กลับไปที่สมุด", null, _controller.select_tool.bind(BuildController.Tool.NONE), 13)
 	back.tooltip_text = "คลิกขวาหรือ Esc"
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -482,6 +490,11 @@ func _fill_strip() -> void:
 			Kit.tint(part, StockBar.ON_WOOD[Kit.BAD if part.get_theme_color(&"font_color") == Kit.BAD else Kit.INK])
 	_strip_seasons.visible = type in Crops.GROWERS and tool == BuildController.Tool.BUILDING
 	_strip_keys.text = KEYS.get(tool, "")
+	var is_land := BuildController.LAND_WORKS.has(tool)
+	_undo.visible = is_land
+	_redo.visible = is_land
+	_undo.disabled = not _controller.town.land_log.can_undo()
+	_redo.disabled = not _controller.town.land_log.can_redo()
 	if _controller.draws_wall():
 		_strip_keys.text = WALL_KEYS
 		Kit.fill_price(_strip_price, {}, 14, 0, _controller.town.stock)
