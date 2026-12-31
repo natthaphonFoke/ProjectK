@@ -8862,7 +8862,10 @@ func test_a_duel_is_fought_before_a_crowd_and_nobody_dies() -> void:
 		var coins := sim.trade.coins
 		var fame := sim.heroes.fame
 		var valor := hero.valor
+		var stake := sim.duels.stake
+		check(sim.duels.pot() == stake * 2 and sim.trade.coins == coins, "both sides will put in the same")
 		check(sim.duels.accept(hero, Duels.answer_to(rival.stance)), "accepted")
+		check(sim.trade.coins == coins - stake and sim.duels.pot() == stake * 2, "the town puts in its half")
 		check(_comes(sim, 1500, func() -> bool: return sim.duels.state == Duels.State.FIGHTING), "both in the ring")
 		check(sim.duels.crowd().size() >= 3, "people come to watch: %d" % sim.duels.crowd().size())
 		check(sim.duels.foe_of(hero) == rival.who and sim.duels.stamina_of(hero) > 0.0, "face to face")
@@ -8871,7 +8874,9 @@ func test_a_duel_is_fought_before_a_crowd_and_nobody_dies() -> void:
 		check(_comes(sim, 1500, func() -> bool: return sim.duels.state == Duels.State.BOWING), "one yields")
 		var is_won := wins == 1
 		check(sim.duels.is_winner(hero) == is_won and hero.health >= Battle.FIT and hero in sim.villagers, "tired but well")
-		check((sim.trade.coins > coins) == is_won and (hero.purse > 0) == is_won and (sim.heroes.fame > fame) == is_won, "the stake is paid")
+		var betting: Dictionary = sim.chronicle.entries[-1].story.bets
+		check(sim.trade.coins == coins + (stake if is_won else -stake) + int(betting.town) and sim.duels.bets.is_empty(), "the whole pot goes to the winner")
+		check((hero.purse > 0) == is_won and (sim.heroes.fame > fame) == is_won, "the stake is paid")
 		check(sim.trade.coins >= coins - Duels.STAKE.y, "a small loss")
 		check(hero.valor > valor and sim.region.friendship[Region.Place.GREY_MINE] > 0.0 and (hero.glory > 0.0) == is_won, "both learn, and respect grows")
 		check([rival.lost, rival.won] == [int(is_won), int(not is_won)] and rival.last.name == hero.name, "he will remember")
@@ -8922,12 +8927,69 @@ func test_a_raid_stops_the_duel() -> void:
 	var sim := _duel_town()
 	sim.duels.send(Region.Place.SILK_HILL)
 	_wait_for(sim, 3000, func() -> bool: return sim.duels.state == Duels.State.ASKING)
-	sim.duels.accept(sim.villagers[0], Bout.Stance.GUARD)
 	var coins := sim.trade.coins
+	sim.duels.accept(sim.villagers[0], Bout.Stance.GUARD)
+	check(sim.trade.coins < coins, "the stake is on the table")
 	sim.raids.send(Foe.Kind.WOLF, 2)
 	sim.duels.tick(sim.ticks, Simulation.STEP)
 	check(sim.duels.state == Duels.State.LEAVING and sim.trade.coins == coins, "called off, nobody loses")
 	check(sim.villagers.all(func(who: Villager) -> bool: return who.task not in Duels.TASKS), "all hands are free")
+
+
+func test_the_crowd_bets_and_the_wrong_ones_pay_the_town() -> void:
+	for side in 2:
+		var sim := _duel_town()
+		sim.duels.send(Region.Place.SALT_BAY)
+		check(_comes(sim, 3000, func() -> bool: return sim.duels.state == Duels.State.ASKING), "asks")
+		for who in sim.villagers:
+			who.purse = 50
+		sim.duels.accept(sim.villagers[0], Bout.Stance.PRESS)
+		check(_comes(sim, 1500, func() -> bool: return sim.duels.state == Duels.State.FIGHTING), "both in the ring")
+		var ours := sim.duels.backing(0)
+		var theirs := sim.duels.backing(1)
+		check(ours.x + theirs.x > 0 and ours.y + theirs.y == (ours.x + theirs.x) * Duels.MOST_BET, "the crowd puts money down: %s %s" % [ours, theirs])
+		# ตั้งกองเองเพื่อให้มีทั้งสองข้างเสมอ
+		var right := sim.villagers[3]
+		var wrong := sim.villagers[4]
+		sim.duels.bets = {right.id: [side, 10], wrong.id: [1 - side, 12]}
+		var before := [right.purse, wrong.purse, sim.trade.coins]
+		var paid := sim.duels._settle_bets(side)
+		check(right.purse == before[0] + 15 and wrong.purse == before[1] and sim.trade.coins == before[2] + 7, "a prize for a good guess, the rest to the town: %s" % paid)
+		sim.duels.bets = {right.id: [side, 10], wrong.id: [1 - side, 2]}
+		check(sim.duels._settle_bets(side).paid == 1 and right.purse == before[0] + 15 + 11, "never more than half of what the others lost")
+		sim.duels.bets = {right.id: [side, 10]}
+		check(sim.duels._settle_bets(side).town == 0 and right.purse == before[0] + 15 + 11 + 10, "nobody lost, everybody gets the coins back")
+		sim.duels.bets = {right.id: [side, 10], wrong.id: [1 - side, 12]}
+		var purses := [right.purse, wrong.purse]
+		sim.duels.call_off()
+		check(right.purse == purses[0] + 10 and wrong.purse == purses[1] + 12 and sim.duels.bets.is_empty(), "called off, all is given back")
+
+
+func test_the_arena_is_asked_for_and_hosts_the_duel() -> void:
+	var sim := _duel_town()
+	sim.unlocks.enabled = true
+	sim.town.opened.erase(BuildingTypes.ARENA)
+	sim.unlocks.tick(Unlocks.CHECK_TICKS)
+	check(not sim.town.opened.has(BuildingTypes.ARENA) and sim.unlocks.text_of(BuildingTypes.ARENA) != "", "nobody needs a stage before the first duel")
+	sim.duels.send(Region.Place.SALT_BAY)
+	sim.duels.guest.won = 1
+	sim.unlocks.tick(Unlocks.CHECK_TICKS)
+	check(sim.town.opened.has(BuildingTypes.ARENA), "the first duel gives the idea")
+	var stage := _place(sim, BuildingTypes.ARENA)
+	check(stage != null and sim.duels.arena() == stage, "it stands")
+	if stage == null:
+		return
+	var floor := stage.cells().filter(sim.town.is_arena_floor)
+	sim.duels._leave()
+	sim.duels._go_away()
+	sim.duels.send(Region.Place.SALT_BAY)
+	check(floor.size() >= 4 and floor.size() < stage.cells().size(), "sand inside the fence: %d" % floor.size())
+	check(_comes(sim, 3000, func() -> bool: return sim.duels.state == Duels.State.ASKING), "asks")
+	check(sim.duels.is_in_arena() and sim.town.is_arena_floor(sim.duels.spot), "the duel is on the sand")
+	sim.duels.accept(sim.villagers[0], Bout.Stance.PRESS)
+	check(_comes(sim, 2500, func() -> bool: return sim.duels.state == Duels.State.FIGHTING), "both walk in through the gate")
+	check(sim.duels.crowd().size() >= 3 and sim.duels.crowd().all(func(who: Villager) -> bool: return not sim.town.is_arena_floor(Vector2i(who.position.round()))), "the crowd stays outside the fence")
+	check(_comes(sim, 3000, func() -> bool: return sim.duels.state == Duels.State.AWAY), "and all go home")
 
 
 func test_duels_and_guild_survive_a_save_and_old_saves_open() -> void:
@@ -9060,11 +9122,11 @@ func test_roofs_tell_what_a_building_is_for() -> void:
 		var village := StringName("l2_" + type)
 		if BuildingModels._houses.has(village):
 			check((BuildingModels.colors_of(village)[0] as Color).is_equal_approx(BuildingModels.ROOFS[type]), "%s wears its colour in its file too" % type)
-			check(BuildingModels.themed(StringName("old_" + type)) != null, "the first wooden %s is kept for other villages" % type)
+			check(type == BuildingTypes.ARENA or BuildingModels.themed(StringName("old_" + type)) != null, "the first wooden %s is kept for other villages" % type)
 		var h: float = hue.call(type)
 		var heals := type in [BuildingTypes.INFIRMARY, BuildingTypes.HERBALIST, BuildingTypes.POTION_SHOP]
 		var feeds := type in [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.KITCHEN]
-		var fights := type in [BuildingTypes.TRAINING_YARD, BuildingTypes.WATCHTOWER, BuildingTypes.ARMORY, BuildingTypes.GUARD_HALL, BuildingTypes.GUILD_HALL]
+		var fights := type in [BuildingTypes.TRAINING_YARD, BuildingTypes.WATCHTOWER, BuildingTypes.ARMORY, BuildingTypes.GUARD_HALL, BuildingTypes.GUILD_HALL, BuildingTypes.ARENA]
 		check(h > 195.0 and h < 230.0 if heals else (h > 80.0 and h < 160.0 if feeds else (h < 10.0 or h > 350.0 if fights else h > 40.0 and h < 52.0)), "%s is in the colour of its kind: %.0f" % [type, h])
 
 

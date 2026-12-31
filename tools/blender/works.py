@@ -3,7 +3,7 @@
 # Each one has its own outline and the things of its trade before the door. The first wooden versions stay in FORMER and go to themes.glb as old_*
 YELLOW=dict(town_hall='e2be38',storehouse='d6b13c',woodcutter='e0bf4a',quarry='d2ad40',tavern='e4b82e',weaver='e4c656',carver='d8b23a',tailor='e8c244',bell_hall='dcb634')
 GREEN_=dict(farm='4f9a3c',hunter='3b8440',fishery='38966a',orchard='68a83c',bakery='5aa044',pasture='4a9444',kitchen='3f8f4c')
-BLUE_=dict(infirmary='3f76b8',herbalist='3f88b4',potion_shop='3f5cb0'); RED_=dict(training_yard='a03436')
+BLUE_=dict(infirmary='3f76b8',herbalist='3f88b4',potion_shop='3f5cb0'); RED_=dict(training_yard='a03436',arena='b03a34')
 ROOFS={**YELLOW,**GREEN_,**BLUE_,**RED_}
 def work(n,sh): return model('l2_'+n,ROOFS[n],sh)
 ICONS=dict(
@@ -341,3 +341,53 @@ def _(h,s):
     # a cauldron on a fire of crystals
     h.solid((1.55,-1.05,.42),(.34,.34,.28),'iron',lambda d:.85+.35*d.z,dabs.ICO2,0); h.limb([(1.55,-1.05,.60),(1.55,-1.05,.66)],[.31,.33],'iron',14,1.1); cap(h,V(1.55,-1.05,.665),V(0,0,1),.28,'magic',1.1); [h.solid((1.55+a,-1.05+b,.70),q,'magic') for a,b,q in((.08,.05,.06),(-.10,-.04,.05),(0,-.12,.04))]; [h.bar((1.55+.24*math.cos(a),-1.05+.24*math.sin(a),0),(1.55+.20*math.cos(a),-1.05+.20*math.sin(a),.25),.03,'iron') for a in(.5,2.6,4.7)]
     crystal(h,2.25,-.75,1.2); crystal(h,2.05,-.52,.8,3); shroom(h,2.28,-1.35,1.2); shroom(h,2.05,-1.52,.8); shroom(h,.95,-1.55,.9,'shutter'); climb(h,[(-1.78,.05,0),(-1.70,-.05,.6),(-1.80,-.02,1.2),(-1.72,-.22,1.8),(-1.60,-.40,2.3)],.05,.045,.10,.25); lantern(h,(-1.10,-.62,2.12),.12); lantern(h,(-.02,-.62,2.12),.12)
+def arena(h,s,stone):
+    """a ring of sand inside a low fence, seats on three sides, a red roof over the back row and a table for bets by the gate"""
+    q=random.Random(7); F=3.42; T=4.86
+    h.face([V(3.36*math.cos(k*math.tau/40),3.36*math.sin(k*math.tau/40),.05) for k in range(40)],'sand',1.0,V(0,0,1))
+    for i in range(150): a,r=q.uniform(0,math.tau),3.2*math.sqrt(q.random()); h.facing_dab(V(r*math.cos(a),r*math.sin(a),.055+.0001*i),q.uniform(.07,.22),q.uniform(.03,.07),'sand',q.uniform(.86,1.10),V(0,0,1))
+    h.face([V(x*w,y,.045) for y,w in((-3.1,1.1),(-4.95,1.25)) for x in((-1,1) if y>-4 else (1,-1))],'sand',.94,V(0,0,1))
+    # the fence, open towards the front
+    n=28; ring=[(F*math.cos(math.tau*k/n-math.pi/2),F*math.sin(math.tau*k/n-math.pi/2)) for k in range(n)]; gap=2
+    for k in range(gap,n-gap+1):
+        x,y=ring[k%n]
+        if stone: h.block((x,y,0),(.40,.40,.86),'stone',math.tau*k/n,1.0); h.block((x,y,.86),(.50,.50,.12),'sand',math.tau*k/n,1.05)
+        else: h.bar((x,y,0),(x,y,.98),.075,'timber',1.0,8); cap(h,V(x,y,.98),V(0,0,1),.08)
+        if k<n-gap:
+            a,b=ring[k%n],ring[(k+1)%n]
+            if stone: h.limb([(a[0],a[1],.36),(b[0],b[1],.36)],[.30,.30],'stone',8,.95); h.limb([(a[0],a[1],.70),(b[0],b[1],.70)],[.16,.16],'sand',8,1.0)
+            else: [h.limb([(a[0],a[1],z),(b[0],b[1],z)],[.055,.055],'plank',7,1.0+.05*(z>.6)) for z in(.42,.80)]
+    # seats: planks on logs, or two steps of cut stone
+    def seat(a,b,z,wide):
+        a,b=V(*a),V(*b); d=(b-a).normalized(); o=V(-d.y,d.x,0)*wide/2
+        if stone: h.block(((a.x+b.x)/2,(a.y+b.y)/2,0),(abs(b.x-a.x) or wide,abs(b.y-a.y) or wide,z),'stone',0,.98); h.block(((a.x+b.x)/2,(a.y+b.y)/2,z),((abs(b.x-a.x) or wide)+.06,(abs(b.y-a.y) or wide)+.06,.09),'plank',0,1.05)
+        else:
+            h.block(((a.x+b.x)/2,(a.y+b.y)/2,z-.10),(abs(b.x-a.x) or wide,abs(b.y-a.y) or wide,.10),'plank',0,1.05)
+            m=max(2,int((b-a).length/1.3)+1); [h.block((a.x+(b.x-a.x)*(i+.15)/(m-.7),a.y+(b.y-a.y)*(i+.15)/(m-.7),0),(.26,.26,z-.10),'timber',0,.95) for i in range(m)]
+    for m in(-1,1): seat((m*3.98,-1.9,0),(m*3.98,1.9,0),.42,.42); seat((m*4.52,-2.2,0),(m*4.52,2.2,0),.80,.46)
+    seat((-2.5,3.92,0),(2.5,3.92,0),.42,.42); seat((-2.9,4.46,0),(2.9,4.46,0),.80,.46)
+    # the red roof over the back row
+    for x in(-3.1,0,3.1):
+        for y in(3.66,4.78): h.block((x,y,0),(.24,.24,.16),'stone',0,1.0); h.bar((x,y,.1),(x,y,2.34),.07,'timber',1.0,8)
+    for y in(3.66,4.78): h.bar((-3.3,y,2.30),(3.3,y,2.30),.065,'timber')
+    swoop(h,-3.2,3.2,3.62,4.82,2.34,3.30,'x',over=.24,ends=.22,lift=.05,k=1.4,flat=.55,close=(1,1))
+    # the gate, its shield and two lanterns
+    for m in(-1,1):
+        x=m*1.30; h.block((x,-3.36,0),(.46,.46,.34),'stone',0,1.0); h.bar((x,-3.36,.2),(x,-3.36,2.62),.105,'timber',1.0,8); lantern(h,(m*.98,-3.40,1.92),.10,.9)
+    h.block((0,-3.36,2.48),(3.30,.26,.24),'timber',0,1.0); h.block((0,-3.36,2.72),(3.50,.34,.08),'plank',0,1.05); plaque(h,(0,-3.62,2.42),'shield',.40)
+    for x,y in((-4.55,-3.0),(4.55,-3.0)): post(h,x,y,2.05,.06); h.bar((x,y,1.98),(x*.90,y,1.98),.035,'timber'); lantern(h,(x*.90,y,1.96),.10,1.0)
+    # bets by the gate: a table, two purses and a pile of coins
+    h.block((3.10,-4.25,.62),(1.50,.70,.09),'plank',0,1.05); [h.block((3.10+m*.62,-4.25+k*.24,0),(.11,.11,.62),'timber',0,.95) for m in(-1,1) for k in(-1,1)]; h.cloth((2.40,-4.62,.68),(3.80,-4.62,.68),.38,'shutter',.0)
+    for i in range(4): h.limb([(2.78+.18*(i%2),-4.30+.16*(i//2),.71),(2.78+.18*(i%2),-4.30+.16*(i//2),.79+.06*((i*3)%4))],[.075,.075],'gold',12,1.05)
+    sack2=lambda x,y,c:(h.solid((x,y,.86),(.15,.14,.16),c,lambda d:.80+.2*d.z,dabs.ICO2,.05),h.limb([(x,y,.98),(x,y,1.10)],[.05,.09],c,8,1.0)); sack2(3.36,-4.22,'cloth'); sack2(3.66,-4.28,'shutter')
+    # training things on the other side: a rack of swords and a straw man
+    for x in(-3.80,-2.40): h.bar((x,-4.30,0),(x,-4.30,1.0),.055,'timber',1.0,8)
+    h.bar((-3.92,-4.30,.88),(-2.28,-4.30,.88),.045); h.bar((-3.92,-4.30,.34),(-2.28,-4.30,.34),.04)
+    for i in range(5): x=-3.56+i*.23; h.bar((x,-4.38,.10),(x,-4.38,1.12),.030,'iron',1.1); h.bar((x-.10,-4.39,.84),(x+.10,-4.39,.84),.024,'gold'); h.bar((x,-4.39,.86),(x,-4.39,1.14),.026,'door')
+    x,y=-4.45,-4.20; h.bar((x,y,0),(x,y,1.2),.055,'timber',.95,8); h.limb([(x-.42,y,.98),(x+.42,y,.98)],[.045,.045],'timber',8,1.0); puff(h,(x,y,.82),.25,'hay',110,.075,1.3,long=2.2); h.solid((x,y,1.32),(.17,.16,.18),'sand',lambda d:.85+.2*d.z,dabs.ICO2,.03)
+    if stone:
+        for m in(-1,1): h.block((m*3.55,-3.05,0),(.62,.62,1.12),'stone',0,1.0); h.block((m*3.55,-3.05,1.12),(.74,.74,.12),'sand',0,1.05); h.limb([(m*3.55,-3.05,1.24),(m*3.55,-3.05,1.36),(m*3.55,-3.05,1.56)],[.14,.20,.34],'iron',12,1.0); h.solid((m*3.55,-3.05,1.58),(.24,.24,.07),'gold')
+@work('arena','4a78a8')
+def _(h,s): arena(h,s,False)
+def _(h,s): arena(h,s,True)
+M['h_arena']=(_,ROOFS['arena'],'4a78a8')

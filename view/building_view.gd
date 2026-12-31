@@ -32,6 +32,7 @@ const COLORS: Dictionary[StringName, Color] = {
 	BuildingTypes.INFIRMARY: Color("5f8878"),
 	BuildingTypes.POTION_SHOP: Color("8a5a78"),
 	BuildingTypes.GUILD_HALL: Color("8e433c"),
+	BuildingTypes.ARENA: Color("cbb489"),
 }
 const HEIGHTS: Dictionary[StringName, float] = {
 	BuildingTypes.TOWN_HALL: 110.0,
@@ -67,6 +68,7 @@ const HEIGHTS: Dictionary[StringName, float] = {
 	BuildingTypes.INFIRMARY: 60.0,
 	BuildingTypes.POTION_SHOP: 60.0,
 	BuildingTypes.GUILD_HALL: 66.0,
+	BuildingTypes.ARENA: 14.0,
 }
 
 ## ความละเอียดของภาพเทียบกับขนาดในเกมที่ซูม 1 เท่า เผื่อให้คมตอนซูมเข้า

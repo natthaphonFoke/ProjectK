@@ -606,7 +606,7 @@ def works(kind, at, size, high, name, file, shutter):
 
 
 HOUSES = {
-    'storehouse': (70, 140, 170), 'tavern': (70, 150, 100), 'training_yard': (214, 70, 60),
+    'storehouse': (70, 140, 170), 'tavern': (70, 150, 100), 'training_yard': (214, 70, 60), 'arena': (74, 120, 168),
     'woodcutter': (110, 170, 90), 'quarry': (90, 140, 180), 'hunter': (100, 160, 90),
     'bakery': (244, 176, 64), 'pasture': (120, 170, 90), 'weaver': (100, 124, 214), 'mine': (120, 140, 160),
     'smithy': (110, 184, 214), 'school': (242, 182, 72), 'chapel': (164, 124, 214), 'watchtower': (62, 122, 196),
@@ -616,7 +616,7 @@ HOUSES = {
 @icon(*('card_' + n for n in HOUSES))
 def _(c, name):
     kind = name[5:]
-    wide = {'castle': 1.84, 'pasture': 1.86, 'training_yard': 1.86}.get(kind, 1.70)
+    wide = {'castle': 1.84, 'pasture': 1.86, 'training_yard': 1.86, 'arena': 1.90}.get(kind, 1.70)
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.84, 260)
     works(kind, (0, 0, 0), wide, 2.45, 'h_' + kind, 'houses', HOUSES[kind])
 

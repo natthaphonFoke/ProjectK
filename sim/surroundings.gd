@@ -40,7 +40,7 @@ const MOOD_EFFECT := -0.18
 const SIDES: Dictionary[StringName, Ground] = {
 	BuildingTypes.COTTAGE: Ground.HOME, BuildingTypes.TOWN_HALL: Ground.HOME,
 	BuildingTypes.WOODCUTTER: Ground.WORK, BuildingTypes.QUARRY: Ground.WORK, BuildingTypes.STOREHOUSE: Ground.WORK,
-	BuildingTypes.HUNTER: Ground.WORK, BuildingTypes.FISHERY: Ground.WORK, BuildingTypes.FARM: Ground.FARM, BuildingTypes.ORCHARD: Ground.FARM, BuildingTypes.TRAINING_YARD: Ground.HOME,
+	BuildingTypes.HUNTER: Ground.WORK, BuildingTypes.FISHERY: Ground.WORK, BuildingTypes.FARM: Ground.FARM, BuildingTypes.ORCHARD: Ground.FARM, BuildingTypes.ARENA: Ground.HOME, BuildingTypes.TRAINING_YARD: Ground.HOME,
 	BuildingTypes.BAKERY: Ground.HOME, BuildingTypes.TAVERN: Ground.HOME, BuildingTypes.PASTURE: Ground.FARM, BuildingTypes.WEAVER: Ground.WORK,
 	BuildingTypes.MINE: Ground.WORK, BuildingTypes.SMITHY: Ground.WORK, BuildingTypes.SCHOOL: Ground.HOME, BuildingTypes.CHAPEL: Ground.HOME,
 	BuildingTypes.FOUNTAIN: Ground.HOME, BuildingTypes.THEATER: Ground.HOME, BuildingTypes.WATCHTOWER: Ground.WORK, BuildingTypes.RAMPART: Ground.WORK, BuildingTypes.CASTLE: Ground.HOME,

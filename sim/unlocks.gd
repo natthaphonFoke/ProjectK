@@ -23,7 +23,7 @@ func _init(sim: Simulation) -> void:
 func tick(now: int) -> void:
 	if not enabled or now % CHECK_TICKS or _sim.town.is_camp:
 		return
-	for type: StringName in PEOPLE.keys() + AFTER.keys() + [BuildingTypes.GUILD_HALL, BuildingTypes.POTION_SHOP]:
+	for type: StringName in PEOPLE.keys() + AFTER.keys() + [BuildingTypes.GUILD_HALL, BuildingTypes.POTION_SHOP, BuildingTypes.ARENA]:
 		if not _sim.town.opened.has(type) and _is_ready(type):
 			_sim.town.open_up(type)
 
@@ -31,6 +31,8 @@ func tick(now: int) -> void:
 func _is_ready(type: StringName) -> bool:
 	if type == BuildingTypes.GUILD_HALL:
 		return _sim.heroes.count() > 0
+	if type == BuildingTypes.ARENA:
+		return _sim.duels.fought() > 0
 	if type == BuildingTypes.POTION_SHOP:
 		return _sim.medicine.knows_any()
 	if AFTER.has(type):
@@ -40,7 +42,7 @@ func _is_ready(type: StringName) -> bool:
 
 ## อาคารนี้รออะไรอยู่ เช่น "เปิดเมื่อมีคน 20 คน (ตอนนี้ 14)" ว่างถ้าไม่ได้เปิดด้วยระบบนี้
 func text_of(type: StringName) -> String:
-	if not enabled or type != BuildingTypes.POTION_SHOP and not BuildingTypes.ERAS.has(type):
+	if not enabled or type not in BuildingTypes.DISCOVERED and not BuildingTypes.ERAS.has(type):
 		return ""
 	if _sim.town.is_camp:
 		return "เปิดหลังค่ายเป็นหมู่บ้าน แล้ว%s" % _reason(type) if _reason(type) else ""
@@ -50,6 +52,8 @@ func text_of(type: StringName) -> String:
 func _reason(type: StringName) -> String:
 	if type == BuildingTypes.GUILD_HALL:
 		return "มีฮีโร่คนแรก"
+	if type == BuildingTypes.ARENA:
+		return "มีคนมาดวลครั้งแรกแล้ว"
 	if type == BuildingTypes.POTION_SHOP:
 		return "%sคิดสูตรยาแรกได้" % BuildingTypes.NAMES[BuildingTypes.HERBALIST]
 	if AFTER.has(type):

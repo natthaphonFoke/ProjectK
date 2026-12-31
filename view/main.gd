@@ -618,10 +618,10 @@ func _watch_duels() -> void:
 		var who := sim.battle.villager(result.champion.id)
 		if result.won:
 			_news.announce(Announcer.Kind.HERO, "ดวลชนะ %s" % result.rival, who.name, who)
-			_messages.post("★ %s เมืองได้ %d เหรียญ ตัวแทนได้ %d" % [Duels.headline(result), result.coins, result.share], Kit.GOOD)
+			_messages.post("★ %s  %s" % [Duels.headline(result), Duels.money_text(result)], Kit.GOOD)
 		else:
 			_news.announce(Announcer.Kind.LOSS, "แพ้ดวลอย่างสมศักดิ์ศรี", who.name, who)
-			_messages.post("%s เมืองเสียเดิมพัน %d เหรียญ แต่ได้ประสบการณ์กลับมา" % [Duels.headline(result), -result.coins], Kit.WARN))
+			_messages.post("%s  %s ได้ประสบการณ์กลับมา" % [Duels.headline(result), Duels.money_text(result)], Kit.WARN))
 
 
 func _watch_stories() -> void:

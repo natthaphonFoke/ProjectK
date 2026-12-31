@@ -398,6 +398,12 @@ func is_gateway(cell: Vector2i) -> bool:
 	return _rampart != null and cell in _rampart.passage
 
 
+## ลานในเวทีประลองที่สร้างเสร็จแล้ว เดินเข้าได้ แต่ยังเป็นที่ของเวที
+func is_arena_floor(cell: Vector2i) -> bool:
+	var arena := building_at(cell)
+	return arena != null and arena.type == BuildingTypes.ARENA and arena.is_open() and BuildingTypes.is_arena_floor(Plot.inside(Vector2(cell), arena.middle(), arena.yaw()))
+
+
 ## ช่องที่ยังไม่ได้สำรวจ ก่อสร้างไม่ได้ (Simulation ผูกกับ FogOfWar)
 func is_hidden(cell: Vector2i) -> bool:
 	return hidden_at.is_valid() and hidden_at.call(cell)

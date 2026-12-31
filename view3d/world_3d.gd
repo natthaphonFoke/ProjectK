@@ -392,9 +392,9 @@ func _watch_duels() -> void:
 		_sounds.event(&"glory"))
 
 
-## เส้นชอล์กรอบลานตั้งแต่รับคำท้าจนดวลจบ
+## เส้นชอล์กรอบลานตั้งแต่รับคำท้าจนดวลจบ มีเวทีประลองแล้วไม่ต้องขีด
 func _show_duel_ring() -> void:
-	var is_on := _sim.duels.state in [Duels.State.GATHERING, Duels.State.FIGHTING, Duels.State.BOWING]
+	var is_on := _sim.duels.state in [Duels.State.GATHERING, Duels.State.FIGHTING, Duels.State.BOWING] and not _sim.duels.is_in_arena()
 	var corners := PackedVector2Array()
 	for i in 12 if is_on else 0:
 		corners.append(_sim.duels.middle() + Vector2.from_angle(TAU * i / 12.0) * DUEL_RING)

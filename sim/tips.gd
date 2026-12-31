@@ -13,6 +13,7 @@ const GOOD: Dictionary[StringName, String] = {
 	BuildingTypes.HUNTER: "ชายป่าทึบ ป่ารอบๆ ยิ่งมากยิ่งล่าได้มาก",
 	BuildingTypes.FISHERY: "ริมน้ำกว้าง น้ำรอบๆ ยิ่งมากยิ่งได้ปลามาก",
 	BuildingTypes.ORCHARD: "บนเนินผลไม้ ได้เพิ่ม {bonus}%",
+	BuildingTypes.ARENA: "ที่โล่งใกล้ย่านบ้าน คนเดินมาดูได้ทัน และยืนล้อมได้รอบ",
 	BuildingTypes.TRAINING_YARD: "ใกล้ย่านบ้าน คนมาฝึกได้ทุกวันไม่ต้องเดินไกล",
 	BuildingTypes.BAKERY: "ใกล้คลังและไร่ ขนพืชผลมาอบได้ไว",
 	BuildingTypes.PASTURE: "ตรงที่ลมดี ได้เพิ่ม {bonus}%",
@@ -74,5 +75,5 @@ static func bad_of(type: StringName) -> String:
 
 ## ที่ที่คนต้องเดินมาหา
 const NEEDS_PEOPLE: Array[StringName] = [BuildingTypes.TAVERN, BuildingTypes.THEATER, BuildingTypes.INFIRMARY, BuildingTypes.TRAINING_YARD, BuildingTypes.CHAPEL,
-	BuildingTypes.FOUNTAIN, BuildingTypes.POTION_SHOP, BuildingTypes.GUILD_HALL]
+	BuildingTypes.FOUNTAIN, BuildingTypes.POTION_SHOP, BuildingTypes.GUILD_HALL, BuildingTypes.ARENA]
 

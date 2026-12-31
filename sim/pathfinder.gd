@@ -89,7 +89,7 @@ func rebuild(town: Town) -> void:
 	_fences = fences
 	for cell in cells:
 		var terrain := world.terrain_at(cell)
-		var solid := (world.is_barrier(cell) and not town.is_crossed(cell)) or (town.building_at(cell) != null and not town.is_wooded_cell(cell)) or (fences.has(cell) and not gates.has(cell))
+		var solid := (world.is_barrier(cell) and not town.is_crossed(cell)) or (town.building_at(cell) != null and not town.is_wooded_cell(cell) and not town.is_arena_floor(cell)) or (fences.has(cell) and not gates.has(cell))
 		if solid != _grid.is_point_solid(cell):
 			_grid.set_point_solid(cell, solid)
 			is_moved = true

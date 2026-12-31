@@ -49,6 +49,7 @@ const BUILDING_PEOPLE: Dictionary[StringName, float] = {
 	BuildingTypes.INFIRMARY: 40.0,
 	BuildingTypes.POTION_SHOP: 60.0,
 	BuildingTypes.GUILD_HALL: 150.0,
+	BuildingTypes.ARENA: 1000.0,
 }
 ## มีฮีโร่เท่านี้แล้วจึงมีคนเสนอสร้างหอกิลด์
 const GUILD_HEROES := 2
@@ -89,7 +90,7 @@ const DREAMERS: Dictionary[StringName, Minds.Dream] = {
 	BuildingTypes.TAVERN: Minds.Dream.FRIENDS, BuildingTypes.THEATER: Minds.Dream.FRIENDS, BuildingTypes.KITCHEN: Minds.Dream.EASY,
 	BuildingTypes.BAKERY: Minds.Dream.EASY, BuildingTypes.CARVER: Minds.Dream.MASTER, BuildingTypes.TAILOR: Minds.Dream.RICH,
 	BuildingTypes.ARMORY: Minds.Dream.HERO, BuildingTypes.GUARD_HALL: Minds.Dream.HERO, BuildingTypes.STOREHOUSE: Minds.Dream.RICH,
-	BuildingTypes.INFIRMARY: Minds.Dream.HERO, BuildingTypes.GUILD_HALL: Minds.Dream.HERO,
+	BuildingTypes.INFIRMARY: Minds.Dream.HERO, BuildingTypes.GUILD_HALL: Minds.Dream.HERO, BuildingTypes.ARENA: Minds.Dream.HERO,
 }
 
 ## ค่ายที่ยังไม่มีทาง หาที่สร้างห่างศาลากลางไม่เกินกี่ช่อง
@@ -525,6 +526,8 @@ func _propose_building() -> Dictionary:
 		choices.append(BuildingTypes.INFIRMARY)
 	if _sim.guild.enabled and _sim.heroes.count() >= GUILD_HEROES:
 		choices.append(BuildingTypes.GUILD_HALL)
+	if _sim.duels.enabled and _sim.duels.fought() > 0:
+		choices.append(BuildingTypes.ARENA)
 	if _sim.petitions.enabled:
 		# หัวหน้าหมู่บ้านเป็นคนขอเอง (Petitions.store_card)
 		choices.erase(BuildingTypes.STOREHOUSE)
@@ -565,6 +568,8 @@ func _propose_building() -> Dictionary:
 		if have == 0:
 			if type in [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD]:
 				reason = "เมืองเรายังไม่มี%sเลย ตอนนี้เสบียงเริ่มร่อยหรอ ขอสร้างตรงนี้ไว้หาอาหารให้ทุกคน" % bname
+			elif type == BuildingTypes.ARENA:
+				reason = "มีคนมาท้าดวลแล้ว %d ครั้ง เรายังยืนดูกันบนพื้นหญ้า ขอสร้างเวทีประลองตรงนี้ คนจะได้มาดูกันเยอะๆ และเงินเดิมพันของฝั่งที่ทายผิดเข้าคลังเมือง" % _sim.duels.fought()
 			elif type == BuildingTypes.STOREHOUSE:
 				reason = "คลังที่ศาลากลางเริ่มแน่นแล้ว (%d/%d) ขอสร้าง%sเพิ่มเพื่อเก็บของไม่ให้ล้น" % [peak_stock, town.stock.capacity, bname]
 			else:

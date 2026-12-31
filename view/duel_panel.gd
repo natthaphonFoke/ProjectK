@@ -234,12 +234,11 @@ func _clue_text() -> String:
 
 
 func _stakes_text() -> String:
-	var stake := _sim.duels.stake
-	var share := roundi(stake * Duels.CHAMPION_SHARE)
-	var text := "ชนะ เมืองได้ %d ตัวแทนได้ %d เหรียญ" % [stake - share, share]
-	if _sim.duels.is_scouted():
-		text += "\nสมาชิกกิลด์ได้เพิ่มอีก %d" % roundi(stake * Duels.GUILD_SHARE)
-	return text + "\nแพ้ เมืองเสีย %d เหรียญ" % _sim.duels.loss()
+	var duels := _sim.duels
+	var text := "กองกลาง %d เหรียญ  ผู้ท้า %d คลังเรา %d" % [duels.pot(), duels.stake, duels.loss()]
+	if duels.is_scouted():
+		text += "\nชนะแล้วกิลด์ให้รางวัลตัวแทนเพิ่ม %d" % roundi(duels.stake * Duels.GUILD_SHARE)
+	return text + "\nชนะได้ทั้งกอง แพ้เสียส่วนของเรา"
 
 
 func _fill_people() -> void:

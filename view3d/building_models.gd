@@ -63,6 +63,7 @@ const PAINTED_MODELS: Dictionary[StringName, StringName] = {
 	BuildingTypes.INFIRMARY: &"h_hospital",
 	BuildingTypes.POTION_SHOP: &"h_apothecary",
 	BuildingTypes.GUILD_HALL: &"h_guild_hall",
+	BuildingTypes.ARENA: &"h_arena",
 }
 ## อาคารเลเวล 1 และ 2 (tools/blender/levels.py) ชื่อ l<เลเวล>_<ชนิด> หลังที่ยังไม่มีใช้โมเดลเลเวล 3
 const LEVELS := preload("res://assets/models/levels.glb")
@@ -126,6 +127,7 @@ const WORK_COLORS: Dictionary[StringName, Array] = {
 	BuildingTypes.INFIRMARY: [Color("4e7a6d"), Color("9c6652")],
 	BuildingTypes.POTION_SHOP: [Color("8a5a78"), Color("a46b48")],
 	BuildingTypes.GUILD_HALL: [Color("8e433c"), Color("4f687a")],
+	BuildingTypes.ARENA: [Color("b03a34"), Color("4a78a8")],
 }
 ## หลังคาบอกว่าอาคารทำอะไร (เจ้าของสั่ง 31 ธ.ค.): น้ำเงินรักษา เขียวอาหาร แดงต่อสู้ เหลืองที่เหลือ บ้านคนเป็นส้มอิฐ ใช้กับเลเวล 2 และ 3
 ## โมเดลเลเวล 2 จดสีเดียวกันไว้ใน tools/blender/works.py
@@ -133,7 +135,7 @@ const ROOFS: Dictionary[StringName, Color] = {
 	BuildingTypes.TOWN_HALL: Color("e2be38"), BuildingTypes.STOREHOUSE: Color("d6b13c"), BuildingTypes.WOODCUTTER: Color("e0bf4a"), BuildingTypes.QUARRY: Color("d2ad40"), BuildingTypes.TAVERN: Color("e4b82e"), BuildingTypes.WEAVER: Color("e4c656"), BuildingTypes.CARVER: Color("d8b23a"), BuildingTypes.TAILOR: Color("e8c244"), BuildingTypes.BELL_HALL: Color("dcb634"), BuildingTypes.MINE: Color("cfa93c"), BuildingTypes.SMITHY: Color("d9ae34"), BuildingTypes.SCHOOL: Color("e6c24a"), BuildingTypes.CHAPEL: Color("dfb93e"), BuildingTypes.FOUNTAIN: Color("d8b648"), BuildingTypes.THEATER: Color("e2b436"), BuildingTypes.CASTLE: Color("dcb02e"),
 	BuildingTypes.FARM: Color("4f9a3c"), BuildingTypes.HUNTER: Color("3b8440"), BuildingTypes.FISHERY: Color("38966a"), BuildingTypes.ORCHARD: Color("68a83c"), BuildingTypes.BAKERY: Color("5aa044"), BuildingTypes.PASTURE: Color("4a9444"), BuildingTypes.KITCHEN: Color("3f8f4c"),
 	BuildingTypes.INFIRMARY: Color("3f76b8"), BuildingTypes.HERBALIST: Color("3f88b4"), BuildingTypes.POTION_SHOP: Color("3f5cb0"),
-	BuildingTypes.TRAINING_YARD: Color("a03436"), BuildingTypes.WATCHTOWER: Color("a83a38"), BuildingTypes.ARMORY: Color("96323a"), BuildingTypes.GUARD_HALL: Color("a23c3e"), BuildingTypes.GUILD_HALL: Color("b0403a"),
+	BuildingTypes.TRAINING_YARD: Color("a03436"), BuildingTypes.WATCHTOWER: Color("a83a38"), BuildingTypes.ARMORY: Color("96323a"), BuildingTypes.GUARD_HALL: Color("a23c3e"), BuildingTypes.GUILD_HALL: Color("b0403a"), BuildingTypes.ARENA: Color("b03a34"),
 }
 ## บ้านที่ยกระดับแล้ว หลังคาสีสดและบานหน้าต่างเด่น
 const FINE_COLORS: Array[Array] = [
@@ -147,7 +149,7 @@ const GRAND_COLORS: Array[Array] = [
 ## พื้นบ้านอยู่ระหว่างความสูงเฉลี่ยกับจุดสูงสุดใต้เรือน 0 ถึง 1
 const HOME_RISE := 0.75
 ## ลานโล่งในรั้ว ไม่มีผนังรอบ พื้นสึกตาม GroundView.WEARS แทน
-const OPEN_YARDS: Array[StringName] = [BuildingTypes.PASTURE, BuildingTypes.TRAINING_YARD]
+const OPEN_YARDS: Array[StringName] = [BuildingTypes.PASTURE, BuildingTypes.TRAINING_YARD, BuildingTypes.ARENA]
 
 static var _glow := 0.0
 static var _materials: Dictionary[BaseMaterial3D, bool] = {}

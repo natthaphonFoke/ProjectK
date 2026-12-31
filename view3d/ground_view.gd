@@ -29,7 +29,7 @@ const WORK_WEAR := 0.66
 const WEARS: Dictionary[StringName, float] = {
 	BuildingTypes.STOREHOUSE: WORK_WEAR, BuildingTypes.WOODCUTTER: WORK_WEAR, BuildingTypes.QUARRY: WORK_WEAR, BuildingTypes.HUNTER: WORK_WEAR, BuildingTypes.FISHERY: WORK_WEAR,
 	BuildingTypes.WEAVER: WORK_WEAR, BuildingTypes.MINE: WORK_WEAR, BuildingTypes.SMITHY: WORK_WEAR, BuildingTypes.WATCHTOWER: WORK_WEAR,
-	BuildingTypes.PASTURE: 0.40, BuildingTypes.ORCHARD: 0.35, BuildingTypes.SCHOOL: 0.40, BuildingTypes.TRAINING_YARD: 0.62, BuildingTypes.CASTLE: 0.5}
+	BuildingTypes.PASTURE: 0.40, BuildingTypes.ORCHARD: 0.35, BuildingTypes.SCHOOL: 0.40, BuildingTypes.TRAINING_YARD: 0.62, BuildingTypes.ARENA: 0.62, BuildingTypes.CASTLE: 0.5}
 
 ## ผืนดินหลายแบบ มีในแนวภาพวาดเท่านั้น
 var soils: Soils
@@ -393,7 +393,8 @@ func _paint_yards() -> void:
 		for building: Building in _sim.town.buildings.values():
 			if WEARS.has(building.type) or building.level < BuildingLevels.LAST:
 				for cell in building.cells():
-					_wear(cell, WEARS.get(building.type, WORK_WEAR))
+					# ในรั้วเวทีเป็นทราย ไม่มีหญ้าโผล่
+					_wear(cell, 1.0 if _sim.town.is_arena_floor(cell) else WEARS.get(building.type, WORK_WEAR))
 	if _sim.town.era > 0:
 		# ลานของเมืองปูแผ่นหินใหญ่ ต่างจากถนนที่ปูหินก้อน
 		var kinds := _sim.town.street_kinds()

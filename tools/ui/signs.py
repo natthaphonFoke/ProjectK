@@ -69,6 +69,11 @@ def training_yard(p):
     for s in (1,-1):
         x=lambda v: 50+s*v
         p.line([(x(-34),12),(x(22),70)],9); p.line([(x(8),80),(x(32),56)],7); p.line([(x(24),72),(x(36),86)],8)
+def arena(p):
+    p.el(6,46,94,92); p.el(18,54,82,84,1)
+    for s in (1,-1):
+        x=lambda v: 50+s*v
+        p.line([(x(-26),6),(x(14),58)],8); p.line([(x(2),62),(x(24),44)],6)
 def pasture(p):
     for x,y,r in ((36,46,18),(54,38,18),(70,48,17),(44,60,17),(62,60,17)): p.el(x-r,y-r,x+r,y+r)
     p.el(8,34,34,64); p.line([(38,70),(38,90)],7); p.line([(66,70),(66,90)],7); p.el(15,44,21,50,1)
@@ -102,7 +107,7 @@ KIND = {'town_hall': TOWN, 'castle': TOWN, 'storehouse': TOWN, 'guild_hall': TOW
         'farm': FOOD, 'hunter': FOOD, 'fishery': FOOD, 'orchard': FOOD, 'pasture': FOOD, 'bakery': FOOD, 'kitchen': FOOD,
         'woodcutter': WORK, 'quarry': WORK, 'mine': WORK, 'smithy': WORK, 'weaver': WORK, 'carver': WORK, 'tailor': WORK, 'armory': WORK,
         'school': CARE, 'infirmary': CARE, 'herbalist': CARE, 'potion_shop': CARE, 'chapel': CARE,
-        'tavern': FUN, 'theater': FUN, 'watchtower': GUARD, 'guard_hall': GUARD, 'training_yard': GUARD, 'bell_hall': GUARD}
+        'tavern': FUN, 'theater': FUN, 'watchtower': GUARD, 'guard_hall': GUARD, 'training_yard': GUARD, 'arena': GUARD, 'bell_hall': GUARD}
 
 
 def badge(kind):

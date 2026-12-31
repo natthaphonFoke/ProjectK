@@ -45,6 +45,10 @@ const CROWD_RANGE := 34.0
 const CROWD_RING := Vector2(1.9, 4.3)
 ## ลานดวลกว้างจากกลางกี่ช่อง
 const RING := 2
+## คนดูรอบรั้วเวทีประลอง นับจากกลางเวที มาได้มากสุดกี่คนและวางได้มากสุดกี่เหรียญ ตามเลเวล (ไม้ หิน) ช่องแรกไม่ใช้
+const ARENA_RING := Vector2(2.6, 5.2)
+const ARENA_CROWD: Array[int] = [0, 18, 18, 28]
+const ARENA_BET: Array[int] = [0, 7, 7, 12]
 
 ## ผู้ท้าเก่งจนคนที่เก่งที่สุดของเมืองชนะได้ราวเท่านี้ คนที่มาแก้มือเก่งกว่าคนที่มาครั้งแรก
 const FIRST_CHANCE := 0.64
@@ -57,11 +61,20 @@ const REVENGE_CHANCE := 0.6
 ## แพ้เพราะโดนชนะทางแล้วเปลี่ยนท่าครั้งหน้า
 const LEARN_CHANCE := 0.6
 
-## เดิมพันตามเงินของเมือง แพ้เสียครึ่งเดียว ตัวแทนที่ชนะได้ส่วนแบ่ง
+## เดิมพันของผู้ท้าตามเงินของเมือง คลังเมืองวางเท่ากัน รวมเป็นกองกลางที่ฝั่งชนะได้ทั้งกอง
 const STAKE_SHARE := 0.06
 const STAKE := Vector2i(12, 60)
-const LOSS_SHARE := 0.5
-const CHAMPION_SHARE := 0.35
+## คนดูวางเงินเป็นส่วนของเงินในกระเป๋า มากสุดเท่านี้ มีเวทีแล้วกล้าวางมากขึ้น
+const BET_SHARE := 0.12
+const MOST_BET := 4
+## เชียร์คนบ้านเดียวกันมากกว่าโอกาสชนะจริง ยิ่งเป็นเพื่อนยิ่งเชียร์
+const HOME_CHEER := 0.12
+const FRIEND_CHEER := 0.3
+## คนทายถูกได้รางวัลเท่านี้ของเงินที่วาง จ่ายจากเงินฝั่งแพ้ไม่เกินครึ่ง ที่เหลือเข้าคลังเมือง
+const PRIZE := 0.5
+const MOST_PRIZE := 0.5
+## เริ่มสู้ไปไม่เกินเท่านี้ยังวางเงินทัน วัดจากแรงที่เหลือของฝั่งที่น้อยกว่า
+const BETS_OPEN := 0.7
 ## กิลด์เพิ่มเงินรางวัลให้ตัวแทนที่เป็นสมาชิก
 const GUILD_SHARE := 0.35
 const WIN_VALOR := 7.0
@@ -85,6 +98,10 @@ var guest: Rival
 var champion := 0
 var stance := Bout.Stance.PRESS
 var stake := 0
+## เงินที่คลังเมืองวางไปแล้ว 0 ถ้ายังไม่รับคำท้า
+var ante := 0
+## เดิมพันของคนดู หมายเลขคน -> [ฝั่ง 0 เรา 1 ผู้ท้า, เหรียญ]
+var bets: Dictionary[int, Array] = {}
 ## ผู้ท้าออมมือเหลือแรงเท่านี้ 1 คือเต็มแรง
 var ease := 1.0
 var time_left := 0.0
@@ -182,6 +199,8 @@ func send(place: Region.Place) -> bool:
 	_match_strength()
 	stake = clampi(roundi(_sim.trade.coins * STAKE_SHARE), STAKE.x, STAKE.y)
 	champion = 0
+	ante = 0
+	bets.clear()
 	bout = null
 	state = State.COMING
 	time_left = MOST_WALK
@@ -238,9 +257,48 @@ static func answer_to(theirs: int) -> Bout.Stance:
 	return Bout.Stance.PRESS
 
 
-## เงินที่ได้ถ้าชนะและที่เสียถ้าแพ้
+## เงินที่คลังเมืองวางสมทบ เท่ากับของผู้ท้า หรือเท่าที่มี
 func loss() -> int:
-	return mini(roundi(stake * LOSS_SHARE), _sim.trade.coins)
+	return ante if state in [State.GATHERING, State.FIGHTING, State.BOWING] else mini(stake, _sim.trade.coins)
+
+
+## กองกลางทั้งกอง ชนะได้หมด แพ้เสียหมด
+func pot() -> int:
+	return stake + loss()
+
+
+## เงินที่คนดูวางข้างนี้ x คือกี่คน y คือกี่เหรียญ
+func backing(side: int) -> Vector2i:
+	var sum := Vector2i.ZERO
+	for bet: Array in bets.values():
+		if bet[0] == side:
+			sum += Vector2i(1, bet[1])
+	return sum
+
+
+## ดวลจบไปแล้วกี่ครั้ง
+func fought() -> int:
+	var count := 0
+	for rival: Rival in rivals.values():
+		count += rival.won + rival.lost
+	return count
+
+
+## เวทีประลองที่ใช้ได้ null ถ้ายังไม่มี
+func arena() -> Building:
+	for building: Building in _sim.town.buildings.values():
+		if building.type == BuildingTypes.ARENA and building.is_open():
+			return building
+	return null
+
+
+func is_in_arena() -> bool:
+	return ring != Town.NOWHERE and _sim.town.is_arena_floor(ring)
+
+
+## เวทีที่ดวลครั้งนี้ใช้ null ถ้าสู้กันบนลานดิน
+func _stage() -> Building:
+	return arena() if is_in_arena() else null
 
 
 func accept(who: Villager, with: Bout.Stance) -> bool:
@@ -248,6 +306,8 @@ func accept(who: Villager, with: Bout.Stance) -> bool:
 		return false
 	champion = who.id
 	stance = with
+	ante = mini(stake, _sim.trade.coins)
+	_sim.trade.earn(-ante)
 	state = State.GATHERING
 	time_left = MOST_WAIT
 	_call_champion(who)
@@ -266,6 +326,7 @@ func refuse() -> void:
 
 ## มีภัยหรือตัวแทนมาไม่ได้ ยกเลิกโดยไม่มีใครแพ้
 func call_off() -> void:
+	_give_back()
 	called_off.emit(guest)
 	_leave()
 
@@ -306,6 +367,7 @@ func advance(villager: Villager, _delta: float) -> void:
 		return
 	if villager.task == Villager.Task.GO_TO_CHEER:
 		villager.task = Villager.Task.CHEER
+		_bet(villager)
 
 
 func crowd() -> Array[Villager]:
@@ -323,9 +385,11 @@ func _call_champion(who: Villager) -> void:
 func _call_crowd() -> void:
 	var seats: Array[Vector2i] = []
 	var center := middle()
-	for cell in Town.cells_in(Rect2i(ring, Vector2i.ONE).grow(ceili(CROWD_RING.y) + 1)):
+	var is_staged := _stage() != null
+	var reach := ARENA_RING if is_staged else CROWD_RING
+	for cell in Town.cells_in(Rect2i(ring, Vector2i.ONE).grow(ceili(reach.y) + 1)):
 		var far := center.distance_to(cell)
-		if far >= CROWD_RING.x and far <= CROWD_RING.y and _sim.pathfinder.is_reachable(ring, cell) and not _sim.town.decor_at(cell):
+		if far >= reach.x and far <= reach.y and not _sim.town.is_arena_floor(cell) and _sim.pathfinder.is_reachable(ring, cell) and not _sim.town.decor_at(cell):
 			seats.append(cell)
 	seats.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return center.distance_squared_to(a) < center.distance_squared_to(b))
 	var near := _sim.villagers.filter(func(who: Villager) -> bool:
@@ -337,7 +401,7 @@ func _call_crowd() -> void:
 		return first < second if first != second else a.id < b.id)
 	var free := near.filter(func(who: Villager) -> bool:
 		return who.task == Villager.Task.NONE or who.task in Leisure.TASKS or who.task in Neighbors.TASKS or who.task in Heroes.TASKS or who.task == Villager.Task.LOAF)
-	var called := free.slice(0, MOST_CROWD)
+	var called := free.slice(0, ARENA_CROWD[_stage().level] if is_staged else MOST_CROWD)
 	for who: Villager in near:
 		if called.size() >= FEWEST_CROWD:
 			break
@@ -349,6 +413,51 @@ func _call_crowd() -> void:
 		who.task = Villager.Task.GO_TO_CHEER
 		who.work_cell = seats[i]
 		who.walk_to(seats[i], _sim.pathfinder)
+
+
+# ===== เดิมพัน
+
+## มาถึงแล้วเลือกข้างจากฝีมือที่เห็นกับความผูกพัน แล้ววางเงินส่วนน้อยของที่มี
+func _bet(who: Villager) -> void:
+	if bets.has(who.id) or bout != null and minf(bout.health[0], bout.health[1]) < BETS_OPEN:
+		return
+	var hero := _sim.battle.villager(champion)
+	var coins := clampi(roundi(who.purse * BET_SHARE), 0, ARENA_BET[_stage().level] if _stage() else MOST_BET)
+	if hero == null or coins <= 0:
+		return
+	var lean := chance_of(hero, stance) + HOME_CHEER + (FRIEND_CHEER if hero in _sim.bonds.friends_of(who) else 0.0)
+	who.purse -= coins
+	bets[who.id] = [0 if _luck(100 + who.id) < lean else 1, coins]
+
+
+## จ่ายคนทายถูกจากเงินฝั่งแพ้ ที่เหลือเข้าคลังเมือง
+func _settle_bets(side: int) -> Dictionary:
+	var won := backing(side)
+	var lost := backing(1 - side)
+	var most := floori(lost.y * MOST_PRIZE)
+	var rate := minf(PRIZE, most / float(maxi(won.y, 1)))
+	var paid := 0
+	for id: int in bets:
+		var who := _sim.battle.villager(id)
+		if who and bets[id][0] == side:
+			var prize := mini(roundi(bets[id][1] * rate), most - paid)
+			paid += prize
+			who.purse += int(bets[id][1]) + prize
+	bets.clear()
+	_sim.trade.earn(lost.y - paid)
+	return {"right": won.x, "wrong": lost.x, "paid": paid, "town": lost.y - paid}
+
+
+## ยกเลิก ทุกคนได้เงินคืนครบ
+func _give_back() -> void:
+	for id: int in bets:
+		var who := _sim.battle.villager(id)
+		if who:
+			who.purse += int(bets[id][1])
+	bets.clear()
+	if ante:
+		_sim.trade.earn(ante)
+	ante = 0
 
 
 # ===== ดวล
@@ -387,22 +496,21 @@ func _fight(delta: float) -> void:
 
 func _finish(who: Villager, is_won: bool) -> void:
 	var rival := guest
-	var coins := 0
+	var pool := pot()
+	var coins := stake if is_won else -ante
 	var share := 0
+	var betting := _settle_bets(0 if is_won else 1)
+	ante = 0
 	if is_won:
-		share = roundi(stake * CHAMPION_SHARE)
-		coins = stake - share
 		if Guild.is_member(who) and is_scouted():
-			share += roundi(stake * GUILD_SHARE)
+			share = roundi(stake * GUILD_SHARE)
 		who.purse += share
-		_sim.trade.earn(coins)
+		_sim.trade.earn(pool)
 		_sim.heroes.fame += 1
 		_sim.guild.credit(who, Guild.DUEL_GLORY)
 		who.deeds[Battle.Deed.DUEL_WON] = who.deeds.get(Battle.Deed.DUEL_WON, 0) + 1
 		_sim.memories.record(who, Memories.Kind.DUEL_WON, rival.title())
 	else:
-		coins = -loss()
-		_sim.trade.earn(coins)
 		_sim.memories.record(who, Memories.Kind.DUEL_LOST, rival.title())
 	who.health = maxf(who.health - (WIN_HURT if is_won else LOSS_HURT), minf(who.health, LEAST_HEALTH))
 	_sim.heroes.gain(who, WIN_VALOR if is_won else LOSS_VALOR)
@@ -420,7 +528,7 @@ func _finish(who: Villager, is_won: bool) -> void:
 		rival.stance = answer_to(stance)
 	rival.last = {"name": who.name, "won": not is_won, "day": _sim.day()}
 	var result := {"duel": true, "won": is_won, "place": rival.place, "rival": rival.title(), "hero": rival.who.hero, "level": Heroes.level_of(rival.who),
-		"champion": {"id": who.id, "name": who.name}, "stance": stance, "theirs": used, "coins": coins, "share": share, "wins": rival.lost, "losses": rival.won}
+		"champion": {"id": who.id, "name": who.name}, "stance": stance, "theirs": used, "coins": coins, "share": share, "pot": pool, "bets": betting, "wins": rival.lost, "losses": rival.won}
 	_sim.chronicle.add(Chronicle.Kind.DUEL, headline(result), result)
 	state = State.BOWING
 	time_left = BOW_SECONDS
@@ -433,10 +541,21 @@ static func headline(result: Dictionary) -> String:
 		else "%s แพ้ดวลให้ %s จาก%s" % [result.champion.name, result.rival, Region.NAMES[result.place]]
 
 
+## เงินที่ได้หรือเสีย รวมเงินเดิมพันของคนดูที่เข้าคลัง บันทึกเก่าไม่มีกองกลาง
+static func money_text(result: Dictionary) -> String:
+	var text := "คลังได้กองกลาง %d เหรียญ" % result.get("pot", result.coins) if result.won else "คลังเสียเดิมพัน %d เหรียญ" % -result.coins
+	if result.share > 0:
+		text += " กิลด์ให้รางวัลตัวแทน %d" % result.share
+	var betting: Dictionary = result.get("bets", {})
+	if betting.get("town", 0) > 0:
+		text += " และได้จากคนที่ทายผิดอีก +%d" % betting.town
+	return text
+
+
 ## หนึ่งถึงสองประโยคสำหรับพงศาวดาร
 static func story_of(result: Dictionary) -> String:
 	var ways := "%s เลือก%s อีกฝ่าย%s" % [result.champion.name, Bout.STANCE_NAMES[result.stance], Bout.STANCE_NAMES[result.theirs]]
-	var money := "เมืองได้ %d เหรียญ ตัวแทนได้ %d" % [result.coins, result.share] if result.won else "เมืองเสียเดิมพัน %d เหรียญ" % -result.coins
+	var money := money_text(result)
 	return "%s  %s  เจอกันแล้ว %d ครั้ง เมืองเราชนะ %d" % [ways, money, result.wins + result.losses, result.wins]
 
 
@@ -527,6 +646,15 @@ func _find_ring() -> void:
 	var halls := _sim.town.hall_cells().filter(_sim.pathfinder.is_walkable)
 	if halls.is_empty():
 		return
+	var stage := arena()
+	if stage:
+		var floor: Array[Vector2i] = stage.cells().filter(func(cell: Vector2i) -> bool: return _sim.town.is_arena_floor(cell) and _sim.pathfinder.is_reachable(halls[0], cell))
+		floor.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return stage.middle().distance_squared_to(a) < stage.middle().distance_squared_to(b))
+		for cell in floor:
+			if cell + Vector2i.RIGHT in floor:
+				ring = cell
+				spot = cell + Vector2i.RIGHT
+				return
 	var hall := _sim.guild.hall()
 	var center := _sim.world.heart + Vector2i(0, 4)
 	if hall:
@@ -567,7 +695,7 @@ func map_changed() -> void:
 
 func to_data() -> Dictionary:
 	return {"enabled": enabled, "state": state, "next_tick": next_tick, "rivals": rivals.values().map(func(rival: Rival) -> Dictionary: return rival.to_data()),
-		"guest": guest.place if guest else -1, "champion": champion, "stance": stance, "stake": stake, "ease": ease, "time_left": time_left,
+		"guest": guest.place if guest else -1, "champion": champion, "stance": stance, "stake": stake, "ante": ante, "bets": bets, "ease": ease, "time_left": time_left,
 		"bout": bout.to_data() if bout else {}, "ring": ring, "spot": spot, "exit": _exit}
 
 
@@ -583,6 +711,8 @@ func load_data(data: Dictionary) -> void:
 	champion = data.get("champion", 0)
 	stance = data.get("stance", Bout.Stance.PRESS)
 	stake = data.get("stake", 0)
+	ante = data.get("ante", 0)
+	bets.assign(data.get("bets", {}))
 	ease = data.get("ease", 1.0)
 	time_left = data.get("time_left", 0.0)
 	var saved_bout: Dictionary = data.get("bout", {})

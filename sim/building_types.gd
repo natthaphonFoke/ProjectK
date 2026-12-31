@@ -35,6 +35,7 @@ const GUARD_HALL := &"guard_hall"
 const INFIRMARY := &"infirmary"
 const GUILD_HALL := &"guild_hall"
 const POTION_SHOP := &"potion_shop"
+const ARENA := &"arena"
 const RAMPART := &"rampart"
 
 ## กำแพงหน้าเมืองยาวได้ตั้งแต่เท่านี้ถึงเท่านี้ (ช่อง) ราคาใน COSTS เป็นของความยาวปกติ
@@ -77,6 +78,7 @@ const NAMES: Dictionary[StringName, String] = {
 	INFIRMARY: "โรงหมอ",
 	GUILD_HALL: "หอกิลด์",
 	POTION_SHOP: "ร้านขายยา",
+	ARENA: "เวทีประลอง",
 	RAMPART: "กำแพงหน้าเมือง",
 }
 
@@ -113,18 +115,19 @@ const SIZES: Dictionary[StringName, int] = {
 	INFIRMARY: 3,
 	GUILD_HALL: 3,
 	POTION_SHOP: 3,
+	ARENA: 5,
 	RAMPART: WALL_DEPTH,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
 const BUILDABLE: Array[StringName] = [COTTAGE, STOREHOUSE, WOODCUTTER, QUARRY, FARM, HUNTER, FISHERY, ORCHARD, TRAINING_YARD, BAKERY, PASTURE, WEAVER, TAVERN,
-	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, THEATER, WATCHTOWER, CASTLE, KITCHEN, CARVER, TAILOR, ARMORY, HERBALIST, BELL_HALL, GUARD_HALL, INFIRMARY, GUILD_HALL, POTION_SHOP, RAMPART]
+	MINE, SMITHY, SCHOOL, CHAPEL, FOUNTAIN, THEATER, WATCHTOWER, CASTLE, KITCHEN, CARVER, TAILOR, ARMORY, HERBALIST, BELL_HALL, GUARD_HALL, INFIRMARY, GUILD_HALL, POTION_SHOP, ARENA, RAMPART]
 ## สร้างได้ตั้งแต่ยุคไหน (Eras.Era) ที่ไม่มีในนี้สร้างได้ตั้งแต่เริ่ม
 const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL: 1, FOUNTAIN: 1, THEATER: 1, WATCHTOWER: 1, CASTLE: 2, ARMORY: 1, GUARD_HALL: 1, GUILD_HALL: 1}
 ## เปิดเมื่อเมืองคิดค้นได้เอง ไม่ขึ้นกับยุค (Unlocks)
-const DISCOVERED: Array[StringName] = [POTION_SHOP]
+const DISCOVERED: Array[StringName] = [POTION_SHOP, ARENA]
 ## สร้างได้หลังเดียว
-const SINGLE: Array[StringName] = [TOWN_HALL, CASTLE, GUILD_HALL, RAMPART]
+const SINGLE: Array[StringName] = [TOWN_HALL, CASTLE, GUILD_HALL, ARENA, RAMPART]
 
 ## ค่าก่อสร้าง ถนนสร้างฟรี
 const COSTS: Dictionary[StringName, Dictionary] = {
@@ -160,6 +163,7 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	INFIRMARY: {Goods.Kind.WOOD: 45, Goods.Kind.STONE: 40},
 	GUILD_HALL: {Goods.Kind.WOOD: 60, Goods.Kind.STONE: 35, Goods.Kind.CLOTH: 4},
 	POTION_SHOP: {Goods.Kind.WOOD: 40, Goods.Kind.STONE: 30},
+	ARENA: {Goods.Kind.WOOD: 50, Goods.Kind.STONE: 30},
 	RAMPART: {Goods.Kind.WOOD: 60, Goods.Kind.STONE: 105},
 }
 ## แรงงานก่อสร้าง หน่วยเป็นวินาทีของหนึ่งคน
@@ -195,6 +199,7 @@ const LABOR: Dictionary[StringName, float] = {
 	INFIRMARY: 130.0,
 	GUILD_HALL: 140.0,
 	POTION_SHOP: 110.0,
+	ARENA: 120.0,
 	RAMPART: 320.0,
 }
 
@@ -239,6 +244,7 @@ const HINTS: Dictionary[StringName, String] = {
 	INFIRMARY: "ผู้ดูแลทำแผลและคลายความเหนื่อย มียาจากโรงปรุงยาแล้วแผลหายไวขึ้นเกือบสามเท่า คนไม่มีเงินรักษาฟรี",
 	GUILD_HALL: "คนกล้ามาสมัครเอง ล้มศัตรูแล้วได้เงินรางวัลและตราที่สูงขึ้น กิลด์สืบทางของผู้ท้าดวลให้และเพิ่มเงินรางวัลเมื่อชนะ",
 	POTION_SHOP: "ขายยาที่โรงปรุงยาทำได้ให้ชาวบ้านและนักสู้พกไว้ใช้เอง เงินเข้าเมือง ต้องมีคนขายประจำ",
+	ARENA: "ผู้ท้าดวลมาสู้กันที่นี่ คนมามุงได้มากขึ้นและกล้าวางเดิมพันมากขึ้น เงินของฝั่งที่ทายผิดเข้าคลังเมือง",
 	RAMPART: "กดค้างแล้วลากเป็นแนวขวางทางที่ภัยมา ได้กำแพง ประตู หอคอยสังเกตที่เตือนภัยแต่ไกล และหอธนูยิงช่วย พวกที่มาทางนี้ต้องพังประตูก่อน เริ่มเป็นไม้แล้วแข็งแรงขึ้นตามเมือง",
 	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",
 }
@@ -332,3 +338,12 @@ static func refund_of(type: StringName, level := BuildingLevels.LAST) -> Diction
 	for kind in refund:
 		refund[kind] /= 2
 	return refund
+
+
+## ลานทรายในเวทีประลองกับช่องประตูด้านหน้า คนเดินเข้าได้ ที่เหลือเป็นรั้วและที่นั่ง
+const ARENA_FLOOR := 1.6
+const ARENA_GATE := 0.6
+
+
+static func is_arena_floor(at: Vector2) -> bool:
+	return maxf(absf(at.x), absf(at.y)) <= ARENA_FLOOR or absf(at.x) <= ARENA_GATE and at.y > 0.0
