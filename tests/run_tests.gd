@@ -9700,8 +9700,15 @@ func test_brooks_wind_through_the_land() -> void:
 			var old := sim.to_data()
 			for saved: Dictionary in old.town.brooks:
 				saved.erase("bent")
-				var blocky := PackedVector2Array()
-				for point: Vector2 in saved.points:
-					blocky.append(point.round())
-				saved.points = blocky
+				# แนวเดิม: เดินตามช่องห้ามเฉียง แล้วลบมุมเล็กน้อย
+				var from: int = saved.fall + 5 if saved.fall >= 0 else 0
+				var steps := PackedVector2Array([saved.points[from]])
+				for i in range(from + 4, saved.points.size(), 4):
+					var next: Vector2 = saved.points[i].round()
+					steps.append(Vector2(next.x, steps[-1].y))
+					steps.append(next)
+				steps.append(saved.points[-1])
+				for i in 3:
+					steps = Brooks._soften(steps)
+				saved.points = saved.points.slice(0, from) + Brooks.even(steps)
 			brooks = Simulation.from_data(old).town.brooks

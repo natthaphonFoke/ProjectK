@@ -240,15 +240,24 @@ func _bend_old(brook: Brook) -> void:
 		return
 	var way: Array[Vector2i] = []
 	for i in range(from, brook.points.size(), 4):
-		way.append(Vector2i(brook.points[i].round()))
+		var cell := Vector2i(brook.points[i].round())
+		if cell not in way:
+			way.append(cell)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(way[0])
 	var line := _meander(way, rng)
 	line[0] = brook.points[from]
-	line.append(brook.points[-1])
+	line[-1] = brook.points[-1]
 	for i in 3:
 		line = _soften(line)
 	brook.points = brook.points.slice(0, from) + even(line)
+	# ลบมุมตรงรอยต่อของท่อนเดิมกับท่อนที่ดัดใหม่
+	for turn in 3:
+		var eased := brook.points.duplicate()
+		for i in range(maxi(brook.fall + 3, 2), brook.points.size() - 2):
+			eased[i] = (brook.points[i - 2] + brook.points[i - 1] + brook.points[i] + brook.points[i + 1] + brook.points[i + 2]) / 5.0
+		brook.points = eased
+	brook.points = brook.points.slice(0, maxi(brook.fall + 1, 0)) + even(brook.points.slice(maxi(brook.fall + 1, 0)))
 
 
 func _is_dry(cell: Vector2i, level: int) -> bool:
