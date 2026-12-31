@@ -139,11 +139,11 @@ var turned := -1
 var brush := 2
 ## ทางที่เลือกวางได้: ชื่อ ผิวทาง ความกว้างเป็นช่อง และความกว้างตอนลากเป็นเส้นอิสระ (0 คือวางตามช่องเสมอ)
 ## ทางเล็กมาก่อนเพราะพอดีกับตัวคน
-const ROADS: Array[Array] = [["ทางดิน", Streets.Way.PATH, 1, 1.0], ["ทางขอบไม้", Streets.Way.LOGS, 1, 1.0], ["ทางหินฝังหญ้า", Streets.Way.GRAVEL, 1, 1.0], ["ถนนหินเมือง", Streets.Way.COBBLE, 1, 1.0], ["ถนนหินกว้าง 2 ช่อง", Streets.Way.COBBLE, 2, 2.0], ["ลานหินกว้าง 3 ช่อง", Streets.Way.COBBLE, 3, 0.0], ["ทางขอนไม้ผ่าครึ่ง", Streets.Way.PLANKS, 1, 0.9], ["ทางหินฝังหญ้า", Streets.Way.STEPS, 1, 0.9], ["ถนนหินเมือง", Streets.Way.BRICK, 1, 1.15]]
+const ROADS: Array[Array] = [["ทางดิน", Streets.Way.PATH, 1, 1.0], ["ทางดิน", Streets.Way.LOGS, 1, 1.0], ["ทางหินฝังหญ้า", Streets.Way.GRAVEL, 1, 1.0], ["ถนนหินเมือง", Streets.Way.COBBLE, 1, 1.0], ["ถนนหินกว้าง 2 ช่อง", Streets.Way.COBBLE, 2, 2.0], ["ลานหินกว้าง 3 ช่อง", Streets.Way.COBBLE, 3, 0.0], ["ทางขอนไม้ผ่าครึ่ง", Streets.Way.PLANKS, 1, 0.9], ["ทางหินฝังหญ้า", Streets.Way.STEPS, 1, 0.9], ["ถนนหินเมือง", Streets.Way.BRICK, 1, 1.15]]
 ## จุดของเส้นที่ลากห่างกันอย่างน้อยเท่านี้ช่อง และเมาส์ที่ย้อนมาใกล้เส้นเดิมเท่านี้คือลบปลาย
 const TRAIL_STEP := 0.15
 const TRAIL_BACK := 0.2
-var road_choice := 1
+var road_choice := 0
 ## ขนาดของทาง 1 เล็ก 2 กลาง 3 ใหญ่ เปลี่ยนด้วย R
 var road_size := 1
 const MAX_ROAD_SIZE := 3

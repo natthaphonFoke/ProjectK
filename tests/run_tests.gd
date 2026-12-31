@@ -411,8 +411,7 @@ func test_player_draws_a_road() -> void:
 	build._release()
 	check(sim.town.lines.size() == 1 and sim.town.road_cells().size() >= 6, "the road is laid as one line")
 	check(RoadLine.length_of(sim.town.lines[0].points) < 8.5, "without the part taken back")
-	# ทางขอบไม้เลือกได้ ลานกว้างและโหมดตามช่องยังวางเป็นช่อง
-	check(BuildController.ROADS.any(func(road: Array) -> bool: return road[1] == Streets.Way.LOGS), "log-edged paths can be chosen")
+	# ลานกว้างและโหมดตามช่องยังวางเป็นช่อง
 	build.on_grid = true
 	check(build.planned_line() == null, "on the grid there is no free line")
 	mouse[0] = Vector2(6, 10)
@@ -6986,9 +6985,10 @@ func test_player_paints_trees() -> void:
 	build.free()
 
 
-## หมวดทางเดินมีสี่แบบ ทางดินเกิดเองจึงไม่มีในเมนู ขนาดเปลี่ยนด้วย R
+## หมวดทางเดินมีสี่แบบ ทางขอบไม้ของเซฟเก่ากลายเป็นทางดิน ขนาดเปลี่ยนด้วย R
 func test_the_road_menu_is_short() -> void:
-	check(BuildBar.MAIN_ROADS.map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.LOGS, Streets.Way.PLANKS, Streets.Way.STEPS, Streets.Way.COBBLE], "wood edge, half logs, stones in grass, town street")
+	check(BuildBar.MAIN_ROADS.map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.PLANKS, Streets.Way.STEPS, Streets.Way.COBBLE], "dirt, half logs, stones in grass, town street")
+	check(Streets.look_of(Streets.Way.LOGS) == Streets.Way.PATH, "log edges became plain dirt")
 	for way: Streets.Way in Streets.LOOKS:
 		check(GroundView.WAYS[way] == GroundView.WAYS[Streets.look_of(way)], "an old road looks like the new one")
 	var build := BuildController.new()
@@ -6997,7 +6997,7 @@ func test_the_road_menu_is_short() -> void:
 	var key := InputEventKey.new()
 	key.pressed = true
 	key.physical_keycode = KEY_R
-	for wanted: Array in [[1, 1.0, 1], [6, 0.9, 1], [3, 1.0, 1]]:
+	for wanted: Array in [[0, 1.0, 1], [6, 0.9, 1], [3, 1.0, 1]]:
 		build.road_size = 1
 		build.select_road(wanted[0])
 		check(is_equal_approx(build.line_width, wanted[1]) and build.road_width == wanted[2], "road %d starts narrow" % wanted[0])

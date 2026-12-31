@@ -11,7 +11,7 @@ const REFRESH_SECONDS := 0.3
 const LINES: Array[Color] = [Kit.LINE_AMBER, Kit.LINE_RED, Kit.LINE_BROWN, Kit.LINE_RED, Kit.LINE_BLUE, Kit.LINE_GREEN, Kit.LINE_BROWN, Kit.LINE_BROWN, Kit.LINE_AMBER, Kit.LINE_GREEN]
 const TOPICS: Array[String] = ["เรื่องค้าขาย", "เรื่องด่วน", "ชาวบ้านขอมา", "เรื่องต่อสู้", "คาราวานค้าขาย", "ชาวบ้านขออาชีพ", "ชาวบ้านขอทาง", "ชาวบ้านขอปูทาง", "คลังใกล้เต็ม", "ดูแลคนในหมู่บ้าน"]
 ## ภาพของทางแต่ละแบบ ใช้ใบเดียวกับสมุดก่อสร้าง
-const WAY_CARDS: Dictionary[Streets.Way, int] = {Streets.Way.LOGS: 1, Streets.Way.PLANKS: 6, Streets.Way.STEPS: 7, Streets.Way.COBBLE: 3}
+const WAY_CARDS: Dictionary[Streets.Way, int] = {Streets.Way.PATH: 0, Streets.Way.LOGS: 0, Streets.Way.PLANKS: 6, Streets.Way.STEPS: 7, Streets.Way.COBBLE: 3}
 ## หน้าคนขอที่โชว์ได้กี่คน
 const MOST_FACES := 4
 

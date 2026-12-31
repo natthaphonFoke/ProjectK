@@ -190,7 +190,12 @@ func _people(card: Dictionary) -> Array[Villager]:
 
 ## ทางที่ดีที่สุดที่เมืองปูได้ตอนนี้
 func best_way() -> Streets.Way:
-	return Streets.Way.COBBLE if _sim.town.is_way_known(Streets.Way.COBBLE) else Streets.Way.LOGS
+	return Streets.Way.COBBLE if _sim.town.is_way_known(Streets.Way.COBBLE) else Streets.Way.PLANKS
+
+
+## ทางไปบ้านที่ยังไม่ติดถนน เมืองเล็กถางเป็นทางดิน
+func first_way() -> Streets.Way:
+	return Streets.Way.COBBLE if _sim.town.is_way_known(Streets.Way.COBBLE) else Streets.Way.PATH
 
 
 ## บ้านหรืออาคารที่ชาวบ้านเดินจนเป็นทางดินเองไม่ได้ เพราะไกล มีต้นไม้ ต่างระดับ หรือทางหน้าบ้านขาดจากถนนหลัก
@@ -207,7 +212,7 @@ func road_card(is_resting: Callable) -> Dictionary:
 		if who == null:
 			continue
 		var trees := path.filter(func(cell: Vector2i) -> bool: return _sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST).size()
-		return {"kind": Counsel.Kind.ROAD, "topic": "road:%d" % building.id, "home": building.id, "cell": path[path.size() / 2], "path": path, "steps": path.filter(is_new.bind(int(best_way()))).size(), "way": int(best_way()),
+		return {"kind": Counsel.Kind.ROAD, "topic": "road:%d" % building.id, "home": building.id, "cell": path[path.size() / 2], "path": path, "steps": path.filter(is_new.bind(int(first_way()))).size(), "way": int(first_way()),
 			"people": [who.id], "place": building.type, "trees": trees, "cost": town.path_cost(path), "time_left": SECONDS}
 	return {}
 

@@ -1,13 +1,13 @@
 class_name PavingView
 extends Node3D
-## ทางขอบไม้ ทางขอนไม้ผ่าครึ่ง ทางหินฝังหญ้า และขอบของถนนหินเมือง ปูเป็นผืนจาก PathArea ทางที่ทับหรือชิดกันจึงเป็นทางเดียว
+## หญ้าสองข้างทางดิน ทางขอนไม้ผ่าครึ่ง ทางหินฝังหญ้า และขอบของถนนหินเมือง ปูเป็นผืนจาก PathArea ทางที่ทับหรือชิดกันจึงเป็นทางเดียว
 ## หลักไม้ ขอนไม้ และขอบหินอยู่เฉพาะขอบนอกของผืน ทางเก่าที่วางตามช่องใช้ตัวปูเดียวกัน หน้าถนนหินเมืองวาดใน ground.gdshader
 
-const MADE: Array[Streets.Way] = [Streets.Way.LOGS, Streets.Way.PLANKS, Streets.Way.STEPS, Streets.Way.BRICK, Streets.Way.GRAVEL, Streets.Way.COBBLE]
+const MADE: Array[Streets.Way] = [Streets.Way.PATH, Streets.Way.LOGS, Streets.Way.PLANKS, Streets.Way.STEPS, Streets.Way.BRICK, Streets.Way.GRAVEL, Streets.Way.COBBLE]
 ## ทางที่วางตามช่องแล้วต้องปูของ ถนนหินตามช่องของเมืองเก่ายาวเป็นร้อยช่อง มีแค่หน้าถนน
 const ON_GRID: Array[Streets.Way] = [Streets.Way.PLANKS, Streets.Way.STEPS, Streets.Way.GRAVEL]
 ## ทางที่มีของแค่ที่ขอบ
-const EDGED: Array[Streets.Way] = [Streets.Way.LOGS, Streets.Way.COBBLE, Streets.Way.BRICK]
+const EDGED: Array[Streets.Way] = [Streets.Way.PATH, Streets.Way.LOGS, Streets.Way.COBBLE, Streets.Way.BRICK]
 const SEEN := 260.0
 ## ทางขอนไม้: ระยะระหว่างท่อน (หน่วยเป็นช่อง) ความหนา หน้าไม้พ้นดิน ท่อนยาวไม่เกินกี่ช่อง และร่นจากขอบทาง
 const PLANK_STEP := 0.165
@@ -20,10 +20,13 @@ const JOINTS: Array[float] = [-0.34, 0.30, 0.02]
 ## หลักไม้อยู่นอกขอบทางเท่านี้
 const OUTSIDE := 0.06
 const STAKE_EVERY := 0.46
-## ขอนริมทางดินยาวกี่ช่อง ร่นจากขอบเท่าไร และช่องเว้นที่มีบ้าง
-const LOG_LONG := Vector2(0.38, 0.80)
-const LOG_IN := 0.04
-const LOG_GAP := Vector2(0.10, 0.20)
+## หญ้าริมทางดิน: ร่นจากขอบเส้นเข้ามา กระจายออกไป ระยะระหว่างกอ (ช่อง) และความสูง (เมตร)
+const VERGE_IN := 0.04
+const VERGE_OUT := Vector2(-0.16, 0.10)
+const VERGE_STEP := Vector2(0.07, 0.15)
+const VERGE_HIGH := Vector2(0.15, 0.34)
+const VERGE_DEEP := Color(0.42, 1.02, 0.22)
+const VERGE_LIGHT := Color(0.70, 1.42, 0.30)
 ## หินฝังหญ้า: รัศมีก้อนใหญ่กับก้อนแทรก (เมตร) และระยะระหว่างแถวที่ลองวาง
 const SLAB_BIG := Vector2(0.27, 0.40)
 const SLAB_SMALL := Vector2(0.15, 0.22)
@@ -185,8 +188,8 @@ func _pave(area: PathArea) -> MeshInstance3D:
 		Streets.Way.PLANKS:
 			_planks(work, area)
 			_stakes(work, area)
-		Streets.Way.LOGS:
-			_logs(work, area)
+		Streets.Way.PATH:
+			_verge(work, area)
 		Streets.Way.STEPS:
 			_slabs(work, area)
 		Streets.Way.COBBLE:
@@ -289,52 +292,26 @@ func _stake(work: Carpentry, spot: Vector2, high: float, thick: float) -> void:
 		work.tuft(_on_ground(spot + Vector2.from_angle(rng.randf() * TAU) * 0.06, 0.0), 0.15, GRASS)
 
 
-## ขอนผ่าครึ่งวางตามขอบนอก ยาวไม่เท่ากัน ไม่ตรงนัก มีช่องเว้น บางช่วงซ้อนสองชั้น มีหลักเตี้ยตอกกัน
-func _logs(work: Carpentry, area: PathArea) -> void:
+## กอหญ้าสองข้างทางดิน ขึ้นเป็นหย่อมหนาบางสลับกัน สูงต่ำไม่เท่ากัน บางกอล้ำเข้าทางนิดเดียว
+func _verge(work: Carpentry, area: PathArea) -> void:
 	var rng := work.rng
-	for rim in area.rims(-LOG_IN, _is_open.bind(area)):
+	for rim in area.rims(-VERGE_IN, _is_open.bind(area)):
 		var long := RoadLine.length_of(rim)
-		var far := 0.0
-		while far < long - 0.12:
-			var to := minf(far + rng.randf_range(LOG_LONG.x, LOG_LONG.y), long)
-			if long - to < 0.2:
-				to = long
-			# ขอนตรง โค้งแคบใช้ท่อนสั้นลง
-			if _bow(rim, far, to) > 0.06:
-				to = (far + to) / 2.0
-			var a := _point(rim, far)
-			var b := _point(rim, to)
-			var out := _outward(a, b, area)
-			a += out * rng.randf_range(-0.03, 0.03)
-			b += out * rng.randf_range(-0.03, 0.03)
-			_edge_log(work, a, b, rng.randf_range(0.13, 0.17), rng.randf_range(0.10, 0.15))
-			if rng.randf() < 0.36:
-				var from := rng.randf_range(0.0, 0.4)
-				_edge_log(work, a.lerp(b, from) + out * 0.13, a.lerp(b, from + rng.randf_range(0.4, 0.6)) + out * rng.randf_range(0.11, 0.15), 0.10, 0.07)
-			for part: float in ([0.12] if rng.randf() < 0.55 else [0.12, 0.88]):
-				_stake(work, a.lerp(b, part) + out * 0.10, rng.randf_range(0.17, 0.32), rng.randf_range(0.055, 0.070))
-			far = to + (rng.randf_range(0.01, 0.04) if rng.randf() < 0.8 else rng.randf_range(LOG_GAP.x, LOG_GAP.y))
-
-
-func _edge_log(work: Carpentry, a: Vector2, b: Vector2, half: float, high: float) -> void:
-	var rng := work.rng
-	var from := _on_ground(a, high + rng.randf_range(-0.02, 0.02))
-	var to := _on_ground(b, high + rng.randf_range(-0.02, 0.02))
-	# ดินที่นูนกลางท่อนไม่โผล่พ้นหน้าไม้
-	var bump := maxf(0.0, _on_ground((a + b) / 2.0, high * 0.6).y - (from.y + to.y) / 2.0)
-	work.half_log(from + Vector3.UP * bump, to + Vector3.UP * bump, Vector3.UP, half, high + 0.10, rng.randf_range(0.90, 1.06), WOOD.lerp(OLD, rng.randf_range(0.0, 0.5)), BARK)
+		var far := rng.randf_range(0.0, VERGE_STEP.y)
+		while far < long:
+			var here := _point(rim, far)
+			var out := _outward(here, _point(rim, minf(far + 0.05, long)) if far + 0.05 < long else here * 2.0 - _point(rim, far - 0.05), area)
+			for i in rng.randi_range(1, 3):
+				var spot := here + out * rng.randf_range(VERGE_OUT.x, VERGE_OUT.y) + Vector2(rng.randf_range(-0.07, 0.07), rng.randf_range(-0.07, 0.07))
+				if not _is_blocked(spot):
+					work.tuft(_on_ground(spot, -0.01), rng.randf_range(VERGE_HIGH.x, VERGE_HIGH.y), VERGE_DEEP.lerp(VERGE_LIGHT, rng.randf()))
+			far += rng.randf_range(VERGE_STEP.x, VERGE_STEP.y) if rng.randf() < 0.85 else VERGE_STEP.y * 2.5
 
 
 ## ทิศออกนอกทางของขอบช่วงนี้
 static func _outward(a: Vector2, b: Vector2, area: PathArea) -> Vector2:
 	var out := (b - a).orthogonal().normalized()
-	return -out if area.has((a + b) / 2.0 + out * (LOG_IN + 0.05)) else out
-
-
-## เส้นโค้งห่างจากแนวตรงระหว่างสองจุดเท่าไร
-static func _bow(rim: PackedVector2Array, from: float, to: float) -> float:
-	var middle := _point(rim, (from + to) / 2.0)
-	return Geometry2D.get_closest_point_to_segment(middle, _point(rim, from), _point(rim, to)).distance_to(middle)
+	return -out if area.has((a + b) / 2.0 + out * 0.09) else out
 
 
 ## หินแบนก้อนใหญ่เล็กเรียงชิดกันแบบสุ่ม ก้อนใหญ่ลงก่อนแล้วก้อนเล็กแทรกช่อง หญ้าขึ้นระหว่างก้อน
