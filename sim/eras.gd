@@ -23,6 +23,8 @@ const CROWD: Array[int] = [50, 100, 150]
 const CHECK_TICKS := 10
 ## ก่อนค่ายเป็นหมู่บ้าน ไม้กับหินใช้เปลี่ยนศาลากลางเป็นเรือนไม้ (BuildingLevels.HALL_RAISES)
 const CAMP_NAME := "ค่าย"
+## คนใหม่พักในกระโจมใหญ่ก่อนเสมอ จึงนับแค่คนกลุ่มแรก
+const CAMP_TENTS := 12
 const CAMP_DAYS := 2
 const CAMP_WOOD := 60
 const CAMP_STONE := 10
@@ -74,7 +76,7 @@ func _camp_goals() -> Array[Dictionary]:
 	var people := _sim.residents()
 	var housed := people.filter(func(who: Villager) -> bool: return town.buildings.has(who.home) and town.buildings[who.home].type == BuildingTypes.COTTAGE).size()
 	return [
-		{"id": &"tents", "text": "คนที่มีเต็นท์นอน", "have": housed, "need": maxi(people.size(), 1)},
+		{"id": &"tents", "text": "คนที่มีเต็นท์นอน", "have": housed, "need": clampi(people.size(), 1, CAMP_TENTS)},
 		{"id": &"store", "text": "เพิงคลัง", "have": mini(town.count_of(BuildingTypes.STOREHOUSE), 1), "need": 1},
 		{"id": &"woodcutter", "text": "เพิงตัดไม้", "have": mini(town.count_of(BuildingTypes.WOODCUTTER), 1), "need": 1},
 		{"id": &"food", "text": "อาหารพอ %d วัน" % CAMP_DAYS, "have": mini(floori(_sim.counsel.food_days()), CAMP_DAYS), "need": CAMP_DAYS},

@@ -8893,7 +8893,8 @@ func test_camp_and_village_models_stay_on_their_land() -> void:
 	for kind: StringName in BuildingModels._houses:
 		if not (String(kind).begins_with("l1_") or String(kind).begins_with("l2_")):
 			continue
-		var type := StringName(String(kind).substr(3))
+		# บ้านไม้ต้นแบบยังไม่ใช่อาคารในเกม แต่ต้องลงที่ดินขนาดบ้านได้
+		var type := BuildingTypes.COTTAGE if String(kind).begins_with("l2_home_") else StringName(String(kind).substr(3))
 		var box := BuildingModels.house(kind).get_aabb()
 		var half: float = BuildingTypes.SIZES[type] * Grid3D.CELL / 2.0 + 0.25
 		check(maxf(-box.position.x, box.end.x) <= half and maxf(-box.position.z, box.end.z) <= half, "%s fits: %s" % [kind, box])

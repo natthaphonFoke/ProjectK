@@ -823,6 +823,9 @@ func _help_with(goal: StringName) -> void:
 		&"tents":
 			_build.select_tool(BuildController.Tool.HOMES)
 			_messages.reply("ลากที่ดินให้เช่าใกล้กระโจมใหญ่ คนที่ยังไม่มีที่นอนจะมากางเต็นท์เอง", Kit.TITLE)
+		&"wood", &"stone":
+			_build.select_tool(BuildController.Tool.ZONE_WOOD if goal == &"wood" else BuildController.Tool.ZONE_STONE)
+			_messages.reply("ลากคลุม%sใกล้ค่าย คนว่างจะไปเก็บมาให้" % ("ต้นไม้" if goal == &"wood" else "ก้อนหิน"), Kit.TITLE)
 		&"homes" when sim.town.has_levels and sim.town.era == 0:
 			_build.select_tool(BuildController.Tool.HOMES)
 			_messages.reply("คนในเต็นท์เก็บเงินครบแล้วสร้างบ้านไม้เอง ให้มีที่ดินเช่า ไม้ และหินพอ", Kit.TITLE)

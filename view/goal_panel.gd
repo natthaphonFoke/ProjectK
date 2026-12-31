@@ -13,7 +13,7 @@ const PICTURES: Dictionary[StringName, StringName] = {
 ## ภาพของแต่ละยุค
 const ERA_PICTURES: Array[StringName] = [&"card_farm", &"tile_homes", &"card_castle"]
 ## ข้อที่มีเครื่องมือให้ไปหยิบได้เลย
-const HELPED: Array[StringName] = [&"people", &"tavern", &"homes", &"tools", &"castle", &"tents", &"store", &"woodcutter"]
+const HELPED: Array[StringName] = [&"people", &"tavern", &"homes", &"tools", &"castle", &"tents", &"store", &"woodcutter", &"wood", &"stone"]
 const NEW_THINGS := 5
 const TICK := Vector2(26, 5)
 

@@ -258,6 +258,249 @@ def _(h,s):
     for x in(.55,1.35): h.bar((x,-1.2,0),(x,-1.2,.45),.05)
     for y in(-1.62,-.8): logseat(h,.95,y,0,1.0)
     h.barrel(-1.45,-1.0,.23,.6); h.barrel(-1.0,-1.1,.23,.6); fire(h,s,-1.0,-1.95,.28)
+# ---------- the rest of level 2
+def cabin(h,x0,x1,y0,y1,z,wall,top,logs=True,straw=True,base=True,axis='x'):
+    """a small wooden house; returns its four walls, the front one first"""
+    if base: h.stone_box(x0-.05,x1+.05,y0-.05,y1+.05,0,z,'stone',5)
+    W=(h.log_box if logs else h.plank_box)(x0,x1,y0,y1,z,wall) or h.sides(x0,x1,y0,y1,z)
+    h.gable(x0,x1,y0,y1,wall,top,axis,.28,.24,.06,'roof','plank'); return W
+def lean(h,x0,x1,y0,y1,za,zb,posts=(0,1)):
+    """a plank roof on posts, high at the back edge y1"""
+    for i in posts: x=(x0+.12,x1-.12)[i]; pole(h,x,y0+.12,za-.04,.055)
+    h.quad([V(x0,y0,za),V(x1,y0,za),V(x1,y1,zb),V(x0,y1,zb)],'plank',.97,V(0,-.3,.95)); h.quad([V(x0,y1,zb-.05),V(x1,y1,zb-.05),V(x1,y0,za-.05),V(x0,y0,za-.05)],'timber',.5,V(0,0,-1))
+    n=max(3,int((x1-x0)/.3))
+    for i in range(n+1): x=x0+(x1-x0)*i/n; h.bar((x,y0,za+.02),(x,y1,zb+.02),.026,'timber',1.0)
+def bench(h,x,y,w=1.1,d=.46,z=.52,turn=0.0):
+    m=Matrix.Rotation(turn,3,'Z'); h.block((x,y,z),(w,d,.07),'plank',turn,1.05)
+    for a in(-w/2+.1,w/2-.1):
+        for b in(-d/2+.08,d/2-.08): p=V(x,y,0)+m@V(a,b,0); h.bar(p,p+V(0,0,z),.035)
+@model('l2_hunter','b59868','5b7b66')
+def _(h,s):
+    W=cabin(h,-1.55,.45,-.35,1.4,.18,1.35,2.65); h.door(W[0],.62,.6,1.05,'timber',False); h.window(W[0],1.45,.42,.36,.4,True); h.window(W[1],.85,.42,.36,.4,True)
+    # antlers over the door
+    c=W[0].at(.62,1.42,.05)
+    for m in(-1,1): h.limb([c,c+V(m*.16,-.04,.12),c+V(m*.20,-.05,.30)],[.026,.022,.012],'sand',5,1.05); h.limb([c+V(m*.16,-.04,.12),c+V(m*.30,-.05,.20)],[.018,.01],'sand',5,1.05)
+    for x in(.95,1.8): h.bar((x,1.15,0),(x,.95,1.55),.05)
+    h.bar((.85,1.13,.2),(1.9,1.13,.2),.035); h.bar((.85,.96,1.48),(1.9,.96,1.48),.035)
+    p=[(1.10,.30),(1.04,.66),(1.10,1.0),(1.06,1.32),(1.38,1.2),(1.70,1.32),(1.66,1.0),(1.72,.66),(1.66,.30),(1.38,.42)]
+    h.face([V(x,1.08-.16*(z-.2)/1.3-.05,z) for x,z in p],'plank',1.1,V(0,-1,.1)); h.face([V(x,1.08-.16*(z-.2)/1.3+.02,z) for x,z in reversed(p)],'sand',.9,V(0,1,.1))
+    for x in(.55,1.75): h.bar((x-.16,-1.2,0),(x+.03,-1.2,1.1),.034); h.bar((x+.16,-1.2,0),(x-.03,-1.2,1.1),.034)
+    h.bar((.45,-1.2,1.05),(1.85,-1.2,1.05),.032)
+    for i in range(5): x=.72+i*.22; h.solid((x,-1.2,.82),(.07,.05,.17),'roof' if i%2 else 'cloth',lambda d:.84+.2*d.z,dabs.ICO1,.1)
+    h.barrel(.8,.15,.2,.5); h.logs(-1.1,-1.25,0,.9,2,.1,'x')
+@model('l2_fishery','9db0a8','4f7f92')
+def _(h,s):
+    # a hut on stilts with a plank deck and a boat
+    for x in(-1.6,-.6,.4):
+        for y in(-.45,1.35): h.bar((x,y,-.1),(x,y,.42),.075,'timber',.9,7)
+    h.block((-.6,.05,.36),(2.35,3.1,.09),'plank',0,.98)
+    for i in range(8): y=-1.4+i*.4; h.bar((-1.78,y,.455),(.58,y,.455),.012,'timber',.7)
+    W=cabin(h,-1.6,.35,-.1,1.4,.45,1.5,2.6,False,False,False); h.door(W[0],.60,.58,.98,'timber',False); h.window(W[0],1.4,.36,.36,.38,True); h.window(W[1],.75,.36,.34,.38,True)
+    h.block((-.6,-1.68,.18),(.8,.26,.09),'plank',0,1.0)
+    for x in(.85,1.8): h.bar((x,1.4,0),(x,1.4,1.45),.045); h.bar((x,.35,0),(x,.35,1.45),.045); h.bar((x,.25,1.42),(x,1.5,1.42),.032)
+    for y in(.5,.95,1.35):
+        h.bar((.85,y,1.38),(1.8,y,1.38),.012,'sand')
+        for i in range(4): x=.97+i*.23; h.solid((x,y,1.16),(.042,.032,.16),'stone',lambda d:.95+.2*d.z,dabs.ICO1,.05); h.face([V(x-.06,y,.97),V(x+.06,y,.97),V(x,y,1.06)],'stone',1.05,V(0,-1,0)); h.face([V(x+.06,y,.97),V(x-.06,y,.97),V(x,y,1.06)],'stone',.95,V(0,1,0))
+    # the boat
+    C=lambda t:V(1.35,-1.65+1.6*t,0); w=lambda t:.36*math.sin(math.pi*min(1,.12+t*.82))**.6; n=8
+    for i in range(n):
+        a,b=i/n,(i+1)/n
+        for m in(-1,1):
+            q=lambda t,k:C(t)+V(m*w(t)*(.55+.45*k),0,.06+.34*k+.10*abs(2*t-1)**3*k)
+            h.quad([q(a,0),q(b,0),q(b,1),q(a,1)],'shutter',[.8,.8,1.05,1.05],V(m,0,.2)); h.quad([q(a,1)-V(m*.04,0,0),q(b,1)-V(m*.04,0,0),q(b,0),q(a,0)],'plank',.8,V(-m,0,.4)); h.bar(q(a,1),q(b,1),.024,'timber')
+        h.quad([C(a)+V(-w(a)*.55,0,.08),C(a)+V(w(a)*.55,0,.08),C(b)+V(w(b)*.55,0,.08),C(b)+V(-w(b)*.55,0,.08)],'plank',.85,V(0,0,1))
+    for t in(.35,.65): h.block(tuple(C(t)+V(0,0,.26)),(w(t)*1.7,.14,.035),'plank',0,1.1)
+    h.barrel(-1.35,-.75,.2,.5) if 0 else s['crate'](h,.1,-.95,.45,.38,.2); h.barrel(-1.4,-.7,.19,.95)
+@model('l2_farm','c9a765','a85a4a')
+def _(h,s):
+    # a plank barn with a wide door, a hay loft and a scarecrow
+    W=cabin(h,-1.3,1.3,-.75,1.05,.14,1.55,2.95,False); h.door(W[0],1.3,1.05,1.2,'timber',False); h.window(W[1],.9,.6,.4,.42,True); h.window(W[3],.9,.6,.4,.42,True)
+    h.block((0,-.80,1.70),(.56,.10,.5),'timber',0,.6); h.solid((0,-.82,1.86),(.26,.12,.2),'hay',lambda d:1.0,dabs.ICO2,.2); h.bar((0,-.6,2.5),(0,-1.25,2.5),.045); h.bar((0,-1.2,2.48),(0,-1.2,1.75),.012,'sand')
+    h.solid((-1.65,-.55,.26),(.36,.36,.32),'hay',lambda d:.85+.2*d.z,dabs.ICO2,.16); s['sack'](h,.95,-1.05,.22); s['sack'](h,1.3,-.95,.2); h.barrel(-.95,-1.1,.19,.46)
+    x,y=2.3,-1.0; h.bar((x,y,0),(x,y,1.75),.045); h.bar((x-.6,y,1.2),(x+.6,y,1.26),.035)
+    h.limb([(x,y,.62),(x,y,.95),(x,y,1.30)],[.26,.2,.16],'cloth',8,1.0); h.limb([(x-.55,y,1.2),(x-.15,y,1.22)],[.085,.11],'cloth',7,1.03); h.limb([(x+.15,y,1.22),(x+.55,y,1.25)],[.11,.085],'cloth',7,1.03)
+    h.solid((x,y,1.50),(.17,.16,.18),'sand',lambda d:.85+.2*d.z,dabs.ICO2,.06); h.limb([(x,y,1.60),(x,y,1.63)],[.32,.3],'hay',10,1.0); h.limb([(x,y,1.62),(x+.03,y,1.88)],[.17,.05],'hay',9,1.05)
+@model('l2_kitchen','b59868','b8683f')
+def _(h,s):
+    W=cabin(h,-1.6,.55,-.2,1.5,.18,1.4,2.75); h.door(W[0],.6,.62,1.08,'timber',False); h.window(W[0],1.5,.4,.5,.42,True,True); h.window(W[1],.85,.42,.38,.42,True); h.chimney(-1.0,.75,1.5,3.1,.38,'stone')
+    lean(h,.6,1.9,-.35,1.45,1.2,1.65)
+    # a clay oven under the lean-to
+    h.block((1.25,.75,0),(.95,.95,.42),'stone',0,1.0); h.solid((1.25,.75,.55),(.44,.44,.42),'sand',lambda d:.8+.25*d.z,dabs.ICO2,.06); h.block((1.25,.30,.42),(.34,.06,.28),'timber',0,.4); h.solid((1.25,.29,.50),(.13,.05,.10),'gold',lambda d:1.35)
+    a=h.sides(-1.6,.55,-.2,1.5,.18)[0]
+    x0,x1=-.35,.75; c,d=V(x0,-.22,1.42),V(x1,-.22,1.42); e,f=V(x1,-.95,1.12),V(x0,-.95,1.12); sheet(h,c,d,e,f,'shutter',1.03,.05); hem(h,f,e,.12,'plaster',7)
+    for x in(x0+.06,x1-.06): pole(h,x,-.9,1.12,.035)
+    bench(h,.2,-.72,1.0,.4,.58); s['pot'](h,-.05,-.72,.09,.16,'roof') if 0 else h.limb([(-.05,-.72,.65),(-.05,-.72,.80)],[.09,.14],'roof',10,1.1)
+    h.solid((.28,-.72,.72),(.13,.08,.07),'sand'); h.solid((.52,-.72,.72),.08,'cloth'); h.solid((.44,-.62,.72),.07,'gold')
+    bench(h,-.9,-1.35,1.1,.42,.46); logseat(h,-.9,-1.78,0,1.0) if 0 else None
+    for y in(-1.0,-1.72): h.block((-.9,y,.24),(1.0,.18,.05),'plank',0,1.0); [h.bar((x,y,0),(x,y,.25),.03) for x in(-1.3,-.5)]
+    s['sack'](h,1.65,-.2,.2); h.logs(1.35,-1.0,0,.9,2,.09,'x')
+@model('l2_herbalist','8f9d62','5b7b66')
+def _(h,s):
+    W=cabin(h,-.85,1.45,-.25,1.45,.18,1.4,2.85); h.door(W[0],1.55,.6,1.08,'timber',False); h.window(W[0],.65,.42,.5,.44,True,True); h.window(W[3],.85,.42,.38,.42,True); h.chimney(1.0,.8,1.5,3.15,.34,'stone')
+    for u in(.35,.6,.85,1.1):
+        p=W[0].at(u,1.18,.09); h.bar(p,p-V(0,0,.12),.01,'sand'); h.solid(tuple(p-V(0,0,.24)),(.065,.06,.13),('leaf','bloom','leaf','gold')[int(u*4)%4],lambda d:.8+.25*d.z,dabs.ICO1,.25)
+    # herbs in a bed of logs
+    for y in(-1.65,-.75): h.limb([(-1.75,y,.10),(.05,y,.10)],[.10,.10],'timber',7,1.0); cap(h,V(.05,y,.10),V(1,0,0),.1); cap(h,V(-1.75,y,.10),V(-1,0,0),.1)
+    for x in(-1.72,.02): h.limb([(x,-1.65,.09),(x,-.75,.09)],[.09,.09],'timber',7,.95)
+    h.block((-.85,-1.2,0),(1.7,.86,.10),'door',0,.8)
+    for i in range(4):
+        for j in range(2): h.shrub(-1.5+i*.43,-1.42+j*.44,.17,9,('bloom','gold','plaster','bloom')[(i+j)%4])
+    bench(h,1.35,-1.05,.95,.42,.52); h.limb([(1.15,-1.05,.59),(1.15,-1.05,.74)],[.07,.13],'stone',9,1.1)
+    for x,c in((1.42,'shutter'),(1.56,'bloom'),(1.70,'gold')): h.limb([(x,-1.02,.59),(x,-1.02,.70),(x,-1.02,.76)],[.05,.055,.025],c,8,1.1)
+    h.barrel(-1.2,.35,.21,.52); h.ivy(W[3],.5,1.2,.4,4)
+@model('l2_bakery','b59868','c8923e')
+def _(h,s):
+    W=cabin(h,-1.6,.5,-.3,1.45,.18,1.4,2.75,False); h.door(W[0],.6,.62,1.08,'timber',False); h.window(W[0],1.5,.42,.56,.44,True); h.window(W[3],.9,.42,.38,.42,True)
+    # a big clay oven with its own chimney
+    h.block((1.2,.55,0),(1.25,1.35,.44),'stone',0,1.0); h.solid((1.2,.6,.62),(.58,.60,.54),'sand',lambda d:.8+.25*d.z,dabs.ICO2,.05); h.block((1.2,-.02,.44),(.42,.08,.36),'timber',0,.35); h.solid((1.2,-.03,.54),(.16,.05,.12),'gold',lambda d:1.4); h.solid((1.2,-.05,.52),(.09,.05,.08),'cloth',lambda d:1.35); h.chimney(1.2,1.0,.8,2.1,.32,'stone')
+    c,d=V(-.45,-.32,1.42),V(.65,-.32,1.42); e,f=V(.65,-1.02,1.14),V(-.45,-1.02,1.14); sheet(h,c,d,e,f,'gold',1.0,.05); hem(h,f,e,.12,'plaster',7)
+    for x in(-.39,.59): pole(h,x,-.97,1.14,.035)
+    bench(h,.1,-.80,1.0,.42,.58)
+    for i in range(5): h.solid((-.25+i*.17,-.80+.06*(i%2),.70),(.085,.06,.05),'sand' if i%2 else 'gold',lambda d:.85+.2*d.z)
+    for x,y in((-1.3,-.7),(-1.62,-.85),(-1.4,-1.05)): s['sack'](h,x,y,.21,'plaster')
+    h.logs(1.35,-1.15,0,1.0,2,.10,'x'); h.bar((1.75,-.2,0),(1.6,-.1,1.35),.022,'plank'); h.block((1.6,-.1,1.32),(.24,.03,.3),'plank',.2,1.1)
+@model('l2_pasture','b59868','5f97a3')
+def _(h,s):
+    # a paddock of split logs; the middle stays open for the animals
+    E=2.72
+    def rail(a,b):
+        a,b=V(*a,0),V(*b,0); n=max(1,round((b-a).length/1.1))
+        for i in range(n+1): p=a.lerp(b,i/n); h.limb([p-V(0,0,.05),p+V(0,0,.78)],[.075,.065],'timber',7,1.0); cap(h,p+V(0,0,.78),V(0,0,1),.065)
+        for z in(.30,.58):
+            for i in range(n): p,q=a.lerp(b,i/n),a.lerp(b,(i+1)/n); h.bar(p+V(0,0,z+random.Random(i*7+int(z*10)).uniform(-.03,.03)),q+V(0,0,z),.045,'plank',1.0,6)
+    for a,b in(((-.65,-E),(-E,-E)),((-E,-E),(-E,E)),((-E,E),(E,E)),((E,E),(E,-E)),((E,-E),(.65,-E))): rail(a,b)
+    # the gate stands open
+    for z in(.24,.46,.68): h.bar((.65,-E,z),(1.05,-E+1.05,z),.035,'plank',1.05)
+    h.bar((.65,-E,.2),(1.05,-E+1.05,.70),.03); h.bar((1.05,-E+1.05,.15),(1.05,-E+1.05,.75),.04)
+    # an open shed at the back
+    for x in(-2.35,-.35): pole(h,x,1.05,1.35,.07); pole(h,x,2.35,1.0,.07)
+    h.gable(-2.4,-.3,1.0,2.4,1.25,2.05,'x',.22,.2,.05,'roof','plank',(0,0)); h.solid((-1.4,1.9,.16),(.75,.38,.22),'hay',lambda d:.85+.2*d.z,dabs.ICO2,.16)
+    h.block((1.5,2.2,.18),(1.3,.44,.24),'plank',0,.95); h.block((1.5,2.2,.34),(1.14,.30,.09),'shutter',0,1.15)
+    h.solid((2.15,1.3,.24),(.36,.36,.30),'hay',lambda d:.88+.2*d.z,dabs.ICO2,.16)
+@model('l2_weaver','b59868','5f6fae')
+def _(h,s):
+    W=cabin(h,-1.55,.75,-.15,1.45,.18,1.42,2.85); h.door(W[0],.62,.62,1.08,'timber',False); h.window(W[0],1.62,.42,.5,.44,True,True); h.window(W[1],.8,.42,.4,.42,True)
+    # a loom outside and cloth drying
+    for x in(-.05,1.0): h.bar((x,-1.15,0),(x,-1.05,1.35),.045)
+    h.bar((-.13,-1.06,1.30),(1.08,-1.06,1.30),.04); h.bar((-.13,-1.14,.32),(1.08,-1.14,.32),.04)
+    for i in range(13): x=.08+i*.066; h.bar((x,-1.13,.34),(x,-1.07,1.28),.007,'plaster',1.0)
+    h.quad([V(.06,-1.155,.36),V(.90,-1.155,.36),V(.90,-1.13,.80),V(.06,-1.13,.80)],'shutter',1.05,V(0,-1,.1)); h.quad([V(.90,-1.12,.36),V(.06,-1.12,.36),V(.06,-1.09,.80),V(.90,-1.09,.80)],'shutter',.9,V(0,1,.1))
+    for z in(.48,.62): h.quad([V(.06,-1.165,z),V(.90,-1.165,z),V(.90,-1.16,z+.05),V(.06,-1.16,z+.05)],'gold',1.0,V(0,-1,.1))
+    for y in(-.5,1.35): h.bar((1.7,y,0),(1.7,y,1.55),.045)
+    h.bar((1.7,-.5,1.48),(1.7,1.35,1.48),.014,'sand')
+    for y,c,l in((-.32,'cloth',.85),(.22,'gold',.75),(.74,'shutter',.9)):
+        for m in(-1,1): h.quad([V(1.7+m*.02,y,1.48),V(1.7+m*.02,y+.44,1.48),V(1.7+m*.06,y+.44,1.48-l),V(1.7+m*.06,y,1.48-l)],c,1.0 if m>0 else .88,V(m,0,.1))
+    for x,y in((-1.2,-.7),(-.85,-.85),(-1.25,-1.05)): h.solid((x,y,.16),(.2,.18,.17),'plaster',lambda d:.85+.2*d.z,dabs.ICO2,.2)
+@model('l2_orchard','8f9d62','a65644')
+def _(h,s):
+    # young trees on stakes, a small shed and crates of fruit
+    W=cabin(h,-2.55,-.85,1.05,2.45,.12,1.2,2.25,False); h.door(W[0],.85,.6,.95,'timber',False); h.window(W[1],.7,.4,.34,.36,True)
+    for x,y,r,c in((-1.75,-.75,.62,'cloth'),(.35,-.35,.70,'cloth'),(1.95,.55,.66,'gold'),(.75,1.75,.62,'gold'),(1.85,-1.55,.58,'cloth')):
+        h.limb([(x,y,0),(x+.04,y,.6),(x,y+.03,1.05)],[.11,.09,.07],'timber',7,.95); h.bar((x+.28,y,0),(x+.24,y,1.05),.028); h.bar((x,y,.72),(x+.26,y,.74),.012,'sand')
+        for dx,dy,dz,k in((0,0,0,1),(-.32,.10,-.16,.72),(.33,-.08,-.12,.74),(.04,.30,.06,.68),(-.02,-.30,-.10,.70)): h.solid((x+dx*r/.62,y+dy*r/.62,1.38+dz),(r*k*.72,r*k*.72,r*k*.62),'leaf',lambda d:.74+.34*d.z,dabs.ICO2,.22)
+        q=random.Random(int(x*100)+7)
+        for k in range(11): a=q.uniform(0,math.tau); e=q.uniform(-.35,.75); h.solid((x+r*.88*math.cos(a)*math.cos(e),y+r*.88*math.sin(a)*math.cos(e),1.36+r*.70*math.sin(e)),.062,c,lambda d:1.0+.2*d.z)
+    for z in(0,1): 
+        for i in range(5): h.bar((-.62-.02*z,-1.62+.5*z,.0+.0),(-.62-.02*z,-1.62+.5*z,.0+.01),.01) if 0 else None
+    for m in(-1,1): h.bar((.22+m*.17,-1.0,0),(.30+m*.10,-.60,1.35),.028,'plank')
+    for i in range(5): t=(i+.7)/5.4; h.bar((.22-.17+.09*t,-1.0+.4*t,1.35*t),(.22+.17-.01*t,-1.0+.4*t,1.35*t),.022,'plank')
+    for x,y,c in((-.75,-1.95,'cloth'),(-.2,-2.1,'gold'),(-1.25,-2.1,'cloth')):
+        s['crate'](h,x,y,0,.42,.1); [h.solid((x-.12+.12*(k%3),y-.08+.16*(k//3),.45),.075,c,lambda d:1.0+.2*d.z) for k in range(6)]
+    E=2.75; h.fence([(-.4,-E),(-E,-E),(-E,.6)],.5); h.fence([(.6,-E),(E,-E),(E,E),(-.4,E)],.5)
+@model('l2_training_yard','b59868','b5433a')
+def _(h,s):
+    W=cabin(h,-2.4,-.1,1.1,2.45,.12,1.25,2.35); h.door(W[0],.6,.62,1.0,'timber',False); h.window(W[0],1.6,.4,.42,.38,True)
+    def dummy(x,y,t):
+        m=Matrix.Rotation(t,3,'Z'); at=lambda a,b,c:V(x,y,0)+m@V(a,b,c)
+        h.bar(at(0,0,0),at(0,0,1.15),.055,'timber',.95,6); h.limb([at(-.5,0,.96),at(.5,0,.98)],[.045,.045],'timber',6,1.0); h.solid(tuple(at(0,0,.80)),(.25,.21,.34),'hay',lambda d:.8+.25*d.z,dabs.ICO2,.12); h.solid(tuple(at(0,0,1.30)),(.17,.16,.18),'sand',lambda d:.85+.2*d.z,dabs.ICO2,.06)
+        h.limb([at(0,0,.70),at(0,0,.76)],[.26,.255],'timber',10,.85)
+    dummy(-1.6,-.5,.2); dummy(-.35,.15,-.15)
+    def target(x,y,t):
+        m=Matrix.Rotation(t,3,'Z'); at=lambda a,b,c:V(x,y,0)+m@V(a,b,c)
+        for e in(-.36,.36): h.bar(at(e,.05,0),at(e*.55,0,1.45),.036)
+        h.bar(at(0,.5,0),at(0,.02,1.35),.036); n=m@V(0,-1,0); c=at(0,-.05,.92); h.limb([c-n*.05,c+n*.05],[.44,.44],'hay',14,1.0)
+        for r,col in((.42,'plaster'),(.28,'cloth'),(.13,'gold')):
+            u=m@V(1,0,0); h.face([c+n*(.056+.004*(1-r))+u*r*math.cos(k*math.tau/14)+V(0,0,1)*r*math.sin(k*math.tau/14) for k in range(14)],col,1.05,n)
+    target(1.0,2.05,-.1); target(2.05,1.75,-.35)
+    # a ring of logs on sand
+    for k in range(9): a,b=math.tau*k/9,math.tau*(k+.86)/9; h.limb([(1.15+1.25*math.cos(a),-1.1+1.25*math.sin(a),.10),(1.15+1.25*math.cos(b),-1.1+1.25*math.sin(b),.10)],[.10,.095],'timber' if k%2 else 'plank',7,1.0)
+    h.face([V(1.15+1.15*math.cos(k*math.tau/18),-1.1+1.15*math.sin(k*math.tau/18),.03) for k in range(18)],'hay',.92,V(0,0,1))
+    # practice swords on a rack
+    for x in(-2.45,-1.35): h.bar((x,-1.9,0),(x,-1.9,.85),.045)
+    h.bar((-2.55,-1.9,.78),(-1.25,-1.9,.78),.035)
+    for i in range(5): x=-2.3+i*.2; h.bar((x,-2.05,.02),(x+.02,-1.92,.98),.024,'plank',1.1); h.bar((x-.07,-1.99,.62),(x+.09,-1.99,.62),.018,'timber')
+    s['flagpole'](h,-2.55,.65,0,2.2,'cloth',.55); h.fence([(-.5,-2.75),(-2.75,-2.75),(-2.75,.3)],.5); h.fence([(.6,-2.75),(2.75,-2.75),(2.75,2.75),(.2,2.75)],.5)
+@model('l2_carver','b59868','6c7c66')
+def _(h,s):
+    W=cabin(h,-1.55,.45,-.1,1.45,.18,1.38,2.7,False); h.door(W[0],.6,.62,1.05,'timber',False); h.window(W[0],1.45,.42,.42,.42,True); h.window(W[3],.8,.42,.38,.42,True)
+    lean(h,.5,1.9,-.55,1.4,1.25,1.7); bench(h,1.2,.1,1.1,.5,.56)
+    # a carved bear, half finished, and small birds on the bench
+    h.limb([(-.35,-1.15,0),(-.35,-1.15,.30)],[.27,.25],'timber',10,.95); cap(h,V(-.35,-1.15,.30),V(0,0,1),.25)
+    h.solid((-.35,-1.15,.58),(.22,.19,.30),'plank',lambda d:.85+.25*d.z,dabs.ICO2,.05); h.solid((-.35,-1.19,.96),(.16,.15,.15),'plank',lambda d:.9+.2*d.z,dabs.ICO2,.04)
+    for m in(-1,1): h.solid((-.35+m*.12,-1.17,1.09),.05,'plank'); h.solid((-.35+m*.19,-1.24,.62),(.07,.09,.15),'plank',lambda d:.9+.2*d.z)
+    h.solid((-.35,-1.33,.93),(.07,.06,.05),'timber')
+    for x in(.85,1.15,1.45): h.solid((x,.08,.70),(.10,.06,.07),'plank',lambda d:1.0+.2*d.z); h.solid((x+.08,.08,.78),.045,'plank',lambda d:1.05+.2*d.z)
+    h.logs(1.25,-1.15,0,1.1,3,.11,'x'); h.solid((-.95,-1.3,.04),(.35,.25,.06),'hay',lambda d:1.0,dabs.ICO2,.25); h.barrel(-1.4,-.6,.2,.48)
+@model('l2_tailor','b59868','98525c')
+def _(h,s):
+    W=cabin(h,-1.5,.75,-.1,1.5,.18,1.42,2.85,False); h.door(W[0],.62,.62,1.08,'timber',False); h.window(W[0],1.6,.4,.6,.5,False,True); h.window(W[1],.8,.42,.4,.42,True)
+    c,d=V(-.35,-.12,1.44),V(.85,-.12,1.44); e,f=V(.85,-.85,1.14),V(-.35,-.85,1.14); sheet(h,c,d,e,f,'shutter',1.05,.05); hem(h,f,e,.12,'plaster',8)
+    for x in(-.29,.79): pole(h,x,-.80,1.14,.035)
+    # clothes on two stands and rolls of cloth
+    for x,y,c in((-.95,-1.0,'shutter'),(1.35,-.55,'gold')):
+        h.bar((x,y,0),(x,y,.55),.035); h.block((x,y,0),(.36,.36,.05),'timber',.4,1); h.limb([(x,y,.42),(x,y,.72),(x,y,.95),(x,y,1.12),(x,y,1.22)],[.27,.18,.15,.18,.07],c,10,1.05); h.limb([(x,y,.80),(x,y,.85)],[.165,.16],'sand',10,1.0); h.solid((x,y,1.30),.055,'timber')
+    bench(h,.2,-1.15,1.15,.44,.52)
+    for i,c in enumerate(('cloth','shutter','gold','leaf')): x=-.2+i*.24; h.limb([(x,-1.36,.67),(x,-.94,.67)],[.085,.085],c,9,1.05); cap(h,V(x,-1.36,.67),V(0,-1,0),.083,c,1.2)
+    h.bar((1.15,.2,0),(1.15,.2,1.5),.04); h.bar((1.15,1.4,0),(1.15,1.4,1.5),.04); h.bar((1.15,.2,1.42),(1.15,1.4,1.42),.013,'sand')
+    for y,c in((.32,'plaster'),(.80,'cloth')):
+        for m in(-1,1): h.quad([V(1.15+m*.02,y,1.42),V(1.15+m*.02,y+.4,1.42),V(1.15+m*.05,y+.4,.72),V(1.15+m*.05,y,.72)],c,1.0 if m>0 else .88,V(m,0,.1))
+@model('l2_bell_hall','a5674a','4f7f8c')
+def _(h,s):
+    # an open tower of four logs with a bell under a plank roof, buckets below
+    for x in(-.75,.75):
+        for y in(-.35,1.15): h.limb([(x*1.18,(y-.4)*1.18+.4,-.05),(x*.86,(y-.4)*.86+.4,3.05)],[.10,.08],'timber',7,1.0)
+    k=lambda z:1.18-.32*(z+.05)/3.1
+    for z in(.95,2.05,2.95):
+        P=[V(x*.75*k(z),(y*.75)*k(z)+.4,z) for x,y in((-1,-1),(1,-1),(1,1),(-1,1))]; [h.bar(P[i],P[(i+1)%4],.055) for i in range(4)]
+    for a,b in(((-1,-1),(1,-1)),((1,-1),(1,1)),((1,1),(-1,1)),((-1,1),(-1,-1))):
+        p=lambda q,z:V(q[0]*.75*k(z),q[1]*.75*k(z)+.4,z); h.bar(p(a,.95),p(b,2.05),.038); h.bar(p(b,.95),p(a,2.05),.038)
+    h.block((0,.4,2.02),(1.45,1.45,.07),'plank',0,1.0); h.gable(-.72,.72,-.32,1.12,3.0,3.85,'x',.26,.22,.04,'roof','plank',(0,0))
+    c=(0,.4); h.bar((-.62,.4,2.98),(.62,.4,2.98),.05); h.limb([(*c,2.92),(*c,2.84),(*c,2.66),(*c,2.50),(*c,2.43)],[.06,.16,.20,.27,.31],'gold',12,1.12); h.solid((*c,2.40),.06,'iron'); h.bar((0,.4,2.38),(0,-.45,.75),.012,'sand')
+    for m in(-1,1): h.bar((-1.45+m*.17,-.35,0),(-.98+m*.15,.15,2.08),.03,'plank')
+    for i in range(7): t=(i+.6)/7; h.bar((-1.62+.47*t,-.35+.5*t,2.08*t),(-1.28+.45*t,-.35+.5*t,2.08*t),.024,'plank')
+    bench(h,1.35,-.75,.9,.4,.42)
+    for x,y,z in((1.15,-.75,.49),(1.5,-.75,.49),(.65,-1.2,0),(1.05,-1.35,0),(1.45,-1.3,0)): h.limb([(x,y,z),(x,y,z+.24)],[.11,.145],'plank',9,1.08); h.limb([(x,y,z+.12),(x,y,z+.16)],[.133,.138],'iron',9,1.0); cap(h,V(x,y,z+.20),V(0,0,1),.13,'shutter',1.2)
+    h.barrel(-1.35,1.25,.26,.7); h.barrel(1.4,1.2,.26,.7); cap(h,V(1.4,1.2,.71),V(0,0,1),.2,'shutter',1.2)
+# ---------- wooden homes, samples for the owner: the game does not build them yet
+@model('l2_home_log','b59868','5b7b66')
+def _(h,s):
+    # a log cabin with a covered porch
+    W=cabin(h,-1.35,1.25,-.45,1.35,.24,1.55,2.95); h.door(W[0],1.30,.64,1.12,'timber',False); h.window(W[0],.48,.42,.42,.46,True,True); h.window(W[0],2.12,.42,.42,.46,True,True); h.window(W[1],.9,.42,.42,.46,True); h.window(W[3],.9,.42,.42,.46,True); h.chimney(.70,.80,1.5,3.35,.38,'stone')
+    h.block((-.05,-.88,.0),(2.0,.80,.22),'plank',0,.95); h.block((-.05,-1.38,0),(.8,.24,.11),'plank',0,1.0)
+    lean(h,-1.1,1.0,-1.30,-.42,1.42,1.72); [h.bar((x,-1.22,.60),(y,-1.22,.60),.028,'plank') for x,y in((-.98,-.42),(.32,.88))]; [h.bar((x,-1.22,.2),(x,-1.22,.62),.026) for x in(-.7,-.42,.32,.6)]
+    h.block((.60,-.72,.22),(.55,.30,.28),'plank',0,1.08); h.logs(-1.72,.45,0,1.3,4,.09,'y'); h.barrel(1.55,-.55,.19,.46); h.shrub(1.62,-1.05,.22,10,'gold')
+@model('l2_home_loft','a5674a','4f7f92')
+def _(h,s):
+    # tall and narrow, plank walls and a loft with its own small balcony
+    W=cabin(h,-1.05,1.05,-.75,1.25,.24,1.75,3.75,False,True,True,'y'); h.door(W[0],.62,.64,1.15,'timber',False); h.window(W[0],1.52,.46,.42,.50,True,True); h.window(W[1],.65,.46,.42,.50,True); h.window(W[1],1.45,.46,.42,.50,True); h.window(W[3],1.0,.46,.42,.50,True)
+    g=h.gables[0]; h.door(g,1.05,.50,.92,'timber',False); h.block((0,-1.06,1.72),(1.5,.56,.08),'plank',0,1.0)
+    for x in(-.68,.68): h.bar((x,-1.28,1.72),(x,-1.28,2.25),.032); h.bar((x,-1.28,2.22),(x,-.78,2.22),.026); h.bar((x,-1.26,1.72),(x,-.78,1.22),.04)
+    h.bar((-.68,-1.28,2.24),(.68,-1.28,2.24),.03); [h.bar((x,-1.28,1.78),(x,-1.28,2.22),.018,'plank') for x in(-.45,-.22,0,.22,.45)]
+    h.block((-.30,-1.34,1.88),(.55,.14,.13),'timber'); [h.solid((-.5+i*.13,-1.35,2.05),.075,('leaf','bloom','leaf','gold')[i]) for i in range(4)]
+    h.block((-.42,-1.02,0),(.75,.30,.13),'plank',0,1.0); h.chimney(-.55,.70,2.4,4.05,.34,'stone'); h.barrel(1.38,-.35,.2,.5); h.cloth((1.35,.05,1.35),(1.35,1.0,1.35),.55,'cloth',0,1,(1,0,.1)) ; [h.bar((1.35,y,0),(1.35,y,1.42),.035) for y in(.0,1.06)]
+@model('l2_home_long','c2a868','a85a4a')
+def _(h,s):
+    # low and wide under straw, a wood shed at one end
+    h.stone_box(-1.65,.95,-.55,1.25,0,.24,'stone',6); W=h.plank_box(-1.6,.9,-.5,1.2,.24,1.35) or h.sides(-1.6,.9,-.5,1.2,.24); h.gable(-1.6,.9,-.5,1.2,1.35,2.95,'x',.36,.28,.07,'roof','plank')
+    h.door(W[0],1.55,.64,1.02,'timber',False); h.window(W[0],.65,.38,.52,.42,True,True); h.window(W[3],.85,.38,.40,.42,True); h.chimney(-.85,.60,1.6,3.3,.38,'stone'); h.block((-.05,-.76,0),(.8,.3,.12),'stone')
+    lean(h,.98,1.88,-.45,1.15,1.10,1.50); h.logs(1.42,.55,0,.75,5,.10,'x'); h.limb([(1.35,-.95,0),(1.35,-.95,.34)],[.21,.19],'timber',9,.95); cap(h,V(1.35,-.95,.34),V(0,0,1),.19); h.bar((1.36,-.95,.34),(1.62,-1.05,.80),.022,'plank'); h.block((1.33,-.95,.33),(.15,.05,.18),'iron',.2,1.1)
+    bench(h,-1.05,-.82,.8,.28,.34); h.shrub(-1.72,-.85,.24,12); h.shrub(.62,-.85,.18,8,'gold')
+@model('l2_home_wing','8f9d62','c8923e')
+def _(h,s):
+    # an L of logs and planks around a small yard
+    A=cabin(h,-1.55,.45,.0,1.40,.24,1.42,2.60); h.stone_box(.15,1.55,-1.0,1.25,0,.24,'stone',5); C=h.plank_box(.2,1.5,-.95,1.2,.24,1.65) or h.sides(.2,1.5,-.95,1.2,.24); h.gable(.2,1.5,-.95,1.2,1.65,2.95,'y',.26,.24,.05,'roof','plank')
+    h.door(A[0],1.25,.62,1.05,'timber',False); h.window(A[0],.50,.42,.44,.44,True,True); h.window(C[0],.65,.50,.46,.50,True,True); h.window(C[1],.6,.50,.42,.48,True); h.window(C[1],1.5,.50,.42,.48,True); h.window(h.gables[-2] if len(h.gables)>2 else h.gables[0],.65,.30,.30,.36,False); h.chimney(-.85,.70,1.5,3.0,.34,'stone')
+    h.block((-.30,-.24,0),(.7,.3,.12),'plank'); h.barrel(-.1 if 0 else .0,-.62,.17,.42); logseat(h,-.95,-.85,.15,.95); h.shrub(-1.55,-.55,.24,12); h.fence([(-1.7,-.75),(-1.7,-1.3),(-.35,-1.3)],.42)
 # ---------- things of a camp, the game uses them as they are
 @model('camp_well','a9713f','6f8f7c')
 def _(h,s):
