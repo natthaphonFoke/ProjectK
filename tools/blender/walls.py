@@ -60,24 +60,18 @@ def deck(h,x0,x1,y0,y1,z,along=False):
     for i in range(n):
         if along: h.block(((x0+x1)/2,y0+(y1-y0)*(i+.5)/n,z-.06),(x1-x0,(y1-y0)/n-.014,.06),'plank',0,U(.92,1.1))
         else: h.block((x0+(x1-x0)*(i+.5)/n,(y0+y1)/2,z-.06),((x1-x0)/n-.014,y1-y0,.06),'plank',0,U(.92,1.1))
-def straw(h,x0,x1,y0,y1,z,top,over=.20,ends=.26):
-    """a thick steep straw roof with its pointed end to the front, ragged at the edge, crossed poles at both ends"""
-    roof(h,x0,x1,y0,y1,z,gab(z,top),'y','thatch',over=over,ends=ends); xm=(x0+x1)/2; k=(top-z)/(x1-xm)
+def straw(h,x0,x1,y0,y1,z,top,over=.26,ends=.24):
+    """a thick straw roof, ragged at the edge, with crossed poles at both ends"""
+    roof(h,x0,x1,y0,y1,z,gab(z,top),'x','thatch',over=over,ends=ends); ym=(y0+y1)/2; k=(top-z)/(y1-ym)
     for s in(-1,1):
-        nn=V(s*k,0,1).normalized(); D=(x1-xm)+over; rows=max(9,round(D*math.hypot(1,k)/.13))
+        nn=V(0,s*k,1).normalized(); D=(y1-ym)+over; rows=9
         for j in range(rows):
-            n=round((y1-y0+2*ends)/.055)
+            n=round((x1-x0+2*ends)/.055)
             for i in range(n):
-                y=y0-ends+(y1-y0+2*ends)*(i+Q.random())/n; d=D*(rows-1-j)/rows+U(-.05,.04); e=min(d+D/rows*U(1.5,2.1),D+U(-.02,.05)); lift=.13+.012*j*9/rows
-                c=lambda q,o:V(xm+s*q,y+o,top-k*q)+nn*(lift-(.05*(q-d)/(e-d))); w=U(.022,.042); t=U(-.03,.03); h.quad([c(max(d,0),-w),c(max(d,0),w),c(e,w*.35+t),c(e,-w*.35+t)],'roof',U(.80,1.16)*(.90+.12*j/rows),nn)
-        for y in(y0-ends-.02,y1+ends+.02):   # the cut edge of the straw, seen from the front
-            for i in range(26): q=D*(i+Q.random())/26; a=V(xm+s*q,y,top-k*q)+nn*.15; h.limb([a,a-nn*.20+V(s*.05,0,-.05*k)],[.040,.022],'roof',5,U(.74,1.02))
-    h.limb([(xm,y0-ends,top+.10),(xm,y1+ends,top+.10)],[.12,.12],'roof',8,1.02)
-    for y in(y0-ends-.06,y1+ends+.06): [h.limb([(xm-s*.62,y,top-.62*k+.10),(xm+s*.22,y,top+.22*k+.10)],[.05,.042],'timber',7,1.05) for s in(-1,1)]
-    y=y0-.02; n=9   # planks in the point, a small window
-    for i in range(n):
-        a=x0+(x1-x0)*i/n+.006; b=x0+(x1-x0)*(i+1)/n-.006; t=lambda q:top-k*abs(q-xm)-.04; h.face([V(a,y,z),V(b,y,z),V(b,y,max(z,t(b))),*([V(xm,y,t(xm))] if a<xm<b else []),V(a,y,max(z,t(a)))],'plank',U(.86,1.1),V(0,-1,0))
-    h.block((xm,y-.02,z+(top-z)*.30),(.22,.03,.30),'door',0,.6); h.bar((x0,y-.03,z+.02),(x1,y-.03,z+.02),.055)
+                x=x0-ends+(x1-x0+2*ends)*(i+Q.random())/n; d=D*(rows-1-j)/rows+U(-.05,.04); e=min(d+D/rows*U(1.5,2.1),D+U(-.02,.07)); lift=.13+.012*j
+                c=lambda q,o:V(x+o,ym+s*q,top-k*q)+nn*(lift-(.05*(q-d)/(e-d)));  w=U(.022,.042); t=U(-.03,.03); h.quad([c(max(d,0),-w),c(max(d,0),w),c(e,w*.35+t),c(e,-w*.35+t)],'roof',U(.80,1.16)*(.90+.12*j/rows),nn)
+    h.limb([(x0-ends,ym,top+.10),(x1+ends,ym,top+.10)],[.12,.12],'roof',8,1.02)
+    for x in(x0-ends+.05,x1+ends-.05): [h.limb([(x,ym-s*.34,top-.34*k*.75),(x,ym+s*.30,top+.42)],[.05,.042],'timber',7,1.05) for s in(-1,1)]
 def cart(h,x,y,t):
     m=L.Matrix.Rotation(t,3,'Z'); at=lambda a,b,c:V(x,y,0)+m@V(a,b,c)
     h.block(at(0,0,.30),(.92,.56,.06),'plank',t); [h.block(at(0,b,.36),(.92,.05,.22),'plank',t,U(.95,1.08)) for b in(-.27,.27)]; [h.block(at(a,0,.36),(.05,.56,.22),'plank',t) for a in(-.45,.45)]
@@ -102,7 +96,7 @@ TIMBER=('c4a03c','4e8a6a')
 def _(h,s): palisade(h,-1,1); flowers(h,-.9,.9,-.55,3); h.ivy(h.sides(-1,1,-.15,.2,0)[0],U(.5,1.5),1.5,.35,4,.065)
 @model('w1_walk',*TIMBER)
 def _(h,s): catwalk(h,-1,1); flowers(h,-.9,.9,-.55,3)
-def hut(h,x,y,z0,z,r=.80,top=1.42,brace=True,xr=None,rise=1.45):
+def hut(h,x,y,z0,z,r=.80,top=1.42,brace=True,xr=None):
     """four posts from the stone foot, a cross on every side, a floor with a plank parapet and a straw roof"""
     X=xr or r; P=[(-X,-r),(X,-r),(X,r),(-X,r)]
     for a,b in P: h.limb([(x+a,y+b,z0-.1),(x+a,y+b,z+top)],[.085,.075],'timber',8,U(.95,1.08))
@@ -113,11 +107,11 @@ def hut(h,x,y,z0,z,r=.80,top=1.42,brace=True,xr=None,rise=1.45):
     deck(h,x-X-.16,x+X+.16,y-r-.16,y+r+.16,z)
     for w in h.sides(x-X-.10,x+X+.10,y-r-.10,y+r+.10,z):
         n=round(w.L/.21); [h.slab(w,w.L*i/n+.008,w.L*(i+1)/n-.008,0,.50+U(-.03,.05),-.05,.02,'plank' if Q.random()<.6 else 'timber',U(.92,1.1)) for i in range(n)]; h.slab(w,0,w.L,.36,.44,.02,.06,'timber',1.05)
-    straw(h,x-X,x+X,y-r,y+r,z+top,z+top+rise)
+    straw(h,x-X,x+X,y-r,y+r,z+top,z+top+.66)
 @model('w1_gate',*TIMBER)
 def _(h,s):
     for e in(-1,1):
-        x=e*2.12; rubble(h,x-.98,x+.98,-.98,.95,1.18,.10,(0,1,2,3),.24); moss(h,x-.8,x+.8,-.8,1.22,7,.15); hut(h,x,-.02,1.15,2.45,.72,1.66)
+        x=e*2.12; rubble(h,x-.98,x+.98,-.98,.95,1.18,.10,(0,1,2,3),.24); moss(h,x-.8,x+.8,-.8,1.22,7,.15); hut(h,x,-.02,1.15,2.45,.72,1.62)
         h.block((x,.45,1.15),(1.4,.08,1.25),'plank',0,.8); lamp(h,e*1.12,-.98,3.72); h.bar((e*1.30,-.98,3.72),(e*1.05,-.98,3.72),.02,'iron')
         h.limb([(e*1.12,-.10,0),(e*1.12,-.10,2.35)],[.11,.10],'timber',8,1.0); h.bar((e*1.10,-.12,1.55),(e*.62,-.12,2.22),.055)
         h.bar((e*1.05,-2.45,.18),(e*1.10,-.16,2.10),.022,'iron',1.0); [h.solid(tuple(V(e*1.05,-2.45,.18).lerp(V(e*1.10,-.16,2.10),(i+.5)/17)),(.035,.05,.05),'iron',lambda d:1.0) for i in range(17)]; h.bar((e*1.05,-2.45,0),(e*1.05,-2.45,.42),.07)
@@ -135,13 +129,13 @@ def _(h,s):
     for z0,z1 in((.95,2.45),(2.55,4.0)):
         P=[(-.6,-.6),(.6,-.6),(.6,.6),(-.6,.6)]
         for k in range(4): (a,b),(c,d)=P[k],P[(k+1)%4]; h.bar((a,b,z0),(c,d,z1),.045); h.bar((c,d,z0),(a,b,z1),.045); h.bar((a,b,z1+.04),(c,d,z1+.04),.055)
-    hut(h,0,0,4.1,4.25,.62,1.62,False,None,1.75); h.limb([(0,-.05,5.15),(0,-.05,5.05),(0,-.05,4.92)],[.05,.12,.16],'gold',10,1.15); lamp(h,.72,-.86,5.45); flowers(h,-.9,.9,-1.05,4)
+    hut(h,0,0,4.1,4.25,.62,1.55,False); h.limb([(0,-.05,5.15),(0,-.05,5.05),(0,-.05,4.92)],[.05,.12,.16],'gold',10,1.15); lamp(h,.72,-.86,5.45); flowers(h,-.9,.9,-1.05,4)
     for e in(-.16,.16): h.bar((e,1.25,0),(e,.72,4.3),.034)
     for i in range(14): t=(i+.6)/14.5; h.bar((-.16,1.25-.53*t,4.3*t),(.16,1.25-.53*t,4.3*t),.022)
 @model('w1_archer',*TIMBER)
 def _(h,s):
     # low and wide: open to the sky in front, targets of straw and spare arrows
-    rubble(h,-1.25,1.25,-1.05,1.05,.95,.08,(0,1,2,3),.25); moss(h,-1.1,1.1,-.9,1.0,8,.15); hut(h,0,.0,.9,2.0,.86,1.62,True,1.08,1.35)
+    rubble(h,-1.25,1.25,-1.05,1.05,.95,.08,(0,1,2,3),.25); moss(h,-1.1,1.1,-.9,1.0,8,.15); hut(h,0,.0,.9,2.0,.86,1.55,True,1.08)
     for x in(-.75,0,.75): h.block((x,-1.0,2.12),(.34,.05,.30),'door',0,.7)
     for x in(-.40,.40): h.limb([(x,-1.03,2.27),(x,-1.08,2.27)],[.20,.20],'cloth',12,1.0); h.solid((x,-1.09,2.27),(.05,.03,.05),'gold')
     h.barrel(1.6,-.75,.18,.42); [h.bar((1.6+U(-.08,.08),-.75+U(-.08,.08),.3),(1.6+U(-.16,.16),-.75+U(-.14,.14),.95),.014,'sand') for _ in range(8)]; flowers(h,-1.2,1.0,-1.25,5)
@@ -160,18 +154,17 @@ def gallery(h,x0,x1,z=1.62):
     roof(h,x0,x1,-.62,.58,z+1.10,gab(z+1.10,z+1.62),'x','board',over=.26,ends=.0)
 @model('w2_wall',*STONE)
 def _(h,s): gallery(h,-1,1); buttress(h,0,-.34,1.05,.34,.36); flowers(h,-.9,.9,-.75,3)
-def point(h,x,y,z): h.limb([(x,y,z-.10),(x,y,z+.12)],[.09,.06],'iron',8,1.1); h.solid((x,y,z+.17),(.075,)*3,'gold',lambda d:1.05); h.limb([(x,y,z+.20),(x,y,z+.46)],[.028,.004],'iron',6,1.1)
 def keep(h,x,r,z,roof_top):
     """a stone tower, a timber gallery that juts out, a steep blue roof"""
     W=h.stone_box(x-r,x+r,-r,r,0,z,'sand',7,'stone'); footing(h,x-r,x+r,-r,.55); [corbels(h,w,z,.24,.32,'timber') for w in W]; g=r+.26; deck(h,x-g,x+g,-g,g,z+.07); h.stone_box(x-r*.72,x+r*.72,-r*.72,r*.72,z,z+1.50,'sand',4)
     C=h.sides(x-r*.72,x+r*.72,-r*.72,r*.72,z); h.door(C[0],r*.72,.42,.80,'timber',False,True); h.slit(C[1],r*.72,.35,.14,.42,'stone')
     for w in h.sides(x-g,x+g,-g,g,z+.07): n=round(w.L/.20); [h.slab(w,w.L*i/n+.007,w.L*(i+1)/n-.007,0,.44,-.05,0,'plank',U(.9,1.1)) for i in range(n)]; h.slab(w,0,w.L,.40,.48,-.07,.03,'timber',1.0); [h.bar(w.at(u,.40,-.06),w.at(u,1.48,-.06),.05) for u in(.06,w.L/2,w.L-.06)]; [h.bar(w.at(u,1.12,-.06),w.at(u+q*.26,1.44,-.06),.03) for u,q in((.06,1),(w.L/2,1),(w.L/2,-1),(w.L-.06,-1))]
-    hip(h,x-g+.04,x+g-.04,-g+.04,g-.04,z+1.52,roof_top,0,'shingle',.16); point(h,x,0,roof_top); return W
+    hip(h,x-g+.04,x+g-.04,-g+.04,g-.04,z+1.52,roof_top,0,'shingle',.16); return W
 @model('w2_gate',*STONE)
 def _(h,s):
     # a square tower with teeth on the left, the tall one on the right
     x=-2.05; W=h.stone_box(x-.88,x+.88,-.88,.88,0,2.85,'sand',7,'stone'); footing(h,x-.88,x+.88,-.88,.6); [corbels(h,w,2.85,.12,.34) for w in W]; h.block((x,0,2.85),(1.98,1.98,.10),'sand',0,1.0); crenels(h,x-.99,x+.99,-.99,.99,2.95); flag(h,x,-.92,2.42,.42,1.12); torch(h,x+.62,-.95,1.25)
-    keep(h,2.05,.86,3.25,7.35); flag(h,2.05,-.90,2.75,.42,1.12); torch(h,1.42,-.93,1.25); moss(h,-2.9,-1.2,-.95,.45,5,.13); moss(h,1.2,2.9,-.95,.45,5,.13)
+    keep(h,2.05,.86,3.25,6.25); flag(h,2.05,-.90,2.75,.42,1.12); torch(h,1.42,-.93,1.25); moss(h,-2.9,-1.2,-.95,.45,5,.13); moss(h,1.2,2.9,-.95,.45,5,.13)
     archway(h,-.92,.92,-.52,.52,1.10,2.42,'sand','stone'); [h.stone_box(*sorted((e*.92,e*1.2)),-.52,.52,0,2.42,'sand',4) for e in(-1,1)]; w=h.sides(-1.2,1.2,-.52,.52,0)[0]; corbels(h,w,2.42,.12,.30); crenels(h,-1.2,1.2,-.62,.52,2.42,(0,2),.42)
     # the raised iron gate and the open leaves behind it
     for i in range(7): x=-.72+i*.24; top=1.10+.78*math.sqrt(max(0,1-(x/.92)**2)); h.bar((x,-.30,1.30),(x,-.30,top),.026,'iron'); h.limb([(x,-.30,1.32),(x,-.30,1.18)],[.03,.004],'iron',5)
@@ -184,14 +177,14 @@ def _(h,s):
         h.block((e*1.12,-3.12,0),(.36,.36,.50),'sand'); h.block((e*1.12,-3.12,.50),(.44,.44,.09),'stone',0,1.05)
     flowers(h,-3.0,-1.5,-1.15,5); flowers(h,1.5,3.0,-1.15,5); h.barrel(-1.62,-1.3,.17,.40)
 @model('w2_look',*STONE)
-def _(h,s): W=keep(h,0,.68,4.25,8.25); [h.slit(W[0],.68,z,.12,.44,'stone') for z in(1.3,2.9)]; h.slit(W[1],.68,2.1,.12,.44,'stone'); lamp(h,.90,-1.0,5.35); h.ivy(W[0],.25,2.6,.3,7,.07); flowers(h,-.8,.8,-.95,4)
+def _(h,s): W=keep(h,0,.68,4.25,7.05); [h.slit(W[0],.68,z,.12,.44,'stone') for z in(1.3,2.9)]; h.slit(W[1],.68,2.1,.12,.44,'stone'); lamp(h,.90,-1.0,5.35); h.ivy(W[0],.25,2.6,.3,7,.07); flowers(h,-.8,.8,-.95,4)
 @model('w2_archer',*STONE)
 def _(h,s):
     # wide and low, a timber shooting gallery under a plank roof
     W=h.stone_box(-1.12,1.12,-1.0,1.0,0,1.95,'sand',7,'stone'); footing(h,-1.12,1.12,-1.0,.55); [corbels(h,w,1.95,.28,.34,'timber') for w in W]; deck(h,-1.42,1.42,-1.30,1.30,2.02); [h.slit(W[0],u,.95,.13,.46,'stone') for u in(.55,1.12,1.69)]
     for w in h.sides(-1.40,1.40,-1.28,1.28,2.02):
         n=round(w.L/.20); [h.slab(w,w.L*i/n+.007,w.L*(i+1)/n-.007,0,.30 if i%5==2 else .56,-.05,0,'plank',U(.9,1.1)) for i in range(n)]; [h.bar(w.at(u,0,-.05),w.at(u,1.50,-.05),.055) for u in(.05,w.L/2,w.L-.05)]
-    hip(h,-1.36,1.36,-1.24,1.24,3.50,5.35,.42,'shingle',.18); flag(h,-.75,-1.36,2.42,.34,.85); flag(h,.75,-1.36,2.42,.34,.85); torch(h,0,-1.08,1.0); flowers(h,-1.1,1.1,-1.3,5); moss(h,-1,1,-1.05,.5,4)
+    hip(h,-1.36,1.36,-1.24,1.24,3.50,4.45,.5,'shingle',.18); flag(h,-.75,-1.36,2.42,.34,.85); flag(h,.75,-1.36,2.42,.34,.85); torch(h,0,-1.08,1.0); flowers(h,-1.1,1.1,-1.3,5); moss(h,-1,1,-1.05,.5,4)
 # ================= 3: a stone citadel with clay roofs
 CLAY=('c4683f','4a8fa0')
 def rampart(h,x0,x1,z=2.0): h.stone_box(x0,x1,-.42,.42,0,z,'sand',7); W=h.sides(x0,x1,-.42,.42,0); corbels(h,W[0],z,.12,.30); h.block(((x0+x1)/2,-.03,z),(x1-x0,1.02,.08),'sand',0,1.0); crenels(h,x0,x1,-.54,.46,z+.06,(0,2),.50); return W
@@ -208,7 +201,7 @@ def bunting(h,a,b,sag=.28,n=7):
 @model('w3_gate',*CLAY)
 def _(h,s):
     for e in(-1,1):
-        x=e*2.05; W=round_tower(h,s,x,.92,3.0,3.92,6.75); k=12 if e<0 else 11; [h.slit(W[j],W[j].L/2,z,.13,.42,'stone') for j,z in((10,1.95),(13,1.95))]; flag(h,x+.05,-1.02,1.92,.40,1.05,('shutter','plaster','cloth'),False)
+        x=e*2.05; W=round_tower(h,s,x,.92,3.0,3.92,5.55); k=12 if e<0 else 11; [h.slit(W[j],W[j].L/2,z,.13,.42,'stone') for j,z in((10,1.95),(13,1.95))]; flag(h,x+.05,-1.02,1.92,.40,1.05,('shutter','plaster','cloth'),False)
         [h.ivy(W[j],.15,3.0-abs(q)*.4,.30,8,.075) for q,j in enumerate((8,9) if e<0 else (14,15))]; roses(h,x-.72,-.62,.3,1.7,12,.22) if e<0 else roses(h,x+.74,-.60,.3,1.6,12,.22); h.bar((e*.92,.1,2.3),(e*.92,.1,3.75),.03)
     archway(h,-.95,.95,-.62,.62,1.15,2.45,'sand','sand'); [h.stone_box(*sorted((e*.95,e*1.35)),-.62,.62,0,2.45,'sand',5) for e in(-1,1)]; w=h.sides(-1.3,1.3,-.62,.62,0)[0]; corbels(h,w,2.45,.13,.30); h.block((0,-.03,2.45),(2.6,1.45,.08),'sand'); crenels(h,-1.3,1.3,-.76,.66,2.51,(0,2),.46)
     n=11
@@ -217,7 +210,7 @@ def _(h,s):
     c=V(0,-.80,2.52); h.face([c+V(-.22,0,.20),c+V(.22,0,.20),c+V(.22,0,-.06),c+V(0,0,-.32),c+V(-.22,0,-.06)],'stone',1.15,V(0,-1,0)); h.face([c+V(-.15,-.02,.14),c+V(.15,-.02,.14),c+V(.15,-.02,-.04),c+V(0,-.02,-.22),c+V(-.15,-.02,-.04)],'shutter',1.1,V(0,-1,0))
     bunting(h,(-.92,.1,3.7),(.92,.1,3.7)); cobbles(h,-1.1,1.1,-3.0,-.60); flowers(h,-3.0,-1.4,-1.25,6); flowers(h,1.4,3.0,-1.25,6); s['rough'](h,-1.5,-2.0,.16,0)
 @model('w3_look',*CLAY)
-def _(h,s): W=round_tower(h,s,0,.66,4.6,5.5,8.15,14); [h.slit(W[j],W[j].L/2,z,.12,.44,'stone') for j,z in((9,1.2),(10,2.5),(11,3.7))]; h.ivy(W[8],.15,3.2,.25,8,.07); flag(h,.02,-.74,3.45,.34,.95,('shutter','plaster','cloth'),False); lamp(h,.62,-.62,4.6); flowers(h,-.8,.8,-.95,4)
+def _(h,s): W=round_tower(h,s,0,.66,4.6,5.5,7.0,14); [h.slit(W[j],W[j].L/2,z,.12,.44,'stone') for j,z in((9,1.2),(10,2.5),(11,3.7))]; h.ivy(W[8],.15,3.2,.25,8,.07); flag(h,.02,-.74,3.45,.34,.95,('shutter','plaster','cloth'),False); lamp(h,.62,-.62,4.6); flowers(h,-.8,.8,-.95,4)
 @model('w3_archer',*CLAY)
 def _(h,s):
     # wide and open: teeth all round, no roof, a banner in the middle
