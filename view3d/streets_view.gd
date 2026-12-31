@@ -74,7 +74,7 @@ func refresh() -> void:
 			Streets.Kind.QUAY, Streets.Kind.PLAZA:
 				_edge_water(cell)
 	for part in Streets.crossings(_sim.town, _sim.town.road_cells()):
-		if _kinds[part[0]] == Streets.Kind.PIER:
+		if _sim.town.arranges_itself and _kinds[part[0]] == Streets.Kind.PIER:
 			_moor_boat(part)
 	for cell in _decks:
 		_walk(cell)
@@ -199,6 +199,8 @@ func _edge_water(cell: Vector2i) -> void:
 		if not _sim.town.is_water(cell + step) or _sim.town.has_road(cell + step):
 			continue
 		_add(&"s_quay", Vector2(cell), _to_front(step))
+		if not _sim.town.arranges_itself:
+			continue
 		var roll := absi(hash(cell * 3 + step))
 		var edge := Vector2(cell) + Vector2(step) * 0.43
 		var along := Vector2(step).orthogonal()

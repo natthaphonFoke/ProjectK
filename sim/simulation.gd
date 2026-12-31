@@ -295,6 +295,8 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 
 ## เปิดทุกระบบของเกมจริง เมืองทดสอบเปิดเฉพาะที่ใช้ เรียกครั้งเดียวหลังสร้างหรือโหลดเมือง
 func go_live() -> void:
+	# ก่อนอย่างอื่น ไม่อย่างนั้นกองไฟที่ผู้เล่นวางในเซฟถูกมองว่าเป็นของขวางและหม้อหาย
+	town.arranges_itself = false
 	eras.is_endless = true
 	attention.enabled = true
 	guild.enabled = true

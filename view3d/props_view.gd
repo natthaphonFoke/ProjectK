@@ -237,9 +237,10 @@ func refresh() -> void:
 	var taken := reserved.duplicate()
 	# วางกองของล้นคลังก่อนของประดับทั่วไป เพื่อให้ทุกชนิดที่ล้นเห็นชัดรอบคลัง/ศาลากลาง
 	_place_overflow_piles(places, taken)
-	for building: Building in _sim.town.buildings.values():
-		_furnish(building, places, taken)
-	_line_shore(places)
+	if _sim.town.arranges_itself:
+		for building: Building in _sim.town.buildings.values():
+			_furnish(building, places, taken)
+		_line_shore(places)
 	furnished = taken
 	var lamps := _lamp_places()
 	if not lamps.is_empty():
@@ -291,7 +292,8 @@ func _decorate(standing: Dictionary[String, bool]) -> void:
 	var places: Dictionary[StringName, Array] = {}
 	for cell in _sim.town.decor_cells():
 		var type := _sim.town.decor_at(cell)
-		if type != Decor.LAMP and type != Decor.RUIN:
+		# กองไฟที่เพื่อนบ้านมานั่งล้อมวาดที่ YardView3D
+		if type != Decor.LAMP and type != Decor.RUIN and not (type == Decor.CAMPFIRE and _sim.town.is_yard(cell)):
 			var place := decor_place(type, _sim.town.decor_spot(cell), _sim.town.decor_yaw(cell))
 			if _sim.pathfinder.gates.has(cell):
 				# ประตูรั้วเปิดค้าง หมุนรอบปลายข้างหนึ่ง
@@ -512,6 +514,9 @@ func _place_overflow_piles(places: Dictionary[StringName, Array], taken: Diction
 				var jitter := Vector2(rng.randf_range(-0.10, 0.10), rng.randf_range(-0.10, 0.10))
 				var scale_v := lerpf(0.92, 1.12, _sim.town.stock.overflow_ratio(kind))
 				var spot := Vector2(cell) + jitter
+				if not _sim.town.arranges_itself:
+					spot = Vector2(cell)
+					turn = roundf(turn / (PI / 2.0)) * PI / 2.0
 				if not places.has(prop_id):
 					places[prop_id] = []
 				places[prop_id].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * scale_v), Grid3D.to_world(spot)))

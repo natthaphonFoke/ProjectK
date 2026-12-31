@@ -89,6 +89,8 @@ func spots() -> Array[Vector2]:
 ## ทุกครึ่งช่องรอบบ้านเป็นที่ขึ้นได้ ต้นที่ได้เลขดีกว่าได้ที่ก่อน สร้างบ้านเพิ่มแล้วต้นเดิมจึงไม่ย้าย
 func _grow() -> Dictionary[Vector2i, Planted]:
 	var town := _sim.town
+	if not town.arranges_itself:
+		return {}
 	var homes: Dictionary[Vector2i, bool] = {}
 	var others: Dictionary[Vector2i, bool] = {}
 	for building: Building in town.buildings.values():

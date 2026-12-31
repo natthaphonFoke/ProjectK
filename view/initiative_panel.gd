@@ -111,7 +111,7 @@ func _fill() -> void:
 	_size.visible = not _size.text.is_empty()
 	_check()
 	_auto.set_pressed_no_signal(_sim.initiatives.auto_act)
-	_time.visible = _sim.initiatives.auto_act
+	_time.visible = _sim.initiatives.acts_alone(item)
 	_time.value = float(item.get("time_left", Initiatives.PATIENCE))
 	_until_refresh = 0.0
 	reset_size.call_deferred()

@@ -146,8 +146,7 @@ func tick(now: int, delta: float) -> void:
 			return
 		pending.time_left = maxf(float(pending.time_left) - delta * _sim.attention.pace(Attention.Topic.PROPOSAL, PATIENCE), 0.0)
 		if float(pending.time_left) <= 0.0:
-			# สะพานและบันไดเป็นทางเดิน สร้างเมื่อผู้เล่นตอบเท่านั้น
-			if auto_act and (clears_paths or pending.kind not in [Kind.ROAD, Kind.BRIDGE]):
+			if acts_alone(pending):
 				_execute(true)
 			else:
 				_clear_pending(now)
@@ -162,6 +161,12 @@ func tick(now: int, delta: float) -> void:
 		return
 	if not propose_now():
 		next_tick = now + roundi(45.0 / Simulation.STEP)
+
+
+## ครบเวลาแล้วชาวบ้านทำเองไหม ในเกมจริงทางเดิน สะพาน บ่อน้ำ ต้นไม้ และของตกแต่งทำเมื่อผู้เล่นตอบเท่านั้น
+func acts_alone(item: Dictionary) -> bool:
+	return auto_act and (clears_paths or item.kind not in [Kind.ROAD, Kind.BRIDGE]) \
+		and (_sim.town.arranges_itself or item.kind not in [Kind.WELL, Kind.DECOR, Kind.TREES])
 
 
 ## สำรวจความต้องการจริงของเมืองแล้วสร้างข้อเสนอ 1 ข้อ คืน true ถ้ามีเรื่องน่าเสนอ

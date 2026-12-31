@@ -31,6 +31,8 @@ const LAMP_NEAR := 3
 
 ## ช่องถนนที่มีโคมขึ้นเอง ภาพและตรรกะใช้รายการเดียวกัน
 static func lamp_cells(town: Town) -> Array[Vector2i]:
+	if not town.arranges_itself:
+		return []
 	return town.road_cells().filter(func(cell: Vector2i) -> bool:
 		return posmod(cell.x + cell.y, LAMP_EVERY) == 0 and not town.street_things().has(cell) and not town.is_stairs(cell) \
 			and Town.NEIGHBORS.any(func(side: Vector2i) -> bool: return not town.has_road(cell + side)) \

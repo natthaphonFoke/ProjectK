@@ -96,7 +96,7 @@ func refresh() -> void:
 			_add_around(court.heart, Vector2(court.heart))
 	for building: Building in _town.buildings.values():
 		if building.type == BuildingTypes.TOWN_HALL:
-			hall_well = _well_beside(building)
+			hall_well = _well_beside(building) if _town.arranges_itself else Town.NOWHERE
 			if hall_well != Town.NOWHERE:
 				_add_around(hall_well, Vector2(hall_well))
 		elif building.type == BuildingTypes.FOUNTAIN and building.is_open():
@@ -235,6 +235,18 @@ func _spots_of(home: Building) -> Array:
 	found.sort()
 	_near[home.id] = found.map(func(spot: Vector3) -> Vector2i: return Vector2i(int(spot.y), int(spot.z)))
 	return _near[home.id]
+
+
+## แหล่งน้ำที่ใกล้จุดนี้ที่สุด Town.NOWHERE ถ้าไม่มีเลย
+func nearest_to(point: Vector2) -> Vector2:
+	var best := Vector2(Town.NOWHERE)
+	var least := INF
+	for spot: Vector3 in _spots.values():
+		var gap_to := Vector2(spot.x, spot.y).distance_squared_to(point)
+		if gap_to < least:
+			least = gap_to
+			best = Vector2(spot.x, spot.y)
+	return best
 
 
 ## บ่อของศาลากลาง เว้นจากผนังอย่างน้อยหนึ่งช่อง เลือกที่โล่งรอบตัวและใกล้ถนน ไม่มีที่แบบนั้นจึงอยู่ติดผนัง

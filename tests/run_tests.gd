@@ -9652,6 +9652,47 @@ func test_only_the_player_makes_paths() -> void:
 	build.free()
 
 
+## ในเกมจริงเกมไม่จัดของวางเอง ผู้เล่นวางทุกชิ้น และทุกชิ้นอยู่กลางช่อง
+func test_only_the_player_places_things() -> void:
+	var sim := _open_field()
+	var town := sim.town
+	var heart := sim.world.heart
+	town.stock.capacity = 9000
+	for kind: Goods.Kind in [Goods.Kind.WOOD, Goods.Kind.STONE]:
+		town.stock.add(kind, 500)
+	for i in 3:
+		town.finish(town.place_building(BuildingTypes.COTTAGE, heart + Vector2i(8 + i * 3, 5)))
+	town.place_road(Town.cells_in(Rect2i(heart + Vector2i(8, 8), Vector2i(7, 7))), Streets.Way.COBBLE)
+	var askew := heart + Vector2i(-8, 9)
+	check(town.place_decor_free(Decor.SEAT, Vector2(askew) + Vector2(0.3, -0.2), 0.4), "a seat set askew in an old town")
+	check(not town.street_things().is_empty() and not town.yards.is_empty() and sim.water.hall_well != Town.NOWHERE, "the game used to furnish the town")
+	sim.go_live()
+	sim.fog.set_enabled(false)
+	check(town.street_things().is_empty() and Streets.lamp_cells(town).is_empty(), "nothing on the square, no lamps by the road")
+	check(town.yards.is_empty() and sim.water.hall_well == Town.NOWHERE, "no fire and no well")
+	check(town.decor_spot(askew) == Vector2(askew) and is_equal_approx(town.decor_yaw(askew), town.decor_facing(askew) * PI / 2.0), "the old seat is back in the middle of its cell")
+	# กองไฟที่ผู้เล่นวาง
+	var fire := heart + Vector2i(11, 3)
+	check(sim.place_decor(Decor.CAMPFIRE, fire), "the player lights a fire")
+	check(town.yards.size() == 1 and town.yards[0].cell == fire and town.yards[0].homes.size() == 3, "the homes around it share it")
+	town.yards[0].portions = 2
+	var beside := fire + Vector2i.UP
+	check(sim.place_decor(Decor.LAMP, beside) and not Neighborhoods.is_seat(town, beside), "a lamp may stand right beside it, nobody sits there")
+	check(town.yards[0].portions == 2, "the pot is kept")
+	var copy := Simulation.from_data(sim.to_data())
+	copy.go_live()
+	check(copy.town.yards.size() == 1 and copy.town.yards[0].cell == fire and copy.town.yards[0].portions == 2, "a loaded town has the same fire")
+	check(town.demolish(fire) and town.yards.is_empty(), "taken away, it is gone")
+	# บ่อที่ผู้เล่นวาง
+	var well := heart + Vector2i(9, 3)
+	var home: Building = town.building_at(heart + Vector2i(8, 5))
+	check(sim.place_decor(Decor.WELL, well) and sim.water.source_for(home.id) == Vector2(well), "water comes from the player's well")
+	# ชาวบ้านขอได้ แต่ไม่วางเอง
+	for kind: Initiatives.Kind in [Initiatives.Kind.WELL, Initiatives.Kind.DECOR, Initiatives.Kind.TREES]:
+		check(not sim.initiatives.acts_alone({"kind": kind}), "villagers wait for an answer")
+	check(sim.initiatives.acts_alone({"kind": Initiatives.Kind.BUILDING}), "buildings are as before")
+
+
 ## วางทางใหม่ลงบนทางเดิมคือเปลี่ยนชนิดตรงนั้น ทั้งทางตามช่องและทางเก่าที่เคยลากอิสระ
 func test_a_new_road_replaces_the_old() -> void:
 	var sim := _open_field()

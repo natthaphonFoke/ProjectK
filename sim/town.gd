@@ -44,6 +44,17 @@ var theme := &""
 var has_plain_homes := false
 ## ทุกอย่างวางตรงตามช่อง ทางเดินไม่โค้ง และย่านบ้านไม่มีแปลงเอียง เปิดในเกมจริง
 var keeps_to_grid := false
+## เกมจัดของวางเอง: กองไฟ บ่อข้างศาลากลาง โคมริมทาง ของบนลาน ของรอบอาคาร ในเกมจริงปิดไว้ ผู้เล่นวางเองทั้งหมด
+## ปิดแล้วกองไฟของเพื่อนบ้านคือกองไฟที่ผู้เล่นวาง และของตกแต่งที่เคยวางเยื้องกลับเข้ากลางช่อง
+var arranges_itself := true:
+	set(on):
+		if on == arranges_itself:
+			return
+		arranges_itself = on
+		if not on:
+			for cell in _decor:
+				_decor[cell] = _decor[cell].slice(0, 2)
+		_after_change()
 ## ทางขึ้นหน้าผาเป็นทางลาดแทนบันได ขึ้นได้ทุกแนวรวมมุมผา พื้นใต้ทางปรับให้เรียบ (Relief)
 var has_ramps := false
 ## ล่าสัตว์ ตกปลา เก็บของป่าได้โดยไม่ต้องมีอาคาร เปิดใน Main
@@ -177,7 +188,9 @@ func _find_streets() -> void:
 	if _streets_due:
 		_streets_due = false
 		_street_kinds = Streets.kinds(self)
-		_street_things = Streets.things(self, _street_kinds)
+		_street_things.clear()
+		if arranges_itself:
+			_street_things = Streets.things(self, _street_kinds)
 		_road_shape = bend_roads(road_cells())
 
 
@@ -335,8 +348,8 @@ func check_decor(type: StringName, cell: Vector2i) -> BuildError:
 	var error := check_spot(cell)
 	if error != BuildError.OK:
 		return error
-	# ที่ล้อมกองไฟต้องว่างไว้ให้คนนั่ง
-	if yards.any(func(yard: Yard) -> bool: return yard.cell == cell or cell in yard.seats()):
+	# ที่ล้อมกองไฟต้องว่างไว้ให้คนนั่ง กองที่ผู้เล่นวางเอง ผู้เล่นเลือกเองว่าจะวางอะไรข้างๆ
+	if arranges_itself and yards.any(func(yard: Yard) -> bool: return yard.cell == cell or cell in yard.seats()):
 		return BuildError.OCCUPIED
 	if building_at(cell) and quarter.makes_room and not room_for_decor(type, cell).is_ok:
 		return BuildError.NO_ROOM
@@ -389,7 +402,7 @@ func place_decor(type: StringName, cell: Vector2i, turned := -1, exact := []) ->
 		made_way = quarter.lift([cell])
 	_decor[cell] = [type, planned_facing(cell, turned)] + exact
 	# ช่องว่างน้อยลงหนึ่งช่องและไม่ใช่ที่กองไฟเดิม ลานจึงไม่เปลี่ยน นอกจากบ้านต้องหลีกทาง
-	_after_change(made_way or quarter.has(cell))
+	_after_change(made_way or quarter.has(cell) or type == Decor.CAMPFIRE)
 	return true
 
 

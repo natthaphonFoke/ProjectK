@@ -21,6 +21,8 @@ const SEAT_WORTH := 20.0
 
 ## ลานเดิมที่ยังใช้ได้จะอยู่ที่เดิม กองไฟจึงไม่ย้ายไปมาเมื่อสร้างของใหม่
 static func find_yards(town: Town, old: Array[Yard]) -> Array[Yard]:
+	if not town.arranges_itself:
+		return _find_placed(town, old)
 	if town.big_yards:
 		return _find_wide(town, old)
 	var yards: Array[Yard] = []
@@ -50,6 +52,33 @@ static func find_yards(town: Town, old: Array[Yard]) -> Array[Yard]:
 			for id in yard.homes:
 				waiting.erase(id)
 	return yards
+
+
+## กองไฟที่ผู้เล่นวาง บ้านใช้กองที่ใกล้ที่สุดที่ยังรับได้ บ้านที่ใกล้กว่าได้ที่ก่อน กองที่ยังไม่มีบ้านก็ติดไฟ
+static func _find_placed(town: Town, old: Array[Yard]) -> Array[Yard]:
+	var placed: Array[Yard] = []
+	for cell in town.decor_cells():
+		if town.decor_at(cell) == Decor.CAMPFIRE:
+			var yard := Yard.new()
+			yard.cell = cell
+			for before in old:
+				if before.cell == cell:
+					yard.portions = before.portions
+			placed.append(yard)
+	var pairs: Array[Array] = []
+	for home: Building in town.buildings.values():
+		if home.type == BuildingTypes.COTTAGE:
+			for yard in placed:
+				if _gap(home, yard.cell) < WIDE_JOIN:
+					pairs.append([_middle_distance(home, yard.cell), home.id, yard])
+	pairs.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	var settled: Dictionary[int, bool] = {}
+	for pair in pairs:
+		var yard: Yard = pair[2]
+		if not settled.has(pair[1]) and yard.homes.size() < WIDE_HOMES:
+			settled[pair[1]] = true
+			yard.homes.append(pair[1])
+	return placed
 
 
 ## กองที่บ้านใช้มากอยู่ต่อ กองอื่นในรัศมีเดียวกันยุบรวม แล้วจึงก่อกองใหม่ให้บ้านที่อยู่ไกลทุกกอง
@@ -169,7 +198,8 @@ static func around(cell: Vector2i) -> Array[Vector2i]:
 ## นั่งบนถนนไม่ได้ และที่ในย่านบ้านเก็บไว้ให้บ้าน
 static func is_seat(town: Town, cell: Vector2i) -> bool:
 	return town.world.is_plain(cell) \
-		and not town.has_road(cell) and town.building_at(cell) == null and not town.quarter.has(cell)
+		and not town.has_road(cell) and town.building_at(cell) == null and not town.quarter.has(cell) \
+		and (town.arranges_itself or town.decor_at(cell) == &"")
 
 
 static func _is_open(town: Town, cell: Vector2i) -> bool:

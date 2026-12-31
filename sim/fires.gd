@@ -151,7 +151,7 @@ func _burn(delta: float) -> void:
 ## น้ำที่ทุกคนช่วยกันสาดต่อวินาที
 func _water_on(building: Building) -> float:
 	var total := 0.0
-	var well := _sim.water.source_for(building.id) if building.type == BuildingTypes.COTTAGE else Vector2(_sim.water.hall_well)
+	var well := _sim.water.source_for(building.id) if building.type == BuildingTypes.COTTAGE else Vector2(_sim.water.hall_well) if _sim.town.arranges_itself else _sim.water.nearest_to(building.middle())
 	var far := well.distance_to(building.middle()) if well != Vector2(Town.NOWHERE) else FAR_WATER * 2.0
 	for who in _sim.villagers:
 		if who.hero == Heroes.Kind.MAGE and who.task in TASKS and who.work_building == building.id and who.position.distance_to(building.middle()) <= MAGE_REACH:

@@ -43,7 +43,8 @@ func refresh() -> void:
 		_add(LINKS[link.y as Courts.Link], Vector2(cell), PI / 2.0 * link.x, 0.0)
 	for field in courts.fields:
 		_wall_in(field)
-	_dress_seams()
+	if _sim.town.arranges_itself:
+		_dress_seams()
 	var shown := str(_places)
 	if shown == _shown:
 		return
