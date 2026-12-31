@@ -328,6 +328,11 @@ static func install() -> void:
 		_dress_theme(ThemeDB.get_project_theme())
 
 
+## แผ่นสีเรียบมุมมนสำหรับช่องหรือปุ่มของหน้าต่างเอง
+static func patch(fill: Color, radius: int, across := 0.0, down := 0.0) -> StyleBoxFlat:
+	return _flat(fill, radius, across, down)
+
+
 ## แผ่นสีเรียบมุมมน shadow คือความฟุ้งของเงา ring คือความหนาของขอบ
 static func _flat(fill: Color, radius: int, across := 0.0, down := 0.0, shadow := 0, ring := 0, edge := EDGE) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()

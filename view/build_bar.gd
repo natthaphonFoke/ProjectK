@@ -244,7 +244,8 @@ static func _name_of(type: StringName) -> String:
 	return Decor.NAMES[type] if Decor.NAMES.has(type) else BuildingTypes.NAMES[type]
 
 
-static func _cost(tool: BuildController.Tool, type: StringName) -> Dictionary[int, int]:
+## ของที่ต้องใช้กับเครื่องมือนี้
+static func cost_of(tool: BuildController.Tool, type: StringName) -> Dictionary[int, int]:
 	if tool == BuildController.Tool.HOMES:
 		return {}
 	if BuildController.LAND_WORKS.has(tool):
@@ -294,7 +295,7 @@ func _refresh() -> void:
 
 
 func _fill(card: ToolCard) -> void:
-	var cost := _cost(card.tool, card.type)
+	var cost := cost_of(card.tool, card.type)
 	var name: String = BuildController.ROADS[card.choice][0] if card.choice >= 0 else _name_of(card.type) if card.type else TOOL_NAMES[card.tool]
 	if card.tool == BuildController.Tool.DEMOLISH:
 		name += " (9)\nลากคลุมสิ่งที่จะรื้อ"

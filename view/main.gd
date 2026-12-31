@@ -115,7 +115,7 @@ func _ready() -> void:
 	_world.setup(sim, _build, data.get("info", {}))
 	_build_bar.setup(_build)
 	_modes.setup(_build, _build_bar)
-	_stock_bar.setup(sim)
+	_stock_bar.setup(sim, _build)
 	_info.side = $UI/Side
 	_applicant_panel.setup(sim)
 	_target_panel.setup(sim.town)
@@ -266,12 +266,11 @@ func _watch_modes() -> void:
 
 
 func _dress_mode() -> void:
-	var is_planning := _modes.mode in [ModeBar.Mode.BUILD, ModeBar.Mode.CARE]
 	_hero_bar.visible = _modes.mode == ModeBar.Mode.ADVENTURE
 	NameTags.is_quiet = _modes.mode == ModeBar.Mode.BUILD
 	NameTags.is_adventure = _modes.mode == ModeBar.Mode.ADVENTURE
 	NameTags.is_talking = _modes.mode == ModeBar.Mode.TALK
-	($UI/Side/GoalPanel as GoalPanel).fold(not is_planning)
+	($UI/Side/GoalPanel as GoalPanel).fold()
 	($UI/Side/RequestPanel as RequestPanel).is_quiet = _modes.mode in [ModeBar.Mode.VIEW, ModeBar.Mode.TALK]
 	if _modes.mode == ModeBar.Mode.TALK:
 		_person_panel.close()
@@ -687,6 +686,7 @@ func _watch_stories() -> void:
 
 func _watch_eras() -> void:
 	$UI/Side/GoalPanel.setup(sim)
+	($UI/Side/GoalPanel as GoalPanel).help_wanted.connect(_help_with)
 	$UI/VictoryPanel.setup(sim)
 	sim.eras.advanced.connect(func(era: int) -> void:
 		_news.announce(Announcer.Kind.ERA, "ยุคใหม่เริ่มขึ้น", "ที่นี่คือ%sแล้ว" % Eras.NAMES[era])
@@ -788,6 +788,23 @@ func _close_windows(but: Control) -> void:
 	for window in _windows():
 		if window != but:
 			window.hide()
+
+
+## ปุ่ม "ดูวิธี" ของเป้าหมาย: หยิบเครื่องมือที่ต้องใช้ให้เลย
+func _help_with(goal: StringName) -> void:
+	_close_windows(null)
+	_modes.choose(ModeBar.Mode.BUILD)
+	match goal:
+		&"people":
+			_build.select_tool(BuildController.Tool.HOMES)
+			_messages.post("มีบ้านว่างและอาหารพอ คนจะย้ายเข้ามาเอง ลากที่ดินให้เช่าข้างถนนได้เลย", Kit.TITLE)
+		&"homes":
+			_build.select_tool(BuildController.Tool.UPGRADE)
+			_messages.post("คลิกบ้านที่คนอยู่ครบและมีของพอ เพื่อยกระดับ", Kit.TITLE)
+		_:
+			var type: StringName = {&"tavern": BuildingTypes.TAVERN, &"tools": BuildingTypes.SMITHY, &"castle": BuildingTypes.CASTLE}[goal]
+			_build.select_tool(BuildController.Tool.BUILDING, type)
+			_messages.post("เลือก%sให้แล้ว คลิกที่ว่างข้างถนนเพื่อวาง" % BuildingTypes.NAMES[type], Kit.TITLE)
 
 
 static func _trip_name(trip: Trip) -> String:

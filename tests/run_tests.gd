@@ -4652,6 +4652,49 @@ func test_every_picture_on_the_screen_exists() -> void:
 					check(ResourceLoader.exists("res://assets/ui/%s/%s.png" % ["glyphs" if found.get_string(1) == "glyph" else "pictures", name]), "%s asks for %s" % [file, name])
 
 
+func test_the_top_bar_sorts_goods_into_groups() -> void:
+	Kit.install()
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	var build := BuildController.new()
+	build.sim = sim
+	var bar := StockBar.new()
+	root.add_child(bar)
+	bar.setup(sim, build)
+	sim.town.stock.add(Goods.Kind.FISH, 20)
+	sim.town.stock.add(Goods.Kind.PELT, 4)
+	var foods := bar.kinds_of(StockBar.Group.FOOD)
+	check(Goods.Kind.FISH in foods and Goods.Kind.PELT not in foods, "fish is food and pelts are not")
+	check(bar.kinds_of(StockBar.Group.MATERIALS) == StockBar.MATERIALS, "wood and stone stay in sight")
+	check(bar.kinds_of(StockBar.Group.OTHERS) == ([Goods.Kind.PELT] as Array[int]), "the rest only when the town has some")
+	bar._refresh()
+	check(bar._food.number.text == str(sim.town.stock.food()) and bar._others.number.text == "4", "each group shows one sum")
+	check(bar.needed().is_empty(), "nothing is needed before a building is picked")
+	build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.SCHOOL)
+	bar._refresh()
+	check(bar._materials[Goods.Kind.TOOLS].visible and bar._materials[Goods.Kind.TOOLS].caption.text == "เครื่องมือ ขาด 6", "a missing extra shows up beside wood and stone")
+	bar.free()
+	build.free()
+
+
+func test_the_goal_badge_says_what_is_left() -> void:
+	Kit.install()
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	var panel := GoalPanel.new()
+	root.add_child(panel)
+	panel.setup(sim)
+	check(panel._name.text == "%s → %s" % [Eras.NAMES[0], Eras.NAMES[1]] and not panel._sheet.visible, "it starts as a small badge")
+	panel._badge.pressed.emit()
+	check(panel._sheet.visible and panel._rows.get_child_count() == sim.eras.goals().size(), "a press opens one line for each goal")
+	var asked: Array[StringName] = []
+	panel.help_wanted.connect(func(id: StringName) -> void: asked.append(id))
+	for row in panel._rows.get_children():
+		var help: Button = row.get_child(0).get_child(2)
+		if help.visible:
+			help.pressed.emit()
+	check(&"tavern" in asked and &"homes" in asked and &"coins" not in asked, "goals with a tool offer to pick it")
+	panel.free()
+
+
 func test_every_building_can_be_picked_from_the_bar() -> void:
 	var offered: Array = []
 	for group: Array in BuildBar.GROUPS:
