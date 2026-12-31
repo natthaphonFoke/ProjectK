@@ -8993,7 +8993,7 @@ func test_camp_and_village_models_stay_on_their_land() -> void:
 		if not (String(kind).begins_with("l1_") or String(kind).begins_with("l2_")):
 			continue
 		# ขนาดของบ้านไม้ตรวจใน test_a_village_is_built_of_wood_in_one_style
-		if String(kind).begins_with("l2_st_") or String(kind).begins_with("l2_home_"):
+		if String(kind).begins_with("l2_st_") or String(kind).begins_with("l2_fan_") or String(kind).begins_with("l2_home_"):
 			continue
 		var type := StringName(String(kind).substr(3))
 		var box := BuildingModels.house(kind).get_aabb()

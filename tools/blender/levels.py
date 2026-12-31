@@ -237,7 +237,12 @@ def _(h,s):
     h.solid((-1.5,.35,.12),(.24,.24,.14),'plank',lambda d:.8+.2*d.z,dabs.ICO2); bush(h,-1.5,.35,.2,12); bush(h,-1.62,.95,.24,14,'gold'); bush(h,1.62,.55,.22,10); s['pot'](h,1.6,1.2,.16,.24,'roof','leaf') if 0 else None
 # ---------- LEVEL 2: logs, planks and thatch
 # seen from above a building is its roof: every one gets its own shape, stuff and colour, and most are low
+def clay(h,point,L,run):
+    """small brick-orange tiles, each its own tone"""
+    h.tiles(point,L,run,'roof',.21,.21,.0,.035); h.quad([point(0,0,-.05),point(1,0,-.05),point(1,1,-.05),point(0,1,-.05)],'timber',.4,V(0,0,-1))
+    for k in range(5): h.quad([point(k/5,.01,-.004),point((k+1)/5,.01,-.004),point((k+1)/5,1,-.004),point(k/5,1,-.004)],'roof',.62)
 def cover(h,point,L,run,kind):
+    if kind=='clay': return clay(h,point,L,run)
     """one slope; point(u along the eave, v up, lift) gives the place"""
     grid=lambda n,m,f:[f(i/n,(i+1)/n,j/m,(j+1)/m) for i in range(n) for j in range(m)]
     R=dabs.R; up=V(0,0,1); col={'slate':'slate','board':'plank'}.get(kind,'roof')   # hull: boards painted in the colour of the roof
@@ -260,7 +265,7 @@ def cover(h,point,L,run,kind):
             l=R.uniform(.62,1.02); h.facing_dab(point(R.uniform(.02,.98),R.uniform(.03,.99),R.uniform(.10,.15)),R.uniform(.10,.15),R.uniform(.07,.11),'leaf',l,V(0,0,1))
         for k in range(int(L*run*3)): berry(h,point(R.uniform(.06,.94),R.uniform(.1,.92),.20),R.uniform(.03,.045),R.choice(['bloom','gold','plaster']))
         h.bar(point(0,.0,.05),point(1,.0,.05),.06,'timber',.95,6)
-def roof(h,x0,x1,y0,y1,z,pts,axis='x',kind='shingle',over=.26,ends=.22,sag=.05,close=(1,1)):
+def roof(h,x0,x1,y0,y1,z,pts,axis='x',kind='shingle',over=.26,ends=.22,sag=.05,close=(1,1),fill='plank'):
     """a long roof with any section: pts are (0..1 across, height), front to back, or left to right when the ridge runs along y"""
     kind=one(kind)
     if axis=='x': A,B,C,D=x0,x1,y0,y1; pos=lambda l,c,t:V(l,C+(D-C)*c,t)
@@ -288,15 +293,25 @@ def roof(h,x0,x1,y0,y1,z,pts,axis='x',kind='shingle',over=.26,ends=.22,sag=.05,c
     for u,on in zip((0,1),close):
         if not on: continue
         l=B if u else A; q=out(1 if u else -1); n=max(4,round(wide/.19))
-        for i in range(n): a,b=i/n,(i+1)/n-.012/wide; h.quad([pos(l,a,z),pos(l,b,z),pos(l,b,max(z+.01,prof(b))),pos(l,a,max(z+.01,prof(a)))],'plank',dabs.R.choice([.74,.84,.93]),q)
+        for i in range(0 if fill!='plank' else n): a,b=i/n,(i+1)/n-.012/wide; h.quad([pos(l,a,z),pos(l,b,z),pos(l,b,max(z+.01,prof(b))),pos(l,a,max(z+.01,prof(a)))],'plank',dabs.R.choice([.74,.84,.93]),q)
         h.bar(pos(l,0,z)+q*.02,pos(l,1,z)+q*.02,.05)
         if axis=='y': w=house_kit.Side((x0,y0),(1,0),x1-x0,z) if u==0 else house_kit.Side((x1,y1),(-1,0),x1-x0,z)
         else: w=house_kit.Side((x0,y1),(0,-1),y1-y0,z) if u==0 else house_kit.Side((x1,y0),(0,1),y1-y0,z)
         h.gables.append(w)
+        if fill!='plank':   # a wall of plaster or stone, plaster gets a wooden frame
+            g=lambda x,w=w,flip=(axis=='x')==(u==0):prof(min(1,max(0,1-x/w.L if flip else x/w.L)))-z; m=10
+            for i in range(m): a,b=w.L*i/m,w.L*(i+1)/m; h.quad([w.at(a,0),w.at(b,0),w.at(b,max(.005,g(b))),w.at(a,max(.005,g(a)))],{'t':'plaster','y':'hay','s':'stone'}[fill],.96,w.n,.5)
+            H=top-z; c=max(range(1,20),key=lambda i:g(w.L*i/20))/20*w.L
+            if fill=='s':
+                for i in range(int(w.L*H*3)): a=dabs.R.uniform(.2,.32); x,y=dabs.R.uniform(.1,w.L-.1-a),dabs.R.uniform(0,H*.8); 0 if y+.15>min(g(x),g(x+a)) else h.quad([w.at(x,y,.02),w.at(x+a,y,.02),w.at(x+a,y+.14,.02),w.at(x,y+.14,.02)],'stone',dabs.R.choice([.76,.88,1.05]),w.n)
+            else:
+                h.beam(w,(0,.05),(w.L,.05),.12,.055); h.beam(w,(c,0),(c,H-.05),.09,.045)
+                for d in(-1,1): x=c+d*w.L*.27; h.beam(w,(x,0),(x,max(.05,g(x)-.03)),.075,.04); h.beam(w,(c+d*w.L*.25,.06),(c+d*.04,H*.60),.07,.036)
     for c,t,m in((0,pts[0][1],-1),(1,pts[-1][1],1)):
-        if t>z+.02: h.quad([pos(A,c,z),pos(B,c,z),pos(B,c,t),pos(A,c,t)],'plank',.88,(pos(0,1,0)-pos(0,0,0)).normalized()*m)
+        if t>z+.02: h.quad([pos(A,c,z),pos(B,c,z),pos(B,c,t),pos(A,c,t)],{'t':'plaster','y':'hay','s':'stone'}.get(fill,'plank'),.92,(pos(0,1,0)-pos(0,0,0)).normalized()*m)
 gab=lambda z,top,at=.5:[(0,z),(at,top),(1,z)]
 barn=lambda z,top,k=.17:[(0,z),(k,z+(top-z)*.60),(.5,top),(1-k,z+(top-z)*.60),(1,z)]
+round_top=lambda z,top:[(0,z),(.07,z+(top-z)*.34),(.22,z+(top-z)*.70),(.5,top),(.78,z+(top-z)*.70),(.93,z+(top-z)*.34),(1,z)]
 def hip(h,x0,x1,y0,y1,z,top,ridge=.5,kind='shingle',over=.30):
     """slopes on all four sides; ridge 0 makes a pyramid"""
     kind=one(kind)
@@ -682,104 +697,302 @@ def _(h,s):
     # street: two floors under a bent roof, its short side to the road
     W=cabin(h,-1.05,.95,-.75,1.15,.22,1.45,None,False); T=h.plank_box(-1.12,1.02,-.88,1.2,1.45,1.72) or h.sides(-1.12,1.02,-.88,1.2,1.45); roof(h,-1.12,1.02,-.88,1.2,1.72,barn(1.72,2.85,.18),'y',over=.16,ends=.2); h.door(W[0],.55,.62,1.08,'timber',False); h.window(W[0],1.45,.42,.52,.46,True,True); [h.window(h.gables[0],u,.08,.36,.44,True,True) for u in(.62,1.52)]
     h.window(W[1],.95,.42,.44,.46,True); h.window(W[3],.95,.42,.44,.46,True); h.chimney(.55,.75,2.0,3.1,.32,'stone'); h.block((-.5,-1.0,0),(.75,.3,.13),'plank'); bush(h,1.25,-.55,.22,8); h.barrel(-1.35,-.5,.18,.44)
-# ---------- homes of the player's village: one family of painted shingles, low roofs, many shapes. The yard around them comes from HomeBuilder
-# names: l2_st_<lot>_<shape>  s 1x1  w 2x1  n 1x2  m 2x2  b 3x2, 'up' has a second floor (HomeGrowth)
-def eye(h,x0,x1,y0,y1,z,top,wide=.30,over=.12):
-    """a small gable that looks out of a roof"""
-    roof(h,x0,x1,y0,y1,z,gab(z,top),'y',over=over,ends=.10,sag=0,close=(1,0)); h.window(h.gables[-1],(x1-x0)/2,.07,wide,min(.34,(top-z)*.55),False)
-def porch(h,x0,x1,y0,y1,z,back):
-    """a board roof on posts with a wooden floor under it"""
-    lean(h,x0,x1,y0,y1,z,back); h.block(((x0+x1)/2,(y0+y1)/2,0),(x1-x0-.05,y1-y0,.14),'plank',0,.95)
-def step(h,x,y,w=.7): h.block((x,y,0),(w,.28,.12),'plank',0,1.0)
-def upper(h,x0,x1,y0,y1,z,wall,out=.08):
-    """a second floor that stands out a little; returns its walls"""
-    for x in(x0+.05,(x0+x1)/2,x1-.05): h.bar((x,y0+.02,z-.22),(x,y0-out,z+.02),.04)
-    return h.plank_box(x0-out,x1+out,y0-out,y1+out*.4,z,wall) or h.sides(x0-out,x1+out,y0-out,y1+out*.4,z)
-@model('l2_st_s_gable','a96450','c8923e')
+# ---------- homes of the player's village: white plaster in a wooden frame on a stone foot, under brick-orange tiles, after the picture the owner chose (31 Dec).
+# The yard around them comes from HomeBuilder. names: l2_st_<lot>_<shape>  s 1x1  w 2x1  n 1x2  m 2x2  b 3x2, 'up' has a second floor (HomeGrowth)
+BRICK,TEAL,GREEN,BLUE='b85c3c','4f8a86','5b7b66','4f7f92'
+def shell(h,x0,x1,y0,y1,z,top,k='t',foot=True):
+    """walls: t white plaster in a frame, y the same in ochre, s field stones; returns the four walls, the front one first"""
+    if foot: h.stone_box(x0-.06,x1+.06,y0-.06,y1+.06,0,z,'stone',6)
+    return h.stone_box(x0,x1,y0,y1,z,top,'stone',9) if k=='s' else h.timber_box(x0,x1,y0,y1,z,top,.95,.42,(0,1,2,3),.075,{'t':'plaster','y':'hay'}[k])
+def tiled(h,x0,x1,y0,y1,z,pts,axis='x',k='t',over=.20,ends=.16,close=(1,1),sag=.05):
+    """a tiled roof; returns its gable walls"""
+    n=len(h.gables); roof(h,x0,x1,y0,y1,z,pts,axis,'clay',over,ends,sag,close,k); return h.gables[n:]
+def home(h,x0,x1,y0,y1,wall,top,axis='x',k='t',z=.18,pts=None,**o): W=shell(h,x0,x1,y0,y1,z,wall,k); return W,tiled(h,x0,x1,y0,y1,wall,pts or gab(wall,top),axis,k,**o)
+def floor2(h,x0,x1,y0,y1,z,wall,k='t',out=.10):
+    """a second floor that stands out over the first on the ends of its beams; returns its walls"""
+    n=max(3,round((x1-x0)/.42))
+    for i in range(n+1): x=x0+.05+(x1-x0-.1)*i/n; h.bar((x,y0+.1,z-.05),(x,y0-out-.05,z-.05),.045)
+    return h.timber_box(x0-out,x1+out,y0-out,y1,z,wall,.90,.40,(0,1,2,3),.075,{'t':'plaster','y':'hay'}[k])
+def eye(h,x,y0,ym,wall,top,a=.52,b=.40,at=.22):
+    """a dormer on the front slope of a roof whose ridge runs along x"""
+    k=(top-wall)/(ym-y0); y=y0+at*(ym-y0); h.dormer(x,y,min(ym+.05,y+(b+a*.52)/k),wall+k*(y-y0)-.02,a,b)
+def moss(h,x0,x1,y0,ym,wall,top,n=3):
+    """green that grows on the front slope"""
+    k=(top-wall)/(ym-y0)
+    for i in range(n):
+        x,v=dabs.R.uniform(x0+.1,x1-.1),dabs.R.uniform(.0,.75)
+        for j in range(16): a,b=x+dabs.R.gauss(0,.13),max(-.1,v+dabs.R.gauss(0,.10)); h.facing_dab(V(a,y0+b*(ym-y0),wall+k*b*(ym-y0)+.13),dabs.R.uniform(.05,.09),dabs.R.uniform(.04,.07),'leaf',dabs.R.uniform(.72,1.0),V(0,-.5,.8))
+def stack(h,x,y,shoulder,top,a=.46):
+    """a chimney built up from the ground outside the wall"""
+    h.stone_box(x-a/2,x+a/2,y-a/2,y+a/2,0,shoulder,'stone',9); h.block((x,y,shoulder),(a+.05,a+.05,.07),'stone',0,1.05); h.chimney(x,y,shoulder+.05,top,.32,'stone')
+def porch(h,x0,x1,y0,y1,z,back,rail=True):
+    """a tiled roof on posts, a wooden floor under it"""
+    h.block(((x0+x1)/2,(y0+y1)/2+.03,0),(x1-x0-.04,y1-y0,.16),'plank',0,.95)
+    for x in(x0+.08,x1-.08): h.bar((x,y0+.1,.1),(x,y0+.1,z),.05); h.bar((x,y0+.1,z-.30),(x+(.2 if x<(x0+x1)/2 else -.2),y0+.1,z-.04),.03)
+    h.bar((x0,y0+.1,z),(x1,y0+.1,z),.05); clay(h,lambda u,v,l=0:V(x0-.06+(x1-x0+.12)*u,y0+(y1-y0)*v,z+.03+(back-z)*v+l),x1-x0,math.hypot(y1-y0,back-z))
+    if rail:
+        for v in(.30,.52): h.bar((x0+.08,y0+.1,v),(x0+(x1-x0)*.45,y0+.1,v),.022)
+def step(h,x,y,w=.7): h.block((x,y,0),(w,.30,.13),'stone',0,1.04)
+def awning(h,x0,x1,y0,y1,z,back,n=6):
+    """striped cloth over a small stall"""
+    for i in range(n): a,b=x0+(x1-x0)*i/n,x0+(x1-x0)*(i+1)/n; c='cloth' if i%2 else 'plaster'; sheet(h,V(a,y0,z),V(b,y0,z),V(b,y1,back),V(a,y1,back),c,1.0,.04,3); hem(h,V(a,y0,z),V(b,y0,z),.10,c,2)
+    for x in(x0+.05,x1-.05): pole(h,x,y0+.05,z,.03)
+@model('l2_st_s_gable',BRICK,GREEN)
 def _(h,s):
-    W=cabin(h,-.70,.70,-.50,.74,.16,1.16,long(h,gab(1.16,1.78),'y',over=.20,ends=.18)); h.door(W[0],.42,.52,.92,'timber',False); h.window(W[0],1.02,.36,.32,.40,True,True); h.window(W[1],.65,.36,.34,.38,True); h.window(W[3],.65,.36,.34,.38,True); h.window(h.gables[0],.70,.10,.24,.24,False); h.chimney(.36,.40,1.2,2.05,.28,'stone'); step(h,-.28,-.70,.6)
-@model('l2_st_s_hip','a96450','4f7f92')
+    W,G=home(h,-.70,.62,-.52,.74,1.18,1.92,'x'); h.door(W[0],.90,.48,.90,'timber',False); h.window(W[0],.36,.36,.32,.40,False,True); h.window(W[1],.62,.36,.32,.40,False,True); h.window(G[1],.63,.12,.24,.28,False); stack(h,-.72,.12,1.25,2.35,.42); moss(h,-.6,.6,-.52,.11,1.18,1.92,2); step(h,.20,-.72,.6); h.ivy(W[0],.12,1.1,.14,2)
+@model('l2_st_s_hip',BRICK,TEAL)
 def _(h,s):
-    W=cabin(h,-.70,.70,-.52,.72,.16,1.20,four(h,1.95,0,over=.20),False); h.door(W[0],.96,.52,.94,'timber',False); h.window(W[0],.40,.36,.34,.42,True,True); h.window(W[1],.65,.36,.34,.40,True); h.window(W[3],.65,.36,.34,.40,True); h.chimney(-.42,.38,1.2,2.10,.28,'stone'); step(h,.26,-.70,.6)
-@model('l2_st_s_long','a96450','5b7b66')
+    W=shell(h,-.68,.68,-.50,.72,.18,1.20); hip(h,-.68,.68,-.50,.72,1.20,2.02,.35,'clay',.20); h.door(W[0],.94,.48,.92,'timber',False); h.window(W[0],.38,.38,.34,.42,True,True); h.window(W[1],.6,.38,.34,.40,True); h.window(W[3],.6,.38,.34,.40,True); eye(h,-.02,-.50,.11,1.20,1.98,.44,.34,.28); h.chimney(-.40,.42,1.3,2.25,.30,'stone'); step(h,.26,-.70,.6)
+@model('l2_st_s_long',BRICK,BLUE)
 def _(h,s):
-    W=cabin(h,-.72,.68,-.50,.74,.16,1.20,long(h,[(0,1.30),(.34,1.88),(1,1.08)],'x',over=.18,ends=.16),False); h.door(W[0],.42,.52,.94,'timber',False); h.window(W[0],1.00,.36,.34,.42,True,True); h.window(W[1],.62,.36,.34,.38,True); eye(h,.02,.56,-.52,.0,1.34,1.72,.22); h.chimney(-.42,.10,1.4,2.15,.28,'stone'); step(h,-.30,-.70,.6)
-@model('l2_st_s_up','a96450','c8923e')
+    # stone below, the gable to the street
+    W,G=home(h,-.66,.66,-.52,.72,1.16,1.96,'y','s',ends=.18); 
+    h.door(W[0],.42,.52,.92,'sand',False,True); h.window(W[0],1.0,.38,.32,.40,False,True); h.window(G[0],.66,.18,.28,.32,False,True); h.window(W[1],.62,.36,.32,.38,True); h.window(W[3],.62,.36,.32,.38,True); h.chimney(.36,.40,1.3,2.18,.30,'stone'); step(h,-.24,-.72,.6); h.ivy(W[0],1.22,1.2,.14,3)
+@model('l2_st_s_up',BRICK,TEAL)
 def _(h,s):
-    W=cabin(h,-.66,.62,-.44,.72,.16,1.24,None); T=upper(h,-.66,.62,-.44,.72,1.24,2.16); hip(h,-.74,.70,-.52,.75,2.16,2.80,.30,over=.18); h.door(W[0],.42,.50,.94,'timber',False); h.window(W[0],.94,.36,.30,.42,True); h.window(W[1],.6,.36,.32,.40,True)
-    for u in(.40,1.04): h.window(T[0],u,.26,.30,.40,True,u<.5)
-    h.window(T[1],.62,.26,.32,.40,True); h.window(T[3],.62,.26,.32,.40,True); h.chimney(.34,.42,2.2,3.0,.28,'stone'); step(h,-.24,-.62,.6)
-@model('l2_st_w_long','a96450','5b7b66')
+    # the tall ochre one
+    W=shell(h,-.62,.60,-.44,.72,.22,1.24,'s'); T=floor2(h,-.62,.60,-.44,.72,1.24,2.16,'y'); G=tiled(h,-.72,.70,-.54,.72,2.16,gab(2.16,2.92),'y','y',.18,.16); h.door(W[0],.84,.48,.92,'timber',False); h.window(W[0],.34,.40,.28,.38,False,True)
+    for u in(.40,1.02): h.window(T[0],u,.26,.30,.42,True,True)
+    h.window(G[0],.71,.14,.26,.30,False); h.window(T[1],.62,.26,.32,.40,True); h.window(T[3],.62,.26,.32,.40,True); h.chimney(.32,.42,2.3,3.15,.28,'stone'); step(h,.22,-.64,.6)
+@model('l2_st_w_long',BRICK,GREEN)
 def _(h,s):
-    W=cabin(h,-1.60,1.50,-.48,.74,.18,1.22,long(h,gab(1.22,1.84),'x',over=.20,ends=.18)); h.door(W[0],1.55,.56,.96,'timber',False); [h.window(W[0],u,.36,.38,.42,True,True) for u in(.60,2.50)]; h.window(W[1],.6,.36,.36,.40,True); h.window(W[3],.6,.36,.36,.40,True); eye(h,-.45,.35,-.60,.10,1.28,1.74); h.chimney(1.0,.38,1.3,2.10,.30,'stone'); step(h,-.05,-.68)
-@model('l2_st_w_hip','a96450','c8923e')
+    # a small house with a wood shelter against its side
+    W,G=home(h,-1.55,.62,-.50,.74,1.20,1.98,'x'); h.door(W[0],.62,.52,.94,'timber',False); h.window(W[0],1.55,.38,.46,.42,True,True); h.window(W[3],.6,.36,.36,.40,False,True); h.window(G[0],.62,.16,.26,.30,False); eye(h,-.35,-.50,.12,1.20,1.98,.54,.40); stack(h,.72,.36,1.3,2.40,.40); moss(h,-1.4,.5,-.5,.12,1.2,1.98,2); step(h,-.93,-.70); h.ivy(W[0],.10,1.3,.10,3); bench(h,0,-.72,.7,.28,.34)
+    lean(h,.96,1.72,-.44,.66,.98,1.24); h.logs(1.34,.38,0,.6,3,.09,'x'); h.barrel(1.32,-.22,.17,.42)
+@model('l2_st_w_hip',BRICK,TEAL)
 def _(h,s):
-    W=cabin(h,-1.65,.70,-.50,.74,.18,1.24,four(h,1.94,1.20,over=.20),False); h.door(W[0],.62,.56,.98,'timber',False); h.window(W[0],1.62,.38,.56,.44,True,True); h.window(W[3],.6,.38,.36,.40,True); h.chimney(-.75,.30,1.4,2.22,.30,'stone'); step(h,-1.03,-.68)
-    lean(h,.78,1.80,-.44,.70,1.12,1.38); h.logs(1.30,.45,0,.8,3,.09,'x'); bench(h,1.28,-.14,.8,.36,.44)
-@model('l2_st_w_up','a96450','4f7f92')
+    # stone cottage with a porch of its own
+    W,G=home(h,-1.55,.42,-.48,.74,1.20,1.96,'x','s'); h.door(W[0],1.42,.52,.94,'timber',False); h.window(W[0],.58,.38,.46,.42,False,True); h.window(W[3],.6,.38,.34,.40,False,True); eye(h,-.95,-.48,.13,1.20,1.96,.50); stack(h,-1.58,.35,1.3,2.35,.40); moss(h,-1.4,.3,-.48,.13,1.2,1.96,4)
+    lean(h,.46,1.62,-.52,.70,1.04,1.30); h.logs(1.05,.42,0,.9,3,.09,'x'); h.barrel(.72,-.30,.16,.40); h.barrel(1.40,-.28,.17,.42); step(h,-.13,-.68); h.ivy(W[0],1.0,1.2,.10,2)
+@model('l2_st_w_up',BRICK,TEAL)
 def _(h,s):
-    W=cabin(h,-1.62,1.52,-.44,.72,.18,1.24,None,False); roof(h,-.10,1.52,-.44,.72,1.24,gab(1.24,1.82),'x',over=.20,ends=.16); T=upper(h,-1.58,-.08,-.44,.72,1.24,2.18); roof(h,-1.66,.0,-.52,.75,2.18,gab(2.18,2.80),'y',over=.20,ends=.16); h.window(h.gables[-2],.83,.10,.28,.30,False)
-    h.door(W[0],.62,.54,.96,'timber',False); [h.window(W[0],u,.38,.40,.42,True,True) for u in(1.30,2.45)]; [h.window(T[0],u,.28,.34,.42,True) for u in(.48,1.20)]; h.window(T[3],.62,.28,.36,.42,True); h.window(W[1],.6,.38,.36,.40,True); h.chimney(.95,.34,1.4,2.15,.30,'stone'); step(h,-1.0,-.62)
-@model('l2_st_n_gable','a96450','4f7f92')
+    W=shell(h,-1.55,1.48,-.42,.72,.20,1.24); tiled(h,-.05,1.48,-.42,.72,1.24,gab(1.24,1.94),'x','t',.20,.14); T=floor2(h,-1.50,-.08,-.42,.72,1.24,2.16); G=tiled(h,-1.60,.02,-.52,.72,2.16,gab(2.16,2.94),'y','t',.18,.16); h.window(G[0],.81,.14,.30,.34,False,True)
+    h.door(W[0],.66,.54,.94,'timber',False); [h.window(W[0],u,.38,.38,.42,False,True) for u in(1.32,2.42)]; [h.window(T[0],u,.28,.34,.42,True,True) for u in(.46,1.16)]; [h.window(T[k],.58,.28,.34,.42,True) for k in(1,3)]; h.window(W[1],.58,.38,.36,.40,False,True); h.chimney(.95,.38,1.5,2.28,.32,'stone'); step(h,-.90,-.62)
+@model('l2_st_n_gable',BRICK,GREEN)
 def _(h,s):
-    W=cabin(h,-.70,.70,-1.30,.45,.18,1.24,long(h,gab(1.24,1.90),'y',over=.20,ends=.18)); h.door(W[0],.96,.54,.96,'timber',False); h.window(W[0],.40,.38,.32,.42,True,True); h.window(h.gables[0],.70,.10,.26,.28,False); [h.window(W[k],u,.38,.36,.42,True) for k in(1,3) for u in(.5,1.25)]; h.chimney(-.34,-.10,1.4,2.18,.30,'stone'); step(h,.26,-1.48)
-    B=cabin(h,-.62,.62,.52,1.50,.14,1.02,None,False); roof(h,-.62,.62,.46,1.50,1.02,[(0,1.52),(1,1.04)],'x','board',over=.16,ends=.12,sag=0); h.window(B[2],.62,.34,.34,.36,True)
-@model('l2_st_n_barn','a96450','c8923e')
+    W,G=home(h,-.68,.68,-1.28,.45,1.22,2.04,'y'); h.door(W[0],.94,.50,.94,'timber',False); h.window(W[0],.38,.38,.34,.42,True,True); h.window(G[0],.68,.16,.28,.32,False,True); [h.window(W[k],u,.38,.34,.42,k==1,True) for k in(1,3) for u in(.5,1.25)]; stack(h,.72,.18,1.3,2.40,.38); step(h,.26,-1.48,.6)
+    B=shell(h,-.60,.60,.52,1.46,.14,1.0,'s'); tiled(h,-.60,.60,.46,1.46,1.0,[(0,1.52),(1,1.02)],'x','s',.14,.10,(1,1),0); h.window(B[2],.60,.34,.32,.36,False); h.ivy(W[0],.06,1.3,.12,2)
+@model('l2_st_n_barn',BRICK,TEAL)
 def _(h,s):
-    W=cabin(h,-.72,.72,-1.25,1.05,.18,1.24,long(h,barn(1.24,2.06,.18),'y',over=.12,ends=.20),False); h.door(W[0],.44,.54,.98,'timber',False); h.window(W[0],1.04,.38,.32,.44,True,True); h.window(h.gables[0],.72,.16,.36,.34,True); [h.window(W[k],u,.38,.36,.42,True) for k in(1,3) for u in(.55,1.65)]; h.chimney(.38,.50,1.5,2.35,.30,'stone'); step(h,-.28,-1.43); h.logs(.0,1.40,0,1.1,2,.10,'x')
-@model('l2_st_n_up','a96450','5b7b66')
+    # the round roof, stone below
+    W,G=home(h,-.70,.70,-1.22,1.02,1.20,2.10,'y','s',pts=round_top(1.20,2.10),over=.10,ends=.20); h.door(W[0],.44,.54,.96,'sand',False,True); h.window(W[0],1.04,.38,.32,.42,False,True); h.window(G[0],.70,.20,.36,.38,False,True); [h.window(W[k],u,.38,.34,.42,True) for k in(1,3) for u in(.55,1.60)]; h.chimney(.36,.50,1.6,2.45,.32,'stone'); step(h,-.26,-1.42,.6); h.ivy(W[0],1.30,1.5,.12,3); h.logs(0,1.36,0,1.1,2,.10,'x')
+@model('l2_st_n_up',BRICK,BLUE)
 def _(h,s):
-    W=cabin(h,-.66,.66,-1.25,.35,.18,1.24,None); T=upper(h,-.66,.66,-1.25,.35,1.24,2.18); roof(h,-.74,.74,-1.33,.38,2.18,gab(2.18,2.84),'y',over=.20,ends=.18); h.window(h.gables[0],.74,.12,.28,.30,False); h.door(W[0],.90,.52,.96,'timber',False); h.window(W[0],.38,.38,.30,.42,True); [h.window(T[0],u,.28,.32,.42,True,u<.6) for u in(.42,1.06)]; [h.window(T[k],.82,.28,.36,.42,True) for k in(1,3)]; [h.window(W[k],.8,.38,.36,.40,True) for k in(1,3)]
-    B=cabin(h,-.66,.66,.42,1.50,.16,1.10,long(h,gab(1.10,1.62),'y',over=.18,ends=.14),False); h.window(B[1],.55,.34,.34,.38,True); h.chimney(-.30,1.00,1.2,1.95,.28,'stone'); step(h,.24,-1.43)
-@model('l2_st_m_ell','a96450','c8923e')
+    W=shell(h,-.64,.64,-1.20,.35,.22,1.24,'s'); T=floor2(h,-.64,.64,-1.20,.35,1.24,2.16); G=tiled(h,-.74,.74,-1.30,.35,2.16,gab(2.16,3.0),'y','t',.18,.16); h.window(G[0],.74,.16,.28,.32,False,True); h.door(W[0],.88,.50,.94,'sand',False,True); h.window(W[0],.36,.40,.28,.38,False,True); [h.window(T[0],u,.28,.32,.42,True,True) for u in(.42,1.06)]; [h.window(T[k],.82,.28,.36,.42,True) for k in(1,3)]; [h.window(W[k],.8,.38,.34,.40,False) for k in(1,3)]
+    B,_=home(h,-.62,.62,.42,1.46,1.08,1.72,'y','t',.16,None,over=.16,ends=.12); h.window(B[1],.55,.34,.34,.38,False,True); h.chimney(-.32,1.02,1.2,2.05,.28,'stone'); step(h,.24,-1.42,.6)
+@model('l2_st_m_ell',BRICK,GREEN)
 def _(h,s):
-    A=cabin(h,-1.55,1.45,.02,1.42,.20,1.26,long(h,gab(1.26,1.98),'x',over=.24,ends=.20)); C=cabin(h,-1.50,-.18,-1.18,.10,.20,1.26,long(h,gab(1.26,1.86),'y',over=.20,ends=.18),False); h.window(C[0],.66,.38,.50,.46,True,True); h.window(h.gables[2],.66,.10,.26,.26,False); h.window(C[3],.62,.38,.38,.42,True); h.door(A[0],1.80,.58,.98,'timber',False); h.window(A[0],2.52,.38,.36,.44,True,True); h.window(A[1],.70,.38,.38,.42,True); h.window(A[3],.70,.38,.38,.42,True)
-    porch(h,-.10,1.40,-.72,-.02,1.02,1.26); h.chimney(.85,.72,1.6,2.40,.34,'stone')
-@model('l2_st_m_hip','a96450','5b7b66')
+    # the angled house of the picture: a porch in the corner
+    A,_=home(h,-1.50,1.45,.02,1.40,1.26,2.12,'x'); C,G=home(h,-1.46,-.18,-1.12,.10,1.26,2.02,'y',over=.18,ends=.16); h.window(C[0],.64,.38,.52,.46,False,True); h.window(G[0],.64,.16,.28,.32,False,True); h.window(C[3],.60,.38,.38,.42,True); h.door(A[0],1.80,.56,.98,'timber',False); h.window(A[0],2.52,.38,.36,.44,False,True); [h.window(A[k],.70,.38,.38,.42,True) for k in(1,3)]; [h.window(A[2],u,.38,.36,.42,True) for u in(.7,2.2)]
+    porch(h,-.12,1.45,-.70,-.02,1.06,1.30); eye(h,.68,.02,.71,1.26,2.12,.54,.42,.30); h.chimney(-.55,1.0,1.7,2.62,.36,'stone'); step(h,.35,-.86,.8); h.ivy(C[0],.10,1.2,.10,2)
+@model('l2_st_m_hip',BRICK,TEAL)
 def _(h,s):
-    W=cabin(h,-1.42,1.32,-.62,1.28,.20,1.30,four(h,2.12,1.10,over=.28),False); h.door(W[0],1.38,.62,1.00,'timber',False); [h.window(W[0],u,.40,.44,.46,True,True) for u in(.55,2.22)]; [h.window(W[k],.95,.40,.42,.44,True) for k in(1,3)]; eye(h,-.42,.38,-.72,.10,1.44,1.90); h.chimney(.72,.58,1.6,2.45,.34,'stone'); step(h,-.05,-.84,.8)
-@model('l2_st_m_clip','a96450','4f7f92')
+    W=shell(h,-1.36,1.05,-.45,1.24,.20,1.28); hip(h,-1.36,1.05,-.45,1.24,1.28,2.26,.75,'clay',.24); h.door(W[0],1.72,.58,.98,'timber',False); h.window(W[0],.66,.40,.56,.46,True,True); h.window(W[1],.6,.40,.36,.44,True); h.window(W[3],1.1,.40,.40,.44,False,True); h.window(W[2],.8,.40,.38,.44,True); eye(h,-.62,-.45,.40,1.28,2.26,.58,.42,.22); h.chimney(.55,.70,1.6,2.64,.36,'stone')
+    porch(h,-.02,1.05,-1.02,-.46,1.04,1.26); step(h,.40,-1.16,.7); h.ivy(W[0],.08,1.4,.12,3); h.barrel(1.34,-.12,.17,.42); h.logs(1.36,.62,0,.8,2,.09,'y')
+@model('l2_st_m_clip',BRICK,GREEN)
 def _(h,s):
-    # the ends of a long ridge cut off, and a porch along the front
-    W=cabin(h,-1.55,1.40,-.30,1.36,.20,1.28,four(h,2.04,2.05,over=.24)); h.door(W[0],.85,.60,1.00,'timber',False); [h.window(W[0],u,.40,.42,.44,True,True) for u in(1.70,2.46)]; [h.window(W[k],.84,.40,.40,.42,True) for k in(1,3)]; porch(h,-1.30,.35,-1.02,-.34,1.04,1.24); h.chimney(-.85,.80,1.5,2.36,.34,'stone'); h.barrel(.72,-.62,.18,.44)
-@model('l2_st_m_barn','a96450','c8923e')
+    # field stones, moss on the tiles, a wood shelter at the side
+    W,G=home(h,-1.50,.55,-.45,1.30,1.32,2.22,'x','s'); h.door(W[0],1.42,.58,1.0,'timber',False); h.window(W[0],.62,.40,.48,.46,False,True); h.window(W[3],.85,.40,.40,.42,False,True); h.window(G[0],.87,.18,.30,.34,False); moss(h,-1.4,.4,-.45,.42,1.32,2.22,7); h.chimney(-.95,.72,1.7,2.68,.36,'stone'); h.ivy(W[0],.16,1.4,.14,3); step(h,-.08,-.66)
+    porch(h,.62,1.68,-.40,1.10,1.02,1.02+.38,False); h.logs(1.18,.72,.16,.8,3,.10,'x'); h.barrel(.92,-.08,.17,.42); bench(h,-.95,-.72,.8,.30,.36)
+@model('l2_st_m_barn',BRICK,TEAL)
 def _(h,s):
-    W=cabin(h,-1.12,1.02,-.80,1.20,.20,1.28,None,False); roof(h,-1.12,1.02,-.80,1.20,1.28,barn(1.28,2.32,.17),'y',over=.16,ends=.22); h.door(W[0],.55,.62,1.02,'timber',False); h.window(W[0],1.48,.40,.54,.46,True,True); [h.window(h.gables[0],u,.12,.34,.38,True) for u in(.70,1.44)]; [h.window(W[k],u,.40,.38,.42,True) for k in(1,3) for u in(.55,1.45)]; h.chimney(.58,.55,1.8,2.62,.34,'stone'); step(h,-.57,-.98)
-    lean(h,1.10,1.75,-.30,1.05,1.02,1.32); h.logs(1.44,.42,0,1.0,3,.09,'y')
-@model('l2_st_m_slide','a96450','4f7f92')
+    # the round roof with a small stall
+    W,G=home(h,-1.30,.62,-.80,1.18,1.30,2.44,'y','s',pts=round_top(1.30,2.44),over=.12,ends=.22); h.door(W[0],.52,.62,1.04,'sand',False,True); h.window(W[0],1.38,.40,.44,.46,False,True); h.window(G[0],.96,.24,.52,.46,False,True); [h.window(W[3],u,.40,.38,.42,True) for u in(.55,1.45)]; h.window(W[1],1.4,.40,.36,.42,False); h.chimney(.24,.60,1.9,2.84,.36,'stone'); step(h,-.78,-1.0); h.ivy(W[0],1.78,1.9,.14,4)
+    awning(h,.70,1.72,-.62,.42,1.06,1.42); h.block((1.21,-.42,0),(.92,.34,.50),'plank',0,1.0); [h.solid((x,-.42,.56),.075,c) for x,c in((.92,'bloom'),(1.10,'gold'),(1.28,'leaf'),(1.46,'bloom'))]; house_kit.crate(h,1.30,.72,0,.36); h.barrel(.95,.78,.17,.42)
+@model('l2_st_m_slide',BRICK,GREEN)
 def _(h,s):
-    # high at the front, one long slope down to the back
-    W=cabin(h,-1.35,1.20,-.62,1.32,.20,1.16,long(h,[(0,1.42),(.32,2.12),(1,1.14)],'x',over=.22,ends=.20),False); h.door(W[0],1.85,.60,1.00,'timber',False); h.window(W[0],.75,.40,.62,.48,True,True); [h.window(W[k],.85,.40,.40,.42,True) for k in(1,3)]; eye(h,-1.02,-.24,-.66,-.02,1.50,1.98); h.chimney(.70,.05,1.7,2.52,.34,'stone'); step(h,.50,-.82); sheet(h,V(.10,-.64,1.42),V(.92,-.64,1.42),V(.92,-1.10,1.20),V(.10,-1.10,1.20),'shutter',1.03,.04); [h.bar((x,-1.08,1.20),(x,-.64,1.02),.028) for x in(.16,.86)]
-@model('l2_st_m_cross','a96450','5b7b66')
+    # high at the front, one long slope down to the back, a porch on the street
+    W,G=home(h,-1.32,1.22,-.45,1.34,1.26,2.16,'x',pts=[(0,1.30),(.40,2.16),(1,1.12)]); h.door(W[0],1.85,.58,.98,'timber',False); h.window(W[0],.72,.40,.58,.48,True,True); [h.window(W[k],.85,.40,.38,.42,True) for k in(1,3)]; eye(h,-.70,-.45,.27,1.30,2.16,.56,.42,.24); stack(h,-1.38,.30,1.4,2.62,.44); porch(h,.05,1.22,-1.02,-.46,1.04,1.26); step(h,.52,-1.12); h.ivy(W[0],.14,1.2,.10,2)
+@model('l2_st_m_cross',BRICK,TEAL)
 def _(h,s):
-    A=cabin(h,-1.55,1.45,-.10,1.28,.20,1.24,long(h,gab(1.24,1.94),'x',over=.22,ends=.20)); C=cabin(h,-.66,.60,-.98,.10,.20,1.30,long(h,gab(1.30,1.98),'y',over=.20,ends=.18),False); h.door(C[0],.63,.60,1.02,'timber',False); h.window(h.gables[2],.63,.14,.28,.30,False); [h.window(A[0],u,.38,.38,.44,True,True) for u in(.45,2.56)]; [h.window(C[k],.5,.40,.34,.42,True) for k in(1,3)]; [h.window(A[k],.70,.38,.38,.42,True) for k in(1,3)]; h.chimney(-.95,.75,1.5,2.34,.34,'stone'); step(h,-.03,-1.16)
-@model('l2_st_m_wing','a96450','c8923e')
+    # a high front gable to one side, the kitchen lower beside it
+    C,G=home(h,-1.45,.12,-.92,1.22,1.36,2.36,'y',over=.20,ends=.18); A,E=home(h,.10,1.48,-.15,1.22,1.12,1.84,'x','s',over=.18,ends=.14,close=(0,1)); h.door(C[0],1.12,.56,1.0,'timber',False); h.window(C[0],.45,.42,.40,.46,True,True); h.window(G[0],.78,.24,.38,.42,False,True); h.window(A[0],.78,.36,.40,.42,False,True); h.window(E[-1],.68,.12,.24,.26,False); [h.window(C[3],u,.42,.38,.44,True) for u in(.7,1.6)]; h.window(C[2],.8,.42,.38,.44,True); stack(h,1.50,.60,1.2,2.30,.42); step(h,-.32,-1.12); moss(h,.3,1.4,-.15,.53,1.12,1.84,2); h.ivy(C[0],1.50,1.6,.08,3); bench(h,.80,-.42,.8,.30,.36)
+@model('l2_st_m_wing',BRICK,BLUE)
 def _(h,s):
-    # a low wing and a higher one, roofs that cross
-    A=cabin(h,-1.60,.35,.05,1.35,.20,1.18,long(h,gab(1.18,1.74),'x',over=.20,sag=.02)); C=cabin(h,.20,1.48,-.95,1.25,.20,1.56,long(h,gab(1.56,2.22),'y',over=.20,ends=.18),False); h.door(A[0],1.25,.56,.92,'timber',False); h.window(A[0],.50,.36,.42,.42,True,True); h.window(C[0],.64,.48,.46,.50,True,True); h.window(h.gables[2],.64,.10,.26,.28,False); [h.window(C[1],u,.48,.40,.46,True) for u in(.6,1.55)]; h.chimney(-.95,.75,1.3,2.10,.32,'stone'); step(h,-.35,-.12)
-@model('l2_st_m_up','a96450','4f7f92')
+    # an ochre wing against a white house
+    A,_=home(h,-1.55,.30,.10,1.32,1.16,1.86,'x','y'); C,G=home(h,.16,1.44,-.92,1.24,1.54,2.36,'y',over=.18,ends=.16); h.door(A[0],1.20,.54,.90,'timber',False); h.window(A[0],.50,.36,.42,.42,True,True); h.window(C[0],.64,.48,.46,.52,True,True); h.window(G[0],.64,.18,.28,.32,False,True); [h.window(C[1],u,.48,.38,.46,True) for u in(.6,1.55)]; h.window(C[3],1.75,.48,.34,.44,False,True); eye(h,-1.05,.10,.71,1.16,1.86,.48,.36); h.chimney(-.45,.95,1.4,2.32,.34,'stone'); step(h,-.35,-.10); h.ivy(C[0],1.18,1.5,.10,3)
+@model('l2_st_m_up',BRICK,TEAL)
 def _(h,s):
-    W=cabin(h,-1.10,1.00,-.72,1.15,.20,1.30,None); T=upper(h,-1.10,1.00,-.72,1.15,1.30,2.26); roof(h,-1.20,1.10,-.82,1.18,2.26,gab(2.26,3.02),'y',over=.24,ends=.22); h.door(W[0],.55,.62,1.02,'timber',False); h.window(W[0],1.48,.40,.50,.46,True,True); [h.window(T[0],u,.28,.38,.46,True,u<1) for u in(.55,1.15,1.75)]; h.window(h.gables[0],1.15,.14,.34,.36,True); [h.window(T[k],u,.28,.38,.44,True) for k in(1,3) for u in(.55,1.45)]; [h.window(W[k],.95,.40,.40,.42,True) for k in(1,3)]; h.chimney(.55,.60,2.5,3.30,.34,'stone'); step(h,-.55,-.92)
-    lean(h,1.12,1.78,-.20,1.05,1.02,1.32); h.logs(1.45,.45,0,1.0,3,.09,'y')
-@model('l2_st_m_uphip','a96450','c8923e')
+    # the ochre town cottage with a balcony
+    W=shell(h,-1.10,.98,-.66,1.14,.22,1.30,'y'); T=floor2(h,-1.10,.98,-.66,1.14,1.30,2.24,'y'); G=tiled(h,-1.20,1.08,-.76,1.14,2.24,gab(2.24,3.18),'y','y',.20,.20); h.door(W[0],1.50,.58,1.0,'timber',False); h.window(W[0],.58,.40,.50,.46,True,True); [h.window(T[0],u,.28,.38,.46,True) for u in(.48,1.80)]; h.door(T[0],1.14,.42,.78,'timber',False); h.window(G[0],1.14,.18,.34,.38,False,True); [h.window(T[k],u,.28,.36,.44,True,k==1) for k in(1,3) for u in(.50,1.35)]; [h.window(W[k],.95,.40,.38,.42,True) for k in(1,3)]; h.chimney(.55,.62,2.6,3.42,.36,'stone'); step(h,.40,-.88)
+    h.block((-.06,-1.0,1.28),(1.0,.44,.06),'plank',0,1.0)
+    for x in(-.52,-.06,.40): h.bar((x,-1.19,1.30),(x,-1.19,1.66),.024)
+    h.bar((-.54,-1.19,1.66),(.42,-1.19,1.66),.03); [h.bar((x,-.72,.98),(x,-1.18,1.28),.032) for x in(-.48,.36)]; lean(h,1.10,1.72,-.10,1.05,1.0,1.28); h.logs(1.42,.50,0,.9,3,.09,'y')
+@model('l2_st_m_uphip',BRICK,GREEN)
 def _(h,s):
-    W=cabin(h,-1.30,.70,-.55,1.20,.20,1.30,None,False); T=upper(h,-1.30,.70,-.55,1.20,1.30,2.24); hip(h,-1.38,.78,-.63,1.23,2.24,2.98,.55,over=.24); h.door(W[0],1.40,.60,1.02,'timber',False); h.window(W[0],.58,.40,.50,.46,True,True); [h.window(T[0],u,.28,.40,.46,True,True) for u in(.60,1.56)]; [h.window(T[k],.92,.28,.40,.44,True) for k in(1,3)]; h.window(W[3],.85,.40,.40,.42,True); h.chimney(-.75,.62,2.4,3.22,.34,'stone'); step(h,.10,-.75)
-    B=cabin(h,.78,1.62,.05,1.15,.16,1.06,None,False); roof(h,.74,1.62,.05,1.15,1.06,[(0,1.56),(1,1.08)],'y',over=.14,ends=.14,sag=0); h.window(B[0],.42,.34,.34,.38,True)
-@model('l2_st_b_long','a96450','4f7f92')
+    W=shell(h,-1.30,.66,-.52,1.16,.22,1.30,'s'); T=floor2(h,-1.30,.66,-.52,1.16,1.30,2.22); hip(h,-1.40,.76,-.62,1.16,2.22,3.14,.55,'clay',.22); h.door(W[0],1.38,.58,1.0,'sand',False,True); h.window(W[0],.56,.42,.44,.44,False,True); [h.window(T[0],u,.28,.40,.46,True,True) for u in(.60,1.56)]; [h.window(T[k],u,.28,.34,.44,True) for k in(1,3) for u in(.50,1.25)]; eye(h,-.32,-.62,.27,2.22,3.14,.48,.38,.26); h.chimney(-.82,.70,2.6,3.44,.34,'stone'); step(h,.08,-.74); h.ivy(W[0],.12,2.0,.14,4)
+    B=shell(h,.74,1.58,.05,1.12,.16,1.04,'t'); tiled(h,.70,1.58,.05,1.12,1.04,[(0,1.58),(1,1.06)],'y','t',.14,.12,(1,1),0); h.window(B[0],.42,.34,.34,.38,False,True)
+@model('l2_st_b_long',BRICK,TEAL)
 def _(h,s):
-    # a long house, a gable at each end
-    A=cabin(h,-2.35,2.25,-.20,1.32,.20,1.28,long(h,gab(1.28,2.04),'x',over=.24,ends=.14)); G=[]
-    for x in(-2.42,.98): C=cabin(h,x,x+1.36,-.92,.30,.20,1.34,long(h,gab(1.34,2.02),'y',over=.18,ends=.18),False); G.append(C); h.window(C[0],.68,.42,.54,.48,True,True); h.window(h.gables[-2],.68,.12,.28,.28,False)
-    h.window(G[0][3],.6,.40,.38,.42,True); h.window(G[1][1],.6,.40,.38,.42,True); h.door(A[0],2.32,.68,1.04,'timber',False); [h.window(A[0],u,.40,.36,.44,True,True) for u in(1.60,3.02)]; h.chimney(-.85,.80,1.6,2.46,.36,'stone'); h.chimney(1.62,.80,1.6,2.40,.32,'stone'); step(h,-.03,-.42,.9)
-@model('l2_st_b_wing','a96450','c8923e')
+    # a farm family's house that grew bit by bit: the white gable first, a long kitchen, then a stone shed and a wood shelter
+    C,G=home(h,-2.05,-.48,-1.05,1.22,1.40,2.42,'y',over=.20,ends=.18); A,_=home(h,-.50,1.15,-.10,1.24,1.20,1.98,'x',close=(0,1)); B=shell(h,1.15,2.02,.10,1.18,.14,.98,'s'); tiled(h,1.10,2.02,.10,1.18,.98,[(0,1.52),(1,1.00)],'y','s',.14,.12,(1,1),0)
+    h.window(C[0],.52,.42,.48,.48,True,True); h.window(G[0],.78,.24,.40,.44,False,True); [h.window(C[3],u,.42,.38,.44,True) for u in(.7,1.6)]; h.door(A[0],.52,.60,.98,'timber',False); h.window(A[0],1.22,.38,.40,.42,False,True); h.window(A[2],.8,.40,.38,.42,True); h.door(B[0],.44,.46,.78,'timber',False); porch(h,-.40,.62,-.78,-.12,1.02,1.22); eye(h,.55,-.10,.57,1.20,1.98,.52,.40); h.chimney(-.20,.85,1.6,2.72,.38,'stone')
+    step(h,.08,-.94,.8); h.ivy(C[0],1.40,1.9,.12,4); moss(h,-.3,1.0,-.1,.57,1.2,1.98,3); h.barrel(1.00,-.40,.17,.42); h.logs(1.62,-.22,0,.7,3,.09,'x'); bench(h,-1.25,-1.32,.8,.28,.34)
+@model('l2_st_b_wing',BRICK,GREEN)
 def _(h,s):
-    A=cabin(h,-1.10,2.35,-.45,1.38,.20,1.32,four(h,2.18,1.75,over=.26),False); C=cabin(h,-2.45,-1.02,-1.10,1.20,.20,1.28,long(h,barn(1.28,2.20,.18),'y',over=.12,ends=.20)); h.door(A[0],.85,.66,1.04,'timber',False); [h.window(A[0],u,.40,.46,.48,True,True) for u in(1.78,2.72)]; h.window(C[0],.70,.40,.52,.46,True,True); h.window(h.gables[0],.70,.16,.34,.34,True); [h.window(C[3],u,.40,.38,.42,True) for u in(.6,1.65)]; h.window(A[1],.9,.40,.42,.44,True); eye(h,.55,1.40,-.56,.20,1.46,1.96); h.chimney(1.65,.60,1.7,2.54,.36,'stone'); step(h,-.25,-.66,.8); h.barrel(2.55,-.72,.19,.46)
-@model('l2_st_b_up','a96450','5b7b66')
+    # a white house against a small round stone barn, with a stall for what the garden gives
+    A,_=home(h,-.85,1.35,-.35,1.30,1.28,2.24,'x',close=(0,1)); C,G=home(h,-2.10,-.82,-.98,1.14,1.24,2.24,'y','s',pts=round_top(1.24,2.24),over=.10,ends=.18); h.door(A[0],.62,.58,1.0,'timber',False); h.window(A[0],1.56,.40,.54,.48,True,True); h.door(C[0],.64,.70,1.02,'sand',False,True); h.window(G[0],.64,.22,.36,.38,False,True); h.window(C[3],1.2,.40,.36,.42,False,True); h.window(A[1],.9,.40,.40,.44,True); h.window(A[2],.8,.40,.38,.44,True); eye(h,.55,-.35,.47,1.28,2.24,.58,.42); h.chimney(-.35,.90,1.8,2.78,.38,'stone')
+    step(h,-.23,-.58,.8); step(h,-1.46,-1.18,.8); h.ivy(C[0],.10,1.6,.10,4); moss(h,-.6,1.2,-.35,.47,1.28,2.24,3)
+    awning(h,1.45,2.35,-.75,.35,1.04,1.40); h.block((1.90,-.52,0),(.80,.34,.50),'plank',0,1.0); [h.solid((x,-.52,.56),.075,c) for x,c in((1.66,'bloom'),(1.84,'gold'),(2.02,'leaf'),(2.18,'bloom'))]; house_kit.crate(h,2.0,.62,0,.36); h.barrel(1.62,.72,.17,.42)
+@model('l2_st_b_up',BRICK,TEAL)
 def _(h,s):
-    # two floors in the middle, a low part on each side
-    W=cabin(h,-1.10,1.10,-.72,1.28,.20,1.32,None); T=upper(h,-1.10,1.10,-.72,1.28,1.32,2.30); roof(h,-1.18,1.18,-.80,1.31,2.30,gab(2.30,3.06),'y',over=.24,ends=.22); h.window(h.gables[0],1.18,.14,.36,.38,True); h.door(W[0],1.10,.70,1.06,'timber',False); [h.window(W[0],u,.42,.36,.46,True,True) for u in(.42,1.78)]; [h.window(T[0],u,.30,.42,.46,True,True) for u in(.62,1.74)]
-    for m in(-1,1): x0,x1=(-2.45,-1.14) if m<0 else (1.14,2.40); B=cabin(h,x0,x1,-.30,1.22,.18,1.18,long(h,gab(1.18,1.82),'x',over=.20,ends=.14),False); h.window(B[0],.62,.38,.44,.44,True,True); h.window(B[3 if m<0 else 1],.75,.38,.38,.42,True)
-    h.chimney(-.60,.62,2.5,3.36,.36,'stone'); h.chimney(1.85,.70,1.4,2.20,.30,'stone'); step(h,0,-.92,.9)
+    # stone below, white above under a big gable; the old one-storey house still leans on its side
+    W=shell(h,-.62,1.42,-.70,1.26,.22,1.34,'s'); T=floor2(h,-.62,1.42,-.70,1.26,1.34,2.28); G=tiled(h,-.72,1.52,-.80,1.26,2.28,gab(2.28,3.28),'y','t',.20,.20); h.window(G[0],1.12,.20,.36,.40,False,True); h.door(W[0],.58,.66,1.06,'sand',False,True); h.window(W[0],1.45,.42,.46,.46,False,True); h.window(T[0],.62,.30,.44,.48,True,True); h.window(T[0],1.62,.30,.36,.48,False,True); [h.window(T[1],u,.30,.38,.46,True,u<1) for u in(.55,1.40)]; h.window(T[3],.95,.30,.40,.46,True)
+    B,E=home(h,-2.05,-.64,-.25,1.20,1.18,1.98,'x','y',over=.18,ends=.14,close=(1,0)); h.window(B[0],.72,.38,.46,.44,True,True); h.window(B[3],.75,.38,.38,.42,False,True); eye(h,-1.42,-.25,.47,1.18,1.98,.52,.40); h.chimney(.95,.66,2.7,3.58,.38,'stone')
+    step(h,-.04,-.94,.9); h.ivy(W[0],1.98,1.9,.10,5); bench(h,-1.35,-.55,.8,.30,.36); lean(h,1.60,2.30,-.10,1.0,1.02,1.30); h.logs(1.94,.50,0,.9,3,.09,'y'); h.barrel(1.92,-.36,.17,.42)
+# ---------- storybook homes of a medieval land with magic. The owner chose these (hat, tall, tree, tower) and four of the row above (31 Dec): nothing may lean
+# the other homes l2_st_* stay here as sources, the game file holds only what the game builds
+def curve(q,k=1.7,flat=.30): return flat*q+(1-flat)*max(0,q)**k   # low and wide at the eave, steep at the ridge
+def swoop(h,x0,x1,y0,y1,z,top,axis='x',over=.26,ends=.22,lift=.16,k=1.7,flat=.42,fill='t',close=(1,1)):
+    """a tiled roof with hollow slopes and a nearly straight ridge; returns the gable walls"""
+    if axis=='x': A,B,C,D=x0,x1,y0,y1; pos=lambda l,c,t:V(l,C+(D-C)*c,t)
+    else: A,B,C,D=y0,y1,x0,x1; pos=lambda l,c,t:V(C+(D-C)*c,l,t)
+    half=(D-C)/2; H=top-z; o=over/half; g=[]; prof=lambda q:z+H*(curve(q,k,flat) if q>=0 else q*flat*.55)
+    for sd in(0,1):
+        def point(u,v,l=0,sd=sd):
+            q=-o+(1+o)*v; c=q/2 if sd==0 else 1-q/2; return pos(A-ends+(B-A+2*ends)*u,c,prof(q)+lift*(2*u-1)**2*max(0,q)-.02+.06+l*.8)+(pos(0,0,0)-pos(0,1,0)).normalized()*l*.5*(1 if sd==0 else -1)
+        run=math.hypot(half+over,H)*1.05; h.tiles(point,B-A+2*ends,run,'roof',.21,.23,0,.045); n=8
+        for i in range(6):
+            for j in range(n): a,b,c,d=i/6,(i+1)/6,j/n,(j+1)/n; h.quad([point(a,c,-.01),point(b,c,-.01),point(b,d,-.01),point(a,d,-.01)],'roof',.6); h.quad([point(a,c,-.08),point(b,c,-.08),point(b,d,-.08),point(a,d,-.08)],'timber',.45,V(0,0,-1))
+        for u in(0,1): h.limb([point(u,j/n,.0) for j in range(n+1)],[.06]*(n+1),'timber',6,.95)
+    for i in range(10): a,b=[pos(A-ends+(B-A+2*ends)*u,.5,top+.12+lift*(2*u-1)**2) for u in(i/10,(i+1)/10)]; h.bar(a,b,.075,'roof',.95,7)
+    for u,on in zip((0,1),close):
+        if not on: continue
+        if axis=='y': w=house_kit.Side((x0,y0),(1,0),x1-x0,z) if u==0 else house_kit.Side((x1,y1),(-1,0),x1-x0,z)
+        else: w=house_kit.Side((x0,y1),(0,-1),y1-y0,z) if u==0 else house_kit.Side((x1,y0),(0,1),y1-y0,z)
+        e=lambda x:prof(1-abs(2*x/w.L-1))-z; m=14
+        for i in range(m): a,b=w.L*i/m,w.L*(i+1)/m; h.quad([w.at(a,0),w.at(b,0),w.at(b,max(.004,e(b))),w.at(a,max(.004,e(a)))],{'t':'plaster','y':'hay','s':'stone'}[fill],.97,w.n,.5)
+        h.beam(w,(0,.05),(w.L,.05),.12,.055); h.beam(w,(w.L/2,0),(w.L/2,H-.1),.09,.045); h.beam(w,(w.L*.27,H*.30),(w.L*.73,H*.30),.08,.05) if H>.9 else 0
+        for d in(-1,1): h.beam(w,(w.L/2+d*w.L*.24,.06),(w.L/2+d*.04,H*.55),.07,.036)
+        h.gables.append(w); g.append(w)
+    return g
+def hat(h,x,y,r,z,top,over=.26,tip=(0,0),n=12,k=1.75,flat=.20):
+    """a round roof like a wizard's hat: wide brim, a straight point"""
+    R0=r+over; H=top-z; rad=lambda v:R0*(max(0,1-v)**k*(1-flat)+max(0,1-v)*flat)+.015; mid=lambda v:V(x+tip[0]*max(0,v)**2.4,y+tip[1]*max(0,v)**2.4,z-over*.35+(H+over*.35)*v)
+    for i in range(n):
+        a0,a1=[math.tau*(j-.5)/n-math.pi/2 for j in(i,i+1)]
+        def point(u,v,l=0,a0=a0,a1=a1): a=a0+(a1-a0)*u; o=V(math.cos(a),math.sin(a),0); return mid(v)+o*(rad(v)+l*.7)+V(0,0,l*.6)
+        h.tiles(point,math.tau*R0/n*.55,math.hypot(R0,H),'roof',.21,.21,0,.04)
+        for j in range(10): p=[point(0,j/10,-.01),point(1,j/10,-.01),point(1,(j+1)/10,-.01),point(0,(j+1)/10,-.01)]; h.quad(p,'roof',.62)
+        e,f=point(0,0,-.02),point(1,0,-.02); h.face([e,f,V(x,y,z-.02)],'timber',.45,V(0,0,-1)); h.bar(e,f,.035,'timber',.95)
+    c=mid(1); return c
+def drum(h,x,y,r,z0,z1,kind='s',n=12):
+    """a round wall of field stones, or of white plaster between posts; returns the side k steps from the front"""
+    p=lambda k,t,q=r:V(x+q*math.cos(math.tau*k/n-math.pi/2),y+q*math.sin(math.tau*k/n-math.pi/2),t)
+    W=[]
+    for i in range(n):
+        a,b=p(i-.5,0),p(i+.5,0); w=house_kit.Side((a.x,a.y),(b.x-a.x,b.y-a.y),(b-a).length,z0); W.append(w)
+        if kind=='s': h.sheet(w,z1-z0,'sand',(.62,.80)); h.stones(w,z1-z0,'sand',11)
+        else:
+            h.sheet(w,z1-z0,'plaster',(.88,1.0)); h.beam(w,(0,0),(0,z1-z0),.09,.05); h.beam(w,(0,.05),(w.L,.05),.10,.05); h.beam(w,(0,z1-z0-.05),(w.L,z1-z0-.05),.10,.05)
+            if i%2: h.beam(w,(.05,.10),(w.L-.05,z1-z0-.10),.06,.035)
+    return W
+def moon(h,w,u,v,r=.20,box=False):
+    """a round window in a wooden ring"""
+    n=14; q=lambda R0,k,o:w.at(u+R0*math.cos(math.tau*k/n),v+R0*math.sin(math.tau*k/n),o); h.face([q(r,k,.05) for k in range(n)],'glass',.9,w.n,dabs.R.random())
+    for k in range(n): h.quad([q(r,k,.075),q(r,k+1,.075),q(r+.07,k+1,.06),q(r+.07,k,.06)],'timber',dabs.R.uniform(.9,1.06),w.n)
+    h.slab(w,u-.013,u+.013,v-r,v+r,.05,.066,'plaster',.95); h.slab(w,u-r,u+r,v-.013,v+.013,.05,.066,'plaster',.95)
+    if box:
+        h.slab(w,u-r-.08,u+r+.08,v-r-.19,v-r-.07,.03,.16,'timber',.9)
+        for i in range(12): h.dab(w.at(u+dabs.R.uniform(-r-.05,r+.05),v-r-.05+dabs.R.uniform(-.03,.09),dabs.R.uniform(.09,.19)),w.n+V(0,0,.6),.055,.045,dabs.R.choice(['leaf','leaf','bloom','gold']),dabs.R.uniform(.85,1.05),w.n+V(0,0,.5))
+def rounddoor(h,w,u,r=.44):
+    """a round wooden door in a ring of stones"""
+    n=16; v=r+.04; q=lambda R0,k,o:w.at(u+R0*math.cos(math.tau*k/n),v+R0*math.sin(math.tau*k/n),o); h.face([q(r,k,.05) for k in range(n)],'shutter',.95,w.n,.5)
+    for k in range(n): h.quad([q(r,k,.10),q(r,k+1,.10),q(r+.12,k+1,.08),q(r+.12,k,.08)],'sand',dabs.R.uniform(.86,1.05),w.n); h.quad([q(r,k,.05),q(r,k+1,.05),q(r,k+1,.10),q(r,k,.10)],'sand',.7,w.n)
+    for i in(-2,-1,0,1,2): x=i*r*.34; y=math.sqrt(r*r-x*x)*.97; h.slab(w,u+x-.008,u+x+.008,v-y,v+y,.05,.058,'timber',.6)
+    h.slab(w,u-r*.80,u+r*.45,v+.13,v+.19,.055,.075,'iron',.9); h.slab(w,u-r*.80,u+r*.45,v-.22,v-.16,.055,.075,'iron',.9); h.solid(w.at(u+r*.55,v,.10),.04,'gold')
+def lantern(h,p,drop=.22,s=1.0):
+    p=V(*p); h.bar(p,p-V(0,0,drop),.010,'iron'); c=p-V(0,0,drop+.17*s); h.block(c,(.13*s,.13*s,.17*s),'glass',0,1.3); h.block(c+V(0,0,.17*s),(.18*s,.18*s,.04),'gold',0,1.0); h.block(c-V(0,0,.03),(.16*s,.16*s,.03),'gold',0,.9)
+    for a in(-1,1):
+        for b in(-1,1): h.bar(c+V(a*.065*s,b*.065*s,0),c+V(a*.065*s,b*.065*s,.17*s),.010,'gold')
+def crystal(h,x,y,s=1.0,n=4):
+    for i in range(n): a=i*2.4; t=V(x+.07*s*math.cos(a),y+.07*s*math.sin(a),0); u=V(.10*math.cos(a),.10*math.sin(a),1); l=s*(.42-.07*i); h.limb([t,t+u*l*.7,t+u*l],[.05*s,.055*s,.004],'magic',5,1.0)
+def shroom(h,x,y,s=1.0,col='cloth'):
+    h.limb([(x,y,0),(x+.01,y,.16*s),(x,y,.24*s)],[.045*s,.035*s,.04*s],'plaster',8,.95); h.solid((x,y,.25*s),(.14*s,.14*s,.09*s),col,lambda d:.80+.25*d.z); [h.dab(V(x+.08*s*math.cos(a),y+.08*s*math.sin(a),.325*s),V(math.cos(a),math.sin(a),1.6),.022*s,.022*s,'plaster',1.05) for a in(0,2.1,4.2)]
+def tall(h,x,y,z0,z1,a=.40,seed=0):
+    """an upright chimney of big stones with a clay pot"""
+    n=max(4,round((z1-z0)/.20)); q=random.Random(seed)
+    for i in range(n): s=a*(1.12-.14*i/n)+(.03 if i%2 else 0); h.block((x,y,z0+(z1-z0)*i/n),(s,s,(z1-z0)/n+.01),'sand',0,q.choice([.66,.74,.82,.90]))
+    h.block((x,y,z1),(a+.10,a+.10,.09),'stone',0,1.1); h.block((x,y,z1+.09),(a*.50,a*.50,.14),'roof',0,.9); house_kit.TOPS.setdefault(h.name,[]).append((round(x,2),round(z1+.3,2),round(-y,2)))
+def climb(h,pts,r=.06,every=.10,size=.10,blooms=0):
+    """a vine or branch with leaves along it"""
+    h.limb(pts,[r*(1-.6*i/len(pts)) for i in range(len(pts))],'timber',7,.8)
+    for a,b in zip(pts,pts[1:]):
+        a,b=V(*a),V(*b)
+        for i in range(max(2,int((b-a).length/every))): p=a.lerp(b,dabs.R.random())+V(*[dabs.R.gauss(0,size*.7) for _ in range(3)]); h.facing_dab(p,size*dabs.R.uniform(.7,1.2),size*dabs.R.uniform(.6,.9),'leaf',dabs.R.uniform(.6,1.0),V(0,-.5,.8)); blooms and dabs.R.random()<blooms and berry(h,p+V(0,-.06,.04),.045,'bloom')
+@model('l2_fan_hat','b85c3c','4f8a86')
+def _(h,s):
+    # the witch's cottage: stone below, white above, a bent hat of tiles, a small tower with a hat of its own
+    x,y=.30,.12; A=drum(h,x,y,1.02,0,1.18); h.stone_box(-1.52,-.45,-.42,.92,0,.18); L=h.timber_box(-1.48,-.45,-.38,.88,.18,1.10,.8,.42,(0,1,2,3),.08)
+    swoop(h,-1.48,-.30,-.38,.88,1.10,2.02,'x',over=.24,ends=.18,lift=.05,close=(1,0)); h.window(L[0],.46,.32,.42,.42,True,True); moon(h,L[3],.62,.52,.19,True); moon(h,h.gables[0],.63,.36,.15)
+    for k in range(12): a=math.tau*k/12; h.bar((x+.95*math.cos(a),y+.95*math.sin(a),.98),(x+1.17*math.cos(a),y+1.17*math.sin(a),1.20),.045)
+    B=drum(h,x,y,1.16,1.18,2.20,'t'); c=hat(h,x,y,1.16,2.20,4.05,.24); h.solid(c+V(0,0,.10),.085,'gold'); h.solid(c+V(0,0,.26),.05,'magic')
+    rounddoor(h,A[0],A[0].L/2,.44); step(h,x,y-1.16,.8); [h.window(B[k],B[k].L/2,.26,.30,.42,False,True) for k in(0,2,10,4)]; moon(h,A[2],A[2].L/2,.62,.17,True); moon(h,A[10],A[10].L/2,.62,.17)
+    # the tower stands on a bracket at the back corner
+    tx,ty=1.18,.72; h.limb([(tx-.18,ty-.10,.55),(tx-.05,ty-.03,1.0),(tx,ty,1.35)],[.05,.24,.40],'stone',12,.8); T=drum(h,tx,ty,.42,1.35,2.75,'t',8); [h.window(T[k],T[k].L/2,.78,.20,.34,False) for k in(0,2,7)]; m=hat(h,tx,ty,.42,2.75,3.85,.20,(0,0),10); h.solid(m+V(0,0,.08),.07,'gold')
+    tall(h,-.92,.72,1.5,2.75,.34,3); s0=x-.62
+    h.bar((s0,y-1.0,1.12),(s0-.05,y-1.36,1.18),.028); lantern(h,(s0-.05,y-1.34,1.18),.08); climb(h,[(1.12,-.82,0),(1.22,-.72,.55),(1.16,-.80,1.1),(1.28,-.70,1.55),(1.05,-1.02,2.0)],.05,.05,.10,.25)
+    crystal(h,-.72,-.92,1.1); crystal(h,-.52,-1.06,.7,3); shroom(h,1.35,-.95,1.1); shroom(h,1.52,-.80,.8); bush(h,-1.40,-.72,.22,6); house_kit.pot(h,-.28,-1.12,.12,.2,'roof','bloom')
+@model('l2_fan_tall','b85c3c','4f7f92')
+def _(h,s):
+    # the tall house: each floor a little wider than the one below, walls upright (the owner wants nothing that leans), roof slopes hollow
+    W=shell(h,-.95,.85,-.62,1.05,.20,1.22,'s'); T=floor2(h,-.95,.85,-.62,1.05,1.22,2.12,'t',.13); h.door(W[0],.55,.56,1.0,'sand',False,True); h.window(W[0],1.32,.40,.38,.44,False,True); [h.window(T[0],u,.26,.36,.46,True,u>1) for u in(.48,1.55)]; [h.window(T[k],.9,.26,.40,.44,True,True) for k in(1,3)]; moon(h,W[1],.8,.56,.18); h.window(T[2],.9,.26,.40,.44,True)
+    G=swoop(h,-1.08,.98,-.75,1.05,2.12,3.78,'y',over=.26,ends=.26,lift=.08,k=1.5,flat=.55); h.window(G[0],1.03,.16,.32,.44,False,True); moon(h,G[0],1.03,.92,.12)
+    # a side dormer wing with its own swooping roof
+    n0=len(h.v); B=shell(h,.90,1.62,-.10,.92,.16,1.06,'t'); g=swoop(h,.78,1.62,-.10,.92,1.06,1.92,'x',over=.20,ends=.16,lift=.05,close=(0,1)); h.window(B[0],.36,.32,.32,.40,False,True); moon(h,g[0],.51,.34,.13); h.window(B[1],.5,.32,.34,.38,True)
+    tall(h,-1.18,.40,0,3.35,.44,8)
+    # balcony, sign, lanterns
+    h.block((.60,-.98,1.20),(.72,.42,.06),'plank',0,1.0); [h.bar((x,-1.17,1.22),(x,-1.17,1.58),.022) for x in(.27,.60,.93)]; h.bar((.25,-1.17,1.58),(.95,-1.17,1.58),.028); [h.bar((x,-.64,.90),(x,-1.12,1.20),.03) for x in(.32,.88)]
+    h.bar((-.98,-.74,1.62),(-1.0,-1.22,1.66),.026,'iron'); lantern(h,(-1.0,-1.18,1.65),.10,1.1); lantern(h,(-.02,-.86,1.17),.06,.85)
+    climb(h,[(.78,-.70,0),(.92,-.72,.5),(.80,-.80,1.0),(1.02,-.82,1.6),(.92,-.90,2.2)],.045,.05,.10,.12); moss_=[h.facing_dab(V(-1.0+dabs.R.gauss(0,.10),dabs.R.uniform(-.7,.9),2.45+dabs.R.gauss(0,.05)),.07,.05,'leaf',dabs.R.uniform(.7,1.0),V(-.6,0,.8)) for _ in range(0)]
+    step(h,-.40,-.86,.8); h.barrel(1.18,-.42,.17,.42); house_kit.crate(h,1.46,-.40,0,.30,.3); crystal(h,-.92,-.92,.8,3); bush(h,-1.32,-.42,.20,5); house_kit.pot(h,.02,-.92,.11,.18,'roof','bloom')
+@model('l2_fan_tree','b85c3c','5b7b66')
+def _(h,s):
+    # the old tree's house: a low white cottage with a sweeping roof, held in the roots of a tree that grew through it
+    W=shell(h,-1.35,.95,-.55,.98,.16,1.12); swoop(h,-1.35,.95,-.55,.98,1.12,2.42,'x',over=.40,ends=.26,lift=.08,k=1.6,flat=.40); G=h.gables
+    rounddoor(h,W[0],1.62,.45); step(h,.27,-.78,.8); h.window(W[0],.62,.30,.52,.44,True,True); moon(h,W[1],.62,.52,.20,True); moon(h,W[3],.8,.52,.20,True); [moon(h,g,.76,.42,.16) for g in G]
+    # an eyebrow gable over the door
+    e=swoop(h,-.12,.70,-.92,.10,1.42,2.06,'y',over=.16,ends=.10,lift=.03,k=1.4,flat=.6,close=(1,0)); moon(h,e[0],.37,.22,.12); [h.bar((x,-.90,.0),(x,-.90,1.42),.045) for x in(-.20,.78)]; h.bar((-.26,-.90,1.40),(.84,-.90,1.40),.05)
+    # the tree
+    tr=[(1.05,.55,-.05),(1.02,.55,.6),(.90,.50,1.4),(.98,.45,2.2),(.80,.40,2.9)]; h.limb(tr,[.42,.32,.27,.25,.19],'timber',12,.80)
+    for a,b,c in(((1.3,.1,0),(1.12,.32,.35),(1.0,.45,.9)),((1.62,.7,0),(1.30,.62,.3),(1.05,.55,.8)),((.9,1.35,0),(1.0,1.0,.4),(1.0,.6,1.0)),((1.15,-.42,0),(1.10,.0,.42),(.98,.42,1.2))): h.limb([a,b,c],[.05,.12,.15],'timber',8,.78)
+    for q in([(.92,.48,1.9),(.40,.25,2.45),(-.15,.15,2.75)],[(.95,.45,2.3),(1.45,.30,2.75),(1.62,.15,2.95)],[(.85,.42,2.7),(.70,.85,3.1),(.55,1.0,3.3)],[(.82,.40,2.8),(.95,-.05,3.05),(1.0,-.35,3.15)]): h.limb(q,[.13,.09,.05],'timber',8,.85)
+    for x,y,z,r in((.78,.45,3.45,.66),(.05,.20,3.02,.50),(1.48,.25,3.12,.52),(.55,.98,3.35,.48),(-.45,.42,3.12,.44),(.10,.75,3.42,.46),(1.02,-.28,3.32,.48),(.45,-.05,3.62,.46)): puff(h,(x,y,z),r,'leaf',size=.14)
+    q=random.Random(4); [berry(h,(.75+q.gauss(0,.55),.2+q.gauss(0,.35)-.35,3.35+q.gauss(0,.28)),.05,'bloom') for _ in range(26)]
+    lantern(h,(-.30,-.05,2.85),.22,1.05); lantern(h,(.29,-.96,1.40),.05,.85); lantern(h,(1.60,-.02,2.88),.50,1.05); lantern(h,(1.05,-.45,2.95),.72,.95); tall(h,-.98,.55,1.7,3.0,.34,5)
+    for i in range(3): x=-1.1+.42*i; moss(h,x-.2,x+.3,-.55,.21,1.12,1.95,1)
+    climb(h,[(-1.30,-.62,0),(-1.36,-.66,.5),(-1.24,-.70,1.0),(-1.05,-.86,1.35),(-.70,-.62,1.60)],.045,.05,.10,.3)
+    shroom(h,1.30,-.72,1.3); shroom(h,1.52,-.58,.9); shroom(h,1.44,-.86,.7); crystal(h,-1.02,-.92,.9); bush(h,-.62,-.86,.17,5); h.barrel(-1.58,.35,.16,.40); h.logs(-1.60,.80,0,.5,2,.08,'y')
+@model('l2_fan_tower','b85c3c','4f8a86')
+def _(h,s): tower(h)
+@model('l2_fan_slim','b85c3c','4f8a86')
+def _(h,s): tower(h,True)
+def tower(h,is_slim=False):
+    # a home that is a tower: a narrow foot, four floors, a balcony, a kitchen leaning on its side
+    n=10; A=drum(h,0,0,.80,0,1.28,'s',n); A2=drum(h,0,0,.74,1.28,2.16,'s',n)
+    ring=lambda r,z,k:V(r*math.cos(math.tau*k/n-math.pi/2),r*math.sin(math.tau*k/n-math.pi/2),z)
+    for k in range(n): h.quad([ring(.80,1.28,k-.5),ring(.80,1.28,k+.5),ring(.74,1.33,k+.5),ring(.74,1.33,k-.5)],'sand',1.0,V(0,0,1)); h.bar(ring(.81,1.27,k-.5),ring(.81,1.27,k+.5),.045,'sand',1.0,6)
+    for k in range(n): h.bar(ring(.72,1.92,k-.5),ring(.92,2.18,k-.5),.045)
+    B=drum(h,0,0,.92,2.16,2.98,'t',n); C=drum(h,0,0,.88,2.98,3.78,'t',n); hat(h,0,0,.88,3.78,5.45,.24,(0,0),n,1.7,.24)
+    h.solid((0,0,5.53),.08,'gold'); h.bar((0,0,5.5),(0,0,5.95),.018,'iron'); h.face([V(.01,0,5.92),V(.36,.02,5.82),V(.01,0,5.70)],'cloth',1.0,V(0,-1,.2),[0,.8,0],1); h.face([V(.01,.004,5.92),V(.36,.024,5.82),V(.01,.004,5.70)],'cloth',.8,V(0,1,.2),[0,.8,0],1)
+    m=lambda W,k:(W[k%n],W[k%n].L/2)
+    h.door(A[0],A[0].L/2,.46,1.0,'sand',False,True); h.block((0,-.98,0),(.72,.36,.13),'stone',0,1.04); [moon(h,*m(A,k),.70,.14,k==1) for k in(1,-2)]; h.window(*m(A2,1),.24,.24,.40,False,True); h.window(*m(A2,-1),.24,.24,.40,False,True); h.window(*m(A2,4),.24,.24,.40,False)
+    [h.window(*m(B,k),.22,.30,.42,False,True) for k in(0,2,-2,5)]; [h.window(*m(C,k),.18,.26,.40,False) for k in(2,-2,4,6)]; h.door(C[0],C[0].L/2,.36,.66,'timber',False)
+    # the balcony before the top room
+    for k in(-1,0,1):
+        a,b,c,d=ring(.86,2.98,k-.5),ring(.86,2.98,k+.5),ring(1.24,2.98,k+.5),ring(1.24,2.98,k-.5); h.quad([a,b,c,d],'plank',1.05,V(0,0,1)); h.quad([V(*q)-V(0,0,.07) for q in(a,b,c,d)],'timber',.5,V(0,0,-1)); h.bar(d-V(0,0,.03),c-V(0,0,.03),.045); h.bar(d+V(0,0,.36),c+V(0,0,.36),.028)
+        for i in range(3): p=d.lerp(c,i/3); h.bar(p,p+V(0,0,.36),.018)
+        h.bar(ring(.88,2.62,k),ring(1.16,2.94,k),.032)
+    for k in(-1.5,1.5): h.bar(ring(.88,3.34,k),ring(1.24,3.34,k),.028); h.bar(ring(1.24,2.98,k),ring(1.24,3.36,k),.032); h.bar(ring(.88,2.95,k),ring(1.24,2.95,k),.04)
+    q=random.Random(6); [h.dab(ring(1.27,3.02,q.uniform(-1.4,1.4))+V(0,0,q.uniform(-.10,.10)),V(0,-1,.4),.055,.045,q.choice(['leaf','leaf','bloom','gold']),q.uniform(.85,1.05),V(0,-.6,.6)) for _ in range(46)]
+    # a small gable in the hat
+    e=swoop(h,-.24,.24,-.86,-.05,4.06,4.52,'y',over=.12,ends=.08,lift=.0,k=1.3,flat=.7,close=(1,0)); w=h.timber_box(-.24,.24,-.86,-.10,3.80,4.06,.5,None,(),.06); moon(h,e[0],.24,.10,.10)
+    # the kitchen, only where the land is wide enough
+    if not is_slim: K=shell(h,.62,1.42,-.34,.62,.14,.98,'t'); swoop(h,.50,1.42,-.34,.62,.98,1.66,'x',over=.18,ends=.14,lift=.04,close=(0,1)); h.window(K[0],.46,.30,.32,.38,True,True); moon(h,K[1],.48,.46,.15)
+    tall(h,*((-.30,.86) if is_slim else (-.92,.30)),0,4.15,.36,2); lantern(h,(-.38,-1.16,2.94),.12,.95); lantern(h,(.38,-1.16,2.94),.12,.95)
+    climb(h,[(-.62,-.62,0),(-.56,-.66,.6),(-.66,-.52,1.2),(-.50,-.62,1.8),(-.72,-.66,2.4),(-.78,-.52,2.9)],.05,.045,.10,.22)
+    house_kit.pot(h,-.44,-1.02,.11,.18,'roof','bloom'); crystal(h,.60,-.78,.8,3)
+    if not is_slim: h.barrel(.95,-.62,.16,.40); shroom(h,1.25,-.60,.9); bush(h,-1.02,-.30,.18,5)
 # ---------- things of a camp, the game uses them as they are
 @model('camp_well','a9713f','6f8f7c')
 def _(h,s):
@@ -885,6 +1098,7 @@ def write(names,out=None):
         for i,(x,up,z) in enumerate(FIRES.get(plain,[])+house_kit.TOPS.get(name,[])): mark('smoke_%s_%d'%(name.removeprefix('l'),i),(x,-z,up))
         for i,(x,up,z) in enumerate(FIRES.get(plain,[])): mark('fire_%s_%d'%(name.removeprefix('l'),i),(x,-z,.08))
     if out: bpy.ops.export_scene.gltf(filepath=os.path.abspath(out),export_materials='NONE')
+CHOSEN=['l2_st_s_gable','l2_st_w_long','l2_st_m_cross','l2_st_b_long','l2_st_b_up']   # s_gable is w_long for a small piece of land
 if __name__=='__main__':
     if len(sys.argv)>1: write(sys.argv[1:])
-    else: write([n for n in M if not n.startswith('l2_home_')],OUT); write([n for n in M if n.startswith('l2_home_')]+['old_'+n[3:] for n in STREET],OUT_THEMES)
+    else: write([n for n in M if not n.startswith('l2_home_') and (not n.startswith('l2_st_') or n in CHOSEN)],OUT); write([n for n in M if n.startswith('l2_home_')]+['old_'+n[3:] for n in STREET],OUT_THEMES)

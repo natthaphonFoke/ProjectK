@@ -38,16 +38,15 @@ const COLORS: Dictionary[StringName, Array] = {
 	HomeRules.FIELD: [[Color("a5705e"), Color("4f8578")], [Color("9a6a50"), Color("5a7f9a")], [Color("ab8a62"), Color("8f5a4e")]],
 	HomeRules.MAGE: [[Color("4a5684"), Color("c9a04c")]],
 }
-## บ้านไม้ของหมู่บ้าน: แผ่นไม้หลายสีในโทนอุ่น แต่ละหลังสีไม่ซ้ำกันนัก
+## บ้านเลเวล 2 ของหมู่บ้าน: หลังคากระเบื้องส้มอิฐ เข้มอ่อนต่างกันเล็กน้อย กับบานหน้าต่าง
 const WOODEN_COLORS: Array[Array] = [
-	[Color("a96450"), Color("5b7b66")], [Color("8a5f86"), Color("c8923e")], [Color("b9803f"), Color("4f7f92")], [Color("5f7f95"), Color("a5553f")],
-	[Color("9c4f45"), Color("c8923e")], [Color("7f8f5e"), Color("a5553f")], [Color("a5606e"), Color("5b7b66")], [Color("96673f"), Color("4f7f92")]]
-## โมเดลบ้านไม้ (l2_*) ตามขนาดที่ดินเป็นช่อง และแบบสองชั้นเมื่อต่อเติมแล้ว
+	[Color("b85c3c"), Color("5b7b66")], [Color("c26a42"), Color("4f8a86")], [Color("ab5238"), Color("4f7f92")], [Color("bd6440"), Color("4f8a86")],
+	[Color("a85a3f"), Color("5b7b66")], [Color("c4714a"), Color("4f7f92")]]
+## บ้านเลเวล 2 ที่เจ้าของเลือก (l2_*) ตามขนาดที่ดินเป็นช่อง หลังที่ต่อเติมแล้วเป็นแบบลำดับเดียวกันใน WOODEN_UP ซึ่งสูงกว่า
 const WOODEN: Dictionary[StringName, Array] = {
-	&"s": [&"st_s_gable", &"st_s_hip", &"st_s_long"], &"w": [&"st_w_long", &"st_w_hip"], &"n": [&"st_n_gable", &"st_n_barn"],
-	&"m": [&"st_m_ell", &"st_m_hip", &"st_m_clip", &"st_m_barn", &"st_m_slide", &"st_m_cross", &"st_m_wing"], &"b": [&"st_b_long", &"st_b_wing"]}
+	&"s": [&"st_s_gable"], &"w": [&"st_w_long"], &"m": [&"st_m_cross", &"fan_tree", &"fan_hat"], &"b": [&"st_b_long"]}
 const WOODEN_UP: Dictionary[StringName, Array] = {
-	&"s": [&"st_s_up"], &"w": [&"st_w_up"], &"n": [&"st_n_up"], &"m": [&"st_m_up", &"st_m_uphip"], &"b": [&"st_b_up"]}
+	&"s": [&"fan_slim"], &"w": [&"fan_tower"], &"m": [&"fan_tall", &"fan_hat", &"fan_tower"], &"b": [&"st_b_up"]}
 ## บ้านไม้ของหมู่บ้านแนวอื่น (HomeRules.THEMES) ย่อให้พอดีที่ดิน
 const WOODEN_THEMES: Dictionary[StringName, Array] = {
 	HomeRules.FIELD: [&"home_long", &"home_round", &"home_stack"], HomeRules.LAKE: [&"home_pier", &"home_keel", &"home_net"],
@@ -192,6 +191,8 @@ var _points := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedVector2Array()
 var _marks := PackedVector2Array()
+## แต้มพุ่มไม้ จุดละสี่ค่า ว่างถ้าบ้านนี้ไม่มี
+var _dabs := PackedFloat32Array()
 ## สีคูณของแต่ละจุด alpha 0 คือของที่วางตามพื้น (house.gdshader)
 var _tints := PackedColorArray()
 var _is_loose := false
@@ -269,7 +270,15 @@ static func _load_part(part: StringName, mesh: Mesh) -> void:
 		normals[i] = from[1][order[i]]
 		colors[i] = from[2][order[i]]
 		marks[i] = from[3][order[i]]
-	_parts[part] = [points, normals, colors, marks]
+	# แต้มพุ่มไม้ที่หันหาคนมอง (CUSTOM0 ใน house.gdshader) มีเฉพาะบางโมเดล
+	var dabs := PackedFloat32Array()
+	if arrays[Mesh.ARRAY_CUSTOM0] != null:
+		var held: PackedFloat32Array = arrays[Mesh.ARRAY_CUSTOM0]
+		dabs.resize(order.size() * 4)
+		for i in order.size():
+			for k in 4:
+				dabs[i * 4 + k] = held[order[i] * 4 + k]
+	_parts[part] = [points, normals, colors, marks, dabs]
 
 
 func _build(site: HomeSite, tier: int, number: int) -> Home:
@@ -346,12 +355,11 @@ func _plan_wooden() -> void:
 		if wide > 2:
 			_place_wooden(&"s" if wide == 3 else &"w", Rect2i(2, 0, wide - 2, 1), false)
 	elif wide == 1:
-		_place_wooden(&"n", Rect2i(0, 0, 1, 2), _site.grown > 0)
+		_place_wooden(&"s", Rect2i(0, 0, 1, 2), _site.grown > 0)
 	else:
 		_place_wooden(&"m" if wide == 2 else &"b", Rect2i(0, 0, wide, 2), _site.grown > 0)
 		if deep > 3:
-			var side := _rng.randi() % (wide - 1)
-			_place_wooden(&"m" if wide > 2 else &"w", Rect2i(side, 2, 2, 2) if wide > 2 else Rect2i(0, 3, 2, 1), false)
+			_place_wooden(&"w", Rect2i(_rng.randi() % (wide - 1), 3, 2, 1), false)
 
 
 ## plot เป็นช่องของที่ดิน นับ x จากซ้าย y จากหน้าบ้าน
@@ -399,7 +407,12 @@ func _close() -> Home:
 	arrays[Mesh.ARRAY_TEX_UV] = _colors
 	arrays[Mesh.ARRAY_TEX_UV2] = _marks
 	arrays[Mesh.ARRAY_COLOR] = _tints
-	_home.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var format := 0
+	if not _dabs.is_empty():
+		_dabs.resize(_points.size() * 4)
+		arrays[Mesh.ARRAY_CUSTOM0] = _dabs
+		format = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	_home.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
 	_home.height = _home.mesh.get_aabb().end.y
 	return _home
 
@@ -447,6 +460,15 @@ func _add(part: StringName, place: Transform3D) -> void:
 	_normals.append_array(Transform3D(place.basis, Vector3.ZERO) * (data[1] as PackedVector3Array))
 	_colors.append_array(data[2])
 	_marks.append_array(data[3])
+	if not (data[4] as PackedFloat32Array).is_empty():
+		_dabs.resize((_points.size() - data[0].size()) * 4)
+		var size := place.basis.x.length()
+		var from := _dabs.size()
+		_dabs.append_array(data[4])
+		if not is_equal_approx(size, 1.0):
+			for i in range(from, _dabs.size(), 4):
+				_dabs[i + 2] *= size
+				_dabs[i + 3] *= size
 	var tints := PackedColorArray()
 	tints.resize(data[2].size())
 	tints.fill(Color(1, 1, 1, 0) if _is_loose else Color(1, 1, 1, SOAKED) if _is_soaked else Color.WHITE)

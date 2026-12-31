@@ -68,11 +68,11 @@ class House(Shape):
             s.sheet(w,z1-z0,color,(.70,.92)); s.stones(w,z1-z0,color,count)
             if quoins: s.corners(w,z1-z0,quoins)
         return W
-    def timber_box(s,x0,x1,y0,y1,z0,z1,bay=.85,rail=.5,brace=(0,1,2,3),t=.10):
+    def timber_box(s,x0,x1,y0,y1,z0,z1,bay=.85,rail=.5,brace=(0,1,2,3),t=.10,fill='plaster'):
         """white plaster in a wooden frame"""
         W=s.sides(x0,x1,y0,y1,z0); h=z1-z0
         for k,w in enumerate(W):
-            s.sheet(w,h,'plaster',(.84,1.0)); n=max(2,round(w.L/bay)); st=w.L/n
+            s.sheet(w,h,fill,(.84,1.0)); n=max(2,round(w.L/bay)); st=w.L/n
             for i in range(n+1): u=min(max(i*st,t*.45),w.L-t*.45); s.beam(w,(u,0),(u+R.uniform(-.015,.015),h),t if i in(0,n) else t*.8)
             for v in(t*.5,h-t*.5): s.beam(w,(0,v),(w.L,v),t,.055)
             if rail: s.beam(w,(0,h*rail),(w.L,h*rail+R.uniform(-.02,.02)),t*.75,.038)
