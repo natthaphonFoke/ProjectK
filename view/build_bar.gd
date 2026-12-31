@@ -46,6 +46,8 @@ const TOOL_PICTURES: Dictionary[int, StringName] = {
 }
 
 ## ปุ่มที่ใช้ตอนกำลังวาง บอกในแถบเล็ก
+## กำแพงราคาตามความยาว บอกข้างเมาส์แทน
+const WALL_KEYS := "กดค้างแล้วลากเป็นแนว   คลิกวางขนาดปกติ   R หมุน"
 const DRAG_KEYS := "กดค้างแล้วลาก   R ขนาด   Shift ลบ"
 const KEYS: Dictionary[int, String] = {
 	BuildController.Tool.ROAD: "กดค้างแล้วลาก   R ขนาด   Shift ลบ", BuildController.Tool.BUILDING: "คลิกเพื่อวาง   R หมุน", BuildController.Tool.DECOR: "คลิกหรือลากเพื่อวาง   R หมุน",
@@ -465,6 +467,9 @@ func _fill_strip() -> void:
 		if part is Label:
 			Kit.tint(part, StockBar.ON_WOOD[Kit.BAD if part.get_theme_color(&"font_color") == Kit.BAD else Kit.INK])
 	_strip_keys.text = KEYS.get(tool, "")
+	if _controller.draws_wall():
+		_strip_keys.text = WALL_KEYS
+		Kit.fill_price(_strip_price, {}, 14, 0, _controller.town.stock)
 
 
 func _fill(card: Item) -> void:
