@@ -111,7 +111,7 @@ func tick(now: int, delta: float) -> void:
 	who.previous_position = who.position
 	if who.is_walking():
 		who.walk(delta, _sim.pathfinder)
-	time_left -= delta
+	time_left -= delta * (_sim.attention.pace(Attention.Topic.DUEL, PATIENCE) if state == State.ASKING else 1.0)
 	if state in [State.ASKING, State.GATHERING, State.FIGHTING, State.COMING] and not _sim.raids.is_calm():
 		call_off()
 		return

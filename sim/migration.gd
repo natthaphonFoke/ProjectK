@@ -40,6 +40,7 @@ var _rng: RandomNumberGenerator
 var _next_arrival := 0.0
 ## หมู่บ้านใหญ่มีคนรู้จักมาก จึงมีคนมาบ่อยขึ้น
 const KNOWN_AT := 40.0
+var attention: Attention
 
 
 func _init(town: Town, rng: RandomNumberGenerator) -> void:
@@ -52,7 +53,7 @@ func _init(town: Town, rng: RandomNumberGenerator) -> void:
 ## กลางคืนไม่มีใครเดินทาง คนที่ถึงกำหนดมาจะมาตอนเช้า
 func tick(delta: float, villagers: Array[Villager], is_late := false) -> Applicant:
 	if applicant:
-		applicant.patience -= delta
+		applicant.patience -= delta * (attention.pace(Attention.Topic.GUEST, PATIENCE) if attention else 1.0)
 		if auto_accept:
 			return accept()
 		if applicant.patience <= 0.0:

@@ -147,7 +147,11 @@ static func header(text: String, on_close: Callable, tip := "ปิด", symbol:
 		extra.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(extra)
 	if on_close.is_valid():
-		row.add_child(round_button(&"close", tip, on_close, 26.0))
+		var close := round_button(&"close", tip, on_close, 26.0)
+		close.set_meta(&"closes", true)
+		row.add_child(close)
+	# จับหัวลากย้ายหน้าต่างได้ทุกบาน
+	made.add_child(WindowGrip.new())
 	return made
 
 

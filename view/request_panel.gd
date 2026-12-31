@@ -6,13 +6,6 @@ const REFRESH_SECONDS := 0.3
 ## เตือนเมื่อเหลือไม่ถึงเท่านี้ชั่วโมง
 const LATE_HOURS := 14.0
 
-## หน้าต่างอื่นในคอลัมน์เดียวกัน เปิดอยู่แล้วแถบนี้หลบให้
-var others: Array[Control] = []
-## ชมเมืองอยู่ บอกเฉพาะตอนที่ของพร้อมส่งหรือใกล้หมดเวลา
-var is_quiet := false:
-	set(on):
-		is_quiet = on
-		_refresh()
 var _sim: Simulation
 var _rows := VBoxContainer.new()
 var _until_refresh := 0.0
@@ -36,7 +29,7 @@ func _process(delta: float) -> void:
 func _refresh() -> void:
 	_until_refresh = REFRESH_SECONDS
 	var open := _sim.requests.open
-	visible = not open.is_empty() and not others.any(func(panel: Control) -> bool: return panel.visible) and (not is_quiet or range(open.size()).any(_is_pressing))
+	visible = not open.is_empty()
 	if not visible:
 		return
 	while _rows.get_child_count() < open.size():
@@ -47,10 +40,6 @@ func _refresh() -> void:
 		if row.visible:
 			_fill(row, i)
 	reset_size()
-
-
-func _is_pressing(index: int) -> bool:
-	return _sim.requests.check_send(index) == Requests.SendError.OK or Requests.hours_left(_sim.requests.open[index], _sim.ticks) < LATE_HOURS
 
 
 func _fill(row: HBoxContainer, index: int) -> void:

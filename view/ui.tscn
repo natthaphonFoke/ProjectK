@@ -49,18 +49,6 @@ grow_horizontal = 0
 grow_vertical = 0
 script = ExtResource("30")
 
-[node name="Messages" type="VBoxContainer" parent="."]
-mouse_filter = 2
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 14.0
-offset_top = -14.0
-offset_right = 14.0
-offset_bottom = -14.0
-grow_vertical = 0
-script = ExtResource("14")
-
 [node name="Compass" type="Control" parent="."]
 visible = false
 anchors_preset = 3
@@ -408,3 +396,11 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("34")
+
+[node name="Messages" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("14")

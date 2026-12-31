@@ -100,16 +100,22 @@ func tick(now: int, delta: float) -> void:
 			if now % CHECK_TICKS == 0 and can_do(card):
 				_settle(card, Choice.YES, true)
 		elif card.has("time_left"):
-			card.time_left -= delta
+			card.time_left -= delta * _pace_of(card.kind)
 			if card.time_left <= 0.0:
-				# เรื่องด่วนหัวหน้าสั่งได้เลย ที่เหลือถือว่าเจ้าเมืองไม่ว่าง
-				_settle(card, Choice.YES if card.kind == Kind.URGENT else Choice.NO, true)
+				# เรื่องด่วนหัวหน้าสั่งเองได้เมื่อปล่อยให้ชาวบ้านลงมือเอง ที่เหลือถือว่าเจ้าเมืองไม่ว่าง
+				_settle(card, Choice.YES if card.kind == Kind.URGENT and (_sim.initiatives.auto_act or not _sim.attention.enabled) else Choice.NO, true)
 	if now % CHECK_TICKS != 0:
 		return
 	_look_for_trouble()
 	_look_for_packs()
 	if not cards.any(func(card: Dictionary) -> bool: return card.kind in [Kind.WISH, Kind.CARAVAN]):
 		_hear_wishes()
+
+
+func _pace_of(kind: Kind) -> float:
+	if kind == Kind.URGENT:
+		return _sim.attention.pace(Attention.Topic.URGENT, URGENT_SECONDS)
+	return _sim.attention.pace(Attention.Topic.COUNSEL, FIGHT_SECONDS if kind == Kind.FIGHT else WISH_SECONDS)
 
 
 func answer(card: Dictionary, choice: Choice) -> void:

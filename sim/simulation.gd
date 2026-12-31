@@ -64,6 +64,9 @@ var expeditions: Expeditions
 var packs: Packs
 var festival: Festival
 var stories: Stories
+## เวลาที่เรื่องต่างๆ รอคำตอบ และข่าวที่อ่านย้อนหลังได้
+var attention := Attention.new()
+var news := News.new()
 var eras: Eras
 var taxes: Taxes
 var wages: Wages
@@ -160,6 +163,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	heroes = Heroes.new(town, pathfinder, villagers, _rng, memories, bonds)
 	battle.heroes = heroes
 	trade = Trade.new(town, pathfinder, _rng, region)
+	trade.attention = attention
 	raids.region = region
 	heroes.everyone = residents
 	expeditions = Expeditions.new(self, _rng)
@@ -269,6 +273,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	chronicle.add(Chronicle.Kind.FOUNDED)
 	Housing.settle(town, villagers)
 	migration = Migration.new(town, _rng)
+	migration.attention = attention
 	migration.find_hero = heroes.wanderer
 	migration.leases = leases
 
@@ -276,6 +281,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 ## เปิดทุกระบบของเกมจริง เมืองทดสอบเปิดเฉพาะที่ใช้ เรียกครั้งเดียวหลังสร้างหรือโหลดเมือง
 func go_live() -> void:
 	eras.is_endless = true
+	attention.enabled = true
 	guild.enabled = true
 	duels.enabled = true
 	initiatives.enabled = true
@@ -601,7 +607,7 @@ func to_data() -> Dictionary:
 		"ticks": ticks, "world": world.to_data(), "town": town.to_data(), "zones": zones.cells(),
 		"villagers": villagers.map(func(v: Villager) -> Dictionary: return v.to_data()),
 		"next_villager_id": _next_villager_id, "migration": migration.to_data(), "bonds": bonds.to_data(),
-		"chronicle": chronicle.to_data(), "cut": regrowth.to_data(), "saplings": saplings.to_data(), "elder": elder.to_data(), "lookouts": lookouts.to_data(), "counsel": counsel.to_data(), "spoils": spoils.to_data(), "virtues": virtues.to_data(), "hunting": hunting.to_data(), "clamor": clamor.to_data(), "postings": postings.to_data(),
+		"chronicle": chronicle.to_data(), "news": news.to_data(), "cut": regrowth.to_data(), "saplings": saplings.to_data(), "elder": elder.to_data(), "lookouts": lookouts.to_data(), "counsel": counsel.to_data(), "spoils": spoils.to_data(), "virtues": virtues.to_data(), "hunting": hunting.to_data(), "clamor": clamor.to_data(), "postings": postings.to_data(),
 		"raids": raids.to_data(), "battle": battle.to_data(), "heroes": heroes.to_data(),
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
@@ -682,6 +688,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.discipline.load_data(data.get("discipline", {}))
 	sim.memories.now = sim.ticks
 	sim.chronicle.now = sim.ticks
+	sim.news.load_data(data.get("news", {}))
 	if data.has("chronicle"):
 		sim.chronicle.load_data(data.chronicle)
 	sim.sagas.load_data(data.get("sagas", {}))

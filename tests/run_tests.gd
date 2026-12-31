@@ -4695,6 +4695,88 @@ func test_the_goal_badge_says_what_is_left() -> void:
 	panel.free()
 
 
+func test_news_keeps_three_days_and_joins_alike() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	var day := roundi(Simulation.DAY_SECONDS / Simulation.STEP)
+	sim.news.add(10, "ก ออกสำรวจ", 0, Vector2i(3, 4), "scouts", "ออกสำรวจ %d ชุด")
+	sim.news.add(20, "ข ออกสำรวจ", 0, Vector2i(3, 4), "scouts", "ออกสำรวจ %d ชุด")
+	check(sim.news.entries.size() == 1 and sim.news.entries[0].text == "ออกสำรวจ 2 ชุด" and sim.news.unread == 1, "alike news share a line")
+	sim.news.add(day, "ค ออกสำรวจ", 0, Town.NOWHERE, "scouts", "ออกสำรวจ %d ชุด")
+	check(sim.news.entries.size() == 2, "but not a day later")
+	sim.ticks = day
+	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(again.news.entries == sim.news.entries and again.news.unread == 2, "kept in the save")
+	sim.news.add(day * 5, "ใหม่")
+	check(sim.news.entries.size() == 1, "old news is dropped")
+	var old := sim.to_data()
+	old.erase("news")
+	check(Simulation.from_data(old).news.entries.is_empty(), "old saves load")
+
+
+func test_time_waits_while_the_player_reads() -> void:
+	var sim := _travel_town(4)
+	var story := {"kind": Stories.Kind.OLD_MAP, "place": 0, "people": [] as Array[int], "goods": 0, "amount": 0, "coins": 35, "skill": 0, "time_left": 50.0}
+	sim.stories.pending = story
+	sim.stories.tick(0, 1.0)
+	check(is_equal_approx(story.time_left, 49.0), "as before when off")
+	sim.attention.enabled = true
+	sim.stories.tick(0, 1.0)
+	check(story.time_left > 48.0 and story.time_left < 49.0, "a longer wait in the game")
+	var left: float = story.time_left
+	sim.attention.set_pace(Attention.Topic.STORY, Attention.READING)
+	sim.stories.tick(0, 100.0)
+	check(story.time_left == left, "stands still while read")
+	for on: bool in [true, false]:
+		var town := _travel_town(4)
+		town.attention.enabled = true
+		town.counsel.enabled = true
+		town.initiatives.auto_act = on
+		var card := {"kind": Counsel.Kind.URGENT, "topic": "herbs", "target": BuildingTypes.HERBALIST, "cell": Town.NOWHERE, "time_left": 0.0}
+		town.counsel.cards.append(card)
+		var answers: Array[int] = []
+		town.counsel.settled.connect(func(_card: Dictionary, choice: Counsel.Choice, _by_self: bool) -> void: answers.append(choice))
+		town.counsel.tick(1, 1.0)
+		check(answers.size() == 1 and (answers[0] != Counsel.Choice.NO or card.has("has_no_room")) == on, "the elder acts alone only when allowed: %s" % on)
+
+
+func test_the_dock_opens_one_sheet_at_a_time() -> void:
+	Kit.install()
+	var sim := _travel_town(4)
+	var room := Control.new()
+	room.size = Vector2(1280, 720)
+	root.add_child(room)
+	var dock := NoticeDock.new()
+	room.add_child(dock)
+	dock.setup(sim)
+	var panels: Array[Control] = []
+	for id: StringName in [&"story", &"guest"]:
+		var panel := PanelContainer.new()
+		panels.append(panel)
+		var sheet := NoticeSheet.new()
+		room.add_child(sheet)
+		sheet.setup(id, [panel] as Array[Control], String(id))
+		dock.add(sheet, func() -> Dictionary: return {"picture": Kit.glyph(&"star"), "color": Kit.LINE_RED, "line": id, "left": 0.5, "key": id}, [Attention.Topic.STORY if id == &"story" else Attention.Topic.GUEST] as Array[Attention.Topic])
+	panels[1].hide()
+	dock.refresh()
+	check(dock._topics[&"story"].circle.visible and not dock._topics[&"guest"].circle.visible, "no circle without news")
+	panels[1].show()
+	dock.refresh()
+	check(dock._lines.size() == 1 and dock._lines[0].id == &"guest", "only what is new gets a line")
+	dock.open(&"story")
+	check(sim.attention.pace(Attention.Topic.STORY) == Attention.READING, "time stops while reading")
+	dock.open(&"guest")
+	check(dock._topics[&"story"].sheet.state == NoticeSheet.State.CLOSED and dock._topics[&"guest"].sheet.visible, "one sheet at a time")
+	dock._topics[&"guest"].sheet.shrink()
+	dock.open(&"story")
+	check(dock._topics[&"guest"].sheet.strip.visible and dock._topics[&"story"].sheet.visible, "a small strip stays")
+	check(sim.attention.pace(Attention.Topic.GUEST) == Attention.ASIDE, "at half the pace")
+	panels[0].hide()
+	dock.refresh()
+	check(not dock._topics[&"story"].sheet.visible, "an answered sheet closes")
+	check(dock.close_open() == false and dock._topics[&"guest"].sheet.strip.visible, "pinned ones stay on a click outside")
+	room.free()
+
+
 func test_every_building_can_be_picked_from_the_bar() -> void:
 	var offered: Array = []
 	for group: Array in BuildBar.GROUPS:

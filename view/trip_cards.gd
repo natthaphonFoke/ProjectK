@@ -13,6 +13,8 @@ const REFRESH_SECONDS := 0.25
 const REPORT_SECONDS := 40.0
 const FACE := 37.0
 const PER_ROW := 6
+## เหลือพลังเกินนี้ทุกคนถือว่าไม่มีใครเจ็บ
+const EASY := 0.6
 
 var _sim: Simulation
 var _cards: Dictionary[int, PanelContainer] = {}
@@ -24,6 +26,8 @@ var _until_refresh := 0.0
 ## ตั๋วของประกาศที่กำลังหาคน
 var _sheets: Dictionary[int, PanelContainer] = {}
 var _sheet_shown := 0
+## ชนะโดยไม่มีใครเจ็บไม่ต้องมีใบรายงาน ข่าวบรรทัดเดียวพอ
+var skips_easy := false
 
 
 func setup(sim: Simulation) -> void:
@@ -34,7 +38,7 @@ func setup(sim: Simulation) -> void:
 
 
 func _process(delta: float) -> void:
-	for card in _reports.duplicate():
+	for card in _reports.duplicate() if is_visible_in_tree() else []:
 		if card.get_global_rect().has_point(get_global_mouse_position()):
 			continue
 		card.set_meta(&"left", card.get_meta(&"left") - delta)
@@ -155,6 +159,17 @@ func _refresh_sheets() -> void:
 		add_child(card)
 
 
+func count() -> int:
+	return _cards.size() + _sheets.size() + _reports.size()
+
+
+func reports() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for card in _reports:
+		found.append(card.get_meta(&"report"))
+	return found
+
+
 ## คนที่ไกลที่สุดยังห่างจุดรวมพลเท่าไร
 func _gap_to(trip: Trip) -> float:
 	var most := 0.0
@@ -218,7 +233,10 @@ static func _name(text: String) -> Label:
 ## ใบรายงาน: ผล หน้าทุกคนกับพลังที่เหลือ ล้มได้กี่ตัว ใครขึ้นระดับ และของที่ได้
 func _add_report(report: Dictionary) -> void:
 	var won: bool = report.won
+	if skips_easy and won and report.people.all(func(person: Dictionary) -> bool: return person.health > EASY):
+		return
 	var card := PanelContainer.new()
+	card.set_meta(&"report", report)
 	card.theme_type_variation = &"WindowPanel"
 	card.custom_minimum_size.x = WIDTH
 	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

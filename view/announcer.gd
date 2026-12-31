@@ -43,6 +43,9 @@ var below: Control
 ## แถวซ้ายที่แถบเตือนภัยอยู่ ป้ายอันตรายหดไปทางนั้นตอนหาย
 var nook: Control
 
+## มีหน้าต่างเปิดอยู่ไหม ถ้ามี เรื่องที่ไม่อันตรายรอจนปิด
+var is_busy := Callable()
+
 var _top := TOP
 var _waiting: Array[Dictionary] = []
 var _shown: Dictionary = {}
@@ -87,7 +90,7 @@ func is_warning() -> bool:
 
 func _process(delta: float) -> void:
 	if _shown.is_empty():
-		if _waiting.is_empty():
+		if _waiting.is_empty() or _waiting[0].kind != Kind.DANGER and is_busy.is_valid() and is_busy.call():
 			return
 		_shown = _waiting.pop_front()
 		_age = 0.0

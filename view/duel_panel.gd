@@ -5,7 +5,6 @@ extends PanelContainer
 signal look_requested(cell: Vector2i)
 
 const WIDTH := 486.0
-const TOP := 104.0
 const FACE := 58.0
 ## ตอนคำนับ แถบประกาศผลขึ้นที่เดียวกัน หน้านี้จึงหลบให้
 const SHOWN: Array[Duels.State] = [Duels.State.ASKING, Duels.State.GATHERING, Duels.State.FIGHTING]
@@ -32,24 +31,18 @@ var _note := Kit.label("", 13, Kit.SOFT)
 var _champion := 0
 var _stance := Bout.Stance.PRESS
 var _is_asked := false
-## ปิดไว้ก่อนได้ คลิกผู้ท้าแล้วเปิดใหม่
-var _is_folded := false
 var _until_refresh := 0.0
 
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
 	theme_type_variation = &"WindowPanel"
-	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	offset_top = TOP
-	offset_bottom = TOP
 	var column := VBoxContainer.new()
 	column.custom_minimum_size.x = WIDTH
 	column.add_theme_constant_override(&"separation", 0)
 	add_child(column)
 	var look := Kit.round_button(&"look", "ไปดูที่ลานดวล", func() -> void: look_requested.emit(_sim.duels.ring), 26.0)
-	_head = Kit.header("", _fold, "ไว้ก่อน คลิกที่ผู้ท้าเพื่อเปิดใหม่", null, Kit.LINE_RED, [look] as Array[Control])
+	_head = Kit.header("", Callable(), "", null, Kit.LINE_RED, [look] as Array[Control])
 	var top := _head.get_child(0)
 	_name = _head.find_child("Title", true, false)
 	top.add_child(Kit.face_crest(_face, FACE))
@@ -64,24 +57,10 @@ func setup(sim: Simulation) -> void:
 	column.add_child(_asking)
 	_build_question()
 	_build_fight(column)
-	sim.duels.came.connect(func(_rival: Rival) -> void:
-		_is_folded = false
-		_fill())
+	sim.duels.came.connect(func(_rival: Rival) -> void: _fill())
 	sim.duels.accepted.connect(func(_who: Villager, _rival: Rival) -> void: _fill())
 	sim.duels.left.connect(func(_rival: Rival) -> void: hide())
 	_fill()
-
-
-## เปิดใหม่หลังพับไว้ คืน false ถ้าตอนนี้ไม่มีอะไรให้ตอบ
-func open() -> bool:
-	_is_folded = false
-	_fill()
-	return visible
-
-
-func _fold() -> void:
-	_is_folded = true
-	hide()
 
 
 func _build_question() -> void:
@@ -192,7 +171,7 @@ func _process(delta: float) -> void:
 		return
 	_until_refresh = REFRESH_SECONDS
 	var duels := _sim.duels
-	if _is_folded or duels.state not in SHOWN:
+	if duels.state not in SHOWN:
 		visible = false
 		return
 	if duels.state == Duels.State.ASKING:
@@ -207,7 +186,7 @@ func _process(delta: float) -> void:
 
 func _fill() -> void:
 	var duels := _sim.duels
-	visible = not _is_folded and duels.state in SHOWN
+	visible = duels.state in SHOWN
 	if not visible:
 		return
 	var rival := duels.guest

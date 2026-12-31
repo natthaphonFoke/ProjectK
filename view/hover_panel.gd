@@ -9,6 +9,7 @@ const MARGIN := 14.0
 const LOW := 14.0
 const ABOVE_BAR := 100.0
 const RAISED := 164.0
+const DWELL := 0.7
 
 ## คอลัมน์หน้าต่างด้านขวา
 var side: Control
@@ -18,6 +19,10 @@ var _name := _create_label(Kit.INK)
 var _line := Kit.divider(0.0, true)
 var _what := _create_label(Kit.INK)
 var _problem := _create_label(Kit.BAD)
+## ขึ้นข้างเมาส์แทนมุมจอ และรอให้เมาส์หยุดนิ่งก่อน
+var is_near := false
+var _mouse := Vector2.ZERO
+var _still := 0.0
 
 
 func _init() -> void:
@@ -51,10 +56,18 @@ func show_text(what: String, problem := "") -> void:
 	_problem.visible = problem != ""
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	var mouse := get_global_mouse_position()
+	_still = _still + delta if mouse.distance_to(_mouse) < 2.0 else 0.0
+	_mouse = mouse
+	modulate.a = 1.0
 	if not visible:
 		return
 	reset_size()
+	if is_near:
+		modulate.a = clampf((_still - DWELL) / 0.15, 0.0, 1.0) if get_viewport().gui_get_hovered_control() == null else 0.0
+		global_position = WindowGrip.fit(self, mouse + Vector2(18, 18))
+		return
 	var is_blocked := side != null and side.position.y + side.size.y > position.y - GAP
 	var right := -MARGIN - (side.size.x + GAP if is_blocked else 0.0)
 	# หลบขึ้นไปพ้นถาดก่อสร้างด้วย

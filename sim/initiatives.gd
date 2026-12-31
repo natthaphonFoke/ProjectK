@@ -142,7 +142,7 @@ func tick(now: int, delta: float) -> void:
 	if not pending.is_empty():
 		if is_held:
 			return
-		pending.time_left = maxf(float(pending.time_left) - delta, 0.0)
+		pending.time_left = maxf(float(pending.time_left) - delta * _sim.attention.pace(Attention.Topic.PROPOSAL, PATIENCE), 0.0)
 		if float(pending.time_left) <= 0.0:
 			if auto_act:
 				_execute(true)

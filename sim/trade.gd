@@ -49,6 +49,7 @@ var place := Region.Place.SALT_BAY
 var merchant := Merchant.new()
 ## วินาทีที่จะอยู่ต่อ
 var time_left := 0.0
+var attention: Attention
 ## สิ่งที่พ่อค้าคนนี้ซื้อและขาย: kind is_sale (เมืองเราเป็นฝ่ายขาย) lots price
 var deals: Array[Dictionary] = []
 ## ขายของที่มีเกินครึ่งของเป้าคลังให้เอง
@@ -97,7 +98,7 @@ func tick(now: int, delta: float, is_calm: bool) -> void:
 				changed.emit()
 		State.STAYING:
 			if not is_held:
-				time_left -= delta
+				time_left -= delta * (attention.pace(Attention.Topic.TRADE) if attention else 1.0)
 			if auto_sell and now % AUTO_TICKS == 0:
 				_sell_spare()
 			if time_left <= 0.0:
