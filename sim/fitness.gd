@@ -1,7 +1,7 @@
 class_name Fitness
 extends RefCounted
 ## เงินมีที่ใช้: ชาวบ้านและฮีโร่จ่ายเงินให้ตัวเองเก่งขึ้นและอยู่ดีขึ้น
-## ค่าฝึกที่ลานฝึก จานพิเศษที่ครัวเชฟ เกราะเป็นขั้นที่ร้านดาบ คลายเครียดที่โรงเตี๊ยม และรักษาตัวที่เรือนฟื้นฟู
+## ค่าฝึกที่ลานฝึก จานพิเศษที่ครัวเชฟ เกราะเป็นขั้นที่ร้านดาบ คลายเครียดที่โรงเตี๊ยม และรักษาตัวที่โรงหมอ
 ## ผลของแรง ไว อึด และเกราะคิดจากตัวเลขในคน (Villager.stat) ทุกคนเริ่มที่ศูนย์ ปิดระบบแล้วจึงเหมือนไม่มี
 
 signal improved(villager: Villager, stat: Stat)
@@ -81,7 +81,7 @@ const PATIENTS := 2
 const CARE_HEAL := 0.35
 const CARE_REST := 0.5
 const WEARY := 0.75
-## คนเจ็บที่นอนพักหายเร็วขึ้นเท่านี้เมื่อเรือนฟื้นฟูมีคนประจำ
+## คนเจ็บที่นอนพักหายเร็วขึ้นเท่านี้เมื่อโรงหมอมีคนประจำ
 const WARD := 1.3
 
 ## เงินที่เหลือติดตัวเสมอ ฮีโร่มีรายได้แน่นอนกว่าจึงเก็บน้อยกว่า
@@ -99,9 +99,11 @@ const LIFE_TICKS := 400
 
 var enabled := false
 var _sim: Simulation
-## หมายเลขคน -> วันที่ฝึกแบบจ่ายเงิน และวันที่ไปเรือนฟื้นฟูเพราะเหนื่อย ครั้งล่าสุด
+## หมายเลขคน -> วันที่ฝึกแบบจ่ายเงิน และวันที่ไปโรงหมอเพราะเหนื่อย ครั้งล่าสุด
 var _trained: Dictionary[int, int] = {}
 var _rested: Dictionary[int, int] = {}
+## คนที่กำลังซ้อมกันเองโดยไม่ได้จ่ายค่าฝึก
+var _sparring: Dictionary[int, bool] = {}
 
 
 func _init(sim: Simulation) -> void:
@@ -173,7 +175,7 @@ func _seek_course(villager: Villager, hour: float) -> bool:
 			or not wants_to_grow(villager) or not _sim.raids.is_calm() or _luck(villager, 31) >= TRAIN_CHANCE:
 		return false
 	var stat := focus_of(villager)
-	if villager.trained(stat) >= MOST or spare_of(villager) < fee_of(villager, stat) or is_saving(villager) or not _sim.heroes.go_train(villager):
+	if villager.trained(stat) >= MOST or not _sim.medicine.enabled and spare_of(villager) < fee_of(villager, stat) or is_saving(villager) or not _sim.heroes.go_train(villager):
 		return false
 	villager.course = stat
 	return true
@@ -182,6 +184,11 @@ func _seek_course(villager: Villager, hour: float) -> bool:
 ## ถึงลานฝึกแล้ว จ่ายค่าฝึก ฮีโร่ที่สอนอยู่ได้ส่วนแบ่ง เรียกจาก Heroes
 func begin_course(villager: Villager) -> void:
 	var fee := fee_of(villager, villager.course as Stat)
+	if enabled and _sim.medicine.enabled and spare_of(villager) < fee:
+		# ไม่มีเงินจ่ายค่าฝึก ซ้อมกันเองได้ผลน้อยกว่า
+		_trained[villager.id] = _sim.day()
+		_sparring[villager.id] = true
+		return
 	if not enabled or villager.purse < fee:
 		villager.course = -1
 		return
@@ -205,6 +212,8 @@ func finish_course(villager: Villager) -> void:
 		gain *= Potions.TONIC_GAIN
 	if _coach_of(villager):
 		gain *= COACHED
+	if _sparring.erase(villager.id):
+		gain *= Medicine.SPAR
 	var before := int(villager.trained(stat))
 	villager.train(stat, gain)
 	villager.tiredness = minf(villager.tiredness + TRAIN_TIRED, 1.0)
@@ -323,7 +332,7 @@ func serve(villager: Villager, stat: Stat) -> void:
 	_sim.memories.record(villager, Memories.Kind.FINE_MEAL, DISHES[stat])
 
 
-# ===== โรงเตี๊ยมดูแลใจ เรือนฟื้นฟูดูแลกาย
+# ===== โรงเตี๊ยมดูแลใจ โรงหมอดูแลกาย
 
 ## คนที่ไม่สบายใจจ่ายเพิ่มให้ได้โต๊ะดี เพลงเพราะ และน้ำอุ่น เรียกจาก Tavern
 func pamper(villager: Villager) -> void:
@@ -369,7 +378,7 @@ func treat(villager: Villager) -> void:
 	villager.purse -= price
 	if price > 0:
 		_sim.shops.take_coins(BuildingTypes.INFIRMARY, villager, price)
-	villager.health = minf(villager.health + CARE_HEAL, 1.0)
+	villager.health = minf(villager.health + (_sim.medicine.heal_of(villager) if _sim.medicine.enabled else CARE_HEAL), 1.0)
 	villager.tiredness = maxf(villager.tiredness - CARE_REST, 0.0)
 	_rested[villager.id] = _sim.day()
 	_sim.memories.record(villager, Memories.Kind.NURSED)
@@ -401,14 +410,21 @@ func _had(villager: Villager, kind: Memories.Kind) -> bool:
 		return memory.kind == kind and (_sim.ticks - memory.tick) * Simulation.STEP < LIFE_DAYS * Simulation.DAY_SECONDS)
 
 
+## วันนี้มาฝึกแล้วกี่คน
+func trained_today() -> int:
+	return _trained.values().count(_sim.day())
+
+
 func to_data() -> Dictionary:
-	return {"enabled": enabled, "trained": _trained.duplicate(), "rested": _rested.duplicate()}
+	return {"enabled": enabled, "sparring": _sparring.keys(), "trained": _trained.duplicate(), "rested": _rested.duplicate()}
 
 
 func load_data(data: Dictionary) -> void:
 	enabled = data.get("enabled", false)
 	_trained.assign(data.get("trained", {}))
 	_rested.assign(data.get("rested", {}))
+	for id: int in data.get("sparring", []):
+		_sparring[id] = true
 
 
 ## ไม่ใช้ตัวสุ่มของเกม แบบเดียวกับ Minds

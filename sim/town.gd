@@ -31,6 +31,8 @@ var stock := Stockpile.new(BuildingTypes.STORAGE[BuildingTypes.TOWN_HALL])
 var buildings: Dictionary[int, Building] = {}
 ## ยุคของเมือง (Eras.Era) เป็นตัวกำหนดว่าสร้างอะไรได้
 var era := 0
+## อาคารที่เปิดก่อนยุคของมัน (Unlocks)
+var opened: Dictionary[StringName, bool] = {}
 ## เกมใหม่เริ่มที่ค่ายก่อนเป็นหมู่บ้าน และอาคารมีเลเวลตามเมือง (BuildingLevels) เซฟเก่าไม่มีทั้งสองอย่าง
 var is_camp := false
 var has_levels := false
@@ -1278,7 +1280,7 @@ func level() -> int:
 
 ## อาคารชนิดนี้จะขึ้นเป็นเลเวลไหนถ้าสร้างตอนนี้
 func build_level(type: StringName) -> int:
-	return maxi(level(), BuildingLevels.first(type)) if has_levels and type != BuildingTypes.COTTAGE else BuildingLevels.LAST
+	return maxi(level(), BuildingLevels.VILLAGE if opened.has(type) else BuildingLevels.first(type)) if has_levels and type != BuildingTypes.COTTAGE else BuildingLevels.LAST
 
 
 ## ค่าก่อสร้างตอนนี้
@@ -1290,7 +1292,13 @@ func price_of(type: StringName) -> Dictionary[int, int]:
 func is_known(type: StringName) -> bool:
 	if is_camp and type not in BuildingLevels.IN_CAMP and type not in BuildingLevels.DECOR_IN_CAMP and type != Decor.RUIN and not Decor.GIFTS.has(type):
 		return false
-	return BuildingTypes.ERAS.get(type, Decor.ERAS.get(type, 0)) <= era
+	return opened.has(type) or type not in BuildingTypes.DISCOVERED and BuildingTypes.ERAS.get(type, Decor.ERAS.get(type, 0)) <= era
+
+
+## เปิดให้สร้างก่อนถึงยุคของมัน
+func open_up(type: StringName) -> void:
+	opened[type] = true
+	changed.emit()
 
 
 ## วางทางแบบนี้ได้แล้วหรือยัง

@@ -385,10 +385,10 @@ static func activity(villager: Villager) -> String:
 			if Shifts.is_keeping(villager):
 				return "กำลังไปเปิดโรงเตี๊ยมกะดึก" if villager.is_walking() else "เฝ้าโรงเตี๊ยมกะดึก เล่นพิณให้แขก"
 			if Potions.is_brewing(villager):
-				return "กำลังเคี่ยวยาหน้าเรือนสมุนไพร"
+				return "กำลังเคี่ยวยาหน้าโรงปรุงยา"
 			return "กำลังแสดงที่โรงละคร" if villager.post == BuildingTypes.THEATER else "ประจำอยู่ที่" + BuildingTypes.NAMES.get(villager.post, "งาน")
 		Villager.Task.GO_TO_CARE:
-			return "กำลังไปหาหมอ" if villager.ill > 0.0 else "กำลังไปเรือนฟื้นฟู"
+			return "กำลังไปหาหมอ" if villager.ill > 0.0 else "กำลังไปโรงหมอ"
 		Villager.Task.CARE:
 			return "ให้หมอยาดูอาการ" if villager.ill > 0.0 else "ให้ผู้ดูแลทำแผลและคลายเหนื่อย"
 		Villager.Task.GO_TO_FIRE:

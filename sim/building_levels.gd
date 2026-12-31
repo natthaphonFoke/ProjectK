@@ -10,7 +10,7 @@ const NAMES: Array[String] = ["", "ค่าย", "หมู่บ้าน", "�
 
 ## สร้างได้ตั้งแต่ยังเป็นค่าย
 const IN_CAMP: Array[StringName] = [BuildingTypes.STOREHOUSE, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.HUNTER, BuildingTypes.FISHERY,
-	BuildingTypes.FARM, BuildingTypes.KITCHEN, BuildingTypes.TAVERN, BuildingTypes.HERBALIST]
+	BuildingTypes.FARM, BuildingTypes.KITCHEN, BuildingTypes.TAVERN, BuildingTypes.HERBALIST, BuildingTypes.INFIRMARY]
 const DECOR_IN_CAMP: Array[StringName] = [Decor.WELL, Decor.SEAT, Decor.CAMPFIRE, Decor.FIREWOOD, Decor.CRATES, Decor.BARRELS, Decor.LAUNDRY,
 	Decor.LAMP, Decor.FLOWERS, Decor.TREE, Decor.SIGNPOST, Decor.FENCE_WOOD]
 ## ทางแบบไหนวางได้ตั้งแต่เลเวลเมืองเท่าไร ที่ไม่มีในนี้วางได้เลย
@@ -27,6 +27,7 @@ const CAMP_COSTS: Dictionary[StringName, Dictionary] = {
 	BuildingTypes.KITCHEN: {Goods.Kind.WOOD: 8, Goods.Kind.STONE: 4},
 	BuildingTypes.TAVERN: {Goods.Kind.WOOD: 12, Goods.Kind.STONE: 4},
 	BuildingTypes.HERBALIST: {Goods.Kind.WOOD: 10},
+	BuildingTypes.INFIRMARY: {Goods.Kind.WOOD: 12},
 }
 ## ศาลากลางมีมาตั้งแต่ต้นจึงไม่มีราคาสร้าง มีแต่ค่าเปลี่ยนเป็นเลเวลนั้น
 const HALL_RAISES: Dictionary[int, Dictionary] = {VILLAGE: {Goods.Kind.WOOD: 50, Goods.Kind.STONE: 10}, LAST: {Goods.Kind.WOOD: 60, Goods.Kind.STONE: 60}}

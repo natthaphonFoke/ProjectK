@@ -12,7 +12,7 @@ signal settled(card: Dictionary, choice: Choice, by_self: bool)
 signal met(who: Villager)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
-enum Kind { TRADE, URGENT, WISH, FIGHT, CARAVAN, JOB, ROAD, PAVE, STORE }
+enum Kind { TRADE, URGENT, WISH, FIGHT, CARAVAN, JOB, ROAD, PAVE, STORE, CARE }
 enum Choice { YES, SELF, NO }
 
 const TASKS: Array[Villager.Task] = [Villager.Task.MEET_TRADER]
@@ -57,7 +57,7 @@ const CARAVAN_WORTH := 30
 const POOR := 3.0
 const PAY_DAYS := 6
 ## เรื่องที่ลงมือสร้างอะไรสักอย่าง ของไม่พอก็หาก่อนแล้วค่อยทำ
-const BUILDS: Array[Kind] = [Kind.URGENT, Kind.JOB, Kind.ROAD, Kind.PAVE, Kind.STORE]
+const BUILDS: Array[Kind] = [Kind.URGENT, Kind.JOB, Kind.ROAD, Kind.PAVE, Kind.STORE, Kind.CARE]
 const LIMITS: Array[int] = [20, 50, 100, 200]
 
 var enabled := false
@@ -384,7 +384,10 @@ func _look_for_trouble() -> void:
 	var ill := _sim.sickness.patients()
 	var has_care := _has(BuildingTypes.INFIRMARY)
 	var has_doctor := _has(BuildingTypes.HERBALIST)
-	if hurt and not has_care and not has_doctor or hurt.size() >= 3 and not has_care and town.era >= Eras.Era.TOWN:
+	if _sim.medicine.enabled:
+		if hurt and not has_care and _call(BuildingTypes.INFIRMARY, hurt[0], "%s บาดเจ็บ" % _names(hurt), "ยังไม่มีที่ทำแผล ปล่อยไว้หายช้ามาก ตั้งโรงหมอไว้ก่อน แล้วค่อยหาทางปรุงยา"):
+			return
+	elif hurt and not has_care and not has_doctor or hurt.size() >= 3 and not has_care and town.era >= Eras.Era.TOWN:
 		var type := BuildingTypes.INFIRMARY if town.era >= Eras.Era.TOWN and town.stock.missing(BuildingTypes.cost_of(BuildingTypes.INFIRMARY)).is_empty() or has_doctor else BuildingTypes.HERBALIST
 		if _call(type, hurt[0], "%s บาดเจ็บ" % _names(hurt), "ยังไม่มีที่ทำแผล ปล่อยไว้หายช้ามาก"):
 			return
@@ -413,7 +416,7 @@ func _call(type: StringName, about: Villager, what: String, why: String) -> bool
 
 func _build(card: Dictionary) -> bool:
 	match card.kind as Kind:
-		Kind.JOB, Kind.STORE:
+		Kind.JOB, Kind.STORE, Kind.CARE:
 			return _sim.petitions.do_job(card)
 		Kind.ROAD, Kind.PAVE:
 			return _sim.petitions.order(card)
@@ -563,7 +566,7 @@ func _settle(card: Dictionary, choice: Choice, by_self: bool) -> void:
 				is_market_open = true
 			else:
 				_sim.trade.send_home()
-		Kind.URGENT, Kind.JOB, Kind.ROAD, Kind.PAVE, Kind.STORE:
+		_ when card.kind in BUILDS:
 			if choice == Choice.YES and not _sim.gather_for(price_of(card)).is_empty():
 				# ของยังไม่พอ ชาวบ้านไปหามาก่อน ครบเมื่อไรลงมือเลย
 				choice = Choice.SELF

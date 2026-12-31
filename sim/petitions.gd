@@ -64,6 +64,8 @@ func hear(is_resting: Callable) -> Dictionary:
 	var card := road_card(is_resting)
 	if card.is_empty() and _sim.town.is_roomy:
 		card = store_card(is_resting)
+	if card.is_empty():
+		card = _sim.medicine.card(is_resting)
 	if card.is_empty() and _sim.day() >= _next_job:
 		card = job_card(is_resting)
 	if card.is_empty() and _sim.day() >= _next_pave:
@@ -172,7 +174,7 @@ func do_job(card: Dictionary) -> bool:
 	var site: Building = _sim.initiatives.build(card) if card.cell != Town.NOWHERE else null
 	if site == null:
 		return false
-	if card.kind == Counsel.Kind.STORE:
+	if card.kind in [Counsel.Kind.STORE, Counsel.Kind.CARE]:
 		return true
 	site.keeper = card.people[0]
 	for who in _people(card):

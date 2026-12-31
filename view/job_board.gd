@@ -150,12 +150,14 @@ func _add_potions(words: VBoxContainer) -> void:
 		var text := "%d ขวด" % potions.shelf[kind] if potions.is_known(kind) else "คิด %d%%" % done if potions.project == kind else "ยังไม่รู้" if done == 0 else "ค้าง %d%%" % done
 		var bottle := Kit.button(text, Kit.potion(kind), potions.choose.bind(kind), 12)
 		bottle.add_theme_constant_override(&"icon_max_width", 20)
-		var hint := "%s\n%s\nปรุงหนึ่งขวดใช้%s 1 ขายขวดละ %d เหรียญ" % [Potions.NAMES[kind], Potions.HINTS[kind], Goods.NAMES[Potions.USES[kind]], Potions.PRICES[kind]]
+		var hint := "%s\n%s\nปรุงหนึ่งขวดใช้%s 1 ขายขวดละ %d เหรียญ" % [Potions.NAMES[kind], Potions.HINTS[kind], "สมุนไพร" if _sim.medicine.enabled else Goods.NAMES[Potions.USES[kind]], Potions.PRICES[kind]]
 		if not potions.is_known(kind):
 			hint += "\n" + ("กำลังคิดค้นอยู่" if potions.project == kind else "คลิกเพื่อคิดค้นอันนี้ก่อน")
 			bottle.modulate = Color.WHITE if potions.project == kind else Color(1, 1, 1, 0.55)
 		bottle.tooltip_text = hint
 		row.add_child(bottle)
+	if _sim.medicine.enabled:
+		words.add_child(Kit.label("สมุนไพรในสวน %d กำ ส่งไว้ที่โรงหมอแล้ว %d ขวด" % [int(_sim.medicine.herbs), _sim.medicine.ward], 12, Kit.SOFT))
 	var lack := potions.lacking()
 	if lack != -1:
 		words.add_child(Kit.label("ต้องมี%sในคลังมากกว่านี้จึงจะทำต่อได้" % Goods.NAMES[lack], 12, Kit.WARN))

@@ -29,6 +29,7 @@ const COLORS: Dictionary[StringName, Color] = {
 	BuildingTypes.BELL_HALL: Color("b0604a"),
 	BuildingTypes.GUARD_HALL: Color("66788f"),
 	BuildingTypes.INFIRMARY: Color("5f8878"),
+	BuildingTypes.POTION_SHOP: Color("8a5a78"),
 	BuildingTypes.GUILD_HALL: Color("8e433c"),
 }
 const HEIGHTS: Dictionary[StringName, float] = {
@@ -62,6 +63,7 @@ const HEIGHTS: Dictionary[StringName, float] = {
 	BuildingTypes.BELL_HALL: 60.0,
 	BuildingTypes.GUARD_HALL: 56.0,
 	BuildingTypes.INFIRMARY: 60.0,
+	BuildingTypes.POTION_SHOP: 60.0,
 	BuildingTypes.GUILD_HALL: 66.0,
 }
 

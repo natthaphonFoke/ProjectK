@@ -210,7 +210,7 @@ func _fill_row(kind: int, row: HBoxContainer) -> void:
 	row.tooltip_text = "กำลังหาเพิ่ม" if _stock.wants(kind) else "มีพอแล้ว ยังไม่หาเพิ่ม" if is_buying else "ปิดรับซื้อ"
 
 
-## ยาบนชั้นของเรือนสมุนไพร
+## ยาบนชั้นของโรงปรุงยา
 func _fill_potions() -> void:
 	_potions.visible = _sim.potions.enabled and _sim.potions.shelf.any(func(count: int) -> bool: return count > 0)
 	if not _potions.visible:

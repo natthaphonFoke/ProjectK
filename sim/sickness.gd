@@ -1,7 +1,7 @@
 class_name Sickness
 extends RefCounted
 ## หวัดและไข้: ควัน น้ำเสีย หน้าหนาว และคนป่วยในบ้านเดียวกันทำให้ติดง่าย
-## ฮีโร่ผู้รักษาดูแลเองได้ หมอยาที่เรือนสมุนไพรดูแลคนที่มาหา ไม่มีใครดูแลหายเองช้าและอาจทรุด
+## ฮีโร่ผู้รักษาดูแลเองได้ หมอยาที่โรงปรุงยาดูแลคนที่มาหา ไม่มีใครดูแลหายเองช้าและอาจทรุด
 
 signal caught(who: Villager)
 signal cured(who: Villager)
@@ -38,7 +38,7 @@ const MEND := 0.2
 const HERO_CURES := 15
 
 var enabled := false
-## หมอยาทำแผลเบื้องต้นได้เมื่อเมืองยังไม่มีเรือนฟื้นฟู
+## หมอยาทำแผลเบื้องต้นได้เมื่อเมืองยังไม่มีโรงหมอ
 var mends := false
 ## หมายเลขคน -> วันที่หมอยาทำแผลให้ครั้งล่าสุด
 var _mended: Dictionary[int, int] = {}
@@ -90,7 +90,7 @@ func staff() -> Array[Villager]:
 	return _sim.shops.staff_of(BuildingTypes.HERBALIST) if _sim.shops.enabled else [] as Array[Villager]
 
 
-## ไปหาหมอที่เรือนสมุนไพร คืน false ถ้าไม่ป่วย มีคนดูแลแล้ว หรือคิวเต็ม
+## ไปหาหมอที่โรงปรุงยา คืน false ถ้าไม่ป่วย มีคนดูแลแล้ว หรือคิวเต็ม
 func seek(who: Villager, hour: float) -> bool:
 	var is_hurt: bool = mends and who.health < Battle.HEALED and _mended.get(who.id, -1) != _sim.day() and _sim.fitness.nurses() == 0
 	if not enabled or (who.ill <= 0.0 or who.care > 0.0) and not is_hurt or hour < HOURS.x or hour >= HOURS.y:
@@ -137,7 +137,7 @@ func load_data(data: Dictionary) -> void:
 	_mended.assign(data.get("mended", {}))
 
 
-## ผู้รักษาไปหาคนที่ป่วยนานที่สุดก่อน ไม่ต้องมีเรือนสมุนไพร
+## ผู้รักษาไปหาคนที่ป่วยนานที่สุดก่อน ไม่ต้องมีโรงปรุงยา
 func _send_healers(_now: int) -> void:
 	var room := _sim.villagers.filter(func(who: Villager) -> bool: return who.hero == Heroes.Kind.HEALER and who.ill <= 0.0 and who.health >= Battle.HEALED).size() * HERO_PATIENTS
 	var waiting := patients()

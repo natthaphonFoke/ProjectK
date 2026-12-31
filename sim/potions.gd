@@ -1,6 +1,6 @@
 class_name Potions
 extends RefCounted
-## ยา 3 ชนิดของเรือนสมุนไพร: นักปรุงยาคิดค้นสูตรทีละอย่าง แล้วปรุงขึ้นชั้นขาย มีคนประจำสองคนแล้วคนหนึ่งปรุงกะดึก
+## ยา 3 ชนิดของโรงปรุงยา: นักปรุงยาคิดค้นสูตรทีละอย่าง แล้วปรุงขึ้นชั้น ส่งโรงหมอและขายที่ร้านขายยา (Medicine) มีคนประจำสองคนแล้วคนหนึ่งปรุงกะดึก
 ## คนซื้อพกติดตัวและดื่มเองเมื่อถึงเวลา ยาไม่ใช่ของในคลัง (Goods) เจ้าเมืองเลือกได้ว่าคิดค้นอะไรก่อน และจะให้ยานักสู้ฟรีไหม
 
 signal discovered(kind: Kind, by: Villager)
@@ -43,6 +43,8 @@ const BUY_TIRED := 0.55
 const CARRY := 1
 const HERO_CARRY := 2
 const CHECK_TICKS := 10
+## ที่ที่ขายยาได้ เมืองที่ไม่มีสายยา 3 ขั้นขายที่โรงปรุงยาเลย
+const COUNTERS: Array[StringName] = [BuildingTypes.HERBALIST, BuildingTypes.POTION_SHOP]
 
 var enabled := false
 ## นักสู้ของเมืองไม่ต้องจ่ายค่ายา
@@ -82,7 +84,7 @@ func in_pot() -> Kind:
 	return project as Kind if project != -1 else shelf.find(shelf.min()) as Kind
 
 
-## กำลังปรุงยาอยู่หน้าเรือนสมุนไพร
+## กำลังปรุงยาอยู่หน้าโรงปรุงยา
 static func is_brewing(villager: Villager) -> bool:
 	return is_alchemist(villager) and villager.task == Villager.Task.PERFORM and not villager.is_walking()
 
@@ -147,11 +149,15 @@ func _brew(seconds: float) -> void:
 
 ## คลังมีพอโดยไม่แย่งมื้อปกติ
 func _has(kind: int) -> bool:
+	if _sim.medicine.enabled:
+		return _sim.medicine.has_herbs()
 	return _sim.town.stock.amount(USES[kind]) > _sim.town.stock.low_target(USES[kind]) / 2
 
 
-## ของที่ขาดจนทำงานต่อไม่ได้ -1 ถ้าไม่ขาด
+## ของที่ขาดจนทำงานต่อไม่ได้ -1 ถ้าไม่ขาด สมุนไพรในสวนโตเองจึงไม่ต้องหา
 func lacking() -> int:
+	if _sim.medicine.enabled:
+		return -1
 	if project != -1:
 		return -1 if _has(project) else USES[project]
 	for kind: int in Kind.values():
@@ -161,10 +167,15 @@ func lacking() -> int:
 
 
 func _take(kind: int) -> bool:
+	if _sim.medicine.enabled:
+		return _sim.medicine.take_herb()
 	return _has(kind) and _sim.town.stock.spend({USES[kind]: 1})
 
 
 # ===== คนซื้อ
+
+func counter() -> StringName:
+	return BuildingTypes.POTION_SHOP if _sim.medicine.enabled else BuildingTypes.HERBALIST
 
 static func carried(villager: Villager, kind: Kind) -> int:
 	return villager.potions.get(kind, 0)
@@ -183,7 +194,7 @@ func want_of(villager: Villager) -> int:
 	if is_alchemist(villager):
 		return -1
 	var wants: Array[Kind] = []
-	if Fitness.is_fighter(villager):
+	if Fitness.is_fighter(villager) or _sim.medicine.enabled and _sim.medicine.has_wounds and _sim.fitness.spare_of(villager) >= Medicine.HOUSEHOLD:
 		wants.append(Kind.HEAL)
 	if Fitness.wants_to_grow(villager):
 		wants.append(Kind.STRENGTH)
@@ -199,8 +210,8 @@ func want_of(villager: Villager) -> int:
 
 ## ไปซื้อยา คืน false ถ้ายังไม่อยากได้หรือร้านปิด
 func seek(villager: Villager, hour: float) -> bool:
-	return enabled and _sim.shops.enabled and hour >= Shops.SHOP_HOURS.x and hour < Shops.SHOP_HOURS.y and want_of(villager) != -1 \
-		and _sim.shops.go_near(villager, BuildingTypes.HERBALIST, Villager.Task.GO_TO_SHOP, Shops.LOOK_SECONDS)
+	return enabled and (not _sim.medicine.enabled or _sim.medicine.is_shop_open()) and _sim.shops.enabled and hour >= Shops.SHOP_HOURS.x and hour < Shops.SHOP_HOURS.y and want_of(villager) != -1 \
+		and _sim.shops.go_near(villager, counter(), Villager.Task.GO_TO_SHOP, Shops.LOOK_SECONDS)
 
 
 ## ถึงร้านแล้ว เรียกจาก Shops
@@ -213,7 +224,7 @@ func sell(villager: Villager) -> void:
 	villager.purse -= price
 	villager.potions[kind] = carried(villager, kind as Kind) + 1
 	if price > 0:
-		_sim.shops.take_coins(BuildingTypes.HERBALIST, villager, price)
+		_sim.shops.take_coins(counter(), villager, price)
 	_sim.memories.record(villager, Memories.Kind.BOUGHT, NAMES[kind])
 	changed.emit()
 
@@ -224,10 +235,10 @@ func sell_to_visitor() -> bool:
 	for kind: int in Kind.values():
 		if shelf[kind] > shelf[most]:
 			most = kind
-	if not enabled or shelf[most] <= SURPLUS:
+	if not enabled or shelf[most] <= SURPLUS or _sim.medicine.enabled and not _sim.medicine.is_shop_open():
 		return false
 	shelf[most] -= 1
-	_sim.shops.take_coins(BuildingTypes.HERBALIST, null, ceili(PRICES[most] * VISITOR_PRICE))
+	_sim.shops.take_coins(counter(), null, ceili(PRICES[most] * VISITOR_PRICE))
 	changed.emit()
 	return true
 

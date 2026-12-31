@@ -47,6 +47,7 @@ const BUILDING_PEOPLE: Dictionary[StringName, float] = {
 	BuildingTypes.BELL_HALL: 32.0,
 	BuildingTypes.GUARD_HALL: 45.0,
 	BuildingTypes.INFIRMARY: 40.0,
+	BuildingTypes.POTION_SHOP: 60.0,
 	BuildingTypes.GUILD_HALL: 150.0,
 }
 ## มีฮีโร่เท่านี้แล้วจึงมีคนเสนอสร้างหอกิลด์

@@ -9365,3 +9365,93 @@ func test_trails_wear_softly() -> void:
 	var edge: int = trails.worn.get(on + Vector2i.DOWN, 0)
 	var far: int = trails.worn.get(on + Vector2i.DOWN * 2, 0)
 	check(middle > edge and edge > 0 and far == 0, "worn in the middle, faint at the edge: %s" % [[middle, edge, far]])
+
+
+## T117 ข้อ 018: อาคารกลางเกมเปิดทีละหลัง และบอกได้ว่ารออะไร
+func test_places_open_step_by_step() -> void:
+	var sim := _open_town(0)
+	sim.villagers.clear()
+	sim.town.is_camp = false
+	check(not sim.town.is_known(BuildingTypes.MINE) and not sim.town.is_known(BuildingTypes.POTION_SHOP), "closed by default")
+	check(sim.unlocks.text_of(BuildingTypes.MINE) == "", "says nothing when off")
+	sim.unlocks.enabled = true
+	check(sim.unlocks.text_of(BuildingTypes.MINE).contains("18 คน"), "tells how many people")
+	check(sim.unlocks.text_of(BuildingTypes.SMITHY).contains(BuildingTypes.NAMES[BuildingTypes.MINE]), "tells what comes first")
+	for i in 20:
+		_newcomer(sim, Vector2i(30 + i % 5, 34 + i / 5))
+	sim.unlocks.tick(Unlocks.CHECK_TICKS)
+	check(sim.town.is_known(BuildingTypes.MINE) and not sim.town.is_known(BuildingTypes.SMITHY) and not sim.town.is_known(BuildingTypes.CHAPEL), "20 people open the mine only")
+	check(sim.town.build_level(BuildingTypes.MINE) >= BuildingLevels.VILLAGE, "opened places have a level")
+	sim.potions.known[Potions.Kind.HEAL] = 1.0
+	sim.unlocks.tick(Unlocks.CHECK_TICKS)
+	check(sim.town.is_known(BuildingTypes.POTION_SHOP), "a recipe opens the potion shop")
+	sim.villagers.clear()
+	sim.unlocks.tick(Unlocks.CHECK_TICKS)
+	check(sim.town.is_known(BuildingTypes.MINE), "stays open")
+	var again := Simulation.from_data(sim.to_data())
+	check(again.unlocks.enabled and again.town.is_known(BuildingTypes.POTION_SHOP), "saved")
+
+
+## T117 ข้อ 018: โรงหมอ > โรงปรุงยา > ร้านขายยา หัวหน้ามาขอทีละขั้น และยาทำให้แผลหายไวขึ้น
+func test_medicine_grows_in_three_steps() -> void:
+	var sim := _open_town(1)
+	var head := _newcomer(sim, Vector2i(32, 34))
+	sim.elder.enabled = true
+	sim.elder.head_id = head.id
+	var never := func(_topic: String) -> bool: return false
+	var med := sim.medicine
+	check(med.card(never).is_empty(), "off by default")
+	med.enabled = true
+	check(med.card(never).is_empty(), "nobody hurt yet")
+	head.health = 0.4
+	med.tick(Medicine.CHECK_TICKS)
+	check(med.has_wounds, "sees the first wound")
+	check(med.card(never).get("target", &"") in [&"", BuildingTypes.TRAINING_YARD], "the clinic comes first, as an urgent card")
+	check(_place(sim, BuildingTypes.TRAINING_YARD) != null, "a yard, so only the medicine is asked for")
+	var clinic := _place(sim, BuildingTypes.INFIRMARY)
+	var card := med.card(never)
+	check(card.get("target", &"") == BuildingTypes.HERBALIST and card.kind == Counsel.Kind.CARE, "then the brewery")
+	check(med.card(func(_topic: String) -> bool: return true).is_empty(), "rests after a no")
+	check(clinic != null and is_equal_approx(med.heal_of(head), Medicine.PLAIN_HEAL), "slow without a potion")
+	var brewery := _place(sim, BuildingTypes.HERBALIST)
+	check(brewery != null and med.card(never).is_empty(), "no shop before a recipe")
+	var herbs := med.herbs
+	med.tick(Medicine.CHECK_TICKS)
+	check(med.herbs > herbs, "herbs grow")
+	sim.potions.known[Potions.Kind.HEAL] = 1.0
+	sim.potions.shelf[Potions.Kind.HEAL] = 3
+	sim.town.open_up(BuildingTypes.POTION_SHOP)
+	check(med.card(never).get("target", &"") == BuildingTypes.POTION_SHOP, "a recipe asks for the shop")
+	med.deliver()
+	check(med.ward == Medicine.LOAD and sim.potions.shelf[Potions.Kind.HEAL] == 3 - Medicine.LOAD, "potions move to the clinic")
+	check(is_equal_approx(med.heal_of(head), Medicine.POTION_HEAL) and med.ward == Medicine.LOAD - 1, "a potion heals faster and is used up")
+	head.health = 1.0
+	med.heal_of(head)
+	check(med.ward == Medicine.LOAD - 1, "a tired visitor uses no potion")
+	# กดรับแล้วต้องได้สร้างหรือเข้าคิวหาของ ไม่ใช่หายไปเฉยๆ
+	card = med.card(never)
+	sim.counsel.cards.append(card)
+	sim.counsel.answer(card, Counsel.Choice.YES)
+	check(sim.town.has_any(BuildingTypes.POTION_SHOP) or card.get("has_no_room", false), "yes builds the shop")
+	var again := Simulation.from_data(sim.to_data())
+	check(again.medicine.enabled and again.medicine.has_wounds and again.medicine.ward == med.ward, "saved")
+	for kind: int in Counsel.Kind.values():
+		check(kind < CounselPanel.LINES.size() and kind < CounselPanel.TOPICS.size(), "card kind %d has a colour and a topic" % kind)
+
+
+## T117 ข้อ 018: คนไม่มีเงินซ้อมกันเองได้ แต่ได้ผลน้อยกว่า
+func test_the_poor_spar_for_half() -> void:
+	var gains: Array[float] = []
+	for coins: int in [200, 0]:
+		var sim := _open_town(1)
+		sim.fitness.enabled = true
+		sim.medicine.enabled = true
+		var who := _newcomer(sim, Vector2i(32, 34))
+		who.purse = coins
+		who.course = 0
+		sim.fitness.begin_course(who)
+		var before := who.trained(0)
+		sim.fitness.finish_course(who)
+		gains.append(who.trained(0) - before)
+		check(who.purse == 0 if coins == 0 else who.purse < coins, "only those who can pay do")
+	check(gains[0] > 0.0 and is_equal_approx(gains[1], gains[0] * Medicine.SPAR), "sparring gives half")

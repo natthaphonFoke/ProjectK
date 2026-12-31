@@ -642,7 +642,7 @@ func _watch_stories() -> void:
 		if Shifts.work_of(who) and not Shifts.is_guard(who):
 			_messages.post("%s รับ%s %s" % [who.name, Shifts.NAMES[who.shift], Shifts.work_of(who)], Kit.BLUE, who.cell(), "shift", "มีคนเปลี่ยนกะงาน %d คน"))
 	sim.sickness.caught.connect(func(who: Villager) -> void:
-		_messages.note("%s ไม่สบาย" % who.name, "%s ไม่สบาย" % who.name + ("" if sim.sickness.staff() else " เรือนสมุนไพรช่วยให้หายเร็วขึ้น"), Kit.WARN, who.cell(), "sick", "มีคนไม่สบาย %d คน"))
+		_messages.note("%s ไม่สบาย" % who.name, "%s ไม่สบาย" % who.name + ("" if sim.sickness.staff() else " โรงปรุงยาช่วยให้หายเร็วขึ้น"), Kit.WARN, who.cell(), "sick", "มีคนไม่สบาย %d คน"))
 	sim.sickness.worsened.connect(func(who: Villager) -> void:
 		_messages.note("%s อาการทรุด" % who.name, "%s อาการทรุด ไม่มีใครดูแล" % who.name, Kit.BAD, who.cell()))
 	sim.fires.started.connect(func(building: Building) -> void:
@@ -1034,8 +1034,20 @@ func _guild_text() -> String:
 	return "\n" + "\n".join(lines)
 
 
-func _potions_text() -> String:
+## โรงหมอ: ใครประจำ และมียาพอให้คนเจ็บหายไวไหม
+func _ward_text() -> String:
+	var staff := sim.shops.staff_of(BuildingTypes.INFIRMARY).map(func(who: Villager) -> String: return who.name)
+	return "\nผู้ดูแล: %s\n%s" % [", ".join(staff) if staff else "ยังไม่มีคนทำ",
+		"มียาสมานแผล %d ขวด แผลหายไวขึ้น" % sim.medicine.ward if sim.medicine.ward > 0 else "ยังไม่มียา ทำแผลได้แต่หายช้า"]
+
+
+func _potions_text(type: StringName) -> String:
 	var lines := PackedStringArray()
+	if sim.medicine.enabled and type == BuildingTypes.POTION_SHOP:
+		var staff := sim.shops.staff_of(type).map(func(who: Villager) -> String: return who.name)
+		lines.append("คนขายยา: %s" % (", ".join(staff) if staff else "ยังไม่มีคนทำ จึงยังไม่เปิดขาย"))
+	elif sim.medicine.enabled:
+		lines.append("สมุนไพรในสวน %d กำ" % int(sim.medicine.herbs))
 	for kind: Potions.Kind in Potions.Kind.values():
 		if sim.potions.is_known(kind):
 			lines.append("%s %d ขวด" % [Potions.NAMES[kind], sim.potions.shelf[kind]])
@@ -1075,7 +1087,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif building and building.type == BuildingTypes.COTTAGE:
 		_person_panel.close()
 		_home_panel.open(building)
-	elif building and building.is_done() and building.type == BuildingTypes.HERBALIST:
+	elif building and building.is_done() and building.type in Potions.COUNTERS:
 		_person_panel.close()
 		_home_panel.close()
 		_job_board.open()
@@ -1187,8 +1199,12 @@ func _update_info() -> void:
 		info += "\nบนชั้นมี%s %d ชิ้น ชิ้นละ %d เหรียญ" % [Shops.WARES[building.type], int(building.ready), sim.shops.price_of(building.type)]
 		var staff: Array = sim.shops.staff_of(building.type).map(func(who: Villager) -> String: return who.name)
 		info += "\n%s: %s" % [Shops.TITLES[building.type], ", ".join(staff) if staff else "ยังไม่มีคนทำ"]
-	if building and building.type == BuildingTypes.HERBALIST and sim.potions.enabled:
-		info += _potions_text()
+	if building and building.type in Potions.COUNTERS and sim.potions.enabled:
+		info += _potions_text(building.type)
+	if building and building.type == BuildingTypes.INFIRMARY and sim.medicine.enabled:
+		info += _ward_text()
+	if building and building.type == BuildingTypes.TRAINING_YARD and sim.fitness.enabled:
+		info += "\nวันนี้มาฝึกแล้ว %d คน ฝึกได้วันละครั้ง" % sim.fitness.trained_today()
 	if building and building.type == BuildingTypes.GUILD_HALL and sim.guild.enabled:
 		info += _guild_text()
 	if building and building.type == BuildingTypes.COTTAGE:

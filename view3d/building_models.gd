@@ -61,6 +61,7 @@ const PAINTED_MODELS: Dictionary[StringName, StringName] = {
 	BuildingTypes.BELL_HALL: &"h_bellhouse",
 	BuildingTypes.GUARD_HALL: &"h_guardhouse",
 	BuildingTypes.INFIRMARY: &"h_hospital",
+	BuildingTypes.POTION_SHOP: &"h_apothecary",
 	BuildingTypes.GUILD_HALL: &"h_guild_hall",
 }
 ## อาคารเลเวล 1 และ 2 (tools/blender/levels.py) ชื่อ l<เลเวล>_<ชนิด> หลังที่ยังไม่มีใช้โมเดลเลเวล 3
@@ -121,6 +122,7 @@ const WORK_COLORS: Dictionary[StringName, Array] = {
 	BuildingTypes.BELL_HALL: [Color("a8483a"), Color("4f7f8c")],
 	BuildingTypes.GUARD_HALL: [Color("4a5f80"), Color("c8a050")],
 	BuildingTypes.INFIRMARY: [Color("4e7a6d"), Color("9c6652")],
+	BuildingTypes.POTION_SHOP: [Color("8a5a78"), Color("a46b48")],
 	BuildingTypes.GUILD_HALL: [Color("8e433c"), Color("4f687a")],
 }
 ## บ้านที่ยกระดับแล้ว หลังคาสีสดและบานหน้าต่างเด่น

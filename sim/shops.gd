@@ -11,21 +11,21 @@ signal sold(type: StringName, buyer: Villager, coins: int)
 
 const TYPES: Array[StringName] = [BuildingTypes.KITCHEN, BuildingTypes.CARVER, BuildingTypes.TAILOR, BuildingTypes.ARMORY, BuildingTypes.THEATER]
 ## งานบริการของเมือง ไม่มีของขาย เมืองจ่ายค่าจ้างให้มาประจำ
-const SERVICES: Array[StringName] = [BuildingTypes.HERBALIST, BuildingTypes.BELL_HALL, BuildingTypes.GUARD_HALL, BuildingTypes.INFIRMARY]
+const SERVICES: Array[StringName] = [BuildingTypes.HERBALIST, BuildingTypes.BELL_HALL, BuildingTypes.GUARD_HALL, BuildingTypes.INFIRMARY, BuildingTypes.POTION_SHOP]
 const DUTIES: Dictionary[StringName, String] = {
 	BuildingTypes.HERBALIST: "ดูแลคนป่วยได้คนละ 2 คน และคิดค้นปรุงยา", BuildingTypes.BELL_HALL: "เฝ้าไฟและตีระฆังเรียกคน", BuildingTypes.GUARD_HALL: "เดินตรวจเมืองทุกคืน",
-	BuildingTypes.INFIRMARY: "ทำแผลและคลายเหนื่อยได้คนละ 2 คน"}
+	BuildingTypes.INFIRMARY: "ทำแผลและคลายเหนื่อยได้คนละ 2 คน", BuildingTypes.POTION_SHOP: "เฝ้าร้านและขายยาที่ปรุงเสร็จแล้ว"}
 ## นิสัยที่อยากทำงานนี้
 const DRAWN: Dictionary[StringName, Traits.Kind] = {
 	BuildingTypes.HERBALIST: Traits.Kind.KIND, BuildingTypes.BELL_HALL: Traits.Kind.DILIGENT, BuildingTypes.GUARD_HALL: Traits.Kind.BRAVE,
-	BuildingTypes.INFIRMARY: Traits.Kind.KIND}
+	BuildingTypes.INFIRMARY: Traits.Kind.KIND, BuildingTypes.POTION_SHOP: Traits.Kind.SOCIABLE}
 const DUTY_HOURS := Vector2(7.5, 18.5)
 const GUARD_HOURS := Vector2(15.0, 21.0)
 const TITLES: Dictionary[StringName, String] = {
 	BuildingTypes.KITCHEN: "เชฟ", BuildingTypes.CARVER: "ช่างแกะสลัก", BuildingTypes.TAILOR: "ช่างเย็บเสื้อผ้า",
 	BuildingTypes.ARMORY: "ช่างดาบและเกราะ", BuildingTypes.THEATER: "นักแสดง",
 	BuildingTypes.HERBALIST: "หมอยา", BuildingTypes.BELL_HALL: "คนดับไฟ", BuildingTypes.GUARD_HALL: "ยามเมือง",
-	BuildingTypes.INFIRMARY: "ผู้ดูแล"}
+	BuildingTypes.INFIRMARY: "ผู้ดูแล", BuildingTypes.POTION_SHOP: "คนขายยา"}
 const WARES: Dictionary[StringName, String] = {
 	BuildingTypes.KITCHEN: "ขนมและของอร่อย", BuildingTypes.CARVER: "งานแกะสลัก", BuildingTypes.TAILOR: "เสื้อผ้าชุดใหม่",
 	BuildingTypes.ARMORY: "ดาบและเกราะ", BuildingTypes.THEATER: "ตั๋วละคร"}
@@ -128,7 +128,7 @@ func ask_of(villager: Villager, type: StringName) -> float:
 	var ask := PAY * _level()
 	if type in SERVICES:
 		ask *= 0.7 if DRAWN[type] in villager.traits else 1.0
-		if type not in [BuildingTypes.HERBALIST, BuildingTypes.INFIRMARY] and Traits.Kind.TIMID in villager.traits:
+		if type not in [BuildingTypes.HERBALIST, BuildingTypes.INFIRMARY, BuildingTypes.POTION_SHOP] and Traits.Kind.TIMID in villager.traits:
 			ask *= 2.0
 	elif type == BuildingTypes.THEATER:
 		ask *= 0.7 if Traits.Kind.SOCIABLE in villager.traits else 1.3 if Traits.Kind.LONER in villager.traits or Traits.Kind.TIMID in villager.traits else 1.0
@@ -230,6 +230,9 @@ func seek_work(villager: Villager, hour: float) -> bool:
 		return hour >= SHOW_HOURS.x and hour < SHOW_HOURS.y and _go(villager, BuildingTypes.THEATER, Villager.Task.PERFORM)
 	if villager.post in SERVICES:
 		var duty := GUARD_HOURS if villager.post == BuildingTypes.GUARD_HALL else DUTY_HOURS
+		if villager.ill <= 0.0 and Potions.is_alchemist(villager) and hour >= duty.x and hour < duty.y and _sim.medicine.wants_delivery(villager) \
+				and go_near(villager, BuildingTypes.INFIRMARY, Villager.Task.GO_TO_SHOP, LOOK_SECONDS):
+			return true
 		return villager.ill <= 0.0 and hour >= duty.x and hour < duty.y and _go(villager, villager.post, Villager.Task.PERFORM)
 	if hour < WORK_HOURS.x or hour >= WORK_HOURS.y:
 		return false
@@ -363,7 +366,7 @@ func advance(villager: Villager, delta: float) -> void:
 		villager.drop_task()
 		return
 	if villager.task == Villager.Task.GO_TO_SHOP:
-		villager.task = Villager.Task.SHOP if RECIPES.has(shop.type) or shop.type == BuildingTypes.HERBALIST and not Potions.is_alchemist(villager) else Villager.Task.PERFORM
+		villager.task = Villager.Task.SHOP if RECIPES.has(shop.type) or shop.type in Potions.COUNTERS and shop.type != villager.post else Villager.Task.PERFORM
 		return
 	villager.work_left -= delta
 	if villager.work_left > 0.0:
@@ -375,7 +378,9 @@ func advance(villager: Villager, delta: float) -> void:
 		villager.sold += Crafts.LABOR * float(villager.post != &"")
 		if Potions.is_alchemist(villager) and shop.type == BuildingTypes.HERBALIST:
 			_sim.potions.work(villager, SHOW_SECONDS)
-	elif shop.type == BuildingTypes.HERBALIST:
+		elif Potions.is_alchemist(villager) and shop.type == BuildingTypes.INFIRMARY:
+			_sim.medicine.deliver()
+	elif shop.type in Potions.COUNTERS:
 		_sim.potions.sell(villager)
 	else:
 		_buy(villager, shop)

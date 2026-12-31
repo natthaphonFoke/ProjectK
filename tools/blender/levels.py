@@ -695,8 +695,71 @@ def _(h,s):
     for x,m in((-L,-1),(L,1)): h.face([P(x,k) for k in range(n+1)],'plank',1.05,V(m,0,0))
     for x in(-.38,.38): h.block((x,0,0),(.13,.34,.24),'timber',0,.9)
     h.limb([(.98,.05,0),(.98,.05,.30)],[.19,.17],'timber',9,.95); cap(h,V(.98,.05,.30),V(0,0,1),.17); h.limb([(.96,.03,.31),(.96,.03,.41)],[.045,.05],'sand',8,1.1)
+# ---------- the healers: a green cross marks them at every level
+def cross(h,c,r,n,col='shutter',back='plaster'):
+    """a green cross on a round white board that faces n"""
+    c=V(*c); n=V(*n).normalized(); u=V(0,0,1).cross(n).normalized(); w=n.cross(u); at=lambda a,b,o:c+(u*a+w*b)*r+n*o
+    h.limb([c-n*.03,c+n*.02],[r,r],'timber',16,.95); h.face([at(.90*math.cos(k*math.tau/16),.90*math.sin(k*math.tau/16),.028) for k in range(16)],back,1.08,n)
+    for a,b in((.60,.20),(.20,.60)): h.face([at(-a,-b,.036),at(a,-b,.036),at(a,b,.036),at(-a,b,.036)],col,1.05,n)
+def cot(h,x,y,turn=0.0,color='shutter'):
+    """a low bed: white pillow and a folded blanket"""
+    m=Matrix.Rotation(turn,3,'Z'); at=lambda a,b,c:V(x,y,0)+m@V(a,b,c)
+    for a in(-.27,.27):
+        for b in(-.62,.62): h.bar(at(a,b,0),at(a,b,.34),.03)
+    h.block(at(0,0,.26),(.62,1.36,.07),'plank',turn,1.0); h.block(at(0,0,.33),(.58,1.30,.10),'plaster',turn,1.02); h.block(at(0,-.22,.42),(.61,.84,.05),color,turn,1.05); h.solid(tuple(at(0,.48,.47)),(.21,.13,.08),'plaster',lambda d:1.0+.1*d.z,dabs.ICO2,.05)
+def bottles(h,x,y,z,n=4,step=.16,colors=('cloth','gold','leaf','bloom','shutter')):
+    for i in range(n): q=x+i*step; h.limb([(q,y,z),(q,y,z+.11),(q,y,z+.17),(q,y,z+.21)],[.055,.062,.026,.03],colors[i%len(colors)],8,1.15)
+@model('l1_infirmary','a9713f','4e8a6a')
+def _(h,s):
+    # a round white tent with a green cross, and two beds in the shade beside it
+    roundtent(h,-.95,.75,1.35,1.05,2.35,12,False)
+    pole(h,-.95,-1.35,1.75,.045); cross(h,(-.95,-1.41,1.50),.30,(0,-1,.05))
+    for x in(.75,2.45): pole(h,x,1.75,1.10); pole(h,x,-.55,1.70)
+    a,b,c,d=V(.6,-.80,1.80),V(2.6,-.80,1.80),V(2.6,2.0,1.05),V(.6,2.0,1.05); sheet(h,a,b,c,d,'plaster',1.0,.14,7); hem(h,a,b,.15,'shutter',8)
+    h.bar((.65,-.55,1.68),(2.55,-.55,1.68),.045); rope(h,(.75,-.55,1.66),(.45,-1.25,0)); rope(h,(2.45,-.55,1.66),(2.75,-1.25,0))
+    cot(h,1.15,.30); cot(h,2.05,.30,0,'cloth')
+    bench(h,1.1,-1.65,1.1,.44,.52); bottles(h,.75,-1.6,.59,3); h.limb([(1.45,-1.65,.59),(1.45,-1.65,.70)],[.12,.17],'stone',10,1.1)
+    fire(h,s,-2.05,-1.55,.26); h.solid((-2.05,-1.55,.50),(.17,.17,.15),'iron',lambda d:.9+.3*d.z)
+    for x in(-2.28,-1.82): h.bar((x,-1.55,0),(x,-1.55,.80),.03)
+    h.bar((-2.36,-1.55,.78),(-1.74,-1.55,.78),.026); h.bar((-2.05,-1.55,.78),(-2.05,-1.55,.62),.01,'iron')
+    logseat(h,-.2,-2.25,.1,1.0); bush(h,-2.35,.1,.22,10); bush(h,2.5,-2.05,.2,8,'gold')
+@model('l2_infirmary','5f9a86','4e8a6a')
+def _(h,s):
+    # a long white-walled ward with a porch for the beds
+    W=cabin(h,-2.2,1.0,.1,2.2,.2,1.5,four(h,2.75,1.5),False); h.door(W[0],1.6,.8,1.2,'timber',False); h.window(W[0],.65,.45,.5,.55,True,True); h.window(W[0],2.6,.45,.5,.55,True,True)
+    for u in(.6,1.5): h.window(W[1],u,.45,.42,.5,True); h.window(W[3],u,.45,.42,.5,True)
+    cross(h,(-.6,-.42,2.02),.34,(0,-1,.12)); h.bar((-.6,-.38,1.60),(-.6,-.38,2.36),.04)
+    lean(h,1.0,2.65,-.35,2.15,1.35,1.75)
+    cot(h,1.42,.85); cot(h,2.2,.85,0,'cloth')
+    # a covered step before the door
+    a,b,c,d=V(-1.15,.05,1.55),V(-.05,.05,1.55),V(-.05,-.75,1.25),V(-1.15,-.75,1.25); sheet(h,a,b,c,d,'shutter',1.03,.05); hem(h,d,c,.11,'plaster',6)
+    for x in(-1.08,-.12): pole(h,x,-.70,1.25,.04)
+    for y in(-2.25,-1.35): h.limb([(-2.3,y,.10),(-.75,y,.10)],[.10,.10],'timber',7,1.0)
+    for x in(-2.3,-.75): h.limb([(x,-2.25,.09),(x,-1.35,.09)],[.09,.09],'timber',7,.95)
+    h.block((-1.52,-1.8,0),(1.5,.86,.10),'door',0,.8)
+    for i in range(4):
+        for j in range(2): bush(h,-2.08+i*.38,-2.02+j*.44,.16,8,('bloom','gold','plaster','bloom')[(i+j)%4])
+    bench(h,1.1,-1.15,1.2,.44,.52); bottles(h,.68,-1.12,.59,4); h.limb([(1.5,-1.15,.59),(1.5,-1.15,.72)],[.12,.17],'stone',10,1.1)
+    for k,l in enumerate((.62,.46)): h.block((2.3,-1.7,k*.09),(.95-k*.12,l,.09),'plank',.1,1.0)
+    h.barrel(.35,-1.9,.2,.5); h.chimney(-1.5,1.55,1.8,3.0,.34,'stone'); h.ivy(W[3],1.7,1.3,.35,4)
+@model('l2_potion_shop','8a5a78','a46b48')
+def _(h,s):
+    # a steep little shop: a striped counter, shelves of bottles and one giant flask over the door
+    W=cabin(h,-1.9,.9,-.1,2.0,.2,1.5,long(h,gab(1.5,3.05),'x','shingle',over=.30),False); h.door(W[0],2.2,.72,1.2,'timber',False); h.window(W[1],1.05,.45,.45,.5,True); h.window(W[3],1.05,.45,.45,.5,True)
+    a,b,c,d=V(-1.85,-.12,1.62),V(-.15,-.12,1.62),V(-.15,-1.15,1.22),V(-1.85,-1.15,1.22); sheet(h,a,b,c,d,'shutter',1.03,.06); hem(h,d,c,.14,'plaster',10)
+    for x in(-1.78,-.22): pole(h,x,-1.08,1.22,.045)
+    bench(h,-1.0,-.80,1.6,.5,.62); bottles(h,-1.62,-.72,.69,5,.17); h.solid((-.55,-.80,.82),(.15,.15,.14),'bloom',lambda d:1.0+.25*d.z); h.limb([(-.55,-.80,.93),(-.55,-.80,1.05)],[.05,.06],'plaster',8,1.1)
+    for k,z in enumerate((.50,.92)): h.block((-1.0,-.16,z),(1.4,.16,.05),'timber',0,1.0); bottles(h,-1.55,-.18,z+.05,7,.18,('gold','leaf','cloth','bloom','shutter') if k else ('cloth','bloom','gold','leaf','shutter'))
+    # the big flask hangs from a beam
+    h.bar((.30,-.05,2.02),(.30,-.95,2.10),.045); h.bar((.30,-.80,2.08),(.30,-.80,1.94),.012,'iron')
+    h.solid((.30,-.80,1.56),(.25,.25,.24),'cloth',lambda d:1.0+.28*d.z,dabs.ICO2,.02); h.limb([(.30,-.80,1.76),(.30,-.80,1.88)],[.09,.075],'plaster',9,1.1); h.limb([(.30,-.80,1.87),(.30,-.80,1.95)],[.08,.09],'plank',9,1.0)
+    # drying herbs and crates of empty bottles under a lean-to
+    lean(h,.95,2.5,.1,1.9,1.3,1.65)
+    for i in range(5): x=1.15+i*.28; h.bar((x,.22,1.28),(x,.22,1.14),.01,'sand'); h.solid((x,.22,.98),(.075,.07,.17),('leaf','bloom','leaf','gold','leaf')[i],lambda d:.8+.25*d.z,dabs.ICO1,.25)
+    s['crate'](h,1.4,1.2,0,.55,.1); s['crate'](h,2.05,1.3,0,.5,.25); bottles(h,1.25,1.2,.56,3,.15); h.barrel(2.2,.6,.2,.5)
+    logseat(h,.9,-1.7,.15,1.1); bush(h,-2.3,-.6,.24,12); bush(h,-2.35,.2,.2,8,'gold'); bush(h,1.9,-1.1,.24,12); h.chimney(-1.35,1.45,1.9,3.35,.34,'stone')
 # where the smoke of an open fire starts, as the game counts it: x, up, towards the front
-FIRES={'l1_town_hall':[(-1.0,.6,2.0)],'l1_tavern':[(-.35,1.0,.75)],'l1_kitchen':[(-.55,1.0,.65)],'l2_tavern':[(-1.0,.6,1.95)]}
+FIRES={'l1_infirmary':[(-2.05,.8,1.55)],'l1_town_hall':[(-1.0,.6,2.0)],'l1_tavern':[(-.35,1.0,.75)],'l1_kitchen':[(-.55,1.0,.65)],'l2_tavern':[(-1.0,.6,1.95)]}
 
 
 def build(name):
