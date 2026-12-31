@@ -1,25 +1,31 @@
 class_name Portraits
 extends Node
-## ภาพหน้าของแต่ละคนถ่ายจากโมเดลจริง ถ่ายทีละคนต่อเฟรมแล้วเก็บไว้ใช้ซ้ำ
+## ภาพหน้าของแต่ละคนวาดแบบ 2D ซ้อนจากชิ้นใน assets/ui/portraits ตามผม หมวก ชุด และสีจริงของคนนั้น (VillagerView3D.Outfit)
+## วาดทีละคนต่อเฟรมแล้วเก็บไว้ หน้าต่างจึงไม่ต้องซ้อนชิ้นเองทุกเฟรม ชิ้นวาดด้วย tools/ui/portraits.py
 
 const SIZE := 256
-## ความสูงของภาพ เห็นหัวถึงอก
-const VIEW := 0.70
-## ภาพหน้าของผู้บุกรุกแต่ละชนิด: จุดกลางภาพและความสูงของภาพ
-const FOE_FRAMES: Array[Array] = [
-	[Vector3(0.10, 0.56, 0.42), 0.90], [Vector3(0, 0.80, 0), 0.66], [Vector3(0, 0.80, 0), 0.66], [Vector3(0, 0.66, 0), 0.58], [Vector3(0, 1.46, 0), 1.20]]
+const FOE_ART: Dictionary[int, StringName] = {Foe.Kind.WOLF: &"foe_wolf", Foe.Kind.GOBLIN: &"foe_goblin", Foe.Kind.OGRE: &"foe_ogre"}
+## สีหน้าของคนผมสั้นและผมทรงอื่น เลือกตามหมายเลขคน
+const LOOKS_SHORT: Array[StringName] = [&"look_calm", &"look_stern", &"look_wry"]
+const LOOKS_LONG: Array[StringName] = [&"look_soft", &"look_calm", &"look_soft", &"look_wry"]
+const COWL_DARK := 0.78
 
 static var _shared: Portraits
+## ชิ้นที่เคยใช้ ต้องถือไว้ ถ้าปล่อยหลังสั่งวาด ภาพจะหายก่อนการ์ดจอได้วาดแล้วเหลือแต่สีทึบ
+static var _art: Dictionary[StringName, Texture2D] = {}
 
 var _view := SubViewport.new()
-var _camera := Camera3D.new()
+var _easel := Node2D.new()
 var _pictures: Dictionary[int, ImageTexture] = {}
-## หน้าตาที่ถ่ายไว้ล่าสุดของแต่ละคน เปลี่ยนเมื่อเป็นฮีโร่หรือเปลี่ยนอาชีพ
+## หน้าตาที่วาดไว้ล่าสุดของแต่ละคน เปลี่ยนเมื่อเป็นฮีโร่ เปลี่ยนอาชีพ หรือได้เสื้อขนสัตว์
 var _looks: Dictionary[int, int] = {}
-## Villager หรือ Foe ที่รอถ่าย
+## Villager หรือ Foe ที่รอวาด
 var _waiting: Array[RefCounted] = []
-var _model: Node3D
-## จำนวนเฟรมที่วาดไปแล้วตอนตั้งท่า ภาพใช้ได้หลังวาดจริงแล้วเท่านั้น เช่นหน้าต่างที่ย่ออยู่ไม่วาดอะไร
+var _is_posed := false
+## ชิ้นของภาพที่กำลังวาด แต่ละชิ้นคือชื่อกับสีที่ย้อม
+var _parts: Array[Array] = []
+var _is_turned := false
+## จำนวนเฟรมที่วาดไปแล้วตอนวางชิ้น ภาพใช้ได้หลังวาดจริงแล้วเท่านั้น
 var _posed_at := 0
 
 
@@ -59,31 +65,18 @@ func _init() -> void:
 func _ready() -> void:
 	_view.size = Vector2i(SIZE, SIZE)
 	_view.transparent_bg = true
-	_view.own_world_3d = true
-	_view.msaa_3d = Viewport.MSAA_4X
+	_view.disable_3d = true
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_view)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-32, -34, 0)
-	# แดดใน painted/sunlight.gdshaderinc แรงเต็มที่ด้านที่หันหาไฟ ไม่ใช่ครึ่งเดียวแบบเดิม
-	sun.light_energy = 0.5
-	_view.add_child(sun)
-	var air := WorldEnvironment.new()
-	air.environment = Environment.new()
-	air.environment.background_mode = Environment.BG_CLEAR_COLOR
-	air.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	air.environment.ambient_light_color = Color("f2ead8")
-	air.environment.ambient_light_energy = 0.6
-	_view.add_child(air)
-	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	_view.add_child(_camera)
+	_view.add_child(_easel)
+	_easel.draw.connect(_paint)
 
 
 func _picture(villager: Villager) -> ImageTexture:
-	var look := villager.hero * 100 + villager.best_skill()
+	var look := (villager.hero * 100 + villager.best_skill()) * 2 + int(villager.has_coat)
 	if not _pictures.has(villager.id):
 		_pictures[villager.id] = _blank()
-		_looks[villager.id] = -999
+		_looks[villager.id] = -9999
 	if _looks[villager.id] != look:
 		_looks[villager.id] = look
 		if villager not in _waiting:
@@ -108,7 +101,7 @@ static func _blank() -> ImageTexture:
 
 
 func _process(_delta: float) -> void:
-	if _model:
+	if _is_posed:
 		if Engine.get_frames_drawn() > _posed_at:
 			_take()
 	elif not _waiting.is_empty():
@@ -116,37 +109,79 @@ func _process(_delta: float) -> void:
 
 
 func _pose(subject: RefCounted) -> void:
-	var middle := Vector3.ZERO
-	if subject is Foe:
-		var view := FoeView3D.new(subject)
-		_model = view
-		_view.add_child(_model)
-		view.show_at(1.0, 0.3)
-		view.put_away_tool()
-		view.position = Vector3.ZERO
-		view.rotation.y = 0.55
-		middle = FOE_FRAMES[(subject as Foe).kind][0]
-		_camera.size = FOE_FRAMES[(subject as Foe).kind][1]
-	else:
-		_model = stand(subject)
-		# เอียงคอนิดๆ คนละทาง ไม่ยืนตรงเหมือนรูปติดบัตร
-		var side := 1.0 if (subject as Villager).id % 2 == 0 else -1.0
-		_model.rotation = Vector3(0.0, 0.42 * side, -0.07 * side)
-		_view.add_child(_model)
-		middle = _model.basis * Vector3(0, _head_height() - 0.165, 0)
-		_camera.size = VIEW
-	_camera.look_at_from_position(middle + Vector3(0, 0.35, 4.0), middle)
+	_parts = foe_parts(subject.kind) if subject is Foe else parts_of(subject)
+	# หันคนละทาง รายชื่อยาวๆ จึงไม่เหมือนรูปติดบัตร
+	_is_turned = subject is Villager and (subject as Villager).id % 2 == 1
+	_easel.queue_redraw()
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_posed_at = Engine.get_frames_drawn()
+	_is_posed = true
 
 
-func _head_height() -> float:
-	var skeleton: Skeleton3D = _model.find_child("Skeleton3D")
-	return skeleton.get_bone_global_rest(skeleton.find_bone("head")).origin.y + 0.28
+func _paint() -> void:
+	if _is_turned:
+		_easel.draw_set_transform(Vector2(SIZE, 0), 0.0, Vector2(-1, 1))
+	for piece in _parts:
+		_easel.draw_texture(part(piece[0]), Vector2.ZERO, piece[1])
+
+
+static func part(name: StringName) -> Texture2D:
+	if not _art.has(name):
+		_art[name] = load("res://assets/ui/portraits/%s.svg" % name)
+	return _art[name]
+
+
+## ชิ้นของคนนี้จากหลังไปหน้า
+static func parts_of(villager: Villager) -> Array[Array]:
+	var outfit := VillagerView3D.Outfit.new(villager, maxi(villager.best_skill(), 0))
+	var worn := outfit.worn
+	var hair := outfit.hair_color
+	var is_covered := &"cowl" in worn or &"helm" in worn
+	var parts: Array[Array] = []
+	if &"cape" in worn:
+		parts.append([&"cape", outfit.felt])
+	if &"quiver" in worn:
+		parts.append([&"quiver", Color.WHITE])
+	if &"cowl" in worn:
+		parts.append([&"cowl_back", outfit.felt])
+	elif not is_covered and outfit.hair in [&"hair_long", &"hair_bun"]:
+		parts.append([&"back_long" if outfit.hair == &"hair_long" else &"back_bun", hair])
+	parts.append([&"face_broad" if &"beard" in worn or villager.id % 3 == 1 and outfit.hair == &"hair_short" else &"face_slim", outfit.skin])
+	parts.append([&"breastplate", Color.WHITE] if &"breastplate" in worn else [&"robe" if &"robe" in worn else &"tunic", outfit.cloth])
+	if &"apron" in worn:
+		parts.append([&"apron", Color.WHITE])
+	if &"pauldrons" in worn:
+		parts.append([&"pauldrons", Color.WHITE])
+	if &"scarf" in worn:
+		parts.append([&"fur" if villager.has_coat else &"scarf", outfit.scarf])
+	if &"cape" in worn and &"cowl" not in worn:
+		parts.append([&"clasp", Color.WHITE])
+	if &"beard" in worn:
+		parts.append([&"beard", hair])
+	var looks := LOOKS_SHORT if outfit.hair == &"hair_short" else LOOKS_LONG
+	parts.append([looks[villager.id / 2 % looks.size()], Color.WHITE])
+	if not is_covered:
+		# เปียใช้ผมหน้าของผมสั้น แล้วเพิ่มเปียสองข้าง
+		parts.append([&"hair_short" if outfit.hair == &"hair_braids" else outfit.hair, hair])
+		if outfit.hair == &"hair_braids":
+			parts.append([&"front_braids", hair])
+	for hat: StringName in [&"hat_straw", &"hat_knit", &"hat_hunter", &"hat_miner", &"hat_wizard", &"cowl", &"helm", &"circlet"]:
+		if hat in worn:
+			parts.append([hat, outfit.felt if hat in [&"hat_knit", &"hat_wizard", &"cowl"] else Color.WHITE])
+	return parts
+
+
+static func foe_parts(kind: Foe.Kind) -> Array[Array]:
+	if kind in FOE_ART:
+		return [[FOE_ART[kind], Color.WHITE]]
+	var hood := FoeView3D.HOODS[kind % FoeView3D.HOODS.size()]
+	return [[&"cowl_back", hood.darkened(1.0 - COWL_DARK)], [&"face_broad", VillagerView3D.SKINS[kind]], [&"tunic", FoeView3D.HOODS[(kind + 1) % FoeView3D.HOODS.size()]],
+		[&"look_stern", Color.WHITE], [&"mask", Color.WHITE], [&"scar" if kind == Foe.Kind.BANDIT else &"eyepatch", Color.WHITE], [&"hood", hood]]
 
 
 func _take() -> void:
 	var subject: RefCounted = _waiting.pop_front()
+	_is_posed = false
 	var image := _view.get_texture().get_image()
 	if image and not image.is_empty():
 		image.convert(Image.FORMAT_RGBA8)
@@ -154,5 +189,3 @@ func _take() -> void:
 		# ภาพย่อหลายขนาด หน้าคนในรายชื่อเล็กๆ จึงเรียบไม่เป็นเม็ด
 		image.generate_mipmaps()
 		_pictures[subject.id].update(image)
-	_model.free()
-	_model = null

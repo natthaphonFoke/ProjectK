@@ -1,8 +1,8 @@
 shader_type canvas_item;
-// ภาพหน้าคน: ฉากหลังระบายสีน้ำฟ้าไล่ลงครีมอุ่น ตัวคนมีเส้นน้ำตาลบางๆ รอบนอก ขอบวงแหวนขาวนวล
+// ภาพหน้าคนแบบวาด 2D: ฉากหลังสีเรียบสองช่อง ขอบวงแหวนขาวนวล
 
 uniform vec4 paper : source_color = vec4(0.74, 0.85, 0.90, 1.0);
-uniform vec4 warm : source_color = vec4(0.98, 0.92, 0.80, 1.0);
+uniform vec4 shade : source_color = vec4(0.62, 0.76, 0.83, 1.0);
 uniform vec4 ink : source_color = vec4(0.30, 0.20, 0.20, 1.0);
 // เลือดที่เหลือ 0 ถึง 1 แสดงที่วงแหวน ค่าลบคือไม่แสดง
 uniform float health = -1.0;
@@ -18,19 +18,11 @@ void fragment() {
 	float far = length(from);
 	float soft = fwidth(far);
 	vec4 who = texture(TEXTURE, UV);
-	// คราบสีน้ำเป็นปื้นนุ่มๆ ไม่ใช่สีเรียบ
-	float stain = sin(UV.x * 9.0 + sin(UV.y * 7.0) * 1.6) * sin(UV.y * 8.0 - UV.x * 3.0);
-	vec3 back = mix(paper.rgb, warm.rgb, smoothstep(0.15, 0.85, UV.y + 0.07 * stain)) * (1.0 + 0.025 * stain);
-	back *= mix(1.0, 0.90, smoothstep(0.25, 0.5, far));
+	// พื้นหลังสองช่องสีขอบคม แสงตกจากซ้ายบนเหมือนตัวคน เส้นขอบตัวคนมีในภาพวาดแล้ว
+	float side = (UV.x - 0.5) * 0.8 + (UV.y - 0.5) * 0.6;
+	float edge = fwidth(side);
+	vec3 back = mix(paper.rgb, shade.rgb, smoothstep(0.10 - edge, 0.10 + edge, side));
 	vec3 color = mix(back, who.rgb, who.a);
-	// เส้นรอบตัวคน วัดจากความทึบเฉลี่ยรอบจุด เส้นจึงโค้งเรียบไม่เป็นขั้น
-	float around = 0.0;
-	for (int i = 0; i < 16; i++) {
-		float angle = float(i) * 0.3927;
-		around += texture(TEXTURE, UV + vec2(cos(angle), sin(angle)) * 0.013).a;
-	}
-	around /= 16.0;
-	color = mix(color, ink.rgb, smoothstep(0.02, 0.34, around) * (1.0 - who.a) * 0.72);
 	color = mix(color, vec3(dot(color, vec3(0.33))), grey);
 	// วงแหวน
 	float ring = smoothstep(0.418, 0.418 + soft, far);

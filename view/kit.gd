@@ -59,8 +59,16 @@ static func picture(name: StringName) -> Texture2D:
 	return _tight[name]
 
 
+## ภาพที่มีคนวาดด้วย SVG ชุดเดียวกับภาพหน้า (tools/ui/portraits.py)
+const DRAWN: Array[StringName] = [&"people", &"mode_talk"]
+
+
+static func tile_path(name: StringName) -> String:
+	return "res://assets/ui/portraits/%s.svg" % name if name in DRAWN else "res://assets/ui/pictures/%s.png" % name
+
+
 static func tile(name: StringName) -> Texture2D:
-	return load("res://assets/ui/pictures/%s.png" % name)
+	return load(tile_path(name))
 
 
 static func glyph(name: StringName) -> Texture2D:

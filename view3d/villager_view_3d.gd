@@ -216,55 +216,78 @@ func _dress(skill: int) -> void:
 
 ## ผม หมวก และสีเสื้อมาจากเลขประจำตัว คนเดิมจึงหน้าตาเหมือนเดิมทุกครั้งที่เปิดเกม
 static func dress(model: Node3D, villager: Villager, skill: int, keep: Node = null, season := Seasons.Kind.SPRING) -> ShaderMaterial:
-	var dice := RandomNumberGenerator.new()
-	dice.seed = hash(villager.id * 7919 + 13)
-	var hair := HAIR_STYLES[dice.randi() % HAIR_STYLES.size()]
-	var worn: Array[StringName] = [&"body", hair]
-	if hair == &"hair_short" and dice.randf() < 0.55:
-		worn.append(&"beard")
-	if dice.randf() < 0.62 and hair != &"hair_bun":
-		worn.append(HATS[skill])
-	if dice.randf() < 0.45:
-		worn.append(&"scarf")
-	if dice.randf() < 0.35:
-		worn.append(&"apron")
+	var outfit := Outfit.new(villager, skill, season)
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://view3d/painted/person.gdshader")
-	if villager.hero != -1:
-		worn = [&"body", hair]
-		if &"beard" in worn or hair == &"hair_short" and villager.id % 3 == 0:
-			worn.append(&"beard")
-		worn.append_array(HERO_GEAR[villager.hero])
-		# ผมอยู่ใต้ฮู้ดและหมวกเกราะ
-		if &"cowl" in worn or &"helm" in worn:
-			worn.erase(hair)
-		material.set_shader_parameter(&"felt", HERO_FELT[villager.hero])
-	var is_furred := villager.has_coat and villager.hero == -1
-	if is_furred:
-		worn.erase(&"apron")
-		worn.append_array([&"robe", &"scarf"])
-		material.set_shader_parameter(&"felt", FUR)
-	var skin := SKINS[dice.randi() % SKINS.size()]
-	var cloth := FUR if is_furred else HERO_FELT[villager.hero] if villager.hero != -1 and &"robe" in worn else CLOTHS[dice.randi() % CLOTHS.size()]
-	_wear_for(season, villager, hair, worn)
-	if season == Seasons.Kind.WINTER and villager.hero == -1 and not is_furred:
-		cloth = WOOLS[villager.id % WOOLS.size()]
-		material.set_shader_parameter(&"felt", cloth)
-	material.set_shader_parameter(&"colors", PackedColorArray([
-		skin, cloth, PANTS[dice.randi() % PANTS.size()],
-		HAIRS[dice.randi() % HAIRS.size()],
-		FUR_COLLAR if is_furred else SCARVES[dice.randi() % SCARVES.size()] if villager.hero == -1 else HERO_ACCENT[villager.hero]]))
+	if outfit.has_felt:
+		material.set_shader_parameter(&"felt", outfit.felt)
+	material.set_shader_parameter(&"colors", PackedColorArray([outfit.skin, outfit.cloth, outfit.pants, outfit.hair_color, outfit.scarf]))
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
 		if part == keep:
 			continue
 		part.material_override = material
 		if part.name in EXTRAS or part.name in HAIR_STYLES:
-			if part.name in worn or part.name == &"bandage":
-				part.visible = part.name in worn
+			if part.name in outfit.worn or part.name == &"bandage":
+				part.visible = part.name in outfit.worn
 			else:
 				# ชิ้นที่ไม่ได้ใส่ก็ยังต้องขยับตามตัวทุกเฟรม
 				part.free()
 	return material
+
+
+## หน้าตาและชุดของคนหนึ่งคน สุ่มจากหมายเลขจึงเหมือนเดิมเสมอ โมเดล 3D และภาพหน้า 2D ใช้ชุดเดียวกัน
+class Outfit:
+	var worn: Array[StringName] = []
+	var hair: StringName
+	var skin: Color
+	var cloth: Color
+	var pants: Color
+	var hair_color: Color
+	var scarf: Color
+	var has_felt := false
+	## สีหมวกและผ้าคลุม ค่าเริ่มต้นตรงกับ person.gdshader
+	var felt := Color(0.36, 0.49, 0.36)
+
+	func _init(villager: Villager, skill: int, season := Seasons.Kind.SPRING) -> void:
+		var dice := RandomNumberGenerator.new()
+		dice.seed = hash(villager.id * 7919 + 13)
+		hair = HAIR_STYLES[dice.randi() % HAIR_STYLES.size()]
+		worn = [&"body", hair]
+		if hair == &"hair_short" and dice.randf() < 0.55:
+			worn.append(&"beard")
+		if dice.randf() < 0.62 and hair != &"hair_bun":
+			worn.append(HATS[skill])
+		if dice.randf() < 0.45:
+			worn.append(&"scarf")
+		if dice.randf() < 0.35:
+			worn.append(&"apron")
+		if villager.hero != -1:
+			worn = [&"body", hair]
+			if hair == &"hair_short" and villager.id % 3 == 0:
+				worn.append(&"beard")
+			worn.append_array(HERO_GEAR[villager.hero])
+			# ผมอยู่ใต้ฮู้ดและหมวกเกราะ
+			if &"cowl" in worn or &"helm" in worn:
+				worn.erase(hair)
+			_felt(HERO_FELT[villager.hero])
+		var is_furred := villager.has_coat and villager.hero == -1
+		if is_furred:
+			worn.erase(&"apron")
+			worn.append_array([&"robe", &"scarf"])
+			_felt(FUR)
+		skin = SKINS[dice.randi() % SKINS.size()]
+		cloth = FUR if is_furred else HERO_FELT[villager.hero] if villager.hero != -1 and &"robe" in worn else CLOTHS[dice.randi() % CLOTHS.size()]
+		VillagerView3D._wear_for(season, villager, hair, worn)
+		if season == Seasons.Kind.WINTER and villager.hero == -1 and not is_furred:
+			cloth = WOOLS[villager.id % WOOLS.size()]
+			_felt(cloth)
+		pants = PANTS[dice.randi() % PANTS.size()]
+		hair_color = HAIRS[dice.randi() % HAIRS.size()]
+		scarf = FUR_COLLAR if is_furred else SCARVES[dice.randi() % SCARVES.size()] if villager.hero == -1 else HERO_ACCENT[villager.hero]
+
+	func _felt(color: Color) -> void:
+		has_felt = true
+		felt = color
 
 
 ## เสื้อผ้าตามฤดู: หนาวใส่โค้ต ผ้าพันคอ และหมวกอุ่นทุกคน ร้อนใส่หมวกฟาง ใบไม้ร่วงพันผ้าพันคอ
