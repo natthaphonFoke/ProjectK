@@ -19,6 +19,9 @@ var _name := _create_label(Kit.INK)
 var _line := Kit.divider(0.0, true)
 var _what := _create_label(Kit.INK)
 var _problem := _create_label(Kit.BAD)
+## แถวเครื่องหมายถูกและเครื่องหมายระวัง
+var _tips := VBoxContainer.new()
+var _shown := ""
 ## ขึ้นข้างเมาส์แทนมุมจอ และรอให้เมาส์หยุดนิ่งก่อน
 var is_near := false
 var _mouse := Vector2.ZERO
@@ -36,6 +39,9 @@ func _init() -> void:
 	box.add_child(_name)
 	_line.size_flags_horizontal = Control.SIZE_FILL
 	box.add_child(_line)
+	_tips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tips.add_theme_constant_override(&"separation", 2)
+	box.add_child(_tips)
 	box.add_child(_what)
 	box.add_child(_problem)
 
@@ -50,10 +56,35 @@ func show_text(what: String, problem := "") -> void:
 	_what.text = what.substr(_name.text.length()).strip_edges()
 	_fit(_what)
 	_what.visible = _what.text != ""
-	_line.visible = _what.visible or (_name.visible and problem != "")
+	_line.visible = _what.visible or _tips.visible or (_name.visible and problem != "")
 	_problem.text = problem
 	_fit(_problem)
 	_problem.visible = problem != ""
+
+
+## ดีและควรเลี่ยงของสิ่งที่ชี้หรือกำลังจะวาง เรียกก่อน show_text
+func show_tips(good: PackedStringArray, bad: PackedStringArray) -> void:
+	var key := "|".join(good) + "#" + "|".join(bad)
+	_tips.visible = key != "#"
+	if key == _shown:
+		return
+	_shown = key
+	for row in _tips.get_children():
+		_tips.remove_child(row)
+		row.queue_free()
+	for i in good.size() + bad.size():
+		var is_good := i < good.size()
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override(&"separation", 5)
+		var icon := Kit.image(Kit.glyph(&"check" if is_good else &"alert"), 17.0)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		row.add_child(icon)
+		var text := _create_label(Kit.GOOD if is_good else Kit.WARN)
+		text.text = good[i] if is_good else bad[i - good.size()]
+		_fit(text, 13, WIDTH - 22.0)
+		row.add_child(text)
+		_tips.add_child(row)
 
 
 func _process(delta: float) -> void:
@@ -79,10 +110,10 @@ func _process(delta: float) -> void:
 		offset_bottom = bottom
 
 
-static func _fit(label: Label, size := 13) -> void:
+static func _fit(label: Label, size := 13, most := WIDTH) -> void:
 	var font := label.get_theme_font(&"font")
 	var wide := font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 4.0
-	label.custom_minimum_size.x = minf(wide, WIDTH)
+	label.custom_minimum_size.x = minf(wide, most)
 
 
 static func _create_label(color: Color) -> Label:

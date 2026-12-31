@@ -14,6 +14,7 @@ var _steps: Array[Dictionary] = []
 var _step := 0
 var _cheer := 0.0
 var _looked := 0.0
+var _seen := 0.0
 var _view_before := 0
 var _progress := Kit.bar(&"brass", 5.0)
 var _count: Label
@@ -23,7 +24,7 @@ var _next: Button
 var _bar: BuildBar
 
 
-func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> void:
+func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel, build: BuildController) -> void:
 	_bar = bar
 	hide()
 	theme_type_variation = &"WindowPanel"
@@ -32,7 +33,7 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 	add_child(column)
 	_count = Kit.label("", 13, Color(1, 1, 1, 0.9))
 	_next = Kit.round_button(&"next", "", _advance, 28.0)
-	column.add_child(Kit.header("เริ่มสร้างเมือง", finish, "ปิดการสอน", Kit.picture(&"tile_homes"), Kit.LINE_GREEN, [_count, _next] as Array[Control]))
+	column.add_child(Kit.header("หัวหน้าหมู่บ้านแนะนำ", finish, "ปิดการสอน", Kit.picture(&"tile_homes"), Kit.LINE_GREEN, [_count, _next] as Array[Control]))
 	column.add_child(_progress)
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override(&"separation", 9)
@@ -43,7 +44,17 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_text.custom_minimum_size.x = WIDTH
 	_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	body.add_child(_text)
+	var words := VBoxContainer.new()
+	words.add_child(_text)
+	body.add_child(words)
+	var skip := LinkButton.new()
+	skip.text = "ข้ามการสอนทั้งหมด"
+	skip.focus_mode = Control.FOCUS_NONE
+	skip.add_theme_font_size_override(&"font_size", 12)
+	skip.add_theme_color_override(&"font_color", Kit.SOFT)
+	skip.size_flags_horizontal = Control.SIZE_SHRINK_END
+	skip.pressed.connect(finish)
+	words.add_child(skip)
 	var town := sim.town
 	var started := sim.residents().size()
 	var camp := town.quarter.cells().size()
@@ -57,15 +68,22 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 			return _looked > LOOK_SECONDS},
 		{"pictures": [&"card_road_0"], "text": "กดปุ่มสร้างกลางล่างจอ แล้วกดรูปทาง (1) เลือกทางเดิน ลากบนพื้นจากหน้าศาลากลาง กด R เปลี่ยนขนาดทาง อาคารทุกหลังต้องติดทางที่ต่อถึงศาลากลาง", "point": [BuildController.Tool.ROAD, &""],
 			"done": func() -> bool: return town.road_cells().size() >= 6 and town.hall_cells().any(town.has_road)},
-		{"pictures": [&"tile_wood", &"card_woodcutter"], "text": "ชาวบ้านไปตัดไม้และขุดหินใกล้ๆ เองอยู่แล้ว กดวงกลมรูปป่า (3) วางโรงตัดไม้ใกล้ป่า คนจะตัดรอบโรงก่อนแล้วค่อยขยายออกไป", "point": [BuildController.Tool.BUILDING, BuildingTypes.WOODCUTTER],
+		{"pictures": [&"tile_wood", &"card_woodcutter"], "text": "กดวงกลมรูปป่า (3) วางโรงตัดไม้ ติดป่าดีเพราะขนใกล้ ชิดบ้านไม่ดีเพราะเสียงดัง ดูเครื่องหมายถูกและระวังที่มุมจอก่อนวาง", "point": [BuildController.Tool.BUILDING, BuildingTypes.WOODCUTTER],
 			"done": has.bind([BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY])},
-		{"pictures": [&"tile_homes", &"card_homes"], "text": "กดวงกลมรูปบ้าน (2) เลือกที่ดินให้เช่าแล้วลากข้างถนนเหมือนระบายสี ชาวบ้านจะมากางเต็นท์ จ่ายค่าเช่า แล้วเก็บเงินสร้างบ้านเอง", "point": [BuildController.Tool.HOMES, &""],
+		{"pictures": [&"tile_homes", &"card_homes"], "text": "กดวงกลมรูปบ้าน (2) เลือกที่ดินให้เช่า แล้วระบายข้างถนน ใกล้น้ำดี ใกล้โรงงานไม่ดี ชาวบ้านจะสร้างบ้านเอง", "point": [BuildController.Tool.HOMES, &""],
 			"done": func() -> bool: return town.quarter.cells().size() > camp},
-		{"pictures": [&"tile_wheat", &"card_farm", &"card_hunter"], "text": "ทุกคนต้องกิน กดวงกลมรูปทุ่งข้าว (4) สร้างไร่ หรือกระท่อมพรานใกล้ป่า", "point": [BuildController.Tool.BUILDING, BuildingTypes.FARM],
+		{"pictures": [&"tile_wheat", &"card_farm", &"card_hunter"], "text": "ทุกคนต้องกิน กดวงกลมรูปทุ่งข้าว (4) สร้างไร่บนพื้นที่ขึ้นสีจะได้ผลมากกว่า หน้าหนาวไร่พักดิน ตุนอาหารไว้ก่อน", "point": [BuildController.Tool.BUILDING, BuildingTypes.FARM],
 			"done": has.bind([BuildingTypes.FARM, BuildingTypes.HUNTER])},
+		{"pictures": [&"look", &"card_smithy"], "text": "กด Esc เก็บเครื่องมือ แล้วชี้ที่อาคารสักหลัง มุมจอจะบอกว่ามันทำอะไร วางตรงไหนดี และควรเลี่ยงอะไร",
+			"done": func() -> bool:
+				var pointed := town.building_at(world.hovered_cell()) if bar.is_free() else null
+				_seen += get_process_delta_time() if pointed != null else 0.0
+				return _seen > LOOK_SECONDS},
+		{"pictures": [&"compass", &"alert"], "text": "โรงงานมีควันลอยตามลม กดที่ศาลากลาง แล้วเปิด “อากาศและน้ำ” ดูว่าควันกับน้ำเสียไปทางไหน บ้านควรอยู่ห่างจากตรงนั้น",
+			"done": func() -> bool: return build.shows_air},
 		{"pictures": [&"people", &"welcome"], "text": "มีบ้านว่างและอาหารพอ จะมีคนมาขออยู่ด้วย อ่านนิสัยแล้วกดรับ หรือกดศาลากลาง เลือกงาน เงิน คลัง แล้วเปิด “รับคนเอง”",
 			"done": func() -> bool: return sim.residents().size() > started or sim.migration.auto_accept},
-		{"pictures": [&"mood_4"], "text": "กด Esc จนเก็บเครื่องมือหมด แล้วคลิกชาวบ้านสักคนเพื่อคุย กดดูประวัติเพื่อดูนิสัยและเรื่องราวของเขา", "done": person.is_visible_in_tree},
+		{"pictures": [&"mood_4"], "text": "คลิกชาวบ้านสักคนเพื่อคุย กดดูประวัติเพื่อดูนิสัยและเรื่องราวของเขา", "done": person.is_visible_in_tree},
 		{"pictures": [&"flag_red", &"flag_blue", &"retreat"], "text": "คืนที่ 2 อาจมีหมาป่า กด Z ปักธงบุก หรือ X ธงป้องกัน ให้คนไปรวมกัน ใครล้มยังช่วยได้ทัน กด C ให้ทุกคนหลบเข้าบ้าน"},
 		{"pictures": [&"card_castle"], "text": "จากนี้ดูเป้าหมายของเมืองได้ที่มุมนี้ อยากสั่งงานเมืองให้กดที่ศาลากลาง ลืมปุ่มไหนกด F1 ขอให้เมืองนี้มีแต่เรื่องดีๆ นะ"},
 	]
@@ -74,6 +92,7 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel) -> 
 func start() -> void:
 	_step = 0
 	_looked = 0.0
+	_seen = 0.0
 	_view_before = 0
 	show()
 	_show_step()

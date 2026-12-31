@@ -24,6 +24,8 @@ const SEASON_NEWS: Array[String] = [
 ## หน้าแรก: กล้องหมุนกี่องศาต่อวินาที และใช้กี่วินาทีเลื่อนเข้าเมือง
 const TITLE_SPIN := 2.5
 const TITLE_SECONDS := 1.6
+## ชี้อาคารนานเท่านี้ถือว่าอ่านคำแนะนำของชนิดนั้นแล้ว
+const LEARN_SECONDS := 3.0
 
 ## ข้อมูลที่จะใช้หลังโหลดฉากใหม่ ว่างเปล่าคือเมืองใหม่
 static var _next_data: Dictionary = {}
@@ -41,6 +43,10 @@ var _session_id := _new_id()
 var _saved_hash := 0
 ## วันที่ข้อความเรื่องคนไม่ยอมลุกไปทำงานขึ้นครั้งล่าสุด
 var _nag_day := 0
+## ชนิดอาคารที่เคยอ่านคำแนะนำแล้ว และชนิดที่กำลังชี้อยู่
+var _known: Array = Settings.read("game", "tips_seen", [])
+var _looked_at := &""
+var _look_time := 0.0
 var _quit_failed := false
 var _until_autosave := AUTOSAVE_SECONDS
 var _pending_time := 0.0
@@ -446,7 +452,7 @@ func _leave_for_new_home() -> void:
 func _watch_help() -> void:
 	var help: HelpPanel = $UI/HelpPanel
 	help.setup()
-	_guide.setup(sim, _build_bar, _world, _person_panel)
+	_guide.setup(sim, _build_bar, _world, _person_panel, _build)
 	help.guide_requested.connect(func() -> void:
 		_guide.start()
 		$UI/Side/GoalPanel.muted = true)
@@ -1243,9 +1249,28 @@ func _update_info() -> void:
 	_info.low = maxf(HoverPanel.ABOVE_BAR if _build_bar.visible else HoverPanel.LOW, HoverPanel.LOW + Compass.SIZE + 8.0 if _compass.visible else 0.0)
 	var hint := _build.hint_text()
 	if hint:
-		info += "\n" + hint
+		# กำลังวางอาคาร บอกแค่เรื่องของอาคารที่จะวาง ไม่ปนกับหลังที่อยู่ใต้เมาส์
+		info = hint if _build.tool == BuildController.Tool.BUILDING and not _build.is_moving() else info + "\n" + hint
 	_info.is_near = in_fog and _build.tool == BuildController.Tool.NONE and info.strip_edges().count("\n") == 0
+	var tips: Dictionary = _build.verdict()
+	if tips.is_empty():
+		tips = _first_look(building.type if building and not in_fog and _build.tool == BuildController.Tool.NONE else &"")
+	_info.show_tips(tips.get(&"good", PackedStringArray()), tips.get(&"bad", PackedStringArray()))
 	_info.show_text(info.strip_edges(), _build.problem_text())
+
+
+## ชี้อาคารชนิดนี้ครั้งแรกๆ บอกว่าวางตรงไหนดีและควรเลี่ยงอะไร อ่านจบแล้วไม่ขึ้นอีก
+func _first_look(type: StringName) -> Dictionary:
+	if type != _looked_at:
+		if _look_time > LEARN_SECONDS:
+			_known.append(String(_looked_at))
+			Settings.write("game", "tips_seen", _known)
+		_looked_at = type
+		_look_time = 0.0
+	if type == &"" or String(type) in _known:
+		return {}
+	_look_time += get_process_delta_time()
+	return {&"good": PackedStringArray([Tips.good_of(type)]), &"bad": PackedStringArray([Tips.bad_of(type)])}
 
 
 func _gate_text(wall: Building) -> String:

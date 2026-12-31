@@ -9647,3 +9647,31 @@ func test_everyone_dresses_for_winter() -> void:
 			elif season == Seasons.Kind.SUMMER:
 				check(who.has_coat or who.hero != -1 or (&"robe" not in worn and &"scarf" not in worn), "no winter clothes in summer")
 			model.free()
+
+
+## คำแนะนำทำเล (playtest 010): ครบทุกอาคาร อ่านจบไว และตรงกับตารางเสียง ควัน กลิ่น น้ำเสียของเกม
+func test_every_building_says_where_it_belongs() -> void:
+	for type: StringName in BuildingTypes.BUILDABLE + [BuildingTypes.TOWN_HALL]:
+		var good := Tips.good_of(type)
+		var bad := Tips.bad_of(type)
+		check(good != "" and bad != "", "%s has both tips" % type)
+		check(good.length() <= 62 and bad.length() <= 75, "%s can be read in a glance (%d, %d)" % [type, good.length(), bad.length()])
+		check("{" not in good + bad, "%s numbers are filled in" % type)
+		if Surroundings.RANGES.has(type):
+			check("เสียงดังไกล %d ช่อง" % Surroundings.RANGES[type] in bad, "%s warns how far its noise goes" % type)
+		check(Pollution.SMOKE.has(type) == ("ควันลอย" in bad), "%s warns of smoke only if it smokes" % type)
+		check((type in Pollution.FOULS) == ("น้ำเสีย" in bad), "%s warns of foul water only if it spills" % type)
+
+
+func test_the_tip_follows_the_spot() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	sim.pollution.enabled = true
+	var controller := BuildController.new()
+	controller.sim = sim
+	var home := _place(sim, BuildingTypes.COTTAGE)
+	controller.select_tool(BuildController.Tool.BUILDING, BuildingTypes.SMITHY)
+	controller._hover = home.origin + Vector2i(3, 0)
+	check(Array(controller.verdict().bad).any(func(line: String) -> bool: return "รบกวนบ้าน" in line), "next to a home the tip counts the homes it disturbs")
+	controller.select_tool(BuildController.Tool.NONE)
+	check(controller.verdict().is_empty(), "no tip with empty hands")
+	controller.free()

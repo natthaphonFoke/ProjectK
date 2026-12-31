@@ -433,6 +433,11 @@ static func _hint(tool: BuildController.Tool, type: StringName) -> String:
 	return BuildingTypes.HINTS.get(type if type else &"upgrade" if tool == BuildController.Tool.UPGRADE else &"", "")
 
 
+## ไม่ได้ถือเครื่องมืออะไรอยู่
+func is_free() -> bool:
+	return _controller.tool == BuildController.Tool.NONE
+
+
 func _is_active(card: Item) -> bool:
 	return card.tool == _controller.tool and card.type == _controller.building_type and (card.choice < 0 or card.choice == _controller.road_choice)
 
@@ -531,4 +536,7 @@ func _fill(card: Item) -> void:
 		words.append(hint)
 	card.line.text = note if note else hint.get_slice("\n", 0)
 	Kit.tint(card.line, Kit.WARN if is_locked else Kit.SOFT)
+	if BuildingTypes.NAMES.has(card.type):
+		words.append("ดี: " + Tips.good_of(card.type))
+		words.append("ควรเลี่ยง: " + Tips.bad_of(card.type))
 	card.tooltip_text = "\n".join(words)

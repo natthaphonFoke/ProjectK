@@ -493,7 +493,7 @@ func hint_text() -> String:
 		return "%sบ้านที่จะได้ชื่นชม %d หลัง\nกดค้างแล้วลากเพื่อวางต่อ\n%s" % [_shift_text(), Surroundings.homes_near_decor(town, _hover), _turn_hint()]
 	if tool != Tool.BUILDING:
 		return ""
-	var lines := PackedStringArray()
+	var lines := PackedStringArray([BuildingTypes.NAMES.get(building_type, "")])
 	if building_type == BuildingTypes.RAMPART:
 		return _wall_hint()
 	if building_type == BuildingTypes.HUNTER:
@@ -502,37 +502,56 @@ func hint_text() -> String:
 		lines.append("ปลาในน้ำรอบๆ %d%%" % roundi(Production.fishing_efficiency(town.world, _building_rect()) * 100.0))
 	if building_type == BuildingTypes.MINE:
 		lines.append("แร่ในระยะ %d%%" % roundi(Production.mining_efficiency(town.world, _building_rect()) * 100.0))
-	if sim.virtues.enabled and Virtues.SUITS.has(building_type):
-		lines.append(_land_text())
+	if sim.virtues.enabled and Virtues.SUITS.has(building_type) and sim.virtues.factor(building_type, planned_building().cells()) <= 1.0:
+		lines.append("ที่ธรรมดา ได้ผล 100%")
 	if town.crops.enabled and building_type in Crops.GROWERS and not is_moving():
 		lines.append(town.crops.text_of(building_type, sim.virtues.main_kind(Town.cells_in(_building_rect())), 0, sim.day()))
-	if Surroundings.CHEER.has(building_type):
-		lines.append("บ้านที่จะได้ชื่นชม %d หลัง" % Surroundings.homes_cheered(town, building_type, _building_rect()))
 	var clearing := _clearing_text()
 	if clearing:
 		lines.append(clearing)
-	var near := _noise_partners()
 	var moved := town.homes_under(planned_building())
 	if planned_shift():
 		if _shift_text():
 			lines.append(_shift_text().strip_edges())
 	elif not moved.is_empty():
 		lines.append("บ้าน %d หลังจะเปลี่ยนรูปตามที่ที่เหลือ" % moved.size())
-	if building_type == BuildingTypes.COTTAGE and not near.is_empty():
-		lines.append("ใกล้%s คนในบ้านจะไม่ค่อยพอใจ" % BuildingTypes.NAMES[near[0].type])
-	elif not near.is_empty():
-		lines.append("รบกวนบ้านใกล้ๆ %d หลัง วางห่างกว่านี้หรือให้มีป่าคั่นจะดีกว่า" % near.size())
-	var smoked := sim.pollution.homes_hit(building_type, _building_rect())
-	if not smoked.is_empty():
-		lines.append("ลมพัดไป%s บ้าน %d หลังจะโดนควันหรือกลิ่น" % [Pollution.WIND_NAMES[int(sim.season())], smoked.size()])
-	if sim.pollution.would_spill(building_type, _building_rect()):
-		lines.append("น้ำเสียจะไหลลงท้ายน้ำ คนที่ตักน้ำตรงนั้นป่วยง่าย")
-	if building_type == BuildingTypes.COTTAGE and sim.water.is_dry(_building_rect()):
-		lines.append(DRY_HINT)
-	if not town.is_by_road(planned_building()):
-		lines.append("ยังไม่ติดถนน ต้องมีถนนมาถึงจึงใช้งานได้")
 	lines.append(_turn_hint())
 	return "\n".join(lines)
+
+
+## ที่ชี้อยู่ดีตรงไหน และควรเลี่ยงเพราะอะไร คิดจากของจริงรอบจุดนั้น ถ้าไม่มีอะไรพิเศษใช้คำแนะนำทั่วไปของอาคาร (Tips)
+func verdict() -> Dictionary[StringName, PackedStringArray]:
+	var good := PackedStringArray()
+	var bad := PackedStringArray()
+	if tool != Tool.BUILDING or not BuildingTypes.NAMES.has(building_type):
+		return {}
+	if building_type == BuildingTypes.RAMPART or not sim.world.in_bounds(_hover):
+		return {&"good": [Tips.good_of(building_type)] as PackedStringArray, &"bad": bad}
+	if sim.virtues.enabled and Virtues.SUITS.has(building_type) and sim.virtues.factor(building_type, planned_building().cells()) > 1.0:
+		good.append(_land_text())
+	if Surroundings.CHEER.has(building_type):
+		var many := Surroundings.homes_cheered(town, building_type, _building_rect())
+		if many:
+			good.append("บ้าน %d หลังจะได้ชื่นชม" % many)
+	var near := _noise_partners()
+	if building_type == BuildingTypes.COTTAGE and not near.is_empty():
+		bad.append("ใกล้%s คนในบ้านจะไม่ค่อยพอใจ" % BuildingTypes.NAMES[near[0].type])
+	elif not near.is_empty():
+		bad.append("รบกวนบ้านใกล้ๆ %d หลัง วางห่างกว่านี้หรือให้มีป่าคั่นจะดีกว่า" % near.size())
+	var smoked := sim.pollution.homes_hit(building_type, _building_rect())
+	if not smoked.is_empty():
+		bad.append("ลมพัดไป%s บ้าน %d หลังจะโดนควันหรือกลิ่น" % [Pollution.WIND_NAMES[int(sim.season())], smoked.size()])
+	if sim.pollution.would_spill(building_type, _building_rect()):
+		bad.append("น้ำเสียจะไหลลงท้ายน้ำ คนที่ตักน้ำตรงนั้นป่วยง่าย")
+	if building_type == BuildingTypes.COTTAGE and sim.water.is_dry(_building_rect()):
+		bad.append(DRY_HINT)
+	if not town.is_by_road(planned_building()):
+		bad.append("ยังไม่ติดถนน ต้องมีถนนมาถึงจึงใช้งานได้")
+	if good.is_empty():
+		good.append(Tips.good_of(building_type))
+	if bad.is_empty():
+		bad.append(Tips.bad_of(building_type))
+	return {&"good": good, &"bad": bad}
 
 
 ## ของที่ชาวบ้านต้องเก็บออกก่อนสร้างตรงที่ชี้
