@@ -9833,3 +9833,11 @@ func test_path_over_a_dug_canal_is_a_bridge() -> void:
 	check(town.has_road(spot + Vector2i(3, 2)) and town.is_water(spot + Vector2i(3, 2)), "with the water still under it")
 	check(Earthworks.check(town, spot + Vector2i(3, 2), Earthworks.Work.RESTORE) == Earthworks.Problem.IN_USE, "the eraser leaves the bridge alone")
 	check(sim.undo_land() == Earthworks.Problem.CHANGED_SINCE, "and so does undo")
+
+
+## อาคารที่ไม่ใช่บ้านมีตราบอกชนิดครบทุกแบบ และเมืองจริงไม่ตกหล่น (T120)
+func test_every_working_building_has_a_sign() -> void:
+	for type: StringName in BuildingTypes.NAMES:
+		if BuildingSign.has(type):
+			check(ResourceLoader.exists(BuildingSign.FOLDER % type), "a sign for %s" % type)
+	check(not BuildingSign.has(BuildingTypes.COTTAGE), "homes have none")

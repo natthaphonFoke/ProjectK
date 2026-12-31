@@ -34,6 +34,7 @@ var _music := HSlider.new()
 var _full := CheckButton.new()
 var _painted := CheckButton.new()
 var _fade := CheckButton.new()
+var _signs := CheckButton.new()
 var _sharpness: Array[Button] = []
 var _sizes: Array[Button] = []
 var _tags: Array[Button] = []
@@ -69,7 +70,16 @@ func _ready() -> void:
 	_painted.text = "ภาพแนวภาพวาด"
 	_painted.icon = Kit.picture(&"tile_decor")
 	column.add_child(_fade)
-	for button: CheckButton in [_full, _painted, _fade]:
+	_signs.text = "ตราบอกชนิดบนอาคาร"
+	_signs.icon = Kit.glyph(&"home")
+	_signs.focus_mode = Control.FOCUS_NONE
+	BuildingSign.is_shown = Settings.read("view", "signs", true)
+	_signs.set_pressed_no_signal(BuildingSign.is_shown)
+	_signs.toggled.connect(func(on: bool) -> void:
+		Settings.write("view", "signs", on)
+		BuildingSign.is_shown = on)
+	column.add_child(_signs)
+	for button: CheckButton in [_full, _painted, _fade, _signs]:
 		button.add_theme_constant_override(&"icon_max_width", 28)
 		button.add_theme_constant_override(&"h_separation", 10)
 	_painted.focus_mode = Control.FOCUS_NONE
