@@ -76,6 +76,15 @@ var big_yards := false:
 			big_yards = true
 			_after_change()
 		big_yards = on
+## คลังจุมากขึ้น และคนเริ่มหาไม้กับหินใหม่เร็วขึ้น เปิดในเกมจริง
+var is_roomy := false:
+	set(on):
+		if on == is_roomy:
+			return
+		is_roomy = on
+		_refresh_capacity()
+		if on:
+			stock.keep_topped_up([Goods.Kind.WOOD, Goods.Kind.STONE] as Array[Goods.Kind])
 ## วางอาคารทับป่าได้ ชาวบ้านมาโค่นก่อนแล้วจึงสร้าง (Clearing) เปิดในเกมจริง
 var builds_on_trees := false
 ## ผู้เล่นวางอาคารทับหินและทางเดินได้ด้วย ชาวบ้านมาขุดและรื้อก่อน
@@ -1307,7 +1316,7 @@ func to_data() -> Dictionary:
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
-	return {"era": era, "has_levels": has_levels, "is_camp": is_camp, "quarter": quarter.cells(), "makes_room": quarter.makes_room, "squares": quarter.squares.keys(), "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
+	return {"era": era, "has_levels": has_levels, "is_camp": is_camp, "is_roomy": is_roomy, "quarter": quarter.cells(), "makes_room": quarter.makes_room, "squares": quarter.squares.keys(), "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
 		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data()), "trails": trails.to_data(), "brooks": brooks.to_data()}
 
 
@@ -1317,6 +1326,7 @@ func load_data(data: Dictionary) -> void:
 	# เมืองที่บันทึกก่อนมีเลเวลถือว่าผ่านค่ายแล้ว อาคารเดิมไม่ถอยกลับ
 	has_levels = data.get("has_levels", false)
 	is_camp = data.get("is_camp", false)
+	is_roomy = data.get("is_roomy", false)
 	buildings.clear()
 	_building_at.clear()
 	_roads.clear()
@@ -1477,8 +1487,15 @@ func _refresh_capacity() -> void:
 	for building: Building in buildings.values():
 		if building.connected and building.type != BuildingTypes.TOWN_HALL:
 			total += roundi(BuildingTypes.STORAGE.get(building.type, 0) * BuildingLevels.STORAGE[building.level])
+	if is_roomy:
+		total = roundi(total * BuildingTypes.ROOMY)
 	if total != stock.capacity:
 		stock.capacity = total
+
+
+## คลังหลังใหม่เก็บได้เพิ่มชนิดละเท่าไร
+func room_of_new_store() -> int:
+	return roundi(BuildingTypes.STORAGE[BuildingTypes.STOREHOUSE] * BuildingLevels.STORAGE[build_level(BuildingTypes.STOREHOUSE)] * (BuildingTypes.ROOMY if is_roomy else 1.0))
 
 
 ## ถนนที่เดินต่อถึงศาลากลาง

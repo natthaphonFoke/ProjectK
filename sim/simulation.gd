@@ -313,6 +313,7 @@ func go_live() -> void:
 	town.quarter.makes_room = true
 	town.builds_on_trees = true
 	town.clears_ground = true
+	town.is_roomy = true
 	clearing.enabled = true
 	town.big_yards = true
 	bonds.is_social = true

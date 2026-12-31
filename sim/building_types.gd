@@ -184,6 +184,8 @@ const STORAGE: Dictionary[StringName, int] = {
 	TOWN_HALL: 100,
 	STOREHOUSE: 100,
 }
+## คลังในเกมจริงจุมากกว่าเมืองทดสอบเท่านี้ (Town.is_roomy)
+const ROOMY := 1.5
 
 ## คำอธิบายสั้นๆ บนปุ่มก่อสร้าง
 const HINTS: Dictionary[StringName, String] = {

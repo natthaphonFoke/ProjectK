@@ -53,6 +53,8 @@ static func _chief(sim: Simulation) -> Dictionary:
 			line = "ชวนส่งคาราวานไป%s" % Region.NAMES[card.target]
 		Counsel.Kind.JOB:
 			line = "ชาวบ้านขอ%sไว้ทำงาน" % BuildingTypes.NAMES[card.target]
+		Counsel.Kind.STORE:
+			line = "%sใกล้เต็มคลัง ขอสร้างคลังเพิ่ม" % Goods.NAMES[card.goods]
 		Counsel.Kind.ROAD:
 			line = "ขอทางไป%sที่ยังไม่ติดถนน" % BuildingTypes.NAMES[card.place]
 		Counsel.Kind.PAVE:

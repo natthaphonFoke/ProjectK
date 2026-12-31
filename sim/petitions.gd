@@ -1,7 +1,7 @@
 class_name Petitions
 extends RefCounted
 ## คำร้องที่ชาวบ้านฝากหัวหน้าหมู่บ้านมาบอกเจ้าเมือง: อาคารให้สายงานที่ถนัด ทางไปบ้านที่ยังไม่ติดถนน
-## และปูทางที่เดินไปทำงานแล้วเสียเวลา ตัวใบเรื่องอยู่ใน Counsel ที่นี่คิดว่าจะขออะไรและลงมือเมื่อได้รับอนุญาต
+## ปูทางที่เดินไปทำงานแล้วเสียเวลา และคลังเพิ่มก่อนของล้น ตัวใบเรื่องอยู่ใน Counsel ที่นี่คิดว่าจะขออะไรและลงมือเมื่อได้รับอนุญาต
 
 const HOURS := Vector2(8.5, 18.0)
 ## ขอได้วันละเรื่อง และเรื่องเดิมที่ไม่ได้ให้ เงียบไปกี่วัน
@@ -10,6 +10,9 @@ const PAVE_REST := 2
 const JOB_REST := 2
 const SECONDS := 100.0
 const MOST_SITES := 2
+## ของเต็มเท่านี้ของความจุ หัวหน้าขอคลังเพิ่ม หลังแรกขอได้เสมอ หลังต่อไปต้องมีคนเพิ่มเท่านี้ต่อหลัง
+const NEARLY_FULL := 0.85
+const PEOPLE_A_STORE := 15
 ## อาคารของแต่ละสายงาน เรียงตามที่เมืองควรมีก่อน
 const PLACES: Dictionary[int, Array] = {
 	Skills.Kind.AXE: [BuildingTypes.WOODCUTTER],
@@ -59,6 +62,8 @@ func hear(is_resting: Callable) -> Dictionary:
 	if not enabled or _sim.day() < _next_day or hour < HOURS.x or hour >= HOURS.y or not _sim.raids.is_calm():
 		return {}
 	var card := road_card(is_resting)
+	if card.is_empty() and _sim.town.is_roomy:
+		card = store_card(is_resting)
 	if card.is_empty() and _sim.day() >= _next_job:
 		card = job_card(is_resting)
 	if card.is_empty() and _sim.day() >= _next_pave:
@@ -70,6 +75,33 @@ func hear(is_resting: Callable) -> Dictionary:
 		elif card.kind == Counsel.Kind.JOB:
 			_next_job = _sim.day() + JOB_REST
 	return card
+
+
+# ===== คลังใกล้เต็ม
+
+## ของที่ใกล้เต็มคลังที่สุด นับของก่อสร้างกับอาหาร
+func fullest() -> Goods.Kind:
+	var stock := _sim.town.stock
+	var best := Goods.Kind.WOOD
+	for kind: Goods.Kind in [Goods.Kind.STONE] + Goods.FOODS:
+		if stock.amount(kind) > stock.amount(best):
+			best = kind
+	return best
+
+
+## ขอคลังเพิ่มก่อนของล้นและราคาตก
+func store_card(is_resting: Callable) -> Dictionary:
+	var town := _sim.town
+	var stock := town.stock
+	var kind := fullest()
+	var stores := town.buildings.values().filter(func(building: Building) -> bool: return building.type == BuildingTypes.STOREHOUSE)
+	if stock.amount(kind) < stock.capacity * NEARLY_FULL or stores.size() >= 1 + _sim.residents().size() / PEOPLE_A_STORE or stores.any(func(store: Building) -> bool: return not store.is_done()):
+		return {}
+	var head := _sim.elder.head()
+	if head == null or is_resting.call("store") or not town.is_known(BuildingTypes.STOREHOUSE):
+		return {}
+	return {"kind": Counsel.Kind.STORE, "topic": "store", "target": BuildingTypes.STOREHOUSE, "cell": _sim.initiatives.spot_for(BuildingTypes.STOREHOUSE), "goods": kind, "people": [head.id],
+		"more": town.room_of_new_store(), "time_left": SECONDS}
 
 
 # ===== ขออาชีพ
@@ -140,6 +172,8 @@ func do_job(card: Dictionary) -> bool:
 	var site: Building = _sim.initiatives.build(card) if card.cell != Town.NOWHERE else null
 	if site == null:
 		return false
+	if card.kind == Counsel.Kind.STORE:
+		return true
 	site.keeper = card.people[0]
 	for who in _people(card):
 		_sim.memories.record(who, Memories.Kind.HEARD, BuildingTypes.NAMES[card.target])

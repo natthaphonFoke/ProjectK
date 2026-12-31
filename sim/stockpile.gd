@@ -12,6 +12,8 @@ const START: Dictionary[int, int] = {
 }
 const DEFAULT_LOW := 50
 const DEFAULT_HIGH := 100
+## ของก่อสร้างในเกมจริง เหลือต่ำกว่าส่วนนี้ของเป้าก็ออกไปหาต่อ ไม่รอจนเหลือครึ่ง
+const TOP_UP := 0.8
 ## รับของล้นคลังได้เพิ่มอีก 35% ของความจุปกติ (ไม่ล้นไม่จำกัด) เพื่อให้คนยืนรอขายส่งของได้และเกิดกองล้นหน้าคลัง
 const OVERFLOW_RATIO := 0.35
 const MIN_OVERFLOW := 16
@@ -198,6 +200,13 @@ func set_targets(kind: Goods.Kind, low: int, high: int) -> void:
 	_low[kind] = maxi(low, 0)
 	_high[kind] = maxi(high, _low[kind] + 1)
 	request(kind)
+
+
+## หาของพวกนี้มาเติมเร็วขึ้น เป้าที่ผู้เล่นตั้งเองแล้วไม่แตะ
+func keep_topped_up(kinds: Array[Goods.Kind]) -> void:
+	for kind in kinds:
+		if absf(_low[kind] * 2.0 - _high[kind]) <= 1.0 and _high[kind] > 2:
+			set_targets(kind, roundi(_high[kind] * TOP_UP), _high[kind])
 
 
 ## ผู้เล่นเพิ่งสั่งหาของชนิดนี้ ให้เริ่มเลยโดยไม่ต้องรอต่ำกว่าเป้าต่ำ เว้นแต่ถึงเป้าสูงแล้ว

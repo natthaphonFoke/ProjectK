@@ -510,6 +510,9 @@ func _propose_building() -> Dictionary:
 		choices.append(BuildingTypes.INFIRMARY)
 	if _sim.guild.enabled and _sim.heroes.count() >= GUILD_HEROES:
 		choices.append(BuildingTypes.GUILD_HALL)
+	if _sim.petitions.enabled:
+		# หัวหน้าหมู่บ้านเป็นคนขอเอง (Petitions.store_card)
+		choices.erase(BuildingTypes.STOREHOUSE)
 	for type in choices:
 		if _is_cooling(Kind.BUILDING, type):
 			continue

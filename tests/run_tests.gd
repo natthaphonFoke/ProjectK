@@ -9253,3 +9253,38 @@ func test_ground_is_cleared_before_building() -> void:
 	check(not sim.pathfinder.is_walkable(under.get_center()) and town.has_road(road[0]) and town.has_road(road[-1]), "solid now, the rest of the road stays")
 	sim.world.set_terrain(sim.world.heart + Vector2i(-8, 0), WorldMap.Terrain.WATER)
 	check(town.check_free(town.plan_free(BuildingTypes.STOREHOUSE, Vector2(sim.world.heart + Vector2i(-8, 0)), 0.0)) == Town.BuildError.BAD_TERRAIN, "water still blocks")
+
+
+## คลังในเกมจริงจุมากขึ้น คนกลับไปหาไม้ก่อนของเหลือครึ่ง ใกล้เต็มแล้วขอคลังก่อนอย่างอื่น โหลดซ้ำแล้วไม่โตซ้ำ
+func test_roomy_store_and_early_warning() -> void:
+	var sim := _open_field()
+	var stock := sim.town.stock
+	var before := stock.capacity
+	stock.set_targets(Goods.Kind.CROPS, 20, 30)
+	sim.town.is_roomy = true
+	check(stock.capacity == roundi(before * BuildingTypes.ROOMY), "half as much again: %d" % stock.capacity)
+	check(stock.high_target(Goods.Kind.WOOD) == roundi(Stockpile.DEFAULT_HIGH * BuildingTypes.ROOMY) and stock.low_target(Goods.Kind.WOOD) == roundi(stock.high_target(Goods.Kind.WOOD) * Stockpile.TOP_UP), "and wood is topped up sooner")
+	check(stock.low_target(Goods.Kind.CROPS) == 30 and stock.high_target(Goods.Kind.CROPS) == 45, "what the player set only grows with the store")
+	var copy := Simulation.from_data(sim.to_data())
+	copy.town.is_roomy = true
+	check(copy.town.stock.capacity == stock.capacity and copy.town.stock.high_target(Goods.Kind.WOOD) == stock.high_target(Goods.Kind.WOOD) and copy.town.stock.low_target(Goods.Kind.CROPS) == 30, "loading does not grow it again")
+	stock.add(Goods.Kind.WOOD, stock.capacity)
+	stock.add(Goods.Kind.STONE, stock.capacity)
+	sim.petitions.enabled = true
+	sim.elder.enabled = true
+	sim.elder.name_head(sim.villagers[0])
+	var road: Array[Vector2i] = []
+	for x in range(2, 14):
+		road.append(sim.world.heart + Vector2i(x, 0))
+	sim.town.place_road(road)
+	sim.ticks = Raids.tick_of(2, 10.0)
+	var never := func(_topic: String) -> bool: return false
+	var ask := sim.petitions.hear(never)
+	check(ask.get("kind", -1) == Counsel.Kind.STORE and ask.goods == Goods.Kind.WOOD and ask.cell != Town.NOWHERE, "the head asks for a store first: %s" % ask)
+	for i in 1 + sim.residents().size() / Petitions.PEOPLE_A_STORE:
+		var was := stock.capacity
+		check(sim.petitions.do_job(sim.petitions.store_card(never)) and sim.petitions.store_card(never).is_empty(), "one at a time")
+		sim.town.finish(sim.town.sites()[0])
+		check(stock.capacity == was + int(ask.more), "as much room as promised")
+		stock.add(Goods.Kind.WOOD, stock.capacity)
+	check(sim.petitions.store_card(never).is_empty(), "a small town does not pile up stores")

@@ -12,7 +12,7 @@ signal settled(card: Dictionary, choice: Choice, by_self: bool)
 signal met(who: Villager)
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
-enum Kind { TRADE, URGENT, WISH, FIGHT, CARAVAN, JOB, ROAD, PAVE }
+enum Kind { TRADE, URGENT, WISH, FIGHT, CARAVAN, JOB, ROAD, PAVE, STORE }
 enum Choice { YES, SELF, NO }
 
 const TASKS: Array[Villager.Task] = [Villager.Task.MEET_TRADER]
@@ -57,7 +57,7 @@ const CARAVAN_WORTH := 30
 const POOR := 3.0
 const PAY_DAYS := 6
 ## เรื่องที่ลงมือสร้างอะไรสักอย่าง ของไม่พอก็หาก่อนแล้วค่อยทำ
-const BUILDS: Array[Kind] = [Kind.URGENT, Kind.JOB, Kind.ROAD, Kind.PAVE]
+const BUILDS: Array[Kind] = [Kind.URGENT, Kind.JOB, Kind.ROAD, Kind.PAVE, Kind.STORE]
 const LIMITS: Array[int] = [20, 50, 100, 200]
 
 var enabled := false
@@ -413,7 +413,7 @@ func _call(type: StringName, about: Villager, what: String, why: String) -> bool
 
 func _build(card: Dictionary) -> bool:
 	match card.kind as Kind:
-		Kind.JOB:
+		Kind.JOB, Kind.STORE:
 			return _sim.petitions.do_job(card)
 		Kind.ROAD, Kind.PAVE:
 			return _sim.petitions.order(card)
@@ -563,7 +563,7 @@ func _settle(card: Dictionary, choice: Choice, by_self: bool) -> void:
 				is_market_open = true
 			else:
 				_sim.trade.send_home()
-		Kind.URGENT, Kind.JOB, Kind.ROAD, Kind.PAVE:
+		Kind.URGENT, Kind.JOB, Kind.ROAD, Kind.PAVE, Kind.STORE:
 			if choice == Choice.YES and not _sim.gather_for(price_of(card)).is_empty():
 				# ของยังไม่พอ ชาวบ้านไปหามาก่อน ครบเมื่อไรลงมือเลย
 				choice = Choice.SELF

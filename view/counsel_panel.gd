@@ -8,8 +8,8 @@ signal move_requested(item: Dictionary)
 
 const WIDTH := 320.0
 const REFRESH_SECONDS := 0.3
-const LINES: Array[Color] = [Kit.LINE_AMBER, Kit.LINE_RED, Kit.LINE_BROWN, Kit.LINE_RED, Kit.LINE_BLUE, Kit.LINE_GREEN, Kit.LINE_BROWN, Kit.LINE_BROWN]
-const TOPICS: Array[String] = ["เรื่องค้าขาย", "เรื่องด่วน", "ชาวบ้านขอมา", "เรื่องต่อสู้", "คาราวานค้าขาย", "ชาวบ้านขออาชีพ", "ชาวบ้านขอทาง", "ชาวบ้านขอปูทาง"]
+const LINES: Array[Color] = [Kit.LINE_AMBER, Kit.LINE_RED, Kit.LINE_BROWN, Kit.LINE_RED, Kit.LINE_BLUE, Kit.LINE_GREEN, Kit.LINE_BROWN, Kit.LINE_BROWN, Kit.LINE_AMBER]
+const TOPICS: Array[String] = ["เรื่องค้าขาย", "เรื่องด่วน", "ชาวบ้านขอมา", "เรื่องต่อสู้", "คาราวานค้าขาย", "ชาวบ้านขออาชีพ", "ชาวบ้านขอทาง", "ชาวบ้านขอปูทาง", "คลังใกล้เต็ม"]
 ## ภาพของทางแต่ละแบบ ใช้ใบเดียวกับสมุดก่อสร้าง
 const WAY_CARDS: Dictionary[Streets.Way, int] = {Streets.Way.LOGS: 1, Streets.Way.PLANKS: 6, Streets.Way.STEPS: 7, Streets.Way.COBBLE: 3}
 ## หน้าคนขอที่โชว์ได้กี่คน
@@ -81,6 +81,12 @@ static func result_text(card: Dictionary, choice: Counsel.Choice, by_self: bool)
 			if choice == Counsel.Choice.SELF:
 				return "ของยังไม่พอสร้าง%s ชาวบ้านกำลังหามาให้ครบ" % place
 			return "%sเริ่มสร้าง%sแล้ว คนที่ขอมาจะได้ทำงานที่ถนัด" % [who if by_self else "", place] if choice == Counsel.Choice.YES else ""
+		Counsel.Kind.STORE:
+			if card.get("has_no_room", false):
+				return "ยังไม่มีที่ว่างให้สร้างคลัง วางเองได้จากเมนูสร้าง"
+			if choice == Counsel.Choice.SELF:
+				return "ของยังไม่พอสร้างคลัง ชาวบ้านกำลังหามาให้ครบ"
+			return "%sเริ่มสร้างคลังแล้ว" % (who if by_self else "") if choice == Counsel.Choice.YES else ""
 		Counsel.Kind.ROAD, Counsel.Kind.PAVE:
 			if card.get("has_no_room", false):
 				return "มีของมาขวางแนวทางแล้ว ลากทางเองได้จากเมนูสร้าง"
@@ -139,6 +145,8 @@ func _fill() -> void:
 			_fill_caravan(card)
 		Counsel.Kind.JOB:
 			_fill_job(card)
+		Counsel.Kind.STORE:
+			_fill_store(card)
 		Counsel.Kind.ROAD, Counsel.Kind.PAVE:
 			_fill_road(card)
 	_time.max_value = maxf(_time_left(), 1.0)
@@ -152,9 +160,11 @@ func _time_left() -> float:
 
 func _refresh() -> void:
 	_time.value = _time_left()
-	if _shown.get("kind", -1) in [Counsel.Kind.URGENT, Counsel.Kind.JOB] and _yes:
-		Kit.fill_price(_price, _sim.counsel.price_of(_shown), 15, 0, _sim.town.stock)
-		_yes.text = "สร้างเลย" if _sim.counsel.can_do(_shown) else "หาของแล้วสร้าง"
+	if _shown.get("kind", -1) in [Counsel.Kind.URGENT, Counsel.Kind.JOB, Counsel.Kind.STORE]:
+		if _price:
+			Kit.fill_price(_price, _sim.counsel.price_of(_shown), 15, 0, _sim.town.stock)
+		if _yes:
+			_yes.text = "สร้างเลย" if _sim.counsel.can_do(_shown) else "หาของแล้วสร้าง"
 
 
 func _say(text: String, size := 14, color := Kit.INK) -> Label:
@@ -364,6 +374,19 @@ func _fill_job(card: Dictionary) -> void:
 	_say("%sถนัดใช้%s อยากเป็น%s%s" % ["%d คนนี้" % many if many > 1 else "คนนี้", Skills.NAMES[card.skill], Petitions.WORK_NAMES[card.target],
 		" แต่เมืองเรายังไม่มี%s" % place if card.have == 0 else " แต่%sที่มีอยู่คนเต็มแล้ว" % place])
 	_add_plan("สร้าง%s" % place)
+	_add_place_buttons(card)
+
+
+func _fill_store(card: Dictionary) -> void:
+	var stock := _sim.town.stock
+	_say("%sมี %d จากที่เก็บได้ %d ถ้าล้นจะขายได้ถูกลงและคนจะหยุดหา" % [Goods.NAMES[card.goods], stock.amount(card.goods), stock.capacity])
+	_say("คลังใหม่เก็บได้เพิ่มชนิดละ %d" % card.more, 13, Kit.SOFT)
+	_add_plan("สร้างคลัง")
+	_add_place_buttons(card)
+
+
+## สร้างตรงที่หาไว้ให้ ดู หรือย้ายที่ ไม่มีที่ก็ให้เลือกเอง
+func _add_place_buttons(card: Dictionary) -> void:
 	if card.cell == Town.NOWHERE:
 		_say("หาที่ติดถนนให้ไม่ได้ ช่วยเลือกที่ให้หน่อย", 13, Kit.SOFT)
 		var picks := _add_buttons([["ไว้ก่อน", Counsel.Choice.NO]])
