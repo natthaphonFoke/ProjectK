@@ -150,11 +150,8 @@ for ang in (-2.2, -1.55, -0.85, 2.75):
               (t_dir.x, t_dir.y), .40, 2.25)
     h.slit(sw, .20, 0, .14, .48, 'sand')
 
-# Tall flagpole flying the navy-and-gold City Watch pennant!
-h.bar((TCX, TCY, 3.90), (TCX, TCY, 6.28), .030, 'iron', .86, 6)
-h.solid((TCX, TCY, 6.32), .06, 'gold', lambda d: 1.25)
-h.cloth((TCX, TCY, 6.18), (TCX + .92, TCY - .14, 6.12), .36, 'roof', .14, 1.15, (0, -1, .2), 5)
-h.cloth((TCX + .04, TCY - .01, 6.03), (TCX + .74, TCY - .11, 5.99), .08, 'gold', 0, 1.22, (0, -1, .2), 4)
+# there was a flagpole here; the owner wants no flags
+unseen(lambda h: (h.bar((TCX, TCY, 3.90), (TCX, TCY, 6.28), .030, 'iron', .86, 6), h.solid((TCX, TCY, 6.32), .06, 'gold', lambda d: 1.25)))(h)
 
 # =============================================================================
 # 3. STORYTELLING PROPS (กระถางไฟคู่ กระดานประกาศจับ แผงหอก ลังเสบียง)

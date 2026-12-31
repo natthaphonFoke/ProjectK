@@ -28,7 +28,14 @@ def rampart(h,w,z,color='stone',step=.52,depth=.34):
     """a walk on top of a wall with teeth towards the outside"""
     h.quad([w.at(0,z,0),w.at(w.L,z,0),w.at(w.L,z,-depth),w.at(0,z,-depth)],'sand',.92,Z); h.slab(w,0,w.L,z-.10,z,0,.07,'sand',1.02)
     n=max(1,int(w.L/step)); [h.slab(w,w.L*(i+.5)/n-.14,w.L*(i+.5)/n+.14,z,z+.32,-.13,.05,color,R.uniform(.95,1.1)) for i in range(n)]
-def flagpole(h,x,y,z,height=.9,color='cloth',size=.62):
+@unseen
+def hidden_bar(h,*a): h.bar(*a)
+def flagpole(h,x,y,z,*a):
+    """the flag is gone, a small gold spike ends the roof"""
+    _flag(h,x,y,z,*a)
+    if z>0: h.limb([(x,y,z-.06),(x,y,z+.30)],[.05,.010],'gold',8,1.0)
+@unseen
+def _flag(h,x,y,z,height=.9,color='cloth',size=.62):
     h.bar((x,y,z),(x,y,z+height),.022,'iron'); h.solid((x,y,z+height+.03),.045,'gold')
     for i in range(4):
         u,v=i/4,(i+1)/4; f=lambda t,e:Vector((x+.02+size*t,y+.05*math.sin(t*5),z+height-.04-e*(.34*(1-.45*t))-.05*t)); h.face([f(u,0),f(v,0),f(v,1),f(u,1)],color,1.05-.1*u,Vector((0,-1,.2)),[u,v,v,u],1.0)

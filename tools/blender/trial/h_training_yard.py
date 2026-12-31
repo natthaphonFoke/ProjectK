@@ -83,14 +83,13 @@ for k in range(n_ring):
             for rz in (.34, .68):
                 h.bar((ax, ay, rz), (bx, by, rz), .030, 'plank', .92, 4)
 
-# Grand Front Timber Arena Gate Arch & Flanking Tall Heraldic Banners!
+# Grand Front Timber Arena Gate Arch & posts
 for sx in (-1.05, 1.05):
     h.block((sx, -2.68, 0), (.34, .34, .22), 'stone', 0, .96)
     h.bar((sx, -2.68, .20), (sx, -2.68, 2.95), .070, 'timber', .90, 6)
     h.solid((sx, -2.68, 3.02), .095, 'gold', lambda d: 1.28)
-    # Hanging martial crimson & knight-blue banners on the gate posts!
-    h.bar((sx, -2.68, 2.72), (sx + (0.42 if sx > 0 else -0.42), -2.68, 2.72), .028, 'timber', .90, 4)
-    h.cloth((sx + (.06 if sx > 0 else -.40), -2.72, 2.70), (sx + (.40 if sx > 0 else -.06), -2.72, 2.70), 1.15, 'cloth' if sx < 0 else 'shutter', .22)
+    # the rod of a banner that is gone (the owner wants no flags)
+    hidden_bar(h, (sx, -2.68, 2.72), (sx + (0.42 if sx > 0 else -0.42), -2.68, 2.72), .028, 'timber', .90, 4)
 # Overhead carved timber gate beam & glowing lanterns
 h.bar((-1.15, -2.68, 2.38), (1.15, -2.68, 2.38), .078, 'timber', .92, 6)
 for sx in (-1.05, 1.05):

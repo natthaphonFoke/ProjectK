@@ -84,7 +84,7 @@ func setup(sim: Simulation, bar: BuildBar, world: Node, person: PersonPanel, bui
 		{"pictures": [&"people", &"welcome"], "text": "มีบ้านว่างและอาหารพอ จะมีคนมาขออยู่ด้วย อ่านนิสัยแล้วกดรับ หรือกดศาลากลาง เลือกงาน เงิน คลัง แล้วเปิด “รับคนเอง”",
 			"done": func() -> bool: return sim.residents().size() > started or sim.migration.auto_accept},
 		{"pictures": [&"mood_4"], "text": "คลิกชาวบ้านสักคนเพื่อคุย กดดูประวัติเพื่อดูนิสัยและเรื่องราวของเขา", "done": person.is_visible_in_tree},
-		{"pictures": [&"flag_red", &"flag_blue", &"retreat"], "text": "คืนที่ 2 อาจมีหมาป่า กด Z ปักธงบุก หรือ X ธงป้องกัน ให้คนไปรวมกัน ใครล้มยังช่วยได้ทัน กด C ให้ทุกคนหลบเข้าบ้าน"},
+		{"pictures": [&"flag_red", &"flag_blue", &"retreat"], "text": "คืนที่ 2 อาจมีหมาป่า กด Z ปักจุดบุก หรือ X จุดป้องกัน ให้คนไปรวมกัน ใครล้มยังช่วยได้ทัน กด C ให้ทุกคนหลบเข้าบ้าน"},
 		{"pictures": [&"card_castle"], "text": "จากนี้ดูเป้าหมายของเมืองได้ที่มุมนี้ อยากสั่งงานเมืองให้กดที่ศาลากลาง ลืมปุ่มไหนกด F1 ขอให้เมืองนี้มีแต่เรื่องดีๆ นะ"},
 	]
 

@@ -236,6 +236,7 @@ class House(Shape):
         for i in range(n):
             for j in range(2):
                 p=lambda x,y:a.lerp(b,x)-Z*(drop*y-(cut*(1-abs(2*x-1)) if y==1 else 0)); y0,y1,x0,x1=i/n,(i+1)/n,j/2,(j+1)/2; s.face([p(x0,y0),p(x1,y0),p(x1,y1),p(x0,y1)],color,light,Vector(norm),[y0*.8,y0*.8,y1*.8,y1*.8],1)
+    @unseen
     def banner(s,w,u,v,a=.42,drop=1.0,color='cloth'):
         s.bar(w.at(u-a/2-.08,v,.14),w.at(u+a/2+.08,v,.14),.024,'iron'); s.cloth(w.at(u-a/2,v,.14),w.at(u+a/2,v,.14),drop,color,.18,1,w.n+Z*.2); s.cloth(w.at(u-a*.18,v-.26,.150),w.at(u+a*.18,v-.26,.150),.24,'gold',0,1,w.n+Z*.2,2)
     def lamp(s,w,u,v): s.bar(w.at(u,v,0),w.at(u,v,.24),.018,'iron'); c=w.at(u,v-.14,.24); s.block(c-Z*.07,(.11,.11,.15),'glass',0,1.2); s.block(c+Z*.08,(.15,.15,.035),'iron')

@@ -416,7 +416,7 @@ static func activity(villager: Villager) -> String:
 		Villager.Task.FIGHT:
 			return "กำลังสู้"
 		Villager.Task.MUSTER:
-			return "ยืนประจำที่ธง"
+			return "ยืนประจำจุด"
 		Villager.Task.FLEE:
 			return "กำลังหนีกลับบ้าน"
 		Villager.Task.HIDE:

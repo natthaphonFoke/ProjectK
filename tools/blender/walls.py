@@ -6,7 +6,8 @@ import math, os, random, sys
 import bpy
 import dabs, levels as L
 from levels import V, bush, cone, hip, roof, gab, puff, berry, dabs, long
-from wall_ideas import archway, lamp, beacon, pennant
+from wall_ideas import archway, lamp, beacon, pennant as _pennant
+pennant=dabs.unseen(_pennant)
 L.M.clear(); model=L.model; STONE_BALL=(dabs.ICO1[0],dabs.ICO1[1]); Q=random.Random(23); TAU=math.tau; Z=V(0,0,1); U=Q.uniform
 # ---------- small parts
 def rubble(h,x0,x1,y0,y1,z,taper=.0,sides=(0,1,3),big=.21,top=True):
@@ -47,6 +48,7 @@ def crenels(h,x0,x1,y0,y1,z,sides=(0,1,2,3),step=.50,t=.16,H=.30,color='sand'):
 def buttress(h,x,y,z,w=.36,d=.40):
     h.stone_box(x-w/2,x+w/2,y-d,y,0,z*.55,'sand',4,None,.0); h.stone_box(x-w/2+.03,x+w/2-.03,y-d*.68,y,z*.55,z,'sand',3)
     for a,b,c,e in((w/2,d,z*.55,.10),(w/2-.03,d*.68,z,.22)): h.quad([V(x-a-.02,y-b-.02,c),V(x+a+.02,y-b-.02,c),V(x+a+.02,y,c+e),V(x-a-.02,y,c+e)],'stone',1.06,V(0,-.6,.8)); [h.face([V(x+s*a,y-b,c),V(x+s*a,y,c+e),V(x+s*a,y,c)],'sand',.9,V(s,0,0)) for s in(-1,1)]
+@dabs.unseen
 def flag(h,x,y,z,w=.40,l=1.0,cols=('shutter',),emblem=True):
     """a long banner with a split tail on a pole"""
     n=len(cols); h.bar((x-w/2-.07,y,z),(x+w/2+.07,y,z),.024); 
@@ -195,6 +197,7 @@ def round_tower(h,s,x,r,z,top,cone_top,n=16):
     for k in range(n): a=TAU*k/n; h.block((x+(r+.05)*math.cos(a),(r+.05)*math.sin(a),z-.18),(.22,.12,.18),'sand',a,U(.9,1.05))
     C=s['tower'](h,x,0,r+.13,z,top,n,'sand',4); s['band'](h,x,0,r+.13,z-.02,.09,.04,n,'sand'); [h.slit(C[k],C[k].L/2,(top-z)*.16,.18,.40,'stone') for k in range(0,n,2)]
     cone(h,x,0,r+.15,top-.02,cone_top,'shingle',n,.12); pennant(h,x,0,cone_top+.18,'cloth',.75); return W
+@dabs.unseen
 def bunting(h,a,b,sag=.28,n=7):
     a,b=V(*a),V(*b); p=lambda t:a.lerp(b,t)-Z*sag*math.sin(math.pi*t)
     for i in range(n): u,v=p(i/n),p((i+1)/n); h.bar(u,v,.010,'timber'); m=u.lerp(v,.5); d=(v-u)*.36; h.face([m-d,m+d,m-Z*.24],('cloth','gold','shutter','plaster')[i%4],1.08,V(0,-1,0))
@@ -213,12 +216,12 @@ def _(h,s):
 def _(h,s): W=round_tower(h,s,0,.66,4.6,5.5,7.0,14); [h.slit(W[j],W[j].L/2,z,.12,.44,'stone') for j,z in((9,1.2),(10,2.5),(11,3.7))]; h.ivy(W[8],.15,3.2,.25,8,.07); flag(h,.02,-.74,3.45,.34,.95,('shutter','plaster','cloth'),False); lamp(h,.62,-.62,4.6); flowers(h,-.8,.8,-.95,4)
 @model('w3_archer',*CLAY)
 def _(h,s):
-    # wide and open: teeth all round, no roof, a banner in the middle
+    # wide and open: teeth all round, no roof
     n=18; r=1.18; W=s['tower'](h,0,0,r,0,2.25,n,'sand',7); s['band'](h,0,0,r,0,.28,.09,n,'stone')
     for k in range(n): a=TAU*k/n; h.block(((r+.05)*math.cos(a),(r+.05)*math.sin(a),2.05),(.24,.14,.20),'sand',a,U(.9,1.05))
     C=s['tower'](h,0,0,r+.15,2.22,2.52,n,'sand',2); s['band'](h,0,0,r+.15,2.20,.08,.04,n,'sand'); h.face([V((r+.14)*math.cos(TAU*k/n),(r+.14)*math.sin(TAU*k/n),2.40) for k in range(n)],'plank',.95,Z)
     for k in range(n//2+3): a=TAU*k/(n//2+3); h.block(((r+.05)*math.cos(a),(r+.05)*math.sin(a),2.50),(.22,.40,.36),'sand',a,U(.94,1.06)); h.block(((r+.05)*math.cos(a),(r+.05)*math.sin(a),2.86),(.28,.46,.05),'stone',a,1.05)
-    [h.slit(W[j],W[j].L/2,1.15,.13,.50,'stone') for j in(11,13,15)]; h.bar((0,.2,2.4),(0,.2,4.0),.045); pennant(h,0,.2,3.2,'cloth',.95); h.barrel(-.55,.2,.17,.40); [h.bar((-.55+U(-.07,.07),.2+U(-.07,.07),2.6),(-.55+U(-.15,.15),.2+U(-.12,.12),3.15),.013,'sand') for _ in range(7)]; h.barrel(.55,.1,.16,2.75)
+    [h.slit(W[j],W[j].L/2,1.15,.13,.50,'stone') for j in(11,13,15)]; dabs.unseen(lambda h:h.bar((0,.2,2.4),(0,.2,4.0),.045))(h); pennant(h,0,.2,3.2,'cloth',.95); h.barrel(-.55,.2,.17,.40); [h.bar((-.55+U(-.07,.07),.2+U(-.07,.07),2.6),(-.55+U(-.15,.15),.2+U(-.12,.12),3.15),.013,'sand') for _ in range(7)]; h.barrel(.55,.1,.16,2.75)
     flag(h,.0,-1.40,2.12,.40,.98,('shutter','plaster','cloth'),False); h.ivy(W[10],.2,1.9,.3,7,.07); roses(h,-.85,-.92,.2,1.2,9,.2); flowers(h,-1.1,1.1,-1.35,5)
 # ================= the doors of each gate: shut, open, broken
 def leaves(h,w,H,y,n=5):

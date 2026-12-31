@@ -10,6 +10,12 @@ def ball_of(level):
     bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=level,radius=1); r=([v.co.copy() for v in bm.verts],[[v.index for v in f.verts] for f in bm.faces]); bm.free(); return r
 ICO1,ICO2=ball_of(1),ball_of(2)
 LEG,HEAD=.22,.24   # what moves: leaf.gdshader swings the legs and lowers the head, by the weight kept in the random number
+def unseen(draw):
+    """draws a thing and takes it away again: the owner wants no flags anywhere, and the dice of the things after it stay the same"""
+    def run(h,*a,**k):
+        lists=[(l,len(l)) for l in(h.v,h.f,h.uv,h.w,h.n)]; draw(h,*a,**k)
+        for l,n in lists: del l[n:]
+    return run
 class Shape:
     colors=[]; soft=False   # soft: small things seen close, with round edges and more sides
     def __init__(s,name): s.name=name; s.v,s.f,s.uv,s.w,s.n=[],[],[],[],[]; s.q={}; s.z={}; s.part=0; s.hip=.4; s.neck=((0,0,0),1)   # q: corners of round dabs, z: sizes of dabs that face the camera

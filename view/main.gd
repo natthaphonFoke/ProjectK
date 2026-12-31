@@ -770,7 +770,7 @@ func _watch_eras() -> void:
 		_messages.note("กองทัพผู้บุกรุกจะมาพรุ่งนี้", "ข่าวด่วน: กองทัพก็อบลินกับยักษ์เห็นปราสาทของเราแล้ว จะมาถึงวันพรุ่งนี้ %d:00" % int(Siege.HOUR), Kit.BAD))
 	sim.siege.began.connect(func(count: int) -> void:
 		_news.announce(Announcer.Kind.DANGER, "ผู้บุกรุก %d ตัว" % count, "ศึกใหญ่เริ่มแล้ว")
-		_messages.note("ศึกใหญ่เริ่มแล้ว %d ตัว" % count, "ศึกใหญ่เริ่มแล้ว! ผู้บุกรุก %d ตัว ปักธงบุกหรือธงป้องกันเพื่อรวมคน" % count, Kit.BAD))
+		_messages.note("ศึกใหญ่เริ่มแล้ว %d ตัว" % count, "ศึกใหญ่เริ่มแล้ว! ผู้บุกรุก %d ตัว ปักจุดบุกหรือจุดป้องกันเพื่อรวมคน" % count, Kit.BAD))
 	sim.siege.ended.connect(func(beaten: int) -> void:
 		_news.announce(Announcer.Kind.SUCCESS, "ล้มผู้บุกรุกได้ %d ตัว" % beaten, "ผ่านศึกใหญ่แล้ว")
 		_messages.post("★ ผ่านศึกใหญ่แล้ว! ล้มได้ %d ตัว" % beaten, Kit.TITLE))

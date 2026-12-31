@@ -518,9 +518,9 @@ func hint_text() -> String:
 	if tool == Tool.FLAG_ATTACK:
 		return "คลิกที่จะให้บุก คนจะไล่ตามผู้บุกรุกในกรอบ"
 	if tool == Tool.FLAG_POST:
-		return "คลิกย่านที่ให้ฮีโร่ลาดตระเวน (%d/%d) คลิกธงเดิมเพื่อถอน" % [sim.heroes.posts.size(), Heroes.MAX_POSTS]
+		return "คลิกย่านที่ให้ฮีโร่ลาดตระเวน (%d/%d) คลิกจุดเดิมเพื่อถอน" % [sim.heroes.posts.size(), Heroes.MAX_POSTS]
 	if tool == Tool.FLAG_DEFEND:
-		return "คลิกที่จะให้ป้องกัน คนจะยืนรอบธงและสู้ในกรอบ"
+		return "คลิกที่จะให้ป้องกัน คนจะยืนรอบจุดนั้นและสู้ในกรอบ"
 	if tool == Tool.DECOR and building_type == Decor.WELL:
 		return "%sบ้านที่จะเริ่มมีน้ำใช้ %d หลัง\n%s" % [_shift_text(), sim.water.homes_helped(_hover).size(), _turn_hint()]
 	if tool == Tool.DECOR:

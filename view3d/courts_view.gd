@@ -4,7 +4,7 @@ extends StreetsView
 ## โมเดลจาก tools/blender/courts.py
 
 const COURT_FILE := preload("res://assets/models/courts.glb")
-const LINKS: Dictionary[Courts.Link, StringName] = {Courts.Link.WASH: &"c_wash", Courts.Link.FLAGS: &"c_flags", Courts.Link.VINES: &"c_vines"}
+const LINKS: Dictionary[Courts.Link, StringName] = {Courts.Link.WASH: &"c_wash", Courts.Link.FLAGS: &"c_vines", Courts.Link.VINES: &"c_vines"}
 ## ลานที่ที่นั่งเป็นม้านั่งแยกชิ้น แบบอื่นมีที่นั่งในตัว
 const BENCHED: Array[Courts.Feature] = [Courts.Feature.WELL, Courts.Feature.HERBS, Courts.Feature.BOARD, Courts.Feature.FOUNTAIN]
 const BY_WALL: Array[StringName] = [&"q_planter", &"q_urn", &"q_barrels", &"q_seat", &"q_pots", &"q_planter", &"q_topiary", &"q_crates"]
@@ -98,12 +98,6 @@ func _furnish(court: Courts.Court) -> void:
 			if HomeSite.is_home(_sim.town, cell + step):
 				_add(BY_WALL[HomePlan.pick(cell, BY_WALL.size())], Vector2(cell) + Vector2(step) * (0.42 if court.seats.has(cell) else 0.34), Plot.heading_to(-Vector2(step)), 0.0)
 				break
-	# ธงราวพาดท้ายลาน
-	var back := Plot.front_of(yaw) * -1.36
-	var side := Plot.side_of(yaw)
-	if [-1, 0, 1].all(func(i: int) -> bool: return Vector2i((spot + back.normalized() + side * i).round()) in court.cells):
-		for i in [-0.5, 0.5]:
-			_add(&"c_flags", spot + back + side * i, yaw, 0.0)
 
 
 ## ลานของค่ายยังไม่มีแปลงขอบหิน ม้านั่ง หรือโคม มีแค่บ่อน้ำขอนไม้ ท่อนซุงนั่ง และต้นไม้

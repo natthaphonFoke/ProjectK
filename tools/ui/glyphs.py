@@ -61,11 +61,11 @@ def heart(p, color, x, y, r):
 
 
 def flag(p, color, light):
-    p.line(WOOD, 7, (26, 12), (26, 90))
-    wave = [(30 + 56 * i / 12, 4 * math.sin(i / 12 * math.tau)) for i in range(13)]
-    p.poly(color, *[(x, 18 + w) for x, w in wave], (78, 38), *[(x, 58 + w) for x, w in wave[::-1]])
-    p.disc(GOLD, 26, 11, 6)
-    star(p, light, 52, 37, 12)
+    """โล่กลมบนเสา เหมือนจุดคำสั่งที่ปักในเมือง"""
+    p.line(WOOD, 9, (50, 40), (50, 93))
+    p.disc(GOLD if color != GOLD else WHITE, 50, 39, 33)
+    p.disc(color, 50, 39, 25)
+    star(p, light, 50, 39, 15)
 
 
 def bust(p, x, y, k, coat, hair):
@@ -150,7 +150,7 @@ def next_(p):
 def festival(p):
     p.arc(WOOD, 5, 50, -26, 68, 48, 132)
     for x, y, color in ((18, 32, RED), (39, 40, GOLD), (61, 40, BLUE), (82, 32, GREEN)):
-        p.poly(color, (x - 11, y - 1), (x + 11, y - 1), (x, y + 28))
+        p.disc(color, x, y + 13, 9, 12)
     star(p, GOLD, 50, 82, 12)
 
 

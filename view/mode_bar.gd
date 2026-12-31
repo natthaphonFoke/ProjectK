@@ -45,10 +45,10 @@ func setup(controller: BuildController, build_bar: BuildBar) -> void:
 	_add(-1, 0, &"save", Kit.glyph(&"save"), "บันทึก", "บันทึก โหลด และเมืองใหม่")
 	_add(-1, 0, &"settings", Kit.glyph(&"settings"), "ตั้งค่า", "เสียง ภาพ และขนาดปุ่ม")
 	_add(-1, 0, &"home", Kit.glyph(&"home"), "กลางเมือง", "กลับกลางเมือง (Home)")
-	_add(Mode.ADVENTURE, 0, &"attack", Kit.glyph(&"flag_red"), "ธงบุก", "ธงบุก (Z)\nคนที่แข็งแรงไปรวมที่ธงแล้วไล่ตามผู้บุกรุก", "Z")
-	_add(Mode.ADVENTURE, 0, &"defend", Kit.glyph(&"flag_blue"), "ธงป้องกัน", "ธงป้องกัน (X)\nคนที่แข็งแรงมายืนเฝ้ารอบธง ไม่ไล่ตามไปไกล", "X")
+	_add(Mode.ADVENTURE, 0, &"attack", Kit.glyph(&"flag_red"), "จุดบุก", "จุดบุก (Z)\nคนที่แข็งแรงไปรวมที่จุดนั้นแล้วไล่ตามผู้บุกรุก", "Z")
+	_add(Mode.ADVENTURE, 0, &"defend", Kit.glyph(&"flag_blue"), "จุดป้องกัน", "จุดป้องกัน (X)\nคนที่แข็งแรงมายืนเฝ้ารอบจุดนั้น ไม่ไล่ตามไปไกล", "X")
 	_add(Mode.ADVENTURE, 0, &"retreat", Kit.glyph(&"retreat"), "ถอย", "ถอย (C)\nทุกคนหลบเข้าบ้าน ไม่มีใครสู้", "C")
-	_add(Mode.ADVENTURE, 1, &"post", Kit.glyph(&"flag_gold"), "ธงเฝ้าย่าน", "", "V")
+	_add(Mode.ADVENTURE, 1, &"post", Kit.glyph(&"flag_gold"), "จุดเฝ้าย่าน", "", "V")
 	for name in ORDERS:
 		cards[name].pressed.connect(_order.bind(name))
 	cards[&"post"].pressed.connect(_choose_flag.bind(&"post"))
@@ -140,7 +140,7 @@ func _follow_tool() -> void:
 	_refresh()
 
 
-## กดธงที่ปักอยู่คือเก็บธง
+## กดธงที่ปักอยู่คือยกเลิกจุด
 func _order(name: StringName) -> void:
 	var battle := _controller.sim.battle
 	if battle.order == ORDERS[name]:
@@ -160,11 +160,11 @@ func _refresh() -> void:
 	var order := _controller.sim.battle.order
 	for name in ORDERS:
 		cards[name].is_picked = order == ORDERS[name] or (FLAGS.has(name) and _controller.tool == FLAGS[name])
-		cards[name].rename("เก็บธง" if order == ORDERS[name] else {&"attack": "ธงบุก", &"defend": "ธงป้องกัน", &"retreat": "ถอย"}[name])
+		cards[name].rename("ยกเลิกจุด" if order == ORDERS[name] else {&"attack": "จุดบุก", &"defend": "จุดป้องกัน", &"retreat": "ถอย"}[name])
 	var has_hero := _controller.sim.heroes.count() > 0
 	cards[&"post"].is_picked = _controller.tool == BuildController.Tool.FLAG_POST
 	cards[&"post"].set_locked(not has_hero)
-	cards[&"post"].tooltip_text = "ธงเฝ้าย่าน (V)\n%s" % ("ฮีโร่แบ่งกันลาดตระเวนรอบธงนี้ ปักได้ 4 ที่" if has_hero else "ต้องมีฮีโร่ในเมืองก่อน")
+	cards[&"post"].tooltip_text = "จุดเฝ้าย่าน (V)\n%s" % ("ฮีโร่แบ่งกันลาดตระเวนรอบจุดนี้ ปักได้ 4 ที่" if has_hero else "ต้องมีฮีโร่ในเมืองก่อน")
 	_button.is_pointed = _build_bar.is_pointing and mode != Mode.BUILD
 
 ## แถวของโหมดนี้ลอยขึ้นมา แถวอื่นซ่อน

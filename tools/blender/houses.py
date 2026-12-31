@@ -419,12 +419,12 @@ h.solid((0,0,5.06),(.12,.12,.14),'gold'); h.cloth((.06,0,5.42),(.72,0,5.38),.34,
 h=House('q_festpost'); h.block((0,0,0),(.24,.24,.10),'stone',.3); h.bar((0,0,0),(0,0,2.75),.045); h.solid((0,0,2.80),(.07,.07,.08),'gold'); h.bar((0,0,2.35),(0,-.30,2.42),.018,'iron'); h.block((0,-.30,2.12),(.15,.15,.20),'glass',0,1.2); h.block((0,-.30,2.32),(.19,.19,.04),'iron')
 for k in range(7): a=TAU*k/7; h.solid((.07*math.cos(a),.07*math.sin(a),2.60+.05*(k%2)),(.055,.055,.05),('bloom','leaf','gold')[k%3],lambda d:.85+.2*d.z,ICO1)
 h.done()
-# from the top of the pole (0,0,4.3) to a post five units away along X
+# a garland of leaves and lanterns from the top of the pole (0,0,4.3) to a post five units away along X
 h=House('q_bunting'); L=5.0; line=lambda t:Vector((L*t,0,4.30+(2.62-4.30)*t-.85*4*t*(1-t)*.5)); [h.bar(line(i/14),line((i+1)/14),.012,'plaster') for i in range(14)]
 for i in range(15):
     t=(i+.7)/15.6; c=line(t); d=(line(t+.01)-line(t-.01)).normalized()*.13
     if i%5==4: h.bar(c,c-Z*.10,.010,'iron'); h.solid(c-Z*.22,(.12,.12,.13),'glass',lambda d:1.15,ICO1)
-    else: h.face([c-d,c+d,c+d*.05-Z*.30,c-d*.05-Z*.30],('cloth','gold','shutter','bloom','plaster')[i%5 if i%5<4 else 4],1.05,Vector((0,-1,.2)),[0,0,.8,.8],1.0)
+    else: [h.dab(c+Vector((R.uniform(-.13,.13),R.uniform(-.05,.05),R.uniform(-.09,.04))),(0,-1,.4),.075,.045,('leaf','leaf','leaf','bloom')[k],R.uniform(.8,1.1),(0,-.6,.8),None,6,.2) for k in range(4)]
 h.done()
 h=House('q_feast'); table(0,0,0); h.solid((-.05,.06,.58),(.17,.12,.09),'gold',lambda d:.75+.3*d.z,ICO2); h.limb([(.18,.0,.52),(.18,.0,.55)],[.13,.15],'plaster',9,1.0)
 for k in range(5): a=TAU*k/5; h.solid((.18+.06*math.cos(a),.06*math.sin(a),.60),(.045,.045,.045),('cloth','gold','leaf')[k%3],lambda d:.85+.2*d.z,ICO1)
@@ -447,7 +447,13 @@ def rampart(h,w,z,color='stone',step=.52,depth=.34):
     """a walk on top of a wall with teeth towards the outside"""
     h.quad([w.at(0,z,0),w.at(w.L,z,0),w.at(w.L,z,-depth),w.at(0,z,-depth)],'sand',.92,Z); h.slab(w,0,w.L,z-.10,z,0,.07,'sand',1.02)
     n=max(1,int(w.L/step)); [h.slab(w,w.L*(i+.5)/n-.14,w.L*(i+.5)/n+.14,z,z+.32,-.13,.05,color,R.uniform(.95,1.1)) for i in range(n)]
-def flagpole(h,x,y,z,height=.9,color='cloth',size=.62):
+def spike(h,x,y,z,l=.30): h.limb([(x,y,z-.06),(x,y,z+l)],[.05,.010],'gold',8,1.0)
+def flagpole(h,x,y,z,*a):
+    """the flag is gone, a small gold spike ends the roof"""
+    _flag(h,x,y,z,*a)
+    if z>0: spike(h,x,y,z)
+@dabs.unseen
+def _flag(h,x,y,z,height=.9,color='cloth',size=.62):
     h.bar((x,y,z),(x,y,z+height),.022,'iron'); h.solid((x,y,z+height+.03),.045,'gold')
     for i in range(4):
         u,v=i/4,(i+1)/4; f=lambda t,e:Vector((x+.02+size*t,y+.05*math.sin(t*5),z+height-.04-e*(.34*(1-.45*t))-.05*t)); h.face([f(u,0),f(v,0),f(v,1),f(u,1)],color,1.05-.1*u,Vector((0,-1,.2)),[u,v,v,u],1.0)
@@ -630,9 +636,11 @@ for z,r in((.62,.34),(1.10,.26),(1.47,.18)):
     h.solid((0,0,z),(r*.90,r*.90,r*.84),'leaf',lambda d:.42+.18*d.z,ICO2)
     for i in range(int(330*r)): d=Vector((R.gauss(0,1),R.gauss(0,1),R.gauss(0,1))).normalized(); h.dab(Vector((0,0,z))+Vector((d.x*r,d.y*r,d.z*r*.94)),d+Z*.15,.062,.045,'bloom' if i%17==0 else 'leaf',.60+.40*d.z,d+Z*.3,None,6,.25)
 h.done()
-h=House('q_banner'); h.block((0,0,0),(.46,.46,.12),'stone',.2); h.block((0,0,.12),(.30,.30,.10),'stone',.6,1.05); h.bar((0,0,.2),(0,0,2.72),.042,'timber',1,7); h.solid((0,0,2.80),(.085,.085,.11),'gold',lambda d:.85+.25*d.z,ICO2)
-h.bar((-.40,-.03,2.52),(.40,-.03,2.52),.026); [h.solid((x,-.03,2.52),(.045,.045,.045),'gold',lambda d:1,ICO1) for x in(-.42,.42)]
-h.cloth((-.34,-.06,2.50),(.34,-.06,2.50),1.45,'cloth',.30); h.cloth((-.13,-.075,2.18),(.13,-.075,2.18),.52,'gold',.16,1.05,(0,-1,.2),2); h.cloth((-.34,-.07,2.50),(.34,-.07,2.50),.09,'gold',0,1.05,(0,-1,.2),1); h.done()
+h=House('q_banner'); h.block((0,0,0),(.50,.50,.14),'stone',.2); h.block((0,0,.14),(.34,.34,.12),'stone',.6,1.05); h.bar((0,0,.2),(0,0,2.05),.060,'timber',1,8); h.solid((0,0,2.10),(.085,.085,.085),'gold',lambda d:.85+.25*d.z,ICO2)
+# the round shield of the town on a post
+q=lambda r,o,k,n=24:Vector((r*math.cos(TAU*k/n),-o,1.55+r*math.sin(TAU*k/n)))
+h.limb([(0,.02,1.55),(0,-.10,1.55)],[.46,.46],'gold',24,1.0); h.face([q(.46,.10,k) for k in range(24)],'gold',1.0,(0,-1,0)); h.face([q(.38,.112,k) for k in range(24)],'cloth',1.05,(0,-1,0)); h.face([q(.46,-.02,k) for k in range(24)],'timber',.9,(0,1,0))
+h.face([Vector((x,-.122,z)) for x,z in((-.07,1.20),(.07,1.20),(.07,1.90),(-.07,1.90))],'gold',1.05,(0,-1,0)); h.face([Vector((x,-.124,z)) for x,z in((-.35,1.48),(.35,1.48),(.35,1.62),(-.35,1.62))],'gold',1.05,(0,-1,0)); h.solid((0,-.14,1.55),(.12,.07,.12),'gold',lambda d:.9+.2*d.z,ICO2); h.done()
 # a stone keeper with a lantern and a staff, watching over the town
 h=House('q_statue')
 for z,a,b in((0,1.06,.16),(.16,.86,.14)): h.block((0,0,z),(a,a,b),'stone',0,.95)
@@ -668,9 +676,8 @@ for x in(-.78,.78):
 A=[(.78*math.cos(math.pi*(1-t/10)),0,2.10+.46*math.sin(math.pi*t/10)) for t in range(11)]; h.limb(A,[.062]*11,'timber',8,1.0)
 h.bar((-.92,0,2.10),(.92,0,2.10),.045,'timber',1,7); [h.solid((x,0,2.10),(.06,.06,.06),'gold',lambda d:.9+.2*d.z,ICO1) for x in(-.95,.95)]
 h.solid((0,0,2.64),(.085,.085,.10),'gold',lambda d:.85+.25*d.z,ICO2)
-silks=['bloom','gold','shutter','plaster','bloom']
-for i,c in enumerate(silks): x=-.62+i*.31; h.cloth((x-.145,-.055,2.09),(x+.145,-.055,2.09),(.42,.60,.40,.60,.42)[i],c,.12,1.05,(0,-1,.2),4)
-for x,c in((-.70,'shutter'),(.70,'cloth')): h.cloth((x-.02,-.10,2.06),(x+.02+(.16 if x<0 else -.16),-.13,2.06),1.55,c,.10,1.0,(0,-1,.2),6); h.cloth((x-.02,.10,2.06),(x+.02+(.16 if x<0 else -.16),.13,2.06),1.40,'plaster',.10,1.0,(0,1,.2),6)
+# one piece of silk, drawn aside like a curtain
+for x in(-1,1): h.cloth((x*.74,-.055,2.09),(0,-.055,2.09),.46,'bloom',.22,1.05,(0,-1,.2),5); h.cloth((x*.76,-.07,2.09),(x*.56,-.07,2.09),1.30,'bloom',.0,.98,(0,-1,.2),7); h.limb([(x*.66,-.09,1.22),(x*.66,-.09,1.29)],[.11,.11],'gold',8,1.0)
 for x in(-.40,0,.40): z=2.10+.46*math.sin(math.acos(max(-1,min(1,x/.78)))); h.bar((x,0,z),(x,0,z-.20),.008,'iron'); h.block((x,0,z-.34),(.10,.10,.14),'glass',.3,1.2); h.block((x,0,z-.21),(.13,.13,.03),'iron',.3)
 for x in(-.80,.80): h.shrub(x*.98,.26,.16,9,'bloom'); h.shrub(x*1.0,-.26,.13,8,'gold')
 h.done()

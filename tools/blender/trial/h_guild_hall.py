@@ -115,11 +115,9 @@ warm_lamp(PG[0], PG[0].L - .26, 1.44)
 
 # Giant Golden Guild Emblem centered proudly on front projection upper timber facade!
 guild_emblem(PW[0], PW[0].L / 2, .82)
-# Twin Crimson-and-Gold Guild Banners hanging cleanly from PW[0] flanking the doorway!
+# The rods of two banners that are gone (the owner wants no flags), kept unseen for the dice; they were from PW[0] flanking the doorway!
 for bu in (.22, PW[0].L - .22):
-    h.bar(PW[0].at(bu - .17, .12, .08), PW[0].at(bu + .17, .12, .08), .020, 'iron', .84, 5)
-    h.cloth(PW[0].at(bu - .15, .12, .09), PW[0].at(bu + .15, .12, .09), 1.05, 'cloth', .16, 1.08, PW[0].n + Z * .2, 4)
-    h.cloth(PW[0].at(bu - .06, -.16, .098), PW[0].at(bu + .06, -.16, .098), .26, 'gold', 0, 1.22, PW[0].n + Z * .2, 2)
+    hidden_bar(h, PW[0].at(bu - .17, .12, .08), PW[0].at(bu + .17, .12, .08), .020, 'iron', .84, 5)
 
 # Dormers flanking the front cross-gable + back dormer + stone hearth chimney
 h.dormer(-1.82, -1.16, -0.18, 4.02, .62, .50, False)

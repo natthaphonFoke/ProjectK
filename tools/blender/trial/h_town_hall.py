@@ -235,12 +235,10 @@ for u in (.84, 1.98):
 for u in (.72, 1.84, 2.98, 4.10):
     wide_manor_window(WM[2], u, .52, .48, .66, True, True)
 
-# Twin Town Hall crimson-and-gold civic banners mounted cleanly on the outer front arcade piers!
+# The rods of two banners that are gone (the owner wants no flags), kept unseen for the dice; they were on the outer front arcade piers!
 for bu in (.18, (ARC_X1 - ARC_X0) - .18):
-    h.bar(ARC_FRONT.at(bu - .15, 1.84, .06), ARC_FRONT.at(bu + .15, 1.84, .06), .020, 'iron', .82, 5)
-    h.bar(ARC_FRONT.at(bu, 1.84, 0), ARC_FRONT.at(bu, 1.84, .06), .016, 'iron', .82, 4)
-    h.cloth(ARC_FRONT.at(bu - .13, 1.84, .065), ARC_FRONT.at(bu + .13, 1.84, .065), .92, 'cloth', .14, 1.06, ARC_FRONT.n + Z * .2, 4)
-    h.cloth(ARC_FRONT.at(bu - .055, 1.56, .073), ARC_FRONT.at(bu + .055, 1.56, .073), .22, 'gold', 0, 1.18, ARC_FRONT.n + Z * .2, 2)
+    hidden_bar(h, ARC_FRONT.at(bu - .15, 1.84, .06), ARC_FRONT.at(bu + .15, 1.84, .06), .020, 'iron', .82, 5)
+    hidden_bar(h, ARC_FRONT.at(bu, 1.84, 0), ARC_FRONT.at(bu, 1.84, .06), .016, 'iron', .82, 4)
 
 # =============================================================================
 # 3. STEEP PURPLE L-SHAPED ROOFS, ATTIC WINDOWS, DORMERS & CHIMNEYS
@@ -272,7 +270,7 @@ iron_finial(2.58, 0.67, MRIDGE + .02, .65)
 iron_finial(-2.60, 0.67, MRIDGE + .02, .62)
 
 # =============================================================================
-# 4. CIVIC BELL CUPOLA, TOWN CLOCK & FLAG (หอระฆังเล็ก + นาฬิกา + ธงศาลากลาง)
+# 4. CIVIC BELL CUPOLA, TOWN CLOCK (หอระฆังเล็ก + นาฬิกา)
 # =============================================================================
 CX, CY = -0.82, 0.67
 CZ0 = MRIDGE - .28
@@ -297,9 +295,6 @@ h.limb([(CX, CY, CZ0 + .82), (CX, CY, CZ0 + .92), (CX, CY, CZ0 + 1.12), (CX, CY,
 h.solid((CX, CY, CZ0 + .80), .046, 'iron', lambda d: .75)
 h.block((CX, CY, CZ0 + 1.34), (.94, .94, .08), 'timber', 0, .90)
 h.spire(CX, CY, .44, CZ0 + 1.42, CZ0 + 2.48, 4, .12, 'roof', math.pi / 4, .12)
-# Flowing crimson-and-gold Town Hall civic pennant flag!
-h.cloth((CX, CY, CZ0 + 2.80), (CX + .62, CY - .08, CZ0 + 2.75), .28, 'cloth', .12, 1.14, (0, -1, .2), 4)
-h.cloth((CX + .02, CY - .008, CZ0 + 2.70), (CX + .46, CY - .06, CZ0 + 2.67), .07, 'gold', 0, 1.22, (0, -1, .2), 3)
 
 # =============================================================================
 # 5. STORYTELLING PROPS & GREENERY (กระบะหินดอกไม้ ม้านั่งไม้ เถาวัลย์ พุ่มไม้)

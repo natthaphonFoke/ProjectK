@@ -1,10 +1,10 @@
 class_name FlagView
 extends Node3D
-## ธงคำสั่งที่ผู้เล่นปัก สีบอกคำสั่ง ผ้าสะบัดตามลม
+## จุดคำสั่งที่ผู้เล่นปัก เป็นโล่บนเสา สีบอกคำสั่ง
 
 const COLORS: Dictionary[int, Color] = {
 	Battle.Order.DEFEND: Color("4f86c6"), Battle.Order.ATTACK: Color("d8483c"), Battle.Order.RETREAT: Color("f3ead2")}
-const SIZE := 1.2
+const SIZE := 1.0
 
 var _cloth: MultiMeshInstance3D
 var _ring := MarksView.new(0.05)

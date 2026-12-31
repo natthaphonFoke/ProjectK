@@ -40,17 +40,17 @@ const RUIN := &"ruin"
 
 const NAMES: Dictionary[StringName, String] = {
 	FLOWERS: "แปลงดอกไม้", SEAT: "ม้านั่ง", LAMP: "โคมไฟ", TREE: "ต้นไม้ดอก",
-	TOPIARY: "ไม้ตัดแต่ง", BANNER: "ธงเมือง", WELL: "บ่อน้ำ", STATUE: "รูปปั้นผู้เฝ้าเมือง",
+	TOPIARY: "ไม้ตัดแต่ง", BANNER: "เสาโล่ตราเมือง", WELL: "บ่อน้ำ", STATUE: "รูปปั้นผู้เฝ้าเมือง",
 	FENCE_WOOD: "รั้วไม้", FENCE_STONE: "รั้วหิน", PLANTER: "สวนดอกไม้ขอบหิน", ROSE_ARCH: "ซุ้มกุหลาบ",
 	SIGNPOST: "ป้ายบอกทาง", BARRELS: "ถังไม้",
 	VEGETABLES: "แปลงผักสวนครัว", WATTLE_GARDEN: "สวนดอกไม้รั้วกิ่งไม้", BEEHIVE: "รังผึ้ง", LAUNDRY: "ราวตากผ้า", FIREWOOD: "กองฟืน", CRATES: "ลังกับกระสอบ", WAGON: "เกวียน",
-	NOTICE_BOARD: "กระดานประกาศอาชีพ", MARKET_STALL: "แผงตลาดชุมชน", FESTIVAL_ARCH: "ซุ้มธงเทศกาล", CAMPFIRE: "กองไฟลานชุมชน", HERO_STATUE: "อนุสาวรีย์ผู้กล้า",
+	NOTICE_BOARD: "กระดานประกาศอาชีพ", MARKET_STALL: "แผงตลาดชุมชน", FESTIVAL_ARCH: "ซุ้มดอกไม้เทศกาล", CAMPFIRE: "กองไฟลานชุมชน", HERO_STATUE: "อนุสาวรีย์ผู้กล้า",
 	LIGHTHOUSE: "ประภาคารน้อย", SILK_ARCH: "ซุ้มผ้าไหม", CRYSTAL: "ผลึกเหมืองเทา", WINDMILL: "กังหันน้อย",
 	RUIN: "ซากโบราณ",
 }
 const COSTS: Dictionary[StringName, Dictionary] = {
 	FLOWERS: {Goods.Kind.WOOD: 2}, SEAT: {Goods.Kind.WOOD: 4}, LAMP: {Goods.Kind.WOOD: 3, Goods.Kind.STONE: 2}, TREE: {Goods.Kind.WOOD: 3},
-	TOPIARY: {Goods.Kind.WOOD: 2, Goods.Kind.STONE: 2}, BANNER: {Goods.Kind.WOOD: 3, Goods.Kind.CLOTH: 1}, WELL: {Goods.Kind.WOOD: 5, Goods.Kind.STONE: 12},
+	TOPIARY: {Goods.Kind.WOOD: 2, Goods.Kind.STONE: 2}, BANNER: {Goods.Kind.WOOD: 3, Goods.Kind.STONE: 1}, WELL: {Goods.Kind.WOOD: 5, Goods.Kind.STONE: 12},
 	STATUE: {Goods.Kind.STONE: 40, Goods.Kind.TOOLS: 2},
 	FENCE_WOOD: {Goods.Kind.WOOD: 2}, FENCE_STONE: {Goods.Kind.STONE: 3}, PLANTER: {Goods.Kind.WOOD: 2, Goods.Kind.STONE: 1},
 	ROSE_ARCH: {Goods.Kind.WOOD: 4}, SIGNPOST: {Goods.Kind.WOOD: 2}, BARRELS: {Goods.Kind.WOOD: 3},
@@ -67,7 +67,7 @@ const GIFTS: Dictionary[StringName, Region.Place] = {
 	LIGHTHOUSE: Region.Place.SALT_BAY, SILK_ARCH: Region.Place.SILK_HILL, CRYSTAL: Region.Place.GREY_MINE, WINDMILL: Region.Place.GRAIN_PLAIN}
 const HINTS: Dictionary[StringName, String] = {
 	FLOWERS: "บ้านใกล้ๆ ชอบ ลากเพื่อปลูกหลายแปลง", SEAT: "คนว่างมานั่งเล่นได้หนึ่งคน", LAMP: "สว่างตอนกลางคืน", TREE: "ออกดอกในฤดูใบไม้ผลิ",
-	TOPIARY: "พุ่มไม้ในกระถางหิน", BANNER: "ผ้าสีของเมืองโบกตามลม", WELL: "บ้านในแปดช่องมาตักน้ำไปใช้ได้", STATUE: "ผู้เฝ้าเมืองถือตะเกียง บ้านใกล้ๆ ชอบมาก",
+	TOPIARY: "พุ่มไม้ในกระถางหิน", BANNER: "โล่กลมตราเมืองบนเสาไม้", WELL: "บ้านในแปดช่องมาตักน้ำไปใช้ได้", STATUE: "ผู้เฝ้าเมืองถือตะเกียง บ้านใกล้ๆ ชอบมาก",
 	FENCE_WOOD: "ลากต่อเป็นแนวรั้วรอบสวนหรือคอก คนต้องเดินอ้อม ล้อมครบวงแล้วมีประตูเปิดให้เอง", FENCE_STONE: "แนวกำแพงหินเตี้ย ลากต่อกันได้ คนต้องเดินอ้อม ล้อมครบวงแล้วมีช่องประตูให้เอง",
 	PLANTER: "สวนดอกไม้ขอบหินมอสส์และเถาวัลย์ แต่งข้างบ้านและริมทางเดิน", ROSE_ARCH: "ซุ้มดอกกุหลาบสำหรับทางเข้าสวนและลาน",
 	SIGNPOST: "ป้ายบอกทางไม้ตรงทางแยก", BARRELS: "กลุ่มถังไม้แต่งข้างร้านและโรงเตี๊ยม",
@@ -77,7 +77,7 @@ const HINTS: Dictionary[StringName, String] = {
 	CRATES: "ลังสินค้าและกระสอบ แต่งหน้าคลังและย่านการค้า", WAGON: "เกวียนไม้จอดข้างถนนหรือลานคลังสินค้า",
 	NOTICE_BOARD: "กระดานติดใบประกาศรับสมัครอาชีพและคณะสำรวจกลางหมู่บ้าน",
 	MARKET_STALL: "แผงผ้าใบขายผักผลไม้และขนมปังประจำลานชุมชน",
-	FESTIVAL_ARCH: "ซุ้มธงราวและโคมไฟสำหรับทางเข้าลานกลางเมืองและเทศกาล",
+	FESTIVAL_ARCH: "ซุ้มใบไม้ ดอกไม้ และโคมไฟสำหรับทางเข้าลานกลางเมืองและเทศกาล",
 	CAMPFIRE: "กองไฟวงหินพร้อมหม้อต้มและขอนไม้นั่งคุยกันยามเย็น",
 	HERO_STATUE: "รูปสลักหินเชิดชูฮีโร่ของเรา ชี้ดูเพื่ออ่านจารึกเรื่องของเมือง",
 	LIGHTHOUSE: "ส่องไฟตอนกลางคืน ของขวัญจากท่าเกลือ", SILK_ARCH: "ผ้าไหมหลากสีปลิวตามลม ของขวัญจากเนินไหม",

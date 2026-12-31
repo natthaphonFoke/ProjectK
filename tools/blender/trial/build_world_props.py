@@ -165,27 +165,25 @@ def build_p_well(h, s):
 
 @prop('p_festival_arch', 'a85848', '528276')
 def build_p_festival_arch(h, s):
-    """Festive medieval street arch with colorful pennant bunting flags & twin warm lanterns."""
+    """Festive street arch: a garland of leaves and flowers over the way & twin warm lanterns."""
+    import random
+    q = random.Random(4)
     for sx in (-.92, .92):
         h.block((sx, 0, -.20), (.32, .32, .42), 'stone', 0, .96)
         h.bar((sx, 0, .20), (sx, 0, 2.38), .066, 'timber', .90, 6)
         h.solid((sx, 0, 2.46), .090, 'gold', lambda d: 1.30)
-        # Hanging vertical banners on the outside of both posts
-        h.cloth((sx + (0.08 if sx > 0 else -0.34), -.04, 2.18),
-                (sx + (0.34 if sx > 0 else -0.08), -.04, 2.18), .88, 'roof' if sx < 0 else 'shutter', .14)
-        # Warm glowing lanterns hanging inside the arch!
         h.bar((sx, 0, 1.98), (sx * .74, 0, 1.98), .018, 'iron', .82, 4)
         h.block((sx * .76, 0, 1.74), (.16, .16, .22), 'gold', 0, 1.44)
-    # Swagged overhead bunting rope draped with 7 colorful triangular festival pennants!
-    pts = [Vector((-.92 + 1.84 * i / 14, 0, 2.24 - .34 * 4 * (i / 14) * (1 - i / 14))) for i in range(15)]
-    for i in range(14):
-        h.bar(pts[i], pts[i + 1], .014, 'plaster', 1.04, 4)
-    cols = ('roof', 'gold', 'shutter', 'bloom', 'gold', 'roof', 'shutter')
-    for i in range(7):
-        a, b = pts[i * 2], pts[i * 2 + 2]
-        tip = (a + b) * .5 - Vector((0, .03, .30))
-        h.face([a, b, tip], cols[i], 1.10, Vector((0, -1, 0)))
-        h.face([b, a, tip], cols[i], .98, Vector((0, 1, 0)))
+        h.shrub(sx * 1.02, -.24, .17, 9, 'bloom')
+    h.bar((-.92, 0, 2.28), (.92, 0, 2.28), .050, 'timber', .95, 6)
+    for i in range(34):
+        x = -.92 + 1.84 * i / 33
+        z = 2.26 - .20 * abs(math.sin(math.pi * 3 * i / 33))
+        for k in range(5):
+            h.dab(Vector((x + q.uniform(-.06, .06), q.uniform(-.13, .13), z + q.uniform(-.09, .10))), (q.uniform(-.4, .4), q.choice((-1, 1)), .5), .085, .055, 'leaf', q.uniform(.75, 1.1), None, None, 6, .15)
+        if i % 3 == 0:
+            for side in (-1, 1):
+                h.solid((x, side * .13, z), (.060, .045, .060), ('bloom', 'gold', 'plaster')[i // 3 % 3], lambda d: .9 + .2 * d.z)
 
 # =============================================================================
 # SET 2: MARKET, TRADE & WORKSHOP CLUTTER (8 props)

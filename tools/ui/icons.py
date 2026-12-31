@@ -1281,7 +1281,7 @@ def _(c, name):
 
 @icon('mode_adventure', wide=2.98)
 def _(c, name):
-    """ดาบปักยอดผากับธงแดง: ผจญภัย"""
+    """ดาบปักยอดผา: ผจญภัย"""
     lawn(c, lambda x, y: math.hypot(x, y) > 0.62, 300)
     crag(c, 0.02, 0.10, 0.82, 0.66, 3.0)
     boulder(c, -0.62, -0.48, 0.20)
@@ -1295,11 +1295,6 @@ def _(c, name):
     c.rod((0, 0, 1.0), (0, 0, 1.30), 0.062, RED)
     c.ball((0, 0, 1.36), 0.105, GOLD)
     c.moves.pop()
-    c.rod((-0.52, 0.42, 0), (-0.52, 0.42, 1.62), 0.042, WOOD)
-    c.moves.append(Matrix.Translation((-0.52, 0.42, 0)) @ Matrix.Rotation(math.radians(45), 4, 'Z'))
-    c.wall([(-0.04, 1.58), (-0.70, 1.50), (-0.52, 1.30), (-0.70, 1.10), (-0.04, 1.06)], 0.05, RED)
-    c.moves.pop()
-    c.ball((-0.52, 0.42, 1.65), 0.075, GOLD)
 
 
 @icon('mode_care', wide=2.98)

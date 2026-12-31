@@ -1,4 +1,4 @@
-"""Plants, animals, boats and flags for the painted look, built from flat dabs of paint. No textures.
+"""Plants, animals, boats and marks for the painted look, built from flat dabs of paint. No textures.
 usage (repo root): python tools/blender/painted.py
 Writes assets/models/painted.glb. UV x picks a colour (COLORS; 0 is the colour of the instance), UV y is painted light, 1 is full.
 Second UV map: x = random number of the dab, y = what moves (0 leaf or body, .22 leg, .24 head, .5 wing, 1 cloth)."""
@@ -132,7 +132,7 @@ t.done()
 t=Shape('p_duck'); t.solid((0,.02,.06),(.095,.16,.085),'tint',belly,ICO2); t.dab((0,.17,.115),(0,.7,.6),.05,.07,'tint',.8,None,0); t.limb([(0,-.08,.09),(0,-.11,.19)],[.055,.045],'tint',7); t.solid((0,-.125,.22),(.052,.058,.050),'tint',belly); t.solid((0,-.195,.205),(.026,.045,.012),'beak')
 for x in(-1,1): t.solid((x*.085,.035,.085),(.022,.10,.05),'tint',lambda d:.72); t.solid((x*.042,-.15,.232),(.008,.008,.010),'dark')
 t.done()
-# boat with a sail, and a flag on a pole; cloth hangs from its x = 0 edge
+# boat with a sail; cloth hangs from its x = 0 edge. p_flag marks the orders of the player: a shield on a post
 t=Shape('p_boat'); N=9; hull=[]
 for i in range(N):
     y=-1.3+2.6*i/(N-1); w=.50*(1-abs(y/1.32)**2.6)+.02; up=.10*(y/1.3)**2; hull.append([(-w,y,.34+up),(-w*.72,y,.02+up),(0,y,-.12+up),(w*.72,y,.02+up),(w,y,.34+up)])
@@ -146,10 +146,11 @@ at=lambda i,j:(0,-.22+(1.24*(1-j/G)+.02)*i/G,.62+1.75*j/G)
 for i in range(G):
     for j in range(G): t.face([at(i,j),at(i+1,j),at(i+1,j+1),at(i,j+1)],'sail',[.8+.03*j]*4,(1,0,.3),[i/G,(i+1)/G,(i+1)/G,i/G],1)
 t.done()
-t=Shape('p_flag'); t.limb([(0,0,0),(0,0,2.6)],[.045,.03],'wood',6,.9); t.solid((0,0,2.64),.07,'gold'); A,B=14,5
-def cloth(i,j): x=1.15*i/A; cut=.24*(1-abs(j/B*2-1)) if i==A else 0; return (x-cut,0,1.72+.72*j/B)
-for i in range(A):
-    for j in range(B): t.face([cloth(i,j),cloth(i+1,j),cloth(i+1,j+1),cloth(i,j+1)],'gold' if j in(0,B-1) else 'tint',.95,(0,-1,.4),[i/A,(i+1)/A,(i+1)/A,i/A],1)
+t=Shape('p_flag'); t.limb([(0,0,0),(0,0,.16)],[.20,.16],'snow',12,.8); t.limb([(0,0,.10),(0,0,2.02)],[.065,.055],'wood',10,.9); t.solid((0,0,2.05),.08,'gold')
+for s in(-1,1):   # a round shield that looks the same from both sides
+    q=lambda r,o,n=24:[(r*math.cos(TAU*k/n),s*o,1.52+r*math.sin(TAU*k/n)) for k in range(n)]
+    t.face(q(.50,.09),'gold',1.0,(0,s,0)); t.face(q(.41,.10),'tint',1.0,(0,s,.1)); star=[(r*math.sin(TAU*k/10),s*.115,1.52+r*math.cos(TAU*k/10)) for k in range(10) for r in((.27,.115)[k%2],)]; [t.face([(0,s*.115,1.52),star[k],star[(k+1)%10]],'white',1.05,(0,s,0)) for k in range(10)]
+t.limb([(0,-.09,1.52),(0,.09,1.52)],[.50,.50],'gold',24,.85)
 t.done()
 # donkey of the merchants: long ears, a pale muzzle, a saddle cloth and two sacks
 t=Shape('p_donkey'); legs(t,(-.10,.10),(-.23,.23),.36,.042,'tint'); t.part=dabs.LEG; [t.limb([(x,y,.05),(x,y,0)],[.046,.05],'dark',6,.9) for x in(-.10,.10) for y in(-.23,.23)]; t.part=0

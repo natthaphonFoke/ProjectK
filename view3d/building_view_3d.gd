@@ -14,18 +14,13 @@ const GOLD := Color(1.0, 0.86, 0.52)
 const YOUNG := Color(0.88, 1.0, 0.82)
 const SAIL_SPEED := 0.55
 const LAMP_COLOR := Color("ffb35c")
-## สีธงหน้าอาคาร
-const FLAGS: Dictionary[StringName, Color] = {BuildingTypes.TOWN_HALL: Color("c8463f"), BuildingTypes.STOREHOUSE: Color("3f7fa8"), BuildingTypes.TAVERN: Color("4a8a5e")}
-const HOME_FLAG := Color("d8923c")
-const FINE_FLAG := Color("3f8f8a")
-const GRAND_FLAG := Color("8a4a9e")
 
 static var _unused_overlay: StandardMaterial3D
 
 var building: Building
 var town: Town
 var lamp := OmniLight3D.new()
-var _flags: Array[Node3D] = []
+var _porch: Array[Node3D] = []
 ## กองไฟกลางแจ้งของอาคารค่าย
 var _flames: Array[MeshInstance3D] = []
 var _model: Node3D
@@ -105,7 +100,7 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 		mesh.material_overlay = null if building.on_road or building.is_tent or not building.is_done() else _overlay()
 	var half := (Vector2(rect.size) if building.is_merged() else Vector2(front)) * Grid3D.CELL / 2.0
 	_half = half
-	_raise_flags(half)
+	_dress_front(half)
 	var fires := BuildingModels.fires_of(building) if building.is_open() else []
 	lamp.position = Basis(Vector3.UP, _model.rotation.y) * (fires[0] + Vector3.UP if fires else Vector3(0.2, 1.7, half.y + 0.5))
 	lamp.light_color = YardView3D.FIRE_COLOR if fires else LAMP_COLOR
@@ -200,29 +195,19 @@ func _show_progress() -> void:
 		_model.scale.y = lerpf(0.08, 1.0, building.progress())
 
 
-## เสาธงสองข้างประตู ผืนธงชี้ไปตามลมเสมอไม่ว่าอาคารหันทางไหน
-func _raise_flags(half: Vector2) -> void:
-	for flag in _flags:
-		flag.queue_free()
-	_flags.clear()
-	if not Look.painted or not building.is_done() or building.level == BuildingLevels.CAMP or not (building.type in FLAGS or building.is_merged() or _tier > 0):
-		return
-	var turned := Basis(Vector3.UP, _model.rotation.y)
-	var along_wind := Basis(Vector3.UP, -atan2(Look.WIND.z, Look.WIND.x))
-	for side: float in ([-1.0, 1.0] if building.type == BuildingTypes.TOWN_HALL else [1.0]):
-		var spot := turned * Vector3(side * half.x * 0.86, 0, half.y * 0.98)
-		var flag := Look.scatter(self, &"p_flag", [Transform3D(along_wind.scaled(Vector3.ONE * 1.25), spot)] as Array[Transform3D],
-			[FLAGS.get(building.type, [HOME_FLAG, FINE_FLAG, GRAND_FLAG][_tier])] as Array[Color], Look.body())
-		_flags.append(flag)
-	# บ้านในย่านมีของหน้าบ้านในโมเดลแล้ว
-	if _tier > 0 and not building.in_quarter:
-		_decorate(turned, half.x)
+## ของหน้าบ้านที่ยกระดับแล้ว บ้านในย่านมีของหน้าบ้านในโมเดลแล้ว
+func _dress_front(half: Vector2) -> void:
+	for thing in _porch:
+		thing.queue_free()
+	_porch.clear()
+	if Look.painted and building.is_done() and building.level != BuildingLevels.CAMP and _tier > 0 and not building.in_quarter:
+		_decorate(Basis(Vector3.UP, _model.rotation.y), half.x)
 
 
 ## กระถางดอกไม้และเสาตะเกียงหน้าบ้านที่ยกระดับแล้ว
 func _decorate(turned: Basis, half: float) -> void:
 	for piece: Array in [[&"planter", Vector3(-half * 0.80, 0, half * 0.98), 0.0], [&"urn", Vector3(half * 0.42, 0, half * 0.98), 0.0], [&"planter", Vector3(half * 0.98, 0, half * 0.35), 0.0]]:
-		_flags.append(Look.scatter_mesh(self, BuildingModels.thing(piece[0]), [Transform3D(turned, turned * piece[1])] as Array[Transform3D],
+		_porch.append(Look.scatter_mesh(self, BuildingModels.thing(piece[0]), [Transform3D(turned, turned * piece[1])] as Array[Transform3D],
 			[Color.WHITE] as Array[Color], BuildingModels.thing_material()))
 
 

@@ -40,6 +40,9 @@ def brow(h,x0,x1,y0,y1,z,top,r=.13):
     g=swoop(h,x0,x1,y0,y1,z,top,'y',over=.15,ends=.12,lift=.03,k=1.4,flat=.6,close=(1,0)); moon(h,g[0],g[0].L/2,(top-z)*.36,r); return g[0]
 def knob(h,p,l=.0,flag=None):
     p=V(*p); h.solid(p+V(0,0,.07),.075,'gold')
+    if l: _mast(h,p,l,flag)
+@dabs.unseen
+def _mast(h,p,l,flag):
     if l: h.bar(p,p+V(0,0,l),.018,'iron'); t=p+V(0,0,l); [h.face([t+V(.01,o,-.03),t+V(.40,.02+o,-.14),t+V(.01,o,-.27)],flag or 'cloth',1.0,V(0,s,.2),[0,.8,0],1) for o,s in((0,-1),(.004,1))]
 def clock(h,w,u,v,r):
     n=18; q=lambda R0,k,o:w.at(u+R0*math.cos(math.tau*k/n),v+R0*math.sin(math.tau*k/n),o); h.face([q(r,k,.07) for k in range(n)],'plaster',1.12,w.n)

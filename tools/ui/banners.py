@@ -285,23 +285,6 @@ def _(c):
         star(c, s * 1.74, 0.0, 0.13, HONEY)
 
 
-def flag(c, x, z, w, h, color, lean):
-    """ธงราวสามเหลี่ยมมุมมน ชายสะบัดนิดๆ"""
-    base, steps, rows = len(c.points), 12, 8
-    for i in range(steps + 1):
-        k = i / steps
-        half = w * (1 - k ** 1.35) + 0.012 * math.sqrt(max(0.0, 1 - k * k))
-        for j in range(rows + 1):
-            t = j / rows * 2 - 1
-            c.points.append(c.moves[-1] @ Vector((x + half * t + lean * k * k, -0.10 - 0.05 * math.sin(k * 3 + t), z - h * k)))
-    for i in range(steps):
-        for j in range(rows):
-            a = base + i * (rows + 1) + j
-            c.faces.append([a, a + rows + 1, a + rows + 2, a + 1])
-            c.colors.append(tuple(v * (1.0 - 0.10 * (i / steps)) for v in color))
-            c.smooth.append(True)
-
-
 @banner('festival')
 def _(c):
     pink, colors = (222, 138, 142), [(224, 142, 146), (253, 242, 224), (240, 184, 134), (253, 242, 224)]
@@ -309,8 +292,8 @@ def _(c):
     cloth(c, -HALF, HALF, -TALL / 2, TALL / 2, (208, 118, 128), wave=0.07, phase=0.3)
     for z in (-TALL / 2, TALL / 2 - 0.09):
         cloth(c, -HALF, HALF, z, z + 0.09, pink, y=-0.014, wave=0.07, phase=0.3, stripes=colors, rows=2)
-    # ธงราวห้อยใต้ผ้า เชือกหย่อนเป็นช่วงๆ
-    flags = [(240, 204, 122), (142, 190, 150), (136, 174, 212), (238, 170, 126), (190, 160, 212)]
+    # โคมกระดาษห้อยใต้ผ้า เชือกหย่อนเป็นช่วงๆ
+    lamps = [(240, 204, 122), (142, 190, 150), (136, 174, 212), (238, 170, 126), (190, 160, 212)]
     hang = lambda x: -TALL / 2 - 0.035 + arch(x) - 0.055 * abs(math.sin(x * math.pi / 1.28))
     last = None
     for i in range(65):
@@ -321,7 +304,7 @@ def _(c):
         last = spot
     for i in range(11):
         x = -1.80 + i * 0.36
-        flag(c, x, hang(x), 0.125, 0.23, flags[i % 5], 0.03 * math.sin(i * 1.9))
+        c.ball((x, -0.10, hang(x) - 0.10), (0.085, 0.07, 0.105), lamps[i % 5], detail=3)
     for s in (-1, 1):
         for k, (dx, dz, r) in enumerate(((0.50, 0.03, 0.17), (0.80, -0.09, 0.135), (0.68, 0.24, 0.11))):
             for i in range(5):
@@ -367,7 +350,11 @@ def between(a, ys, xs):
 def painted(name):
     """ลงเส้นสีน้ำตาลหม่นบางๆ แทนเส้นดำ แล้วระบายทับให้เห็นรอยพู่กันและขอบสั่นนิดๆ เหมือนวาดมือ"""
     kept, icons.LINE = icons.LINE, np.array([0.33, 0.24, 0.25], np.float32)
-    im = icons.inked(icons.shoot(), icons.shoot('normal'), icons.shoot('depth'), 3, 0.42)
+    color = icons.shoot()
+    icons.flatten(True)
+    flat = icons.shoot('flat')
+    icons.flatten(False)
+    im = icons.inked(color, flat, icons.shoot('normal'), icons.shoot('depth'), 3, 0.42)
     icons.LINE = kept
     a = np.array(im).astype(np.float32)
     high, wide = a.shape[:2]

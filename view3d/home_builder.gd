@@ -968,7 +968,7 @@ func _wall(body: Body, side: int, level: int, y: float, high: float, kind: Strin
 		_add(&"corner_g" if level == 0 else &"corner_u", Transform3D(Basis(along, Vector3.UP, out), from + Vector3.UP * y))
 
 
-## ร้านนี้ขายอะไร ป้ายกับธงใช้ตราเดียวกัน (0 ขนมปัง 1 กุญแจ 2 เหล้า 3 ช่างเหล็ก 4 ดอกไม้ 5 ปลา)
+## ร้านนี้ขายอะไร ป้ายหน้าร้านใช้ตรานี้ (0 ขนมปัง 1 กุญแจ 2 เหล้า 3 ช่างเหล็ก 4 ดอกไม้ 5 ปลา)
 func _trade(body: Body) -> int:
 	if _site.style == HomeRules.LAKE and body.floors % 2 == 0:
 		return TRADES - 1
@@ -1147,7 +1147,7 @@ func _chimney(part: StringName, from: Vector3, top: float, high: float) -> void:
 	_home.smokes.append(Vector3(from.x, top + 0.25, from.z))
 
 
-## เถาไม้ ป้าย ธง ตะเกียง ระเบียง และชานหน้าบ้าน
+## เถาไม้ ป้าย ตะเกียง ระเบียง และชานหน้าบ้าน
 func _cling(body: Body) -> void:
 	# บ้านริมน้ำผนังขาวโดนลมทะเล มีเถาเรียวกับไม้ดอกและคราบเขียวที่โคนผนัง มอสหลังคากับเถาหนาๆ เป็นของบ้านในป่า
 	var is_green := _site.style in [HomeRules.WOODS, HomeRules.CRAG]
@@ -1175,12 +1175,10 @@ func _cling(body: Body) -> void:
 			var reach := out * body.jetty
 			var roll := _rng.randf()
 			if body.is_shop:
-				# ผ้ายาวมีตราเดียวกับป้าย ยื่นออกมาเหนือถนนที่มุมบ้าน
-				_add(StringName("shopflag_%d" % _trade(body)), Transform3D(frame, from + along * (length - 0.08 if roll < 0.5 else 0.08) + Vector3.UP * (body.base + GROUND + UPPER * 0.92) + reach))
+				# ร้านมีแผ่นป้ายของตัวเองข้างประตูแล้ว
+				pass
 			elif _site.look == HomeRules.TOWN and roll < 0.34:
 				_add(StringName("sign_%d" % (_rng.randi() % 3)), Transform3D(frame, from + along * (length - 0.75 if _chance(0.5) else -0.25) + Vector3.UP * (high - 0.10) + reach))
-			elif roll < 0.55 and _tier > 0 or roll < 0.42:
-				_add(StringName("banner_%d" % (_rng.randi() % 3)), Transform3D(frame, from + along * (length - 0.12 if _chance(0.5) else 0.12) + Vector3.UP * (high + 0.30) + reach))
 			elif roll < 0.62 and length > 1.3:
 				_add(&"balcony", Transform3D(Basis(along * 1.1, Vector3.UP, out), middle - along * 0.55 + Vector3.UP * (body.base + GROUND + 0.12) + reach))
 		if side == body.door and body.base == 0.0:
