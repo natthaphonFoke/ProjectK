@@ -8575,6 +8575,27 @@ func test_a_rival_comes_and_waits_for_an_answer() -> void:
 	check(sim.duels.next_tick >= sim.ticks + 3 * roundi(Simulation.DAY_SECONDS / Simulation.STEP), "not again for days")
 
 
+func test_the_duel_window_opens_with_or_without_a_volunteer() -> void:
+	for has_fighter: bool in [true, false]:
+		var sim := _duel_town()
+		var panel := DuelPanel.new()
+		root.add_child(panel)
+		panel.setup(sim)
+		if not has_fighter:
+			for who in sim.villagers:
+				who.health = 0.1
+		sim.duels.send(Region.Place.SALT_BAY)
+		check(_comes(sim, 3000, func() -> bool:
+			if not has_fighter:
+				for who in sim.villagers:
+					who.health = 0.1
+			return sim.duels.state == Duels.State.ASKING), "asks")
+		check((sim.duels.volunteer() != null) == has_fighter, "someone can answer: %s" % has_fighter)
+		check(panel.visible and panel._people.get_child_count() == int(has_fighter), "the window shows %d" % panel._people.get_child_count())
+		check(panel._accept.disabled == not has_fighter, "yes only with a fighter")
+		panel.queue_free()
+
+
 func test_a_duel_is_fought_before_a_crowd_and_nobody_dies() -> void:
 	for wins in 2:
 		var sim := _duel_town()

@@ -268,7 +268,10 @@ func _fill_people() -> void:
 		_people.remove_child(child)
 		child.queue_free()
 	var first := _sim.duels.volunteer()
-	var people: Array[Villager] = [first] if first else [] as Array[Villager]
+	# ใส่ทีละคน เพราะ [first] if ... else [] ได้รายการที่ไม่มีชนิด เกมหยุดทันที
+	var people: Array[Villager] = []
+	if first:
+		people.append(first)
 	var odds: Dictionary[int, float] = {}
 	for who in people:
 		odds[who.id] = _sim.duels.chance_of(who, _stance)

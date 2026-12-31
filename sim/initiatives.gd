@@ -518,7 +518,7 @@ func _shortest_road_to_network(building: Building) -> Array[Vector2i]:
 	while came[path[-1]] != path[-1]:
 		path.append(came[path[-1]])
 	path.reverse()
-	return path if town.check_path(path) == Town.BuildError.OK else []
+	return path if town.check_path(path) == Town.BuildError.OK else [] as Array[Vector2i]
 
 
 static func _is_cardinal_adjacent(fp: Rect2i, cell: Vector2i) -> bool:
