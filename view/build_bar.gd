@@ -119,6 +119,7 @@ class Item:
 	## ความคืบหน้าของสิ่งที่ปลดล็อกด้วยไมตรี
 	var progress := Kit.bar(&"red", 6.0)
 	var line := Kit.label("", 12, Kit.SOFT)
+	var under := HBoxContainer.new()
 	var is_pointed := false
 	var picture: TextureRect
 	var name_label: Label
@@ -159,10 +160,13 @@ class Item:
 		top.add_child(price)
 		line.clip_text = true
 		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		words.add_child(line)
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		under.add_theme_constant_override(&"separation", 4)
+		under.add_child(line)
+		words.add_child(under)
 		progress.hide()
 		words.add_child(progress)
-		for part: Control in [row, picture, _lock, words, top, name_label, price, line, progress]:
+		for part: Control in [row, picture, _lock, words, top, name_label, price, under, line, progress]:
 			part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
@@ -201,6 +205,7 @@ var _strip_picture := Kit.image(null, 34.0)
 var _strip_name := Kit.label("", 15, StockBar.CREAM)
 var _strip_price := HBoxContainer.new()
 var _strip_keys := Kit.label("", 13, StockBar.DIM)
+var _strip_seasons: HBoxContainer
 var _grid: Button
 var _eraser: Item
 ## หน้าที่เปิดล่าสุด เปิดสมุดครั้งหน้าอยู่ที่เดิม
@@ -287,6 +292,8 @@ func _create_strip() -> void:
 	row.add_child(_strip_picture)
 	row.add_child(_strip_name)
 	row.add_child(_strip_price)
+	_strip_seasons = Kit.seasons([true, true, true, false], 18.0)
+	row.add_child(_strip_seasons)
 	row.add_child(_strip_keys)
 	var back := Kit.button("กลับไปที่สมุด", null, _controller.select_tool.bind(BuildController.Tool.NONE), 13)
 	back.tooltip_text = "คลิกขวาหรือ Esc"
@@ -316,6 +323,8 @@ func _add_choices(pages: Control, index: int) -> void:
 		var card := Item.new(Kit.picture("card_" + (item if is_type else TOOL_PICTURES[item])), _name_of(item) if is_type else TOOL_NAMES[item])
 		card.tool = item if not is_type else BuildController.Tool.DECOR if Decor.NAMES.has(item) else BuildController.Tool.BUILDING
 		card.type = item if is_type else &""
+		if card.type in Crops.GROWERS:
+			card.under.add_child(Kit.seasons([true, true, true, false]))
 		members.append(_add_card(page, card))
 	_members.append(members)
 
@@ -466,6 +475,7 @@ func _fill_strip() -> void:
 	for part in _strip_price.get_children():
 		if part is Label:
 			Kit.tint(part, StockBar.ON_WOOD[Kit.BAD if part.get_theme_color(&"font_color") == Kit.BAD else Kit.INK])
+	_strip_seasons.visible = type in Crops.GROWERS and tool == BuildController.Tool.BUILDING
 	_strip_keys.text = KEYS.get(tool, "")
 	if _controller.draws_wall():
 		_strip_keys.text = WALL_KEYS

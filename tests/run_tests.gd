@@ -9592,3 +9592,58 @@ func test_most_raids_come_to_the_front_of_the_wall() -> void:
 	for i in Ramparts.CHECK_TICKS + 1:
 		sim.ramparts.tick(i)
 	check(pack.seen, "the lookout reports a pack far from the wall")
+
+
+## พืชตามฤดู (playtest 014): ข้าวไม่ขึ้นกลางหิมะ ดินผักปลูกกะหล่ำทนหนาวได้ และผลผลิตหยุดตามจริง
+func test_crops_follow_the_seasons() -> void:
+	var sim := _open_town(Eras.Era.TOWN)
+	var town := sim.town
+	var farm := _place(sim, BuildingTypes.FARM)
+	check(town.crops.of(farm) == Crops.Kind.WHEAT, "with the rule off a farm grows wheat all year")
+	town.crops.enabled = true
+	for when: Seasons.Kind in Seasons.Kind.values():
+		for land: int in [-1, Virtues.Kind.WHEAT, Virtues.Kind.GREENS]:
+			farm.land = land
+			for id in 6:
+				var crop := town.crops.pick(BuildingTypes.FARM, land, id, when)
+				check(crop == Crops.Kind.NONE or Crops.GROWS[crop][when], "%s never grows out of season" % Crops.NAMES[crop])
+				check((crop == Crops.Kind.NONE) == is_zero_approx(town.crops.growth(farm, when)), "a field yields only while something grows")
+	farm.land = -1
+	check(town.crops.of(farm, Seasons.Kind.WINTER) == Crops.Kind.NONE, "common soil rests in winter")
+	check(town.crops.of(farm, Seasons.Kind.SUMMER) != town.crops.of(farm, Seasons.Kind.AUTUMN), "crops change through the year")
+	farm.land = Virtues.Kind.GREENS
+	check(town.crops.of(farm, Seasons.Kind.WINTER) == Crops.Kind.CABBAGE, "dark soil keeps cabbage in winter")
+	for land in 2:
+		var year: Array = Crops.GREENS_GROWTH if land else Crops.FIELD_GROWTH
+		var sum: float = year.reduce(func(a: float, b: float) -> float: return a + b)
+		check(absf(sum - 3.9) < 0.001, "a year yields as much as before")
+	farm.land = -1
+	farm.connected = true
+	var turns: Array[int] = [0]
+	town.crops.changed.connect(func() -> void: turns[0] += 1)
+	sim.ticks = Raids.tick_of(Seasons.DAYS * Seasons.Kind.WINTER + 1, 12.0)
+	farm.ready = 0.0
+	for i in 40:
+		sim.tick()
+	check(is_zero_approx(farm.ready), "nothing ripens under the snow")
+	check(turns[0] == 1, "the fields are redrawn once when the season turns")
+	check("วันที่ 13" in town.crops.text_of(BuildingTypes.FARM, -1, 0, sim.day()), "the resting field tells when planting starts")
+
+
+## ชุดตามฤดู (playtest 014): หน้าหนาวทุกคนใส่โค้ต ผ้าพันคอ หมวกอุ่น ไม่มีหมวกฟางหรือผ้ากันเปื้อน
+func test_everyone_dresses_for_winter() -> void:
+	for id in 40:
+		var who := Villager.new()
+		who.id = id
+		who.has_coat = id % 7 == 0
+		who.hero = id % Heroes.Kind.size() if id >= 30 else -1
+		for season: Seasons.Kind in Seasons.Kind.values():
+			var model: Node3D = VillagerView3D.LITTLE.instantiate()
+			VillagerView3D.dress(model, who, id % Skills.Kind.size(), null, season)
+			var worn: Array = model.find_children("*", "MeshInstance3D", true, false).filter(func(part: Node) -> bool: return part.visible).map(func(part: Node) -> StringName: return part.name)
+			if season == Seasons.Kind.WINTER:
+				check(&"scarf" in worn and &"hat_straw" not in worn and &"apron" not in worn, "no summer clothes in the snow")
+				check(who.hero != -1 or (&"robe" in worn and &"hat_knit" in worn), "every villager has a coat and a warm hat")
+			elif season == Seasons.Kind.SUMMER:
+				check(who.has_coat or who.hero != -1 or (&"robe" not in worn and &"scarf" not in worn), "no winter clothes in summer")
+			model.free()

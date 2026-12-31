@@ -19,8 +19,8 @@ const AUTOSAVE_SECONDS := 180.0
 ## เมืองใหม่ที่ยังไม่สั่งอะไรและเล่นไม่ถึงเท่านี้ไม่บันทึกอัตโนมัติ กันไฟล์รกจากการเปิดเกมดูเฉยๆ
 const AUTOSAVE_MIN_PLAYED := 60.0
 const SEASON_NEWS: Array[String] = [
-	"ใบไม้ผลิมาแล้ว หิมะละลาย ไร่กลับมาโตตามปกติ", "เข้าฤดูร้อน ไร่โตไวขึ้น",
-	"ใบไม้ร่วง ไร่ให้ผลมากที่สุดของปี เก็บอาหารและไม้ไว้ก่อนหิมะมาวันที่ %d", "หิมะแรกตกแล้ว ไร่โตช้า ใช้ฟืนสองเท่า และหมาป่ามาบ่อยขึ้น"]
+	"ใบไม้ผลิมาแล้ว หิมะละลาย ชาวไร่ลงข้าวและผักรอบใหม่", "เข้าฤดูร้อน ข้าวและฟักทองโตไว",
+	"ใบไม้ร่วง ไร่เปลี่ยนเป็นฟักทองกับแครอท ให้ผลมากที่สุดของปี เก็บอาหารและไม้ไว้ก่อนหิมะมาวันที่ %d", "หิมะแรกตกแล้ว ไร่พักดิน มีแต่ดินผักดีที่ปลูกกะหล่ำได้ ใช้ฟืนสองเท่า และหมาป่ามาบ่อยขึ้น"]
 ## หน้าแรก: กล้องหมุนกี่องศาต่อวินาที และใช้กี่วินาทีเลื่อนเข้าเมือง
 const TITLE_SPIN := 2.5
 const TITLE_SECONDS := 1.6
@@ -1225,8 +1225,10 @@ func _update_info() -> void:
 		if building.type == BuildingTypes.HUNTER:
 			var ground := sim.hunting.cells_of(building.footprint()).size()
 			info += "\n%s" % ("ล่าในเขตที่ระบาย %d ช่อง" % ground if ground > 0 else "ล่าในป่ารอบกระท่อม ระบายเขตล่าสัตว์เลือกป่าเองได้")
-		var growth := Seasons.growth(building.type, sim.season())
-		if growth != 1.0:
+		var growth := sim.town.crops.growth(building, sim.season())
+		if building.type in Crops.GROWERS:
+			info += "\n" + sim.town.crops.text_of(building.type, building.land, building.id, sim.day())
+		if growth != 1.0 and growth > 0.0:
 			info += "\n%s โต%s %d%%" % [Seasons.NAMES[sim.season()], "ไวขึ้น" if growth > 1.0 else "ช้าลง", roundi(absf(growth - 1.0) * 100.0)]
 		if building.efficiency > 1.0:
 			var land := sim.virtues.main_kind(building.cells())

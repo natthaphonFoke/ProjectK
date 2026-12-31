@@ -47,6 +47,8 @@ const SCARVES: Array[Color] = [Color("e4b04a"), Color("f0e6d2"), Color("6aa7a0")
 ## เสื้อขนสัตว์กับปกขนสีอ่อน
 const FUR := Color("8c6a4c")
 const FUR_COLLAR := Color("efe4cf")
+## เสื้อโค้ตขนแกะหน้าหนาวของคนที่ยังไม่มีเสื้อขนสัตว์
+const WOOLS: Array[Color] = [Color("7d3f3c"), Color("4d6741"), Color("3f6478"), Color("a9743a"), Color("6d5a86"), Color("8a5a40")]
 const SACK_COLORS: Dictionary[int, Color] = {
 	Goods.Kind.WOOD: Color("a8743f"), Goods.Kind.STONE: Color("b4b4bb"), Goods.Kind.CROPS: Color("ecd27a"), Goods.Kind.MEAT: Color("c8786a"),
 	Goods.Kind.BREAD: Color("d99a4e"), Goods.Kind.WOOL: Color("f4efe4"), Goods.Kind.CLOTH: Color("6f86c4"), Goods.Kind.ALE: Color("9a6a3c"),
@@ -145,6 +147,7 @@ var _beat := 0.0
 var _look := -1
 var _hero := -1
 var _has_coat := false
+var _season := Seasons.Kind.SPRING
 ## ชื่อและระดับเหนือหัวฮีโร่
 ## ตัวยืดหรือยุบอยู่เท่าใด และกำลังเปลี่ยนเร็วแค่ไหน
 var _stretch := 0.0
@@ -184,6 +187,7 @@ func _dress(skill: int) -> void:
 	_look = skill
 	_hero = villager.hero
 	_has_coat = villager.has_coat
+	_season = Look.kind
 	if _load.get_parent():
 		_load.get_parent().remove_child(_load)
 	if _model:
@@ -211,7 +215,7 @@ func _dress(skill: int) -> void:
 
 
 ## ผม หมวก และสีเสื้อมาจากเลขประจำตัว คนเดิมจึงหน้าตาเหมือนเดิมทุกครั้งที่เปิดเกม
-static func dress(model: Node3D, villager: Villager, skill: int, keep: Node = null) -> ShaderMaterial:
+static func dress(model: Node3D, villager: Villager, skill: int, keep: Node = null, season := Seasons.Kind.SPRING) -> ShaderMaterial:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash(villager.id * 7919 + 13)
 	var hair := HAIR_STYLES[dice.randi() % HAIR_STYLES.size()]
@@ -240,8 +244,14 @@ static func dress(model: Node3D, villager: Villager, skill: int, keep: Node = nu
 		worn.erase(&"apron")
 		worn.append_array([&"robe", &"scarf"])
 		material.set_shader_parameter(&"felt", FUR)
+	var skin := SKINS[dice.randi() % SKINS.size()]
+	var cloth := FUR if is_furred else HERO_FELT[villager.hero] if villager.hero != -1 and &"robe" in worn else CLOTHS[dice.randi() % CLOTHS.size()]
+	_wear_for(season, villager, hair, worn)
+	if season == Seasons.Kind.WINTER and villager.hero == -1 and not is_furred:
+		cloth = WOOLS[villager.id % WOOLS.size()]
+		material.set_shader_parameter(&"felt", cloth)
 	material.set_shader_parameter(&"colors", PackedColorArray([
-		SKINS[dice.randi() % SKINS.size()], FUR if is_furred else HERO_FELT[villager.hero] if &"robe" in worn else CLOTHS[dice.randi() % CLOTHS.size()], PANTS[dice.randi() % PANTS.size()],
+		skin, cloth, PANTS[dice.randi() % PANTS.size()],
 		HAIRS[dice.randi() % HAIRS.size()],
 		FUR_COLLAR if is_furred else SCARVES[dice.randi() % SCARVES.size()] if villager.hero == -1 else HERO_ACCENT[villager.hero]]))
 	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -257,8 +267,36 @@ static func dress(model: Node3D, villager: Villager, skill: int, keep: Node = nu
 	return material
 
 
+## เสื้อผ้าตามฤดู: หนาวใส่โค้ต ผ้าพันคอ และหมวกอุ่นทุกคน ร้อนใส่หมวกฟาง ใบไม้ร่วงพันผ้าพันคอ
+static func _wear_for(season: Seasons.Kind, villager: Villager, hair: StringName, worn: Array[StringName]) -> void:
+	match season:
+		Seasons.Kind.SUMMER:
+			worn.erase(&"hat_knit")
+			if villager.hero == -1:
+				worn.erase(&"scarf")
+				if hair != &"hair_bun" and villager.id % 5 < 3 and not worn.any(func(part: StringName) -> bool: return part.begins_with("hat_")):
+					worn.append(&"hat_straw")
+		Seasons.Kind.AUTUMN:
+			if villager.id % 4 != 0 and &"scarf" not in worn:
+				worn.append(&"scarf")
+		Seasons.Kind.WINTER:
+			var is_covered := &"cowl" in worn or &"helm" in worn
+			for part: StringName in [&"hat_straw", &"hat_hunter", &"hat_miner", &"apron"]:
+				# คนเดียวอาจได้ผ้ากันเปื้อนสองครั้ง
+				while part in worn:
+					worn.erase(part)
+			var warm: Array[StringName] = [&"scarf"]
+			if villager.hero == -1:
+				warm.append(&"robe")
+			if not is_covered and &"hat_wizard" not in worn and &"circlet" not in worn:
+				warm.append(&"hat_knit")
+			for part in warm:
+				if part not in worn:
+					worn.append(part)
+
+
 func _dress_little(skill: int) -> void:
-	_skin = dress(_model, villager, skill, _load)
+	_skin = dress(_model, villager, skill, _load, Look.kind)
 	_bandage = _model.find_child("bandage")
 	_shown_hurt = 0.0
 	# กระสอบบนหลัง
@@ -330,7 +368,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	var skill := villager.best_skill()
 	if skill == -1:
 		skill = posmod(villager.id, Skills.Kind.size())
-	if skill != _look or villager.hero != _hero or villager.has_coat != _has_coat:
+	if skill != _look or villager.hero != _hero or villager.has_coat != _has_coat or (Look.painted and _season != Look.kind):
 		_dress(skill)
 	if not Look.painted:
 		_model.rotation = Vector3.ZERO

@@ -225,6 +225,11 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 		for chore in chores:
 			if chore not in _chores:
 				_chores.append(chore))
+	# เปลี่ยนฤดู ไร่เปลี่ยนพืช วาดเฉพาะพื้นแปลงและต้นพืช
+	sim.town.crops.changed.connect(func() -> void:
+		for chore: Callable in [_ground.refresh, chores[-1]] if _nature else [_ground.refresh]:
+			if chore not in _chores:
+				_chores.append(chore))
 	sim.world.land_changed.connect(_reshape_land.bind(nature))
 	add_child(_lots)
 	_lots.setup(sim, build)
@@ -839,6 +844,7 @@ func _sync_building(id: int, animate: bool, from: int) -> void:
 	var is_new := not _buildings.has(id)
 	if is_new:
 		_buildings[id] = BuildingView3D.new(building)
+		_buildings[id].town = _sim.town
 		add_child(_buildings[id])
 	_buildings[id].refresh(tier, site)
 	_buildings[id].show_clearing(_sim.town.is_wooded(building))

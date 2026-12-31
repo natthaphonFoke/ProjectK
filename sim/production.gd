@@ -43,7 +43,7 @@ func _init(town: Town, virtues: Virtues = null, hunting: HuntingGrounds = null) 
 func tick(delta: float) -> void:
 	for building: Building in _town.buildings.values():
 		if building.connected and RATES.has(building.type):
-			building.ready = minf(building.ready + RATES[building.type] * building.efficiency * BuildingLevels.OUTPUT[building.level] * Seasons.growth(building.type, season) * delta, MAX_READY)
+			building.ready = minf(building.ready + RATES[building.type] * building.efficiency * BuildingLevels.OUTPUT[building.level] * _town.crops.growth(building, season) * delta, MAX_READY)
 
 
 ## เรียกเมื่ออาคารหรือป่าเปลี่ยน

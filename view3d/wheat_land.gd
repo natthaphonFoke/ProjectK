@@ -42,10 +42,23 @@ static func cells(town: Town) -> Dictionary[Vector2i, bool]:
 	return found
 
 
+## พื้นที่ขุดไว้แต่ไม่ได้ปลูกอะไร
+const BARE := -2
+
+
 ## ไร่บนดินผักปลูกผักเป็นร่องแทนข้าว แต่ละไร่ปลูกอย่างเดียวจากสามอย่าง -1 คือข้าว
-const GREENS := 3
-static func greens_of(farm: Building) -> int:
-	return farm.id % GREENS if farm.land == Virtues.Kind.GREENS else -1
+## ผลเป็นเลขของร่องผัก (p_greens_N) -1 คือข้าว BARE คือพักดิน พืชเปลี่ยนตามฤดู (Crops)
+static func greens_of(town: Town, farm: Building) -> int:
+	match town.crops.of(farm):
+		Crops.Kind.WHEAT:
+			return -1
+		Crops.Kind.CABBAGE:
+			return 0
+		Crops.Kind.CARROT:
+			return 1
+		Crops.Kind.PUMPKIN:
+			return 2
+	return BARE
 
 
 ## ช่องรอบไร่ที่เป็นแปลงผัก และผักอะไร ช่องที่อยู่ใกล้หลายไร่เป็นของไร่ที่ใกล้สุด
@@ -55,7 +68,7 @@ static func greens(town: Town, land: Dictionary[Vector2i, bool]) -> Dictionary[V
 	for building: Building in town.buildings.values():
 		if building.type == BuildingTypes.FARM and building.is_done():
 			farms.append(building)
-	if not farms.any(func(farm: Building) -> bool: return greens_of(farm) != -1):
+	if not farms.any(func(farm: Building) -> bool: return greens_of(town, farm) != -1):
 		return found
 	for cell in land:
 		var nearest: Building = null
@@ -65,8 +78,8 @@ static func greens(town: Town, land: Dictionary[Vector2i, bool]) -> Dictionary[V
 			if far < least:
 				least = far
 				nearest = farm
-		if greens_of(nearest) != -1:
-			found[cell] = greens_of(nearest)
+		if greens_of(town, nearest) != -1:
+			found[cell] = greens_of(town, nearest)
 	return found
 
 
@@ -76,7 +89,7 @@ static func straw(town: Town) -> Dictionary[Vector2i, bool]:
 	for cell in greens(town, found):
 		found.erase(cell)
 	for building: Building in town.buildings.values():
-		if building.type == BuildingTypes.FARM and building.is_done() and greens_of(building) == -1:
+		if building.type == BuildingTypes.FARM and building.is_done() and greens_of(town, building) == -1:
 			for cell in building.cells():
 				found[cell] = true
 	return found

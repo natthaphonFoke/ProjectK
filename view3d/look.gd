@@ -17,6 +17,8 @@ static var now := 10.0
 
 ## น้ำหนักของแต่ละฤดูในภาพ: ใบไม้ผลิ ร้อน ใบไม้ร่วง หิมะ
 static var season := Vector4(1, 0, 0, 0)
+## ฤดูตามวัน ใช้เลือกเสื้อผ้าที่เปลี่ยนตอนเที่ยงคืนทีเดียว
+static var kind := Seasons.Kind.SPRING
 
 static var _meshes: Dictionary[StringName, Mesh] = {}
 static var _materials: Dictionary[StringName, ShaderMaterial] = {}
@@ -42,6 +44,7 @@ const YEAR_LOOKS: Array[Vector4] = [Vector4(0.6, 0, 0, 0.4), Vector4(1, 0, 0, 0)
 
 ## time คือค่าจาก Seasons.time_of_year
 static func set_season(time: float) -> void:
+	kind = int(time) % Seasons.Kind.size() as Seasons.Kind
 	var next := 1
 	while YEAR[next] < time:
 		next += 1

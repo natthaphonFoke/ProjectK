@@ -83,6 +83,19 @@ static func mood_picture(mood: float) -> Texture2D:
 	return picture("mood_%d" % Memories.LEVEL_NAMES.find(Memories.level_name(mood)))
 
 
+## ไอคอนสี่ฤดู ฤดูที่ปลูกไม่ได้จางลง
+static func seasons(grows: Array, side := 15.0) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 1)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for season in Seasons.Kind.size():
+		var icon := image(picture("season_%d" % season), side)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.modulate = Color.WHITE if grows[season] else Color(0.62, 0.62, 0.68, 0.42)
+		row.add_child(icon)
+	return row
+
+
 static func image(texture: Texture2D, size := 26.0) -> TextureRect:
 	var rect := TextureRect.new()
 	rect.texture = texture

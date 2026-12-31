@@ -59,6 +59,8 @@ var _ways: Dictionary[Vector2i, int] = {}
 var lines: Array[RoadLine] = []
 ## รอยเท้าที่คนเดินซ้ำจนเป็นทางเอง
 var trails := Trails.new()
+## พืชที่แต่ละไร่ปลูกในฤดูนี้
+var crops := Crops.new()
 ## ลำธารเล็กบนแผนที่
 var brooks := Brooks.new()
 ## ช่องของทางที่ลากเองซึ่งกว้างพอเป็นลาน และช่องของทางที่แคบกว่านั้น

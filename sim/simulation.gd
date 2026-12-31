@@ -333,6 +333,7 @@ func go_live() -> void:
 	harvest.enabled = true
 	spoils.enabled = true
 	virtues.enabled = true
+	town.crops.enabled = true
 	clamor.enabled = true
 	postings.enabled = true
 	sickness.mends = true
@@ -352,6 +353,7 @@ func tick() -> void:
 	memories.now = ticks
 	chronicle.now = ticks
 	_production.season = season()
+	town.crops.season = season()
 	hearth.season = season()
 	if ticks % roundi(DAY_SECONDS / STEP) == roundi(fposmod(Seasons.NOTICE_HOUR - START_HOUR, 24.0) / 24.0 * DAY_SECONDS / STEP) and Seasons.is_first_day(day()):
 		_greet_season()

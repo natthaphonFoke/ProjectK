@@ -23,6 +23,7 @@ const GRAND_FLAG := Color("8a4a9e")
 static var _unused_overlay: StandardMaterial3D
 
 var building: Building
+var town: Town
 var lamp := OmniLight3D.new()
 var _flags: Array[Node3D] = []
 ## กองไฟกลางแจ้งของอาคารค่าย
@@ -247,8 +248,8 @@ func rise() -> void:
 
 
 func _process(delta: float) -> void:
-	# ที่ดินเปลี่ยนเป็นดินผักหลังวางแล้ว เช่น เซฟเก่าที่เพิ่งมีจุดเด่น
-	if Look.painted and not _crops.is_empty() and building.type == BuildingTypes.FARM and _greens != WheatLand.greens_of(building):
+	# ฤดูเปลี่ยนพืชเปลี่ยน หรือที่ดินเปลี่ยนเป็นดินผักหลังวางแล้ว
+	if Look.painted and building.type == BuildingTypes.FARM and _greens != WheatLand.greens_of(town, building):
 		for crop in _crops:
 			crop.queue_free()
 		_sow()
@@ -265,12 +266,15 @@ func _process(delta: float) -> void:
 
 
 ## ผักที่ปลูกอยู่ (WheatLand.greens_of) -1 คือข้าว
-var _greens := -1
+var _greens := WheatLand.BARE
 
 
 ## แนวภาพวาด: ข้าวในแปลงเป็นผืนเดียวกับทุ่งรอบๆ (WheatLand) ขึ้นชิดหอกังหัน ไม่มีร่องดินหรือรั้วคั่น
 func _sow() -> void:
-	_greens = WheatLand.greens_of(building)
+	_greens = WheatLand.greens_of(town, building)
+	_crops = []
+	if _greens == WheatLand.BARE:
+		return
 	var spots: Array[Transform3D] = []
 	var colors: Array[Color] = []
 	for i in building.size * building.size:

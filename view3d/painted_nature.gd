@@ -283,9 +283,10 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 					add.call(&"p_column" if rng.randf() < 0.5 else &"p_spire", _spot(rng) * 0.9, rng.randf_range(0.55, 0.95), TEALS[rng.randi() % TEALS.size()])
 		WorldMap.Terrain.GRASS when _greens.has(cell):
 			# ร่องผักเรียงแนวเดียวกันทั้งแปลง ขอบแปลงมีหญ้าแซม
-			var bed := StringName("p_greens_%d" % _greens[cell])
-			places.get_or_add(bed, []).append(Transform3D(Basis.IDENTITY, Grid3D.to_world(Vector2(cell))))
-			colors.get_or_add(bed, []).append(Color.WHITE)
+			if _greens[cell] != WheatLand.BARE:
+				var bed := StringName("p_greens_%d" % _greens[cell])
+				places.get_or_add(bed, []).append(Transform3D(Basis.IDENTITY, Grid3D.to_world(Vector2(cell))))
+				colors.get_or_add(bed, []).append(Color.WHITE)
 			if WheatLand.is_rim(_sim.town, cell, _wheat) and rng.randf() < 0.30:
 				add.call(&"p_poppies", _spot(rng) * 0.9, rng.randf_range(0.7, 0.9), _pick(CUPS, cell, 4))
 		WorldMap.Terrain.GRASS when _wheat.has(cell):

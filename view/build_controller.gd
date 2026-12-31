@@ -504,6 +504,8 @@ func hint_text() -> String:
 		lines.append("แร่ในระยะ %d%%" % roundi(Production.mining_efficiency(town.world, _building_rect()) * 100.0))
 	if sim.virtues.enabled and Virtues.SUITS.has(building_type):
 		lines.append(_land_text())
+	if town.crops.enabled and building_type in Crops.GROWERS and not is_moving():
+		lines.append(town.crops.text_of(building_type, sim.virtues.main_kind(Town.cells_in(_building_rect())), 0, sim.day()))
 	if Surroundings.CHEER.has(building_type):
 		lines.append("บ้านที่จะได้ชื่นชม %d หลัง" % Surroundings.homes_cheered(town, building_type, _building_rect()))
 	var clearing := _clearing_text()
