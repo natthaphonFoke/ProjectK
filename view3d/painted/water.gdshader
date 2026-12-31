@@ -90,7 +90,8 @@ void fragment() {
 	vec2 kind = texture(shores, cell_uv(place)).gb;
 	float calm = kind.x;
 	// แม่น้ำไหลไปทางเดียวกันทั้งสาย ลายทั้งหมดวาดบนแถบที่คลี่ตรงแล้ว
-	float flow = smoothstep(0.02, 0.75, kind.y) * (1.0 - season.w * 0.45);
+	// ชายน้ำไหลแหว่งเป็นปุยตามลายสุ่ม แล้วจางเข้าหาน้ำนิ่ง
+	float flow = smoothstep(0.02, 0.90, kind.y + (texture(noise, place * 0.021 + 0.44).r - 0.5) * 0.55 * smoothstep(0.0, 0.25, kind.y) * smoothstep(0.95, 0.45, kind.y)) * (1.0 - season.w * 0.45);
 	vec3 stream = vec3(0.0);
 	vec2 run = vec2(0.0);
 	if (flow > 0.0) {
@@ -191,11 +192,13 @@ void fragment() {
 		float thin = texture(noise, run * vec2(0.62, 0.075) + vec2(0.4, now * 0.012)).r;
 		float hair = texture(noise, run * vec2(1.30, 0.150) + 0.7).r;
 		float ribbon = wide * 0.55 + thin * 0.45;
+		// ยิ่งใกล้น้ำนิ่ง ริ้วยิ่งบางและห่าง ไม่ใช่แค่จางลงทั้งแผ่น
+		float sparse = (1.0 - flow) * (1.0 - flow);
 		float froth = smoothstep(0.0, 1.0, stream.z);
 		float seen_near = 1.0 - smoothstep(0.10, 0.24, zoom);
-		color = mix(color, color * vec3(0.76, 0.88, 0.90), smoothstep(0.50, 0.43, ribbon) * flow * 0.55);
-		color = mix(color, color * 0.55 + vec3(0.315, 0.405, 0.395), smoothstep(0.510, 0.575, ribbon + froth * 0.05) * flow * 0.58);
-		color = mix(color, vec3(0.930, 0.980, 0.965), smoothstep(0.640, 0.668, thin * 0.62 + hair * 0.38 + froth * 0.105) * flow * mix(0.30, 0.85, seen_near));
+		color = mix(color, color * vec3(0.76, 0.88, 0.90), smoothstep(0.50, 0.43, ribbon + sparse * 0.055) * smoothstep(0.0, 0.8, flow) * 0.36);
+		color = mix(color, color * 0.55 + vec3(0.315, 0.405, 0.395), smoothstep(0.510, 0.575, ribbon + froth * 0.05 - sparse * 0.050) * smoothstep(0.0, 0.8, flow) * 0.36);
+		color = mix(color, vec3(0.930, 0.980, 0.965), smoothstep(0.640, 0.668, thin * 0.62 + hair * 0.38 + froth * 0.105 - sparse * 0.050) * smoothstep(0.25, 0.95, flow) * mix(0.22, 0.62, seen_near));
 		// ใบไม้กับกลีบดอกลอยตามน้ำมาห่างๆ
 		vec2 leaf_at = run * vec2(0.62, 0.34);
 		vec2 leaf_id = floor(leaf_at);
@@ -206,6 +209,11 @@ void fragment() {
 		vec3 leaf_color = mix(mix(vec3(0.40, 0.62, 0.25), vec3(0.93, 0.66, 0.72), season.x * step(0.5, fract(leaf * 13.0))), vec3(0.86, 0.50, 0.24), season.z);
 		color = mix(color, leaf_color, smoothstep(0.135, 0.105, length(leaf_in)) * step(leaf, 0.16) * step(0.6, flow) * seen_near * (1.0 - season.w));
 	}
+	// น้ำนิ่งมีริ้วนวลยาวแบบเดียวกับน้ำไหลแต่จางมาก สองส่วนจึงเป็นผิวเดียวกัน
+	float still_ribbon = texture(noise, along * vec2(0.055, 0.34) + vec2(now * 0.010, 0.0)).r * 0.6 + texture(noise, along * vec2(0.12, 0.80) - vec2(now * 0.014, 0.0) + 0.23).r * 0.4;
+	float open_water = (1.0 - calm) * (1.0 - flow) * smoothstep(1.2, 4.0, far) * (1.0 - season.w * 0.5);
+	color = mix(color, color * vec3(0.80, 0.90, 0.92), smoothstep(0.50, 0.42, still_ribbon) * open_water * 0.30);
+	color = mix(color, color * 0.62 + vec3(0.265, 0.340, 0.335), smoothstep(0.515, 0.590, still_ribbon) * open_water * 0.30);
 	// กลางบึงเป็นระลอกเส้นนอนเล็กๆ สว่างกว่าผิวน้ำนิดเดียว
 	float ripple = smoothstep(0.53, 0.66, texture(noise, along * vec2(0.42, 1.90) + vec2(now * 0.006, 0.0)).r);
 	color += vec3(0.075, 0.080, 0.070) * ripple * calm * smoothstep(1.5, 4.5, far) * (1.0 - smoothstep(0.10, 0.22, zoom));

@@ -15,6 +15,10 @@ const BEAT := 0.25
 const SHORTEST_RUN := 6
 ## ปรับที่ดินใกล้กว่านี้แล้วสายนั้นหายไป
 const LOST_WITHIN := 1.8
+## คุ้งน้ำ: แกว่งออกข้างกี่ช่อง คุ้งหนึ่งยาวกี่ช่อง และเฉลี่ยแนวกับช่องข้างหน้าข้างหลังกี่ช่อง
+const SWING := 1.15
+const BEND := Vector2(7.0, 11.0)
+const BLEND := 3
 
 
 class Brook:
@@ -53,7 +57,7 @@ func cover(town: Town) -> void:
 func to_data() -> Array[Dictionary]:
 	var saved: Array[Dictionary] = []
 	for brook in all:
-		saved.append({"points": brook.points, "fall": brook.fall, "out": brook.out})
+		saved.append({"points": brook.points, "fall": brook.fall, "out": brook.out, "bent": true})
 	return saved
 
 
@@ -67,9 +71,11 @@ func load_data(data: Dictionary, on: WorldMap) -> void:
 	for saved: Dictionary in data.brooks:
 		var brook := Brook.new()
 		brook.points = saved.points
-		brook.covered.resize(brook.points.size())
 		brook.fall = saved.fall
 		brook.out = saved.out
+		if not saved.has("bent"):
+			_bend_old(brook)
+		brook.covered.resize(brook.points.size())
 		all.append(brook)
 
 
@@ -87,7 +93,7 @@ func find(on: WorldMap) -> void:
 	var center := world.middle()
 	var grid := AStarGrid2D.new()
 	grid.region = Rect2i(Vector2i.ZERO, size)
-	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
 	for cell in Town.cells_in(grid.region):
 		var is_wet := world.is_water(cell)
@@ -124,6 +130,9 @@ func find(on: WorldMap) -> void:
 			continue
 		made.append(from)
 		_add_brook(way, start[1])
+		for point in all[-1].points:
+			if not world.is_water(Vector2i(point.round())):
+				grid.set_point_solid(Vector2i(point.round()))
 		if is_fall:
 			falls += 1
 		else:
@@ -164,14 +173,14 @@ func _add_brook(way: Array[Vector2i], up: Vector2i) -> void:
 		var length := 1
 		while length < 5 and _is_dry(way[0] + up * (length + 2), world.level_at(way[0]) + 1):
 			length += 1
-		var bend := rng.randf_range(-0.7, 0.7)
+		var bend := rng.randf_range(0.7, 1.1) * (1.0 if rng.randf() < 0.5 else -1.0)
 		for i in range(length, 0, -1):
-			line.append(back + Vector2(up) * i + side * bend * (sin(i * 1.4) if i > 1 else 0.0) * 0.7)
+			var at := back + Vector2(up) * i
+			var out := side * bend * sin((i - 1) * 1.15)
+			line.append(at + out if _can_run(at + out, world.level_at(way[0]) + 1) else at)
 		# ตกที่ปากผาด้านบน แล้วไหลในร่องที่เว้าเข้าไปในไหล่ผา
 		foot = back + Vector2(up) * 0.26
-	for i in way.size():
-		var wander := Vector2(rng.randf_range(-0.28, 0.28), rng.randf_range(-0.28, 0.28)) if i > 0 and i < way.size() - 1 else Vector2.ZERO
-		line.append(Vector2(way[i]) + wander)
+	line.append_array(_meander(way, rng))
 	for i in 3:
 		line = _soften(line)
 	var brook := Brook.new()
@@ -185,6 +194,61 @@ func _add_brook(way: Array[Vector2i], up: Vector2i) -> void:
 				best = brook.points[i].distance_to(foot)
 				brook.fall = i
 	all.append(brook)
+
+
+## แนวตามช่องกลายเป็นคุ้งตัว S: เฉลี่ยให้มุมฉากหาย แล้วแกว่งซ้ายขวาเป็นคลื่นที่ยาวไม่เท่ากัน
+## จุดไหนแกว่งแล้วไปโดนผา หิน หรือน้ำ ก็แกว่งน้อยลงจนลงได้
+func _meander(way: Array[Vector2i], rng: RandomNumberGenerator) -> PackedVector2Array:
+	var last := way.size() - 1
+	var level := world.level_at(way[0])
+	var line := PackedVector2Array([Vector2(way[0])])
+	var phase := rng.randf() * TAU
+	var turn := TAU / rng.randf_range(BEND.x, BEND.y)
+	for i in range(1, last):
+		# ใกล้ปลายสองข้างเฉลี่ยแคบลง ต้นน้ำกับปากน้ำจึงอยู่ที่เดิม
+		var reach := mini(BLEND, mini(i, last - i))
+		var middle := Vector2.ZERO
+		for k in range(i - reach, i + reach + 1):
+			middle += Vector2(way[k]) / (reach * 2 + 1)
+		var along := Vector2(way[i + reach] - way[i - reach]).normalized()
+		phase += turn * rng.randf_range(0.75, 1.25)
+		var out := Vector2(-along.y, along.x) * sin(phase) * SWING * smoothstep(0.0, 4.0, minf(i, last - i))
+		var at := Vector2(way[i])
+		for part: float in [1.0, 0.65, 0.35, 0.0]:
+			if _can_run(middle + out * part, level):
+				at = middle + out * part
+				break
+		line.append(at)
+	if last > 0:
+		line.append(Vector2(way[last]))
+	return line
+
+
+## ลำธารผ่านจุดนี้ได้ไหม ริมตลิ่งต้องไม่ชนผาหรือหินด้วย
+func _can_run(at: Vector2, level: int) -> bool:
+	for side: Vector2 in [Vector2.ZERO, Vector2(0.4, 0), Vector2(-0.4, 0), Vector2(0, 0.4), Vector2(0, -0.4)]:
+		var cell := Vector2i((at + side).round())
+		if not world.in_bounds(cell) or world.terrain_at(cell) not in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST] or world.level_at(cell) != level:
+			return false
+	return at.distance_to(world.middle()) >= CLEARING
+
+
+## ลำธารของเมืองที่บันทึกก่อนมีคุ้งน้ำยังหักมุมตามช่อง ดัดให้โค้งตอนโหลด
+func _bend_old(brook: Brook) -> void:
+	var from := brook.fall + 5 if brook.fall >= 0 else 0
+	if brook.points.size() - from < SHORTEST * 4:
+		return
+	var way: Array[Vector2i] = []
+	for i in range(from, brook.points.size(), 4):
+		way.append(Vector2i(brook.points[i].round()))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(way[0])
+	var line := _meander(way, rng)
+	line[0] = brook.points[from]
+	line.append(brook.points[-1])
+	for i in 3:
+		line = _soften(line)
+	brook.points = brook.points.slice(0, from) + even(line)
 
 
 func _is_dry(cell: Vector2i, level: int) -> bool:
@@ -217,13 +281,13 @@ static func even(line: PackedVector2Array, beat := BEAT) -> PackedVector2Array:
 	return points
 
 
-## ช่องที่มีอาคาร ซอย หรือลาน
+## ช่องที่มีอาคาร ซอย หรือลาน หมู่บ้านที่ซอยยังเป็นทางดินลำธารไหลผ่านให้เห็น ไม่ขาดหายกลางทุ่ง
 static func built_cells(town: Town) -> Dictionary[Vector2i, bool]:
 	var built: Dictionary[Vector2i, bool] = {}
 	for building: Building in town.buildings.values():
 		for cell in building.cells():
 			built[cell] = true
-	if town.quarter.plan:
+	if town.quarter.plan and town.era > 0:
 		built.merge(town.quarter.plan.lanes)
 		built.merge(town.quarter.plan.greens)
 	for court in town.courts().courts:

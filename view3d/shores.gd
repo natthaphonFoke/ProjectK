@@ -316,7 +316,7 @@ func measure() -> void:
 			var cell := Vector2i(x - PAD, y - PAD)
 			# ริมบ่อก็ต้องเป็นสีบ่อ
 			var calm := Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)).any(is_pond)
-			image.set_pixel(x, y, Color(far[y * size.x + x] / FAR, float(calm), currents.strength_at(cell)))
+			image.set_pixel(x, y, Color(far[y * size.x + x] / FAR, float(calm), currents.seen_at(cell)))
 	far_texture = ImageTexture.create_from_image(image)
 
 

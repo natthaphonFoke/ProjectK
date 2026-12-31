@@ -19,6 +19,8 @@ const BEYOND := 4
 const FADE_OUT := 0.62
 ## ใต้น้ำตกน้ำแตกฟองไปไกลกี่ช่อง
 const FROTH := 4
+## ความไหลที่เห็นจางลงสู่น้ำนิ่งไปไกลกี่ช่อง ไม่ให้เห็นรอยตัด
+const EASE := 16
 
 ## ทิศและความแรง 0 ถึง 1 ของช่องที่ไหล ช่องน้ำนิ่งไม่มี
 var ways: Dictionary[Vector2i, Vector2] = {}
@@ -30,6 +32,7 @@ var _press: Dictionary[Vector2i, float] = {}
 var _runs: Dictionary[Vector2i, Vector2] = {}
 ## (ขวาง, ตาม, แรง)
 var _spots: Dictionary[Vector2i, Vector3] = {}
+var _eased: Dictionary[Vector2i, float] = {}
 
 
 func _init(world: WorldMap) -> void:
@@ -44,11 +47,33 @@ func _init(world: WorldMap) -> void:
 		if power > 0.0:
 			ways[cell] = run.normalized() * power
 	_unroll()
+	_ease()
 	texture = ImageTexture.create_from_image(_image())
 
 
 func strength_at(cell: Vector2i) -> float:
 	return _spots[cell].z if _spots.has(cell) else 0.0
+
+
+## ความไหลที่เห็นบนผิวน้ำ เบาลงทีละช่องจนกลืนกับน้ำนิ่ง
+func seen_at(cell: Vector2i) -> float:
+	return _eased.get(cell, 0.0)
+
+
+func _ease() -> void:
+	for cell in _spots:
+		_eased[cell] = _spots[cell].z
+	for turn in EASE:
+		var next: Dictionary[Vector2i, float] = {}
+		for cell in _eased:
+			var sum := 0.0
+			var count := 0
+			for near in Neighborhoods.around(cell):
+				if _eased.has(near):
+					sum += _eased[near]
+					count += 1
+			next[cell] = maxf(sum / count, _spots[cell].z * 0.55)
+		_eased = next
 
 
 ## ช่องนอกแผนที่ที่แม่น้ำไหลผ่านออกทะเล บานออกเล็กน้อย

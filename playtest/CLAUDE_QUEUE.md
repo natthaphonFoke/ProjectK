@@ -164,8 +164,8 @@ When the user asks you to process this file:
 
 ---
 
-### - [ ] `[003]` ปรับกราฟิกรอยต่อระหว่างน้ำไหลกับน้ำนิ่งในแม่น้ำให้โทนสีและผิวสัมผัสกลมกลืน (Smooth Flowing-to-Still Water Transition)
-- **Status:** `🔵 Ready for Claude`
+### - [x] `[003]` ปรับกราฟิกรอยต่อระหว่างน้ำไหลกับน้ำนิ่งในแม่น้ำให้โทนสีและผิวสัมผัสกลมกลืน (Smooth Flowing-to-Still Water Transition)
+- **Status:** `🟡 Ready for Retest`
 - **Priority:** `Medium`
 - **Type:** `Visual / Shader Polish`
 - **Added:** 2026-12-31
@@ -175,29 +175,29 @@ When the user asks you to process this file:
 - อยากให้ปรับให้รอยต่อดู **สมูทและโทนสีเข้ากันมากขึ้น** เหมือนเป็นผืนน้ำเดียวกันจริง ๆ
 
 #### 💡 แนวทางแก้ที่เสนอให้ Claude พิจารณา (Proposed Shader / Material Polish)
-- [ ] **003-A ปรับโทนสีและพารามิเตอร์แสงให้เป็นชุดเดียวกัน:** จูน base color, shallow/deep tint, roughness/specular และ shadow response ของน้ำไหลกับน้ำนิ่งให้เป็นโทนเดียวกัน ไม่ให้ฝั่งน้ำนิ่งสว่างเรียบตัดกับฝั่งน้ำไหลที่เข้มกว่า
-- [ ] **003-B ทำ Feather / Gradient Blend บริเวณรอยต่อ:** ใช้ vertex color, distance/flow weight mask หรือ noise-based transition เพื่อค่อย ๆ ลดความเร็วการไหลและความแรงของคลื่น/ฟอง (wave amplitude & foam) จากโซนน้ำไหลลงสู่โซนน้ำนิ่งแบบสมูท ไม่มีขอบตัดแข็ง
-- [ ] **003-C (ถ้าเหมาะสมกับระบบ) รวมใช้ Water Shader เดียวกัน:** หากปัจจุบันแยกเป็น 2 material/mesh ที่ไม่เข้ากัน พิจารณารวมเป็น shader เดียวแล้วคุมความแรงกระแสน้ำด้วย flow map หรือ vertex weight เพื่อลดรอยต่อถาวร
+- [x] **003-A ปรับโทนสีและพารามิเตอร์แสงให้เป็นชุดเดียวกัน:** จูน base color, shallow/deep tint, roughness/specular และ shadow response ของน้ำไหลกับน้ำนิ่งให้เป็นโทนเดียวกัน ไม่ให้ฝั่งน้ำนิ่งสว่างเรียบตัดกับฝั่งน้ำไหลที่เข้มกว่า
+- [x] **003-B ทำ Feather / Gradient Blend บริเวณรอยต่อ:** ใช้ vertex color, distance/flow weight mask หรือ noise-based transition เพื่อค่อย ๆ ลดความเร็วการไหลและความแรงของคลื่น/ฟอง (wave amplitude & foam) จากโซนน้ำไหลลงสู่โซนน้ำนิ่งแบบสมูท ไม่มีขอบตัดแข็ง
+- [x] **003-C (ถ้าเหมาะสมกับระบบ) รวมใช้ Water Shader เดียวกัน:** หากปัจจุบันแยกเป็น 2 material/mesh ที่ไม่เข้ากัน พิจารณารวมเป็น shader เดียวแล้วคุมความแรงกระแสน้ำด้วย flow map หรือ vertex weight เพื่อลดรอยต่อถาวร
 - **Acceptance Criteria:**
-  - [ ] รอยต่อระหว่างโซนน้ำไหลกับโซนน้ำนิ่งไล่ระดับกลมกลืน ไม่มีเส้นตัดขอบหรือโทนสีที่โดดต่างกัน
-  - [ ] แคปรูปมุมใกล้เคียงเดิมหลังแก้เซฟเป็น `playtest/screenshots/after/003-after.png` และใส่ในตารางด้านล่าง
+  - [x] รอยต่อระหว่างโซนน้ำไหลกับโซนน้ำนิ่งไล่ระดับกลมกลืน ไม่มีเส้นตัดขอบหรือโทนสีที่โดดต่างกัน
+  - [x] แคปรูปมุมใกล้เคียงเดิมหลังแก้เซฟเป็น `playtest/screenshots/after/003-after.png` และใส่ในตารางด้านล่าง
 
 #### 🖼️ เปรียบเทียบก่อนแก้ vs หลังแก้ (Before / After)
 | Before (ก่อนแก้) | After (หลังแก้) |
 | :---: | :---: |
-| ![Before](screenshots/before/003-before.jpg) | *(รอ Claude แนบ `screenshots/after/003-after.png`)* |
+| ![Before](screenshots/before/003-before.jpg) | ![After](screenshots/after/003-after.png) |
 
 #### 🛠️ Claude Summary (Claude กรอกเมื่อทำเสร็จ)
-- **Already Fixed in Current Build:**
-- **Files Changed:**
-- **What Changed:**
-- **How to Verify:**
-- **Notes:**
+- **Already Fixed in Current Build:** ยังไม่มี
+- **Files Changed:** `view3d/currents.gd`, `view3d/shores.gd`, `view3d/painted/water.gdshader`
+- **What Changed:** น้ำทั้งผืนใช้ shader เดียวอยู่แล้ว จึงแก้ที่ความไหล: ค่อยๆ เบาลงไปไกลราว 16 ช่องจนกลืนกับน้ำนิ่ง ชายน้ำไหลแหว่งเป็นปุยไม่เป็นเส้นตัด ขีดขาวมีเฉพาะตรงที่ไหลแรงและเบาลง ริ้วเข้มอ่อนลดความต่าง และน้ำนิ่งมีริ้วนวลจางๆ แบบเดียวกัน
+- **How to Verify:** เลื่อนกล้องไปตรงที่แม่น้ำหรือน้ำตกไหลลงแอ่งกว้าง ไม่ควรเห็นเส้นแบ่งสองผืน
+- **Notes:** ถ่ายเทียบก่อนและหลังที่มุมเดียวกัน (แผนที่ 7) เป็นคนละแผนที่กับรูป Before เพราะไม่มีเซฟของเมืองนั้น
 
 ---
 
-### - [ ] `[004]` ปรับเส้นทางแม่น้ำ/ลำธารให้ไหลโค้งเป็นธรรมชาติ ไม่หักมุม 90 องศาหรือดูเป็นบล็อก (Organic S-Curve River Pathing)
-- **Status:** `🔵 Ready for Claude`
+### - [x] `[004]` ปรับเส้นทางแม่น้ำ/ลำธารให้ไหลโค้งเป็นธรรมชาติ ไม่หักมุม 90 องศาหรือดูเป็นบล็อก (Organic S-Curve River Pathing)
+- **Status:** `🟡 Ready for Retest`
 - **Priority:** `Medium`
 - **Type:** `Terrain / River Generation Polish`
 - **Added:** 2026-12-31
@@ -207,25 +207,25 @@ When the user asks you to process this file:
 - อยากให้ปรับแนวการไหลให้ดูอิสระ โค้งพลิ้วแบบตัว S ที่เป็นธรรมชาติมากขึ้น
 
 #### 💡 แนวทางแก้ที่เสนอให้ Claude พิจารณา (Proposed River Generation Improvements)
-- [ ] **004-A ทำให้เส้นทางน้ำโค้งพลิ้วแบบตัว S (Organic Spline / Meandering):** ใช้ spline smoothing (เช่น Catmull-Rom / Bezier) ร่วมกับ noise offset อ่อน ๆ แทนเส้นตรง/หักมุม 90 องศาตามตารางกริด เพื่อให้ลำธารโค้งเป็นตัว S อย่างเป็นธรรมชาติ
-- [ ] **004-B แก้ลำธารขาดช่วงตามความสูงภูมิประเทศ (Riverbed Continuity & Carving):** ปรับการเซาะร่องน้ำหรือระดับ mesh ของลำธารให้ไหลต่อเนื่องไปตามความลาดเอียงของพื้นที่ ไม่จมหายหรือขาดช่วงกลางเนิน
-- [ ] **004-C เพิ่มความหลากหลายให้ริมตลิ่งและความกว้าง (Subtle Width Variation):** ไล่ความกว้างลำธารให้มีช่วงแคบ-กว้างเล็กน้อยตามแนวโค้งเพื่อลดความรู้สึกเป็นบล็อก
+- [x] **004-A ทำให้เส้นทางน้ำโค้งพลิ้วแบบตัว S (Organic Spline / Meandering):** ใช้ spline smoothing (เช่น Catmull-Rom / Bezier) ร่วมกับ noise offset อ่อน ๆ แทนเส้นตรง/หักมุม 90 องศาตามตารางกริด เพื่อให้ลำธารโค้งเป็นตัว S อย่างเป็นธรรมชาติ
+- [x] **004-B แก้ลำธารขาดช่วงตามความสูงภูมิประเทศ (Riverbed Continuity & Carving):** ปรับการเซาะร่องน้ำหรือระดับ mesh ของลำธารให้ไหลต่อเนื่องไปตามความลาดเอียงของพื้นที่ ไม่จมหายหรือขาดช่วงกลางเนิน
+- [x] **004-C เพิ่มความหลากหลายให้ริมตลิ่งและความกว้าง (Subtle Width Variation):** ไล่ความกว้างลำธารให้มีช่วงแคบ-กว้างเล็กน้อยตามแนวโค้งเพื่อลดความรู้สึกเป็นบล็อก
 - **Acceptance Criteria:**
-  - [ ] แนวแม่น้ำ/ลำธารโค้งเป็นธรรมชาติแบบตัว S ไม่มีเส้นตรงแข็งหรือมุมหัก 90 องศาแบบบล็อก
-  - [ ] ลำธารไหลต่อเนื่องลงสู่แหล่งน้ำหลัก ไม่ขาดตอนกลางพื้นดิน
-  - [ ] แคปรูปมุมใกล้เคียงเดิมหลังแก้เซฟเป็น `playtest/screenshots/after/004-after.png` และใส่ในตารางด้านล่าง
+  - [x] แนวแม่น้ำ/ลำธารโค้งเป็นธรรมชาติแบบตัว S ไม่มีเส้นตรงแข็งหรือมุมหัก 90 องศาแบบบล็อก
+  - [x] ลำธารไหลต่อเนื่องลงสู่แหล่งน้ำหลัก ไม่ขาดตอนกลางพื้นดิน
+  - [x] แคปรูปมุมใกล้เคียงเดิมหลังแก้เซฟเป็น `playtest/screenshots/after/004-after.png` และใส่ในตารางด้านล่าง
 
 #### 🖼️ เปรียบเทียบก่อนแก้ vs หลังแก้ (Before / After)
 | Before (ก่อนแก้) | After (หลังแก้) |
 | :---: | :---: |
-| ![Before](screenshots/before/004-before.jpg) | *(รอ Claude แนบ `screenshots/after/004-after.png`)* |
+| ![Before](screenshots/before/004-before.jpg) | ![After](screenshots/after/004-after.png) |
 
 #### 🛠️ Claude Summary (Claude กรอกเมื่อทำเสร็จ)
-- **Already Fixed in Current Build:**
-- **Files Changed:**
-- **What Changed:**
-- **How to Verify:**
-- **Notes:**
+- **Already Fixed in Current Build:** ยังไม่มี ลำธารเดินตามช่องและห้ามเฉียงจึงหักมุมฉาก
+- **Files Changed:** `sim/brooks.gd`, `view3d/brooks_view.gd`, `tests/run_tests.gd`
+- **What Changed:** ลำธารไหลเป็นคุ้งตัว S แต่ละคุ้งยาวไม่เท่ากัน หลบผาและหินเอง ช่วงบนน้ำตกก็โค้ง ความกว้างแคบกว้างสลับกัน และในหมู่บ้านไม่ขาดหายตรงซอยที่ยังไม่มีบ้านแล้ว เมืองที่บันทึกไว้เดิมได้แนวโค้งตอนโหลดด้วย
+- **How to Verify:** ซูมออกดูลำธารจากต้นน้ำถึงแม่น้ำ
+- **Notes:** ลำธารยังลอดหายใต้ถนน อาคาร และซอยปูหินของเมือง ตั้งใจไว้ให้เป็นท่อลอด เทสต์ตรวจ 4 แผนที่ว่าไม่มีมุมฉากและไม่ตรงตามช่องเกิน 5 ช่อง
 
 ---
 

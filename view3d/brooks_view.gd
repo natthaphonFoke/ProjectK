@@ -102,7 +102,7 @@ func _lay(tool: SurfaceTool, brook: Brooks.Brook, from: int, to: int, fall: int)
 	var rows: Array[Array] = []
 	for i in range(from, to):
 		var along := (brook.points[mini(i + 2, count - 1)] - brook.points[maxi(i - 2, 0)]).normalized()
-		var half := lerpf(WIDTHS.x, WIDTHS.y, minf(1.0, i / 40.0)) * (0.86 + 0.14 * sin(i * 0.9))
+		var half := lerpf(WIDTHS.x, WIDTHS.y, minf(1.0, i / 40.0)) * (0.90 + 0.20 * sin(i * 0.19 + brook.points[0].x) + 0.07 * sin(i * 0.9))
 		half *= brook.strength(i)
 		var level := _level(brook.points[i])
 		if fall >= 0 and i > fall and i < fall + 5:

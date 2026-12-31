@@ -1096,7 +1096,7 @@ func test_the_land_rolls() -> void:
 	for cell in yard.cells():
 		levels.append(relief.height_at(cell))
 	check(levels.max() - levels.min() < 0.05, "its ground is level: %s" % [levels])
-	check(levels.max() > 0.3, "and not down at the water")
+	check(levels.max() > 0.3, "and not down at the water: %s at %s" % [levels, yard.origin])
 	check(relief.level_lots().is_empty(), "levelled once")
 	var whole := Relief.new(town, soils)
 	check(absf(whole.height_at(yard.origin) - relief.height_at(yard.origin)) < 0.01, "the same land after loading")
@@ -9675,3 +9675,33 @@ func test_the_tip_follows_the_spot() -> void:
 	controller.select_tool(BuildController.Tool.NONE)
 	check(controller.verdict().is_empty(), "no tip with empty hands")
 	controller.free()
+
+
+## ลำธารโค้งเป็นคุ้ง (playtest 004): ไม่หักมุมฉาก ไม่ตรงตามช่องยาวๆ ไม่ขาดกลางทุ่ง และเมืองเก่าได้แนวโค้งด้วย
+func test_brooks_wind_through_the_land() -> void:
+	for seed in [1, 2, 3, 7]:
+		var sim := Simulation.new(Vector2i(64, 64), seed, true)
+		var brooks := sim.town.brooks
+		for pass_ in 2:
+			for brook in brooks.all:
+				var sharpest := 0.0
+				var straight := 0
+				var longest := 0
+				for i in range(2, brook.points.size() - 2):
+					var before := brook.points[i] - brook.points[i - 2]
+					var after := brook.points[i + 2] - brook.points[i]
+					sharpest = maxf(sharpest, absf(before.angle_to(after)))
+					straight = straight + 1 if minf(absf(after.x), absf(after.y)) < 0.004 else 0
+					longest = maxi(longest, straight)
+				check(sharpest < deg_to_rad(72.0), "no square corner (%d degrees, map %d)" % [rad_to_deg(sharpest), seed])
+				check(longest * Brooks.BEAT < 5.0, "never runs dead along the grid (%.1f cells, map %d)" % [longest * Brooks.BEAT, seed])
+				check(brook.covered.size() == brook.points.size(), "every point knows if it is covered")
+			# เซฟเก่าไม่มีเครื่องหมาย bent
+			var old := sim.to_data()
+			for saved: Dictionary in old.town.brooks:
+				saved.erase("bent")
+				var blocky := PackedVector2Array()
+				for point: Vector2 in saved.points:
+					blocky.append(point.round())
+				saved.points = blocky
+			brooks = Simulation.from_data(old).town.brooks
