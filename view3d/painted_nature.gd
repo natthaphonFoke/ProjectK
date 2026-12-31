@@ -69,10 +69,18 @@ func setup(sim: Simulation) -> void:
 
 ## หญ้ารอบตัวบ้านขึ้นชิดผนังและชิดริมทาง shader ตัดส่วนที่อยู่ใต้ฐาน บนทาง และบนลานหินออกเอง (Footings)
 func _plant_yard(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dictionary[StringName, Array]) -> void:
-	if not _sim.world.is_plain(cell):
+	if not _sim.world.is_plain(cell) or _is_bare(cell):
 		return
 	places.get_or_add(&"p_grass", []).append(Transform3D(Basis(Vector3.UP, absi(hash(cell)) % 4 * PI / 2.0), Grid3D.to_world(Vector2(cell))))
 	colors.get_or_add(&"p_grass", []).append(Color.WHITE)
+
+
+## พื้นที่ของบ้านและซอยในย่านโล่งเตียน เห็นแค่ตัวบ้าน (Town.has_plain_homes)
+func _is_bare(cell: Vector2i) -> bool:
+	if not _sim.town.has_plain_homes:
+		return false
+	var home := _sim.town.building_at(cell)
+	return _sim.town.quarter.is_way(cell) or (home != null and home.type == BuildingTypes.COTTAGE)
 
 
 ## วาดใหม่เฉพาะผืนที่มีช่องเปลี่ยนฝั่งหรือมีของมาตั้ง
@@ -321,7 +329,7 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			if rng.randf() < 0.18:
 				add.call(&"p_poppies", _spot(rng) * 0.7, rng.randf_range(0.6, 0.8), _pick(CUPS, cell, 4))
 		WorldMap.Terrain.GRASS when _sides.has(cell) and _sides[cell] != Surroundings.Ground.FARM:
-			if _sides[cell] == Surroundings.Ground.WORK:
+			if _sides[cell] == Surroundings.Ground.WORK or (_sim.town.has_plain_homes and _sides[cell] == Surroundings.Ground.HOME):
 				return
 			tuft.call(&"p_grass")
 			tuft.call(&"p_grass")

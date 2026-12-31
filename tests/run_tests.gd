@@ -9002,6 +9002,45 @@ func test_camp_and_village_models_stay_on_their_land() -> void:
 
 
 ## ที่ดินทุกขนาดทุกแนวได้บ้านไม้ที่ไม่ล้ำเขต และเมืองทั้งเมืองเป็นแนวเดียวกัน
+func test_plain_homes_stand_alone() -> void:
+	# เจ้าของสั่ง: วางบ้านแล้วเห็นแค่ตัวบ้าน ไม่มีสวน รั้ว ต้นไม้ ของวาง หรือลานแต่งระหว่างบ้าน
+	for look: StringName in [HomeRules.HOME, HomeRules.TOWN, HomeRules.SHORE]:
+		for wooden: bool in [true, false]:
+			var site := HomeSite.new()
+			site.look = look
+			site.style = HomeRules.STREET
+			site.front = Vector2i(3, 3)
+			site.is_wooden = wooden
+			var dressed := HomeBuilder.build(site, 0, 5)
+			var was := site.key()
+			site.is_plain = true
+			check(site.key() != was, "a plain home is its own picture")
+			var bare := HomeBuilder.build(site, 0, 5)
+			check(bare.walls == dressed.walls, "%s wood %s: the house itself stays" % [look, wooden])
+			check(bare.mesh.surface_get_array_len(0) < dressed.mesh.surface_get_array_len(0), "%s wood %s: nothing around it" % [look, wooden])
+	var sim := _open_town(0)
+	var town := sim.town
+	for plain: bool in [false, true]:
+		town.has_plain_homes = plain
+		var middle := sim.world.heart + Vector2i(14, 0)
+		for cell in Town.cells_in(Rect2i(middle - Vector2i(7, 6), Vector2i(14, 12))):
+			if sim.world.in_bounds(cell):
+				sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+		town.paint_homes(Town.cells_in(Rect2i(middle - Vector2i(6, 5), Vector2i(12, 10))))
+		town._after_change()
+		if plain:
+			var courts := town.courts()
+			check(courts.courts.all(func(court: Courts.Court) -> bool: return court.feature == Courts.Feature.FIRE), "only the fires where people eat are left")
+			check(courts.links.is_empty() and courts.fields.is_empty() and courts.seat_cells().is_empty(), "no washing lines, fields or benches")
+			for home: Building in town.buildings.values():
+				var site := town.site_of(home)
+				check(site == null or site.is_plain, "homes know it")
+	var game := Simulation.new(Vector2i(40, 40), 7, false)
+	check(not game.town.has_plain_homes, "off until the game opens")
+	game.go_live()
+	check(game.town.has_plain_homes, "on in the game")
+
+
 func test_a_village_is_built_of_wood_in_one_style() -> void:
 	for theme: StringName in HomeRules.THEMES:
 		for wide in range(1, 5):

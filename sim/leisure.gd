@@ -159,7 +159,7 @@ func _go_to_fountain(villager: Villager) -> bool:
 ## ช่องหญ้าข้างบ้านตัวเอง
 func _garden_spot(villager: Villager) -> Vector2i:
 	var home: Building = _town.buildings.get(villager.home)
-	if home == null or home.type != BuildingTypes.COTTAGE:
+	if home == null or home.type != BuildingTypes.COTTAGE or _town.has_plain_homes:
 		return Town.NOWHERE
 	var spots := Town.adjacent_cells(home).filter(func(cell: Vector2i) -> bool:
 		return _town.check_cell(cell) == Town.BuildError.OK and not _town.is_yard(cell) and _is_free(villager, cell) \

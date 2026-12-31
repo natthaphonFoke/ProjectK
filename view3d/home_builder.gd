@@ -336,6 +336,12 @@ func _finish_yard() -> void:
 	_rng.seed = hash([_seed, 97])
 	if _site.stands:
 		_stand_in_water()
+	if _site.is_plain:
+		# กังหันน้ำเป็นส่วนของตัวบ้าน จึงยังอยู่กับชานที่รับมัน
+		if _site.look == HomeRules.WHEEL and not _site.is_wooden:
+			_reach_water()
+		_leave_feet()
+		return
 	if _site.look != HomeRules.TREE:
 		_reach_water()
 		_is_loose = not _site.is_afloat()

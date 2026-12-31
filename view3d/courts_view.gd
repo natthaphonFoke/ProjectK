@@ -173,7 +173,7 @@ func _dress_seams() -> void:
 				if _is_free(cell):
 					var kind: StringName = &"c_scarecrow" if HomePlan.pick(cell, 2) else &"c_haycart"
 					try.call(kind, cell, Plot.heading_to(Vector2(cell) - building.middle()) + 0.3)
-		elif building.type == BuildingTypes.COTTAGE:
+		elif building.type == BuildingTypes.COTTAGE and not town.has_plain_homes:
 			for cell in Town.cells_in(building.footprint().grow(1)):
 				if not _is_free(cell):
 					continue

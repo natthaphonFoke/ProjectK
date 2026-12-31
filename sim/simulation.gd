@@ -326,6 +326,7 @@ func go_live() -> void:
 	town.is_roomy = true
 	town.builds_wooden = true
 	town.theme = HomeRules.STREET
+	town.has_plain_homes = true
 	clearing.enabled = true
 	groundwork.enabled = true
 	town.big_yards = true

@@ -521,6 +521,8 @@ func _place_overflow_piles(places: Dictionary[StringName, Array], taken: Diction
 
 
 func _furnish(building: Building, places: Dictionary[StringName, Array], taken: Dictionary[Vector2i, bool]) -> void:
+	if building.type == BuildingTypes.COTTAGE and _sim.town.has_plain_homes:
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = building.id * 7919
 	var is_camp := Look.painted and building.level == BuildingLevels.CAMP

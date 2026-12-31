@@ -92,7 +92,7 @@ func _grow() -> Dictionary[Vector2i, Planted]:
 	var homes: Dictionary[Vector2i, bool] = {}
 	var others: Dictionary[Vector2i, bool] = {}
 	for building: Building in town.buildings.values():
-		if building.type != BuildingTypes.COTTAGE and Surroundings.SIDES[building.type] != Surroundings.Ground.HOME:
+		if town.has_plain_homes if building.type == BuildingTypes.COTTAGE else Surroundings.SIDES[building.type] != Surroundings.Ground.HOME:
 			for cell in Town.cells_in(building.footprint()):
 				others[cell] = true
 		else:

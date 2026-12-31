@@ -96,8 +96,21 @@ func settle(town: Town) -> void:
 	if town.quarter.plan == null:
 		return
 	_name(town)
+	if town.has_plain_homes:
+		_keep_fires()
+		return
 	_fence_fields(town)
 	_span_lanes(town)
+
+
+## บ้านล้วนไม่มีของแต่งลาน เหลือแต่ลานที่มีกองไฟ ที่ว่างอื่นเป็นพื้นธรรมดา
+func _keep_fires() -> void:
+	courts.assign(courts.filter(func(court: Court) -> bool: return court.feature == Feature.FIRE))
+	_seat_at.clear()
+	_court_at.clear()
+	for court in courts:
+		for cell in court.cells:
+			_court_at[cell] = court
 
 
 ## ลานนี้เก็บไว้ให้จุดเด่นอย่างอื่น ไม่ก่อกองไฟ ลานกองไฟก่อไฟได้ที่กลางลานเท่านั้น
