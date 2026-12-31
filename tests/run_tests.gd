@@ -9001,6 +9001,25 @@ func test_camp_and_village_models_stay_on_their_land() -> void:
 		check(maxf(-box.position.x, box.end.x) <= half and maxf(-box.position.z, box.end.z) <= half, "%s fits: %s" % [kind, box])
 
 
+func test_roofs_tell_what_a_building_is_for() -> void:
+	# เจ้าของสั่ง: น้ำเงินรักษา เขียวอาหาร แดงต่อสู้ เหลืองที่เหลือ ทั้งหมู่บ้านและเมือง
+	BuildingModels.house(&"h_town_hall")
+	var hue := func(type: StringName) -> float: return (BuildingModels.ROOFS[type] as Color).h * 360.0
+	for type: StringName in BuildingTypes.BUILDABLE + ([BuildingTypes.TOWN_HALL] as Array[StringName]):
+		if type in [BuildingTypes.COTTAGE, BuildingTypes.RAMPART]:
+			continue
+		check(BuildingModels.ROOFS.has(type), "%s has a roof colour" % type)
+		var village := StringName("l2_" + type)
+		if BuildingModels._houses.has(village):
+			check((BuildingModels.colors_of(village)[0] as Color).is_equal_approx(BuildingModels.ROOFS[type]), "%s wears its colour in its file too" % type)
+			check(BuildingModels.themed(StringName("old_" + type)) != null, "the first wooden %s is kept for other villages" % type)
+		var h: float = hue.call(type)
+		var heals := type in [BuildingTypes.INFIRMARY, BuildingTypes.HERBALIST, BuildingTypes.POTION_SHOP]
+		var feeds := type in [BuildingTypes.FARM, BuildingTypes.HUNTER, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.KITCHEN]
+		var fights := type in [BuildingTypes.TRAINING_YARD, BuildingTypes.WATCHTOWER, BuildingTypes.ARMORY, BuildingTypes.GUARD_HALL, BuildingTypes.GUILD_HALL]
+		check(h > 195.0 and h < 230.0 if heals else (h > 80.0 and h < 160.0 if feeds else (h < 10.0 or h > 350.0 if fights else h > 40.0 and h < 52.0)), "%s is in the colour of its kind: %.0f" % [type, h])
+
+
 ## ที่ดินทุกขนาดทุกแนวได้บ้านไม้ที่ไม่ล้ำเขต และเมืองทั้งเมืองเป็นแนวเดียวกัน
 func test_plain_homes_stand_alone() -> void:
 	# เจ้าของสั่ง: วางบ้านแล้วเห็นแค่ตัวบ้าน ไม่มีสวน รั้ว ต้นไม้ ของวาง หรือลานแต่งระหว่างบ้าน

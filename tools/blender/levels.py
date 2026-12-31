@@ -11,7 +11,6 @@ SHARED=open(os.path.join(HERE,'trial','shared.py'),encoding='utf8').read()
 OUT=os.path.join(HERE,'..','..','assets','models','levels.glb'); OUT_THEMES=os.path.join(HERE,'..','..','assets','models','themes.glb')
 # the player's village speaks one language: painted shingles in warm colours. Roofs of straw, grass, slate and boat boards are kept for other villages in themes.glb:
 # the wooden homes l2_home_* and the first version of these buildings, named old_*
-STREET={'l2_woodcutter':'b87a45','l2_quarry':'6a7a94','l2_hunter':'965a3c','l2_fishery':'4f8494','l2_farm':'c47c42','l2_herbalist':'7c9560','l2_bakery':'cf9650','l2_pasture':'b58a55','l2_orchard':'a85544','l2_carver':'6f8c72','l2_tailor':'a5606e','l2_potion_shop':'8a5a78'}
 OLD=False
 def one(kind,is_main=False): return 'shingle' if not OLD and (kind in('thatch','sod','slate','hull') or is_main and kind=='board') else kind
 low=lambda old,new:old if OLD else new
@@ -1081,9 +1080,12 @@ def _(h,s):
 FIRES={'l1_infirmary':[(-2.05,.8,1.55)],'l1_town_hall':[(-1.0,.6,2.0)],'l1_tavern':[(-.35,1.0,.75)],'l1_kitchen':[(-.55,1.0,.65)],'l2_tavern':[(-1.0,.6,1.95)]}
 
 
+# the first wooden workplaces, kept for other villages as old_*, then the ones of the player's village
+FORMER={n:M[n] for n in M if n.startswith('l2_') and not n.startswith(('l2_home_','l2_st_','l2_fan_'))}
+exec(compile(open(os.path.join(HERE,'works.py'),encoding='utf8').read(),'works.py','exec'))
 def build(name):
     global OLD
-    OLD=name.startswith(('old_','l2_home_')); make,_,_=M['l2_'+name[4:] if name.startswith('old_') else name]; dabs.R=house_kit.R=random.Random(19);  # dabs.start would empty the scene
+    OLD=name.startswith(('old_','l2_home_')); make,_,_=FORMER['l2_'+name[4:]] if name.startswith('old_') else M[name]; dabs.R=house_kit.R=random.Random(19);  # dabs.start would empty the scene
     space={k:v for k,v in vars(house_kit).items() if not k.startswith('__')}
     h=house_kit.House(name); h.soft=True; h.shrub=lambda *a:bush(h,*a); space['h']=h; exec(compile(SHARED,'shared.py','exec'),space); make(h,space); h.done(); return bpy.data.objects[name]
 def mark(title,at=(0,0,0)):
@@ -1092,7 +1094,7 @@ def write(names,out=None):
     """all the named models into one file; without a file it only tells their size"""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name in names:
-        points=[v.co for v in build(name).data.vertices]; plain='l2_'+name[4:] if name.startswith('old_') else name; roof,cloth=M[plain][1:]; roof=STREET.get(name,roof)
+        points=[v.co for v in build(name).data.vertices]; plain='l2_'+name[4:] if name.startswith('old_') else name; roof,cloth=(FORMER if name.startswith('old_') else M)[plain][1:]
         print('%-18s กว้าง %.2f ถึง %.2f  หน้าไปหลัง %.2f ถึง %.2f  สูง %.2f  %d จุด'%(name,*[f(p[k] for p in points) for k in(0,1) for f in(min,max)],max(p[2] for p in points),len(points)))
         if not name.startswith('camp_'): mark('paint_%s_%s_%s'%(name.removeprefix('l'),roof,cloth))
         for i,(x,up,z) in enumerate(FIRES.get(plain,[])+house_kit.TOPS.get(name,[])): mark('smoke_%s_%d'%(name.removeprefix('l'),i),(x,-z,up))
@@ -1101,4 +1103,4 @@ def write(names,out=None):
 CHOSEN=['l2_st_s_gable','l2_st_w_long','l2_st_m_cross','l2_st_b_long','l2_st_b_up']   # s_gable is w_long for a small piece of land
 if __name__=='__main__':
     if len(sys.argv)>1: write(sys.argv[1:])
-    else: write([n for n in M if not n.startswith('l2_home_') and (not n.startswith('l2_st_') or n in CHOSEN)],OUT); write([n for n in M if n.startswith('l2_home_')]+['old_'+n[3:] for n in STREET],OUT_THEMES)
+    else: write([n for n in M if not n.startswith('l2_home_') and (not n.startswith('l2_st_') or n in CHOSEN)],OUT); write([n for n in M if n.startswith('l2_home_')]+['old_'+n[3:] for n in FORMER],OUT_THEMES)

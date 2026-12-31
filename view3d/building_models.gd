@@ -127,6 +127,14 @@ const WORK_COLORS: Dictionary[StringName, Array] = {
 	BuildingTypes.POTION_SHOP: [Color("8a5a78"), Color("a46b48")],
 	BuildingTypes.GUILD_HALL: [Color("8e433c"), Color("4f687a")],
 }
+## หลังคาบอกว่าอาคารทำอะไร (เจ้าของสั่ง 31 ธ.ค.): น้ำเงินรักษา เขียวอาหาร แดงต่อสู้ เหลืองที่เหลือ บ้านคนเป็นส้มอิฐ ใช้กับเลเวล 2 และ 3
+## โมเดลเลเวล 2 จดสีเดียวกันไว้ใน tools/blender/works.py
+const ROOFS: Dictionary[StringName, Color] = {
+	BuildingTypes.TOWN_HALL: Color("e2be38"), BuildingTypes.STOREHOUSE: Color("d6b13c"), BuildingTypes.WOODCUTTER: Color("e0bf4a"), BuildingTypes.QUARRY: Color("d2ad40"), BuildingTypes.TAVERN: Color("e4b82e"), BuildingTypes.WEAVER: Color("e4c656"), BuildingTypes.CARVER: Color("d8b23a"), BuildingTypes.TAILOR: Color("e8c244"), BuildingTypes.BELL_HALL: Color("dcb634"), BuildingTypes.MINE: Color("cfa93c"), BuildingTypes.SMITHY: Color("d9ae34"), BuildingTypes.SCHOOL: Color("e6c24a"), BuildingTypes.CHAPEL: Color("dfb93e"), BuildingTypes.FOUNTAIN: Color("d8b648"), BuildingTypes.THEATER: Color("e2b436"), BuildingTypes.CASTLE: Color("dcb02e"),
+	BuildingTypes.FARM: Color("4f9a3c"), BuildingTypes.HUNTER: Color("3b8440"), BuildingTypes.FISHERY: Color("38966a"), BuildingTypes.ORCHARD: Color("68a83c"), BuildingTypes.BAKERY: Color("5aa044"), BuildingTypes.PASTURE: Color("4a9444"), BuildingTypes.KITCHEN: Color("3f8f4c"),
+	BuildingTypes.INFIRMARY: Color("3f76b8"), BuildingTypes.HERBALIST: Color("3f88b4"), BuildingTypes.POTION_SHOP: Color("3f5cb0"),
+	BuildingTypes.TRAINING_YARD: Color("a03436"), BuildingTypes.WATCHTOWER: Color("a83a38"), BuildingTypes.ARMORY: Color("96323a"), BuildingTypes.GUARD_HALL: Color("a23c3e"), BuildingTypes.GUILD_HALL: Color("b0403a"),
+}
 ## บ้านที่ยกระดับแล้ว หลังคาสีสดและบานหน้าต่างเด่น
 const FINE_COLORS: Array[Array] = [
 	[Color("4a7f8c"), Color("e0a848")], [Color("b0524a"), Color("4a8f86")], [Color("5a6a9e"), Color("d88a5a")],
@@ -211,7 +219,8 @@ static func _create_painted(building: Building, tier: int, site: HomeSite) -> No
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = house(kind)
 	colors = _trial_colors.get(kind, colors)
-	mesh.material_override = _paint(colors[0], colors[1])
+	var roof: Color = colors[0] if String(kind).begins_with("l1_") else ROOFS.get(building.type, colors[0])
+	mesh.material_override = _paint(roof, colors[1])
 	mesh.position = _painted_offset(building)
 	holder.add_child(mesh)
 	for top: Vector3 in _trial_smokes.get(kind, PAINTED_CHIMNEYS.get(kind, [])):

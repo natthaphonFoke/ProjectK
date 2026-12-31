@@ -2,7 +2,7 @@
 รัน: python tools/ui/icons.py [ชื่อ,ชื่อ]        ต้องมี bpy numpy pillow (ดู tools/blender/README.md) แล้ว godot --headless --path . --import
 ผล: assets/ui/pictures ภาพกว้าง 256 สูง 320 ส่วนล่าง 256x256 คือที่ของวงกลมขาวบนปุ่ม ของที่สูงโผล่พ้นขอบบนได้
 แกนของ Blender: z ขึ้น หน้าอาคารหันไป -y กล้องมองจากขวาหน้า แผ่นพื้นกว้าง 2 หน่วย"""
-import math, os, random, sys, tempfile
+import math, os, random, re, sys, tempfile
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
@@ -588,12 +588,29 @@ def _(c, name):
 
 
 # ===== อาคาร
+def _hexes(path, pattern):
+    text = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', path), encoding='utf8').read()
+    return {k.lower(): tuple(int(v[i:i + 2], 16) for i in (0, 2, 4)) for k, v in re.findall(pattern, text)}
+
+
+# สีหลังคาตามประเภทอาคารอ่านจากเกม ภาพในเมนูจึงตรงกับของจริงเสมอ อาคารที่สร้างได้ตั้งแต่เป็นหมู่บ้านใช้ภาพเลเวล 2
+ROOFS = _hexes('view3d/building_models.gd', r'BuildingTypes\.(\w+): Color\("(\w{6})"\)')
+VILLAGE = _hexes('tools/blender/works.py', r"@work\('(\w+)','(\w{6})'\)")
+
+
+def works(kind, at, size, high, name, file, shutter):
+    """อาคารหนึ่งหลังบนรูปในเมนู"""
+    if kind in VILLAGE:
+        return model('l2_' + kind, at, size, high, roof=ROOFS[kind], shutter=VILLAGE[kind], file='levels')
+    return model(name, at, size, high, roof=ROOFS[kind], shutter=shutter, file=file)
+
+
 HOUSES = {
-    'storehouse': ((188, 104, 70), (70, 140, 170)), 'tavern': ((206, 88, 60), (70, 150, 100)), 'training_yard': ((196, 74, 62), (214, 70, 60)),
-    'woodcutter': ((128, 146, 82), (110, 170, 90)), 'quarry': ((112, 124, 168), (90, 140, 180)), 'hunter': ((140, 122, 74), (100, 160, 90)),
-    'bakery': ((226, 136, 62), (244, 176, 64)), 'pasture': ((196, 128, 70), (120, 170, 90)), 'weaver': ((134, 112, 196), (100, 124, 214)), 'mine': ((206, 104, 62), (120, 140, 160)),
-    'smithy': ((92, 94, 116), (110, 184, 214)), 'school': ((58, 150, 162), (242, 182, 72)), 'chapel': ((72, 122, 196), (164, 124, 214)), 'watchtower': ((196, 72, 62), (62, 122, 196)),
-    'castle': ((66, 110, 190), (214, 70, 60)), 'fountain': ((138, 111, 105), (90, 190, 224))}
+    'storehouse': (70, 140, 170), 'tavern': (70, 150, 100), 'training_yard': (214, 70, 60),
+    'woodcutter': (110, 170, 90), 'quarry': (90, 140, 180), 'hunter': (100, 160, 90),
+    'bakery': (244, 176, 64), 'pasture': (120, 170, 90), 'weaver': (100, 124, 214), 'mine': (120, 140, 160),
+    'smithy': (110, 184, 214), 'school': (242, 182, 72), 'chapel': (164, 124, 214), 'watchtower': (62, 122, 196),
+    'castle': (214, 70, 60), 'fountain': (90, 190, 224)}
 
 
 @icon(*('card_' + n for n in HOUSES))
@@ -601,7 +618,7 @@ def _(c, name):
     kind = name[5:]
     wide = {'castle': 1.84, 'pasture': 1.86, 'training_yard': 1.86}.get(kind, 1.70)
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.84, 260)
-    model('h_' + kind, (0, 0, 0), wide, 2.45, roof=HOUSES[kind][0], shutter=HOUSES[kind][1])
+    works(kind, (0, 0, 0), wide, 2.45, 'h_' + kind, 'houses', HOUSES[kind])
 
 
 @icon('card_rampart')
@@ -625,18 +642,18 @@ def _(c, name):
         x, y = R.uniform(-0.95, 0.95), R.uniform(-0.42, 0.95)
         if abs(x) > 0.72 or y > 0.72:
             c.blade((x, y, 0.04), R.uniform(0.10, 0.20), 0.06, R.choice([GRASS_DARK, (148, 198, 86)]))
-    model('h_fishery', (0, 0.08, 0.03), 1.78, 2.35, roof=(78, 110, 124), shutter=(168, 88, 72), file='trial/h_fishery')
+    works('fishery', (0, 0.08, 0.03), 1.70, 2.35, 'h_fishery', 'trial/h_fishery', (168, 88, 72))
 
 
 @icon('card_orchard')
 def _(c, name):
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.86, 260)
-    model('h_orchard', (0, 0, 0), 1.84, 2.35, roof=(123, 126, 72), shutter=(166, 86, 68), file='trial/h_orchard')
+    works('orchard', (0, 0, 0), 1.84, 2.35, 'h_orchard', 'trial/h_orchard', (166, 86, 68))
 
 
-SHOPS = {'kitchen': ((184, 92, 60), (93, 124, 88)), 'carver': ((109, 115, 122), (108, 124, 102)),
-    'tailor': ((152, 82, 92), (76, 124, 120)), 'armory': ((90, 88, 98), (156, 72, 66)),
-    'herbalist': ((80, 106, 120), (164, 107, 72)), 'bell_hall': ((168, 72, 58), (79, 127, 140)), 'guard_hall': ((74, 95, 128), (200, 160, 80)), 'infirmary': ((78, 122, 109), (156, 102, 82)), 'guild_hall': ((142, 67, 60), (79, 104, 122)), 'potion_shop': ((138, 90, 120), (164, 107, 72))}
+SHOPS = {'kitchen': (93, 124, 88), 'carver': (108, 124, 102),
+    'tailor': (76, 124, 120), 'armory': (156, 72, 66),
+    'herbalist': (164, 107, 72), 'bell_hall': (79, 127, 140), 'guard_hall': (200, 160, 80), 'infirmary': (156, 102, 82), 'guild_hall': (79, 104, 122), 'potion_shop': (164, 107, 72)}
 SHOP_FILES = {'herbalist': 'apothecary_2x2', 'bell_hall': 'bellhouse', 'guard_hall': 'guardhouse', 'infirmary': 'hospital', 'guild_hall': 'guild_hall', 'potion_shop': 'apothecary'}
 
 
@@ -645,13 +662,13 @@ def _(c, name):
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.86, 240)
     kind = name[5:]
     name = 'h_' + SHOP_FILES.get(kind, kind)
-    model(name, (0, 0, 0), 1.80, 2.40, roof=SHOPS[kind][0], shutter=SHOPS[kind][1], file='trial/' + name)
+    works(kind, (0, 0, 0), 1.80, 2.40, name, 'trial/' + name, SHOPS[kind])
 
 
 @icon('card_theater')
 def _(c, name):
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.86, 240)
-    model('h_theater', (0, 0, 0), 1.84, 2.45, roof=(154, 74, 94), shutter=(200, 164, 80), file='trial/h_theater')
+    works('theater', (0, 0, 0), 1.84, 2.45, 'h_theater', 'trial/h_theater', (200, 164, 80))
 
 
 @icon('card_farm', 'scene_windmill', fine=0.42)
@@ -661,9 +678,12 @@ def _(c, name):
         x, y = R.uniform(-0.97, 0.97), R.uniform(-0.97, 0.97)
         if max(abs(x), abs(y + 0.05)) > 0.42:
             c.blade((x, y, 0), R.uniform(0.20, 0.34), 0.07, R.choice([STRAW, STRAW, STRAW_LIGHT, STRAW_DARK]), 0.22)
+    if name == 'card_farm':
+        works('farm', (0, 0, 0), 1.90, 2.3, '', '', None)
+        return
     k = 0.44
     at = Vector((-0.10, 0.28, 0))
-    model('h_farm_mill', at, scale=k, roof=(232, 176, 70), shutter=(168, 90, 74))
+    model('h_farm_mill', at, scale=k, roof=ROOFS['farm'], shutter=(168, 90, 74))
     sails = model('farm_sails', at + Vector((0, -1.60, 3.73)) * k, scale=k, roof=(232, 176, 70), shutter=(168, 90, 74))
     sails.matrix_world = Matrix.Translation(at + Vector((0, -1.60, 3.73)) * k) @ Matrix.Rotation(math.radians(24), 4, 'Y') @ Matrix.Scale(k, 4)
 
@@ -671,15 +691,15 @@ def _(c, name):
 @icon('card_homes')
 def _(c, name):
     lawn(c, lambda x, y: y < -0.45 or x > 0.86, 300)
-    model('h_stone_cottage', (-0.42, -0.10, 0), 1.02, 1.5, roof=(206, 92, 66), shutter=(60, 142, 130))
-    model('h_forest_cottage', (0.50, 0.36, 0), 1.02, 1.6, roof=(232, 166, 62), shutter=(82, 140, 190))
+    model('l2_fan_hat', (-0.34, -0.10, 0), 1.20, 1.7, roof=(196, 92, 60), shutter=(79, 138, 134), file='levels')
+    model('l2_st_s_gable', (0.58, 0.40, 0), 0.80, 1.3, roof=(196, 92, 60), shutter=(91, 123, 102), file='levels')
     tree(c, 0.62, -0.60, 0.72, 0.30, (LEAF_DARK, LEAF, LEAF_LIGHT), count=60)
 
 
 @icon('card_upgrade')
 def _(c, name):
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.80, 260)
-    model('h_townhouse', (-0.10, 0.10, 0), 1.45, 2.1, roof=(70, 120, 190), shutter=(244, 184, 66))
+    model('l2_fan_tower', (-0.10, 0.10, 0), 1.35, 2.3, roof=(196, 92, 60), shutter=(79, 138, 134), file='levels')
     arrow_up(c, (0.66, -0.66, 0.62), 0.95, (150, 290, 130))
 
 

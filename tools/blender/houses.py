@@ -708,13 +708,13 @@ for k in range(4):
 h.done()
 # ===== the farm: a round plastered mill with a straw hat and a low granary beside it. Wheat grows up to its walls (WheatLand)
 R.seed(77)
-def straw(h,ring,rows,n,top,out=.055):
+def straw(h,ring,rows,n,top,out=.055,color='hay'):
     """layers of straw on a round roof: ring(v)->(radius,z), v 0 at the eave and 1 at the top; every layer hangs over the one below"""
     for k in range(rows):
         v0,v1=k/rows,(k+1.25)/rows; m=max(9,round(n*(ring(v0)[0]/ring(0)[0])**.8)); turn=R.random()
         for j in range(m):
             a0,a1=TAU*(j+turn-.06)/m,TAU*(j+1+turn+.06)/m; low=v0-R.uniform(.02,.75)/rows; r0,z0=ring(max(low,-.10)); r1,z1=ring(min(v1,1)); lift=out*R.uniform(.7,1.25); mid=(a0+a1)/2; l=R.uniform(.74,1.04)*(.88+.12*v0); r=R.random()
-            p=lambda a,q,z:Vector((q*math.cos(a),q*math.sin(a),z)); nn=Vector((math.cos(mid),math.sin(mid),.75)); c=R.choice(['hay','hay','hay','hay','hay','gold'])
+            p=lambda a,q,z:Vector((q*math.cos(a),q*math.sin(a),z)); nn=Vector((math.cos(mid),math.sin(mid),.75)); c=R.choice([color]*5+['gold' if color=='hay' else color])
             h.face([p(a0,r0+lift,z0),p(a1,r0+lift,z0+R.uniform(-.03,.03)),p(a1,r1+.012,z1),p(a0,r1+.012,z1)],c,[l*.92,l*.92,l,l],nn,r); h.face([p(a0,r0+lift,z0),p(a1,r0+lift,z0),p(a1,r0-.02,z0-.02),p(a0,r0-.02,z0-.02)],c,l*.5,Vector((math.cos(mid),math.sin(mid),-.8)),r)
 def round_wall(h,levels,n,color,light):
     """a round wall through (z,radius) levels with soft shading"""
@@ -734,13 +734,13 @@ h.block((0,-1.16,0),(.86,.24,1.30),'timber',0,.9); h.door(Side((-.43,-1.285),(1,
 for a,z in((F-.42,2.42),(F+.42,2.42),(F+math.pi/2,1.7),(F-math.pi/2,2.1),(F+math.pi,1.6)): h.window(on_wall(a,z),.3,z-.22,.26,.44,False)
 for z,r2 in((2.05,.045),(T-.05,.06)): [h.bar(Vector((wide(z)*math.cos(TAU*i/20),wide(z)*math.sin(TAU*i/20),z)),Vector((wide(z)*math.cos(TAU*(i+1)/20),wide(z)*math.sin(TAU*(i+1)/20),z)),r2) for i in range(20)] if z>3 else None
 hat=lambda v:((1.14*(1-max(v,0))**.72*(1+.06*math.sin(max(v,0)*3.1))+.05)+(.10*max(0,-v)*3),T-.16+1.62*v-.0*v)
-round_wall(h,[(T-.24,wide(T)-.02),(T-.20,1.10)],20,'timber',lambda z:.42); round_wall(h,[(hat(v)[1],hat(v)[0]-.02) for v in(0,.2,.4,.6,.8,1)],16,'hay',lambda z:.62); straw(h,hat,8,46,1,.05)
-h.limb([(0,0,T+1.38),(0,0,T+1.52),(0,0,T+1.60)],[.11,.12,.05],'hay',9,.92); h.limb([(0,0,T+1.41),(0,0,T+1.46)],[.125,.125],'timber',9,.9); h.bar((0,0,T+1.55),(0,0,T+1.95),.018,'iron'); h.quad([Vector((.02,0,T+1.74)),Vector((.26,0,T+1.80)),Vector((.02,0,T+1.90))],'cloth',1,Vector((0,-1,0)))
+round_wall(h,[(T-.24,wide(T)-.02),(T-.20,1.10)],20,'timber',lambda z:.42); round_wall(h,[(hat(v)[1],hat(v)[0]-.02) for v in(0,.2,.4,.6,.8,1)],16,'roof',lambda z:.62); straw(h,hat,8,46,1,.05,color='roof')
+h.limb([(0,0,T+1.38),(0,0,T+1.52),(0,0,T+1.60)],[.11,.12,.05],'roof',9,.92); h.limb([(0,0,T+1.41),(0,0,T+1.46)],[.125,.125],'timber',9,.9); h.bar((0,0,T+1.55),(0,0,T+1.95),.018,'iron'); h.quad([Vector((.02,0,T+1.74)),Vector((.26,0,T+1.80)),Vector((.02,0,T+1.90))],'cloth',1,Vector((0,-1,0)))
 h.block((0,-.86,T+.10),(.40,.70,.34),'timber',0,.86); h.bar((0,-.5,T+.28),(0,-1.52,T+.28),.075,'timber',1,8)   # the axle comes out of the hat
 for a,c in((F+1.05,5),(F-1.2,4)):   # ivy
     w=on_wall(a,1.0,.8,.03); h.ivy(w,.4,2.3 if c==5 else 1.5,.34,c)
 # the granary: low stone walls under a deep straw roof
-B=h.stone_box(1.05,2.75,-.62,.92,0,.95,'stone',7); h.gable(1.05,2.75,-.62,.92,.95,2.05,'x',.30,.20,.07,'hay','timber'); h.door(B[0],1.18,.56,.88,'timber',False); h.window(B[1],.78,.36,.30,.34,False)
+B=h.stone_box(1.05,2.75,-.62,.92,0,.95,'stone',7); h.gable(1.05,2.75,-.62,.92,.95,2.05,'x',.30,.20,.07,'roof','timber'); h.door(B[0],1.18,.56,.88,'timber',False); h.window(B[1],.78,.36,.30,.34,False)
 for x,y in((.98,-1.02),(1.28,-.98)): h.limb([(x,y,0),(x,y,.24)],[.13,.16],'sand',9,.95); h.limb([(x,y,.24),(x,y,.33)],[.10,.05],'sand',8,1.0)
 h.barrel(2.95,-.45,.17,.40); h.shrub(-1.35,-.85,.22,22,'gold'); h.shrub(2.55,-1.0,.20,18); h.done()
 h=House('farm_sails')   # four worn wooden sails around the axle, they face -Y
