@@ -349,9 +349,23 @@ func clear_paths() -> int:
 		if building.on_road:
 			continue
 		var path := _shortest_road_to_network(building)
-		if not path.is_empty() and town.path_cost(path).is_empty() and town.place_road(path, Streets.Way.PATH):
+		if path.is_empty() or not town.path_cost(path).is_empty():
+			continue
+		if _sim.pathfinder.walks_free and path.size() > 2 and town.lay_open(town.fit_line(town.natural_line(_onto_road(path)), Streets.Way.PATH, 1.0)):
+			made += 1
+			if building.on_road:
+				continue
+		if town.place_road(path, Streets.Way.PATH):
 			made += 1
 	return made
+
+
+## ต่อปลายให้แตะถนนเดิมพอดี
+func _onto_road(path: Array[Vector2i]) -> Array[Vector2i]:
+	for step in Town.NEIGHBORS:
+		if _sim.town.has_road(path[-1] + step):
+			return path + ([path[-1] + step] as Array[Vector2i])
+	return path
 
 
 ## 1) อาคารที่ต้องทำบันไดผาจึงจะติดถนน ใช้ของในคลังจึงต้องขอก่อน

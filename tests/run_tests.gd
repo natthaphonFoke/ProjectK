@@ -9288,3 +9288,80 @@ func test_roomy_store_and_early_warning() -> void:
 		check(stock.capacity == was + int(ask.more), "as much room as promised")
 		stock.add(Goods.Kind.WOOD, stock.capacity)
 	check(sim.petitions.store_card(never).is_empty(), "a small town does not pile up stores")
+
+
+## เดินลัดที่โล่งเป็นเส้นตรงทุกมุม เลี้ยวเป็นโค้ง ไม่ชนอาคารหรือรั้ว รั้วที่ล้อมครบวงมีประตู
+func test_people_walk_at_any_angle() -> void:
+	var sim := _open_field()
+	var town := sim.town
+	var ways := sim.pathfinder
+	ways.walks_free = true
+	ways.rebuild(town)
+	var heart := sim.world.heart
+	var who := sim.villagers[0]
+	var trip := func(from: Vector2i, to: Vector2i) -> Array:
+		who.position = Vector2(from)
+		who.walk_to(to, ways)
+		var long := 0.0
+		var sharpest := 0.0
+		var last := Vector2.ZERO
+		var is_clear := true
+		for i in 2000:
+			if not who.is_walking():
+				break
+			var before := who.position
+			who.walk(Simulation.STEP, ways)
+			var moved := who.position - before
+			long += moved.length()
+			if last and moved.length() > 0.02:
+				sharpest = maxf(sharpest, absf(last.angle_to(moved)))
+			if moved.length() > 0.02:
+				last = moved
+			is_clear = is_clear and not ways.is_shut(who.position)
+		return [who.position == Vector2(to), long, rad_to_deg(sharpest), is_clear]
+	var a := heart + Vector2i(-12, 5)
+	var b := heart + Vector2i(9, 12)
+	var open: Array = trip.call(a, b)
+	check(open[0] and open[1] < Vector2(b - a).length() * 1.05, "straight over open grass: %s for %.1f" % [open, Vector2(b - a).length()])
+	for x in range(-6, 6, 3):
+		town.finish(town.place_building(BuildingTypes.STOREHOUSE, heart + Vector2i(x, 7)))
+	var around: Array = trip.call(heart + Vector2i(-3, 5), heart + Vector2i(-1, 13))
+	check(around[0] and around[3] and around[2] < 60.0, "round the houses in a curve, never through: %s" % [around])
+	# รั้วยาวกั้นจริง วงปิดมีประตูช่องเดียว
+	var ring := Rect2i(heart + Vector2i(-14, -14), Vector2i(6, 6))
+	for cell in Town.cells_in(ring):
+		if not ring.grow(-1).has_point(cell):
+			town.place_decor(Decor.FENCE_WOOD, cell)
+	var inside := ring.get_center()
+	check(ways.gates.size() == 1 and ways.is_reachable(heart + Vector2i(3, 3), inside), "a closed ring has one gate: %s" % [ways.gates])
+	var into: Array = trip.call(ring.position + Vector2i(2, -3), inside)
+	check(into[0] and into[3] and into[1] > 5.5, "through the gate, not the fence: %s" % [into])
+	town.demolish(ways.gates.keys()[0])
+	check(ways.gates.is_empty() and ways.is_reachable(heart + Vector2i(3, 3), inside), "a gap needs no gate")
+	# ทางดินที่ถางเองโค้ง ไม่เป็นขั้นบันได
+	var steps: Array[Vector2i] = []
+	for cell: Vector2i in [Vector2i(10, 10), Vector2i(11, 10), Vector2i(12, 10), Vector2i(12, 11), Vector2i(12, 12), Vector2i(13, 12), Vector2i(14, 12), Vector2i(14, 13), Vector2i(15, 13)]:
+		steps.append(cell - Vector2i(10, 10) + heart + Vector2i(3, -14))
+	var line := town.natural_line(steps)
+	var turn := 0.0
+	for i in range(2, line.size()):
+		turn = maxf(turn, absf((line[i - 1] - line[i - 2]).angle_to(line[i] - line[i - 1])))
+	check(RoadLine.length_of(line) < 6.2 and rad_to_deg(turn) < 25.0, "a gentle line instead of steps: %.1f %.0f" % [RoadLine.length_of(line), rad_to_deg(turn)])
+
+
+## รอยเดินเป็นวงนุ่มรอบเท้า จางที่ขอบ และเปิดเฉพาะเมื่อสั่ง
+func test_trails_wear_softly() -> void:
+	var sim := _open_field()
+	var trails := sim.town.trails
+	check(not trails.is_soft_edged and not sim.pathfinder.walks_free, "off by default")
+	trails.is_soft_edged = true
+	trails.beside_road = sim.town.is_beside_road
+	var y := float(sim.world.heart.y + 14)
+	for who in 12:
+		for i in 40:
+			trails.step(who, Vector2(sim.world.heart.x - 6 + i * 0.25, y), sim.town.is_soft)
+	var on := Trails.spot_at(Vector2(sim.world.heart.x - 2, y))
+	var middle: int = trails.worn.get(on, 0)
+	var edge: int = trails.worn.get(on + Vector2i.DOWN, 0)
+	var far: int = trails.worn.get(on + Vector2i.DOWN * 2, 0)
+	check(middle > edge and edge > 0 and far == 0, "worn in the middle, faint at the edge: %s" % [[middle, edge, far]])

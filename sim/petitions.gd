@@ -382,8 +382,11 @@ func _lay(plan: Dictionary) -> bool:
 	var is_laid := true
 	for part in _new_parts(path, plan.way):
 		var points := PackedVector2Array()
-		for cell in part:
-			points.append(Vector2(cell))
+		if home and _sim.pathfinder.walks_free and not part.any(town.is_water):
+			points = town.natural_line(part)
+		else:
+			for cell in part:
+				points.append(Vector2(cell))
 		is_laid = town.lay_open(town.fit_line(points, plan.way, 1.0)) and is_laid
 	if is_laid and (home == null or home.on_road):
 		return true

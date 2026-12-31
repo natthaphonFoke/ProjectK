@@ -208,6 +208,11 @@ func pace() -> float:
 	return (0.5 if hunger >= 1.0 else 1.0) * (0.75 if tiredness >= 1.0 else 1.0) * lerpf(0.6, 1.0, health) * (0.75 if ill > 0.0 else 1.0)
 
 
+func drift(at: Vector2i) -> Vector2:
+	var pick := hash(Vector3i(at.x / 3, at.y / 3, id))
+	return Vector2.from_angle(pick % 628 / 100.0) * 0.16
+
+
 func speed() -> float:
 	return SPEED * pace() * _hurry() * (1.0 + Fitness.SPEED * stat(Fitness.Stat.AGILITY))
 

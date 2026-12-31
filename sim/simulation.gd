@@ -332,6 +332,9 @@ func go_live() -> void:
 	regrowth.avoids_people = true
 	town.stock.allow_overflow = true
 	pathfinder.feels_ways = true
+	pathfinder.walks_free = true
+	town.trails.is_soft_edged = true
+	town.trails.beside_road = town.is_beside_road
 	pathfinder.rebuild(town)
 
 

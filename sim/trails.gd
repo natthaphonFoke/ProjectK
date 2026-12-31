@@ -17,6 +17,11 @@ const ENOUGH := 2
 ## เหยียบไปถึงเท่านี้คือมีคนผ่านเป็นประจำ
 const WORN := 40
 
+## รอยนุ่มกระจายรอบเท้าเป็นวงกลม แทนรูปกากบาท เปิดในเกมจริง
+var is_soft_edged := false
+const FOOT := 1.45
+## หญ้าข้างเส้นทางในช่องถนน(จุด) เป็นรอยได้ด้วย รอยจึงต่อถึงถนนพอดี (Town.is_beside_road)
+var beside_road := Callable()
 ## เหยียบไปแค่ไหน 0 ถึง MOST เฉพาะจุดที่มีรอย
 var worn: Dictionary[Vector2i, int] = {}
 ## เพิ่มขึ้นทุกครั้งที่รอยเปลี่ยน
@@ -56,6 +61,10 @@ func step(who: int, place: Vector2, is_soft: Callable) -> Array[Vector2i]:
 	if _last.get(who, Vector2i.MIN) == spot:
 		return found
 	_last[who] = spot
+	if is_soft_edged:
+		if is_soft.call(cell_of(spot)) or beside_road.call(place):
+			_tread(place, is_soft, found)
+		return found
 	if not is_soft.call(cell_of(spot)):
 		return found
 	_press(spot, WEAR, found)
@@ -64,6 +73,16 @@ func step(who: int, place: Vector2, is_soft: Callable) -> Array[Vector2i]:
 			_press(spot + side, BESIDE, found)
 	version += 1
 	return found
+
+
+## กดรอบเท้าเป็นวง ใกล้เท้ามากกว่า
+func _tread(place: Vector2, is_soft: Callable, found: Array[Vector2i]) -> void:
+	var foot := (place + Vector2(0.5, 0.5)) * PER_CELL - Vector2(0.5, 0.5)
+	for near in Town.cells_in(Rect2i(spot_at(place), Vector2i.ONE).grow(1)):
+		var much := roundi(WEAR * 1.35 * (1.0 - foot.distance_to(near) / FOOT))
+		if much > 0 and (is_soft.call(cell_of(near)) or beside_road.call((Vector2(near) + Vector2(0.5, 0.5)) / PER_CELL - Vector2(0.5, 0.5))):
+			_press(near, much, found)
+	version += 1
 
 
 func _press(spot: Vector2i, much: int, found: Array[Vector2i]) -> void:

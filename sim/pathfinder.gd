@@ -28,6 +28,19 @@ var feels_ways := false:
 		if on != feels_ways:
 			feels_ways = on
 			forget()
+## เดินลัดที่โล่งได้ทุกมุมและเลี้ยวโค้ง ไม่ตามช่อง รั้วกั้นคนจริง ปิดในเมืองทดสอบ เปิดในเกมจริง
+var walks_free := false:
+	set(on):
+		if on != walks_free:
+			walks_free = on
+			forget()
+## รั้วที่ล้อมครบวงเปิดประตูให้เองช่องหนึ่ง ไม่มีใครถูกขังในรั้ว
+var gates: Dictionary[Vector2i, bool] = {}
+## ตัวคนกว้างข้างละเท่านี้ มองทางลัดไกลสุดเท่านี้ และดูทีละช่วงเท่านี้
+const BODY := 0.3
+const SIGHT := 7.0
+const LOOK_STEP := 0.3
+var _fences: Dictionary[Vector2i, bool] = {}
 var _grid := AStarGrid2D.new()
 ## หมายเลขพื้นที่ที่เดินถึงกันได้ ใช้ตอบว่าไปถึงไหมโดยไม่ต้องหาเส้นทาง
 var _area_of: Dictionary[Vector2i, int] = {}
@@ -54,15 +67,21 @@ func forget() -> void:
 
 ## คิดใหม่เฉพาะช่องที่เมืองใช้อยู่ตอนนี้หรือเคยใช้ครั้งก่อน พื้นที่เปลี่ยนเองผ่าน refresh_cost แล้ว
 func rebuild(town: Town) -> void:
-	var is_moved := _area_of.is_empty()
+	var fences: Dictionary[Vector2i, bool] = {}
+	if walks_free:
+		for cell in town.decor_cells():
+			if town.decor_at(cell) in Decor.FENCES and not town.has_road(cell):
+				fences[cell] = true
+	var is_moved := _area_of.is_empty() or fences != _fences
 	var world := town.world
-	var cells: Array[Vector2i] = Town.cells_in(_grid.region) if is_moved else _used
+	var cells: Array[Vector2i] = Town.cells_in(_grid.region) if _area_of.is_empty() else _used
 	_used = town.used_cells()
-	if not is_moved:
+	if not _area_of.is_empty():
 		cells.append_array(_used)
+	_fences = fences
 	for cell in cells:
 		var terrain := world.terrain_at(cell)
-		var solid := (world.is_barrier(cell) and not town.is_crossed(cell)) or (town.building_at(cell) != null and not town.is_wooded_cell(cell))
+		var solid := (world.is_barrier(cell) and not town.is_crossed(cell)) or (town.building_at(cell) != null and not town.is_wooded_cell(cell)) or (fences.has(cell) and not gates.has(cell))
 		if solid != _grid.is_point_solid(cell):
 			_grid.set_point_solid(cell, solid)
 			is_moved = true
@@ -79,6 +98,8 @@ func rebuild(town: Town) -> void:
 	# ถนนบนพื้นดินไม่กั้นทาง พื้นที่ที่เดินถึงกันจึงเหมือนเดิม
 	if is_moved:
 		_label_areas()
+		if fences or gates:
+			_open_gates(town, fences)
 	_main_area = 0
 	var largest := 0
 	for cell in town.hall_cells():
@@ -86,6 +107,69 @@ func rebuild(town: Town) -> void:
 		if area > 0 and area != _main_area and _area_size[area] > largest:
 			_main_area = area
 			largest = _area_size[area]
+
+
+## ที่ในรั้วที่ออกไปไหนไม่ได้ เปิดรั้วช่องที่ใกล้ศาลากลางที่สุดเป็นประตู
+func _open_gates(town: Town, fences: Dictionary[Vector2i, bool]) -> void:
+	for cell: Vector2i in gates:
+		if fences.has(cell):
+			_grid.set_point_solid(cell, true)
+	gates.clear()
+	_label_areas()
+	var closed: Array[Vector2i] = fences.keys()
+	var heart := Vector2(town.world.heart)
+	closed.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var far_a := heart.distance_squared_to(a)
+		var far_b := heart.distance_squared_to(b)
+		return far_a < far_b if far_a != far_b else a < b)
+	# พื้นที่ที่ต่อถึงกันผ่านประตูแล้ว
+	var joined: Dictionary[int, int] = {}
+	for cell in closed:
+		var sides: Dictionary[int, bool] = {}
+		for step in Town.NEIGHBORS:
+			var area: int = _area_of.get(cell + step, 0)
+			while joined.has(area):
+				area = joined[area]
+			if area > 0:
+				sides[area] = true
+		if sides.size() > 1:
+			var first: int = sides.keys()[0]
+			for area: int in sides.keys().slice(1):
+				joined[area] = first
+			gates[cell] = true
+			_grid.set_point_solid(cell, false)
+	if gates:
+		_label_areas()
+
+
+## เดินตรงจากจุดหนึ่งไปอีกจุดใช้เวลาเท่าไรเทียบกับถนน INF ถ้าตัวคนจะชนอาคาร รั้ว หรือน้ำ
+func straight_cost(from: Vector2, to: Vector2) -> float:
+	var far := from.distance_to(to)
+	if far < 0.001:
+		return 0.0
+	var fwd := (to - from) / far
+	var side := fwd.orthogonal() * BODY
+	var steps := ceili(far / LOOK_STEP)
+	var cost := 0.0
+	var last := Vector2i.MIN
+	var here := 0.0
+	for i in steps + 1:
+		var at := from + fwd * far * (float(i) / steps)
+		if is_shut(at + side) or is_shut(at - side):
+			return INF
+		var cell := Vector2i(at.round())
+		if cell != last:
+			last = cell
+			if _grid.is_point_solid(cell):
+				return INF
+			here = cost_at(cell)
+		cost += here * (0.5 if i == 0 or i == steps else 1.0)
+	return cost * far / steps
+
+
+func is_shut(at: Vector2) -> bool:
+	var cell := Vector2i(at.round())
+	return not _grid.is_in_boundsv(cell) or _grid.is_point_solid(cell)
 
 
 ## ใช้เมื่อพื้นเปลี่ยนชนิดแต่ยังเดินได้เหมือนเดิม

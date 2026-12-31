@@ -75,9 +75,11 @@ func observe(villager: Villager) -> void:
 	var goal := villager.path[-1]
 	if _trips.get(villager.id, Town.NOWHERE) != goal:
 		_trips[villager.id] = goal
-		if is_detour(cell, goal, villager.path.size()):
+		# ระหว่างเดินลัดจุดที่ผ่านได้ถูกตัดทิ้งไปแล้ว จึงคิดทางเต็มใหม่
+		var way := _sim.pathfinder.find_path(cell, goal) if _sim.pathfinder.walks_free else villager.path
+		if is_detour(cell, goal, way.size()):
 			note(Kind.DETOUR, villager, cell, goal)
-		elif villager.task in COMMUTES and is_slow(villager.path):
+		elif villager.task in COMMUTES and is_slow(way):
 			note(Kind.SLOW, villager, cell, goal)
 
 

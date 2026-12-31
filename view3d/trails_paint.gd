@@ -4,6 +4,7 @@ extends RefCounted
 
 ## วาดใหม่ไม่ถี่กว่านี้ รอยค่อยๆ ชัดขึ้นอยู่แล้ว
 const UPDATE_SECONDS := 1.5
+const FINER := 2
 
 var texture: ImageTexture
 var _trails: Trails
@@ -33,4 +34,8 @@ func _image() -> Image:
 	for spot in _trails.worn:
 		if spot.x >= 0 and spot.y >= 0 and spot.x < _size.x and spot.y < _size.y:
 			dots[spot.y * _size.x + spot.x] = _trails.worn[spot]
-	return Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_R8, dots)
+	var image := Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_R8, dots)
+	# ละเอียดขึ้นสองเท่าแบบเกลี่ย ขอบรอยจึงไม่หยักตามจุด
+	if _trails.is_soft_edged:
+		image.resize(_size.x * FINER, _size.y * FINER, Image.INTERPOLATE_CUBIC)
+	return image

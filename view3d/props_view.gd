@@ -281,6 +281,10 @@ static func _yard_mesh(kind: StringName) -> Mesh:
 	return BuildingModels.house(kind) if String(kind).begins_with("camp_") else BuildingModels.thing(kind)
 
 
+const GATE_HINGE := Grid3D.CELL * 0.5
+const GATE_OPEN := 1.35
+
+
 ## ของตกแต่งใช้โมเดลชุดใหม่ทั้งสองแนวภาพ
 func _decorate(standing: Dictionary[String, bool]) -> void:
 	var level := _sim.town.level()
@@ -288,7 +292,11 @@ func _decorate(standing: Dictionary[String, bool]) -> void:
 	for cell in _sim.town.decor_cells():
 		var type := _sim.town.decor_at(cell)
 		if type != Decor.LAMP and type != Decor.RUIN:
-			places.get_or_add(type, []).append(decor_place(type, _sim.town.decor_spot(cell), _sim.town.decor_yaw(cell)))
+			var place := decor_place(type, _sim.town.decor_spot(cell), _sim.town.decor_yaw(cell))
+			if _sim.pathfinder.gates.has(cell):
+				# ประตูรั้วเปิดค้าง หมุนรอบปลายข้างหนึ่ง
+				place = place * Transform3D(Basis.IDENTITY, Vector3.LEFT * GATE_HINGE) * Transform3D(Basis(Vector3.UP, GATE_OPEN), Vector3.RIGHT * GATE_HINGE)
+			places.get_or_add(type, []).append(place)
 	for type in places:
 		var spots: Array[Transform3D] = []
 		spots.assign(places[type])

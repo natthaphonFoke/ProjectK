@@ -354,8 +354,8 @@ When the user asks you to process this file:
 
 ---
 
-### - [ ] `[008]` ปรับการเดินและรอยทางเดินธรรมชาติของชาวบ้านให้โค้งมน ไม่หักเหลี่ยมเหมือนหุ่นยนต์ (Organic Any-Angle Villager Pathing & Smooth Desire Paths)
-- **Status:** `🔵 Ready for Claude`
+### - [x] `[008]` ปรับการเดินและรอยทางเดินธรรมชาติของชาวบ้านให้โค้งมน ไม่หักเหลี่ยมเหมือนหุ่นยนต์ (Organic Any-Angle Villager Pathing & Smooth Desire Paths)
+- **Status:** `🟡 Ready for Retest`
 - **Priority:** `Medium`
 - **Type:** `AI Pathfinding & Visual Polish`
 - **Added:** 2026-12-31
@@ -365,29 +365,29 @@ When the user asks you to process this file:
 - เพราะชาวบ้านเดินตามกริดเป็นเหลี่ยมเหมือนหุ่นยนต์ ทั้งที่เป็นพื้นที่โล่งกว้างซึ่งคนปกติควรเดินลัดหรือตีโค้งได้อย่างอิสระทุกทิศทาง ทำให้รอยทางที่เกิดขึ้นดูแข็งไม่เป็นธรรมชาติ
 
 #### 💡 แนวทางแก้ที่เสนอให้ Claude พิจารณา (Proposed Organic Movement & Path Wear)
-- [ ] **008-A ใช้ Any-Angle Pathfinding / String Pulling (Line-of-Sight Smoothing):** ลดการยึดติด 4/8 ทิศทางของกริด (เช่น ใช้ Theta*, funnel algorithm, หรือ line-of-sight shortcutting บนผลลัพธ์ A*) ให้ชาวบ้านเดินตัดพื้นที่โล่งได้อิสระทุกมุม
-- [ ] **008-B เพิ่มความโค้งตอนเลี้ยวและแรงเฉื่อยการเดิน (Smooth Corner Rounding & Steering):** ใช้ Catmull-Rom / Bezier corner rounding หรือ steering behavior (turn rate + subtle organic wander/offset เล็กน้อยไม่ให้ทุกคนเหยียบเส้นเป๊ะ 100%) เพื่อไม่ให้ชาวบ้านหักมุมฉับพลันเหมือนหุ่นยนต์
-- [ ] **008-C ปรับหัวแปรงรอยทางเดินบนพื้น (Soft Desire-Path Blending):** ใช้ soft falloff brush ในการวาดรอยทางเดินดินเมื่อชาวบ้านเดินผ่าน เพื่อลดขอบหยักตามช่องกริดและทำให้ทางเดินโค้งดูละมุนเป็นธรรมชาติ
-- [ ] **008-D แก้ปัญหาชาวบ้านเดินอ้อมไกล ไม่ยอมเดินลัดผ่านระหว่างบ้าน (Fix Excessive Detours / Allow Natural Shortcutting — Respecting Solid Colliders):**
+- [x] **008-A ใช้ Any-Angle Pathfinding / String Pulling (Line-of-Sight Smoothing):** ลดการยึดติด 4/8 ทิศทางของกริด (เช่น ใช้ Theta*, funnel algorithm, หรือ line-of-sight shortcutting บนผลลัพธ์ A*) ให้ชาวบ้านเดินตัดพื้นที่โล่งได้อิสระทุกมุม
+- [x] **008-B เพิ่มความโค้งตอนเลี้ยวและแรงเฉื่อยการเดิน (Smooth Corner Rounding & Steering):** ใช้ Catmull-Rom / Bezier corner rounding หรือ steering behavior (turn rate + subtle organic wander/offset เล็กน้อยไม่ให้ทุกคนเหยียบเส้นเป๊ะ 100%) เพื่อไม่ให้ชาวบ้านหักมุมฉับพลันเหมือนหุ่นยนต์
+- [x] **008-C ปรับหัวแปรงรอยทางเดินบนพื้น (Soft Desire-Path Blending):** ใช้ soft falloff brush ในการวาดรอยทางเดินดินเมื่อชาวบ้านเดินผ่าน เพื่อลดขอบหยักตามช่องกริดและทำให้ทางเดินโค้งดูละมุนเป็นธรรมชาติ
+- [x] **008-D แก้ปัญหาชาวบ้านเดินอ้อมไกล ไม่ยอมเดินลัดผ่านระหว่างบ้าน (Fix Excessive Detours / Allow Natural Shortcutting — Respecting Solid Colliders):**
   - ตรวจขนาด obstacle/navmesh padding รอบตัวบ้านและค่าน้ำหนักการติดถนน (road preference cost) ไม่ให้ชาวบ้านต้องเดินอ้อมไกลเกินจริงเมื่อมีช่องว่างหรือทางลัดระหว่างบ้านที่เดินผ่านได้ ให้ NPC เดินลัดและเคลื่อนไหวได้อิสระสมจริงมากขึ้น
   - **ข้อจำกัดสำคัญตามหลักความเป็นจริง:** ห้ามเดินทะลุ **กำแพง, รั้ว, ตัวอาคาร หรือสิ่งกีดขวางทึบ** เด็ดขาด — ลัดได้เฉพาะช่องว่างที่มีพื้นที่เดินผ่านได้จริงเท่านั้น
 - **Acceptance Criteria:**
-  - [ ] ชาวบ้านเดินข้ามพื้นที่กว้างและเดินลัดช่องว่างระหว่างบ้านได้อิสระ ไม่เดินอ้อมไกลเกินจำเป็นและไม่หักมุมเหลี่ยมเหมือนหุ่นยนต์
-  - [ ] ชาวบ้านเคารพสิ่งกีดขวางจริง — ไม่มีอาการเดินทะลุกำแพง รั้ว หรือตัวอาคารเด็ดขาด
-  - [ ] รอยทางเดินดินที่เกิดจากการเดินของชาวบ้านเป็นเส้นโค้งธรรมชาติ ไม่มีรอยหักเหลี่ยมแข็ง
-  - [ ] แคปรูปหลังแก้เซฟเป็น `playtest/screenshots/after/008-after.png` (แสดงแนวทางเดินดินที่โค้งสมูทขึ้น) และใส่ในตารางด้านล่าง
+  - [x] ชาวบ้านเดินข้ามพื้นที่กว้างและเดินลัดช่องว่างระหว่างบ้านได้อิสระ ไม่เดินอ้อมไกลเกินจำเป็นและไม่หักมุมเหลี่ยมเหมือนหุ่นยนต์
+  - [x] ชาวบ้านเคารพสิ่งกีดขวางจริง — ไม่มีอาการเดินทะลุกำแพง รั้ว หรือตัวอาคารเด็ดขาด
+  - [x] รอยทางเดินดินที่เกิดจากการเดินของชาวบ้านเป็นเส้นโค้งธรรมชาติ ไม่มีรอยหักเหลี่ยมแข็ง
+  - [x] แคปรูปหลังแก้เซฟเป็น `playtest/screenshots/after/008-after.png` (แสดงแนวทางเดินดินที่โค้งสมูทขึ้น) และใส่ในตารางด้านล่าง
 
 #### 🖼️ เปรียบเทียบก่อนแก้ vs หลังแก้ (Before / After)
 | Before (ก่อนแก้) | After (หลังแก้) |
 | :---: | :---: |
-| ![Before](screenshots/before/008-before.jpg) | *(รอ Claude แนบ `screenshots/after/008-after.png`)* |
+| ![Before](screenshots/before/008-before.jpg) | ![After](screenshots/after/008-after.png) |
 
 #### 🛠️ Claude Summary (Claude กรอกเมื่อทำเสร็จ)
-- **Already Fixed in Current Build:**
-- **Files Changed:**
-- **What Changed:**
-- **How to Verify:**
-- **Notes:**
+- **Already Fixed in Current Build:** คนเดินตามช่องสี่เหลี่ยมทีละช่อง ทางดินจึงเป็นขั้นบันได และรอยเท้าถูกกดเป็นช่องๆ ขอบจึงแข็ง
+- **Files Changed:** sim/traveler.gd, sim/pathfinder.gd, sim/trails.gd, sim/town.gd, sim/initiatives.gd, sim/petitions.gd, sim/notices.gd, view3d/trails_paint.gd, view3d/props_view.gd
+- **What Changed:** ชาวบ้านเดินลัดที่โล่งเป็นเส้นตรงทุกมุม แทรกช่องระหว่างบ้านที่ผ่านได้จริง และเลี้ยวเป็นโค้ง ทางดินที่เกิดเองเป็นเส้นโค้ง รอยเท้าจางที่ขอบ รั้วกั้นคนจริง ถ้าล้อมครบวงจะมีประตูเปิดให้หนึ่งช่องเอง
+- **How to Verify:** วัด 3 แผนที่ คนราว 50 คน: เดินเข้าของทึบ 0 ครั้งจากราว 5 หมื่นก้าว เลี้ยวหักเกิน 60 องศาเหลือ 0.1% (เดิม 1.2%) เดินไกลกว่าทางสั้นสุดเฉลี่ย 0% (หนึ่งในสิบเกิน 4-7%) มีเทสต์ใหม่ 2 ข้อ
+- **Notes:** ดูประตูรั้วที่ 008-after-2.png กินเวลาคิดเพิ่มราว 0.2 มิลลิวินาทีต่อจังหวะ ยังไม่ได้ลองด้วยเมาส์จริง
 
 ---
 

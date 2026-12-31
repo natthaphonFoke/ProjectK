@@ -85,6 +85,8 @@ var is_roomy := false:
 		_refresh_capacity()
 		if on:
 			stock.keep_topped_up([Goods.Kind.WOOD, Goods.Kind.STONE] as Array[Goods.Kind])
+## ช่วงตรงยาวตั้งแต่เท่านี้อ่อนตัวเล็กน้อย (natural_line)
+const LONG_PART := 5.0
 ## วางอาคารทับป่าได้ ชาวบ้านมาโค่นก่อนแล้วจึงสร้าง (Clearing) เปิดในเกมจริง
 var builds_on_trees := false
 ## ผู้เล่นวางอาคารทับหินและทางเดินได้ด้วย ชาวบ้านมาขุดและรื้อก่อน
@@ -825,6 +827,16 @@ func is_soft(cell: Vector2i) -> bool:
 	return world.terrain_at(cell) in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST] and not _roads.has(cell) and not _building_at.has(cell) and not _decor.has(cell)
 
 
+## หญ้าในช่องถนนที่เส้นทางไม่ได้ทับ
+func is_beside_road(place: Vector2) -> bool:
+	var cell := Vector2i(place.round())
+	if not _roads.has(cell) or world.terrain_at(cell) not in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST]:
+		return false
+	var shape := road_shape()
+	var line := shape.line_at(cell)
+	return (line.nearest(place) if line else shape.spot(cell)).distance_to(place) > (line.width if line else 1.0) * 0.25
+
+
 ## เหมือน plan_line แต่ทางกว้างแคบลงเองเมื่อข้างทางมีของขวาง
 func fit_line(raw: PackedVector2Array, way: int, width: float, joins := true) -> RoadLine:
 	var line := plan_line(raw, way, width, joins)
@@ -851,6 +863,57 @@ func open_parts(line: RoadLine) -> Array[RoadLine]:
 		var cell := Vector2i(point.round())
 		return not is_water(cell) and (is_hidden(cell) or world.is_fall(cell) or check_road(cell) != BuildError.OK))
 	return parts.filter(func(part: RoadLine) -> bool: return RoadLine.length_of(part.points) >= SHORTEST_PART)
+
+
+## แนวตามช่องกลายเป็นแนวที่คนเดินจริง: ตัดตรงที่โล่ง โค้งตรงเลี้ยว และช่วงยาวอ่อนตัวเล็กน้อย ไม่ผ่านของที่ขวาง
+func natural_line(path: Array[Vector2i]) -> PackedVector2Array:
+	var corners := PackedVector2Array([Vector2(path[0])])
+	var i := 0
+	while i < path.size() - 1:
+		var k := path.size() - 1
+		while k > i + 1 and not _is_open_between(path[i], path[k]):
+			k -= 1
+		var from := Vector2(path[i])
+		var to := Vector2(path[k])
+		var far := from.distance_to(to)
+		if far >= LONG_PART:
+			var bow := (to - from).orthogonal() * (0.08 if hash(path[i] + path[k]) % 2 else -0.08)
+			var middle := (from + to) / 2.0 + bow.limit_length(0.8)
+			if _is_open_between(from, middle) and _is_open_between(middle, to):
+				corners.append(middle)
+		corners.append(to)
+		i = k
+	for reach: float in [3.0, 1.6, 0.8]:
+		var line := _rounded(corners, reach)
+		if range(1, line.size()).all(func(n: int) -> bool: return _is_open_between(line[n - 1], line[n])):
+			return line
+	return corners
+
+
+static func _rounded(corners: PackedVector2Array, reach: float) -> PackedVector2Array:
+	var line := PackedVector2Array([corners[0]])
+	for i in range(1, corners.size() - 1):
+		var at := corners[i]
+		var from := at + (corners[i - 1] - at).limit_length(minf(reach, at.distance_to(corners[i - 1]) / 2.0))
+		var to := at + (corners[i + 1] - at).limit_length(minf(reach, at.distance_to(corners[i + 1]) / 2.0))
+		for n in 7:
+			var t := n / 6.0
+			line.append(from.lerp(at, t).lerp(at.lerp(to, t), t))
+	line.append(corners[-1])
+	return line
+
+
+## วางทางตรงจากจุดนี้ไปจุดนั้นได้ตลอดแนวโดยไม่ต้องข้ามน้ำ
+func _is_open_between(from: Vector2, to: Vector2) -> bool:
+	var side := from.direction_to(to).orthogonal() * 0.3
+	var steps := ceili(from.distance_to(to) / 0.3)
+	for i in steps + 1:
+		var at := from.lerp(to, float(i) / maxi(steps, 1))
+		for spot: Vector2 in [at, at + side, at - side]:
+			var cell := Vector2i(spot.round())
+			if not world.in_bounds(cell) or is_hidden(cell) or is_water(cell) or check_road(cell) != BuildError.OK:
+				return false
+	return true
 
 
 ## ปลายทางที่ลากมาใกล้ทางเดิมต่อกันพอดี
