@@ -8992,11 +8992,55 @@ func test_camp_and_village_models_stay_on_their_land() -> void:
 	for kind: StringName in BuildingModels._houses:
 		if not (String(kind).begins_with("l1_") or String(kind).begins_with("l2_")):
 			continue
-		# บ้านไม้ต้นแบบยังไม่ใช่อาคารในเกม แต่ต้องลงที่ดินขนาดบ้านได้
-		var type := BuildingTypes.COTTAGE if String(kind).begins_with("l2_home_") else StringName(String(kind).substr(3))
+		# ขนาดของบ้านไม้ตรวจใน test_a_village_is_built_of_wood_in_one_style
+		if String(kind).begins_with("l2_st_") or String(kind).begins_with("l2_home_"):
+			continue
+		var type := StringName(String(kind).substr(3))
 		var box := BuildingModels.house(kind).get_aabb()
 		var half: float = BuildingTypes.SIZES[type] * Grid3D.CELL / 2.0 + 0.25
 		check(maxf(-box.position.x, box.end.x) <= half and maxf(-box.position.z, box.end.z) <= half, "%s fits: %s" % [kind, box])
+
+
+## ที่ดินทุกขนาดทุกแนวได้บ้านไม้ที่ไม่ล้ำเขต และเมืองทั้งเมืองเป็นแนวเดียวกัน
+func test_a_village_is_built_of_wood_in_one_style() -> void:
+	for theme: StringName in HomeRules.THEMES:
+		for wide in range(1, 5):
+			for deep in range(1, 5):
+				for grown in 2:
+					var site := HomeSite.new()
+					site.look = HomeRules.HOME
+					site.style = theme
+					site.front = Vector2i(wide, deep)
+					site.is_wooden = true
+					site.grown = grown
+					var home := HomeBuilder.build(site, 0, wide * 7 + deep)
+					var box := home.mesh.get_aabb()
+					check(maxf(-box.position.x, box.end.x) <= wide + 0.6 and maxf(-box.position.z, box.end.z) <= deep + 0.6, "%s %dx%d stays on its land: %s" % [theme, wide, deep, box])
+					check(not home.walls.is_empty() and (theme != HomeRules.STREET or not home.smokes.is_empty()), "%s %dx%d has a house with a hearth" % [theme, wide, deep])
+					if theme == HomeRules.STREET and grown == 1:
+						site.grown = 0
+						check(HomeBuilder.build(site, 0, wide * 7 + deep).height < home.height, "%dx%d grows a floor" % [wide, deep])
+	var town := _grass_town()
+	town.has_levels = true
+	town.builds_wooden = true
+	town.theme = HomeRules.STREET
+	town.set_era(Eras.Era.VILLAGE)
+	town.stock.capacity = 9000
+	for kind: int in Goods.Kind.values():
+		town.stock.add(kind, 900)
+	town.paint_homes(Town.cells_in(Rect2i(28, 28, 8, 8)))
+	town.grow_homes()
+	var homes: Array[Building] = []
+	homes.assign(town.buildings.values().filter(func(b: Building) -> bool: return b.in_quarter))
+	check(not homes.is_empty() and homes.all(func(home: Building) -> bool: return home.level == BuildingLevels.VILLAGE and town.site_of(home).is_wooden and town.site_of(home).style == HomeRules.STREET), "a village builds of wood, all in one style: %d" % homes.size())
+	var first := homes[0]
+	check(town.name_of(first).contains("ไม้"), "the name says wood: %s" % town.name_of(first))
+	town.set_era(Eras.Era.TOWN)
+	check(town.site_of(first).is_wooden, "an old home stays wooden when the town comes")
+	town.renew_home(first)
+	check(first.level == BuildingLevels.LAST, "until it is made finer")
+	town._after_change()
+	check(not town.site_of(first).is_wooden, "then it looks like a town house")
 
 
 func test_a_glance_tells_who_fights_well() -> void:

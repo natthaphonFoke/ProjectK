@@ -19,6 +19,8 @@ var trees := 0
 var grown := 0
 ## ยังเป็นเต็นท์ (Leases)
 var tent := false
+## บ้านไม้ของหมู่บ้าน ยังไม่เป็นบ้านเมือง (Building.level)
+var is_wooden := false
 ## บิตละช่องของที่ดินที่อยู่เหนือน้ำ ช่องที่ i จากซ้าย j จากหลังบ้านคือบิต j * MOST + i
 var stands := 0
 
@@ -96,7 +98,7 @@ func is_wet(side: int) -> bool:
 
 ## สองที่ตั้งที่ชื่อเหมือนกันต่อบ้านแบบเดียวกันได้
 func key() -> String:
-	return "%s +%d%s" % [ground_key(), grown, " tent" if tent else ""]
+	return "%s +%d%s%s" % [ground_key(), grown, " tent" if tent else "", " wood" if is_wooden else ""]
 
 
 ## ชื่อของที่ตั้งโดยไม่นับการต่อเติม บ้านที่โตขึ้นจึงยังเป็นหลังเดิม

@@ -36,6 +36,10 @@ var opened: Dictionary[StringName, bool] = {}
 ## เกมใหม่เริ่มที่ค่ายก่อนเป็นหมู่บ้าน และอาคารมีเลเวลตามเมือง (BuildingLevels) เซฟเก่าไม่มีทั้งสองอย่าง
 var is_camp := false
 var has_levels := false
+## บ้านที่สร้างตอนยังเป็นหมู่บ้านเป็นบ้านไม้ (Building.level) เปลี่ยนเป็นบ้านเมืองเมื่อยกระดับหรือต่อเติมหลังเป็นเมือง เปิดใน go_live
+var builds_wooden := false
+## แนวบ้านแนวเดียวทั้งหมู่บ้าน ว่างคือแยกตามละแวก (HomeRules.style_of) หมู่บ้านอื่นเลือกแนวอื่นได้ เปิดใน go_live
+var theme := &""
 ## ล่าสัตว์ ตกปลา เก็บของป่าได้โดยไม่ต้องมีอาคาร เปิดใน Main
 var forages := false
 ## มีโรงเรียนที่ใช้งานได้ ทุกคนจึงเก่งขึ้นเร็ว
@@ -134,7 +138,7 @@ func name_of(building: Building) -> String:
 	if building.is_tent:
 		return "เต็นท์บนที่เช่า"
 	var site := site_of(building)
-	return HomeRules.name_of(site.look, building.area(), site.style) if site else BuildingTypes.NAMES[building.type]
+	return HomeRules.name_of(site.look, building.area(), site.style, site.is_wooden, theme != &"") if site else BuildingTypes.NAMES[building.type]
 
 
 func street_kinds() -> Dictionary[Vector2i, Streets.Kind]:
@@ -1125,6 +1129,7 @@ func strike_tents(homes: Array[Building]) -> void:
 func build_over_tent(home: Building) -> void:
 	home.kept = Housing.places_of(home)
 	home.is_tent = false
+	home.level = home_level()
 	home.labor_left = home.labor_total()
 	_after_change()
 
@@ -1144,6 +1149,7 @@ func put_home(home: Building, lot: HomePlan.Lot, tier: int) -> void:
 	if home.id == 0:
 		home.id = _next_id
 		_next_id += 1
+		home.level = home_level()
 	home.type = BuildingTypes.COTTAGE
 	home.in_quarter = true
 	home.extent = lot.size
@@ -1334,6 +1340,16 @@ func build_level(type: StringName) -> int:
 	return maxi(level(), BuildingLevels.VILLAGE if opened.has(type) else BuildingLevels.first(type)) if has_levels and type != BuildingTypes.COTTAGE else BuildingLevels.LAST
 
 
+## บ้านหลังใหม่ในย่านเป็นบ้านไม้หรือบ้านเมือง
+func home_level() -> int:
+	return maxi(level(), BuildingLevels.VILLAGE) if has_levels and builds_wooden else BuildingLevels.LAST
+
+
+## บ้านไม้ที่เพิ่งยกระดับหรือต่อเติมได้หน้าตาตามเลเวลของเมืองตอนนี้
+func renew_home(home: Building) -> void:
+	home.level = maxi(home.level, home_level())
+
+
 ## หลังใหม่เริ่มที่เลเวลไหน กำแพงเริ่มเป็นไม้เสมอแล้วช่างค่อยเสริมให้ทันเมือง (Uplift)
 func first_build(type: StringName) -> int:
 	return BuildingLevels.CAMP if type == BuildingTypes.RAMPART and has_levels else build_level(type)
@@ -1444,6 +1460,7 @@ func upgrade(cell: Vector2i) -> Building:
 	var home := home_to_upgrade(cell)
 	stock.spend(upgrade_cost_of(home))
 	home.tier += 1
+	renew_home(home)
 	_after_change()
 	return home
 

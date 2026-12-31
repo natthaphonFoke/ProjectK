@@ -115,7 +115,8 @@ func _show_moved() -> Dictionary[int, bool]:
 			var site := HomeSite.of(_sim.town, move.lot)
 			# บ้านขนาดเดิมหน้าตาเดิม หลังที่เปลี่ยนรูปเห็นเป็นบ้านธรรมดาไปก่อน
 			site.look = old.look if old and old.front == site.front else HomeRules.HOME
-			site.style = move.home.style if move.home.style else HomeRules.style_of(_sim.town, move.lot)
+			site.style = _sim.town.theme if _sim.town.theme else move.home.style if move.home.style else HomeRules.style_of(_sim.town, move.lot)
+			site.is_wooden = move.home.level < BuildingLevels.LAST
 			site.joined = 0
 			site.tent = move.home.is_tent
 			_moved[key] = _raise(move.lot, site, _blue)

@@ -11,5 +11,5 @@ func go(m):
 		if g is NeedMarks or g is NameTags or g is ClearingMarks or g is PlanMarks: g.visible=false
 	for style in P:
 		for q in P[style]:
-			var kind:=StringName("l2_"+q[0]); var n:=MeshInstance3D.new(); n.mesh=BuildingModels.house(kind); var col=BuildingModels._trial_colors[kind]; n.material_override=BuildingModels._paint(col[0],col[1])
+			var kind:=StringName("l2_"+q[0]); var n:=MeshInstance3D.new(); n.mesh=BuildingModels.themed(kind); var col=BuildingModels._trial_colors[kind]; n.material_override=BuildingModels._paint(col[0],col[1])
 			n.position=Grid3D.to_world(Vector2(q[1],q[2])); n.rotation.y=q[3]; m._world.add_child(n)

@@ -168,6 +168,7 @@ func _show_tent(site: HomeSite) -> void:
 	var house := HomeSite.of(town, HomePlan.Lot.of(home))
 	house.look = site.look
 	house.style = site.style
+	house.is_wooden = town.home_level() < BuildingLevels.LAST
 	_title.text = town.name_of(home)
 	_pictures[0].texture = HomePictures.of(home, 0, site)
 	_pictures[1].texture = HomePictures.of(home, 0, house)

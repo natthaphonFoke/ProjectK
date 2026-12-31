@@ -24,6 +24,8 @@ const WOODS := &"woods"
 const FIELD := &"field"
 const STREET := &"street"
 const STYLE_NAMES: Dictionary[StringName, String] = {LAKE: "ริมน้ำ", CRAG: "เชิงผา", WOODS: "กลางป่า", FIELD: "ริมทุ่ง", STREET: ""}
+## แนวที่หมู่บ้านหนึ่งใช้ทั้งหมู่บ้านได้ (Town.theme) หมู่บ้านของผู้เล่นใช้ STREET ที่เหลือเก็บไว้ให้หมู่บ้านอื่นในอนาคต
+const THEMES: Dictionary[StringName, String] = {STREET: "แผ่นไม้หลากสี", FIELD: "ฟางริมทุ่ง", LAKE: "ไม้ยกพื้นริมน้ำ", CRAG: "หินชนวนเชิงผา", WOODS: "หญ้าและไม้กระดานกลางป่า"}
 ## ดูสิ่งแวดล้อมไกลกี่ช่อง และน้ำหนักของแต่ละอย่างต่อสัดส่วนของพื้นที่
 const FAR := 4
 const WEIGHTS: Dictionary[StringName, float] = {LAKE: 4.0, CRAG: 4.5, WOODS: 2.3, FIELD: 3.0}
@@ -93,10 +95,13 @@ static func sites(town: Town) -> Dictionary[Rect2i, HomeSite]:
 				var site := HomeSite.of(town, lot)
 				site.look = rule.look
 				var home := town.building_at(lot.core())
-				site.style = home.style if home and home.in_quarter and home.style else style_of(town, lot)
+				site.style = town.theme if town.theme else home.style if home and home.in_quarter and home.style else style_of(town, lot)
+				site.is_wooden = town.home_level() < BuildingLevels.LAST
 				if home and home.in_quarter and lot.is_same(home):
 					site.grown = mini(home.grown, HomeGrowth.LIMITS.get(site.look, 0))
 					site.tent = home.is_tent
+				if home and home.in_quarter and not home.is_tent:
+					site.is_wooden = home.level < BuildingLevels.LAST
 				found[lot.key()] = site
 				frames[lot.rect] = rule.look
 				break
@@ -196,6 +201,11 @@ static func _fits(rule: Dictionary, lot: HomePlan.Lot, near: Dictionary[Near, in
 	return true
 
 
-static func name_of(look: StringName, area: int, style := STREET) -> String:
+## is_wooden คือบ้านไม้ของหมู่บ้าน is_themed คือทั้งหมู่บ้านแนวเดียวกัน จึงไม่ต้องบอกละแวก
+static func name_of(look: StringName, area: int, style := STREET, is_wooden := false, is_themed := false) -> String:
+	if is_wooden and look != TREE:
+		return "กระท่อมไม้" if area < 2 else "บ้านไม้" if area < 6 else "บ้านไม้หลังใหญ่"
+	if is_themed:
+		return COURT_NAME if area >= 16 else "กระท่อมหลังคาไม้" if look == HUT and style != FIELD else NAMES[look]
 	var name := COURT_NAME if area >= 16 else NAMES[look]
 	return name + STYLE_NAMES[style] if look in [HOME, TOWN] or area >= 16 else name

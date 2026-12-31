@@ -30,13 +30,30 @@ const WATER_BED := -2.6
 
 ## สีหลังคากับบานหน้าต่างของแต่ละแนว บ้านในละแวกเดียวกันใช้สีเดียวกันแต่เข้มอ่อนไม่เท่ากัน
 const COLORS: Dictionary[StringName, Array] = {
-	HomeRules.STREET: [[Color("7c414c"), Color("4f8578")], [Color("6b3c50"), Color("5b8f6b")], [Color("86504c"), Color("4f7f8a")]],
+	HomeRules.STREET: [[Color("7c414c"), Color("4f8578")], [Color("6b3c50"), Color("5b8f6b")], [Color("86504c"), Color("4f7f8a")],
+		[Color("9a5f45"), Color("5b8f6b")], [Color("6f5470"), Color("b98a45")], [Color("5a6a80"), Color("9a5a4a")]],
 	HomeRules.LAKE: [[Color("1c5c70"), Color("4f8a78")], [Color("1f4b60"), Color("3f7d78")], [Color("27665f"), Color("5a7f6a")], [Color("3a4f58"), Color("4a7a70")]],
 	HomeRules.CRAG: [[Color("56567a"), Color("4f8578")], [Color("4b5272"), Color("8a5a72")], [Color("675f82"), Color("5a7f9a")]],
 	HomeRules.WOODS: [[Color("5c6843"), Color("8f5a4e")], [Color("6a5d42"), Color("4f7f6a")], [Color("4f5e42"), Color("a8804a")]],
 	HomeRules.FIELD: [[Color("a5705e"), Color("4f8578")], [Color("9a6a50"), Color("5a7f9a")], [Color("ab8a62"), Color("8f5a4e")]],
 	HomeRules.MAGE: [[Color("4a5684"), Color("c9a04c")]],
 }
+## บ้านไม้ของหมู่บ้าน: แผ่นไม้หลายสีในโทนอุ่น แต่ละหลังสีไม่ซ้ำกันนัก
+const WOODEN_COLORS: Array[Array] = [
+	[Color("a96450"), Color("5b7b66")], [Color("8a5f86"), Color("c8923e")], [Color("b9803f"), Color("4f7f92")], [Color("5f7f95"), Color("a5553f")],
+	[Color("9c4f45"), Color("c8923e")], [Color("7f8f5e"), Color("a5553f")], [Color("a5606e"), Color("5b7b66")], [Color("96673f"), Color("4f7f92")]]
+## โมเดลบ้านไม้ (l2_*) ตามขนาดที่ดินเป็นช่อง และแบบสองชั้นเมื่อต่อเติมแล้ว
+const WOODEN: Dictionary[StringName, Array] = {
+	&"s": [&"st_s_gable", &"st_s_hip", &"st_s_long"], &"w": [&"st_w_long", &"st_w_hip"], &"n": [&"st_n_gable", &"st_n_barn"],
+	&"m": [&"st_m_ell", &"st_m_hip", &"st_m_clip", &"st_m_barn", &"st_m_slide", &"st_m_cross", &"st_m_wing"], &"b": [&"st_b_long", &"st_b_wing"]}
+const WOODEN_UP: Dictionary[StringName, Array] = {
+	&"s": [&"st_s_up"], &"w": [&"st_w_up"], &"n": [&"st_n_up"], &"m": [&"st_m_up", &"st_m_uphip"], &"b": [&"st_b_up"]}
+## บ้านไม้ของหมู่บ้านแนวอื่น (HomeRules.THEMES) ย่อให้พอดีที่ดิน
+const WOODEN_THEMES: Dictionary[StringName, Array] = {
+	HomeRules.FIELD: [&"home_long", &"home_round", &"home_stack"], HomeRules.LAKE: [&"home_pier", &"home_keel", &"home_net"],
+	HomeRules.WOODS: [&"home_log", &"home_tent", &"home_slope"], HomeRules.CRAG: [&"home_ledge", &"home_keep", &"home_cave"]}
+## บ้านไม้ห่างขอบที่ดินเท่านี้
+const WOODEN_EDGE := 0.18
 ## ผนังชั้นล่าง ชั้นบน และเพิง ของแต่ละแนว: t กรอบไม้ s หิน w ปูนบนตีนหิน p ไม้กระดาน
 const WALLS: Dictionary[StringName, Array] = {
 	HomeRules.STREET: ["sstw", "ttt", "ps"], HomeRules.LAKE: ["tttws", "tttt", "p"], HomeRules.CRAG: ["s", "sss", "s"],
@@ -156,14 +173,18 @@ class Home:
 	var feet: Array[Rect2] = []
 	## กรอบของตัวเรือนอย่างเดียว ใช้หาว่าพื้นบ้านอยู่สูงแค่ไหน
 	var walls: Array[Rect2] = []
+	## สีหลังคากับบานหน้าต่างที่มากับโมเดล ว่างคือใช้สีของแนวบ้าน
+	var paint: Array = []
 
 
 static var _parts: Dictionary[StringName, Array] = {}
 static var _homes: Dictionary[String, Home] = {}
+static var _feet_of: Dictionary[StringName, Rect2] = {}
 
 var _site: HomeSite
 var _tier := 0
 var _number := 0
+var _seed := 0
 var _rng := RandomNumberGenerator.new()
 var _bodies: Array[Body] = []
 var _home := Home.new()
@@ -204,6 +225,8 @@ static func is_ready(site: HomeSite, tier: int, number: int) -> bool:
 
 
 static func colors_of(site: HomeSite, number: int) -> Array:
+	if site.is_wooden and site.style == HomeRules.STREET and not site.tent and site.look != HomeRules.TREE:
+		return WOODEN_COLORS[number % WOODEN_COLORS.size()]
 	var choices: Array = COLORS[HomeRules.MAGE if site.look == HomeRules.MAGE else site.style]
 	return choices[number % choices.size()]
 
@@ -224,25 +247,29 @@ static func _load_parts() -> void:
 static func _load_from(file: PackedScene) -> void:
 	var scene := file.instantiate()
 	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-		var arrays := node.mesh.surface_get_arrays(0)
-		var from: Array = [arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_TEX_UV], arrays[Mesh.ARRAY_TEX_UV2]]
-		var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-		# แตกเป็นสามเหลี่ยมล้วน จะได้ต่อกันเป็นก้อนเดียวได้เร็ว
-		var points := PackedVector3Array()
-		var normals := PackedVector3Array()
-		var colors := PackedVector2Array()
-		var marks := PackedVector2Array()
-		points.resize(order.size())
-		normals.resize(order.size())
-		colors.resize(order.size())
-		marks.resize(order.size())
-		for i in order.size():
-			points[i] = from[0][order[i]]
-			normals[i] = from[1][order[i]]
-			colors[i] = from[2][order[i]]
-			marks[i] = from[3][order[i]]
-		_parts[StringName(node.name)] = [points, normals, colors, marks]
+		_load_part(StringName(node.name), node.mesh)
 	scene.free()
+
+
+static func _load_part(part: StringName, mesh: Mesh) -> void:
+	var arrays := mesh.surface_get_arrays(0)
+	var from: Array = [arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], arrays[Mesh.ARRAY_TEX_UV], arrays[Mesh.ARRAY_TEX_UV2]]
+	var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	# แตกเป็นสามเหลี่ยมล้วน จะได้ต่อกันเป็นก้อนเดียวได้เร็ว
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedVector2Array()
+	var marks := PackedVector2Array()
+	points.resize(order.size())
+	normals.resize(order.size())
+	colors.resize(order.size())
+	marks.resize(order.size())
+	for i in order.size():
+		points[i] = from[0][order[i]]
+		normals[i] = from[1][order[i]]
+		colors[i] = from[2][order[i]]
+		marks[i] = from[3][order[i]]
+	_parts[part] = [points, normals, colors, marks]
 
 
 func _build(site: HomeSite, tier: int, number: int) -> Home:
@@ -251,11 +278,16 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 	_site = site
 	_tier = tier
 	_number = number % 1000
+	_seed = number
 	_rng.seed = number
 	_is_soaked = site.water != 0 or site.stands != 0
 	if site.tent:
 		_plan_tents()
 		_leave_feet()
+		return _close()
+	if site.is_wooden and site.look != HomeRules.TREE:
+		_plan_wooden()
+		_finish_yard()
 		return _close()
 	match site.look:
 		HomeRules.TREE:
@@ -286,18 +318,76 @@ func _build(site: HomeSite, tier: int, number: int) -> Home:
 	if tier > 0:
 		_rng.seed = hash([number, 98])
 		_adorn()
-	_rng.seed = hash([number, 97])
-	if site.stands:
+	_finish_yard()
+	return _close()
+
+
+## ชานน้ำ รั้ว สวน และรอยฐาน
+func _finish_yard() -> void:
+	_rng.seed = hash([_seed, 97])
+	if _site.stands:
 		_stand_in_water()
-	if site.look != HomeRules.TREE:
+	if _site.look != HomeRules.TREE:
 		_reach_water()
-		_is_loose = not site.is_afloat()
+		_is_loose = not _site.is_afloat()
 		_fence_yard()
-	_is_loose = not site.is_afloat()
+	_is_loose = not _site.is_afloat()
 	_fill_yard()
 	_is_loose = false
 	_leave_feet()
-	return _close()
+
+
+## บ้านไม้ทั้งหลังเลือกตามขนาดที่ดิน หลังใหญ่สุดอยู่ริมถนน ที่ดินลึกมีเรือนหลังเล็กด้านหลัง
+func _plan_wooden() -> void:
+	var wide := _site.front.x
+	var deep := _site.front.y
+	if deep == 1:
+		_place_wooden(&"s" if wide == 1 else &"w", Rect2i(0, 0, mini(wide, 2), 1), _site.grown > 0)
+		if wide > 2:
+			_place_wooden(&"s" if wide == 3 else &"w", Rect2i(2, 0, wide - 2, 1), false)
+	elif wide == 1:
+		_place_wooden(&"n", Rect2i(0, 0, 1, 2), _site.grown > 0)
+	else:
+		_place_wooden(&"m" if wide == 2 else &"b", Rect2i(0, 0, wide, 2), _site.grown > 0)
+		if deep > 3:
+			var side := _rng.randi() % (wide - 1)
+			_place_wooden(&"m" if wide > 2 else &"w", Rect2i(side, 2, 2, 2) if wide > 2 else Rect2i(0, 3, 2, 1), false)
+
+
+## plot เป็นช่องของที่ดิน นับ x จากซ้าย y จากหน้าบ้าน
+func _place_wooden(size: StringName, plot: Rect2i, is_up: bool) -> void:
+	var kinds: Array = WOODEN_THEMES.get(_site.style, WOODEN_UP[size] if is_up else WOODEN[size])
+	var kind := StringName("l2_%s" % kinds[_rng.randi() % kinds.size()])
+	if not _parts.has(kind):
+		_load_part(kind, BuildingModels.themed(kind))
+	var foot := _foot_of(kind)
+	var room := Vector2(plot.size) * Grid3D.CELL - Vector2.ONE * WOODEN_EDGE * 2.0
+	var fit := minf(1.0, minf(room.x / foot.size.x, room.y / foot.size.y))
+	var spare := room - foot.size * fit
+	var corner := Vector2(plot.position.x * Grid3D.CELL - _site.front.x, _site.front.y - plot.end.y * Grid3D.CELL) + Vector2.ONE * WOODEN_EDGE
+	# ชิดไปทางถนน เหลือสวนไว้หลังบ้าน
+	var base := DECK if _site.is_afloat() else 0.0
+	var spot := corner + Vector2(spare.x * _between(0.1, 0.9), spare.y * _between(0.6, 0.95)) - foot.position * fit
+	var place := Transform3D(Basis.from_scale(Vector3.ONE * fit), Vector3(spot.x, base, spot.y))
+	_add(kind, place)
+	for top: Vector3 in BuildingModels.smokes_of(kind):
+		_home.smokes.append(place * top)
+	if _home.paint.is_empty() and _site.style != HomeRules.STREET:
+		_home.paint = BuildingModels.colors_of(kind)
+	var body := Body.at(spot.x + foot.position.x * fit, spot.x + foot.end.x * fit, spot.y + foot.position.y * fit, spot.y + foot.end.y * fit)
+	body.base = base
+	_bodies.append(body)
+
+
+## กรอบของส่วนที่ต่ำกว่าเอวของโมเดล ชายคาไม่นับ
+static func _foot_of(kind: StringName) -> Rect2:
+	if not _feet_of.has(kind):
+		var found := Rect2()
+		for point: Vector3 in _parts[kind][0]:
+			if point.y < THING_FOOT:
+				found = found.expand(Vector2(point.x, point.z))
+		_feet_of[kind] = found
+	return _feet_of[kind]
 
 
 ## ปิดก้อนบ้านให้เป็นภาพเดียว
@@ -442,7 +532,7 @@ func _plan_row() -> void:
 			Form.TOWER:
 				# ผอมสูงเพราะหลังคาแหลม ไม่ใช่เพราะหลายชั้น
 				body.floors = clampi(tall + int(_chance(0.35)), 1, TALLEST)
-				body.steep = _between(1.45, 1.85)
+				body.steep = _between(1.12, 1.38)
 				body.along_x = false
 			Form.STOUT:
 				body.floors = 1
@@ -498,7 +588,7 @@ func _grow_taller() -> void:
 	slim.form = Form.TOWER
 	slim.along_x = false
 	slim.floors = 2 + int(_chance(0.4))
-	slim.steep = _between(1.3, 1.6)
+	slim.steep = _between(1.05, 1.28)
 	_finish(slim, 5)
 	slim.door = HomeSite.Face.FRONT
 	_bodies.append(slim)
@@ -544,7 +634,7 @@ func _add_bay(hall: Body) -> void:
 	bay.hips = 0
 	bay.is_shop = false
 	bay.floors = hall.floors
-	bay.steep = _between(1.3, 1.6)
+	bay.steep = _between(1.05, 1.28)
 	bay.ground = hall.ground
 	bay.upper = hall.upper
 	bay.jetty = hall.jetty

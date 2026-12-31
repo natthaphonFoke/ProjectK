@@ -90,6 +90,7 @@ func end_day(lived_in: Dictionary[int, bool]) -> void:
 		else:
 			_town.stock.spend(cost)
 		home.grown += 1
+		_town.renew_home(home)
 		done.append(home)
 	if not done.is_empty():
 		_town.homes_grew()

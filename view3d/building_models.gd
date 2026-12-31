@@ -66,6 +66,8 @@ const PAINTED_MODELS: Dictionary[StringName, StringName] = {
 }
 ## อาคารเลเวล 1 และ 2 (tools/blender/levels.py) ชื่อ l<เลเวล>_<ชนิด> หลังที่ยังไม่มีใช้โมเดลเลเวล 3
 const LEVELS := preload("res://assets/models/levels.glb")
+## บ้านไม้แนวอื่นและอาคารหลังคาฟาง หญ้า หินชนวนชุดแรก (old_*) เก็บไว้ให้หมู่บ้านอื่น (HomeRules.THEMES) อ่านไฟล์เมื่อใช้ครั้งแรก
+const THEMES := "res://assets/models/themes.glb"
 const PAINTED_COTTAGES: Array[StringName] = [&"h_stone_cottage", &"h_forest_cottage", &"h_harbour_house", &"h_townhouse", &"h_house_arcade", &"h_house_old"]
 const PAINTED_BLOCK := &"h_house_merged"
 ## พิมพ์ออกมาจาก tools/blender/houses.py
@@ -297,7 +299,7 @@ static func is_home_ready(site: HomeSite, at: Vector2i, tier: int) -> bool:
 static func create_home(site: HomeSite, at: Vector2i, tier: int) -> Node3D:
 	var number := _number_of(at)
 	var home := HomeBuilder.build(site, tier, number)
-	var colors := HomeBuilder.colors_of(site, number)
+	var colors := home.paint if home.paint else HomeBuilder.colors_of(site, number)
 	var holder := Node3D.new()
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = home.mesh
@@ -337,8 +339,8 @@ static func house(kind: StringName) -> Mesh:
 
 
 ## จุดว่างในไฟล์บอกสี paint_1_farm_<หลังคา>_<ผ้า> ที่ควันขึ้น smoke_1_farm_0 และกองไฟกลางแจ้ง fire_1_farm_0 ของที่ชื่อ camp_ ไม่มีสีของตัวเอง
-static func _read_levels() -> void:
-	var scene := LEVELS.instantiate()
+static func _read_levels(file: PackedScene = LEVELS) -> void:
+	var scene := file.instantiate()
 	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		var kind := StringName(node.name)
 		_houses[kind] = node.mesh
@@ -349,6 +351,26 @@ static func _read_levels() -> void:
 		_trial_smokes[kind] = scene.find_children("smoke_" + kind.trim_prefix("l") + "_*", "", true, false).map(func(top: Node3D) -> Vector3: return top.position)
 		_fires[kind] = scene.find_children("fire_" + kind.trim_prefix("l") + "_*", "", true, false).map(func(spot: Node3D) -> Vector3: return spot.position)
 	scene.free()
+
+
+## โมเดลของหมู่บ้านแนวอื่น ใช้แทน house() เมื่อชื่ออาจอยู่ในไฟล์นั้น
+static func themed(kind: StringName) -> Mesh:
+	house(&"h_town_hall")
+	if not _houses.has(kind):
+		_read_levels(load(THEMES) as PackedScene)
+	return _houses[kind]
+
+
+## สีหลังคาและผ้าที่มากับโมเดลไม้
+static func colors_of(kind: StringName) -> Array:
+	themed(kind)
+	return _trial_colors[kind]
+
+
+## ปากปล่องไฟของโมเดลไม้
+static func smokes_of(kind: StringName) -> Array:
+	themed(kind)
+	return _trial_smokes[kind]
 
 
 ## กองไฟกลางแจ้งของอาคารนี้
