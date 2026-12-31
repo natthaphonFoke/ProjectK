@@ -381,7 +381,8 @@ func _refresh_roads() -> void:
 func _paint_yards() -> void:
 	_paved.fill(Color.BLACK)
 	for building: Building in _sim.town.buildings.values():
-		if building.type in PAVED_TYPES or building.is_merged():
+		# ค่ายกับหมู่บ้านเป็นพื้นดิน ลานหินรอบอาคารมาพร้อมอาคารหิน
+		if building.type in PAVED_TYPES and building.level == BuildingLevels.LAST or building.is_merged():
 			for cell in building.cells():
 				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(1, 0, 0))
 	if Look.painted:
@@ -390,9 +391,9 @@ func _paint_yards() -> void:
 			if sides[cell] == Surroundings.Ground.WORK:
 				_wear(cell, WORK_WEAR)
 		for building: Building in _sim.town.buildings.values():
-			if WEARS.has(building.type):
+			if WEARS.has(building.type) or building.level < BuildingLevels.LAST:
 				for cell in building.cells():
-					_wear(cell, WEARS[building.type])
+					_wear(cell, WEARS.get(building.type, WORK_WEAR))
 	if _sim.town.era > 0:
 		# ลานของเมืองปูแผ่นหินใหญ่ ต่างจากถนนที่ปูหินก้อน
 		var kinds := _sim.town.street_kinds()

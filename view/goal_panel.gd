@@ -8,11 +8,12 @@ signal help_wanted(id: StringName)
 const REFRESH_SECONDS := 0.4
 const WIDE := 330.0
 const PICTURES: Dictionary[StringName, StringName] = {
-	&"people": &"people", &"tavern": &"ale", &"tools": &"tools", &"homes": &"tile_homes", &"coins": &"coin", &"castle": &"card_castle", &"build": &"card_castle", &"siege": &"card_watchtower"}
+	&"people": &"people", &"tavern": &"ale", &"tools": &"tools", &"homes": &"tile_homes", &"coins": &"coin", &"castle": &"card_castle", &"build": &"card_castle", &"siege": &"card_watchtower",
+	&"tents": &"tile_homes", &"store": &"card_storehouse", &"woodcutter": &"card_woodcutter", &"food": &"meat", &"wood": &"wood", &"stone": &"stone"}
 ## ภาพของแต่ละยุค
 const ERA_PICTURES: Array[StringName] = [&"card_farm", &"tile_homes", &"card_castle"]
 ## ข้อที่มีเครื่องมือให้ไปหยิบได้เลย
-const HELPED: Array[StringName] = [&"people", &"tavern", &"homes", &"tools", &"castle"]
+const HELPED: Array[StringName] = [&"people", &"tavern", &"homes", &"tools", &"castle", &"tents", &"store", &"woodcutter"]
 const NEW_THINGS := 5
 const TICK := Vector2(26, 5)
 
@@ -158,11 +159,11 @@ func _refresh() -> void:
 	if not visible:
 		return
 	var is_last := era >= Eras.LAST
-	var next := mini(era + 1, Eras.LAST)
+	var next := 0 if _sim.town.is_camp else mini(era + 1, Eras.LAST)
 	var done := goals.filter(func(goal: Dictionary) -> bool: return goal.have >= goal.need).size()
 	var is_ready := _sim.eras.can_advance()
 	_to.texture = Kit.picture(ERA_PICTURES[next])
-	_name.text = "เป้าหมายของนคร" if is_last else "เป็น%sได้แล้ว!" % Eras.NAMES[next] if is_ready else "%s → %s" % [Eras.NAMES[era], Eras.NAMES[next]]
+	_name.text = "เป้าหมายของนคร" if is_last else "เป็น%sได้แล้ว!" % Eras.NAMES[next] if is_ready else "%s → %s" % [_sim.eras.stage_name(), Eras.NAMES[next]]
 	_small.text = "กดเพื่อประกาศ" if is_ready else "ทำแล้ว %d จาก %d ข้อ" % [done, goals.size()]
 	_badge.self_modulate = Color("ffe08a").lerp(Color.WHITE, 0.5 + 0.5 * sin(Time.get_ticks_msec() / 260.0)) if is_ready else Color.WHITE
 	_badge.tooltip_text = "กดเพื่อหุบ" if _open else "กดเพื่อดูว่าต้องมีอะไรบ้าง และจะได้อะไร"
@@ -194,9 +195,9 @@ func _fill_sheet(goals: Array[Dictionary], done: int, is_last: bool, next: int, 
 	_go.get_parent().get_parent().visible = is_ready
 	if is_ready:
 		_go.text = "ประกาศเป็น%s" % Eras.NAMES[next]
-		_spend.text = "ใช้เงินของเมือง %d เหรียญ%s" % [Eras.COINS[next], " และเครื่องมือ %d ชิ้น" % Eras.TOOLS[next] if Eras.TOOLS[next] > 0 else ""]
-	var fresh: Array = BuildingTypes.ERAS.keys().filter(func(type: StringName) -> bool:
-		return BuildingTypes.ERAS[type] == next and not (type == BuildingTypes.CASTLE and _sim.eras.is_endless))
+		_spend.text = "ทุกคนจะช่วยกันสร้างศาลาไม้ ใช้ %s" % Goods.describe(BuildingLevels.raise_cost(BuildingTypes.TOWN_HALL, BuildingLevels.CAMP, BuildingLevels.VILLAGE)) if next == 0 else "ใช้เงินของเมือง %d เหรียญ%s" % [Eras.COINS[next], " และเครื่องมือ %d ชิ้น" % Eras.TOOLS[next] if Eras.TOOLS[next] > 0 else ""]
+	var fresh: Array = BuildingTypes.BUILDABLE.filter(func(type: StringName) -> bool:
+		return (BuildingLevels.first(type) == BuildingLevels.VILLAGE and type != BuildingTypes.COTTAGE if next == 0 else BuildingTypes.ERAS.get(type, 0) == next) and not (type == BuildingTypes.CASTLE and _sim.eras.is_endless))
 	_news_box.visible = not is_last and not fresh.is_empty()
 	if not _news_box.visible or _news_era == next:
 		return

@@ -248,7 +248,7 @@ func _look_around() -> void:
 	for court in town.courts().courts:
 		_spread(_lit, Rect2i(court.heart, Vector2i.ONE), LAMP_REACH)
 	for building: Building in town.buildings.values():
-		if building.is_done():
+		if building.is_open():
 			_spread(_lit, building.footprint(), WINDOW_REACH)
 	for seat in town.seats():
 		_spread(_seated, Rect2i(seat, Vector2i.ONE), SEAT_REACH)

@@ -307,7 +307,7 @@ func likes(villager: Villager, type: StringName) -> bool:
 func _shops(type: StringName) -> Array[Building]:
 	var found: Array[Building] = []
 	for building: Building in _sim.town.buildings.values():
-		if building.type == type and building.connected and building.is_done():
+		if building.type == type and building.connected and building.is_open():
 			found.append(building)
 	return found
 

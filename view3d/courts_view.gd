@@ -58,7 +58,7 @@ func refresh() -> void:
 
 
 func _mesh_for(kind: StringName) -> Mesh:
-	return piece(kind) if kind.begins_with("c_") else super(kind)
+	return BuildingModels.house(kind) if kind.begins_with("camp_") else piece(kind) if kind.begins_with("c_") else super(kind)
 
 
 func _furnish(court: Courts.Court) -> void:
@@ -66,6 +66,9 @@ func _furnish(court: Courts.Court) -> void:
 		taken[cell] = true
 	var spot := Vector2(court.heart)
 	var yaw := court.heading
+	if _sim.town.is_camp:
+		_furnish_camp(court, spot, yaw)
+		return
 	match court.feature:
 		Courts.Feature.WELL:
 			_add(&"q_well", spot, yaw, 0.0, 1.2)
@@ -101,6 +104,19 @@ func _furnish(court: Courts.Court) -> void:
 	if [-1, 0, 1].all(func(i: int) -> bool: return Vector2i((spot + back.normalized() + side * i).round()) in court.cells):
 		for i in [-0.5, 0.5]:
 			_add(&"c_flags", spot + back + side * i, yaw, 0.0)
+
+
+## ลานของค่ายยังไม่มีแปลงขอบหิน ม้านั่ง หรือโคม มีแค่บ่อน้ำขอนไม้ ท่อนซุงนั่ง และต้นไม้
+func _furnish_camp(court: Courts.Court, spot: Vector2, yaw: float) -> void:
+	match court.feature:
+		Courts.Feature.FIRE:
+			pass
+		Courts.Feature.WELL:
+			_add(&"camp_well", spot, yaw, 0.0)
+		Courts.Feature.TREE:
+			_add(&"p_round", spot, yaw + 0.4, 0.0, BIG_TREE)
+		_:
+			_add(&"camp_seat", spot, yaw, 0.0)
 
 
 ## กำแพงหินเตี้ยรอบทุ่ง เว้นด้านที่เป็นบ้าน ประตูอยู่ด้านที่ใกล้ถนนที่สุด

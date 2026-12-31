@@ -63,6 +63,8 @@ const PAINTED_MODELS: Dictionary[StringName, StringName] = {
 	BuildingTypes.INFIRMARY: &"h_hospital",
 	BuildingTypes.GUILD_HALL: &"h_guild_hall",
 }
+## อาคารเลเวล 1 และ 2 (tools/blender/levels.py) ชื่อ l<เลเวล>_<ชนิด> หลังที่ยังไม่มีใช้โมเดลเลเวล 3
+const LEVELS := preload("res://assets/models/levels.glb")
 const PAINTED_COTTAGES: Array[StringName] = [&"h_stone_cottage", &"h_forest_cottage", &"h_harbour_house", &"h_townhouse", &"h_house_arcade", &"h_house_old"]
 const PAINTED_BLOCK := &"h_house_merged"
 ## พิมพ์ออกมาจาก tools/blender/houses.py
@@ -144,6 +146,7 @@ const TRIAL := "res://assets/models/trial/"
 ## ปากปล่องไฟและคู่สีที่มากับโมเดลที่กำลังลอง
 static var _trial_smokes: Dictionary[StringName, Array] = {}
 static var _trial_colors: Dictionary[StringName, Array] = {}
+static var _fires: Dictionary[StringName, Array] = {}
 ## วัสดุแนวภาพวาด แยกตามคู่สี
 static var _painted: Dictionary[String, ShaderMaterial] = {}
 
@@ -209,7 +212,7 @@ static func _create_painted(building: Building, tier: int, site: HomeSite) -> No
 		var smoke := Puffs.create(14, 4.5, Color(0.90, 0.90, 0.90, 0.5), 0.85, null)
 		smoke.position = top
 		holder.add_child(smoke)
-	if building.type == BuildingTypes.FARM:
+	if building.type == BuildingTypes.FARM and kind == PAINTED_MODELS[BuildingTypes.FARM]:
 		_add_turning(holder, "Sails", house(&"farm_sails"), Transform3D(Basis.IDENTITY, FARM_MILL_AT + FARM_HUB), mesh.material_override)
 	return holder
 
@@ -217,7 +220,16 @@ static func _create_painted(building: Building, tier: int, site: HomeSite) -> No
 static func _painted_kind(building: Building) -> StringName:
 	if building.type == BuildingTypes.COTTAGE and not building.is_merged():
 		return PAINTED_COTTAGES[building.variant]
-	return PAINTED_MODELS.get(building.type, PAINTED_BLOCK)
+	return _level_kind(building) if _level_kind(building) else PAINTED_MODELS.get(building.type, PAINTED_BLOCK) as StringName
+
+
+## ชื่อโมเดลเลเวล 1 หรือ 2 ว่างถ้าเป็นเลเวล 3 หรือยังไม่มีโมเดล
+static func _level_kind(building: Building) -> StringName:
+	if building.type == BuildingTypes.COTTAGE or building.level >= BuildingLevels.LAST:
+		return &""
+	house(&"h_town_hall")
+	var kind := StringName("l%d_%s" % [building.level, building.type])
+	return kind if _houses.has(kind) else &""
 
 
 static func _painted_offset(building: Building) -> Vector3:
@@ -312,9 +324,30 @@ static func house(kind: StringName) -> Mesh:
 		for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 			_houses[StringName(node.name)] = node.mesh
 		scene.free()
+		_read_levels()
 		for file in trials():
 			_try_on(StringName(file.get_basename()), load(TRIAL + file) as PackedScene)
 	return _houses[kind]
+
+
+## จุดว่างในไฟล์บอกสี paint_1_farm_<หลังคา>_<ผ้า> ที่ควันขึ้น smoke_1_farm_0 และกองไฟกลางแจ้ง fire_1_farm_0 ของที่ชื่อ camp_ ไม่มีสีของตัวเอง
+static func _read_levels() -> void:
+	var scene := LEVELS.instantiate()
+	for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		var kind := StringName(node.name)
+		_houses[kind] = node.mesh
+		if String(kind).begins_with("camp_"):
+			continue
+		var paint := String(scene.find_children("paint_" + kind.trim_prefix("l") + "_*", "", true, false)[0].name).rsplit("_", true, 2)
+		_trial_colors[kind] = [Color(paint[1]), Color(paint[2])]
+		_trial_smokes[kind] = scene.find_children("smoke_" + kind.trim_prefix("l") + "_*", "", true, false).map(func(top: Node3D) -> Vector3: return top.position)
+		_fires[kind] = scene.find_children("fire_" + kind.trim_prefix("l") + "_*", "", true, false).map(func(spot: Node3D) -> Vector3: return spot.position)
+	scene.free()
+
+
+## กองไฟกลางแจ้งของอาคารนี้
+static func fires_of(building: Building) -> Array:
+	return _fires.get(_level_kind(building), [])
 
 
 static func trials() -> Array[String]:

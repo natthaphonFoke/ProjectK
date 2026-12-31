@@ -1,6 +1,6 @@
 class_name Eras
 extends RefCounted
-## ยุคของเมือง: หมู่บ้าน > เมือง > นคร แต่ละยุคปลดล็อกอาคารใหม่ เป้าหมายใหญ่คือสร้างปราสาท
+## ยุคของเมือง: ค่าย (Town.is_camp) > หมู่บ้าน > เมือง > นคร แต่ละยุคปลดล็อกอาคารใหม่ เป้าหมายใหญ่คือสร้างปราสาท
 ## ยุคปัจจุบันอยู่ใน Town.era เพราะเมืองต้องรู้ว่าสร้างอะไรได้
 
 signal advanced(era: int)
@@ -21,6 +21,13 @@ const TOOLS: Array[int] = [0, 0, 20]
 ## คนมากสุดที่ยังมีคนย้ายเข้ามา หมู่บ้านเล็กดึงดูดคนได้จำกัด
 const CROWD: Array[int] = [50, 100, 150]
 const CHECK_TICKS := 10
+## ก่อนค่ายเป็นหมู่บ้าน ไม้กับหินใช้เปลี่ยนศาลากลางเป็นเรือนไม้ (BuildingLevels.HALL_RAISES)
+const CAMP_NAME := "ค่าย"
+const CAMP_DAYS := 2
+const CAMP_WOOD := 60
+const CAMP_STONE := 10
+## บ้านไม้ที่ต้องมีก่อนหมู่บ้านเป็นเมือง ใช้แทนบ้านงามเมื่อเมืองมีเลเวล
+const WOODEN_HOMES := 6
 
 ## วันที่ปราสาทเสร็จ 0 คือยัง
 var won_day := 0
@@ -37,6 +44,8 @@ func _init(sim: Simulation) -> void:
 func goals() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var town := _sim.town
+	if town.is_camp:
+		return _camp_goals()
 	if town.era >= LAST and is_endless:
 		return found
 	if town.era >= LAST:
@@ -52,9 +61,35 @@ func goals() -> Array[Dictionary]:
 	found.append({"id": &"people", "text": "ชาวเมือง", "have": _sim.residents().size(), "need": PEOPLE[next]})
 	found.append({"id": &"tavern", "text": "โรงเตี๊ยม", "have": mini(town.count_of(BuildingTypes.TAVERN), 1), "need": 1} if next == Era.TOWN
 		else {"id": &"tools", "text": "เครื่องมือในคลัง", "have": town.stock.amount(Goods.Kind.TOOLS), "need": TOOLS[next]})
-	found.append({"id": &"homes", "text": BuildingTypes.TIER_NAMES[HOME_TIER[next]], "have": town.homes_of_tier(HOME_TIER[next]), "need": HOMES[next]})
+	if town.has_levels and next == Era.TOWN:
+		found.append({"id": &"homes", "text": "บ้านไม้", "have": town.houses(), "need": WOODEN_HOMES})
+	else:
+		found.append({"id": &"homes", "text": BuildingTypes.TIER_NAMES[HOME_TIER[next]], "have": town.homes_of_tier(HOME_TIER[next]), "need": HOMES[next]})
 	found.append({"id": &"coins", "text": "เหรียญ", "have": _sim.trade.coins, "need": COINS[next]})
 	return found
+
+
+func _camp_goals() -> Array[Dictionary]:
+	var town := _sim.town
+	var people := _sim.residents()
+	var housed := people.filter(func(who: Villager) -> bool: return town.buildings.has(who.home) and town.buildings[who.home].type == BuildingTypes.COTTAGE).size()
+	return [
+		{"id": &"tents", "text": "คนที่มีเต็นท์นอน", "have": housed, "need": maxi(people.size(), 1)},
+		{"id": &"store", "text": "เพิงคลัง", "have": mini(town.count_of(BuildingTypes.STOREHOUSE), 1), "need": 1},
+		{"id": &"woodcutter", "text": "เพิงตัดไม้", "have": mini(town.count_of(BuildingTypes.WOODCUTTER), 1), "need": 1},
+		{"id": &"food", "text": "อาหารพอ %d วัน" % CAMP_DAYS, "have": mini(floori(_sim.counsel.food_days()), CAMP_DAYS), "need": CAMP_DAYS},
+		{"id": &"wood", "text": "ไม้ในคลัง", "have": town.stock.amount(Goods.Kind.WOOD), "need": CAMP_WOOD},
+		{"id": &"stone", "text": "หินในคลัง", "have": town.stock.amount(Goods.Kind.STONE), "need": CAMP_STONE},
+	]
+
+
+## ชื่อขั้นตอนนี้และขั้นถัดไป
+func stage_name() -> String:
+	return CAMP_NAME if _sim.town.is_camp else NAMES[_sim.town.era]
+
+
+func next_name() -> String:
+	return NAMES[0] if _sim.town.is_camp else NAMES[mini(_sim.town.era + 1, LAST)]
 
 
 func can_advance() -> bool:
@@ -65,10 +100,13 @@ func can_advance() -> bool:
 func advance() -> bool:
 	if not can_advance():
 		return false
-	var era := _sim.town.era + 1
-	_sim.trade.earn(-COINS[era])
-	_sim.town.stock.spend({Goods.Kind.TOOLS: TOOLS[era]})
-	_sim.town.set_era(era)
+	var era := 0 if _sim.town.is_camp else _sim.town.era + 1
+	if _sim.town.is_camp:
+		_sim.town.leave_camp()
+	else:
+		_sim.trade.earn(-COINS[era])
+		_sim.town.stock.spend({Goods.Kind.TOOLS: TOOLS[era]})
+		_sim.town.set_era(era)
 	_sim.chronicle.add(Chronicle.Kind.ERA, NAMES[era])
 	for villager in _sim.residents():
 		_sim.memories.record(villager, Memories.Kind.NEW_ERA, NAMES[era])

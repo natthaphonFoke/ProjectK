@@ -505,7 +505,7 @@ func _propose_building() -> Dictionary:
 	for type in choices:
 		if _is_cooling(Kind.BUILDING, type):
 			continue
-		if BuildingTypes.ERAS.get(type, 0) > town.era:
+		if not town.is_known(type):
 			continue
 		if BUILDING_NEEDS.has(type) and not town.has_any(BUILDING_NEEDS[type]):
 			continue
@@ -521,7 +521,7 @@ func _propose_building() -> Dictionary:
 				continue
 		if have >= want or type == BuildingTypes.BAKERY and is_well_fed and have > 0:
 			continue
-		var cost := BuildingTypes.cost_of(type)
+		var cost := town.price_of(type)
 		if not _can_spare(cost):
 			continue
 		var spot := _find_building_spot(type)

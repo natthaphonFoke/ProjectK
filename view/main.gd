@@ -104,6 +104,7 @@ func _ready() -> void:
 	if is_new:
 		sim = Simulation.new(MAP_SIZE, _next_seed, true, true)
 		sim.raids.level = _next_level
+		sim.town.begin_camp()
 		_town_id = _new_id()
 	else:
 		sim = Simulation.from_data(data.sim)
@@ -709,6 +710,9 @@ func _watch_eras() -> void:
 	sim.eras.advanced.connect(func(era: int) -> void:
 		_news.announce(Announcer.Kind.ERA, "ยุคใหม่เริ่มขึ้น", "ที่นี่คือ%sแล้ว" % Eras.NAMES[era])
 		_messages.post("★ ตอนนี้ที่นี่คือ%sแล้ว! สร้างอาคารใหม่ได้ในแถบก่อสร้าง" % Eras.NAMES[era], Kit.TITLE))
+	sim.uplift.raised.connect(func(building: Building) -> void:
+		if building.type == BuildingTypes.TOWN_HALL:
+			_messages.post("ศาลากลางหลังใหม่เสร็จแล้ว ช่างจะไล่เปลี่ยนอาคารอื่นทีละหลัง", Kit.TITLE))
 	sim.eras.won.connect(_speed_bar.slow_down)
 	sim.siege.planned.connect(func() -> void:
 		_speed_bar.slow_down()
@@ -816,11 +820,17 @@ func _help_with(goal: StringName) -> void:
 		&"people":
 			_build.select_tool(BuildController.Tool.HOMES)
 			_messages.reply("มีบ้านว่างและอาหารพอ คนจะย้ายเข้ามาเอง ลากที่ดินให้เช่าข้างถนนได้เลย", Kit.TITLE)
+		&"tents":
+			_build.select_tool(BuildController.Tool.HOMES)
+			_messages.reply("ลากที่ดินให้เช่าใกล้กระโจมใหญ่ คนที่ยังไม่มีที่นอนจะมากางเต็นท์เอง", Kit.TITLE)
+		&"homes" when sim.town.has_levels and sim.town.era == 0:
+			_build.select_tool(BuildController.Tool.HOMES)
+			_messages.reply("คนในเต็นท์เก็บเงินครบแล้วสร้างบ้านไม้เอง ให้มีที่ดินเช่า ไม้ และหินพอ", Kit.TITLE)
 		&"homes":
 			_build.select_tool(BuildController.Tool.UPGRADE)
 			_messages.reply("คลิกบ้านที่คนอยู่ครบและมีของพอ เพื่อยกระดับ", Kit.TITLE)
 		_:
-			var type: StringName = {&"tavern": BuildingTypes.TAVERN, &"tools": BuildingTypes.SMITHY, &"castle": BuildingTypes.CASTLE}[goal]
+			var type: StringName = {&"tavern": BuildingTypes.TAVERN, &"tools": BuildingTypes.SMITHY, &"castle": BuildingTypes.CASTLE, &"store": BuildingTypes.STOREHOUSE, &"woodcutter": BuildingTypes.WOODCUTTER}[goal]
 			_build.select_tool(BuildController.Tool.BUILDING, type)
 			_messages.reply("เลือก%sให้แล้ว คลิกที่ว่างข้างถนนเพื่อวาง" % BuildingTypes.NAMES[type], Kit.TITLE)
 
@@ -1127,8 +1137,9 @@ func _update_info() -> void:
 		info += "\n" + Decor.NAMES[sim.town.decor_at(cell)]
 	var building := sim.town.building_at(cell)
 	if building and not building.is_done():
-		info += "\n%s%s %d%%" % ["กำลังต่อเติม" if building.kept > 0 else "กำลังสร้าง", sim.town.name_of(building), roundi(building.progress() * 100.0)]
-		building = null
+		info += "\n%s%s %d%%" % ["กำลังต่อเติม" if building.is_open() else "กำลังสร้าง", sim.town.name_of(building), roundi(building.progress() * 100.0)]
+		if not building.is_rising:
+			building = null
 	if building and not BuildingTypes.PRODUCES.has(building.type):
 		info += "\n" + sim.town.name_of(building)
 	if building and Shops.RECIPES.has(building.type):

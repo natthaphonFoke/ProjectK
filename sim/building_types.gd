@@ -304,8 +304,8 @@ static func home_bonus(area: int) -> int:
 
 
 ## รื้อแล้วได้ของคืนครึ่งหนึ่ง ปัดเศษลง
-static func refund_of(type: StringName) -> Dictionary[int, int]:
-	var refund := cost_of(type)
+static func refund_of(type: StringName, level := BuildingLevels.LAST) -> Dictionary[int, int]:
+	var refund := BuildingLevels.cost(type, level)
 	for kind in refund:
 		refund[kind] /= 2
 	return refund

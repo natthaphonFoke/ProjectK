@@ -156,7 +156,7 @@ func kinds_of(group: Group) -> Array[int]:
 func needed() -> Dictionary[int, int]:
 	if _build == null or _build.tool not in [BuildController.Tool.BUILDING, BuildController.Tool.DECOR] or _build.building_type.is_empty():
 		return {}
-	return BuildBar.cost_of(_build.tool, _build.building_type)
+	return BuildBar.cost_of(_build.tool, _build.building_type, _build.town)
 
 
 func _press(event: InputEvent, group: int) -> void:

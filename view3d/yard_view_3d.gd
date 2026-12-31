@@ -12,6 +12,7 @@ const REFRESH_SECONDS := 0.25
 const DAY_LIGHT := 0.5
 
 static var _note_texture: ImageTexture
+static var _flame_mesh: QuadMesh
 
 var yard: Yard
 var _sim: Simulation
@@ -50,12 +51,7 @@ func _init(target: Yard, sim: Simulation) -> void:
 	pot.mesh = bowl
 	pot.position.y = 0.56
 	add_child(pot)
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.62, 0.85)
-	quad.center_offset = Vector3(0, 0.42, 0)
-	quad.material = ShaderMaterial.new()
-	(quad.material as ShaderMaterial).shader = preload("res://view3d/flame.gdshader")
-	_flame.mesh = quad
+	_flame.mesh = flame_mesh()
 	_flame.position.y = 0.06
 	_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_flame)
@@ -80,6 +76,17 @@ func _init(target: Yard, sim: Simulation) -> void:
 	_notes.emission_ring_radius = 1.2
 	_notes.emission_ring_inner_radius = 0.9
 	_notes.emission_ring_height = 0.1
+
+
+## เปลวไฟแผ่นเดียว ใช้กับกองไฟของอาคารค่ายด้วย
+static func flame_mesh() -> QuadMesh:
+	if _flame_mesh == null:
+		_flame_mesh = QuadMesh.new()
+		_flame_mesh.size = Vector2(0.62, 0.85)
+		_flame_mesh.center_offset = Vector3(0, 0.42, 0)
+		_flame_mesh.material = ShaderMaterial.new()
+		(_flame_mesh.material as ShaderMaterial).shader = preload("res://view3d/flame.gdshader")
+	return _flame_mesh
 
 
 ## ตำแหน่งจริงจากกลางกองไฟ คนนั่งเป็นวงกลมแม้ช่องจะเป็นสี่เหลี่ยม

@@ -41,7 +41,7 @@ static func is_member(villager: Villager) -> bool:
 func hall() -> Building:
 	if enabled:
 		for building: Building in _sim.town.buildings.values():
-			if building.type == BuildingTypes.GUILD_HALL and building.connected and building.is_done():
+			if building.type == BuildingTypes.GUILD_HALL and building.connected and building.is_open():
 				return building
 	return null
 

@@ -25,10 +25,13 @@ static var _unused_overlay: StandardMaterial3D
 var building: Building
 var lamp := OmniLight3D.new()
 var _flags: Array[Node3D] = []
+## กองไฟกลางแจ้งของอาคารค่าย
+var _flames: Array[MeshInstance3D] = []
 var _model: Node3D
 ## สิ่งที่โมเดลปัจจุบันแสดงอยู่ เปลี่ยนเมื่อบ้านรวมหรือแยก
 var _shown := Rect2i()
 var _tier := 0
+var _level := BuildingLevels.LAST
 var _site_key := ""
 var _front := Vector2i.ZERO
 ## ใบพัดและกังหันน้ำ
@@ -69,11 +72,12 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 	var front := building.front()
 	var site_key := site.key() if site else ""
 	var reshaped := _model != null and (_shown != rect or site_key != _site_key or front != _front)
-	if _model == null or reshaped or just_done or tier != _tier or building.is_done() == (_scaffold != null):
+	if _model == null or reshaped or just_done or tier != _tier or building.level != _level or building.is_done() == (_scaffold != null):
 		if _model:
 			_model.queue_free()
 		_shown = rect
 		_tier = tier
+		_level = building.level
 		_site_key = site_key
 		_front = front
 		_model = BuildingModels.create(building, tier, site)
@@ -96,7 +100,20 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 	var half := (Vector2(rect.size) if building.is_merged() else Vector2(front)) * Grid3D.CELL / 2.0
 	_half = half
 	_raise_flags(half)
-	lamp.position = Basis(Vector3.UP, _model.rotation.y) * Vector3(0.2, 1.7, half.y + 0.5)
+	var fires := BuildingModels.fires_of(building) if building.is_open() else []
+	lamp.position = Basis(Vector3.UP, _model.rotation.y) * (fires[0] + Vector3.UP if fires else Vector3(0.2, 1.7, half.y + 0.5))
+	lamp.light_color = YardView3D.FIRE_COLOR if fires else LAMP_COLOR
+	lamp.omni_range = 7.0 if fires else 5.0
+	for flame in _flames:
+		flame.queue_free()
+	_flames.clear()
+	for spot: Vector3 in fires:
+		var flame := MeshInstance3D.new()
+		flame.mesh = YardView3D.flame_mesh()
+		flame.position = Basis(Vector3.UP, _model.rotation.y) * spot
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(flame)
+		_flames.append(flame)
 	if just_done or polished or (reshaped and building.is_done()):
 		rise()
 	if polished:
@@ -128,7 +145,8 @@ func _set_up_site(rect: Rect2i) -> void:
 	_site_height = 0.0
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
 		_site_height = maxf(_site_height, mesh.mesh.get_aabb().end.y)
-		if mesh.material_override is ShaderMaterial and Look.painted:
+		# กำลังเปลี่ยนเลเวล หลังเดิมยังอยู่ครบในนั่งร้าน
+		if mesh.material_override is ShaderMaterial and Look.painted and not building.is_rising:
 			mesh.material_override = mesh.material_override.duplicate()
 			_site_paint.append(mesh.material_override)
 	var wide := Vector2(building.front() if building.is_free else rect.size) / 2.0
@@ -142,7 +160,7 @@ func _show_progress() -> void:
 	for paint in _site_paint:
 		paint.set_shader_parameter(&"stands_on", position.y)
 		paint.set_shader_parameter(&"built_to", lerpf(0.25, _site_height + 0.4, building.progress()))
-	if _site_paint.is_empty():
+	if _site_paint.is_empty() and not building.is_rising:
 		_model.scale.y = lerpf(0.08, 1.0, building.progress())
 
 
@@ -151,7 +169,7 @@ func _raise_flags(half: Vector2) -> void:
 	for flag in _flags:
 		flag.queue_free()
 	_flags.clear()
-	if not Look.painted or not building.is_done() or not (building.type in FLAGS or building.is_merged() or _tier > 0):
+	if not Look.painted or not building.is_done() or building.level == BuildingLevels.CAMP or not (building.type in FLAGS or building.is_merged() or _tier > 0):
 		return
 	var turned := Basis(Vector3.UP, _model.rotation.y)
 	var along_wind := Basis(Vector3.UP, -atan2(Look.WIND.z, Look.WIND.x))

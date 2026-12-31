@@ -104,13 +104,13 @@ func ideas() -> Array[Dictionary]:
 	var is_short := town.stock.food() < people * Needs.MEAL * FEW_MEALS
 	var found: Array[Dictionary] = []
 	for type in PEOPLE:
-		if BuildingTypes.ERAS.get(type, 0) > town.era or (AFTER.has(type) and not town.has_any(AFTER[type])):
+		if not town.is_known(type) or (AFTER.has(type) and not town.has_any(AFTER[type])):
 			continue
 		var want := ceili(people / PEOPLE[type])
 		var have := town.count_of(type)
 		if have >= want:
 			continue
-		var cost := BuildingTypes.cost_of(type)
+		var cost := town.price_of(type)
 		if cost.keys().any(func(kind: int) -> bool: return town.stock.amount(kind) < cost[kind] + LEFT_OVER):
 			continue
 		var who := _founder_for(type)

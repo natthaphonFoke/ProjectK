@@ -68,6 +68,7 @@ var stories: Stories
 var attention := Attention.new()
 var news := News.new()
 var eras: Eras
+var uplift: Uplift
 var taxes: Taxes
 var wages: Wages
 var jobs: Jobs
@@ -172,6 +173,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	festival.ended.connect(func(guests: int) -> void: chronicle.add(Chronicle.Kind.FESTIVAL, str(guests)))
 	stories = Stories.new(self, _rng)
 	eras = Eras.new(self)
+	uplift = Uplift.new(self)
 	siege = Siege.new(self)
 	requests = Requests.new(self, _rng)
 	ruins = Ruins.new(self, _rng)
@@ -399,6 +401,7 @@ func tick() -> void:
 	skies.tick(ticks)
 	water.tick(ticks)
 	eras.tick(ticks)
+	uplift.tick(ticks)
 	festival.tick(day(), now_hour, raids.is_calm())
 	battle.update(ticks, STEP, now_hour)
 	if ticks % TRAIL_TICKS == 0:

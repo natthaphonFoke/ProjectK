@@ -125,7 +125,7 @@ func answer(card: Dictionary, choice: Choice) -> void:
 
 ## ของพอทำเรื่องนี้ตอนนี้หรือไม่
 func can_do(card: Dictionary) -> bool:
-	return card.kind != Kind.URGENT or _sim.town.stock.missing(BuildingTypes.cost_of(card.target)).is_empty()
+	return card.kind != Kind.URGENT or _sim.town.stock.missing(_sim.town.price_of(card.target)).is_empty()
 
 
 # ===== ค้าขาย
@@ -383,7 +383,7 @@ static func _names(people: Array[Villager]) -> String:
 
 
 func _call(type: StringName, about: Villager, what: String, why: String) -> bool:
-	if _is_resting("urgent:" + type) or cards.any(func(card: Dictionary) -> bool: return card.topic == "urgent:" + type) or BuildingTypes.ERAS.get(type, 0) > _sim.town.era:
+	if _is_resting("urgent:" + type) or cards.any(func(card: Dictionary) -> bool: return card.topic == "urgent:" + type) or not _sim.town.is_known(type):
 		return false
 	_raise({"kind": Kind.URGENT, "topic": "urgent:" + type, "target": type, "about": about.id if about else 0, "what": what, "why": why,
 		"cell": _sim.initiatives.spot_for(type), "time_left": URGENT_SECONDS})
@@ -534,7 +534,7 @@ func _settle(card: Dictionary, choice: Choice, by_self: bool) -> void:
 			else:
 				_sim.trade.send_home()
 		Kind.URGENT:
-			if choice == Choice.YES and not _sim.gather_for(BuildingTypes.cost_of(card.target)).is_empty():
+			if choice == Choice.YES and not _sim.gather_for(_sim.town.price_of(card.target)).is_empty():
 				# ของยังไม่พอ ชาวบ้านไปหามาก่อน ครบเมื่อไรลงมือเลย
 				choice = Choice.SELF
 				card["is_waiting"] = true

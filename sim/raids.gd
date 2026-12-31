@@ -417,7 +417,7 @@ func _loot_spot(enemy: Foe, _kind: Foe.Kind) -> Vector2i:
 	var best := Town.NOWHERE
 	var nearest := INF
 	for building: Building in _town.buildings.values():
-		if building.type not in [BuildingTypes.TOWN_HALL, BuildingTypes.STOREHOUSE] or not building.is_done():
+		if building.type not in [BuildingTypes.TOWN_HALL, BuildingTypes.STOREHOUSE] or not building.is_open():
 			continue
 		for cell in Town.adjacent_cells(building):
 			if not _pathfinder.is_walkable(cell) or enemy and not _pathfinder.is_reachable(enemy.cell(), cell):

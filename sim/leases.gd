@@ -188,6 +188,9 @@ func end_day() -> void:
 
 ## เต็นท์ที่ครอบครัวมีเงินพอและคลังมีของพอเปลี่ยนเป็นบ้าน คืนจำนวนหลัง
 func build_homes() -> int:
+	# อยู่ค่ายเก็บเงินไว้ก่อน เป็นหมู่บ้านแล้วค่อยสร้างบ้านไม้
+	if _town.is_camp:
+		return 0
 	var made := 0
 	var sites := _town.sites().filter(func(site: Building) -> bool: return site.in_quarter).size()
 	for home: Building in _town.buildings.values():

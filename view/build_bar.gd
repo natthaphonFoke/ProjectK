@@ -222,7 +222,7 @@ static func _name_of(type: StringName) -> String:
 
 
 ## ของที่ต้องใช้กับเครื่องมือนี้
-static func cost_of(tool: BuildController.Tool, type: StringName) -> Dictionary[int, int]:
+static func cost_of(tool: BuildController.Tool, type: StringName, town: Town) -> Dictionary[int, int]:
 	if tool == BuildController.Tool.HOMES:
 		return {}
 	if BuildController.LAND_WORKS.has(tool):
@@ -232,7 +232,7 @@ static func cost_of(tool: BuildController.Tool, type: StringName) -> Dictionary[
 	if tool == BuildController.Tool.DECOR:
 		return Decor.cost_of(type)
 	if type:
-		return BuildingTypes.cost_of(type)
+		return town.price_of(type)
 	return {}
 
 
@@ -272,7 +272,7 @@ func _refresh() -> void:
 
 
 func _fill(card: ToolCard) -> void:
-	var cost := cost_of(card.tool, card.type)
+	var cost := cost_of(card.tool, card.type, _controller.town)
 	var name: String = BuildController.ROADS[card.choice][0] if card.choice >= 0 else _name_of(card.type) if card.type else TOOL_NAMES[card.tool]
 	if card.tool == BuildController.Tool.DEMOLISH:
 		name += " (9)\nลากคลุมสิ่งที่จะรื้อ"
@@ -291,7 +291,14 @@ func _fill(card: ToolCard) -> void:
 			note = "ไมตรีกับ%s %d/%d" % [Region.NAMES[place], floori(region.friendship[place] * 100.0), roundi(Region.LEVELS[-1] * 100.0)]
 	else:
 		var era: int = Decor.ERAS.get(card.type, BuildingTypes.ERAS.get(card.type, 0))
-		is_locked = era > _controller.town.era
+		is_locked = card.type != &"" and not _controller.town.is_known(card.type)
+		if card.choice >= 0:
+			var way: Streets.Way = BuildController.ROADS[card.choice][1]
+			is_locked = not _controller.town.is_way_known(way)
+			era = BuildingLevels.WAYS.get(way, BuildingLevels.VILLAGE) - BuildingLevels.VILLAGE
+		elif card.tool == BuildController.Tool.UPGRADE and _controller.town.has_levels:
+			era = Eras.Era.TOWN
+			is_locked = _controller.town.era < era
 		if is_locked:
 			note = "สร้างได้เมื่อเป็น%s" % Eras.NAMES[era]
 	card.set_locked(is_locked)

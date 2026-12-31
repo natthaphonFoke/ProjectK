@@ -866,7 +866,7 @@ func _show_zones() -> void:
 
 func _decor_ghost(type: StringName) -> MeshInstance3D:
 	var ghost := MeshInstance3D.new()
-	ghost.mesh = PropsView.decor_mesh(type)
+	ghost.mesh = PropsView.decor_mesh(type, _sim.town.level())
 	ghost.material_override = _ghost_overlay
 	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return ghost

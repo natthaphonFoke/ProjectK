@@ -74,7 +74,7 @@ func refresh() -> void:
 		_put_label(PlanMarks.name_of(item), _model.position)
 	elif decor:
 		var mesh := MeshInstance3D.new()
-		mesh.mesh = PropsView.decor_mesh(decor)
+		mesh.mesh = PropsView.decor_mesh(decor, _sim.town.level())
 		mesh.material_override = _tint
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh.transform = PropsView.decor_place(decor, item.get("at", Vector2(item.cell)), item.get("yaw", _sim.town.planned_facing(item.cell) * PI / 2.0))

@@ -8809,3 +8809,91 @@ func test_duels_and_guild_survive_a_save_and_old_saves_open() -> void:
 	check(not old.duels.enabled and not old.guild.enabled and old.villagers[0].rank == -1, "an old save opens without them")
 	_run(old, 300)
 	check(old.duels.next_tick == 0 and old.duels.state == Duels.State.AWAY, "and nobody comes")
+
+
+## ค่ายใหม่พร้อมของในคลัง ให้ช่างสร้างจนเสร็จเอง
+func _camp() -> Simulation:
+	var sim := Simulation.new(Vector2i(64, 64), 3)
+	sim.raids.next_tick = 1 << 40
+	sim.town.begin_camp()
+	for kind: int in [Goods.Kind.WOOD, Goods.Kind.STONE, Goods.Kind.CROPS]:
+		sim.town.stock.add(kind, 40)
+	var road: Array[Vector2i] = []
+	for x in range(26, 42):
+		if sim.town.check_road(Vector2i(x, 34)) == Town.BuildError.OK:
+			road.append(Vector2i(x, 34))
+	check(sim.town.place_road(road), "a way past the hall")
+	return sim
+
+
+func test_a_new_game_starts_as_a_camp() -> void:
+	var sim := _camp()
+	var town := sim.town
+	check(town.level() == BuildingLevels.CAMP and town.buildings.values().all(func(b: Building) -> bool: return b.level == BuildingLevels.CAMP), "the hall is a tent")
+	for type: StringName in BuildingTypes.BUILDABLE:
+		check(town.is_known(type) == (type in BuildingLevels.IN_CAMP), "%s follows the camp" % type)
+	check(town.is_known(Decor.WELL) and not town.is_known(Decor.STATUE) and not town.is_way_known(Streets.Way.COBBLE) and town.is_way_known(Streets.Way.LOGS), "so do decor and roads")
+	check(town.check_building(BuildingTypes.BAKERY, Vector2i(20, 20)) == Town.BuildError.TOO_EARLY, "no bakery in a camp")
+	var wood := town.stock.amount(Goods.Kind.WOOD)
+	var hut := _place(sim, BuildingTypes.WOODCUTTER)
+	check(hut != null and hut.level == 1 and wood - town.stock.amount(Goods.Kind.WOOD) == 6, "a camp hut costs 6 wood")
+	town.demolish(hut.origin)
+	check(town.stock.amount(Goods.Kind.WOOD) == wood - 3, "and gives half of that back")
+	for type: StringName in BuildingLevels.IN_CAMP:
+		for kind in BuildingLevels.cost(type, 1):
+			check(BuildingLevels.cost(type, 1)[kind] <= BuildingLevels.cost(type, 2).get(kind, 0) and BuildingLevels.cost(type, 2)[kind] <= BuildingLevels.cost(type, 3)[kind], "%s never gets cheaper" % type)
+		check(BuildingLevels.raise_labor(type, 1, 2) > 0.0 and BuildingLevels.raise_labor(type, 2, 3) > 0.0, "%s takes work to raise" % type)
+
+
+func test_a_camp_becomes_a_village_one_building_at_a_time() -> void:
+	var sim := _camp()
+	var town := sim.town
+	check(not sim.eras.advance() and town.is_camp, "not ready")
+	var store := _place(sim, BuildingTypes.STOREHOUSE)
+	var hut := _place(sim, BuildingTypes.WOODCUTTER)
+	var room := town.stock.capacity
+	check(sim.leases.build_homes() == 0, "families only save in a camp")
+	town.leave_camp()
+	check(town.level() == BuildingLevels.VILLAGE and town.is_known(BuildingTypes.BAKERY) and not town.is_known(BuildingTypes.MINE), "a village knows more")
+	for kind: int in [Goods.Kind.WOOD, Goods.Kind.STONE]:
+		town.stock.add(kind, 300)
+	var told: Array[StringName] = []
+	sim.uplift.raised.connect(func(building: Building) -> void: told.append(building.type))
+	_run(sim, Uplift.CHECK_TICKS + 1)
+	var hall: Building = town.buildings.values()[0]
+	check(hall.is_rising and hall.connected and Housing.places_of(hall) == 10 and not hall.is_done(), "the hall goes first and stays open")
+	check(town.buildings.values().filter(func(b: Building) -> bool: return b.is_rising).size() == 1 and store.level == 1, "the others wait")
+	var data: Dictionary = bytes_to_var(var_to_bytes(sim.to_data()))
+	var copy := Simulation.from_data(data)
+	var again: Building = copy.town.buildings[hall.id]
+	check(again.is_rising and again.level == 1 and again.labor_left == hall.labor_left and copy.town.has_levels and not copy.town.is_camp, "kept in a save")
+	_wait_for(sim, 40000, func() -> bool: return sim.uplift.left() == 0)
+	check(told.size() == 3 and told[0] == BuildingTypes.TOWN_HALL and hut.level == 2 and store.level == 2 and hall.level == 2, "all raised in turn: %s" % [told])
+	check(town.stock.capacity > room, "and hold more: %d after %d" % [town.stock.capacity, room])
+
+
+func test_an_old_save_never_goes_back_to_a_camp() -> void:
+	var sim := _open_town(0)
+	var data: Dictionary = bytes_to_var(var_to_bytes(sim.to_data()))
+	data.town.erase("is_camp")
+	data.town.erase("has_levels")
+	for saved: Dictionary in data.town.buildings:
+		saved.erase("level")
+		saved.erase("is_rising")
+	var old := Simulation.from_data(data)
+	check(not old.town.is_camp and not old.town.has_levels and old.town.buildings.values().all(func(b: Building) -> bool: return b.level == BuildingLevels.LAST), "looks as it did")
+	check(old.town.is_known(BuildingTypes.BAKERY) and old.town.is_way_known(Streets.Way.COBBLE) and old.town.price_of(BuildingTypes.WOODCUTTER) == BuildingTypes.cost_of(BuildingTypes.WOODCUTTER), "nothing is taken away")
+
+
+func test_camp_and_village_models_stay_on_their_land() -> void:
+	BuildingModels.house(&"h_town_hall")
+	for type: StringName in BuildingLevels.IN_CAMP + ([BuildingTypes.TOWN_HALL] as Array[StringName]):
+		var kind := StringName("l1_" + type)
+		check(BuildingModels._houses.has(kind) and BuildingModels._trial_colors.has(kind), "%s has a model" % kind)
+	for kind: StringName in BuildingModels._houses:
+		if not (String(kind).begins_with("l1_") or String(kind).begins_with("l2_")):
+			continue
+		var type := StringName(String(kind).substr(3))
+		var box := BuildingModels.house(kind).get_aabb()
+		var half: float = BuildingTypes.SIZES[type] * Grid3D.CELL / 2.0 + 0.25
+		check(maxf(-box.position.x, box.end.x) <= half and maxf(-box.position.z, box.end.z) <= half, "%s fits: %s" % [kind, box])

@@ -90,7 +90,7 @@ func refresh() -> void:
 			hall_well = _well_beside(building)
 			if hall_well != Town.NOWHERE:
 				_add_around(hall_well, Vector2(hall_well))
-		elif building.type == BuildingTypes.FOUNTAIN and building.is_done():
+		elif building.type == BuildingTypes.FOUNTAIN and building.is_open():
 			for cell in Town.adjacent_cells(building):
 				_add(cell, building.middle(), WELL_REACH)
 

@@ -153,7 +153,7 @@ func _place_for(villager: Villager) -> Building:
 	var best: Building = null
 	var nearest := REACH
 	for building: Building in _sim.town.buildings.values():
-		if building.type in PLACES[villager.craze] and building.connected and building.is_done():
+		if building.type in PLACES[villager.craze] and building.connected and building.is_open():
 			var far := building.middle().distance_to(villager.position)
 			if far < nearest:
 				nearest = far

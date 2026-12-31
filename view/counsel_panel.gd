@@ -129,7 +129,7 @@ func _time_left() -> float:
 func _refresh() -> void:
 	_time.value = _time_left()
 	if _shown.get("kind", -1) == Counsel.Kind.URGENT and _yes:
-		Kit.fill_price(_price, BuildingTypes.cost_of(_shown.target), 15, 0, _sim.town.stock)
+		Kit.fill_price(_price, _sim.town.price_of(_shown.target), 15, 0, _sim.town.stock)
 		_yes.text = "สร้างเลย" if _sim.counsel.can_do(_shown) else "หาของแล้วสร้าง"
 
 

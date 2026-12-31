@@ -147,12 +147,12 @@ func demand_of(kind: Goods.Kind) -> float:
 	# 3. วัสดุสำหรับอาคารที่กำลังก่อสร้างอยู่จริง
 	for b: Building in _sim.town.buildings.values():
 		if not b.is_done():
-			var cost := BuildingTypes.cost_of(b.type)
+			var cost := BuildingLevels.raise_cost(b.type, b.level, b.level + 1) if b.is_rising else BuildingLevels.cost(b.type, b.level)
 			if cost.has(kind):
 				d += 0.42
 	# 4. โรงงานแปรรูปที่ต้องการวัตถุดิบต้นน้ำ
 	for b: Building in _sim.town.buildings.values():
-		if b.is_done() and b.connected and Crafts.RECIPES.has(b.type):
+		if b.is_open() and b.connected and Crafts.RECIPES.has(b.type):
 			var recipe: Dictionary = Crafts.RECIPES[b.type]
 			if int(recipe.uses) == int(kind):
 				d += 0.50

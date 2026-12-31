@@ -31,6 +31,9 @@ var stock := Stockpile.new(BuildingTypes.STORAGE[BuildingTypes.TOWN_HALL])
 var buildings: Dictionary[int, Building] = {}
 ## ยุคของเมือง (Eras.Era) เป็นตัวกำหนดว่าสร้างอะไรได้
 var era := 0
+## เกมใหม่เริ่มที่ค่ายก่อนเป็นหมู่บ้าน และอาคารมีเลเวลตามเมือง (BuildingLevels) เซฟเก่าไม่มีทั้งสองอย่าง
+var is_camp := false
+var has_levels := false
 ## ล่าสัตว์ ตกปลา เก็บของป่าได้โดยไม่ต้องมีอาคาร เปิดใน Main
 var forages := false
 ## มีโรงเรียนที่ใช้งานได้ ทุกคนจึงเก่งขึ้นเร็ว
@@ -296,7 +299,7 @@ func ruins() -> Array[Vector2i]:
 func check_decor(type: StringName, cell: Vector2i) -> BuildError:
 	if type == Decor.RUIN:
 		return BuildError.BAD_TERRAIN
-	if Decor.ERAS.get(type, 0) > era:
+	if not is_known(type):
 		return BuildError.TOO_EARLY
 	var error := check_spot(cell)
 	if error != BuildError.OK:
@@ -418,7 +421,7 @@ func tree_felled(cell: Vector2i) -> void:
 
 ## over_homes คือวางทับบ้านในย่านได้
 func check_building(type: StringName, origin: Vector2i, over_homes := true) -> BuildError:
-	if BuildingTypes.ERAS.get(type, 0) > era:
+	if not is_known(type):
 		return BuildError.TOO_EARLY
 	if type in BuildingTypes.SINGLE and has_any(type):
 		return BuildError.ONLY_ONE
@@ -434,14 +437,14 @@ func check_building(type: StringName, origin: Vector2i, over_homes := true) -> B
 		var plan := plan_building(type, origin)
 		if not homes_under(plan).is_empty() and not _can_move_homes(plan):
 			return BuildError.NO_ROOM
-	if not stock.missing(BuildingTypes.cost_of(type)).is_empty():
+	if not stock.missing(price_of(type)).is_empty():
 		return BuildError.CANT_AFFORD
 	return BuildError.OK
 
 
 ## อาคารที่วางอิสระ วางชิดหลังอื่นได้เท่าที่กำแพงไม่ล้ำกัน
 func check_free(plan: Building) -> BuildError:
-	if BuildingTypes.ERAS.get(plan.type, 0) > era:
+	if not is_known(plan.type):
 		return BuildError.TOO_EARLY
 	if plan.type in BuildingTypes.SINGLE and has_any(plan.type):
 		return BuildError.ONLY_ONE
@@ -450,7 +453,7 @@ func check_free(plan: Building) -> BuildError:
 	var error := room_for(plan)
 	if error == BuildError.OK and not homes_under(plan).is_empty() and quarter.makes_room and not _can_move_homes(plan):
 		return BuildError.NO_ROOM
-	if error == BuildError.OK and not stock.missing(BuildingTypes.cost_of(plan.type)).is_empty():
+	if error == BuildError.OK and not stock.missing(price_of(plan.type)).is_empty():
 		return BuildError.CANT_AFFORD
 	return error
 
@@ -499,6 +502,7 @@ func plan_free(type: StringName, at: Vector2, heading: float) -> Building:
 	building.id = _next_id
 	building.type = type
 	building.size = BuildingTypes.SIZES[type]
+	building.level = build_level(type)
 	building.set_free(at, heading)
 	if type == BuildingTypes.COTTAGE:
 		building.variant = building.id % BuildingTypes.COTTAGE_VARIANTS
@@ -532,12 +536,25 @@ func has_sites() -> bool:
 
 func finish(building: Building) -> void:
 	building.labor_left = 0.0
+	if building.is_rising:
+		building.is_rising = false
+		building.was_raised = true
+		building.is_urgent = false
+		building.level += 1
+	_after_change()
+
+
+## เปลี่ยนอาคารเป็นเลเวลถัดไป จ่ายส่วนต่างตอนเริ่ม ใช้กับ Uplift เท่านั้น
+func start_raise(building: Building) -> void:
+	stock.spend(BuildingLevels.raise_cost(building.type, building.level, building.level + 1))
+	building.is_rising = true
+	building.labor_left = building.labor_total()
 	_after_change()
 
 
 ## ไซต์ที่ยังไม่มีใครลงแรง ย้ายไปที่อื่นได้โดยไม่เสียของ
 func can_move_site(site: Building) -> bool:
-	return site != null and buildings.has(site.id) and not site.in_quarter and not site.is_done() and site.labor_left >= site.labor_total()
+	return site != null and buildings.has(site.id) and not site.in_quarter and not site.is_rising and not site.is_done() and site.labor_left >= site.labor_total()
 
 
 ## วางไซต์นี้ที่ใหม่ได้ไหม ไม่นับตัวไซต์เองว่าขวาง
@@ -581,10 +598,11 @@ func move_site(site: Building, at: Vector2, heading: float) -> bool:
 
 ## ไฟไหม้หมด เหลือซากที่ต้องซ่อมด้วยแรงงาน part ของทั้งหลัง และของครึ่งหนึ่งของค่าสร้างเท่าที่คลังมี
 func burn_down(building: Building, part: float) -> void:
+	building.is_rising = false
 	building.labor_left = building.labor_total() * part
 	building.kept = 0
 	building.ready = 0.0
-	var cost: Dictionary = BuildingTypes.HOME_COSTS[building.area()] if building.in_quarter else BuildingTypes.COSTS[building.type]
+	var cost: Dictionary = BuildingTypes.HOME_COSTS[building.area()] if building.in_quarter else BuildingLevels.cost(building.type, building.level)
 	var paid: Dictionary[int, int] = {}
 	for kind: int in cost:
 		paid[kind] = mini(roundi(cost[kind] * part), stock.amount(kind))
@@ -603,7 +621,10 @@ func place_building(type: StringName, origin: Vector2i, turned := -1, labor := 0
 
 ## บ้านในย่านที่ทับช่อง moved หลีกทางให้
 func _raise(building: Building, moved: Array[Vector2i], labor: float) -> Building:
-	stock.spend(BuildingTypes.cost_of(building.type))
+	stock.spend(price_of(building.type))
+	building.level = build_level(building.type)
+	if labor > 0.0:
+		labor *= BuildingLevels.LABOR[building.level]
 	var shift := room_for_building(building)
 	if shift:
 		quarter.make_room(shift)
@@ -648,6 +669,7 @@ func plan_building(type: StringName, origin: Vector2i, turned := -1) -> Building
 	building.type = type
 	building.origin = origin
 	building.size = BuildingTypes.SIZES[type]
+	building.level = build_level(type)
 	if type == BuildingTypes.COTTAGE:
 		building.variant = _pick_variant(building)
 	building.turned = turned
@@ -1024,7 +1046,7 @@ func demolish(cell: Vector2i) -> bool:
 			quarter.keep_homes()
 			return erase_homes(building.cells())
 		_release(building)
-		refund = BuildingTypes.refund_of(building.type)
+		refund = BuildingTypes.refund_of(building.type, building.level)
 	_after_change()
 	for kind in refund:
 		stock.add(kind, refund[kind])
@@ -1111,9 +1133,59 @@ func homes_of_tier(tier: int) -> int:
 	return area / BuildingTypes.HOME_CELLS
 
 
+## บ้านที่สร้างเสร็จแล้ว ไม่นับเต็นท์ คิดเป็นหลังขนาดปกติ
+func houses() -> int:
+	var area := 0
+	for building: Building in buildings.values():
+		if building.type == BuildingTypes.COTTAGE and not building.is_tent and building.is_done():
+			area += building.area()
+	return area / BuildingTypes.HOME_CELLS
+
+
 ## ค่ายกระดับบ้านหลังนี้ขึ้นอีกหนึ่งขั้น
 func upgrade_cost_of(home: Building) -> Dictionary[int, int]:
 	return BuildingTypes.home_upgrade_cost(home.area(), home.tier + 1) if home.in_quarter else BuildingTypes.upgrade_cost(home.tier + 1)
+
+
+## เลเวลของเมือง (BuildingLevels) อาคารใหม่สร้างตามเลเวลนี้
+func level() -> int:
+	return BuildingLevels.CAMP if is_camp else BuildingLevels.VILLAGE if era == 0 else BuildingLevels.LAST
+
+
+## อาคารชนิดนี้จะขึ้นเป็นเลเวลไหนถ้าสร้างตอนนี้
+func build_level(type: StringName) -> int:
+	return maxi(level(), BuildingLevels.first(type)) if has_levels and type != BuildingTypes.COTTAGE else BuildingLevels.LAST
+
+
+## ค่าก่อสร้างตอนนี้
+func price_of(type: StringName) -> Dictionary[int, int]:
+	return BuildingLevels.cost(type, build_level(type))
+
+
+## เมืองรู้จักสร้างอาคารหรือของตกแต่งแบบนี้แล้วหรือยัง
+func is_known(type: StringName) -> bool:
+	if is_camp and type not in BuildingLevels.IN_CAMP and type not in BuildingLevels.DECOR_IN_CAMP and type != Decor.RUIN and not Decor.GIFTS.has(type):
+		return false
+	return BuildingTypes.ERAS.get(type, Decor.ERAS.get(type, 0)) <= era
+
+
+## วางทางแบบนี้ได้แล้วหรือยัง
+func is_way_known(way: Streets.Way) -> bool:
+	return not has_levels or BuildingLevels.WAYS.get(way, 0) <= level()
+
+
+## เกมใหม่เริ่มจากค่าย ศาลากลางเป็นกระโจม เซฟเก่าไม่เรียก
+func begin_camp() -> void:
+	has_levels = true
+	is_camp = true
+	for building: Building in buildings.values():
+		building.level = build_level(building.type)
+	_after_change()
+
+
+func leave_camp() -> void:
+	is_camp = false
+	_after_change()
 
 
 func set_era(new_era: int) -> void:
@@ -1154,7 +1226,7 @@ func check_upgrade(cell: Vector2i) -> UpgradeError:
 		return UpgradeError.ALREADY_FINE
 	if not buildings.values().any(func(b: Building) -> bool: return b.type == BuildingTypes.TAVERN and b.connected):
 		return UpgradeError.NO_TAVERN
-	if BuildingTypes.TIER_ERAS[home.tier + 1] > era:
+	if (Eras.Era.TOWN if has_levels else BuildingTypes.TIER_ERAS[home.tier + 1]) > era:
 		return UpgradeError.TOO_EARLY
 	if not stock.missing(upgrade_cost_of(home)).is_empty():
 		return UpgradeError.CANT_AFFORD
@@ -1179,17 +1251,20 @@ func to_data() -> Dictionary:
 			"id": building.id, "type": building.type, "origin": building.origin,
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
 			"labor_left": building.labor_left, "tier": building.tier, "grown": building.grown,
-			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "is_tent": building.is_tent, "fund": building.fund, "style": building.style, "keeper": building.keeper, "water": building.water, "held": building.held, "is_urgent": building.is_urgent,
+			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "is_tent": building.is_tent, "fund": building.fund, "style": building.style, "keeper": building.keeper, "water": building.water, "held": building.held, "is_urgent": building.is_urgent, "level": building.level, "is_rising": building.is_rising,
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
-	return {"era": era, "quarter": quarter.cells(), "makes_room": quarter.makes_room, "squares": quarter.squares.keys(), "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
+	return {"era": era, "has_levels": has_levels, "is_camp": is_camp, "quarter": quarter.cells(), "makes_room": quarter.makes_room, "squares": quarter.squares.keys(), "buildings": saved, "roads": road_cells(), "ways": _ways.duplicate(), "lines": lines.map(func(line: RoadLine) -> Array: return line.to_data()), "decor": _decor.duplicate(true), "next_id": _next_id, "stock": stock.to_data(),
 		"yards": yards.map(func(yard: Yard) -> Dictionary: return yard.to_data()), "trails": trails.to_data(), "brooks": brooks.to_data()}
 
 
 ## สิ่งที่คำนวณได้จากตำแหน่ง เช่น การติดถนนและการรวมบ้าน ไม่ได้บันทึกแต่คิดใหม่
 func load_data(data: Dictionary) -> void:
 	era = data.get("era", 0)
+	# เมืองที่บันทึกก่อนมีเลเวลถือว่าผ่านค่ายแล้ว อาคารเดิมไม่ถอยกลับ
+	has_levels = data.get("has_levels", false)
+	is_camp = data.get("is_camp", false)
 	buildings.clear()
 	_building_at.clear()
 	_roads.clear()
@@ -1216,6 +1291,8 @@ func load_data(data: Dictionary) -> void:
 		building.style = saved.get("style", &"")
 		building.keeper = saved.get("keeper", 0)
 		building.is_urgent = saved.get("is_urgent", false)
+		building.level = saved.get("level", BuildingLevels.LAST)
+		building.is_rising = saved.get("is_rising", false)
 		building.water = saved.get("water", 1.0)
 		building.held = saved.get("held", false)
 		if building.extent:
@@ -1347,7 +1424,7 @@ func _refresh_capacity() -> void:
 	var total := BuildingTypes.STORAGE[BuildingTypes.TOWN_HALL]
 	for building: Building in buildings.values():
 		if building.connected and building.type != BuildingTypes.TOWN_HALL:
-			total += BuildingTypes.STORAGE.get(building.type, 0)
+			total += roundi(BuildingTypes.STORAGE.get(building.type, 0) * BuildingLevels.STORAGE[building.level])
 	if total != stock.capacity:
 		stock.capacity = total
 

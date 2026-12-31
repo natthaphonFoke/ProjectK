@@ -195,13 +195,13 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	is_ok_at = Callable()
 	# เลือกของที่ยังสร้างไม่ได้ คนจะไปหาของที่ขาดมาให้
 	if tool == Tool.BUILDING:
-		sim.gather_for(BuildingTypes.cost_of(type))
+		sim.gather_for(town.price_of(type))
 	elif tool == Tool.DECOR:
 		sim.gather_for(Decor.cost_of(type))
 	# ย่านบ้านที่กำลังโตเก็บของไว้ให้สิ่งที่กำลังจะวางก่อน
 	town.quarter.reserve.clear()
 	if tool == Tool.BUILDING:
-		town.quarter.reserve.assign(BuildingTypes.cost_of(type))
+		town.quarter.reserve.assign(town.price_of(type))
 	_lift_brush()
 	_land_cells.clear()
 	_land_problem = Earthworks.Problem.OK
@@ -268,7 +268,7 @@ func problem_text() -> String:
 		Tool.BUILDING:
 			var error := _problem()
 			if error == Town.BuildError.CANT_AFFORD:
-				var cost := BuildingTypes.cost_of(building_type)
+				var cost := town.price_of(building_type)
 				var missing := town.stock.missing(cost)
 				if cost.values().max() > town.stock.capacity:
 					return "คลังเก็บได้ชนิดละ %d แต่ต้องใช้ %d สร้างคลังเพิ่มก่อน" % [town.stock.capacity, cost.values().max()]

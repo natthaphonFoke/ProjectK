@@ -33,6 +33,22 @@ const PAINTED_YARDS: Dictionary[StringName, Array] = {
 const PAINTED_HOME_THINGS: Array[StringName] = [Decor.VEGETABLES, Decor.PLANTER, Decor.WATTLE_GARDEN, &"seat", &"laundry",
 	Decor.PLANTER, Decor.VEGETABLES, &"beehive", &"seat", Decor.WATTLE_GARDEN, &"firewood", &"barrel"]
 const PAINTED_PER_HOME := 3
+## ค่าย: อาคารมีของในโมเดลแล้ว ข้างนอกจึงมีแค่ของที่ใช้จริง ไม่มีแปลงขอบหินหรือม้านั่ง
+const CAMP_YARDS: Dictionary[StringName, Array] = {
+	BuildingTypes.TOWN_HALL: [&"well", &"camp_seat"],
+	BuildingTypes.STOREHOUSE: [&"barrels"],
+	BuildingTypes.WOODCUTTER: [&"logs", &"stump"],
+	BuildingTypes.QUARRY: [&"rubble", &"blocks"],
+	BuildingTypes.FARM: [&"haystack", &"sacks"],
+	BuildingTypes.HUNTER: [&"firewood"],
+	BuildingTypes.FISHERY: [&"crate"],
+	BuildingTypes.TAVERN: [&"barrel"],
+	BuildingTypes.KITCHEN: [&"firewood"],
+}
+## ข้างเต็นท์มีหนึ่งหรือสองอย่างที่คนเพิ่งมาอยู่ใช้จริง
+const TENT_THINGS: Array[StringName] = [&"firewood", &"laundry", &"crate", &"camp_seat", &"barrel", &"sacks"]
+const MOST_PER_TENT := 2
+const CAMP_DECOR: Dictionary[StringName, StringName] = {Decor.SEAT: &"camp_seat", Decor.WELL: &"camp_well"}
 ## ของชิ้นใหญ่อยู่กลางช่อง ไม่ชิดผนัง
 const WIDE: Array[StringName] = [&"well", &"laundry", &"vegetables", Decor.VEGETABLES, Decor.PLANTER, Decor.WATTLE_GARDEN, Decor.NOTICE_BOARD, &"haystack", &"rack", &"sawbuck", &"story_anvil",
 	&"ovf_wood", &"ovf_stone", &"ovf_crops", &"ovf_meat", &"ovf_bread", &"ovf_wool", &"ovf_cloth", &"ovf_ale", &"ovf_ore", &"ovf_tools", &"ovf_fish", &"ovf_fruit"]
@@ -230,6 +246,10 @@ func refresh() -> void:
 		places[&"lamp"] = lamps
 	var standing: Dictionary[String, bool] = {}
 	_decorate(standing)
+	# บ่อน้ำของค่ายเป็นขอนไม้กับถังรอก
+	if Look.painted and _sim.town.level() == BuildingLevels.CAMP and places.has(&"well"):
+		places[&"camp_well"] = places[&"well"]
+		places.erase(&"well")
 	for kind in places:
 		var mesh := _yard_mesh(kind) if Look.painted else null
 		if Look.painted and kind not in WATERSIDE and kind not in HANGING:
@@ -258,11 +278,12 @@ static func _yard_mesh(kind: StringName) -> Mesh:
 		return _prop_mesh(kind)
 	if kind in WATERSIDE:
 		return HomeBuilder.mesh_of(StringName("q_" + kind))
-	return BuildingModels.thing(kind)
+	return BuildingModels.house(kind) if String(kind).begins_with("camp_") else BuildingModels.thing(kind)
 
 
 ## ของตกแต่งใช้โมเดลชุดใหม่ทั้งสองแนวภาพ
 func _decorate(standing: Dictionary[String, bool]) -> void:
+	var level := _sim.town.level()
 	var places: Dictionary[StringName, Array] = {}
 	for cell in _sim.town.decor_cells():
 		var type := _sim.town.decor_at(cell)
@@ -275,8 +296,8 @@ func _decorate(standing: Dictionary[String, bool]) -> void:
 		for spot in spots:
 			colors.append(tree_color(Grid3D.to_cell(spot.origin)) if type == Decor.TREE else Color.WHITE)
 			if type not in [Decor.TREE, Decor.BANNER, Decor.SILK_ARCH]:
-				_feet.append(Footings.under(decor_mesh(type), spot))
-		Look.scatter_mesh(self, decor_mesh(type), spots, colors, decor_material(type),
+				_feet.append(Footings.under(decor_mesh(type, level), spot))
+		Look.scatter_mesh(self, decor_mesh(type, level), spots, colors, decor_material(type),
 			_births(type, spots, standing)).visibility_range_end = 160.0
 		if SHINING.has(type):
 			_add_pools(spots, SHINING[type], Vector3(0, 0.08, 0), _cool_pool if type == Decor.CRYSTAL else _pool)
@@ -332,7 +353,10 @@ func _add_sails(mill: Transform3D) -> void:
 	_sails.append(sails)
 
 
-static func decor_mesh(type: StringName) -> Mesh:
+## ม้านั่งกับบ่อน้ำของค่ายเป็นขอนไม้
+static func decor_mesh(type: StringName, level := BuildingLevels.LAST) -> Mesh:
+	if level == BuildingLevels.CAMP and CAMP_DECOR.has(type):
+		return BuildingModels.house(CAMP_DECOR[type])
 	if type == Decor.TREE:
 		return Look.mesh(&"p_round")
 	if PROP_FILES.has(type):
@@ -491,13 +515,17 @@ func _place_overflow_piles(places: Dictionary[StringName, Array], taken: Diction
 func _furnish(building: Building, places: Dictionary[StringName, Array], taken: Dictionary[Vector2i, bool]) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = building.id * 7919
-	var things: Array = (PAINTED_YARDS if Look.painted else YARDS).get(building.type, []).duplicate()
+	var is_camp := Look.painted and building.level == BuildingLevels.CAMP
+	var things: Array = (CAMP_YARDS if is_camp else PAINTED_YARDS if Look.painted else YARDS).get(building.type, []).duplicate()
 	if Look.painted and building.type == BuildingTypes.STOREHOUSE:
 		var crates: Array = []
 		for i in stock_crate_count(_sim.town.stock):
 			crates.append(&"story_crates")
 		things = crates + things
-	if building.type == BuildingTypes.COTTAGE:
+	if building.is_tent and Look.painted:
+		for i in 1 + building.id % MOST_PER_TENT:
+			things.append(TENT_THINGS[(building.id * 5 + i * 2) % TENT_THINGS.size()])
+	elif building.type == BuildingTypes.COTTAGE:
 		var choices := PAINTED_HOME_THINGS if Look.painted else HOME_THINGS
 		for i in (PAINTED_PER_HOME if Look.painted else THINGS_PER_HOME):
 			things.append(choices[(building.id * 3 + i * 5) % choices.size()])
@@ -610,6 +638,9 @@ func _lamp_places() -> Array[Transform3D]:
 	for cell in _sim.town.decor_cells():
 		if _sim.town.decor_at(cell) == Decor.LAMP:
 			lamps.append(decor_place(Decor.LAMP, _sim.town.decor_spot(cell), _sim.town.decor_yaw(cell)))
+	# ค่ายมีแต่กองไฟกับโคมที่ผู้เล่นวางเอง
+	if _sim.town.is_camp:
+		return lamps
 	for court in _sim.town.courts().courts:
 		# ลานกว้างมีโคมหนึ่งต้นที่มุมหนึ่ง ส่องเข้าหาจุดเด่น
 		for corner: Vector2i in [Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1), Vector2i(1, 1)]:
