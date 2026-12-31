@@ -28,9 +28,25 @@ varying vec3 facing;
 varying flat int slot;
 // 1 คือบ้านที่ติดน้ำ โคนผนังและเสามีคราบเขียว (HomeBuilder.SOAKED)
 varying flat float soaked;
+// แต้มกลมที่หันหาคนมอง (facing_dab ใน tools/blender/dabs.py): ตำแหน่งในแต้ม -1 ถึง 1 เลขสุ่มของแต้ม และ 1 ถ้าเป็นแต้ม
+varying vec4 dab;
+varying flat vec2 dots_out;
 
 // ความกว้างของจุดสีบนพุ่มไม้และเถาวัลย์ เท่ากับ DOT ใน leaf.gdshader
 const float LEAF_DOT = 0.085;
+
+// จุดกลมที่ใกล้สุดในแต้ม xy กลางจุด z ระยะถึงกลางจุด เหมือนใน leaf.gdshader
+vec3 speckle_flat(vec2 spot) {
+	vec2 home = floor(spot - 0.5);
+	vec3 best = vec3(0.0, 0.0, 9.0);
+	for (int i = 0; i < 4; i++) {
+		vec2 cell = home + vec2(float(i & 1), float(i >> 1));
+		vec2 middle = cell + 0.5 + (fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 437.585) - 0.5) * 0.5;
+		float away = distance(spot, middle);
+		best = away < best.z ? vec3(middle, away) : best;
+	}
+	return best;
+}
 
 // จุดสีกลมที่ใกล้สุดในเนื้อพุ่ม x ระยะถึงกลางจุด y เลขสุ่มของจุด
 vec2 speckle(vec3 spot) {
@@ -66,6 +82,18 @@ void vertex() {
 		float phase = UV2.x * 40.0;
 		push = vec3(sin(now * 4.9 + phase), cos(now * 4.1 + phase * 1.7), sin(now * 5.7 + phase * 2.3)) * 0.018 * (0.3 + power);
 	}
+	dab = vec4(0.0);
+	dots_out = vec2(1.5);
+	if (CUSTOM0.x > 0.5 && CUSTOM0.w > 0.001) {
+		dab = vec4(CUSTOM0.x * 2.0 - 3.0, CUSTOM0.y * 2.0 - 1.0, UV2.x, 1.0);
+		mat3 turn = mat3(MODEL_MATRIX);
+		vec2 size = vec2(abs(CUSTOM0.z), CUSTOM0.w);
+		dots_out = max(size * length(turn[0]) / LEAF_DOT, vec2(1.5));
+		vec2 corner = dab.xy * size;
+		float roll = CUSTOM0.z < 0.0 ? (UV2.x - 0.5) * 0.9 : UV2.x * 40.0;
+		corner = vec2(corner.x * cos(roll) - corner.y * sin(roll), corner.x * sin(roll) + corner.y * cos(roll));
+		push += transpose(turn) * (INV_VIEW_MATRIX[0].xyz * corner.x + INV_VIEW_MATRIX[1].xyz * corner.y) / length(turn[0]);
+	}
 	VERTEX += push;
 	slot = int(UV.x * 16.0);
 	soaked = step(0.25, COLOR.a) * step(COLOR.a, 0.75);
@@ -80,6 +108,24 @@ void fragment() {
 	// ในภาพสะท้อน เสาส่วนที่จมน้ำต้องไม่บังสิ่งที่สะท้อน
 	if (INV_VIEW_MATRIX[2].y < 0.0 && at.y < mirror_plane) {
 		discard;
+	}
+	float leaf_tone = 1.0;
+	if (dab.w > 0.5) {
+		float out_by = length(dab.xy);
+		if (slot == 9) {
+			vec2 spot = dab.xy * dots_out + dab.z * 37.0;
+			float crisp = 1.0 - smoothstep(0.30, 0.80, max(fwidth(spot.x), fwidth(spot.y)));
+			vec3 dots = crisp > 0.05 ? speckle_flat(spot) : vec3(spot, 0.0);
+			float luck = fract(sin(dot(dots.xy, vec2(12.99, 78.23))) * 437.5);
+			float dot_out = length((dots.xy - dab.z * 37.0) / dots_out);
+			bool kept = dots.z < 0.40 + 0.16 * luck && dot_out + 0.42 * luck < 1.0;
+			if (crisp > 0.05 ? out_by > mix(0.78, 0.48, crisp) && !kept : out_by > 0.78) {
+				discard;
+			}
+			leaf_tone = 1.0 + (luck - 0.5) * 0.28 * crisp * smoothstep(0.62, 0.40, dots.z);
+		} else if (out_by > 0.92 + 0.06 * sin(atan(dab.y, dab.x) * 3.0 + dab.z * 30.0)) {
+			discard;
+		}
 	}
 	vec3 base = PALETTE[slot];
 	float mark = UV2.x;
@@ -123,7 +169,7 @@ void fragment() {
 		// พุ่มไม้และเถาวัลย์แบ่งสามชั้นและเป็นจุดสีกลมเล็กๆ เหมือนต้นไม้ (leaf.gdshader) ไกลจนจุดเล็กกว่าพิกเซลแล้วเรียบ
 		vec3 spot = at / LEAF_DOT;
 		vec3 wide = fwidth(spot);
-		float crisp = 1.0 - smoothstep(0.30, 0.80, max(wide.x, max(wide.y, wide.z)));
+		float crisp = (1.0 - smoothstep(0.30, 0.80, max(wide.x, max(wide.y, wide.z)))) * (1.0 - dab.w);
 		vec2 dots = crisp > 0.05 ? speckle(spot) : vec2(0.0, 0.5);
 		// ดอกไม้เล็กอยู่แล้ว ไม่เจาะขอบ
 		if (slot == 9 && dots.x > 0.60 + 0.12 * dots.y) {
@@ -135,6 +181,7 @@ void fragment() {
 		color = mix(base * (slot == 9 ? vec3(0.42, 0.58, 0.68) : vec3(0.66, 0.54, 0.72)), base * vec3(0.90, 0.95, 0.95), smoothstep(0.02, 0.46, light_of));
 		color = mix(color, min(base * vec3(1.12, 1.09, 0.97) + 0.03, vec3(1.0)), smoothstep(0.56, 0.98, light_of));
 	}
+	color *= leaf_tone * (1.0 + 0.10 * dab.y * dab.w);
 	ALBEDO = paint(max(color, vec3(0.0))) * COLOR.rgb;
 	vec3 lit = seen_normal;
 	// หิมะบนหลังคาและของทุกชิ้นที่หงายขึ้น ขอบเป็นปื้นไม่เรียบ
