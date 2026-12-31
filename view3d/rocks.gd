@@ -8,6 +8,8 @@ const BOULDERS := 4
 const PEBBLES := 3
 const FACES := 6
 const PEAKS := 3
+## โขดหินที่มีสายแร่ ใช้ในผืนแร่เยอะ คู่กับปากถ้ำ r_cave
+const ORES := 3
 ## ไกลกว่านี้ใช้แบบหยาบ
 const NEAR := 62.0
 const SEEN := 260.0

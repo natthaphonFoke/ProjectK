@@ -9712,3 +9712,38 @@ func test_brooks_wind_through_the_land() -> void:
 					steps = Brooks._soften(steps)
 				saved.points = saved.points.slice(0, from) + Brooks.even(steps)
 			brooks = Simulation.from_data(old).town.brooks
+
+
+## ผืนดินตามภูมิประเทศจริง (playtest 009): ข้าวใกล้น้ำ แร่ใกล้หิน ผืนแร่ไม้บางและมีปากถ้ำ ขอบผืนสีเกลี่ยเรียบ
+func test_land_zones_follow_the_land() -> void:
+	for seed in [1, 3, 7]:
+		var sim := Simulation.new(Vector2i(64, 64), seed, true, true)
+		sim.virtues.enabled = true
+		var near := func(cells: Array, terrain: WorldMap.Terrain) -> float:
+			return cells.filter(func(cell: Vector2i) -> bool:
+				return Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(4)).any(func(spot: Vector2i) -> bool: return sim.world.in_bounds(spot) and sim.world.terrain_at(spot) == terrain)).size() / float(cells.size())
+		var of := func(kind: Virtues.Kind) -> Array:
+			var cells: Array[Vector2i] = []
+			for patch in sim.virtues.patches:
+				if patch.kind == kind:
+					cells.append_array(patch.cells)
+			return cells
+		check(near.call(of.call(Virtues.Kind.WHEAT), WorldMap.Terrain.WATER) > 0.6, "wheat land lies by water (map %d)" % seed)
+		check(near.call(of.call(Virtues.Kind.ORE), WorldMap.Terrain.ROCK) > 0.6, "ore lies by rock (map %d)" % seed)
+		var woods := func() -> int: return of.call(Virtues.Kind.ORE).filter(func(cell: Vector2i) -> bool: return sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST).size()
+		var before: int = woods.call()
+		sim.virtues.bare_the_ore()
+		check(woods.call() <= before * 0.5 + 2, "few trees stand on ore: %d of %d" % [woods.call(), before])
+		for patch in sim.virtues.patches:
+			if patch.kind == Virtues.Kind.ORE:
+				check(sim.virtues.cave_of(patch) != Town.NOWHERE, "ore land has a cave mouth")
+		var cells: Array = sim.virtues.patches[0].cells
+		var box := Rect2i(cells[0], Vector2i.ONE)
+		for cell: Vector2i in cells:
+			box = box.merge(Rect2i(cell, Vector2i.ONE))
+		box = box.grow(2)
+		var steepest := 0.0
+		var mask := ZoneShapes.field(cells, box)
+		for i in mask.size() - 1:
+			steepest = maxf(steepest, absf(mask[i + 1] - mask[i]))
+		check(steepest < 0.35 and Array(mask).max() > 0.9, "the border is soft, not a step: %.2f" % steepest)

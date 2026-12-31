@@ -44,6 +44,8 @@ var _bloomed: Dictionary[Vector2i, float] = {}
 var _sprouted: Dictionary[Vector2i, float] = {}
 ## ต้นไม้ของแต่ละช่อง: multimesh ลำดับ ชนิด ตำแหน่ง สี
 var _standing: Dictionary[Vector2i, Array] = {}
+## ปากถ้ำของผืนแร่ คิดครั้งแรกที่ถาม
+var _cave_spots: Dictionary[Vector2i, bool] = {}
 
 
 func setup(sim: Simulation) -> void:
@@ -233,6 +235,12 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			var size := _sim.saplings.size_at(cell)
 			var shrunk := func(kind: StringName, spot: Vector2, scale: float, color: Color) -> void: add.call(kind, spot, scale * size, color)
 			_add_leafy(cell, _spot(rng) * 0.5, rng, shrunk)
+		WorldMap.Terrain.FOREST when _sim.virtues.kind_at(cell) == Virtues.Kind.ORE:
+			# ดินบางบนสายแร่ สนขึ้นได้ต้นเดียวข้างก้อนหิน
+			tuft.call(&"p_grass")
+			var side := _spot(rng) * 0.6
+			add.call(&"p_spire", side, rng.randf_range(0.62, 0.90), TEALS[rng.randi() % TEALS.size()])
+			add.call(StringName("r_boulder_%d" % (rng.randi() % Rocks.BOULDERS)), -side, rng.randf_range(0.6, 0.95), Color.WHITE)
 		WorldMap.Terrain.FOREST:
 			tuft.call(&"p_grass")
 			var angle := rng.randf() * TAU
@@ -251,7 +259,14 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 		WorldMap.Terrain.ROCK:
 			tuft.call(&"p_grass")
 			# โขดหินใหญ่ตั้งตรงมุมที่สี่ช่องหินชนกัน กลางช่องว่างไว้ให้คนยืนขุด
-			if _is_rocky(cell, Vector2i.ONE) and rng.randf() < 0.86:
+			var is_ore := _sim.virtues.kind_at(cell) == Virtues.Kind.ORE
+			if is_ore and _caves().has(cell) and _is_rocky(cell, Vector2i.ONE):
+				# ปากถ้ำหันมาทางกล้องเสมอ
+				places.get_or_add(&"r_cave", []).append(Transform3D(Basis(Vector3.UP, rng.randf_range(-0.35, 0.35)), Grid3D.to_world(Vector2(cell) + Vector2(0.5, 0.5))))
+				colors.get_or_add(&"r_cave", []).append(Color.WHITE)
+			elif is_ore and _is_rocky(cell, Vector2i.ONE) and rng.randf() < 0.62:
+				add.call(StringName("r_ore_%d" % (rng.randi() % Rocks.ORES)), Vector2(0.5, 0.5), rng.randf_range(0.82, 1.12), Color.WHITE)
+			elif _is_rocky(cell, Vector2i.ONE) and rng.randf() < 0.86:
 				add.call(StringName("r_crag_%d" % (rng.randi() % Rocks.CRAGS)), Vector2(0.5, 0.5), rng.randf_range(0.82, 1.12), Color.WHITE)
 			var corners: Array[Vector2i] = []
 			for corner: Vector2i in [Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]:
@@ -373,7 +388,22 @@ func _hint_land(cell: Vector2i, add: Callable) -> void:
 		Virtues.Kind.GREENS: add.call(&"p_bush", spot, 0.42, Color("5f9a5c"))
 		Virtues.Kind.FRUIT: add.call(&"p_poppies", spot, 1.0, Color("f0a0b4"))
 		Virtues.Kind.WIND: add.call(&"p_poppies", spot, 0.95, Color("f7f3e4"))
-		Virtues.Kind.ORE: add.call(StringName("r_pebbles_%d" % (luck % Rocks.PEBBLES)), spot, 1.1, Color.WHITE)
+		Virtues.Kind.ORE:
+			if luck < 5:
+				add.call(StringName("r_ore_%d" % (luck % Rocks.ORES)), spot, 0.62, Color.WHITE)
+			elif luck < 17:
+				add.call(StringName("r_boulder_%d" % (luck % Rocks.BOULDERS)), spot, 0.95, Color.WHITE)
+			else:
+				add.call(StringName("r_pebbles_%d" % (luck % Rocks.PEBBLES)), spot, 1.4, Color.WHITE)
+
+
+## ที่ตั้งของปากถ้ำ ผืนแร่ละหนึ่งแห่ง
+func _caves() -> Dictionary[Vector2i, bool]:
+	if _cave_spots.is_empty():
+		for patch in _sim.virtues.patches:
+			if patch.kind == Virtues.Kind.ORE:
+				_cave_spots[_sim.virtues.cave_of(patch)] = true
+	return _cave_spots
 
 
 ## ดอกสีเดียวขึ้นแน่นเป็นกอยาวตามบ้านและริมน้ำ often ยิ่งมากยิ่งหายาก

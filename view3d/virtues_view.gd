@@ -11,7 +11,7 @@ const HIGH := 1.2
 
 var _sim: Simulation
 var _build: BuildController
-var _marks := MarksView.new(HEIGHT)
+var _marks := ZoneShapes.new(HEIGHT)
 var _layer := CanvasLayer.new()
 var _pills: Array[PanelContainer] = []
 var _spots: Array[Vector3] = []
@@ -43,7 +43,7 @@ func refresh() -> void:
 		if _shown:
 			_shown = []
 			_spots.clear()
-			_marks.show_marks([] as Array[Dictionary])
+			_marks.show_zones([] as Array[Dictionary])
 			_layer.hide()
 		return
 	# หมอกเปิดเพิ่มระหว่างดูอยู่ได้ จึงนับช่องที่เห็นด้วย
@@ -62,9 +62,7 @@ func refresh() -> void:
 	_spots.clear()
 	for i in seen.size():
 		var tint := COLORS[seen[i].kind]
-		for cell: Vector2i in seen[i].cells:
-			marks.append({"rect": Rect2i(cell, Vector2i.ONE), "color": Color(tint, 0.42), "filled": true})
-			marks.append({"rect": Rect2i(cell, Vector2i.ONE), "color": Color(tint, 0.95), "filled": false})
+		marks.append({"cells": seen[i].cells, "color": tint})
 		var middle: Vector2i = seen[i].middle
 		if middle not in seen[i].cells:
 			middle = seen[i].cells[seen[i].cells.size() / 2]
@@ -76,7 +74,7 @@ func refresh() -> void:
 		(row.get_child(1) as Label).text = Virtues.NAMES[seen[i].kind]
 		(row.get_child(2) as Label).text = Virtues.WHY[seen[i].kind]
 		_pills[i].reset_size()
-	_marks.show_marks(marks)
+	_marks.show_zones(marks)
 	_layer.show()
 
 

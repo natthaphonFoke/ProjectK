@@ -1,7 +1,7 @@
 """Smooth rocks: crags for stony ground, rock faces for high ground, boulders and pebbles (view3d/rocks.gd, view3d/cliffs_view.gd).
 usage (repo root): python tools/blender/rocks.py [preview folder]
 Writes assets/models/rocks.glb. Every rock is a soft-edged solid cut by planes (signed distance field), meshed, thinned, and lit by its own hollows.
-UV x slot 3 is rock and slot 9 leaves, UV y is painted light, UV2 x is the tone of the stone. One cell is 2 units.
+UV x slot 3 is rock, slot 9 leaves, slot 11 raw ore, slot 12 rock with seams of ore (the shader draws them) and slot 13 the dark of a cave, UV y is painted light, UV2 x is the tone of the stone. One cell is 2 units.
 Wall pieces stand on the low ground at z 0, back at y=0 under the high ground, face towards -Y (Godot +Z)."""
 import bpy, math, os, sys
 import numpy as np
@@ -41,7 +41,7 @@ def mesh(f,lo,hi,step):
         quad=np.stack(quad,1); flip=p[tuple(at.T)]>0; quad[flip]=quad[flip][:,::-1]; faces.append(quad)
     return points,np.concatenate(faces)
 def slope(f,p,e=.02): g=np.stack([f(p+np.eye(3)[i]*e)-f(p-np.eye(3)[i]*e) for i in range(3)],-1); return g/np.maximum(np.linalg.norm(g,axis=1),1e-9)[:,None]
-def rocks(h,stones,triangles,step=.07,floor=-.12,back=None,rough=.05,seam=.035):
+def rocks(h,stones,triangles,step=.07,floor=-.12,back=None,rough=.05,seam=.035,slot='stone'):
     """adds the stones to h as one skin with about this many triangles. back: nothing behind this y"""
     f=lambda p:field(stones,p,seam,rough); lo=np.min([s.c-s.size*1.25 for s in stones],0); hi=np.max([s.c+s.size*1.25 for s in stones],0); lo[2]=max(lo[2],floor-.1)
     P,F=mesh(f,lo-.1,hi+.1,step); g=slope(f,P); P=P-g*f(P)[:,None]*.8
@@ -50,7 +50,7 @@ def rocks(h,stones,triangles,step=.07,floor=-.12,back=None,rough=.05,seam=.035):
     n=slope(f,P,.045); d=np.stack([s(P) for s in stones],1); w=np.exp(-d/.05); tone=(w*np.array([s.tone for s in stones])).sum(1)/w.sum(1); shade=np.ones(len(P))
     for r in(.10,.22,.45): shade*=np.clip(.35+.65*(f(P+n*r)/r),.35,1)**.55   # hollows are dark
     z=np.clip(P[:,2]/max(.6,hi[2]),0,1); light=np.clip(.30+.52*shade+.16*n[:,2]+.10*z,.08,1.08)
-    for t in T: h.face([P[i] for i in t],'stone',[float(light[i]) for i in t],[n[i] for i in t],[float(tone[i]) for i in t])
+    for t in T: h.face([P[i] for i in t],slot,[float(light[i]) for i in t],[n[i] for i in t],[float(tone[i]) for i in t])
 def fringe(h,x0,x1,z,y,n,drop=.16):
     """grass that hangs over the edge"""
     for i in range(int(n*2.2)):   # blades that lean out and hang
@@ -157,4 +157,43 @@ def ruin(kind):
             for i in range(9): t=R.random()*TAU; d=R.uniform(.7,1.5); h.dab((d*math.cos(t),d*math.sin(t),R.uniform(.05,.12)),(0,-.2,1),.12,.09,'leaf',R.uniform(.7,1),None,None,8,.25)
     return make
 for i in range(3): twice('r_ruin_%d'%i,ruin(i),.32)
+# --- ore country: crags split by a vein of raw ore, and a low cave mouth (view3d/painted_nature.gd). UV x slot 11 ore, slot 13 the dark inside
+def lumps(h,spots,slot='gold'):
+    """raw ore: small sharp nuggets half sunk in the rock"""
+    for x,y,z,r,out in spots:
+        o=Vector(out).normalized(); a=o.orthogonal().normalized(); b=o.cross(a); n=R.choice((5,6)); turn=R.random()*TAU; tone=R.random(); c=Vector((x,y,z))
+        ring=[c+(a*math.cos(turn+TAU*i/n)+b*math.sin(turn+TAU*i/n))*r*R.uniform(.8,1.15) for i in range(n)]; tip=c+o*r*R.uniform(.75,1.15)+a*R.uniform(-.2,.2)*r; base=[q-o*r*.6 for q in ring]
+        for i in range(n):
+            j=(i+1)%n; m=(ring[i]-c+ring[j]-c).normalized(); f=(m+o*.9).normalized(); light=.55+.35*f.z+R.uniform(-.08,.12)
+            h.face([ring[i],ring[j],tip],slot,[light,light,light+.18],[f]*3,tone); h.face([base[i],base[j],ring[j],ring[i]],slot,[light*.6]*2+[light*.9]*2,[m]*4,tone)
+def ore(kind):
+    def make(h,k):
+        tall=(1.55,1.15,1.85)[kind]; s=[Stone((.05,.05,tall*.36),(.78,.68,tall*.66),.24,.30,8,None,.62)]; count=(4,5,5)[kind]
+        for i in range(count): a=TAU*(i+G.uniform(-.25,.25))/count+kind; d=G.uniform(.50,.76); t=tall*G.uniform(.30,.70); s.append(Stone((d*math.cos(a),d*math.sin(a),t*.34),(G.uniform(.34,.52),G.uniform(.32,.48),t*.62),.26,.34))
+        rocks(h,s,int(700*k),.075,slot='sand')
+        f=lambda p:field(s,p); spots=[]
+        for v in range(2):   # nuggets stand out in two clusters where a seam comes to the surface
+            a=-math.pi/2+(v-.5)*1.7+kind*.5; high=tall*(.30,.52)[v]
+            for i in range(5 if k==1 else 3):
+                z=high+R.gauss(0,.10); w=a+R.gauss(0,.13); p=np.array([[1.7*math.cos(w),1.7*math.sin(w),z]]); d=np.array([[-math.cos(w),-math.sin(w),0]])
+                for step in range(40):
+                    gap=float(f(p)[0])
+                    if gap<.01 or np.hypot(*p[0,:2])<.08: break
+                    p=p+d*max(gap*.8,.01)
+                if np.hypot(*p[0,:2])>=.08: g=slope(f,p)[0]; spots.append((*p[0],R.uniform(.07,.15),tuple(g)))
+        lumps(h,spots)
+        for i in range(3 if k==1 else 1): a=TAU*R.random(); d=R.uniform(.95,1.2); lumps(h,[(d*math.cos(a),d*math.sin(a),.03,R.uniform(.07,.12),(0,0,1))])
+    return make
+for i in range(3): twice('r_ore_%d'%i,ore(i))
+def cave(h,k):   # opens towards -Y
+    s=[Stone((-1.10,.05,.62),(.46,.78,1.02),.22,.22,7,None,.7),Stone((1.12,.10,.58),(.46,.74,.98),.22,.22,7,None,.7),Stone((0,.30,1.86),(1.32,.74,.46),.24,.16,8,None,.8),Stone((.10,1.00,.95),(1.25,.50,1.25),.22,.3,8,None,.6),
+       Stone((-1.35,-.55,.16),(.34,.28,.26),.3,.4),Stone((1.30,-.62,.12),(.26,.24,.20),.3,.4),Stone((-.50,.50,2.34),(.46,.40,.34),.26,.3)]
+    rocks(h,s,int(1000*k),.08,slot='sand')
+    n=9; arch=[(.84*math.cos(math.pi*i/n),1.52*math.sin(math.pi*i/n)**.8+.02) for i in range(n+1)]   # black hollow, lighter where the day gets in
+    for i in range(n):
+        (x0,z0),(x1,z1)=arch[i],arch[i+1]; h.face([(x0,.02,z0),(x1,.02,z1),(0,.10,.45)],'iron',[.30,.30,0],[(0,-1,0)]*3,.5)
+        h.face([(x0*1.10,-.42,z0*1.08),(x1*1.10,-.42,z1*1.08),(x1,.02,z1),(x0,.02,z0)],'iron',[.95,.95,.35,.35],[(0,-1,0)]*4,.5)
+    lumps(h,[(-.55,-.85,.04,.12,(0,0,1)),(-.38,-.98,.03,.09,(0,0,1)),(.62,-1.0,.04,.13,(0,0,1)),(.80,-.84,.03,.09,(0,0,1))])
+    if k==1: tufts(h,[(-.9,-.95,0),(1.05,-.95,0),(.3,.1,2.3)],9)
+twice('r_cave',cave,.32)
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/models/rocks.glb'),export_materials='NONE')

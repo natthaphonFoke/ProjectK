@@ -117,6 +117,8 @@ func _ready() -> void:
 		sim = Simulation.from_data(data.sim)
 		_town_id = data.info.town_id
 	sim.go_live()
+	if is_new:
+		sim.virtues.bare_the_ore()
 	_saved_hash = _state_hash()
 	get_tree().auto_accept_quit = false
 	_build.sim = sim
