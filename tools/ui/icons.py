@@ -322,13 +322,13 @@ def arrow_up(c, at, size, color, down=False):
     c.wall(shape if s > 0 else shape[::-1], size * 0.24, color, Matrix.Translation(at) @ Matrix.Rotation(math.radians(45), 4, 'Z'), mixed(color, (40, 20, 10), 0.35))
 
 
-def bed(c, wide, color, dark, light, z=0.012, keep=None):
+def bed(c, wide, color, dark, light, z=0.012, keep=None, grit=26):
     """แถบทางแนว x บนแผ่น ขอบไม่ตรงเป๊ะ"""
     n = 9
     edge = lambda s: [(-1.0 + 2.0 * i / n, s * (wide + 0.05 * math.sin(i * 2.4 + s)), z) for i in range(n + 1)]
     a, b = edge(-1), edge(1)
     c.add(a + b, [(i, i + 1, n + 2 + i, n + 1 + i) for i in range(n)], color)
-    for _ in range(26):
+    for _ in range(grit):
         x, y = R.uniform(-0.93, 0.93), R.uniform(-wide * 0.85, wide * 0.85)
         c.ball((x, y, z), (R.uniform(0.03, 0.07), R.uniform(0.02, 0.05), 0.012), R.choice([dark, light]), detail=1)
 
@@ -438,123 +438,75 @@ PAVING = [(196, 192, 184), (178, 176, 174), (212, 204, 190), (166, 168, 172)]
 
 @icon('card_road_0', lift=FLAT)
 def _(c, name):
-    lawn(c, lambda x, y: abs(y) > 0.27)
-    bed(c, 0.24, DIRT, (158, 110, 80), (216, 168, 130))
+    lawn(c, lambda x, y: abs(y) > 0.36)
+    bed(c, 0.30, (214, 164, 128), DIRT, DIRT, grit=0)
 
 
 @icon('card_road_1', lift=FLAT)
 def _(c, name):
-    # ทางขอบไม้: ขอนผ่าครึ่งยาวสั้นไม่เท่ากัน มีช่องเว้นและหลักเตี้ย
-    lawn(c, lambda x, y: abs(y) > 0.56)
+    # ทางไม้: กระดานขวางชิดกัน คานเตี้ยสองข้าง
+    lawn(c, lambda x, y: abs(y) > 0.54)
     bed(c, 0.44, DIRT, (158, 110, 80), (216, 168, 130))
+    x = -0.97
+    while x < 0.90:
+        w = min(R.uniform(0.17, 0.22), 0.97 - x)
+        c.box((x + w / 2, 0, 0.0), (w - 0.020, R.uniform(0.90, 0.95), R.uniform(0.070, 0.080)), WOOD_DARK, top=R.choice([WOOD_LIGHT, WOOD, mixed(WOOD, WOOD_LIGHT, 0.55)]), jitter=0.04)
+        x += w
     for s in (-1, 1):
-        x = -0.96
-        while x < 0.80:
-            w = R.uniform(0.42, 0.66)
-            b = min(x + w, 0.98)
-            c.box(((x + b) / 2, s * (0.47 + R.uniform(-0.02, 0.02)), 0.0), (b - x, 0.13, R.uniform(0.09, 0.13)), WOOD_DARK, turn=R.uniform(-0.05, 0.05), top=R.choice([WOOD_LIGHT, WOOD]), jitter=0.05)
-            c.cone((x + 0.07, s * 0.59, 0.0), 0.050, 0.044, R.uniform(0.17, 0.24), WOOD_DARK, sides=10, smooth=False, top=WOOD_LIGHT)
-            x = b + R.uniform(0.03, 0.09)
+        c.box((0, s * 0.40, 0.0), (1.95, 0.085, 0.125), WOOD_DARK, top=mixed(WOOD_DARK, WOOD, 0.35))
+
+
+def ivory(c, wide):
+    """แผ่นหินขาวนวลหลายเหลี่ยมเข้ารูปกัน"""
+    lawn(c, lambda x, y: abs(y) > wide + 0.10)
+    c.box((0, 0, 0), (2.0, wide * 2 + 0.06, 0.012), (150, 124, 100))
+    lanes = max(2, round(wide / 0.17))
+    rows = 7
+    mid = {}
+    for i in range(-1, rows + 1):
+        for k in range(-1, lanes + 1):
+            mid[i, k] = (-0.97 + (i + 0.5) * 1.94 / rows + R.uniform(-0.055, 0.055), -wide + (k + 0.5) * 2 * wide / lanes + R.uniform(-0.055, 0.055))
+    for i in range(rows):
+        for k in range(lanes):
+            a = mid[i, k]
+            poly = [(-0.97, -wide), (0.97, -wide), (0.97, wide), (-0.97, wide)]
+            for b in mid.values():
+                if b == a:
+                    continue
+                dx, dy = b[0] - a[0], b[1] - a[1]
+                far = math.hypot(dx, dy)
+                gap = 0.011
+                side = lambda p: ((p[0] - (a[0] + b[0]) / 2) * dx + (p[1] - (a[1] + b[1]) / 2) * dy) / far + gap
+                out = []
+                for n, p in enumerate(poly):
+                    q = poly[(n + 1) % len(poly)]
+                    u, v = side(p), side(q)
+                    if u <= 0:
+                        out.append(p)
+                    if u * v < 0:
+                        t = u / (u - v)
+                        out.append((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t))
+                poly = out
+            if len(poly) > 2:
+                n = len(poly)
+                tone = R.choice([(222, 220, 208), (214, 212, 200), (229, 227, 216)])
+                c.add([(x, y, 0.0) for x, y in poly] + [(x, y, 0.055) for x, y in poly], [[i, (i + 1) % n, n + (i + 1) % n, n + i] for i in range(n)], mixed(tone, (150, 146, 138), 0.45))
+                c.add([(x, y, 0.055) for x, y in poly], [list(range(n))], tone)
 
 
 @icon('card_road_2', lift=FLAT)
 def _(c, name):
-    lawn(c, lambda x, y: abs(y) > 0.42)
-    bed(c, 0.38, (176, 172, 166), (140, 138, 138), (212, 208, 202))
-    for _ in range(90):
-        c.ball((R.uniform(-0.95, 0.95), R.uniform(-0.34, 0.34), 0.015), (R.uniform(0.03, 0.06), R.uniform(0.03, 0.05), 0.03), R.choice(PAVING), 0.1, 1, smooth=False)
+    ivory(c, 0.46)
 
 
 @icon('card_road_3', lift=FLAT)
 def _(c, name):
-    # ถนนหินเมือง: ก้อนมนเรียงแถวโค้ง ขอบก้อนใหญ่
-    lawn(c, lambda x, y: abs(y) > 0.62)
-    c.box((0, 0, 0), (2.0, 1.04, 0.012), (112, 98, 84))
-    tones = [(196, 190, 182), (174, 170, 170), (218, 200, 172), (188, 184, 184)]
-    for i in range(12):
-        for k in range(6):
-            y = -0.36 + k * 0.144
-            x = -0.98 + i * 0.172 + 0.16 * (1 - (y / 0.42) ** 2) + R.uniform(-0.012, 0.012) - 0.08
-            if abs(x) < 0.94:
-                c.cone((x, y + (0.03 if i % 2 else -0.03), 0.0), 0.082, 0.062, R.uniform(0.045, 0.060), R.choice(tones), sides=8, smooth=False, turn=R.uniform(0, 3))
-    for s in (-1, 1):
-        for i in range(8):
-            tone = R.choice([(222, 204, 174), (204, 196, 186), (230, 214, 186)])
-            c.ball((-0.86 + i * 0.246, s * 0.50, 0.02), (0.125, 0.082, 0.085), tone, 0.06, 1, smooth=False)
+    ivory(c, 0.74)
 
 
 @icon('card_road_4', lift=FLAT)
 def _(c, name):
-    lawn(c, lambda x, y: abs(y) > 0.78)
-    c.box((0, 0, 0), (2.0, 1.50, 0.012), (128, 124, 122))
-    stones(c, -1.0, 1.0, -0.74, 0.74, PAVING, 0.32)
-
-
-@icon('card_road_5')
-def _(c, name):
-    slab(c, (128, 124, 122), (96, 90, 90))
-    stones(c, -0.98, 0.98, -0.98, 0.98, PAVING, 0.34)
-    model('h_fountain', (0, 0, 0.03), 1.25, 1.5, roof=(138, 111, 105), shutter=(90, 190, 224))
-
-
-@icon('card_road_6', lift=FLAT)
-def _(c, name):
-    # ทางขอนไม้ผ่าครึ่ง: ท่อนกว้างยาวไม่เท่ากัน มีหลักปักสองข้าง
-    lawn(c, lambda x, y: abs(y) > 0.54)
-    bed(c, 0.42, (132, 92, 68), (104, 72, 52), (160, 116, 86))
-    x = -0.96
-    while x < 0.90:
-        w = R.uniform(0.17, 0.25)
-        c.box((x + w / 2, R.uniform(-0.04, 0.04), 0.02), (w - 0.022, R.uniform(0.84, 1.02), R.uniform(0.075, 0.105)),
-              WOOD_DARK, turn=R.uniform(-0.05, 0.05), top=R.choice([WOOD_LIGHT, WOOD, mixed(WOOD, WOOD_LIGHT, 0.55)]), jitter=0.05)
-        x += w
-    for x in (-0.80, -0.27, 0.27, 0.80):
-        for s in (-1, 1):
-            c.cone((x + (0.12 if s > 0 else 0), s * 0.58, 0.0), 0.062, 0.054, R.uniform(0.24, 0.34),
-                   WOOD_DARK, sides=10, smooth=False, top=WOOD_LIGHT)
-
-
-@icon('card_road_7', lift=FLAT)
-def _(c, name):
-    # ทางหินฝังหญ้า: ก้อนใหญ่เล็กชิดกันในหญ้า ไม่มีขอบ
-    lawn(c, lambda x, y: abs(y) > 0.50, 240)
-    tones = [(214, 198, 170), (184, 180, 178), (200, 190, 176), (166, 168, 174)]
-    laid = []
-    for size, tries in (((0.17, 0.23), 300), ((0.085, 0.12), 500)):
-        for _ in range(tries):
-            r, x, y = R.uniform(*size), R.uniform(-0.90, 0.90), R.uniform(-0.40, 0.40)
-            if abs(x) + r < 1.0 and all((x - a) ** 2 + (y - b) ** 2 > (r + q) ** 2 for a, b, q in laid):
-                laid.append((x, y, r))
-                tone = R.choice(tones)
-                c.cone((x, y, 0.0), r, r * 0.86, R.uniform(0.05, 0.075), tone, sides=8, smooth=False, turn=R.uniform(0, 3), top=mixed(tone, (240, 232, 216), 0.2))
-
-
-FLAGSTONES = [(202, 188, 166), (186, 174, 156), (168, 168, 166), (146, 156, 166), (194, 178, 154)]
-
-
-@icon('card_road_8', lift=FLAT)
-def _(c, name):
-    lawn(c, lambda x, y: abs(y) > 0.52, 220)
-    # Mossy mortar bed + European warm-cool irregular flagstone paving + low 3D weathered stone curbs
-    c.box((0, 0, 0), (2.0, 1.00, 0.015), (124, 128, 108))
-    rows = [(-0.30, 0.24, 0.0), (-0.02, 0.28, 0.19), (0.28, 0.25, 0.08)]
-    for ry, rh, phase in rows:
-        x = -0.96 + phase
-        while x < 0.96:
-            w = R.uniform(0.26, 0.44)
-            cx = x + w * 0.5
-            if abs(cx) < 0.94:
-                tone = R.choice(FLAGSTONES)
-                c.box((cx, ry + R.uniform(-0.01, 0.01), 0.0), (min(w - 0.03, 0.42), rh - 0.03, R.uniform(0.038, 0.056)),
-                      tone, turn=R.uniform(-0.04, 0.04), top=mixed(tone, (238, 234, 224), 0.14), jitter=0.05)
-            x += w
-    # Low 3D stone curbs hugging both sides
-    for sy in (-0.49, 0.49):
-        for i in range(5):
-            cx = -0.80 + i * 0.40
-            tone = R.choice(FLAGSTONES)
-            c.box((cx, sy, 0.0), (0.37, 0.12, R.uniform(0.075, 0.095)),
-                  mixed(tone, (132, 136, 120), 0.20), turn=R.uniform(-0.03, 0.03), top=tone, jitter=0.04)
+    ivory(c, 0.95)
 
 
 PROP_CARDS = {

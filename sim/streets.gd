@@ -5,9 +5,9 @@ extends RefCounted
 
 enum Kind { STREET, PLAZA, QUAY, BRIDGE, STONE_BRIDGE, PIER }
 enum Thing { FOUNTAIN, STALL, BENCH, TREE, STATUE, BED }
-## ผิวทาง เพิ่มแบบใหม่ต่อท้ายเท่านั้น เมนูมีสองแบบคือ PATH COBBLE ส่วน LOGS PLANKS STEPS GRAVEL กับ BRICK มีเฉพาะเซฟเก่า
-enum Way { PATH, GRAVEL, COBBLE, LOGS, PLANKS, STEPS, BRICK }
-const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดิน", Way.GRAVEL: "ทางหินฝังหญ้า", Way.COBBLE: "ถนนหินเมือง", Way.LOGS: "ทางดิน", Way.PLANKS: "ทางดิน", Way.STEPS: "ทางหินฝังหญ้า", Way.BRICK: "ถนนหินเมือง"}
+## ผิวทาง เพิ่มแบบใหม่ต่อท้ายเท่านั้น เลือกวางได้สามแบบคือ PATH BOARDS COBBLE ที่เหลือมีเฉพาะเซฟเก่า
+enum Way { PATH, GRAVEL, COBBLE, LOGS, PLANKS, STEPS, BRICK, BOARDS }
+const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดิน", Way.GRAVEL: "ทางดิน", Way.COBBLE: "ทางหิน", Way.LOGS: "ทางดิน", Way.PLANKS: "ทางดิน", Way.STEPS: "ทางดิน", Way.BRICK: "ทางหิน", Way.BOARDS: "ทางไม้"}
 ## ทางเก่าที่เลิกใช้หน้าตาเหมือนแบบใหม่ที่ใกล้สุด
 const LOOKS: Dictionary[Way, Way] = {Way.LOGS: Way.PATH, Way.PLANKS: Way.PATH, Way.GRAVEL: Way.PATH, Way.STEPS: Way.PATH, Way.BRICK: Way.COBBLE}
 
@@ -48,7 +48,7 @@ static func kinds(town: Town) -> Dictionary[Vector2i, Kind]:
 			continue
 		found[cell] = Kind.STREET
 		# ทางดินเลียบน้ำเป็นตลิ่งธรรมชาติ ไม่ก่อขอบท่า
-		if town.way_of(cell) in [Way.PATH, Way.STEPS] or town.is_drawn(cell):
+		if town.way_of(cell) in [Way.PATH, Way.STEPS, Way.BOARDS] or town.is_drawn(cell):
 			continue
 		for step in Town.NEIGHBORS:
 			if town.is_water(cell + step) and not town.has_road(cell + step):
@@ -56,7 +56,7 @@ static func kinds(town: Town) -> Dictionary[Vector2i, Kind]:
 	# ลานคือช่องที่อยู่ในสี่เหลี่ยม 3x3 ที่เป็นถนนทั้งหมด กว้างแค่สองช่องยังเป็นถนนใหญ่
 	for cell in found.keys():
 		var block := Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1))
-		if block.all(func(near: Vector2i) -> bool: return found.has(near) and town.way_of(near) not in [Way.PATH, Way.LOGS, Way.PLANKS, Way.STEPS] and town.is_broad(near)):
+		if block.all(func(near: Vector2i) -> bool: return found.has(near) and town.way_of(near) not in [Way.PATH, Way.LOGS, Way.PLANKS, Way.STEPS, Way.BOARDS] and town.is_broad(near)):
 			for near in block:
 				found[near] = Kind.PLAZA
 	for part in crossings(town, town.road_cells()):

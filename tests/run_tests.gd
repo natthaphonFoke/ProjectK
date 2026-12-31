@@ -6388,7 +6388,7 @@ func test_shores_skip_zero_length_segments() -> void:
 func test_plank_boardwalk_road() -> void:
 	check(Streets.WAY_NAMES.has(Streets.Way.PLANKS), "plank boardwalk has a Thai name")
 	check(GroundView.WAYS.has(Streets.Way.PLANKS), "plank boardwalk has ground paint settings")
-	check(BuildBar.MAIN_ROADS.all(func(i: int) -> bool: return BuildController.ROADS[i][1] != Streets.Way.PLANKS), "the wooden walk is gone from the menu")
+	check(BuildBar.MAIN_ROADS.all(func(i: int) -> bool: return BuildController.ROADS[i][1] != Streets.Way.PLANKS), "the old wooden walk is gone from the menu")
 	check(BuildBar.ROAD_NAMES.size() == BuildController.ROADS.size(), "build bar names match ROADS")
 	check(ResourceLoader.exists("res://assets/ui/pictures/card_road_%d.png" % (BuildController.ROADS.size() - 1)), "plank boardwalk icon exists")
 	# ทางเดินไม้โค้งขึ้นเนินต้องวางได้ บันทึกแล้วโหลดกลับมาเหมือนเดิม และไม่กลายเป็นลานหิน
@@ -6452,7 +6452,7 @@ func test_stepping_stones_and_brick_road() -> void:
 	for way: Streets.Way in [Streets.Way.STEPS, Streets.Way.BRICK]:
 		check(Streets.WAY_NAMES.has(way), "way %d has a name" % way)
 		check(GroundView.WAYS.has(way), "way %d has ground settings" % way)
-		check(BuildController.ROADS.any(func(road: Array) -> bool: return road[1] == way), "way %d is selectable" % way)
+		check(not BuildController.ROADS.any(func(road: Array) -> bool: return road[1] == way), "way %d is only in old saves" % way)
 	var world := WorldMap.new(Vector2i(24, 24), 2)
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, world.size)):
 		world.set_terrain(cell, WorldMap.Terrain.GRASS)
@@ -6721,15 +6721,15 @@ func test_redesigned_stone_roads_and_cottage_gardens() -> void:
 	bridges.setup(sim)
 	var steps_span: MeshInstance3D = bridges._spans.get(steps_line)
 	var flag_span: MeshInstance3D = bridges._spans.get(flag_line)
-	check(steps_span != null and steps_span.mesh != null, "BridgesView builds 3D irregular stepping stones")
-	check(flag_span != null and flag_span.mesh != null, "BridgesView builds 3D weathered stone curbs for flagstone road")
-	check(bridges._grid_planks != null and bridges._grid_planks.mesh != null, "BridgesView builds 3D stepping stones on grid cells")
+	check(steps_span != null and steps_span.mesh != null, "grass beside an old stepping stone path")
+	check(flag_span != null and flag_span.mesh != null, "grass beside an old flagstone road")
+	check(bridges._grid_planks != null and bridges._grid_planks.mesh != null, "and beside old stones on the grid")
 	if steps_span and steps_span.mesh:
 		var s_verts: PackedVector3Array = steps_span.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		check(s_verts.size() > 120, "stepping stones mesh has multi-size irregular slabs: %d verts" % s_verts.size())
+		check(s_verts.size() > 120, "tufts along the stones: %d verts" % s_verts.size())
 	if flag_span and flag_span.mesh:
 		var f_verts: PackedVector3Array = flag_span.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		check(f_verts.size() > 80, "flagstone road has 3D stone curbs: %d verts" % f_verts.size())
+		check(f_verts.size() > 80, "tufts along the street: %d verts" % f_verts.size())
 	bridges.free()
 	Grid3D.relief = old_relief
 	# ตรวจสวนข้างบ้านทั้ง 3 แบบ (A ขอบหินมอสส์, B แปลงผักท่อนไม้, C สวนรั้วกิ่งไม้สาน)
@@ -6744,7 +6744,7 @@ func test_redesigned_stone_roads_and_cottage_gardens() -> void:
 			check(mesh.get_aabb().position.y < -0.15, "cottage garden has buried slope skirt: %s (min_y=%.2f)" % [kind, mesh.get_aabb().position.y])
 		check(PropsView.decor_material(kind) != null, "cottage garden custom shader material loads: %s" % kind)
 		check(Kit.picture("card_" + String(kind)) != null, "cottage garden card icon loads: %s" % kind)
-	check(Kit.picture(&"card_road_7") != null and Kit.picture(&"card_road_8") != null, "redesigned road icons load")
+	check(Kit.picture(&"card_road_1") != null and Kit.picture(&"card_road_2") != null, "redesigned road icons load")
 
 
 func test_fog_of_war_scouts_and_community_plaza() -> void:
@@ -6987,9 +6987,9 @@ func test_player_paints_trees() -> void:
 	build.free()
 
 
-## หมวดทางเดินมีสองแบบ ทางขอนไม้ ทางหินฝังหญ้า และทางขอบไม้ของเซฟเก่ากลายเป็นทางดิน ขนาดเปลี่ยนด้วย R
+## หมวดทางเดินมีสามแบบ ทางขอนไม้ ทางหินฝังหญ้า และทางขอบไม้ของเซฟเก่ากลายเป็นทางดิน ขนาดเปลี่ยนด้วย R
 func test_the_road_menu_is_short() -> void:
-	check(BuildBar.MAIN_ROADS.map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.COBBLE], "dirt and town street")
+	check(BuildBar.MAIN_ROADS.map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.BOARDS, Streets.Way.COBBLE], "dirt, wood and stone")
 	check(Streets.look_of(Streets.Way.LOGS) == Streets.Way.PATH and Streets.look_of(Streets.Way.PLANKS) == Streets.Way.PATH, "log edges and half logs became plain dirt")
 	for way: Streets.Way in Streets.LOOKS:
 		check(GroundView.WAYS[way] == GroundView.WAYS[Streets.look_of(way)], "an old road looks like the new one")
@@ -6999,7 +6999,7 @@ func test_the_road_menu_is_short() -> void:
 	var key := InputEventKey.new()
 	key.pressed = true
 	key.physical_keycode = KEY_R
-	for wanted: Array in [[0, 1.0, 1], [7, 0.9, 1], [3, 1.0, 1]]:
+	for wanted: Array in [[0, 1.0, 1], [1, 1.0, 1], [2, 1.0, 1]]:
 		build.road_size = 1
 		build.select_road(wanted[0])
 		check(is_equal_approx(build.line_width, wanted[1]) and build.road_width == wanted[2], "road %d starts narrow" % wanted[0])
@@ -10236,3 +10236,51 @@ func test_land_plans_give_way() -> void:
 	check(sim.groundwork.cells_left() == 3, "that cell drops out")
 	sim.trade.coins = 1
 	check(sim.work_land(Town.cells_in(Rect2i(spot + Vector2i(0, 3), Vector2i(4, 1))), Earthworks.Work.DIG, 0) == Earthworks.Problem.CANT_PAY, "no work without wages")
+
+
+## ทางไม้ปูกระดานขวางมีคานสองข้าง หัวมุม ทางแยก และผืนกว้างไม่มีกระดานซ้อนกัน เปลี่ยนเป็นทางหินแล้วกระดานหาย
+func test_boards_follow_the_grid() -> void:
+	var land := WorldMap.new(Vector2i(24, 24), 5)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, land.size)):
+		land.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var shapes: Dictionary[String, Array] = {
+		"straight": [Rect2i(4, 6, 8, 1)], "corner": [Rect2i(4, 6, 6, 1), Rect2i(9, 6, 1, 6)], "branch": [Rect2i(4, 6, 9, 1), Rect2i(8, 7, 1, 5)],
+		"cross": [Rect2i(4, 8, 9, 1), Rect2i(8, 4, 1, 9)], "wide": [Rect2i(4, 6, 8, 2)], "square": [Rect2i(4, 6, 5, 5)], "one": [Rect2i(6, 6, 1, 1)],
+		"wide with a branch": [Rect2i(4, 6, 8, 2), Rect2i(7, 8, 1, 4)]}
+	for name in shapes:
+		var town := Town.new(land)
+		town.keeps_to_grid = true
+		var cells: Array[Vector2i] = []
+		for box: Rect2i in shapes[name]:
+			for cell in Town.cells_in(box):
+				if cell not in cells:
+					cells.append(cell)
+		check(town.place_road(cells, Streets.Way.BOARDS), "%s: wood is laid" % name)
+		var mesh := Boardwalk.build(cells, town.road_shape(), town.has_road)
+		check(mesh != null, "%s: has boards" % name)
+		if mesh == null:
+			continue
+		# แต่ละช่องมีหน้ากระดานตรงกลาง และไม่มีอะไรยื่นเกินครึ่งช่อง
+		var faces := PackedVector2Array()
+		for spot in mesh.get_faces():
+			faces.append(Vector2(spot.x, spot.z) / Grid3D.CELL)
+		check(Array(faces).all(func(at: Vector2) -> bool: return cells.any(func(cell: Vector2i) -> bool: return (at - Vector2(cell)).abs().x < 0.51 and (at - Vector2(cell)).abs().y < 0.51)), "%s: nothing sticks out" % name)
+		for cell in cells:
+			var near := town.road_shape().spot(cell)
+			# ร่องระหว่างกระดานไม่กว้าง สองจุดนี้จึงมีอย่างน้อยจุดเดียวบนกระดาน
+			check(range(0, faces.size(), 3).any(func(i: int) -> bool: return Geometry2D.point_is_inside_triangle(near, faces[i], faces[i + 1], faces[i + 2]) or Geometry2D.point_is_inside_triangle(near + Vector2(0.03, 0.03), faces[i], faces[i + 1], faces[i + 2])), "%s: %s is covered" % [name, cell])
+	var sim := Simulation.new(Vector2i(24, 24), 5)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	sim.town.keeps_to_grid = true
+	var row := Town.cells_in(Rect2i(4, 6, 6, 1))
+	sim.town.place_road(row, Streets.Way.BOARDS)
+	var paving := PavingView.new()
+	paving.setup(sim)
+	paving.refresh()
+	check(paving._patches.keys().any(func(key: String) -> bool: return key.begins_with("boards")), "the game shows the boards")
+	sim.town.place_road(row, Streets.Way.COBBLE)
+	paving.refresh()
+	check(not paving._patches.keys().any(func(key: String) -> bool: return key.begins_with("boards")), "stone laid over takes them away")
+	check(Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data()))).town.way_of(row[0]) == Streets.Way.COBBLE, "and it is saved")
+	paving.free()

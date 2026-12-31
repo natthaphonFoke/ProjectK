@@ -139,7 +139,7 @@ var turned := -1
 var brush := 2
 ## ทางที่เลือกวางได้: ชื่อ ผิวทาง ความกว้างเป็นช่อง และความกว้างตอนลากเป็นเส้นอิสระ (0 คือวางตามช่องเสมอ)
 ## ทางเล็กมาก่อนเพราะพอดีกับตัวคน
-const ROADS: Array[Array] = [["ทางดิน", Streets.Way.PATH, 1, 1.0], ["ทางดิน", Streets.Way.LOGS, 1, 1.0], ["ทางหินฝังหญ้า", Streets.Way.GRAVEL, 1, 1.0], ["ถนนหินเมือง", Streets.Way.COBBLE, 1, 1.0], ["ถนนหินกว้าง 2 ช่อง", Streets.Way.COBBLE, 2, 2.0], ["ลานหินกว้าง 3 ช่อง", Streets.Way.COBBLE, 3, 0.0], ["ทางดิน", Streets.Way.PLANKS, 1, 0.9], ["ทางหินฝังหญ้า", Streets.Way.STEPS, 1, 0.9], ["ถนนหินเมือง", Streets.Way.BRICK, 1, 1.15]]
+const ROADS: Array[Array] = [["ทางดิน", Streets.Way.PATH, 1, 1.0], ["ทางไม้", Streets.Way.BOARDS, 1, 1.0], ["ทางหิน", Streets.Way.COBBLE, 1, 1.0], ["ทางหินกว้าง 2 ช่อง", Streets.Way.COBBLE, 2, 2.0], ["ลานหินกว้าง 3 ช่อง", Streets.Way.COBBLE, 3, 0.0]]
 ## จุดของเส้นที่ลากห่างกันอย่างน้อยเท่านี้ช่อง และเมาส์ที่ย้อนมาใกล้เส้นเดิมเท่านี้คือลบปลาย
 const TRAIL_STEP := 0.15
 const TRAIL_BACK := 0.2
@@ -148,8 +148,8 @@ var road_choice := 0
 var road_size := 1
 const MAX_ROAD_SIZE := 3
 const SIZE_NAMES: Array[String] = ["เล็ก", "กลาง", "ใหญ่"]
-## ถนนหินขนาดเล็ก กลาง และลานใหญ่ คือลำดับนี้ใน ROADS ทางแบบอื่นกว้างขึ้นตามขนาดเอง
-const STONE_SIZES: Array[int] = [3, 4, 5]
+## ทางหินขนาดเล็ก กลาง และลานใหญ่ คือลำดับนี้ใน ROADS ทางแบบอื่นกว้างขึ้นตามขนาดเอง
+const STONE_SIZES: Array[int] = [2, 3, 4]
 var road_width: int:
 	get:
 		return ROADS[STONE_SIZES[road_size - 1]][2] if road_choice in STONE_SIZES else road_size

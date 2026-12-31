@@ -9,10 +9,10 @@ const STEPS_PER_CELL := Relief.STEPS
 const WATER_HEIGHT := -0.5
 const WATER_SIZE := 1200.0
 const GRID_STRENGTH := 0.10
-## ความกว้างที่กลางทางของแต่ละผิว ถนนหินเต็มช่องเป็น 1 ทางดินแคบพอดีตัวคน และเลขผิวที่ shader ใช้แยก
-const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.66, 0.0), Streets.Way.COBBLE: Vector2(1.0, 1.0), Streets.Way.LOGS: Vector2(0.66, 0.0), Streets.Way.PLANKS: Vector2(0.66, 0.0), Streets.Way.STEPS: Vector2(0.66, 0.0), Streets.Way.BRICK: Vector2(1.0, 1.0)}
-## ขอบลานเข้ามาจากขอบช่องเล็กน้อย เห็นถนนหินล้อมลาน
-const PLAZA_PAVING := 0.86
+## ความกว้างที่กลางทางของแต่ละผิว แคบพอดีตัวคน และเลขผิวที่ shader ใช้แยก ทางไม้เป็นดินใต้กระดาน (Boardwalk)
+const DIRT_WAY := Vector2(0.66, 0.0)
+const STONE_WAY := Vector2(0.72, 1.0)
+const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: DIRT_WAY, Streets.Way.GRAVEL: DIRT_WAY, Streets.Way.COBBLE: STONE_WAY, Streets.Way.LOGS: DIRT_WAY, Streets.Way.PLANKS: DIRT_WAY, Streets.Way.STEPS: DIRT_WAY, Streets.Way.BRICK: STONE_WAY, Streets.Way.BOARDS: DIRT_WAY}
 const PAVED_TYPES: Array[StringName] = [BuildingTypes.TOWN_HALL, BuildingTypes.STOREHOUSE]
 
 ## ผืนดินหลายแบบ มีในแนวภาพวาดเท่านั้น
@@ -341,12 +341,6 @@ func _paint_yards() -> void:
 			# ในรั้วเวทีเป็นทราย ไม่มีหญ้าโผล่
 			if _sim.town.is_arena_floor(cell):
 				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(_paved.get_pixelv(cell + Vector2i(PAD, PAD)).r, 1.0, 0))
-	if _sim.town.era > 0:
-		# ลานของเมืองปูแผ่นหินใหญ่ ต่างจากถนนที่ปูหินก้อน
-		var kinds := _sim.town.street_kinds()
-		for cell in kinds:
-			if kinds[cell] == Streets.Kind.PLAZA:
-				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(PLAZA_PAVING, 0, 0))
 	if Look.painted:
 		_soften_paving()
 	for yard in _sim.town.yards:
