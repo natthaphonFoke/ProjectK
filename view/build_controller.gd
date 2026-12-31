@@ -189,13 +189,27 @@ var _erasing_roads := false
 ## กดค้างแล้วลากเพื่อวางของตกแต่งต่อเนื่อง
 var _painting := false
 var _painted_at := Vector2.INF
+## กำลังลากแนวกำแพงจากจุดนี้ INF คือยังไม่ได้กด สั้นกว่านี้คือคลิกวางขนาดปกติ
+var _wall_from := Vector2.INF
+var _wall_flipped := false
+const WALL_DRAG := 2.0
 
 
 func is_free() -> bool:
 	return pick_point.is_valid() and not on_grid
 
 
+## กำแพงลากเป็นแนวได้ ไม่ขึ้นกับการจัดตามช่อง
+func draws_wall() -> bool:
+	return tool == Tool.BUILDING and building_type == BuildingTypes.RAMPART and pick_point.is_valid()
+
+
+func _is_pulling_wall() -> bool:
+	return _wall_from != Vector2.INF and _wall_from.distance_to(_point) >= WALL_DRAG
+
+
 func select_tool(new_tool: Tool, type: StringName = &"") -> void:
+	_wall_from = Vector2.INF
 	tool = new_tool
 	building_type = type
 	on_drop = Callable()
@@ -275,7 +289,8 @@ func problem_text() -> String:
 		Tool.BUILDING:
 			var error := _problem()
 			if error == Town.BuildError.CANT_AFFORD:
-				var cost := town.price_of(building_type)
+				var plan := planned_building()
+				var cost := town.cost_of(plan, plan.level)
 				var missing := town.stock.missing(cost)
 				if cost.values().max() > town.stock.capacity:
 					return "คลังเก็บได้ชนิดละ %d แต่ต้องใช้ %d สร้างคลังเพิ่มก่อน" % [town.stock.capacity, cost.values().max()]
@@ -479,6 +494,8 @@ func hint_text() -> String:
 	if tool != Tool.BUILDING:
 		return ""
 	var lines := PackedStringArray()
+	if building_type == BuildingTypes.RAMPART:
+		return _wall_hint()
 	if building_type == BuildingTypes.HUNTER:
 		lines.append("สัตว์ป่าในระยะ %d%%" % roundi(sim.hunting.efficiency(_building_rect()) * 100.0))
 	if building_type == BuildingTypes.FISHERY:
@@ -637,7 +654,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		select_tool(Tool.NONE)
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G:
 		toggle_grid()
-	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in [Tool.BUILDING, Tool.DECOR] and is_free():
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool == Tool.BUILDING and _is_pulling_wall():
+		_wall_flipped = not _wall_flipped
+		preview_changed.emit()
+	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_R and tool in [Tool.BUILDING, Tool.DECOR] and (is_free() or draws_wall()):
 		var now := planned_building().yaw() if tool == Tool.BUILDING else decor_yaw()
 		var way := -1.0 if event.shift_pressed else 1.0
 		# ลงมุมที่หาร 15 องศาลงตัวเสมอ จึงหมุนกลับมาตรงได้
@@ -680,6 +700,10 @@ func _press() -> void:
 			var spot := _drop_spot()
 			select_tool(Tool.NONE)
 			drop.callv(spot)
+		return
+	if draws_wall():
+		_wall_from = _point
+		_wall_flipped = false
 		return
 	match tool:
 		Tool.ROAD:
@@ -724,6 +748,11 @@ func _press() -> void:
 
 
 func _release() -> void:
+	if _wall_from != Vector2.INF:
+		var wall := planned_building()
+		if wall and can_place():
+			sim.build_free(building_type, wall.middle(), wall.yaw(), wall.extent.x)
+		_wall_from = Vector2.INF
 	if not _stroke.is_empty():
 		var line := planned_line()
 		if line and line.points.size() > 1:
@@ -1050,6 +1079,8 @@ func marks() -> Array[Dictionary]:
 				result.append({"rect": other.footprint().grow(1), "color": NOISE_COLOR, "filled": true})
 			result.append_array(_shift_marks())
 			result.append(_fill_building(planned_building(), can_place()))
+			if building_type == BuildingTypes.RAMPART:
+				result.append_array(_outward_marks(planned_building(), can_place()))
 			if can_place():
 				for cell in planned_building().cells().filter(town.needs_clearing):
 					result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": CLEAR_COLOR, "filled": true, "on_trees": true})
@@ -1137,6 +1168,12 @@ func can_place() -> bool:
 func planned_building() -> Building:
 	if tool != Tool.BUILDING:
 		return null
+	if draws_wall():
+		var spot := [_wall_from, _point, _wall_flipped, null if is_nan(aim) else aim, town.version]
+		if spot != _planned_for:
+			_planned_for = spot
+			_plan = Siting.wall_between(town, _wall_from, _point, _wall_flipped) if _is_pulling_wall() else Siting.wall_at(town, _point, aim)
+		return _plan
 	if not is_free():
 		return town.plan_building(building_type, _building_origin(), turned)
 	# NAN ไม่เท่ากับตัวเอง ใส่ตรงๆ แล้วจะคิดใหม่ทุกครั้งที่ถาม
@@ -1173,6 +1210,27 @@ func _hunt_marks(hut: Building) -> Array[Dictionary]:
 				result.append(dot)
 			return result
 	return result
+
+
+## ลูกศรหน้าประตู ชี้ไปนอกเมือง
+func _outward_marks(wall: Building, ok: bool) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for i in 4:
+		var mark := _fill(wall.footprint(), ok)
+		mark["plot"] = {"corners": Plot.corners(Ramparts.place_of(wall, Vector2(0.0, 2.4 + i * 0.5)), Vector2([0.7, 2.4, 1.5, 0.6][i], 0.42), wall.yaw())}
+		result.append(mark)
+	return result
+
+
+## กำแพงบอกความยาว ราคา และด้านนอก
+func _wall_hint() -> String:
+	var plan := planned_building()
+	var lines := PackedStringArray(["ยาว %d ช่อง ใช้ %s" % [plan.extent.x, Goods.describe(town.cost_of(plan, plan.level))], "ลูกศรชี้ไปนอกเมือง ภัยส่วนใหญ่จะมาทางนี้"])
+	var clearing := _clearing_text()
+	if clearing:
+		lines.append(clearing)
+	lines.append("ปล่อยเมาส์เพื่อวาง, กด R สลับด้าน" if _is_pulling_wall() else "กดค้างแล้วลากเป็นแนว หรือคลิกวางขนาดปกติ, กด R หมุน")
+	return "\n".join(lines)
 
 
 func _outline(rect: Rect2i, color: Color) -> Dictionary:

@@ -311,11 +311,19 @@ func _watch_battle() -> void:
 		for view in _villagers:
 			if view.villager == victim:
 				view.be_hit())
+	_sim.raids.fell.connect(func(_enemy: Foe) -> void: _show_gate())
+	_sim.raids.ended.connect(func(_kind: Foe.Kind, _beaten: int, _lost: Dictionary) -> void: _show_gate())
+	_sim.ramparts.changed.connect(_show_gate)
+	_sim.ramparts.gate_struck.connect(func(enemy: Foe) -> void:
+		var place := RampartModel.gate_place(_sim.town.rampart())
+		if _foes.has(enemy.id):
+			_foes[enemy.id].strike(place)
+		_sounds.strike(&"hit", place))
 	_watch_heroes()
 	_watch_duels()
 	_sim.battle.tower_shot.connect(func(tower: Building, enemy: Foe, is_hit: bool) -> void:
 		var goal := Grid3D.to_world(enemy.position)
-		add_child(ShotView.new(Grid3D.to_world(tower.middle()) + Vector3(0, TOWER_TOP, 0), goal))
+		add_child(ShotView.new(RampartModel.bow_place(tower) if tower.type == BuildingTypes.RAMPART else Grid3D.to_world(tower.middle()) + Vector3(0, TOWER_TOP, 0), goal))
 		_sounds.strike(&"bow", goal)
 		if is_hit and _foes.has(enemy.id):
 			_foes[enemy.id].be_hit())
@@ -837,6 +845,15 @@ func _sync_building(id: int, animate: bool, from: int) -> void:
 	_light(_buildings[id])
 	if is_new and animate and building.is_done():
 		_buildings[id].rise()
+	if building.type == BuildingTypes.RAMPART:
+		_show_gate()
+
+
+## ประตูกำแพงเปิดตอนสงบ ปิดตอนมีภัย และพังได้
+func _show_gate() -> void:
+	var wall := _sim.town.rampart()
+	if wall and _buildings.has(wall.id):
+		_buildings[wall.id].show_gate(_sim.ramparts.gate_state() if wall.is_open() else Ramparts.Gate.OPEN, _sim.ramparts.gate, not _sim.raids.is_calm())
 
 
 func _raise_late() -> void:
@@ -903,7 +920,7 @@ func _show_preview() -> void:
 	_ground.show_grid(_build.tool != BuildController.Tool.NONE)
 	var planned := _build.planned_building()
 	var is_decor := _build.tool == BuildController.Tool.DECOR
-	var kind := [planned.type, planned.variant] if planned else [_build.building_type] if is_decor else []
+	var kind := [planned.type, planned.variant, planned.extent, [planned.spot, planned.heading] if planned.type == BuildingTypes.RAMPART else []] if planned else [_build.building_type] if is_decor else []
 	if kind != _ghost_kind:
 		_ghost_kind = kind
 		if _ghost:

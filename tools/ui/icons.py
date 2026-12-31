@@ -604,6 +604,17 @@ def _(c, name):
     model('h_' + kind, (0, 0, 0), wide, 2.45, roof=HOUSES[kind][0], shutter=HOUSES[kind][1])
 
 
+@icon('card_rampart')
+def _(c, name):
+    lawn(c, lambda x, y: abs(y) > 0.40 or abs(x) > 0.9, 260)
+    paint = dict(roof=(70, 136, 150), shutter=(214, 160, 70), file='walls', scale=0.205)
+    c.box((0, 0, 0), (0.34, 1.9, 0.012), DIRT, top=DIRT)
+    for part in ('w2_gate', 'w2_open'):
+        model(part, (0, 0.06, 0), **paint)
+    for side in (-1, 1):
+        model('w2_wall', (side * 0.79, 0.06, 0), **paint)
+
+
 @icon('card_fishery')
 def _(c, name):
     slab(c, WATER, WATER_DARK)

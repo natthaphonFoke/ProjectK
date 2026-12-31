@@ -4,7 +4,8 @@ extends Traveler
 
 ## ต่อท้ายเท่านั้น เพราะอยู่ในไฟล์บันทึก
 enum Kind { WOLF, BANDIT, THIEF, GOBLIN, OGRE }
-enum Mode { COMING, LOOTING, LEAVING }
+## BREAKING คือกำลังทุบประตูกำแพง (Ramparts)
+enum Mode { COMING, LOOTING, LEAVING, BREAKING }
 
 const NAMES: Array[String] = ["หมาป่า", "โจรป่า", "หัวขโมย", "ก็อบลิน", "ยักษ์"]
 const HEALTH: Array[float] = [0.9, 1.3, 0.7, 0.6, 5.5]

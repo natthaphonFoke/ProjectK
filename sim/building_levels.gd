@@ -28,7 +28,11 @@ const CAMP_COSTS: Dictionary[StringName, Dictionary] = {
 	BuildingTypes.TAVERN: {Goods.Kind.WOOD: 12, Goods.Kind.STONE: 4},
 	BuildingTypes.HERBALIST: {Goods.Kind.WOOD: 10},
 	BuildingTypes.INFIRMARY: {Goods.Kind.WOOD: 12},
+	# กำแพงไม้ สร้างได้ตั้งแต่เป็นหมู่บ้าน (first_build)
+	BuildingTypes.RAMPART: {Goods.Kind.WOOD: 45},
 }
+## เลเวล 2 ที่ไม่ได้คิดจากส่วนของราคาเต็ม
+const VILLAGE_COSTS: Dictionary[StringName, Dictionary] = {BuildingTypes.RAMPART: {Goods.Kind.WOOD: 55, Goods.Kind.STONE: 40}}
 ## ศาลากลางมีมาตั้งแต่ต้นจึงไม่มีราคาสร้าง มีแต่ค่าเปลี่ยนเป็นเลเวลนั้น
 const HALL_RAISES: Dictionary[int, Dictionary] = {VILLAGE: {Goods.Kind.WOOD: 50, Goods.Kind.STONE: 10}, LAST: {Goods.Kind.WOOD: 60, Goods.Kind.STONE: 60}}
 const HALL_LABOR: Dictionary[int, float] = {VILLAGE: 180.0, LAST: 320.0}
@@ -48,6 +52,9 @@ static func cost(type: StringName, level: int) -> Dictionary[int, int]:
 	var found: Dictionary[int, int] = {}
 	if level == CAMP:
 		found.assign(CAMP_COSTS[type])
+		return found
+	if level == VILLAGE and VILLAGE_COSTS.has(type):
+		found.assign(VILLAGE_COSTS[type])
 		return found
 	found = BuildingTypes.cost_of(type)
 	if level == VILLAGE:

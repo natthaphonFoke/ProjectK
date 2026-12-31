@@ -1,12 +1,13 @@
-"""กำแพงด้านหน้า 3 เลเวลตามภาพที่เจ้าของเลือก (T119, assets/incoming/G020-level*.png) ยังไม่ใส่ในเกมจนกว่าเจ้าของจะดูภาพแล้วบอก
+"""กำแพงด้านหน้า 3 เลเวลตามภาพที่เจ้าของเลือก (T119, assets/incoming/G020-level*.png) เจ้าของเลือกแล้ว
 1 ไม้ 2 ไม้ผสมหิน 3 หิน แต่ละเลเวลมี w<เลเวล>_wall (หนึ่งช่อง) _gate _look (หอคอยสังเกต) _archer (หอธนู) ด้านนอกเมืองหันไปทาง -Y
-รัน: python tools/blender/walls.py <ไฟล์ออก.glb>"""
-import math, random, sys
+บานประตูแยกเป็น w<เลเวล>_shut (ปิด) _open (เปิด) และ _broken (พัง) เกมสลับเอง (view3d/rampart_model.gd)
+รัน: python tools/blender/walls.py [ไฟล์ออก.glb] ไม่ใส่ชื่อคือเขียนลงเกม หินแต่ละก้อนเบาลงและตัดด้านที่ฝังในกำแพงออก"""
+import math, os, random, sys
 import bpy
-import levels as L
+import dabs, levels as L
 from levels import V, bush, cone, hip, roof, gab, puff, berry, dabs, long
 from wall_ideas import archway, lamp, beacon, pennant
-L.M.clear(); model=L.model; Q=random.Random(23); TAU=math.tau; Z=V(0,0,1); U=Q.uniform
+L.M.clear(); model=L.model; STONE_BALL=(dabs.ICO1[0],dabs.ICO1[1]); Q=random.Random(23); TAU=math.tau; Z=V(0,0,1); U=Q.uniform
 # ---------- small parts
 def rubble(h,x0,x1,y0,y1,z,taper=.0,sides=(0,1,3),big=.21,top=True):
     """a fieldstone wall of single rounded stones"""
@@ -17,9 +18,12 @@ def rubble(h,x0,x1,y0,y1,z,taper=.0,sides=(0,1,3),big=.21,top=True):
         for j in range(n):
             for i in range(m+(j%2)):
                 u=w.L*(i+.5-(j%2)*.5)/m; u=min(max(u,.10),w.L-.10); v=z*(j+.5)/n; c=w.at(u+U(-.04,.04),v+U(-.02,.02),-.05-taper*v); a=w.L/m*.56*U(.86,1.04); b=z/n*.60*U(.88,1.06); t=U(.80,1.16)
-                r=(a if abs(w.d.x)>.5 else .11,a if abs(w.d.y)>.5 else .11,b); h.solid(tuple(c),r,'sand' if Q.random()<.50 else 'stone',lambda d,t=t:(.74+.22*d.z)*t,dabs.ICO2,.10)
+                r=(a if abs(w.d.x)>.5 else .11,a if abs(w.d.y)>.5 else .11,b); h.solid(tuple(c),r,'sand' if Q.random()<.50 else 'stone',lambda d,t=t:(.74+.22*d.z)*t,shell(k,STONE_BALL),.10)
     if top:
-        n=max(2,round((x1-x0)/.34)); [h.solid((x0+(x1-x0)*(i+.5)/n,(y0+y1)/2+U(-.05,.05),z-.02),((x1-x0)/n*.56,(y1-y0)*.52,.10),'stone',lambda d:.86+.24*d.z,dabs.ICO2,.08) for i in range(n)]
+        n=max(2,round((x1-x0)/.34)); [h.solid((x0+(x1-x0)*(i+.5)/n,(y0+y1)/2+U(-.05,.05),z-.02),((x1-x0)/n*.56,(y1-y0)*.52,.10),'stone',lambda d:.86+.24*d.z,STONE_BALL,.08) for i in range(n)]
+def shell(side,ico):
+    """the half of a stone that shows outside a wall"""
+    d=((0,-1),(1,0),(0,1),(-1,0))[side]; vs,fs=ico; return vs,[f for f in fs if sum(vs[i].x*d[0]+vs[i].y*d[1] for i in f)/len(f)>-.12]
 def moss(h,x0,x1,y,z,n=5,r=.12): [puff(h,(U(x0,x1),y+U(-.05,.05),z+U(-.03,.03)),r*U(.7,1.25),'leaf',14,.075,.55) for _ in range(n)]
 def flowers(h,x0,x1,y=-.6,n=6): [bush(h,x0+(x1-x0)*(i+Q.random())/n,y-U(0,.3),U(.12,.24),Q.choice((0,8,10)),Q.choice(('bloom','gold','plaster','cloth'))) for i in range(n)]
 def log(h,x,y,z0,z,r=.13,tip=True):
@@ -117,7 +121,7 @@ def _(h,s):
         h.bar((e*1.05,-2.45,.18),(e*1.10,-.16,2.10),.022,'iron',1.0); [h.solid(tuple(V(e*1.05,-2.45,.18).lerp(V(e*1.10,-.16,2.10),(i+.5)/17)),(.035,.05,.05),'iron',lambda d:1.0) for i in range(17)]; h.bar((e*1.05,-2.45,0),(e*1.05,-2.45,.42),.07)
         catwalk(h,*sorted((e*3.1,e*4.0)),1.92); log(h,e*4.0,-.05,0,2.55,.15)
     h.limb([(-1.3,-.12,2.34),(1.3,-.12,2.34)],[.10,.10],'timber',8,1.0); deck(h,-1.3,1.3,-.40,.40,2.52); rail(h,-1.3,1.3,-.38,2.52,True); rail(h,-1.3,1.3,.38,2.52)
-    doors(h,1.0,1.30,.72,.02); n=8; [h.bar((1.04*math.cos(math.pi*i/n),-.05,1.30+.78*math.sin(math.pi*i/n)),(1.04*math.cos(math.pi*(i+1)/n),-.05,1.30+.78*math.sin(math.pi*(i+1)/n)),.05) for i in range(n)]
+    n=8; [h.bar((1.04*math.cos(math.pi*i/n),-.05,1.30+.78*math.sin(math.pi*i/n)),(1.04*math.cos(math.pi*(i+1)/n),-.05,1.30+.78*math.sin(math.pi*(i+1)/n)),.05) for i in range(n)]
     n=11; [h.block((0,-.35-2.15*(i+.5)/n,.10-.05*i/n),(2.0,2.15/n-.015,.07),'plank',0,U(.95,1.12)) for i in range(n)]; [h.bar((e*.98,-.35,.14),(e*.98,-2.5,.08),.05) for e in(-1,1)]
     h.barrel(1.55,-1.45,.20,.48); h.barrel(1.98,-1.35,.16,.32); cart(h,3.25,-1.75,.35); flowers(h,-3.9,-1.4,-1.25,8); flowers(h,2.6,3.9,-.75,4); s['rough'](h,-1.75,-1.85,.24,0); s['rough'](h,-2.05,-1.7,.14,0)
 @model('w1_look',*TIMBER)
@@ -166,10 +170,6 @@ def _(h,s):
     x=-2.05; W=h.stone_box(x-.88,x+.88,-.88,.88,0,2.85,'sand',7,'stone'); footing(h,x-.88,x+.88,-.88,.6); [corbels(h,w,2.85,.12,.34) for w in W]; h.block((x,0,2.85),(1.98,1.98,.10),'sand',0,1.0); crenels(h,x-.99,x+.99,-.99,.99,2.95); flag(h,x,-.92,2.42,.42,1.12); torch(h,x+.62,-.95,1.25)
     keep(h,2.05,.86,3.25,6.25); flag(h,2.05,-.90,2.75,.42,1.12); torch(h,1.42,-.93,1.25); moss(h,-2.9,-1.2,-.95,.45,5,.13); moss(h,1.2,2.9,-.95,.45,5,.13)
     archway(h,-.92,.92,-.52,.52,1.10,2.42,'sand','stone'); [h.stone_box(*sorted((e*.92,e*1.2)),-.52,.52,0,2.42,'sand',4) for e in(-1,1)]; w=h.sides(-1.2,1.2,-.52,.52,0)[0]; corbels(h,w,2.42,.12,.30); crenels(h,-1.2,1.2,-.62,.52,2.42,(0,2),.42)
-    # the raised iron gate and the open leaves behind it
-    for i in range(7): x=-.72+i*.24; top=1.10+.78*math.sqrt(max(0,1-(x/.92)**2)); h.bar((x,-.30,1.30),(x,-.30,top),.026,'iron'); h.limb([(x,-.30,1.32),(x,-.30,1.18)],[.03,.004],'iron',5)
-    [h.bar((-.86,-.30,z),(.86,-.30,z),.022,'iron') for z in(1.42,1.64)]
-    for e in(-1,1): [h.block((e*.86,.62+i*.20,.04),(.07,.19,1.5),'door',0,U(.95,1.15)) for i in range(4)]
     # the paved way with low stone sides
     cobbles(h,-.98,.98,-3.0,-.45); 
     for e in(-1,1):
@@ -206,7 +206,7 @@ def _(h,s):
     archway(h,-.95,.95,-.62,.62,1.15,2.45,'sand','sand'); [h.stone_box(*sorted((e*.95,e*1.35)),-.62,.62,0,2.45,'sand',5) for e in(-1,1)]; w=h.sides(-1.3,1.3,-.62,.62,0)[0]; corbels(h,w,2.45,.13,.30); h.block((0,-.03,2.45),(2.6,1.45,.08),'sand'); crenels(h,-1.3,1.3,-.76,.66,2.51,(0,2),.46)
     n=11
     for i in range(n): a=math.pi*(i+.5)/n; h.block((1.06*math.cos(a),-.66,1.15+.92*math.sin(a)-.09),(.24,.12,.20),'sand' if i%2 else 'stone',0,1.06)
-    doors(h,.93,1.15,.78,-.18,5); [flag(h,e*1.12,-.70,2.28,.24,.62,('cloth',)) for e in(-1,1)]
+    [flag(h,e*1.12,-.70,2.28,.24,.62,('cloth',)) for e in(-1,1)]
     c=V(0,-.80,2.52); h.face([c+V(-.22,0,.20),c+V(.22,0,.20),c+V(.22,0,-.06),c+V(0,0,-.32),c+V(-.22,0,-.06)],'stone',1.15,V(0,-1,0)); h.face([c+V(-.15,-.02,.14),c+V(.15,-.02,.14),c+V(.15,-.02,-.04),c+V(0,-.02,-.22),c+V(-.15,-.02,-.04)],'shutter',1.1,V(0,-1,0))
     bunting(h,(-.92,.1,3.7),(.92,.1,3.7)); cobbles(h,-1.1,1.1,-3.0,-.60); flowers(h,-3.0,-1.4,-1.25,6); flowers(h,1.4,3.0,-1.25,6); s['rough'](h,-1.5,-2.0,.16,0)
 @model('w3_look',*CLAY)
@@ -220,8 +220,29 @@ def _(h,s):
     for k in range(n//2+3): a=TAU*k/(n//2+3); h.block(((r+.05)*math.cos(a),(r+.05)*math.sin(a),2.50),(.22,.40,.36),'sand',a,U(.94,1.06)); h.block(((r+.05)*math.cos(a),(r+.05)*math.sin(a),2.86),(.28,.46,.05),'stone',a,1.05)
     [h.slit(W[j],W[j].L/2,1.15,.13,.50,'stone') for j in(11,13,15)]; h.bar((0,.2,2.4),(0,.2,4.0),.045); pennant(h,0,.2,3.2,'cloth',.95); h.barrel(-.55,.2,.17,.40); [h.bar((-.55+U(-.07,.07),.2+U(-.07,.07),2.6),(-.55+U(-.15,.15),.2+U(-.12,.12),3.15),.013,'sand') for _ in range(7)]; h.barrel(.55,.1,.16,2.75)
     flag(h,.0,-1.40,2.12,.40,.98,('shutter','plaster','cloth'),False); h.ivy(W[10],.2,1.9,.3,7,.07); roses(h,-.85,-.92,.2,1.2,9,.2); flowers(h,-1.1,1.1,-1.35,5)
+# ================= the doors of each gate: shut, open, broken
+def leaves(h,w,H,y,n=5):
+    """both leaves swung back against the inside of the gate"""
+    for e in(-1,1): [h.block((e*w,y+.12+i*w/n,.03),(.09,w/n-.014,H*(.80+.20*math.sqrt(max(0,1-(i/n)**2)))),'door',0,U(.95,1.18)) for i in range(n)]; [h.bar((e*(w-.06),y+.08,z),(e*(w-.06),y+w*.8,z),.028,'iron',1.1) for z in(.35,H*.62)]
+def grating(h,w,z0,zs,rise,y):
+    for i in range(7): x=-w*.80+i*w*.267; top=zs+rise*math.sqrt(max(0,1-(x/w)**2)); h.bar((x,y,z0+.12),(x,y,top),.026,'iron'); h.limb([(x,y,z0+.14),(x,y,z0)],[.03,.004],'iron',5)
+    z=z0+.24
+    while z<zs+.6: h.bar((-w*.94,y,z),(w*.94,y,z),.022,'iron'); z+=.24
+def splinters(h,w,H,y,seed):
+    """one leaf hangs, the other lies in pieces on the way"""
+    q=random.Random(seed)
+    for i in range(3): h.block((-w+.10+i*.20,y+.05*i,.03),(.18,.09,H*q.uniform(.45,.9)),'door',.10*i,q.uniform(.7,.95))
+    for i in range(11): a=q.uniform(0,TAU); r=q.uniform(.25,.62); x,b=q.uniform(-w*.8,w*.8),y+q.uniform(-1.2,1.5); h.bar((x-r*math.cos(a),b-r*math.sin(a),.05),(x+r*math.cos(a),b+r*math.sin(a),q.uniform(.06,.30)),.055,'door' if i%3 else 'timber',q.uniform(.7,1.0))
+    h.bar((w*.2,y-.5,.06),(w*.9,y-.2,.12),.03,'iron')
+for n,(w,zs,rise,y,colors) in {1:(1.0,1.30,.72,.02,TIMBER),2:(.90,1.10,.78,-.30,STONE),3:(.93,1.15,.78,-.18,CLAY)}.items():
+    @model('w%d_shut'%n,*colors)
+    def _(h,s,n=n,w=w,zs=zs,rise=rise,y=y): grating(h,w,.02,zs,rise,y) if n==2 else doors(h,w,zs,rise,y); n==2 and doors(h,w,zs,rise,.10)
+    @model('w%d_open'%n,*colors)
+    def _(h,s,n=n,w=w,zs=zs,rise=rise,y=y): leaves(h,w,zs+rise*.55,.10 if n==2 else y); n==2 and grating(h,w,1.30,zs,rise,y)
+    @model('w%d_broken'%n,*colors)
+    def _(h,s,n=n,w=w,zs=zs,rise=rise,y=y): splinters(h,w,zs+rise,y,n)
 if __name__=='__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name in L.M:
-        P=[v.co for v in L.build(name).data.vertices]; print('%-9s กว้าง %.2f..%.2f สูง %.2f %d จุด'%(name,min(p.x for p in P),max(p.x for p in P),max(p.z for p in P),len(P))); L.mark('paint_%s_%s_%s'%(name,L.M[name][1],L.M[name][2]))
-    bpy.ops.export_scene.gltf(filepath=sys.argv[1],export_materials='NONE')
+        o=L.build(name); P=[v.co for v in o.data.vertices]; print('%-9s กว้าง %.2f..%.2f หน้าไปหลัง %.2f..%.2f สูง %.2f สามเหลี่ยม %d'%(name,min(p.x for p in P),max(p.x for p in P),min(p.y for p in P),max(p.y for p in P),max(p.z for p in P),sum(len(f.vertices)-2 for f in o.data.polygons))); L.mark('paint_%s_%s_%s'%(name,L.M[name][1],L.M[name][2]))
+    bpy.ops.export_scene.gltf(filepath=sys.argv[1] if len(sys.argv)>1 else os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','assets/models/walls.glb')),export_materials='NONE')

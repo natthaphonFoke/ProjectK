@@ -20,6 +20,8 @@ const FROM_HOMES := 12
 const FROM_WORK := 6
 const FARTHEST := 46.0
 const TRIES := 160
+## ที่พักที่ไม่ได้อยู่หน้ากำแพงดูไกลกว่าจริงเท่านี้ เมื่อฝูงตั้งใจมาทางหน้ากำแพง
+const OFF_FRONT := 100.0
 ## บุกไม่ได้ระหว่างสู้กันอยู่ รออีกเท่านี้ (tick)
 const WAIT := 200
 ## ของที่เก็บได้ต่อหนึ่งตัว หนังขนหาทางอื่นไม่ได้
@@ -152,6 +154,8 @@ func _choose_spot(rng: RandomNumberGenerator) -> Vector2i:
 	for building: Building in _sim.town.buildings.values():
 		homes.append(building.middle())
 	var work := _sim.zones.cells()
+	var walls := _sim.raids.walls
+	var wants_front := walls != null and walls.wall() != null and rng.randf() < Ramparts.DRAW
 	var best := Town.NOWHERE
 	var best_score := INF
 	for i in TRIES:
@@ -166,7 +170,7 @@ func _choose_spot(rng: RandomNumberGenerator) -> Vector2i:
 		var open := 0
 		for near in Town.cells_in(Rect2i(cell - Vector2i.ONE * 2, Vector2i.ONE * 5)):
 			open += int(_sim.pathfinder.is_walkable(near))
-		var score := absf(nearest - FROM_HOMES * 1.5) + (25 - open) * 0.8
+		var score := absf(nearest - FROM_HOMES * 1.5) + (25 - open) * 0.8 + (OFF_FRONT if wants_front and not walls.faces(cell) else 0.0)
 		if score < best_score:
 			best = cell
 			best_score = score

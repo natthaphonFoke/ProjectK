@@ -72,6 +72,7 @@ const THINK_TICKS := 5
 
 var sagas: Sagas
 var raids: Raids
+var walls: Ramparts
 var order := Order.NONE
 var flag := Town.NOWHERE
 ## คนที่ผู้เล่นเลือกเองให้ไปสู้ภัยที่บุกอยู่ (หมายเลข) เลิกเรียกเมื่อภัยหมด
@@ -352,7 +353,7 @@ func _look_out(is_night: bool) -> void:
 	for enemy: Foe in raids.foes.duplicate():
 		if enemy.spotted:
 			continue
-		if _towers().any(func(tower: Building) -> bool: return _top_of(tower).distance_to(enemy.position) <= TOWER_SIGHT):
+		if _towers().any(func(tower: Building) -> bool: return _top_of(tower).distance_to(enemy.position) <= TOWER_SIGHT) or walls and walls.sees(enemy.position):
 			raids.notice(enemy)
 			continue
 		for who in _villagers:
@@ -510,23 +511,30 @@ static func _top_of(tower: Building) -> Vector2:
 ## ready ของหอยามคือวินาทีก่อนยิงครั้งต่อไป
 func _shoot_from_towers(delta: float) -> void:
 	for tower: Building in _towers():
-		tower.ready = maxf(tower.ready - delta, 0.0)
-		if tower.ready > 0.0:
-			continue
-		var goal: Foe = null
-		var nearest := TOWER_REACH
-		for enemy in raids.foes:
-			var distance := _top_of(tower).distance_to(enemy.position)
-			if enemy.spotted and distance <= nearest:
-				goal = enemy
-				nearest = distance
-		if goal == null:
-			continue
-		tower.ready = TOWER_TIME
-		var is_hit := _rng.randf() < HIT_CHANCE
-		tower_shot.emit(tower, goal, is_hit)
-		if is_hit:
-			raids.hurt(goal, TOWER_DAMAGE)
+		_shoot_from(tower, _top_of(tower), delta, TOWER_REACH, TOWER_TIME, TOWER_DAMAGE)
+	var wall := walls.wall() if walls else null
+	if wall:
+		_shoot_from(wall, Ramparts.archers_of(wall), delta, Ramparts.BOW_REACH, Ramparts.BOW_TIME, Ramparts.BOW_DAMAGE[wall.level])
+
+
+func _shoot_from(tower: Building, top: Vector2, delta: float, reach: float, time: float, damage: float) -> void:
+	tower.ready = maxf(tower.ready - delta, 0.0)
+	if tower.ready > 0.0:
+		return
+	var goal: Foe = null
+	var nearest := reach
+	for enemy in raids.foes:
+		var distance := top.distance_to(enemy.position)
+		if enemy.spotted and distance <= nearest:
+			goal = enemy
+			nearest = distance
+	if goal == null:
+		return
+	tower.ready = time
+	var is_hit := _rng.randf() < HIT_CHANCE
+	tower_shot.emit(tower, goal, is_hit)
+	if is_hit:
+		raids.hurt(goal, damage)
 
 
 func _hurt(who: Villager, enemy: Foe, power: float) -> void:

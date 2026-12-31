@@ -97,6 +97,8 @@ var clears_ground := false
 var _wooded: Dictionary[Vector2i, bool] = {}
 var _next_id := 1
 var _sites: Array[Building] = []
+## กำแพงหน้าเมือง มีได้แนวเดียว null ถ้าไม่มี
+var _rampart: Building
 
 
 func _init(world_map: WorldMap) -> void:
@@ -377,12 +379,23 @@ func place_decor(type: StringName, cell: Vector2i, turned := -1, exact := []) ->
 	return true
 
 
+func rampart() -> Building:
+	return _rampart
+
+
+## ใต้ซุ้มประตูกำแพง วางได้แต่ถนน
+func is_gateway(cell: Vector2i) -> bool:
+	return _rampart != null and cell in _rampart.passage
+
+
 ## ช่องที่ยังไม่ได้สำรวจ ก่อสร้างไม่ได้ (Simulation ผูกกับ FogOfWar)
 func is_hidden(cell: Vector2i) -> bool:
 	return hidden_at.is_valid() and hidden_at.call(cell)
 
 
 func check_cell(cell: Vector2i) -> BuildError:
+	if is_gateway(cell):
+		return BuildError.OCCUPIED
 	if not world.in_bounds(cell):
 		return BuildError.OUT_OF_BOUNDS
 	if world.terrain_at(cell) != WorldMap.Terrain.GRASS:
@@ -448,11 +461,16 @@ func wooded_cells() -> Array[Vector2i]:
 func _find_wooded() -> void:
 	_wooded.clear()
 	for site in _sites:
-		var cells := site.cells()
+		var cells := _ground_of(site)
 		# บ้านในย่านและหลังที่กำลังต่อเติม ถนนข้างๆ ไม่ได้ขวาง
 		if cells.any(_is_tree if site.in_quarter or site.is_rising else needs_clearing):
 			for cell in cells:
 				_wooded[cell] = true
+
+
+## ช่องที่ต้องโล่งก่อนสร้าง รวมใต้ซุ้มประตูกำแพง ซึ่งถนนอยู่ต่อได้
+func _ground_of(site: Building) -> Array[Vector2i]:
+	return site.cells() if site.passage.is_empty() else site.cells() + site.passage.filter(func(cell: Vector2i) -> bool: return not _roads.has(cell))
 
 
 func _is_tree(cell: Vector2i) -> bool:
@@ -461,8 +479,8 @@ func _is_tree(cell: Vector2i) -> bool:
 
 ## ต้นไม้หรือหินในไซต์หายไปหนึ่งช่อง โล่งครบแล้วเริ่มสร้างได้
 func tree_felled(cell: Vector2i) -> void:
-	var site := building_at(cell)
-	if site and _wooded.has(cell) and not site.cells().any(needs_clearing):
+	var site := _rampart if is_gateway(cell) else building_at(cell)
+	if site and _wooded.has(cell) and not _ground_of(site).any(needs_clearing):
 		_after_change(false)
 
 
@@ -473,6 +491,8 @@ func check_building(type: StringName, origin: Vector2i, over_homes := true, may_
 		return BuildError.TOO_EARLY
 	if type in BuildingTypes.SINGLE and has_any(type):
 		return BuildError.ONLY_ONE
+	if type == BuildingTypes.RAMPART:
+		return check_free(plan_building(type, origin))
 	var size := BuildingTypes.SIZES[type]
 	var rect := Rect2i(origin, Vector2i(size, size))
 	for cell in cells_in(rect):
@@ -501,14 +521,14 @@ func check_free(plan: Building) -> BuildError:
 	var error := room_for(plan)
 	if error == BuildError.OK and not homes_under(plan).is_empty() and quarter.makes_room and not _can_move_homes(plan):
 		return BuildError.NO_ROOM
-	if error == BuildError.OK and not stock.missing(price_of(plan.type)).is_empty():
+	if error == BuildError.OK and not stock.missing(cost_of(plan, plan.level)).is_empty():
 		return BuildError.CANT_AFFORD
 	return error
 
 
 ## ที่ตรงนี้ว่างพอไหม ไม่นับของที่ต้องจ่าย
 func room_for(plan: Building) -> BuildError:
-	for cell in plan.cells():
+	for cell in plan.cells() + plan.passage:
 		if building_at(cell) == null:
 			var error := check_ground(cell, true)
 			if error != BuildError.OK:
@@ -541,7 +561,9 @@ func _near(plan: Building) -> Array[Building]:
 
 
 ## ตรงกับช่องพอดีได้อาคารแบบตรงช่อง ซึ่งรวมหลังกับบ้านข้างๆ ได้
-func plan_free(type: StringName, at: Vector2, heading: float) -> Building:
+func plan_free(type: StringName, at: Vector2, heading: float, length := 0) -> Building:
+	if type == BuildingTypes.RAMPART:
+		return _plan_wall(at, heading, length)
 	var corner := at - Vector2.ONE * (BuildingTypes.SIZES[type] - 1) / 2.0
 	var quarters := heading / (PI / 2.0)
 	if corner.distance_to(corner.round()) < 0.01 and absf(quarters - roundf(quarters)) < 0.01:
@@ -557,9 +579,21 @@ func plan_free(type: StringName, at: Vector2, heading: float) -> Building:
 	return building
 
 
+## length 0 คือความยาวปกติ หน้าหันออกนอกเมือง
+func _plan_wall(at: Vector2, heading: float, length: int) -> Building:
+	var building := Building.new()
+	building.id = _next_id
+	building.type = BuildingTypes.RAMPART
+	building.extent = Vector2i(length if length > 0 else BuildingTypes.WALL_USUAL, BuildingTypes.WALL_DEPTH)
+	building.size = building.extent.x
+	building.level = first_build(BuildingTypes.RAMPART)
+	building.set_free(at, heading)
+	return building
+
+
 ## คืน null ถ้าวางไม่ได้
-func place_free(type: StringName, at: Vector2, heading: float, labor := 0.0) -> Building:
-	var building := plan_free(type, at, heading)
+func place_free(type: StringName, at: Vector2, heading: float, labor := 0.0, length := 0) -> Building:
+	var building := plan_free(type, at, heading, length)
 	quarter.forget_room()
 	if check_free(building) != BuildError.OK:
 		return null
@@ -589,20 +623,29 @@ func finish(building: Building) -> void:
 		building.was_raised = true
 		building.is_urgent = false
 		building.level += 1
+	building.is_mending = false
 	_after_change()
 
 
 ## เปลี่ยนอาคารเป็นเลเวลถัดไป จ่ายส่วนต่างตอนเริ่ม ใช้กับ Uplift เท่านั้น
 func start_raise(building: Building) -> void:
-	stock.spend(BuildingLevels.raise_cost(building.type, building.level, building.level + 1))
+	stock.spend(raise_cost_of(building))
 	building.is_rising = true
 	building.labor_left = building.labor_total()
 	_after_change()
 
 
+## ซ่อมส่วนที่พัง ระหว่างซ่อมยังใช้งานได้ ใช้กับ Ramparts เท่านั้น
+func start_mending(building: Building, cost: Dictionary[int, int], labor: float) -> void:
+	stock.spend(cost)
+	building.is_mending = true
+	building.labor_left = labor
+	_after_change()
+
+
 ## ไซต์ที่ยังไม่มีใครลงแรง ย้ายไปที่อื่นได้โดยไม่เสียของ
 func can_move_site(site: Building) -> bool:
-	return site != null and buildings.has(site.id) and not site.in_quarter and not site.is_rising and not site.is_done() and site.labor_left >= site.labor_total()
+	return site != null and buildings.has(site.id) and site.type != BuildingTypes.RAMPART and not site.in_quarter and not site.is_rising and not site.is_done() and site.labor_left >= site.labor_total()
 
 
 ## วางไซต์นี้ที่ใหม่ได้ไหม ไม่นับตัวไซต์เองว่าขวาง
@@ -669,10 +712,10 @@ func place_building(type: StringName, origin: Vector2i, turned := -1, labor := 0
 
 ## บ้านในย่านที่ทับช่อง moved หลีกทางให้
 func _raise(building: Building, moved: Array[Vector2i], labor: float) -> Building:
-	stock.spend(price_of(building.type))
-	building.level = build_level(building.type)
+	building.level = first_build(building.type)
+	stock.spend(cost_of(building, building.level))
 	if labor > 0.0:
-		labor *= BuildingLevels.LABOR[building.level]
+		labor *= BuildingLevels.LABOR[building.level] * building.scale()
 	var shift := room_for_building(building)
 	if shift:
 		quarter.make_room(shift)
@@ -712,6 +755,8 @@ func _release(building: Building) -> void:
 
 ## อาคารที่จะได้ถ้าวางตรงนี้ ใช้แสดงตัวอย่างก่อนวาง ยังไม่อยู่ในเมือง
 func plan_building(type: StringName, origin: Vector2i, turned := -1) -> Building:
+	if type == BuildingTypes.RAMPART:
+		return _plan_wall(Vector2(origin), maxi(turned, 0) * PI / 2.0, 0)
 	var building := Building.new()
 	building.id = _next_id
 	building.type = type
@@ -732,7 +777,7 @@ func is_stairs(cell: Vector2i) -> bool:
 
 ## ช่องที่มีถนนอยู่แล้วถือว่าผ่าน น้ำไม่ผ่าน แต่ทั้งแนวข้ามน้ำได้ ดู check_path
 func check_road(cell: Vector2i) -> BuildError:
-	if _roads.has(cell):
+	if _roads.has(cell) or is_gateway(cell):
 		return BuildError.OK
 	match world.terrain_at(cell):
 		WorldMap.Terrain.SLOPE:
@@ -1141,7 +1186,9 @@ func demolish(cell: Vector2i) -> bool:
 			quarter.keep_homes()
 			return erase_homes(building.cells())
 		_release(building)
-		refund = BuildingTypes.refund_of(building.type, building.level)
+		refund = cost_of(building, building.level)
+		for kind in refund:
+			refund[kind] /= 2
 	_after_change()
 	for kind in refund:
 		stock.add(kind, refund[kind])
@@ -1283,9 +1330,30 @@ func build_level(type: StringName) -> int:
 	return maxi(level(), BuildingLevels.VILLAGE if opened.has(type) else BuildingLevels.first(type)) if has_levels and type != BuildingTypes.COTTAGE else BuildingLevels.LAST
 
 
+## หลังใหม่เริ่มที่เลเวลไหน กำแพงเริ่มเป็นไม้เสมอแล้วช่างค่อยเสริมให้ทันเมือง (Uplift)
+func first_build(type: StringName) -> int:
+	return BuildingLevels.CAMP if type == BuildingTypes.RAMPART and has_levels else build_level(type)
+
+
 ## ค่าก่อสร้างตอนนี้
 func price_of(type: StringName) -> Dictionary[int, int]:
-	return BuildingLevels.cost(type, build_level(type))
+	return BuildingLevels.cost(type, first_build(type))
+
+
+## ค่าก่อสร้างของหลังนี้ที่เลเวลนั้น กำแพงคิดตามความยาว
+func cost_of(building: Building, at_level: int) -> Dictionary[int, int]:
+	return _scaled(BuildingLevels.cost(building.type, at_level), building.scale())
+
+
+func raise_cost_of(building: Building) -> Dictionary[int, int]:
+	return _scaled(BuildingLevels.raise_cost(building.type, building.level, building.level + 1), building.scale())
+
+
+static func _scaled(cost: Dictionary[int, int], scale: float) -> Dictionary[int, int]:
+	if scale != 1.0:
+		for kind in cost:
+			cost[kind] = ceili(cost[kind] * scale)
+	return cost
 
 
 ## เมืองรู้จักสร้างอาคารหรือของตกแต่งแบบนี้แล้วหรือยัง
@@ -1347,7 +1415,7 @@ func block_of(home: Building) -> Array[Building]:
 
 ## ขั้นที่มองเห็นจากภายนอก บ้านใหญ่งามเมื่อครบทั้งสี่หลัง
 func tier_of(home: Building) -> int:
-	return home_to_upgrade(home.origin).tier
+	return home_to_upgrade(home.origin).tier if home.type == BuildingTypes.COTTAGE else home.tier
 
 
 func check_upgrade(cell: Vector2i) -> UpgradeError:
@@ -1383,7 +1451,7 @@ func to_data() -> Dictionary:
 			"id": building.id, "type": building.type, "origin": building.origin,
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
 			"labor_left": building.labor_left, "tier": building.tier, "grown": building.grown,
-			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "is_tent": building.is_tent, "fund": building.fund, "style": building.style, "keeper": building.keeper, "water": building.water, "held": building.held, "is_urgent": building.is_urgent, "level": building.level, "is_rising": building.is_rising,
+			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "is_tent": building.is_tent, "fund": building.fund, "style": building.style, "keeper": building.keeper, "water": building.water, "is_mending": building.is_mending, "held": building.held, "is_urgent": building.is_urgent, "level": building.level, "is_rising": building.is_rising,
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
@@ -1426,6 +1494,7 @@ func load_data(data: Dictionary) -> void:
 		building.is_urgent = saved.get("is_urgent", false)
 		building.level = saved.get("level", BuildingLevels.LAST)
 		building.is_rising = saved.get("is_rising", false)
+		building.is_mending = saved.get("is_mending", false)
 		building.water = saved.get("water", 1.0)
 		building.held = saved.get("held", false)
 		if building.extent:
@@ -1471,6 +1540,10 @@ func _after_change(find_yards := true) -> void:
 	if not quarter.is_empty() or quarter.plan:
 		quarter.replan()
 		quarter.settle()
+	_rampart = null
+	for building: Building in buildings.values():
+		if building.type == BuildingTypes.RAMPART:
+			_rampart = building
 	_sites.assign(buildings.values().filter(func(building: Building) -> bool: return not building.is_done()))
 	_find_wooded()
 	_refresh_connections()
@@ -1599,7 +1672,7 @@ func _refresh_connections() -> void:
 
 
 func _is_joined(building: Building, reached: Dictionary[Vector2i, bool], joined: Dictionary[Vector2i, bool]) -> bool:
-	return building.type == BuildingTypes.TOWN_HALL or joined.has(building.origin) \
+	return building.type in [BuildingTypes.TOWN_HALL, BuildingTypes.RAMPART] or joined.has(building.origin) \
 		or adjacent_cells(building).any(func(cell: Vector2i) -> bool: return reached.has(cell))
 
 

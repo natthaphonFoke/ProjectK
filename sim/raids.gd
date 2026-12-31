@@ -76,6 +76,8 @@ var region: Region
 ## ฝูงที่พักรออยู่นอกหมู่บ้านก่อนบุก
 var packs: Packs
 var fitness: Fitness
+## กำแพงหน้าเมือง null ในเมืองทดสอบที่ไม่มีทั้งเกม
+var walls: Ramparts
 ## ช่องนี้ยังอยู่ในหมอกไหม
 var is_hidden := Callable()
 ## เมืองรู้แล้วว่ามีคนบุก
@@ -139,6 +141,11 @@ func send(kind: Foe.Kind, count: int, camp := Town.NOWHERE) -> bool:
 	entrances = entrances.filter(func(cell: Vector2i) -> bool: return _pathfinder.is_reachable(goal, cell))
 	if entrances.is_empty():
 		return false
+	# เมืองมีกำแพงด้านไหน ภัยส่วนใหญ่มาทางนั้น
+	if camp == Town.NOWHERE and kind != Foe.Kind.THIEF and walls and walls.wall() and _rng.randf() < Ramparts.DRAW:
+		var ahead := entrances.filter(func(cell: Vector2i) -> bool: return walls.faces(cell))
+		if not ahead.is_empty():
+			entrances = ahead
 	var from: Vector2i = entrances[_rng.randi_range(0, entrances.size() - 1)] if camp == Town.NOWHERE else entrances[0]
 	entrances.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		var da := a.distance_squared_to(from)
@@ -311,10 +318,11 @@ func _think(enemy: Foe) -> void:
 		_leave(enemy)
 		return
 	enemy.victim = 0
-	var prey := _nearest_prey(enemy, HUNT_RANGE if enemy.kind == Foe.Kind.WOLF else Foe.REACH)
+	var is_held := walls != null and walls.holds(enemy)
+	var prey := _nearest_prey(enemy, HUNT_RANGE if enemy.kind == Foe.Kind.WOLF else Foe.REACH, is_held)
 	if enemy.taunted_by:
 		var guardian := _battle.villager(enemy.taunted_by)
-		if guardian and Battle.is_target(guardian) and _pathfinder.is_reachable(enemy.cell(), guardian.cell()):
+		if guardian and Battle.is_target(guardian) and not (is_held and not walls.faces(guardian.position)) and _pathfinder.is_reachable(enemy.cell(), guardian.cell()):
 			prey = guardian
 		else:
 			enemy.taunted_by = 0
@@ -326,6 +334,10 @@ func _think(enemy: Foe) -> void:
 		return
 	if enemy.mode == Foe.Mode.LOOTING:
 		return
+	if is_held and _break_in(enemy):
+		return
+	if enemy.mode == Foe.Mode.BREAKING:
+		enemy.mode = Foe.Mode.COMING
 	var goal := _loot_spot(enemy, enemy.kind)
 	if goal == Town.NOWHERE:
 		_leave(enemy)
@@ -334,6 +346,19 @@ func _think(enemy: Foe) -> void:
 		enemy.wait = Foe.LOOT_TIME[enemy.kind]
 	elif not enemy.is_walking() or enemy.path[-1] != goal:
 		enemy.walk_to(goal, _pathfinder, true)
+
+
+## ไปทุบประตูกำแพงก่อน คืน false ถ้าไปหน้าประตูไม่ได้
+func _break_in(enemy: Foe) -> bool:
+	var spot := walls.strike_spot(enemy)
+	if spot == Town.NOWHERE:
+		return false
+	enemy.mode = Foe.Mode.COMING
+	if enemy.cell() == spot and not enemy.is_walking():
+		enemy.mode = Foe.Mode.BREAKING
+	elif not enemy.is_walking() or enemy.path[-1] != spot:
+		return enemy.walk_to(spot, _pathfinder, true)
+	return true
 
 
 func _act(enemy: Foe, delta: float) -> void:
@@ -349,6 +374,9 @@ func _act(enemy: Foe, delta: float) -> void:
 			return
 	if enemy.is_walking():
 		enemy.walk(delta, _pathfinder)
+	if enemy.mode == Foe.Mode.BREAKING and enemy.victim == 0 and enemy.cooldown <= 0.0 and enemy.dazed <= 0.0 and walls and walls.is_standing():
+		enemy.cooldown = Foe.STRIKE_TIME[enemy.kind]
+		walls.hit(enemy, FORCE[level])
 	if enemy.mode == Foe.Mode.LOOTING and enemy.victim == 0:
 		enemy.wait -= delta
 		if enemy.wait <= 0.0:
@@ -390,12 +418,13 @@ func _leave(enemy: Foe) -> void:
 
 
 ## คนที่อยู่นอกบ้านและยังยืนไหว ใกล้ที่สุด
-func _nearest_prey(enemy: Foe, reach: float) -> Villager:
+## is_held คือยังเข้าประตูไม่ได้ เห็นแต่คนที่ออกมานอกกำแพง
+func _nearest_prey(enemy: Foe, reach: float, is_held := false) -> Villager:
 	var best: Villager = null
 	var nearest := reach * reach
 	for villager in _villagers:
 		var distance := enemy.position.distance_squared_to(villager.position)
-		if distance <= nearest and Battle.is_target(villager) and _pathfinder.is_reachable(enemy.cell(), villager.cell()):
+		if distance <= nearest and Battle.is_target(villager) and not (is_held and not walls.faces(villager.position)) and _pathfinder.is_reachable(enemy.cell(), villager.cell()):
 			nearest = distance
 			best = villager
 	return best

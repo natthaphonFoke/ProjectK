@@ -4098,7 +4098,8 @@ func test_a_statue_stands_on_a_town_plaza() -> void:
 func test_every_building_leaves_a_print() -> void:
 	var town := _grass_town()
 	for type in BuildingTypes.NAMES:
-		if type in BuildingModels.OPEN_YARDS:
+		# กำแพงมีรอยละชิ้น (test_the_wall_is_one_line_with_a_gate)
+		if type in BuildingModels.OPEN_YARDS or type == BuildingTypes.RAMPART:
 			continue
 		var building := town.plan_building(type, Vector2i(30, 30))
 		var feet := BuildingModels.feet(building, 0, null)
@@ -9455,3 +9456,139 @@ func test_the_poor_spar_for_half() -> void:
 		gains.append(who.trained(0) - before)
 		check(who.purse == 0 if coins == 0 else who.purse < coins, "only those who can pay do")
 	check(gains[0] > 0.0 and is_equal_approx(gains[1], gains[0] * Medicine.SPAR), "sparring gives half")
+
+
+# ===== กำแพงหน้าเมือง (T119)
+
+## เมืองที่มีกำแพงเสร็จแล้ว ห่างกลางเมืองไปทางขวา หันออกนอกเมือง คืน null ถ้าวางไม่ได้
+func _wall_beside(sim: Simulation, length := 12) -> Building:
+	var heart := sim.world.heart
+	for x in range(6, 20):
+		for y in [0, -3, 3, -6, 6]:
+			var at := Vector2(heart) + Vector2(x, y)
+			for cell in Town.cells_in(Rect2i(Vector2i(at) - Vector2i(5, 11), Vector2i(12, 23))):
+				if sim.world.in_bounds(cell) and sim.town.building_at(cell) == null and not sim.town.has_road(cell):
+					sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+			var wall := sim.town.place_free(BuildingTypes.RAMPART, at, PI / 2.0, 0.0, length)
+			if wall:
+				return wall
+	return null
+
+
+func test_the_wall_is_one_line_with_a_gate() -> void:
+	var town := _grass_town()
+	for cell in Town.cells_in(Rect2i(10, 10, 44, 44)):
+		town.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	for turn in 12:
+		var heading := turn * TAU / 12.0
+		var plan := town.plan_free(BuildingTypes.RAMPART, Vector2(32, 32), heading, 14)
+		check(town.room_for(plan) == Town.BuildError.OK, "there is room at %d" % turn)
+		check(not plan.passage.is_empty() and plan.passage.all(func(cell: Vector2i) -> bool: return cell not in plan.cells()), "the way under the gate is open")
+		# เดินผ่านประตูได้ แต่เดินทะลุกำแพงไม่ได้
+		town.buildings[1] = plan
+		town._claim(plan)
+		town._after_change()
+		var finder := Pathfinder.new(town)
+		finder.rebuild(town)
+		var ins := Vector2i(Ramparts.place_of(plan, Vector2(0, -5)).round())
+		var out := Vector2i(Ramparts.place_of(plan, Vector2(0, 5)).round())
+		var way := finder.find_path(ins, out)
+		check(way.any(func(cell: Vector2i) -> bool: return cell in plan.passage) and way.size() < 20, "people walk through the gate at %d" % turn)
+		check(town.check_cell(plan.passage[0]) == Town.BuildError.OCCUPIED and town.check_road(plan.passage[0]) == Town.BuildError.OK, "only a road fits under the gate")
+		town._release(plan)
+		town.buildings.erase(1)
+		town._after_change()
+	for level in [1, 2, 3]:
+		for length in [BuildingTypes.WALL_LENGTHS.x, 16, 23, BuildingTypes.WALL_LENGTHS.y]:
+			var plan := town.plan_free(BuildingTypes.RAMPART, Vector2(32, 32), 0.0, length)
+			plan.level = level
+			var spans := RampartModel.layout(plan)
+			check(spans.size() >= 5 and spans.all(func(piece: Array) -> bool: return absf(piece[1]) < length and piece[2] > 0.6 and piece[2] < 1.6), "the pieces of %d at %d fit" % [level, length])
+			check(RampartModel.feet(plan).size() == spans.size() + 1, "every piece leaves a print")
+
+
+func test_a_longer_wall_costs_more_and_grows_with_the_town() -> void:
+	var sim := _open_town(1)
+	var town := sim.town
+	var short := town.plan_free(BuildingTypes.RAMPART, Vector2(32, 32), 0.0, 10)
+	var long := town.plan_free(BuildingTypes.RAMPART, Vector2(32, 32), 0.0, 20)
+	check(town.cost_of(long, 3)[Goods.Kind.STONE] == town.cost_of(short, 3)[Goods.Kind.STONE] * 2 or town.cost_of(long, 3)[Goods.Kind.STONE] == town.cost_of(short, 3)[Goods.Kind.STONE] * 2 - 1, "twice as long, twice the stone")
+	town.has_levels = true
+	town.is_camp = false
+	check(town.first_build(BuildingTypes.RAMPART) == 1 and not town.cost_of(short, 1).has(Goods.Kind.STONE), "it begins in wood")
+	var before := town.stock.amount(Goods.Kind.WOOD)
+	var wall := _wall_beside(sim)
+	check(wall != null and wall.level == 1 and town.rampart() == wall, "a wooden wall stands")
+	check(before - town.stock.amount(Goods.Kind.WOOD) == town.cost_of(wall, 1)[Goods.Kind.WOOD], "paid by its length")
+	check(town.check_free(town.plan_free(BuildingTypes.RAMPART, Vector2(20, 20), 0.0)) == Town.BuildError.ONLY_ONE, "one wall for a town")
+	check(sim.uplift.next_up() != null, "builders can raise it")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	var same := copy.town.rampart()
+	check(same != null and same.extent == wall.extent and same.passage == wall.passage and same.cells() == wall.cells(), "the saved wall is the same")
+	town.demolish(wall.cells()[0])
+	check(town.rampart() == null, "it can be taken down")
+
+
+func test_raiders_break_the_gate_and_people_mend_it() -> void:
+	var sim := _open_town(1)
+	var wall := _wall_beside(sim)
+	check(wall != null and sim.ramparts.is_standing(), "a wall")
+	if wall == null:
+		return
+	var front := Vector2i(Ramparts.place_of(wall, Vector2(3, 9)).round())
+	var back := Vector2i(Ramparts.place_of(wall, Vector2(0, -6)).round())
+	check(sim.ramparts.faces(front) and not sim.ramparts.faces(back), "it knows its front")
+	sim.raids.send(Foe.Kind.BANDIT, 3)
+	check(sim.raids.foes.size() == 3, "raiders")
+	for enemy in sim.raids.foes:
+		enemy.position = front
+		enemy.previous_position = enemy.position
+		enemy.path.clear()
+		enemy.health = 50.0
+	var hits := [0]
+	var shots := [0]
+	sim.ramparts.gate_struck.connect(func(_enemy: Foe) -> void: hits[0] += 1)
+	sim.battle.tower_shot.connect(func(tower: Building, _enemy: Foe, _is_hit: bool) -> void: shots[0] += int(tower == wall))
+	# ประตูหินรับโจรสามคนได้จนพวกมันถอดใจ จึงเริ่มจากประตูที่ถูกตีมาแล้ว
+	sim.ramparts.gate = 0.3
+	var was_inside := false
+	for i in 2600:
+		sim.tick()
+		was_inside = was_inside or sim.ramparts.gate > 0.0 and sim.raids.foes.any(func(enemy: Foe) -> bool: return Ramparts.inside(wall, enemy.position).y < 0.0)
+		if sim.ramparts.gate <= 0.0:
+			break
+	check(hits[0] > 3 and shots[0] > 3, "they beat on the gate (%d) under arrows (%d)" % [hits[0], shots[0]])
+	check(sim.ramparts.gate <= 0.0 and not was_inside, "nobody is in before the gate falls")
+	check(sim.ramparts.gate_state() == Ramparts.Gate.BROKEN, "and it is broken")
+	_wait_for(sim, 900, func() -> bool: return sim.raids.foes.any(func(enemy: Foe) -> bool: return Ramparts.inside(wall, enemy.position).y < 0.0))
+	check(sim.raids.foes.any(func(enemy: Foe) -> bool: return Ramparts.inside(wall, enemy.position).y < 0.0), "then they come in")
+	for enemy: Foe in sim.raids.foes.duplicate():
+		sim.raids.hurt(enemy, 99.0)
+	for i in Ramparts.CHECK_TICKS * 2:
+		sim.tick()
+	check(wall.is_mending and wall.is_open(), "people set out to mend it")
+	var copy := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(copy.town.rampart().is_mending and copy.ramparts.gate == sim.ramparts.gate, "and that is saved")
+	_wait_for(sim, 6000, func() -> bool: return sim.ramparts.gate >= 1.0)
+	check(sim.ramparts.gate >= 1.0 and wall.is_done() and sim.ramparts.was_mended, "the gate is whole again")
+	check(sim.ramparts.gate_state() == Ramparts.Gate.OPEN, "and stands open")
+
+
+func test_most_raids_come_to_the_front_of_the_wall() -> void:
+	var sim := _open_town(1)
+	var wall := _wall_beside(sim)
+	var ahead := 0
+	for i in 60:
+		sim.raids.foes.clear()
+		if sim.raids.send(Foe.Kind.BANDIT, 1):
+			ahead += int(sim.ramparts.faces(sim.raids.foes[0].position))
+	sim.raids.foes.clear()
+	check(wall != null and ahead >= 36 and ahead < 60, "%d of 60 come to the front" % ahead)
+	var pack := Pack.new()
+	pack.id = 77
+	pack.count = 3
+	pack.spot = Vector2i(Ramparts.place_of(wall, Vector2(-4, 15)).round())
+	sim.packs.packs.append(pack)
+	for i in Ramparts.CHECK_TICKS + 1:
+		sim.ramparts.tick(i)
+	check(pack.seen, "the lookout reports a pack far from the wall")

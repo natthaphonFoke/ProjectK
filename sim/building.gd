@@ -62,6 +62,10 @@ var level := BuildingLevels.LAST
 var is_rising := false
 ## เพิ่งเปลี่ยนเลเวลเสร็จ Uplift อ่านแล้วล้าง ไม่ต้องบันทึก
 var was_raised := false
+## กำลังซ่อมส่วนที่พัง ยังใช้งานได้ระหว่างนั้น (Ramparts)
+var is_mending := false
+## ช่องใต้ซุ้มประตูกำแพง คนและถนนผ่านได้ จึงไม่อยู่ใน cells()
+var passage: Array[Vector2i] = []
 
 
 var _cells: Array[Vector2i] = []
@@ -81,14 +85,21 @@ func progress() -> float:
 
 
 func labor_total() -> float:
+	if is_mending:
+		return Ramparts.MEND_LABOR
 	if is_rising:
-		return BuildingLevels.raise_labor(type, level, level + 1)
-	return 0.0 if is_tent else BuildingTypes.HOME_LABOR[area()] if in_quarter else BuildingLevels.labor(type, level)
+		return BuildingLevels.raise_labor(type, level, level + 1) * scale()
+	return 0.0 if is_tent else BuildingTypes.HOME_LABOR[area()] if in_quarter else BuildingLevels.labor(type, level) * scale()
+
+
+## ราคาและแรงงานเทียบกับขนาดปกติ กำแพงคิดตามความยาว
+func scale() -> float:
+	return extent.x / float(BuildingTypes.WALL_USUAL) if type == BuildingTypes.RAMPART and extent else 1.0
 
 
 ## ใช้งานได้แล้ว บ้านที่กำลังต่อเติมคนยังอยู่ได้
 func is_open() -> bool:
-	return is_done() or kept > 0 or is_rising
+	return is_done() or kept > 0 or is_rising or is_mending
 
 
 ## วางอิสระ size คือกว้างและลึกเมื่อมองจากหน้าบ้าน
@@ -101,6 +112,14 @@ func set_free(at: Vector2, towards: float) -> void:
 	turned = facing
 	_cells = Plot.cells_of(spot, Vector2(front()), heading)
 	_beside = Plot.cells_of(spot, Vector2(front()), heading, Town.NEXT_TO).filter(func(cell: Vector2i) -> bool: return cell not in _cells)
+	if type == BuildingTypes.RAMPART:
+		var is_way := func(cell: Vector2i) -> bool: return absf(Plot.inside(cell, spot, heading).x) <= BuildingTypes.WALL_WAY
+		passage = _cells.filter(is_way)
+		_cells = _cells.filter(func(cell: Vector2i) -> bool: return not is_way.call(cell))
+		# กลางกำแพงคือช่องประตูซึ่งไม่ใช่ของกำแพง ใช้ช่องที่ใกล้ที่สุดเป็นช่องหลัก
+		for cell in _cells:
+			if origin in passage or spot.distance_squared_to(cell) < spot.distance_squared_to(origin):
+				origin = cell
 	_frame = Rect2i(origin, Vector2i.ONE)
 	for cell in _cells:
 		_frame = _frame.merge(Rect2i(cell, Vector2i.ONE))

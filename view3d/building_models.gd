@@ -156,6 +156,8 @@ static var _painted: Dictionary[String, ShaderMaterial] = {}
 ## หน้าบ้านหันไปทาง +Z จุดศูนย์กลางอยู่กลางที่ดิน
 ## site คือที่ตั้งของบ้านในย่าน บ้านต่อขึ้นจากชิ้นส่วนให้เข้ากับที่ตั้ง
 static func create(building: Building, tier := 0, site: HomeSite = null) -> Node3D:
+	if building.type == BuildingTypes.RAMPART:
+		return RampartModel.create(building)
 	# อาคารรุ่นหลังมีแต่แบบภาพวาด
 	if Look.painted or not (MODELS.has(building.type) or building.type == BuildingTypes.COTTAGE):
 		return _create_painted(building, tier, site)
@@ -243,6 +245,8 @@ static func feet(building: Building, tier: int, site: HomeSite) -> Array[Transfo
 	var found: Array[Transform2D] = []
 	if building.type in OPEN_YARDS or (building.is_merged() and not building.is_block_anchor()):
 		return found
+	if building.type == BuildingTypes.RAMPART:
+		return RampartModel.feet(building)
 	var middle := Grid3D.rect_center(building.block) if building.is_merged() else Grid3D.to_world(building.middle())
 	var place := Transform3D(Basis(Vector3.UP, building.yaw()), middle)
 	if site:

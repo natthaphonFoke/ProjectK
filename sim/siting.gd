@@ -12,6 +12,23 @@ const STEP := 0.1
 const EVEN := 0.5
 
 
+## กำแพงหน้าเมืองตรงจุดนี้ ไม่ได้หมุนเองก็หันหลังให้เมือง aim เป็น NAN คือหันเอง
+static func wall_at(town: Town, point: Vector2, aim: float) -> Building:
+	var away := point - Vector2(town.world.heart)
+	return town.plan_free(BuildingTypes.RAMPART, point, Plot.heading_to(away) if is_nan(aim) else aim)
+
+
+## กำแพงจากจุดที่กดถึงจุดที่ปล่อย ยาวเต็มช่อง ปลายที่กดอยู่ที่เดิม
+static func wall_between(town: Town, from: Vector2, to: Vector2, is_flipped: bool) -> Building:
+	var way := (to - from).normalized()
+	var length := clampi(roundi(from.distance_to(to)), BuildingTypes.WALL_LENGTHS.x, BuildingTypes.WALL_LENGTHS.y)
+	var middle := from + way * length / 2.0
+	var out := way.orthogonal()
+	if (out.dot(middle - Vector2(town.world.heart)) < 0.0) != is_flipped:
+		out = -out
+	return town.plan_free(BuildingTypes.RAMPART, middle, Plot.heading_to(out), length)
+
+
 ## จุดบนแนวกลางถนนที่ใกล้ที่สุด {at, along} ว่างถ้าไม่มีในระยะ
 static func nearest_road(town: Town, point: Vector2, reach: float) -> Dictionary:
 	var shape := town.road_shape()

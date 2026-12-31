@@ -44,6 +44,9 @@ var _roof := 0.0
 var _half := Vector2.ONE
 var _crops: Array[MultiMeshInstance3D] = []
 var _drawn_ready := -1
+## ประตูกำแพงตอนนี้ และแถบความแข็งแรงตอนถูกตี
+var _gate := Ramparts.Gate.OPEN
+var _gate_bar: HealthBar
 
 
 static func title_of(target: Building) -> String:
@@ -80,7 +83,7 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 		_level = building.level
 		_site_key = site_key
 		_front = front
-		_model = BuildingModels.create(building, tier, site)
+		_model = RampartModel.create(building, _gate) if building.type == BuildingTypes.RAMPART else BuildingModels.create(building, tier, site)
 		_turning.assign(["Sails", "Wheel"].map(_model.get_node_or_null).filter(func(part: Node) -> bool: return part != null))
 		add_child(_model)
 		_roof = 0.0
@@ -95,6 +98,8 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 		if building.type == BuildingTypes.FOUNTAIN and building.is_done():
 			_spray()
 	_model.rotation.y = building.yaw()
+	if building.type == BuildingTypes.RAMPART:
+		RampartModel.settle(_model, building)
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
 		mesh.material_overlay = null if building.on_road or building.is_tent or not building.is_done() else _overlay()
 	var half := (Vector2(rect.size) if building.is_merged() else Vector2(front)) * Grid3D.CELL / 2.0
@@ -122,6 +127,21 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 		add_child(shine)
 
 
+## บานประตูกำแพงและแถบความแข็งแรง แถบเห็นเฉพาะตอนถูกตี
+func show_gate(gate: Ramparts.Gate, part: float, is_attacked: bool) -> void:
+	if gate != _gate:
+		_gate = gate
+		RampartModel.show_gate(_model, building, gate)
+	if _gate_bar == null:
+		_gate_bar = HealthBar.new(RampartModel.BAR_TOP)
+		_gate_bar.scale = Vector3.ONE * 2.4
+		add_child(_gate_bar)
+	if is_attacked and part < 1.0:
+		_gate_bar.show_part(part, HealthBar.PEOPLE if part > 0.4 else HealthBar.HELP)
+	else:
+		_gate_bar.hide()
+
+
 ## จุดนี้อยู่ในตัวอาคารไหม หลังคาลาดลงหาชายคา จึงนับเต็มที่แค่ช่วงผนัง
 func holds(point: Vector3) -> bool:
 	var at := (point - position) * Basis(Vector3.UP, _model.rotation.y)
@@ -146,13 +166,20 @@ func _set_up_site(rect: Rect2i) -> void:
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
 		_site_height = maxf(_site_height, mesh.mesh.get_aabb().end.y)
 		# กำลังเปลี่ยนเลเวล หลังเดิมยังอยู่ครบในนั่งร้าน
-		if mesh.material_override is ShaderMaterial and Look.painted and not building.is_rising:
+		if mesh.material_override is ShaderMaterial and Look.painted and not building.is_open():
 			mesh.material_override = mesh.material_override.duplicate()
 			_site_paint.append(mesh.material_override)
 	var wide := Vector2(building.front() if building.is_free else rect.size) / 2.0
 	var turned := Basis(Vector3.UP, building.yaw() if building.is_free else 0.0)
-	_scaffold = Look.scatter_mesh(self, BuildingModels.thing(&"scaffold"), [Transform3D(turned * Basis.from_scale(Vector3(wide.x, maxf(_site_height / 3.0, 0.8), wide.y)), Vector3.ZERO)] as Array[Transform3D],
-		[Color.WHITE] as Array[Color], BuildingModels.thing_material())
+	var frames: Array[Transform3D] = [Transform3D(turned * Basis.from_scale(Vector3(wide.x, maxf(_site_height / 3.0, 0.8), wide.y)), Vector3.ZERO)]
+	if building.type == BuildingTypes.RAMPART:
+		frames.clear()
+		for frame in RampartModel.scaffolds(building):
+			frames.append(Transform3D(turned * Basis.from_scale(Vector3(frame[1], frame[2] / 3.0, 1.3)), turned * Vector3(frame[0], 0, 0)))
+	var tints: Array[Color] = []
+	tints.resize(frames.size())
+	tints.fill(Color.WHITE)
+	_scaffold = Look.scatter_mesh(self, BuildingModels.thing(&"scaffold"), frames, tints, BuildingModels.thing_material())
 	_show_progress()
 
 
@@ -160,7 +187,7 @@ func _set_up_site(rect: Rect2i) -> void:
 func show_clearing(is_waiting: bool) -> void:
 	if _scaffold:
 		_scaffold.scale.y = 0.2 if is_waiting else 1.0
-	if _model and not building.is_done() and not building.is_rising:
+	if _model and not building.is_open():
 		_model.visible = not is_waiting
 
 
@@ -168,7 +195,7 @@ func _show_progress() -> void:
 	for paint in _site_paint:
 		paint.set_shader_parameter(&"stands_on", position.y)
 		paint.set_shader_parameter(&"built_to", lerpf(0.25, _site_height + 0.4, building.progress()))
-	if _site_paint.is_empty() and not building.is_rising:
+	if _site_paint.is_empty() and not building.is_open():
 		_model.scale.y = lerpf(0.08, 1.0, building.progress())
 
 

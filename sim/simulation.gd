@@ -101,6 +101,7 @@ var groves: Groves
 var siege: Siege
 var requests: Requests
 var ruins: Ruins
+var ramparts: Ramparts
 var skies: Skies
 var water: Water
 var initiatives: Initiatives
@@ -246,6 +247,7 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	sickness = Sickness.new(self)
 	fires = Fires.new(self)
 	shifts = Shifts.new(self)
+	ramparts = Ramparts.new(self)
 	discipline = Discipline.new(self)
 	_needs.discipline = discipline
 	neighbors.discipline = discipline
@@ -376,7 +378,7 @@ func tick() -> void:
 		leases.end_day()
 		growth.end_day(lived_in)
 		if town.sites().size() > before:
-			_call_builders()
+			call_builders()
 	if ticks % Jobs.CHECK_TICKS == 0:
 		jobs.update()
 	if ticks % roundi(DAY_SECONDS / STEP) == roundi(fposmod(Jobs.MORNING - START_HOUR, 24.0) / 24.0 * DAY_SECONDS / STEP):
@@ -401,6 +403,7 @@ func tick() -> void:
 	elder.tick(ticks)
 	packs.tick(ticks)
 	lookouts.tick(ticks)
+	ramparts.tick(ticks)
 	raids.tick(ticks, STEP)
 	trade.tick(ticks, STEP, raids.is_calm())
 	expeditions.tick(ticks, STEP)
@@ -638,7 +641,7 @@ func to_data() -> Dictionary:
 		"region": region.to_data(), "trade": trade.to_data(), "expeditions": expeditions.to_data(),
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
-		"packs": packs.to_data(), "initiatives": initiatives.to_data(), "notices": notices.to_data(), "fitness": fitness.to_data(), "potions": potions.to_data(), "medicine": medicine.to_data(), "unlocks": unlocks.to_data(), "guild": guild.to_data(), "duels": duels.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(), "sagas": sagas.to_data(),
+		"packs": packs.to_data(), "ramparts": ramparts.to_data(), "initiatives": initiatives.to_data(), "notices": notices.to_data(), "fitness": fitness.to_data(), "potions": potions.to_data(), "medicine": medicine.to_data(), "unlocks": unlocks.to_data(), "guild": guild.to_data(), "duels": duels.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(), "sagas": sagas.to_data(),
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -697,6 +700,7 @@ static func from_data(data: Dictionary) -> Simulation:
 	sim.wages.load_data(data.get("wages", {}))
 	sim.works.load_data(data.get("works", {}))
 	sim.packs.load_data(data.get("packs", {}))
+	sim.ramparts.load_data(data.get("ramparts", {}))
 	sim.initiatives.load_data(data.get("initiatives", {}), sim.ticks)
 	sim.notices.load_data(data.get("notices", {}))
 	sim.fitness.load_data(data.get("fitness", {}))
@@ -754,15 +758,15 @@ func gather_for(cost: Dictionary[int, int]) -> Dictionary[int, int]:
 func build(type: StringName, origin: Vector2i, turned := -1) -> Building:
 	var site := town.place_site(type, origin, turned)
 	if site:
-		_call_builders()
+		call_builders()
 	return site
 
 
 ## วางตรงไหนและเอียงเท่าไรก็ได้
-func build_free(type: StringName, at: Vector2, heading: float) -> Building:
-	var site := town.place_free(type, at, heading, BuildingTypes.LABOR.get(type, 0.0))
+func build_free(type: StringName, at: Vector2, heading: float, length := 0) -> Building:
+	var site := town.place_free(type, at, heading, BuildingTypes.LABOR.get(type, 0.0), length)
 	if site:
-		_call_builders()
+		call_builders()
 	return site
 
 
@@ -778,7 +782,7 @@ func paint_homes(cells: Array[Vector2i]) -> Array[Vector2i]:
 	var trees := added.filter(func(cell: Vector2i) -> bool: return world.terrain_at(cell) == WorldMap.Terrain.FOREST)
 	clearing.forget()
 	if clearing.enabled:
-		_call_builders()
+		call_builders()
 	elif not trees.is_empty():
 		zones.mark_cells(trees)
 	return added
@@ -793,11 +797,11 @@ func _grow_homes() -> void:
 	var before := town.sites().size()
 	town.grow_homes()
 	if town.sites().size() > before:
-		_call_builders()
+		call_builders()
 
 
 ## คนที่ว่างอยู่มาช่วยสร้างทันที
-func _call_builders() -> void:
+func call_builders() -> void:
 	for villager in villagers:
 		if villager.task == Villager.Task.NONE or villager.task in Leisure.TASKS:
 			villager.drop_task()
@@ -810,7 +814,7 @@ func move_site(site: Building, at: Vector2, heading: float) -> bool:
 	for villager in villagers:
 		if villager.task in Construction.TASKS and villager.work_building == site.id:
 			villager.drop_task()
-	_call_builders()
+	call_builders()
 	return true
 
 

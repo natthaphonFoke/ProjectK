@@ -26,13 +26,13 @@ func tick(now: int) -> void:
 	var town := _sim.town
 	if not town.has_levels or now % CHECK_TICKS != 0 or not _sim.raids.is_calm():
 		return
-	if town.buildings.values().any(func(building: Building) -> bool: return building.is_rising):
+	if town.buildings.values().any(func(building: Building) -> bool: return building.is_rising or building.is_mending):
 		return
 	var next := next_up()
 	if next == null:
 		return
 	var is_hall := next.type == BuildingTypes.TOWN_HALL
-	var cost := BuildingLevels.raise_cost(next.type, next.level, next.level + 1)
+	var cost := town.raise_cost_of(next)
 	for kind in cost:
 		if town.stock.amount(kind) < cost[kind] + (0 if is_hall else LEFT_OVER) + town.quarter.reserve.get(kind, 0):
 			town.stock.request(kind)

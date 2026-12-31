@@ -7,6 +7,8 @@ extends RefCounted
 ## ของทุกอย่างในฉากได้ความสูงจาก Grid3D.to_world() ซึ่งอ่านจากที่นี่
 
 ## ต้องตรงกับ floor_at() ใน painted/grass.gdshader
+## ลานราบใต้ประตูกำแพง ครึ่งความกว้าง (ช่อง)
+const GATE_LOT := 2.2
 const AGE_AREA := 8.0
 const STEPS := 4
 ## ปรับที่ดินช่องหนึ่งแล้วพื้นรอบๆ เปลี่ยนไปไม่ไกลกว่านี้ (B-spline ถึงสองช่อง)
@@ -281,6 +283,9 @@ func _find_lots() -> Array[Vector2i]:
 		if _town.site_of(building):
 			continue
 		var cells := building.cells()
+		if building.type == BuildingTypes.RAMPART:
+			# แนวยาวยืนตามพื้น ราบเฉพาะใต้ประตู
+			cells = building.passage + cells.filter(func(cell: Vector2i) -> bool: return absf(Ramparts.inside(building, cell).x) <= GATE_LOT)
 		var sum := 0.0
 		for cell in cells:
 			sum += _roll_at((cell.y * STEPS + STEPS / 2) * _across + cell.x * STEPS + STEPS / 2, _lifts[cell.y * _size.x + cell.x])

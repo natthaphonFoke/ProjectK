@@ -192,6 +192,9 @@ func _ready() -> void:
 		var causes := sim.memories.causes(villager).filter(func(cause: Dictionary) -> bool: return cause.effect < 0.0)
 		_messages.note("%s คิดจะย้ายออก" % villager.name, "%s ทุกข์ใจจนคิดจะย้ายออก%s" % [villager.name, " เพราะ" + causes[0].text if causes else ""], Kit.WARN))
 	sim.construction.finished.connect(func(building: Building) -> void:
+		if building.type == BuildingTypes.RAMPART and sim.ramparts.was_mended:
+			_messages.post("ซ่อมประตูกำแพงเสร็จแล้ว", Kit.GOOD, building.origin)
+			return
 		_messages.post("สร้าง%sเสร็จแล้ว" % BuildingTypes.NAMES[building.type], Kit.GOOD, building.origin, "built %s" % building.type, "สร้าง%sเสร็จ %%d หลัง" % BuildingTypes.NAMES[building.type]))
 	sim.hearth.went_cold.connect(func(people: int) -> void:
 		_messages.note("ไม้ไม่พอ คืนนี้หนาว %d คน" % people, "ไม้ไม่พอก่อไฟ คืนนี้มีคนนอนหนาว %d คน" % people, Kit.BLUE))
@@ -837,7 +840,7 @@ func _watch_fights() -> void:
 			_messages.note("%sอยู่นอกหมู่บ้าน" % many, "%sพักอยู่นอกหมู่บ้าน %sจะบุก" % [many, TeamPanel.time_left(sim)], Kit.WARN)
 			return
 		_speed_bar.slow_down()
-		_news.announce(Announcer.Kind.DANGER, "%s กลับมาแจ้งข่าว" % who.name if who else "พบรอยเท้านอกหมู่บ้าน", many, who)
+		_news.announce(Announcer.Kind.DANGER, "หอคอยสังเกตเห็นแต่ไกล" if sim.ramparts.sees(pack.spot) else "%s กลับมาแจ้งข่าว" % who.name if who else "พบรอยเท้านอกหมู่บ้าน", many, who)
 		_messages.note("%sอยู่นอกหมู่บ้าน" % many, "%sพักอยู่นอกหมู่บ้าน %sจะบุก กดที่ป้ายหน้าของมันเพื่อติดประกาศหาคนไปไล่" % [many, TeamPanel.time_left(sim)], Kit.BAD))
 
 
@@ -914,6 +917,8 @@ func _watch_raids() -> void:
 			"หมาป่ากำลังมา" if kind == Foe.Kind.WOLF else "หมู่บ้านถูกโจมตี")
 		_messages.post("ได้ยินเสียงหมาป่าหอนทาง%s" % side if kind == Foe.Kind.WOLF
 			else "%s %d %sกำลังมาทาง%s!" % [Foe.NAMES[kind], count, "คน" if kind == Foe.Kind.BANDIT else "ตัว", side], Kit.BAD))
+	sim.ramparts.gate_fell.connect(func() -> void:
+		_messages.post("ประตูกำแพงพังแล้ว! พวกมันกำลังเข้ามา", Kit.BAD, Vector2i(sim.town.rampart().middle().round())))
 	sim.raids.spotted.connect(func(enemy: Foe) -> void:
 		if enemy.kind == Foe.Kind.THIEF:
 			_messages.post("มีคนเห็นหัวขโมย!", Kit.BAD))
@@ -1190,11 +1195,13 @@ func _update_info() -> void:
 		info += "\n" + Decor.NAMES[sim.town.decor_at(cell)]
 	var building := sim.town.building_at(cell)
 	if building and not building.is_done():
-		info += "\n%s%s %d%%" % ["กำลังต่อเติม" if building.is_open() else "กำลังสร้าง", sim.town.name_of(building), roundi(building.progress() * 100.0)]
-		if not building.is_rising:
+		info += "\n%s%s %d%%" % ["กำลังซ่อม" if building.is_mending else "กำลังต่อเติม" if building.is_open() else "กำลังสร้าง", sim.town.name_of(building), roundi(building.progress() * 100.0)]
+		if not building.is_open():
 			building = null
 	if building and not BuildingTypes.PRODUCES.has(building.type):
 		info += "\n" + sim.town.name_of(building)
+	if building and building.type == BuildingTypes.RAMPART:
+		info += "\n" + _gate_text(building)
 	if building and Shops.RECIPES.has(building.type):
 		info += "\nบนชั้นมี%s %d ชิ้น ชิ้นละ %d เหรียญ" % [Shops.WARES[building.type], int(building.ready), sim.shops.price_of(building.type)]
 		var staff: Array = sim.shops.staff_of(building.type).map(func(who: Villager) -> String: return who.name)
@@ -1237,6 +1244,13 @@ func _update_info() -> void:
 		info += "\n" + hint
 	_info.is_near = in_fog and _build.tool == BuildController.Tool.NONE and info.strip_edges().count("\n") == 0
 	_info.show_text(info.strip_edges(), _build.problem_text())
+
+
+func _gate_text(wall: Building) -> String:
+	var gate := "ประตูพัง ผ่านเข้าออกได้" if sim.ramparts.gate <= 0.0 else "ประตูแข็งแรง %d%%" % ceili(sim.ramparts.gate * 100.0)
+	if sim.ramparts.gate < 1.0 and wall.is_done():
+		gate += "\nชาวบ้านจะมาซ่อมเมื่อสงบ ใช้ %s" % Goods.describe(sim.ramparts.mend_cost())
+	return gate
 
 
 func _neighbors_text(house: Building) -> String:
