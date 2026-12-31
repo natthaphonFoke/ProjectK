@@ -208,7 +208,8 @@ func _is_mouth(point: Vector2, grow: float) -> bool:
 		for pair: Array in [[line.points[0], line.points[1]], [line.points[-1], line.points[-2]]]:
 			var out: Vector2 = ((pair[0] as Vector2) - pair[1]).normalized()
 			var off: Vector2 = point - pair[0]
-			if absf(off.dot(out) - grow) < 0.07 + grow and absf(off.dot(out.orthogonal())) < line.width / 2.0 - 0.1 + grow:
+			# ขอบที่ร่นเข้ามาจบตรงปลายเส้นพอดี ขอบที่ยื่นออกจบเลยปลายไป
+			if absf(off.dot(out) - maxf(grow, 0.0)) < 0.07 + maxf(grow, 0.0) and absf(off.dot(out.orthogonal())) < line.width / 2.0 - 0.1 + grow:
 				return true
 	return false
 

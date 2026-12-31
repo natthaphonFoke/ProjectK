@@ -5,9 +5,11 @@ extends RefCounted
 
 enum Kind { STREET, PLAZA, QUAY, BRIDGE, STONE_BRIDGE, PIER }
 enum Thing { FOUNTAIN, STALL, BENCH, TREE, STATUE, BED }
-## ผิวทางที่ผู้เล่นเลือก: ทางดินแคบพอดีตัวคน ทางกรวด และถนนปูหิน เพิ่มแบบใหม่ต่อท้ายเท่านั้น
+## ผิวทาง เพิ่มแบบใหม่ต่อท้ายเท่านั้น เมนูมีสี่แบบคือ LOGS PLANKS STEPS COBBLE ส่วน GRAVEL กับ BRICK มีเฉพาะเซฟเก่า
 enum Way { PATH, GRAVEL, COBBLE, LOGS, PLANKS, STEPS, BRICK }
-const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดินเล็ก", Way.GRAVEL: "ทางกรวด", Way.COBBLE: "ถนนหิน", Way.LOGS: "ทางดินขอบไม้", Way.PLANKS: "ทางเดินไม้", Way.STEPS: "ทางแผ่นหิน", Way.BRICK: "ถนนหินแผ่น"}
+const WAY_NAMES: Dictionary[Way, String] = {Way.PATH: "ทางดิน", Way.GRAVEL: "ทางหินฝังหญ้า", Way.COBBLE: "ถนนหินเมือง", Way.LOGS: "ทางขอบไม้", Way.PLANKS: "ทางขอนไม้", Way.STEPS: "ทางหินฝังหญ้า", Way.BRICK: "ถนนหินเมือง"}
+## ทางเก่าที่เลิกใช้หน้าตาเหมือนแบบใหม่ที่ใกล้สุด
+const LOOKS: Dictionary[Way, Way] = {Way.GRAVEL: Way.STEPS, Way.BRICK: Way.COBBLE}
 
 ## สะพานหินต้องข้ามน้ำไม่เกินกี่ช่อง และมีบ้านหรืออาคารใกล้ๆ กี่หลัง
 const STONE_SPAN := 3
@@ -33,6 +35,10 @@ static func lamp_cells(town: Town) -> Array[Vector2i]:
 		return posmod(cell.x + cell.y, LAMP_EVERY) == 0 and not town.street_things().has(cell) and not town.is_stairs(cell) \
 			and Town.NEIGHBORS.any(func(side: Vector2i) -> bool: return not town.has_road(cell + side)) \
 			and Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(LAMP_NEAR)).any(func(near: Vector2i) -> bool: return town.building_at(near) != null))
+
+
+static func look_of(way: Way) -> Way:
+	return LOOKS.get(way, way)
 
 
 static func kinds(town: Town) -> Dictionary[Vector2i, Kind]:

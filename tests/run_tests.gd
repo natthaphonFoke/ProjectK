@@ -5563,46 +5563,30 @@ func test_hunting_grounds_are_painted_and_shared() -> void:
 	check(sim.hunting.is_empty() and is_equal_approx(hut.efficiency, Production.hunting_efficiency(sim.world, hut.footprint())), "back to the wood around the hut")
 
 
-## รอยที่คนเดินบ่อยและยาวพอ ชาวบ้านขอปู กลางเมืองเป็นหิน ริมน้ำเป็นไม้ ไม่ถี่ และไม่ทับที่ระบายบ้าน
-func test_worn_trails_are_asked_to_be_paved() -> void:
-	var sim := _village()
+## รอยเดินเป็นทางดินเองและไม่มีใครขอปู บ้านที่ไม่ติดถนนได้ทางดินเองโดยไม่เสียของ และไม่กลายเป็นหินตอนเมืองขึ้นยุค
+func test_paths_come_by_themselves() -> void:
+	var sim := Simulation.new(Vector2i(40, 40), 1)
 	var town := sim.town
-	var from := Town.NOWHERE
-	for road: Vector2i in town.main_roads():
-		for step in Town.NEIGHBORS:
-			var line := range(1, 13).map(func(i: int) -> Vector2i: return road + step * i)
-			if line.all(func(cell: Vector2i) -> bool: return sim.world.in_bounds(cell) and town.building_at(cell) == null and not town.has_road(cell)):
-				from = road
-				var cells: Array[Vector2i] = []
-				cells.assign(line)
-				for cell in Town.cells_in(Rect2i(cells[0], Vector2i.ONE).expand(cells[-1]).grow(3)):
-					if sim.world.in_bounds(cell) and town.building_at(cell) == null and not town.has_road(cell):
-						sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
-				town.quarter.lift(cells)
-				check(sim.initiatives.worn_ways().is_empty(), "no trail, nothing to pave")
-				for i in 60:
-					for cell in cells:
-						town.trails.step(i, Vector2(cell), town.is_soft)
-						town.trails.step(i, Vector2(cell) + Vector2(step) * 0.4, town.is_soft)
-				break
-		if from != Town.NOWHERE:
-			break
-	check(from != Town.NOWHERE, "a place for a trail")
-	var ways := sim.initiatives.worn_ways()
-	check(ways.size() == 1 and ways[0].size() >= Initiatives.TRAIL_STEPS.x, "one long trail: %s" % [ways])
-	if ways.is_empty():
-		return
-	var item := sim.initiatives._propose_paving()
-	check(item.get("target") == Initiatives.TRAIL_TARGET and int(item.way) in [Streets.Way.STEPS, Streets.Way.COBBLE, Streets.Way.PLANKS, Streets.Way.LOGS], "wood or stone")
-	var far: Vector2i = ways[0][ways[0].size() / 2]
-	town.quarter.paint([far] as Array[Vector2i])
-	check(sim.initiatives.worn_ways().all(func(path: Array) -> bool: return far not in path), "not over the land painted for homes")
-	town.quarter.lift([far] as Array[Vector2i])
-	sim.initiatives.pending = sim.initiatives._propose_paving()
-	var path: Array = sim.initiatives.pending.path
-	check(sim.initiatives.approve(), "paved")
-	check(path.all(func(cell: Vector2i) -> bool: return town.has_road(cell)), "the trail is a road now")
-	check(sim.initiatives._propose_paving().is_empty(), "and nobody asks again the same day")
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	town.stock.add(Goods.Kind.WOOD, 200)
+	town.stock.add(Goods.Kind.STONE, 200)
+	sim.initiatives.enabled = true
+	var c := sim.world.size / 2
+	var home := town.place_building(BuildingTypes.COTTAGE, c + Vector2i(7, 1))
+	town.finish(home)
+	var before := town.stock.amount(Goods.Kind.WOOD) + town.stock.amount(Goods.Kind.STONE)
+	check(sim.initiatives._propose_road().is_empty(), "nobody asks for a dirt path")
+	sim.initiatives.tick(Initiatives.CLEAR_TICKS, Simulation.STEP)
+	check(home.on_road and sim.initiatives.pending.is_empty(), "the path is there unasked")
+	check(town.stock.amount(Goods.Kind.WOOD) + town.stock.amount(Goods.Kind.STONE) == before, "and it is free")
+	town.era = 1
+	check(town.road_cells().all(func(cell: Vector2i) -> bool: return town.way_of(cell) == Streets.Way.PATH), "still dirt in a town")
+	check(sim.initiatives.clear_paths() == 0, "once is enough")
+	var data := sim.initiatives.to_data()
+	data["pending"] = {"kind": Initiatives.Kind.ROAD, "who": 1, "target": &"trail", "path": [c], "way": 5, "cost": {}, "time_left": 5.0}
+	sim.initiatives.load_data(data, 0)
+	check(sim.initiatives.pending.is_empty(), "an old request to pave a trail is dropped")
 
 
 ## ผลจากลองเล่นยาว: ค่ายไม่มีทางก็หาที่ตั้งร้านหมอได้ หัวหน้าไม่ปลุกกลางดึก ใบล่าไม่แพงเกินเงินเมือง และคนลงชื่อให้เหตุผลที่ไปจริง
@@ -6357,8 +6341,8 @@ func test_stepping_stones_and_brick_road() -> void:
 	var brick_dot := Vector2i(paint._dot(Vector2(7, 12)).round())
 	var sc := img.get_pixelv(step_dot)
 	var bc := img.get_pixelv(brick_dot)
-	check(sc.r > 0.5 and sc.b > 0.9 and sc.a < 0.1, "RoadPaint encodes STEPS in blue channel")
-	check(bc.r > 0.5 and bc.a > 0.9 and bc.b < 0.1, "RoadPaint encodes BRICK in alpha channel")
+	check(sc.r > 0.5 and sc.b > 0.9 and sc.g < 0.1, "RoadPaint encodes STEPS in blue channel")
+	check(bc.r > 0.5 and bc.g > 0.9 and bc.b < 0.1, "an old flagstone road is painted as the town street")
 	# บันทึกและโหลดกลับมาเหมือนเดิม
 	var copy := Town.new(world)
 	copy.load_data(town.to_data())
@@ -6413,12 +6397,9 @@ func test_villager_initiatives() -> void:
 	town.place_road([Vector2i(c.x, c.y + 2), Vector2i(c.x + 1, c.y + 2), Vector2i(c.x + 2, c.y + 2)] as Array[Vector2i])
 	var lone := town.place_building(BuildingTypes.COTTAGE, Vector2i(c.x + 6, c.y + 2))
 	check(lone != null and not lone.on_road, "isolated cottage starts off-road")
-	# ชาวบ้านต้องตรวจเจอว่าบ้านไม่ติดถนน เสนอปูถนนเชื่อมพร้อมเหตุผล และลงมือเองเมื่อครบเวลาในโหมดอัตโนมัติ
-	check(sim.initiatives.propose_now(), "villager proposes a road for off-road cottage")
-	check(int(sim.initiatives.pending.kind) == Initiatives.Kind.ROAD and str(sim.initiatives.pending.reason) != "", "road proposal includes clear Thai reason")
-	sim.initiatives.pending.time_left = 0.05
-	sim.initiatives.tick(sim.ticks + 1, 0.1)
-	check(lone.on_road, "autonomous villager builds road to connect off-road cottage")
+	# ชาวบ้านถางทางดินไปหาบ้านที่ไม่ติดถนนเอง ไม่ต้องขอ
+	sim.initiatives.tick(Initiatives.CLEAR_TICKS, 0.1)
+	check(lone.on_road, "villagers clear a path to an off-road cottage")
 	# ทดสอบการห้าม (veto) และการบันทึก/โหลด
 	var farm := town.place_building(BuildingTypes.FARM, Vector2i(c.x - 5, c.y + 2))
 	town.place_road([Vector2i(c.x - 1, c.y + 2), Vector2i(c.x - 2, c.y + 2)] as Array[Vector2i])
@@ -6877,18 +6858,18 @@ func test_player_paints_trees() -> void:
 	build.free()
 
 
-## หมวดทางเดินมีให้เลือกไม่กี่อย่าง ขนาดเปลี่ยนด้วย R ทางแบบอื่นยังอยู่ใต้ปุ่มเดียว
+## หมวดทางเดินมีสี่แบบ ทางดินเกิดเองจึงไม่มีในเมนู ขนาดเปลี่ยนด้วย R
 func test_the_road_menu_is_short() -> void:
-	check(BuildBar.MAIN_ROADS.map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.PLANKS, Streets.Way.COBBLE], "dirt, wood and stone come first")
-	var reached := BuildBar.MAIN_ROADS + BuildBar.MORE_ROADS + BuildController.STONE_SIZES
-	check(range(BuildController.ROADS.size()).all(func(i: int) -> bool: return i in reached), "every road can still be reached")
+	check(BuildBar.MAIN_ROADS.map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.LOGS, Streets.Way.PLANKS, Streets.Way.STEPS, Streets.Way.COBBLE], "wood edge, half logs, stones in grass, town street")
+	for way: Streets.Way in Streets.LOOKS:
+		check(GroundView.WAYS[way] == GroundView.WAYS[Streets.look_of(way)], "an old road looks like the new one")
 	var build := BuildController.new()
 	build.sim = Simulation.new(Vector2i(40, 40), 3)
 	build.pick = func() -> Vector2i: return Vector2i(5, 5)
 	var key := InputEventKey.new()
 	key.pressed = true
 	key.physical_keycode = KEY_R
-	for wanted: Array in [[0, 1.0, 1], [6, 0.9, 1], [3, 1.0, 1]]:
+	for wanted: Array in [[1, 1.0, 1], [6, 0.9, 1], [3, 1.0, 1]]:
 		build.road_size = 1
 		build.select_road(wanted[0])
 		check(is_equal_approx(build.line_width, wanted[1]) and build.road_width == wanted[2], "road %d starts narrow" % wanted[0])
@@ -7333,8 +7314,7 @@ func test_people_lay_the_first_road_themselves() -> void:
 			if sim.initiatives._shortest_road_to_network(home).is_empty():
 				sim.town.demolish(cell)
 				home = null
-	check(home != null and sim.initiatives.propose_now() and int(sim.initiatives.pending.kind) == Initiatives.Kind.ROAD, "they ask for a road")
-	check(sim.initiatives._execute(true) and sim.town.buildings[home.id].on_road, "and lay it up to the hall")
+	check(home != null and sim.initiatives.clear_paths() == 1 and sim.town.buildings[home.id].on_road, "a path up to the hall")
 
 
 func test_survivors_found_a_new_town() -> void:

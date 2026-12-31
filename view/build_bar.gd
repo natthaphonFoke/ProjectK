@@ -16,20 +16,19 @@ const LIFT := 26.0
 const EDGE_GAP := 12.0
 ## ชื่อหมวด ภาพ และสิ่งที่อยู่ในหมวด ตัวเลขคือเครื่องมือ ชื่อคืออาคารหรือของตกแต่ง หมวดแรกมีทางเดินนำหน้า (MAIN_ROADS)
 const GROUPS: Array[Array] = [
-	["ทางเดินและต้นไม้", &"road", [BuildController.Tool.TREES]],
+	["ทางเดิน", &"road", []],
 	["บ้านเมือง", &"homes", [BuildController.Tool.HOMES, BuildController.Tool.UPGRADE, Decor.WELL, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.TRAINING_YARD]],
 	["ไม้และหิน", &"wood", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.MINE]],
 	["อาหารและงานช่าง", &"wheat", [BuildController.Tool.WORKS, BuildingTypes.FARM, BuildingTypes.HUNTER, BuildController.Tool.HUNT, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
 	["ร้านและเมืองใหญ่", &"city", [BuildingTypes.KITCHEN, BuildingTypes.CARVER, BuildingTypes.TAILOR, BuildingTypes.ARMORY, BuildingTypes.HERBALIST, BuildingTypes.INFIRMARY, BuildingTypes.BELL_HALL, BuildingTypes.GUARD_HALL, BuildingTypes.GUILD_HALL, BuildingTypes.SCHOOL, BuildingTypes.CHAPEL, BuildingTypes.FOUNTAIN, BuildingTypes.THEATER, BuildingTypes.WATCHTOWER, BuildingTypes.CASTLE]],
 	["ปรับที่ดิน", &"land", [BuildController.Tool.RAISE, BuildController.Tool.LOWER, BuildController.Tool.DIG, BuildController.Tool.FILL]],
-	["ตกแต่ง", &"decor", [Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.STATUE, Decor.FENCE_WOOD, Decor.FENCE_STONE, Decor.PLANTER, Decor.VEGETABLES, Decor.WATTLE_GARDEN, Decor.NOTICE_BOARD, Decor.MARKET_STALL, Decor.FESTIVAL_ARCH, Decor.CAMPFIRE, Decor.HERO_STATUE, Decor.ROSE_ARCH, Decor.SIGNPOST, Decor.BARRELS, Decor.BEEHIVE, Decor.LAUNDRY, Decor.FIREWOOD, Decor.CRATES, Decor.WAGON]],
+	["ต้นไม้และของตกแต่ง", &"decor", [BuildController.Tool.TREES, Decor.FLOWERS, Decor.TREE, Decor.SEAT, Decor.LAMP, Decor.TOPIARY, Decor.BANNER, Decor.STATUE, Decor.FENCE_WOOD, Decor.FENCE_STONE, Decor.PLANTER, Decor.VEGETABLES, Decor.WATTLE_GARDEN, Decor.NOTICE_BOARD, Decor.MARKET_STALL, Decor.FESTIVAL_ARCH, Decor.CAMPFIRE, Decor.HERO_STATUE, Decor.ROSE_ARCH, Decor.SIGNPOST, Decor.BARRELS, Decor.BEEHIVE, Decor.LAUNDRY, Decor.FIREWOOD, Decor.CRATES, Decor.WAGON]],
 	["ของขวัญจากเมืองพี่เมืองน้อง", &"gift", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
 ]
 ## ชื่อสั้นใต้วงของแต่ละทาง
-const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางขอบไม้", "ทางกรวด", "ถนนหิน", "ถนนใหญ่", "ลานหิน", "ทางเดินไม้", "ทางแผ่นหิน", "หินแผ่น"]
-## ทางที่เห็นทันที ทางที่เหลืออยู่ใต้ปุ่มแบบอื่น ถนนใหญ่กับลานหินไม่มีวงของตัวเอง เพราะเป็นขนาดของถนนหิน (R)
-const MAIN_ROADS: Array[int] = [0, 6, 3]
-const MORE_ROADS: Array[int] = [1, 2, 7, 8]
+const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางขอบไม้", "หินฝังหญ้า", "ถนนหิน", "ถนนใหญ่", "ลานหิน", "ทางขอนไม้", "หินฝังหญ้า", "ถนนหิน"]
+## ทางที่เลือกวางได้ ทางดินเกิดเองจากคนเดิน ถนนใหญ่กับลานหินเป็นขนาดของถนนหิน (R) ที่เหลือใน ROADS เป็นทางของเซฟเก่า
+const MAIN_ROADS: Array[int] = [1, 6, 7, 3]
 const TREES_HINT := "กดค้างแล้วลากเพื่อปลูกต้นไม้ ไม่เสียของ แต่ตัดแล้วได้ไม้น้อยกว่าป่าเดิม\nกด R เปลี่ยนขนาด, Shift ค้างเพื่อถอน"
 const HUNT_HINT := "กดค้างแล้วลากบนป่าให้พรานไปล่าตรงนั้น ป่า 40 ช่องต่อกระท่อมได้สัตว์เต็มที่\nหลายกระท่อมใช้เขตเดียวกันได้แต่แบ่งสัตว์กัน ตัดไม้ในเขตแล้วสัตว์ลดลง"
 const ROAD_HINT := "กดค้างแล้วลากเหมือนระบายสี\nกด R เปลี่ยนขนาด เล็ก กลาง ใหญ่"
@@ -64,9 +63,6 @@ var _members: Array[Array] = []
 var _rows: Array[HBoxContainer] = []
 var _shelf := Control.new()
 var _grid: ToolCard
-## ปุ่มแบบอื่นของทางเดิน และทางที่ซ่อนอยู่ใต้ปุ่มนี้
-var _more: ToolCard
-var _more_roads: Array[ToolCard] = []
 ## การ์ดที่กำลังชี้ให้ผู้เล่นใหม่เห็น
 var _pointed: ToolCard
 
@@ -119,22 +115,11 @@ func _add_choices(index: int) -> void:
 	_rows.append(row)
 	var members: Array[ToolCard] = []
 	if index == 0:
-		for i: int in MAIN_ROADS + MORE_ROADS:
+		for i: int in MAIN_ROADS:
 			var road := ToolCard.new(Kit.tile("card_road_%d" % i), CHOICE, "", ROAD_NAMES[i])
 			road.tool = BuildController.Tool.ROAD
 			road.choice = i
 			members.append(_add_card(row, road))
-			if i in MORE_ROADS:
-				road.hide()
-				_more_roads.append(road)
-			if i == MAIN_ROADS[-1]:
-				_more = ToolCard.new(Kit.tile(&"card_road_7"), CHOICE, "", "แบบอื่น")
-				_more.toggle_mode = false
-				_more.size_flags_vertical = Control.SIZE_SHRINK_END
-				_more.tooltip_text = "ทางขอบไม้ ทางกรวด ทางแผ่นหิน และหินแผ่น"
-				_more.pressed.connect(_show_more_roads.bind(true))
-				_more.fit()
-				row.add_child(_more)
 	for item: Variant in GROUPS[index][2]:
 		var is_type := item is StringName
 		# ปราสาทเป็นของเมืองใหญ่เมืองอื่น เมืองเก่าที่เริ่มสร้างไว้แล้วยังเห็นอยู่
@@ -185,15 +170,7 @@ func toggle_group(index: int) -> void:
 		show_group(index)
 
 
-## กางทางแบบอื่นแทนปุ่ม เปิดหมวดใหม่แล้วพับกลับ เว้นแต่กำลังใช้แบบนั้นอยู่
-func _show_more_roads(is_open: bool) -> void:
-	_more.visible = not is_open
-	for card in _more_roads:
-		card.visible = is_open
-
-
 func show_group(index: int) -> void:
-	_show_more_roads(_more_roads.any(_is_active))
 	group = index
 	if index >= 0:
 		opened.emit()

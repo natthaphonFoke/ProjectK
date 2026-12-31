@@ -12,14 +12,14 @@ const GRID_STRENGTH := 0.10
 ## ความกว้างที่กลางทางของแต่ละผิว ถนนหินเต็มช่องเป็น 1 ทางดินแคบพอดีตัวคน และเลขผิวที่ shader ใช้แยก
 ## พื้นลานตามจุดเด่น สวนกับใต้ต้นไม้เป็นหญ้า
 const COURT_WAYS: Dictionary[Courts.Feature, Streets.Way] = {
-	Courts.Feature.WELL: Streets.Way.PATH, Courts.Feature.TABLE: Streets.Way.GRAVEL, Courts.Feature.BOARD: Streets.Way.GRAVEL, Courts.Feature.FOUNTAIN: Streets.Way.COBBLE}
-const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.80, 0.42), Streets.Way.COBBLE: Vector2(1.0, 1.0), Streets.Way.LOGS: Vector2(0.68, 0.0), Streets.Way.PLANKS: Vector2(0.74, 0.0), Streets.Way.STEPS: Vector2(0.76, 2.0), Streets.Way.BRICK: Vector2(0.98, 3.0)}
+	Courts.Feature.WELL: Streets.Way.PATH, Courts.Feature.TABLE: Streets.Way.PATH, Courts.Feature.BOARD: Streets.Way.PATH, Courts.Feature.FOUNTAIN: Streets.Way.COBBLE}
+const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: Vector2(0.66, 0.0), Streets.Way.GRAVEL: Vector2(0.76, 2.0), Streets.Way.COBBLE: Vector2(1.0, 1.0), Streets.Way.LOGS: Vector2(0.86, 0.0), Streets.Way.PLANKS: Vector2(0.74, 0.0), Streets.Way.STEPS: Vector2(0.76, 2.0), Streets.Way.BRICK: Vector2(1.0, 1.0)}
 ## ซอยในย่าน และพื้นที่คนย่ำรอบเรือนแถว
 const TOWN_LANE := Vector2(0.82, 1.0)
-const LANE := Vector2(0.72, 0.42)
+const LANE := Vector2(0.72, 0.0)
 ## หมู่บ้านเริ่มต้นมีแค่รอยเท้าแคบๆ ระหว่างบ้าน ที่ว่างเป็นหญ้า
 const VILLAGE_LANE := Vector2(0.46, 0.0)
-const UNDER_ROW := Vector2(0.56, 0.42)
+const UNDER_ROW := Vector2(0.56, 0.0)
 const PAVED_LOOKS: Array[StringName] = [HomeRules.TOWN, HomeRules.BELFRY]
 ## ขอบลานเข้ามาจากขอบช่องเล็กน้อย เห็นถนนหินล้อมลาน
 const PLAZA_PAVING := 0.86

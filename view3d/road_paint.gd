@@ -1,7 +1,7 @@
 class_name RoadPaint
 extends RefCounted
 ## ภาพทางเดินละเอียดกว่าหนึ่งพิกเซลต่อช่อง ถนนที่ลากโค้งจึงเห็นโค้งจริง
-## r คือความกว้างที่กลางทาง ลดลงหนึ่งเมื่อห่างหนึ่งช่อง shader ตัดขอบเองพร้อมรอยพู่กัน g คือผิวทาง
+## r คือความกว้างที่กลางทาง ลดลงหนึ่งเมื่อห่างหนึ่งช่อง shader ตัดขอบเองพร้อมรอยพู่กัน g คือปูหิน b คือหินฝังหญ้า
 
 const DOTS := 6
 
@@ -114,11 +114,7 @@ func _dot(at: Vector2) -> Vector2:
 
 
 func _write_kind(index: int, kind_y: float) -> void:
-	if kind_y >= 2.5:
-		_dots[index + 1] = 0
-		_dots[index + 2] = 0
-		_dots[index + 3] = 255
-	elif kind_y >= 1.5:
+	if kind_y >= 1.5:
 		_dots[index + 1] = 0
 		_dots[index + 2] = 255
 		_dots[index + 3] = 0

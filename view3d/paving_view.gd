@@ -1,30 +1,41 @@
 class_name PavingView
 extends Node3D
-## ทางเดินไม้ ทางดินขอบไม้ ทางแผ่นหิน และถนนหินแผ่น ปูเป็นผืนจาก PathArea ทางที่ทับหรือชิดกันจึงเป็นทางเดียว
-## ตอไม้ ขอนไม้ และขอบหินอยู่เฉพาะขอบนอกของผืน ทางเก่าที่วางตามช่องใช้ตัวปูเดียวกัน
+## ทางขอบไม้ ทางขอนไม้ผ่าครึ่ง ทางหินฝังหญ้า และขอบของถนนหินเมือง ปูเป็นผืนจาก PathArea ทางที่ทับหรือชิดกันจึงเป็นทางเดียว
+## หลักไม้ ขอนไม้ และขอบหินอยู่เฉพาะขอบนอกของผืน ทางเก่าที่วางตามช่องใช้ตัวปูเดียวกัน หน้าถนนหินเมืองวาดใน ground.gdshader
 
-const MADE: Array[Streets.Way] = [Streets.Way.LOGS, Streets.Way.PLANKS, Streets.Way.STEPS, Streets.Way.BRICK]
+const MADE: Array[Streets.Way] = [Streets.Way.LOGS, Streets.Way.PLANKS, Streets.Way.STEPS, Streets.Way.BRICK, Streets.Way.GRAVEL, Streets.Way.COBBLE]
+## ทางที่วางตามช่องแล้วต้องปูของ ถนนหินตามช่องของเมืองเก่ายาวเป็นร้อยช่อง มีแค่หน้าถนน
+const ON_GRID: Array[Streets.Way] = [Streets.Way.PLANKS, Streets.Way.STEPS, Streets.Way.GRAVEL]
+## ทางที่มีของแค่ที่ขอบ
+const EDGED: Array[Streets.Way] = [Streets.Way.LOGS, Streets.Way.COBBLE, Streets.Way.BRICK]
 const SEEN := 260.0
-## ทางเดินไม้: ระยะระหว่างแถว (หน่วยเป็นช่อง) ความหนาแผ่น ผิวไม้พ้นดิน แผ่นยาวไม่เกินกี่ช่อง และร่นจากขอบทาง
-const PLANK_STEP := 0.15
+## ทางขอนไม้: ระยะระหว่างท่อน (หน่วยเป็นช่อง) ความหนา หน้าไม้พ้นดิน ท่อนยาวไม่เกินกี่ช่อง และร่นจากขอบทาง
+const PLANK_STEP := 0.165
 const PLANK_THICK := 0.12
 const PLANK_LIFT := 0.075
 const PLANK_LONG := 1.25
-const PLANK_IN := 0.08
+const PLANK_IN := 0.06
 const JOINTS: Array[float] = [-0.34, 0.30, 0.02]
-## ตอไม้ห่างกันราวกี่ช่อง
-const STUMP_EVERY := 0.68
-## ขอนริมทางดินยาวกี่ช่อง และร่นจากขอบเท่าไร
-const LOG_LONG := Vector2(0.45, 0.85)
-const LOG_IN := 0.20
-## แผ่นหิน: ระยะระหว่างแถวและระหว่างแผ่น
-const SLAB_STEP := 0.36
-const SLAB_GAP := 0.345
-const CURB_LONG := Vector2(0.24, 0.38)
-const STONE_POST_EVERY := 1.7
-const WOOD := Color(0.84, 0.84, 0.86)
-const OLD := Color(0.88, 0.96, 0.96)
-const STONE_TINTS: Array[Color] = [Color(1.14, 1.11, 1.03), Color(1.10, 1.06, 0.96), Color(1.06, 1.07, 1.05), Color(1.01, 1.05, 1.10)]
+## หลักไม้ห่างกันราวกี่ช่อง
+## หลักไม้อยู่นอกขอบทางเท่านี้
+const OUTSIDE := 0.06
+const STAKE_EVERY := 0.46
+## ขอนริมทางดินยาวกี่ช่อง ร่นจากขอบเท่าไร และช่องเว้นที่มีบ้าง
+const LOG_LONG := Vector2(0.38, 0.80)
+const LOG_IN := 0.04
+const LOG_GAP := Vector2(0.10, 0.20)
+## หินฝังหญ้า: รัศมีก้อนใหญ่กับก้อนแทรก (เมตร) และระยะระหว่างแถวที่ลองวาง
+const SLAB_BIG := Vector2(0.27, 0.40)
+const SLAB_SMALL := Vector2(0.15, 0.22)
+const SLAB_STEP := 0.13
+## หินขอบถนนยาวกี่ช่อง
+const CURB_LONG := Vector2(0.21, 0.33)
+const CURB_SIDES := 8
+const WOOD := Color(1.12, 0.94, 0.62)
+const OLD := Color(1.00, 0.93, 0.78)
+const BARK := Color(0.62, 0.45, 0.27)
+const GRASS := Color(0.52, 1.02, 0.20)
+const STONE_TINTS: Array[Color] = [Color(1.06, 1.06, 1.06), Color(1.00, 1.00, 1.08), Color(1.05, 1.07, 1.10), Color(0.98, 1.02, 1.10)]
 const STONE_MOSS := Color(0.74, 0.80, 0.66)
 
 var _sim: Simulation
@@ -52,16 +63,23 @@ func refresh() -> void:
 	var made := all.filter(func(line: RoadLine) -> bool: return line.way in MADE)
 	var wanted: Dictionary[String, bool] = {}
 	_patch_at.clear()
-	for group: Array[RoadLine] in PathArea.groups_of(made):
+	# ทางที่มีแต่ขอบปูทีละเส้น เว้นตรงที่เส้นอื่นทับ ลากทางใหม่จึงปูใหม่แค่เส้นที่แตะกัน
+	var edged := made.filter(func(line: RoadLine) -> bool: return line.way in EDGED)
+	var groups := PathArea.groups_of(made.filter(func(line: RoadLine) -> bool: return line.way not in EDGED))
+	for line: RoadLine in edged:
+		groups.append([line] as Array[RoadLine])
+	for group: Array[RoadLine] in groups:
 		var over: Array[RoadLine] = []
 		var last := all.find(group.reduce(func(best: RoadLine, line: RoadLine) -> RoadLine: return line if all.find(line) > all.find(best) else best))
 		var box := group[0].box
 		for line in group:
 			box = box.merge(line.box)
 		for i in all.size():
-			if all[i].way != group[0].way and all[i].box.intersects(box) and (i > last or all[i].way not in MADE or i > all.find(_nearest_of(group, all[i]))):
+			if group[0].way in EDGED and _shares_edge(group[0], all[i]):
 				over.append(all[i])
-		var key := str(group.map(_name_of), over.map(_name_of), _blocks_in(box))
+			elif all[i].way != group[0].way and all[i].box.intersects(box) and (i > last or all[i].way not in MADE or i > all.find(_nearest_of(group, all[i]))):
+				over.append(all[i])
+		var key := str(group.map(_name_of), over.map(_name_of), _blocks_in(box, group))
 		wanted[key] = true
 		if not _patches.has(key):
 			_patches[key] = _pave(PathArea.new(group, over))
@@ -72,6 +90,11 @@ func refresh() -> void:
 			if _patches[key]:
 				_patches[key].queue_free()
 			_patches.erase(key)
+
+
+## ทางแบบเดียวกันที่ต่อกับเส้นนี้ ขอบที่อยู่ในกันและกันไม่มี
+static func _shares_edge(line: RoadLine, other: RoadLine) -> bool:
+	return other != line and Streets.look_of(other.way as Streets.Way) == Streets.look_of(line.way as Streets.Way) and line.box.intersects(other.box)
 
 
 func patch_of(line: RoadLine) -> MeshInstance3D:
@@ -96,14 +119,26 @@ static func _name_of(line: RoadLine) -> int:
 	return hash([line.way, line.width, line.points])
 
 
-## อาคารในบริเวณนี้ เปลี่ยนแล้วขอบทางเปิดหรือปิดใหม่
-func _blocks_in(box: Rect2) -> int:
+## อาคารที่ล้ำแนวทาง เปลี่ยนแล้วขอบทางเปิดหรือปิดใหม่ อาคารที่แค่อยู่ริมทางไม่นับ จึงไม่ปูใหม่ทุกครั้งที่สร้างบ้าน
+func _blocks_in(box: Rect2, group: Array[RoadLine]) -> int:
 	var found := PackedInt32Array()
+	var out := OUTSIDE if group[0].way == Streets.Way.PLANKS else -0.02
 	for building: Building in _sim.town.buildings.values():
-		if box.intersects(Rect2(building.footprint())):
+		var plot := Rect2(building.footprint())
+		plot.position -= Vector2(0.5, 0.5)
+		if box.intersects(plot) and group.any(func(line: RoadLine) -> bool: return _crosses(line, plot.grow(line.width / 2.0 + out))):
 			found.append(building.id)
 			found.append(building.origin.x * 1000 + building.origin.y)
 	return hash(found)
+
+
+static func _crosses(line: RoadLine, plot: Rect2) -> bool:
+	if not line.box.intersects(plot):
+		return false
+	for point in line.points:
+		if plot.has_point(point):
+			return true
+	return false
 
 
 ## ทางที่วางตามช่องแบบเดิม แปลงเป็นเส้นตามแนวตรงยาวสุดของแต่ละช่อง
@@ -112,8 +147,8 @@ func _old_lines() -> Array[RoadLine]:
 	var by_way: Dictionary[int, Dictionary] = {}
 	for cell in town.road_cells():
 		var way := town.way_of(cell)
-		if way in [Streets.Way.PLANKS, Streets.Way.STEPS] and not town.is_drawn(cell) and not town.is_water(cell) and not town.is_stairs(cell):
-			by_way.get_or_add(way, {})[cell] = true
+		if way in ON_GRID and not town.is_drawn(cell) and not town.is_water(cell) and not town.is_stairs(cell):
+			by_way.get_or_add(Streets.look_of(way), {})[cell] = true
 	var key := hash(by_way)
 	if key == _grid_key:
 		return _grid_lines
@@ -146,15 +181,15 @@ func _old_lines() -> Array[RoadLine]:
 func _pave(area: PathArea) -> MeshInstance3D:
 	var work := Carpentry.new()
 	work.rng.seed = hash(area.lines[0].points[0])
-	match area.lines[0].way:
+	match Streets.look_of(area.lines[0].way as Streets.Way):
 		Streets.Way.PLANKS:
 			_planks(work, area)
-			_stumps(work, area)
+			_stakes(work, area)
 		Streets.Way.LOGS:
 			_logs(work, area)
 		Streets.Way.STEPS:
 			_slabs(work, area)
-		Streets.Way.BRICK:
+		Streets.Way.COBBLE:
 			_curbs(work, area)
 	if work.is_empty():
 		return null
@@ -231,31 +266,30 @@ func _plank(work: Carpentry, row: PathArea.Row, from: float, to: float) -> void:
 	if up.y < 0.0:
 		up = -up
 	up = up.normalized()
-	var basis := Basis(side, up, side.cross(up)).rotated(up, rng.randf_range(-0.012, 0.012))
-	work.box((a + b) / 2.0 + Vector3.UP * (PLANK_LIFT - PLANK_THICK / 2.0 + bump + rng.randf_range(-0.005, 0.007)), basis,
-		Vector3(a.distance_to(b), PLANK_THICK, clampf(deep * Grid3D.CELL * 0.93, 0.08, 0.42)), Carpentry.Tone.WOOD, rng.randf_range(0.84, 1.05), WOOD.lerp(OLD, rng.randf_range(0.0, 0.35)))
+	var lift := Vector3.UP * (PLANK_LIFT + bump + rng.randf_range(-0.008, 0.012))
+	# หัวไม้ยื่นไม่เท่ากันและท่อนเอียงนิดหน่อย
+	var skew := Vector3(row.fwd.x, 0, row.fwd.y) * rng.randf_range(-0.03, 0.03)
+	work.half_log(a + lift - skew - side * rng.randf_range(-0.04, 0.09), b + lift + skew + side * rng.randf_range(-0.04, 0.09), up,
+		clampf(deep * Grid3D.CELL * rng.randf_range(0.47, 0.54), 0.05, 0.24), PLANK_THICK, rng.randf_range(0.90, 1.06), WOOD.lerp(OLD, rng.randf_range(0.0, 0.5)), BARK)
 
 
-## ท่อนไม้ขอบกับตอไม้เตี้ยเรียงตามขอบนอก
-func _stumps(work: Carpentry, area: PathArea) -> void:
+## หลักไม้ปักสลับสองข้าง สูงไม่เท่ากัน มีหญ้าที่โคน
+func _stakes(work: Carpentry, area: PathArea) -> void:
 	var rng := work.rng
-	for rim in area.rims(-PLANK_IN + 0.01, _is_open.bind(area)):
-		var long := RoadLine.length_of(rim)
-		if long < 0.3:
-			continue
-		var pieces := maxi(1, roundi(long / 0.35))
-		for i in pieces:
-			work.pole(_on_ground(_point(rim, long * i / pieces), 0.09), _on_ground(_point(rim, long * (i + 1) / pieces), 0.09), 0.075, Carpentry.Tone.WOOD, 0.92, WOOD, 0.075)
-	for rim in area.rims(-0.01, _is_open.bind(area)):
-		var number := rng.randi() % 3
-		for spot in _along(rim, STUMP_EVERY, 0.10):
-			number += 1
-			var foot := _on_ground(spot, -0.24)
-			var thick := rng.randf_range(0.14, 0.165)
-			work.pole(foot, foot + Vector3.UP * [0.55, 0.66, 0.60][number % 3], thick, Carpentry.Tone.WOOD, rng.randf_range(0.94, 1.08), WOOD.lerp(OLD, 0.18), thick * 0.92)
+	for rim in area.rims(OUTSIDE, _is_open.bind(area)):
+		for spot in _along(rim, STAKE_EVERY, 0.10):
+			_stake(work, spot + Vector2(rng.randf_range(-0.03, 0.03), rng.randf_range(-0.03, 0.03)), rng.randf_range(0.36, 0.50), rng.randf_range(0.075, 0.095))
 
 
-## ขอนวางต่อกันตามขอบนอก ยาวไม่เท่ากันและไม่ตรงนัก
+func _stake(work: Carpentry, spot: Vector2, high: float, thick: float) -> void:
+	var rng := work.rng
+	var foot := _on_ground(spot, -0.16)
+	work.pole(foot, foot + Vector3(rng.randf_range(-0.04, 0.04), high + 0.16, rng.randf_range(-0.04, 0.04)), thick, Carpentry.Tone.WOOD, rng.randf_range(0.90, 1.04), BARK.lerp(WOOD, 0.65), thick * 0.92)
+	if rng.randf() < 0.6:
+		work.tuft(_on_ground(spot + Vector2.from_angle(rng.randf() * TAU) * 0.06, 0.0), 0.15, GRASS)
+
+
+## ขอนผ่าครึ่งวางตามขอบนอก ยาวไม่เท่ากัน ไม่ตรงนัก มีช่องเว้น บางช่วงซ้อนสองชั้น มีหลักเตี้ยตอกกัน
 func _logs(work: Carpentry, area: PathArea) -> void:
 	var rng := work.rng
 	for rim in area.rims(-LOG_IN, _is_open.bind(area)):
@@ -263,17 +297,38 @@ func _logs(work: Carpentry, area: PathArea) -> void:
 		var far := 0.0
 		while far < long - 0.12:
 			var to := minf(far + rng.randf_range(LOG_LONG.x, LOG_LONG.y), long)
-			if long - to < 0.25:
+			if long - to < 0.2:
 				to = long
-			var thick := rng.randf_range(0.065, 0.095)
-			var a := _point(rim, far) + Vector2(rng.randf_range(-0.02, 0.02), rng.randf_range(-0.02, 0.02))
-			var b := _point(rim, to)
 			# ขอนตรง โค้งแคบใช้ท่อนสั้นลง
-			if _bow(rim, far, to) > 0.07:
+			if _bow(rim, far, to) > 0.06:
 				to = (far + to) / 2.0
-				b = _point(rim, to)
-			work.pole(_on_ground(a, rng.randf_range(0.03, 0.06)), _on_ground(b, rng.randf_range(0.03, 0.06)), thick, Carpentry.Tone.WOOD, rng.randf_range(0.86, 1.04), WOOD, thick * rng.randf_range(0.8, 1.0))
-			far = to + rng.randf_range(0.01, 0.04)
+			var a := _point(rim, far)
+			var b := _point(rim, to)
+			var out := _outward(a, b, area)
+			a += out * rng.randf_range(-0.03, 0.03)
+			b += out * rng.randf_range(-0.03, 0.03)
+			_edge_log(work, a, b, rng.randf_range(0.13, 0.17), rng.randf_range(0.10, 0.15))
+			if rng.randf() < 0.36:
+				var from := rng.randf_range(0.0, 0.4)
+				_edge_log(work, a.lerp(b, from) + out * 0.13, a.lerp(b, from + rng.randf_range(0.4, 0.6)) + out * rng.randf_range(0.11, 0.15), 0.10, 0.07)
+			for part: float in ([0.12] if rng.randf() < 0.55 else [0.12, 0.88]):
+				_stake(work, a.lerp(b, part) + out * 0.10, rng.randf_range(0.17, 0.32), rng.randf_range(0.055, 0.070))
+			far = to + (rng.randf_range(0.01, 0.04) if rng.randf() < 0.8 else rng.randf_range(LOG_GAP.x, LOG_GAP.y))
+
+
+func _edge_log(work: Carpentry, a: Vector2, b: Vector2, half: float, high: float) -> void:
+	var rng := work.rng
+	var from := _on_ground(a, high + rng.randf_range(-0.02, 0.02))
+	var to := _on_ground(b, high + rng.randf_range(-0.02, 0.02))
+	# ดินที่นูนกลางท่อนไม่โผล่พ้นหน้าไม้
+	var bump := maxf(0.0, _on_ground((a + b) / 2.0, high * 0.6).y - (from.y + to.y) / 2.0)
+	work.half_log(from + Vector3.UP * bump, to + Vector3.UP * bump, Vector3.UP, half, high + 0.10, rng.randf_range(0.90, 1.06), WOOD.lerp(OLD, rng.randf_range(0.0, 0.5)), BARK)
+
+
+## ทิศออกนอกทางของขอบช่วงนี้
+static func _outward(a: Vector2, b: Vector2, area: PathArea) -> Vector2:
+	var out := (b - a).orthogonal().normalized()
+	return -out if area.has((a + b) / 2.0 + out * (LOG_IN + 0.05)) else out
 
 
 ## เส้นโค้งห่างจากแนวตรงระหว่างสองจุดเท่าไร
@@ -282,31 +337,31 @@ static func _bow(rim: PackedVector2Array, from: float, to: float) -> float:
 	return Geometry2D.get_closest_point_to_segment(middle, _point(rim, from), _point(rim, to)).distance_to(middle)
 
 
-## แผ่นหินห่างกันเท่าๆ กันทั้งผืน ก้อนใหญ่สลับก้อนเล็ก มีหญ้าแทรก
+## หินแบนก้อนใหญ่เล็กเรียงชิดกันแบบสุ่ม ก้อนใหญ่ลงก่อนแล้วก้อนเล็กแทรกช่อง หญ้าขึ้นระหว่างก้อน
 func _slabs(work: Carpentry, area: PathArea) -> void:
 	var rng := work.rng
 	var placed: Dictionary[Vector2i, Array] = {}
-	var number := 0
-	for row in area.rows(SLAB_STEP, 0.10):
-		number += 1
-		for span in row.spans:
-			var wide := span.y - span.x
-			var count := maxi(1, roundi(wide / SLAB_GAP))
-			for i in count:
-				var is_big := (i + number) % 2 == 0
-				var radius := rng.randf_range(0.25, 0.31) if is_big else rng.randf_range(0.15, 0.21)
-				var off := span.x + wide * (i + 0.5 + (0.18 if number % 2 else -0.18)) / count
-				var spot := row.at + row.across * clampf(off, span.x + radius * 0.4, span.y - radius * 0.4) + row.fwd * rng.randf_range(-0.05, 0.05)
-				if _is_blocked(spot) or area.is_covered(spot) or not _has_room(placed, spot, radius / Grid3D.CELL):
-					continue
-				placed.get_or_add(Vector2i(spot.floor()), []).append([spot, radius / Grid3D.CELL])
-				_slab(work, spot, radius, 0.075 if is_big else 0.055)
+	var rows := area.rows(SLAB_STEP, 0.06)
+	for sizes: Vector2 in [SLAB_BIG, SLAB_SMALL]:
+		for row in rows:
+			for span in row.spans:
+				var tries := ceili((span.y - span.x) * (3.0 if sizes == SLAB_BIG else 7.0))
+				for i in tries:
+					var radius := rng.randf_range(sizes.x, sizes.y)
+					var reach := minf(radius / Grid3D.CELL * 0.8, (span.y - span.x) / 2.0)
+					var spot := row.at + row.across * rng.randf_range(span.x + reach, span.y - reach) + row.fwd * rng.randf_range(-0.06, 0.06)
+					if not _has_room(placed, spot, radius / Grid3D.CELL) or _is_blocked(spot) or area.is_covered(spot):
+						continue
+					placed.get_or_add(Vector2i(spot.floor()), []).append([spot, radius / Grid3D.CELL])
+					_slab(work, spot, radius, rng.randf_range(0.045, 0.075))
+					if rng.randf() < 0.22:
+						work.tuft(_on_ground(spot + Vector2.from_angle(rng.randf() * TAU) * radius * 1.06 / Grid3D.CELL, 0.0), 0.11, GRASS)
 
 
 static func _has_room(placed: Dictionary[Vector2i, Array], spot: Vector2, radius: float) -> bool:
 	for cell in Town.cells_in(Rect2i(Vector2i(spot.floor()), Vector2i.ONE).grow(1)):
 		for other: Array in placed.get(cell, []):
-			if spot.distance_to(other[0]) < (radius + other[1]) * 1.04:
+			if spot.distance_to(other[0]) < (radius + other[1]) * 0.97:
 				return false
 	return true
 
@@ -318,20 +373,20 @@ func _slab(work: Carpentry, spot: Vector2, radius: float, high: float) -> void:
 	var ahead := (Grid3D.to_world(spot + Vector2(0, probe)) - Grid3D.to_world(spot - Vector2(0, probe))).normalized()
 	var up := ahead.cross(along).normalized()
 	var basis := Basis(along, up, along.cross(up)).rotated(up, rng.randf_range(0.0, TAU))
-	var sides := rng.randi_range(5, 7)
+	var sides := rng.randi_range(7, 8)
 	var stretch := rng.randf_range(0.88, 1.14)
 	var radii := PackedFloat32Array()
 	for i in sides:
 		var angle := TAU * i / sides
 		radii.append(radius * Vector2(cos(angle) * stretch, sin(angle) / stretch).length() * rng.randf_range(0.88, 1.08))
 	var tint: Color = STONE_TINTS[rng.randi() % STONE_TINTS.size()]
-	work.slab(Grid3D.to_world(spot), basis, radii, high, 0.16, Carpentry.Tone.SAND if rng.randf() < 0.52 else Carpentry.Tone.STONE, rng.randf_range(0.96, 1.10), tint, STONE_MOSS)
+	work.slab(Grid3D.to_world(spot), basis, radii, high, 0.16, Carpentry.Tone.SAND if rng.randf() < 0.36 else Carpentry.Tone.STONE, rng.randf_range(0.96, 1.10), tint, STONE_MOSS)
 
 
-## ขอบหินเตี้ยต่อกันตามขอบนอก และเสาหินมีหัวเสาห่างเท่ากัน
+## หินก้อนมนยาวเรียงเป็นขอบถนน ใหญ่กว่าหินปูกลางทาง
 func _curbs(work: Carpentry, area: PathArea) -> void:
 	var rng := work.rng
-	for rim in area.rims(-0.10, _is_open.bind(area)):
+	for rim in area.rims(-0.06, _is_open.bind(area)):
 		var long := RoadLine.length_of(rim)
 		var far := 0.0
 		while far < long - 0.08:
@@ -342,27 +397,16 @@ func _curbs(work: Carpentry, area: PathArea) -> void:
 			var b := _on_ground(_point(rim, to), 0.0)
 			var fwd := (b - a).normalized()
 			var across := fwd.cross(Vector3.UP).normalized()
-			var basis := Basis(across, across.cross(fwd).normalized(), -fwd).rotated(Vector3.UP, rng.randf_range(-0.03, 0.03))
-			var high := rng.randf_range(0.17, 0.22)
-			work.box((a + b) / 2.0 + Vector3.UP * (high - (high + 0.16) / 2.0), basis, Vector3(rng.randf_range(0.18, 0.22), high + 0.16, a.distance_to(b)),
-				Carpentry.Tone.SAND if rng.randf() < 0.55 else Carpentry.Tone.STONE, rng.randf_range(0.95, 1.09), STONE_TINTS[rng.randi() % STONE_TINTS.size()], STONE_MOSS)
-			far = to + 0.02
-		var number := 0
-		for spot in _along(rim, STONE_POST_EVERY, 0.08):
-			number += 1
-			var near := rim[0]
-			var next := rim[-1]
-			for i in range(1, rim.size()):
-				if rim[i].distance_squared_to(spot) < near.distance_squared_to(spot):
-					near = rim[i]
-					next = rim[i - 1]
-			var basis := Basis(Vector3.UP, -(next - near).angle() + rng.randf_range(-0.04, 0.04))
-			var ground := _on_ground(spot, 0.0)
-			var high := rng.randf_range(0.46, 0.54)
-			var wide := rng.randf_range(0.23, 0.27)
-			var tint: Color = STONE_TINTS[rng.randi() % STONE_TINTS.size()]
-			work.box(ground + Vector3.UP * (high - (high + 0.22) / 2.0), basis, Vector3(wide, high + 0.22, wide), Carpentry.Tone.SAND if number % 2 else Carpentry.Tone.STONE, rng.randf_range(0.94, 1.06), tint, STONE_MOSS)
-			work.box(ground + Vector3.UP * (high + 0.04), basis, Vector3(wide + 0.07, 0.085, wide + 0.07), Carpentry.Tone.STONE, rng.randf_range(1.06, 1.14), tint)
+			var basis := Basis(fwd, across.cross(fwd).normalized(), across).rotated(Vector3.UP, rng.randf_range(-0.10, 0.10))
+			var half := Vector2(a.distance_to(b) * 0.50, rng.randf_range(0.13, 0.17))
+			var radii := PackedFloat32Array()
+			for i in CURB_SIDES:
+				var way := Vector2.from_angle(TAU * i / CURB_SIDES)
+				radii.append(half.x * half.y / Vector2(way.x * half.y, way.y * half.x).length() * rng.randf_range(0.95, 1.06))
+			work.slab((a + b) / 2.0, basis, radii, rng.randf_range(0.085, 0.125), 0.12, Carpentry.Tone.SAND if rng.randf() < 0.45 else Carpentry.Tone.STONE, rng.randf_range(0.98, 1.10), STONE_TINTS[rng.randi() % STONE_TINTS.size()], STONE_MOSS)
+			if rng.randf() < 0.12:
+				work.tuft(_on_ground(_point(rim, far) + _outward(_point(rim, far), _point(rim, to), area) * 0.10, 0.0), 0.13, GRASS)
+			far = to + 0.008
 
 
 ## จุดห่างเท่ากันตามขอบ เริ่มและจบห่างปลาย edge ขอบสั้นมีจุดเดียวตรงกลางหรือไม่มีเลย

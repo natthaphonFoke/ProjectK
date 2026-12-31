@@ -444,11 +444,17 @@ def _(c, name):
 
 @icon('card_road_1', lift=FLAT)
 def _(c, name):
-    lawn(c, lambda x, y: abs(y) > 0.50)
-    bed(c, 0.40, DIRT, (158, 110, 80), (216, 168, 130))
+    # ทางขอบไม้: ขอนผ่าครึ่งยาวสั้นไม่เท่ากัน มีช่องเว้นและหลักเตี้ย
+    lawn(c, lambda x, y: abs(y) > 0.56)
+    bed(c, 0.44, DIRT, (158, 110, 80), (216, 168, 130))
     for s in (-1, 1):
-        for i in range(4):
-            c.rod((-0.98 + i * 0.49, s * 0.43, 0.05), (-0.52 + i * 0.49, s * 0.43, 0.05), 0.065, R.choice([WOOD, WOOD_LIGHT]))
+        x = -0.96
+        while x < 0.80:
+            w = R.uniform(0.42, 0.66)
+            b = min(x + w, 0.98)
+            c.box(((x + b) / 2, s * (0.47 + R.uniform(-0.02, 0.02)), 0.0), (b - x, 0.13, R.uniform(0.09, 0.13)), WOOD_DARK, turn=R.uniform(-0.05, 0.05), top=R.choice([WOOD_LIGHT, WOOD]), jitter=0.05)
+            c.cone((x + 0.07, s * 0.59, 0.0), 0.050, 0.044, R.uniform(0.17, 0.24), WOOD_DARK, sides=10, smooth=False, top=WOOD_LIGHT)
+            x = b + R.uniform(0.03, 0.09)
 
 
 @icon('card_road_2', lift=FLAT)
@@ -461,9 +467,20 @@ def _(c, name):
 
 @icon('card_road_3', lift=FLAT)
 def _(c, name):
-    lawn(c, lambda x, y: abs(y) > 0.44)
-    c.box((0, 0, 0), (2.0, 0.84, 0.012), (128, 124, 122))
-    stones(c, -1.0, 1.0, -0.41, 0.41, PAVING)
+    # ถนนหินเมือง: ก้อนมนเรียงแถวโค้ง ขอบก้อนใหญ่
+    lawn(c, lambda x, y: abs(y) > 0.62)
+    c.box((0, 0, 0), (2.0, 1.04, 0.012), (112, 98, 84))
+    tones = [(196, 190, 182), (174, 170, 170), (218, 200, 172), (188, 184, 184)]
+    for i in range(12):
+        for k in range(6):
+            y = -0.36 + k * 0.144
+            x = -0.98 + i * 0.172 + 0.16 * (1 - (y / 0.42) ** 2) + R.uniform(-0.012, 0.012) - 0.08
+            if abs(x) < 0.94:
+                c.cone((x, y + (0.03 if i % 2 else -0.03), 0.0), 0.082, 0.062, R.uniform(0.045, 0.060), R.choice(tones), sides=8, smooth=False, turn=R.uniform(0, 3))
+    for s in (-1, 1):
+        for i in range(8):
+            tone = R.choice([(222, 204, 174), (204, 196, 186), (230, 214, 186)])
+            c.ball((-0.86 + i * 0.246, s * 0.50, 0.02), (0.125, 0.082, 0.085), tone, 0.06, 1, smooth=False)
 
 
 @icon('card_road_4', lift=FLAT)
@@ -482,35 +499,34 @@ def _(c, name):
 
 @icon('card_road_6', lift=FLAT)
 def _(c, name):
-    lawn(c, lambda x, y: abs(y) > 0.52)
-    bed(c, 0.44, (132, 92, 68), (104, 72, 52), (160, 116, 86))
-    for s in (-1, 1):
-        c.box((0, s * 0.32, 0.0), (1.96, 0.08, 0.045), WOOD_DARK)
-    tones = [WOOD, WOOD_LIGHT, mixed(WOOD, WOOD_LIGHT, 0.5), mixed(WOOD, WOOD_DARK, 0.25)]
-    for i in range(8):
-        x = -0.86 + i * 0.246
-        c.box((x, R.uniform(-0.025, 0.025), 0.02), (0.20, R.uniform(0.84, 0.96), R.uniform(0.055, 0.072)),
-              R.choice(tones), turn=R.uniform(-0.05, 0.05), top=R.choice([WOOD_LIGHT, mixed(WOOD, WOOD_LIGHT, 0.55)]), jitter=0.05)
-    for x in (-0.62, 0.62):
+    # ทางขอนไม้ผ่าครึ่ง: ท่อนกว้างยาวไม่เท่ากัน มีหลักปักสองข้าง
+    lawn(c, lambda x, y: abs(y) > 0.54)
+    bed(c, 0.42, (132, 92, 68), (104, 72, 52), (160, 116, 86))
+    x = -0.96
+    while x < 0.90:
+        w = R.uniform(0.17, 0.25)
+        c.box((x + w / 2, R.uniform(-0.04, 0.04), 0.02), (w - 0.022, R.uniform(0.84, 1.02), R.uniform(0.075, 0.105)),
+              WOOD_DARK, turn=R.uniform(-0.05, 0.05), top=R.choice([WOOD_LIGHT, WOOD, mixed(WOOD, WOOD_LIGHT, 0.55)]), jitter=0.05)
+        x += w
+    for x in (-0.80, -0.27, 0.27, 0.80):
         for s in (-1, 1):
-            c.cone((x + R.uniform(-0.03, 0.03), s * 0.48, 0.0), 0.068, 0.058, R.uniform(0.22, 0.27),
+            c.cone((x + (0.12 if s > 0 else 0), s * 0.58, 0.0), 0.062, 0.054, R.uniform(0.24, 0.34),
                    WOOD_DARK, sides=10, smooth=False, top=WOOD_LIGHT)
 
 
 @icon('card_road_7', lift=FLAT)
 def _(c, name):
-    lawn(c, lambda x, y: abs(y) > 0.34, 240)
-    # Soft garden earth & moss trail beneath multi-size hand-hewn irregular flagstones
-    bed(c, 0.34, (132, 118, 96), (104, 116, 82), (148, 134, 110))
-    flag_tones = [(194, 184, 166), (178, 174, 166), (162, 168, 176), (198, 182, 158)]
-    spots = [(-0.74, -0.10, 0.24, 0.17, 0.25), (-0.42, 0.16, 0.11, 0.09, -0.4),
-             (-0.20, 0.12, 0.26, 0.19, -0.18), (0.10, -0.22, 0.10, 0.08, 0.5),
-             (0.24, -0.06, 0.25, 0.18, 0.14), (0.56, 0.18, 0.11, 0.09, -0.3),
-             (0.72, 0.04, 0.23, 0.17, -0.22)]
-    for x, y, rx, ry, turn in spots:
-        tone = R.choice(flag_tones)
-        c.cone((x, y, 0.0), (rx + ry) * 0.56, (rx + ry) * 0.48, R.uniform(0.055, 0.075),
-               tone, sides=7, smooth=False, turn=turn, top=mixed(tone, (238, 232, 220), 0.16))
+    # ทางหินฝังหญ้า: ก้อนใหญ่เล็กชิดกันในหญ้า ไม่มีขอบ
+    lawn(c, lambda x, y: abs(y) > 0.50, 240)
+    tones = [(214, 198, 170), (184, 180, 178), (200, 190, 176), (166, 168, 174)]
+    laid = []
+    for size, tries in (((0.17, 0.23), 300), ((0.085, 0.12), 500)):
+        for _ in range(tries):
+            r, x, y = R.uniform(*size), R.uniform(-0.90, 0.90), R.uniform(-0.40, 0.40)
+            if abs(x) + r < 1.0 and all((x - a) ** 2 + (y - b) ** 2 > (r + q) ** 2 for a, b, q in laid):
+                laid.append((x, y, r))
+                tone = R.choice(tones)
+                c.cone((x, y, 0.0), r, r * 0.86, R.uniform(0.05, 0.075), tone, sides=8, smooth=False, turn=R.uniform(0, 3), top=mixed(tone, (240, 232, 216), 0.2))
 
 
 FLAGSTONES = [(202, 188, 166), (186, 174, 156), (168, 168, 166), (146, 156, 166), (194, 178, 154)]
