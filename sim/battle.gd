@@ -4,6 +4,9 @@ extends RefCounted
 
 signal flag_changed
 signal struck(villager: Villager, enemy: Foe, is_hit: bool)
+## แรงที่ลงจริงในแต่ละครั้ง ใช้แสดงตัวเลขในหน้าต่างดูฉากสู้
+signal hurt(villager: Villager, enemy: Foe, power: float)
+signal wounded(villager: Villager, enemy: Foe, power: float)
 ## หอยามยิงธนู
 signal tower_shot(tower: Building, enemy: Foe, is_hit: bool)
 ## ล้มบาดเจ็บสาหัส ต้องมีคนไปช่วยก่อนหมดเวลา
@@ -305,7 +308,9 @@ func _recover(who: Villager) -> void:
 
 ## เรียกโดย Raids เมื่อผู้บุกรุกโจมตีถูก
 func wound(who: Villager, damage: float, enemy: Foe) -> void:
-	who.health -= Heroes.soften(who, damage)
+	var power := Heroes.soften(who, damage)
+	who.health -= power
+	wounded.emit(who, enemy, power)
 	if sagas:
 		sagas.took(who, damage)
 	_memories.record(who, Memories.Kind.WOUNDED, Foe.NAMES[enemy.kind])
@@ -542,6 +547,7 @@ func _hurt(who: Villager, enemy: Foe, power: float) -> void:
 		return
 	if sagas:
 		sagas.hit(who, enemy, power)
+	hurt.emit(who, enemy, power)
 	raids.hurt(enemy, power)
 	heroes.gain(who, Heroes.FIGHT_VALOR)
 	if enemy.health <= 0.0:

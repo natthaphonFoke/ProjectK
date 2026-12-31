@@ -18,6 +18,8 @@ var shown := 1.0
 var is_down := false
 ## เจ็บจนต้องถอย
 var is_out := false
+## หันไปทางไหนตอนยืนรอ 1 คือขวา -1 คือซ้าย
+var side := 1.0
 var _heading := 0.0
 var _dash := Vector3.ZERO
 var _dash_left := 0.0
@@ -33,10 +35,11 @@ var _stretch_speed := 0.0
 var _tip := 0.0
 
 
-static func of_person(who: Villager) -> Fighter3D:
+static func of_person(who: Villager, facing := 1.0) -> Fighter3D:
 	var made := Fighter3D.new()
 	made.villager = who
-	made._heading = PI * 0.5
+	made.side = facing
+	made._heading = PI * 0.5 * facing
 	made._model = Portraits.stand(who)
 	made._model.scale = Vector3.ONE * VillagerView3D.LITTLE_SIZE * (1.08 if Heroes.is_hero(who) else 1.0)
 	made.add_child(made._model)
@@ -57,6 +60,7 @@ static func of_person(who: Villager) -> Fighter3D:
 
 static func of_foe(kind: Foe.Kind, id: int) -> Fighter3D:
 	var made := Fighter3D.new()
+	made.side = -1.0
 	made._heading = -PI * 0.5
 	var enemy := Foe.new()
 	enemy.id = id
@@ -89,7 +93,7 @@ func be_hit(to: float) -> void:
 		foe.be_hit()
 	else:
 		_stretch_speed = -4.5
-		_bar.show_part(to, HealthBar.PEOPLE if to > 0.4 else HealthBar.HELP)
+		_bar.show_part(to, HealthBar.HELP if to <= 0.4 or side < 0.0 else HealthBar.PEOPLE)
 
 
 func fall() -> void:
@@ -111,7 +115,7 @@ func step(delta: float) -> void:
 	elif is_down:
 		pass
 	elif _dash_left <= 0.0 and _pose_left <= 0.0:
-		_heading = lerp_angle(_heading, PI * 0.5 if villager else -PI * 0.5, 1.0 - exp(-5.0 * delta))
+		_heading = lerp_angle(_heading, PI * 0.5 * side, 1.0 - exp(-5.0 * delta))
 	_dash_left = maxf(_dash_left - delta, 0.0)
 	var out := sin((1.0 - _dash_left / DASH_SECONDS) * PI) if _dash_left > 0.0 else 0.0
 	if villager == null:

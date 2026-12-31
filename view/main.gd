@@ -596,6 +596,7 @@ func _watch_duels() -> void:
 	_duel_panel = DuelPanel.new()
 	_duel_panel.setup(sim)
 	_duel_panel.look_requested.connect(_world.look_at_cell)
+	_duel_panel.watch_requested.connect(_fight_panel.watch_duel)
 	sim.guild.joined.connect(func(who: Villager) -> void:
 		_messages.post("%s เข้ากิลด์นักผจญภัยแล้ว" % who.name, Kit.GOOD))
 	sim.guild.ranked.connect(func(who: Villager) -> void:
@@ -836,6 +837,7 @@ func _watch_fights() -> void:
 		if villager in sim.villagers:
 			_person_panel.open(villager, true))
 	_alert.team_requested.connect(_ring_bell)
+	_alert.watch_requested.connect(_fight_panel.watch_raid)
 	sim.expeditions.fight_began.connect(func(trip: Trip) -> void:
 		_speed_bar.slow_down()
 		if _posting_panel.watches:

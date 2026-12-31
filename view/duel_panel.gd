@@ -3,6 +3,7 @@ extends PanelContainer
 ## คำท้าดวล: เห็นหน้าผู้ท้า ประวัติที่เคยเจอกัน เลือกตัวแทนกับท่า แล้วรับหรือขอผ่าน ระหว่างดวลเหลือแถบแรงของสองฝ่าย
 
 signal look_requested(cell: Vector2i)
+signal watch_requested
 
 const WIDTH := 486.0
 const FACE := 58.0
@@ -28,6 +29,7 @@ var _asking := VBoxContainer.new()
 var _fighting := HBoxContainer.new()
 var _sides: Array[Dictionary] = []
 var _note := Kit.label("", 13, Kit.SOFT)
+var _watch: Button
 var _champion := 0
 var _stance := Bout.Stance.PRESS
 var _is_asked := false
@@ -157,6 +159,10 @@ func _build_fight(column: VBoxContainer) -> void:
 		_sides.append({"face": face, "name": name, "bar": bar})
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stack.add_child(_note)
+	_watch = Kit.button("ดูฉากต่อสู้", Kit.glyph(&"look"), watch_requested.emit, 14)
+	_watch.tooltip_text = "เปิดหน้าต่างดูคู่ดวลใกล้ๆ ปิดได้ทุกเมื่อ"
+	_watch.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stack.add_child(_watch)
 
 
 static func _heading(text: String) -> Label:
@@ -308,4 +314,5 @@ func _show_fight() -> void:
 		(part.face as TextureRect).texture = Portraits.of(people[side])
 		(part.name as Label).text = people[side].name
 		(part.bar as ProgressBar).value = duels.bout.health[side] if duels.bout else people[side].health
+	_watch.visible = duels.state == Duels.State.FIGHTING
 	_note.text = "ชาวเมืองกำลังมามุงดู" if duels.state == Duels.State.GATHERING else "%s สู้แบบ%s" % [who.name, Bout.STANCE_NAMES[duels.stance]]

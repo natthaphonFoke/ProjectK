@@ -52,7 +52,7 @@ func _spread(reach: float, color: Color) -> void:
 	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.disable_fog = true
-	material.albedo_texture = _ring_texture()
+	material.albedo_texture = ring_texture()
 	# วงใหญ่จางกว่า จะได้ไม่กลบทั้งจอ
 	color.a = clampf(5.0 / reach, 0.28, 0.85)
 	material.albedo_color = color
@@ -86,7 +86,7 @@ func _burst(color: Color, amount: int, is_rising: bool) -> void:
 
 
 ## แถบวงแหวนขอบนุ่ม
-static func _ring_texture() -> GradientTexture2D:
+static func ring_texture() -> GradientTexture2D:
 	if _band:
 		return _band
 	var gradient := Gradient.new()

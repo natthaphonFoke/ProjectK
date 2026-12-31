@@ -2736,6 +2736,31 @@ func test_caravan_sells_far_away() -> void:
 	check(sim.town.stock.amount(Goods.Kind.STONE) >= mini(stone + trip.cargo[Goods.Kind.STONE], 400), "and the stone")
 
 
+func test_the_fight_window_shows_the_real_fight() -> void:
+	var sim := _travel_town()
+	sim.raids.level = Raids.Level.NORMAL
+	var raid := Fray.of_town(sim, Fray.Kind.RAID)
+	check(sim.raids.send(Foe.Kind.BANDIT, 3), "bandits come")
+	var dealt: Array[float] = [0.0, 0.0]
+	sim.battle.hurt.connect(func(_who: Villager, enemy: Foe, power: float) -> void:
+		dealt[0] += power
+		check(raid.foes().get(enemy.id, -9) == Foe.Kind.BANDIT, "the one being hit is on the stage"))
+	sim.battle.wounded.connect(func(_who: Villager, _enemy: Foe, power: float) -> void: dealt[1] += power)
+	var most := 0
+	for i in 12000:
+		sim.tick()
+		most = maxi(most, raid.people().size())
+		check(raid.people().size() <= Fray.MOST_PEOPLE and raid.foes_left() >= 0.0 and raid.foes_left() <= 1.01, "sane bars")
+		if sim.raids.foes.is_empty():
+			break
+	check(most > 0 and dealt[0] > 0.0, "people fought: %d for %.1f" % [most, dealt[0]])
+	var before := var_to_bytes(sim.to_data())
+	raid.title()
+	raid.people()
+	raid.crowd()
+	check(var_to_bytes(sim.to_data()) == before, "looking changes nothing")
+
+
 func test_beating_a_lair_keeps_the_town_safe() -> void:
 	var sim := _travel_town()
 	sim.trade.coins = 0

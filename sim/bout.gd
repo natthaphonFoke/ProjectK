@@ -117,7 +117,7 @@ func _strike(side: int) -> Dictionary:
 			health[side] = minf(health[side] + HEAL, 1.0)
 		elif _hero[side] == Heroes.Kind.HAMMER:
 			_until[other] += DAZE
-	var blow := {"side": side, "is_hit": is_hit, "is_skill": is_skill, "rallied": false}
+	var blow := {"side": side, "is_hit": is_hit, "is_skill": is_skill, "rallied": false, "power": power * _soft[other] if is_hit else 0.0}
 	if is_hit:
 		health[other] = maxf(health[other] - power * _soft[other], 0.0)
 		if health[other] > 0.0 and health[other] <= RALLY_AT and not rallied[other]:

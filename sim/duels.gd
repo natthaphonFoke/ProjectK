@@ -106,6 +106,8 @@ var bets: Dictionary[int, Array] = {}
 var ease := 1.0
 var time_left := 0.0
 var bout: Bout
+## แรงของการลงมือครั้งล่าสุด อ่านได้ตอนที่ struck ส่งมา
+var last_power := 0.0
 ## ที่ยืนของตัวแทนกับผู้ท้า
 var ring := Town.NOWHERE
 var spot := Town.NOWHERE
@@ -487,6 +489,7 @@ func _fight(delta: float) -> void:
 		return
 	var sides: Array[Villager] = [who, guest.who]
 	for blow in bout.step(delta):
+		last_power = blow.power
 		struck.emit(sides[blow.side], sides[1 - blow.side], blow.is_hit, blow.is_skill)
 		if blow.rallied:
 			rallied.emit(sides[1 - blow.side])

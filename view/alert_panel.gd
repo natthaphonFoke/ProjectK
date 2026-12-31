@@ -4,6 +4,7 @@ extends PanelContainer
 
 signal look_requested(cell: Vector2i)
 signal team_requested
+signal watch_requested
 
 const REFRESH_SECONDS := 0.25
 
@@ -17,6 +18,7 @@ var _face := Kit.portrait(null, 34.0)
 var _time := Kit.bar(&"red", 11.0)
 var _fallen_text := Kit.label("", 15, Kit.BAD)
 var _noise := Kit.bar(&"brass", 5.0)
+var _watch: Button
 var _until_refresh := 0.0
 
 
@@ -53,7 +55,12 @@ func setup(sim: Simulation) -> void:
 	fallen.add_child(_time)
 	var last := Kit.cell(false, false)
 	row.add_child(last)
-	last.add_child(Kit.round_button(&"look", "ไปดู", func() -> void:
+	var ways := HBoxContainer.new()
+	ways.add_theme_constant_override(&"separation", 6)
+	last.add_child(ways)
+	_watch = Kit.round_button(&"swords", "ดูฉากต่อสู้", watch_requested.emit, 30.0)
+	ways.add_child(_watch)
+	ways.add_child(Kit.round_button(&"look", "ไปดู", func() -> void:
 		var cell := _where()
 		if cell != Town.NOWHERE:
 			look_requested.emit(cell), 30.0))
@@ -72,6 +79,7 @@ func _process(delta: float) -> void:
 		if count > 0:
 			lines.append("%s %d" % [Foe.NAMES[kind], count])
 	_foe_cell.visible = not foes.is_empty()
+	_watch.visible = _foe_cell.visible and _sim.villagers.any(func(who: Villager) -> bool: return who.task == Villager.Task.FIGHT)
 	_foe_text.text = "  ".join(lines)
 	_noise.value = _sim.clamor.level_of(0)
 	_noise.visible = _noise.value > 0.05
