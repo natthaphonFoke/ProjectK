@@ -302,7 +302,7 @@ void fragment() {
 	float bed_road = road * (1.0 - steps_w * 0.75);
 	color = mix(color, thin, smoothstep(0.20, 0.40, bed_road) * 0.9);
 	color = mix(color, earth, smoothstep(0.32, 0.50, bed_road));
-	color = mix(color, grass * 0.92, smoothstep(0.60, 0.68, tuft) * smoothstep(0.38, 0.42, bed_road) * (1.0 - smoothstep(0.50, 0.66, way.r)));
+	color = mix(color, grass * 0.92, (1.0 - path) * smoothstep(0.60, 0.68, tuft) * smoothstep(0.38, 0.42, bed_road) * (1.0 - smoothstep(0.50, 0.66, way.r)));
 	float open = sandy - 0.12;
 	if (max(max(road, worn), open) > 0.20) {
 		float block = STONE;

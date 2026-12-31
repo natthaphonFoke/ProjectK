@@ -6430,7 +6430,8 @@ func test_plank_boardwalk_road() -> void:
 			var dy := v.y - ground
 			worst_below = minf(worst_below, dy)
 			worst_above = maxf(worst_above, dy)
-		check(worst_below >= -0.35 and worst_above <= 0.55, "the grass follows the slope (%.2f .. %.2f)" % [worst_below, worst_above])
+		# ปลายใบที่เอนออกไปทางลาดลงอยู่เหนือพื้นได้มากกว่าความสูงของกอ
+		check(worst_below >= -0.35 and worst_above <= 0.70, "the grass follows the slope (%.2f .. %.2f)" % [worst_below, worst_above])
 	bridges.free()
 	Grid3D.relief = old_relief
 	# บันทึกและโหลดกลับมาเหมือนเดิม

@@ -11,7 +11,7 @@ const EDGED: Array[Streets.Way] = [Streets.Way.PATH, Streets.Way.LOGS, Streets.W
 const SEEN := 260.0
 ## หญ้าริมทางดิน: ร่นจากขอบเส้นเข้ามา กระจายออกไป ระยะระหว่างกอ (ช่อง) และความสูง (เมตร)
 const VERGE_IN := 0.04
-const VERGE_OUT := Vector2(-0.16, 0.10)
+const VERGE_OUT := Vector2(0.0, 0.12)
 const VERGE_STEP := Vector2(0.07, 0.15)
 const VERGE_HIGH := Vector2(0.15, 0.34)
 const VERGE_DEEP := Color(0.42, 1.02, 0.22)
@@ -244,7 +244,7 @@ func _is_open(spot: Vector2, area: PathArea) -> bool:
 	return _sim.town.has_road(cell) and not _sim.town.is_drawn(cell) and not area.has(Vector2(cell), 0.05) and not area.has(spot, -0.05)
 
 
-## กอหญ้าสองข้างทางดิน ขึ้นเป็นหย่อมหนาบางสลับกัน สูงต่ำไม่เท่ากัน บางกอล้ำเข้าทางนิดเดียว
+## กอหญ้าสองข้างทางดิน ขึ้นเป็นหย่อมหนาบางสลับกัน สูงต่ำไม่เท่ากัน ไม่ขึ้นบนเนื้อดิน
 func _verge(work: Carpentry, area: PathArea) -> void:
 	var rng := work.rng
 	for rim in area.rims(-VERGE_IN, _is_open.bind(area)):

@@ -1,0 +1,250 @@
+extends RefCounted
+## ตัวอย่างทางให้เลือก: ดิน 3 ไม้ 3 หิน 4 วางในฉากเกมจริงตำแหน่งเดียวกัน
+const HALF := 0.30
+var line: PackedVector2Array
+var long := 0.0
+var work: Carpentry
+var rng := RandomNumberGenerator.new()
+func spot(s: float, t: float) -> Vector2:
+	var a: Vector2 = BridgesView._sample(line, clampf(s, 0.0, long))[0]
+	var f := (BridgesView._sample(line, minf(s + 0.12, long))[0] as Vector2) - (BridgesView._sample(line, maxf(s - 0.12, 0.0))[0] as Vector2)
+	return a + f.normalized().orthogonal() * -t
+func at(s: float, t: float, high: float) -> Vector3:
+	return Grid3D.to_world(spot(s, t)) + Vector3.UP * high
+## แท่งหน้าเรียบจากรูปหลายเหลี่ยมในพิกัด (ตามทาง, ขวางทาง) ขอบบนลบมุม
+func prism(poly: PackedVector2Array, high: float, tone: Carpentry.Tone, light: float, tint: Color, bevel := 0.014, side_tone := -1) -> void:
+	if poly.size() < 3: return
+	var mid := Vector2.ZERO
+	for p in poly: mid += p / poly.size()
+	var n := poly.size()
+	var top: Array[Vector3] = []
+	var rim: Array[Vector3] = []
+	var low: Array[Vector3] = []
+	for p in poly:
+		var q := p + (mid - p).normalized() * minf(bevel, (mid - p).length() * 0.4)
+		top.append(at(q.x, q.y, high)); rim.append(at(p.x, p.y, high - bevel * 1.6)); low.append(at(p.x, p.y, -0.12))
+	var c := Vector3.ZERO
+	for v in top: c += v / n
+	var up := Vector3.UP
+	var mark := 0.5 if tone == 0 else rng.randf()
+	var is_cw := (top[1] - top[0]).cross(top[2] - top[0]).y < 0.0
+	var st: int = tone if side_tone < 0 else side_tone
+	for i in n:
+		var k := (i + 1) % n
+		var out := (rim[i] + rim[k]) / 2.0 - c; out.y = 0.0; out = out.normalized()
+		var lean := (out + up).normalized()
+		var f := [i, k] if is_cw else [k, i]
+		work._quad([c, top[f[0]], top[f[1]], c] as Array[Vector3], [up, up, up, up] as Array[Vector3], [light, light, light, light] as Array[float], tone, mark, tint)
+		work._quad([rim[f[0]], rim[f[1]], top[f[1]], top[f[0]]] as Array[Vector3], [lean, lean, up, up] as Array[Vector3], [light * 0.9, light * 0.9, light, light] as Array[float], st, mark, tint)
+		work._quad([low[f[0]], low[f[1]], rim[f[1]], rim[f[0]]] as Array[Vector3], [out, out, out, out] as Array[Vector3], [light * 0.6, light * 0.6, light * 0.8, light * 0.8] as Array[float], st, mark, tint)
+func rect(s0: float, s1: float, t0: float, t1: float, wob := 0.0) -> PackedVector2Array:
+	var w := func() -> float: return rng.randf_range(-wob, wob)
+	return PackedVector2Array([Vector2(s0 + w.call(), t0 + w.call()), Vector2(s1 + w.call(), t0 + w.call()), Vector2(s1 + w.call(), t1 + w.call()), Vector2(s0 + w.call(), t1 + w.call())])
+func disc(c: Vector2, r: float, n := 14, wob := 0.03, sx := 1.0) -> PackedVector2Array:
+	var p := PackedVector2Array()
+	for i in n: p.append(c + Vector2.from_angle(TAU * i / n) * Vector2(sx, 1.0) * r * rng.randf_range(1.0 - wob, 1.0 + wob))
+	return p
+func wood() -> Color:
+	var g := rng.randf_range(0.90, 1.08)
+	return Color(g, g * rng.randf_range(0.97, 1.0), g * rng.randf_range(0.92, 1.0))
+func stone() -> Color:
+	return PavingView.STONE_TINTS[rng.randi() % 4]
+func st() -> Carpentry.Tone:
+	return Carpentry.Tone.SAND if rng.randf() < 0.35 else Carpentry.Tone.STONE
+# ไม้ ก กระดานขวางชิดกัน มีคานข้าง
+func boards() -> void:
+	var s := 0.0
+	while s < long - 0.05:
+		var w := rng.randf_range(0.115, 0.15)
+		prism(rect(s, minf(s + w, long), -HALF - rng.randf_range(0.0, 0.025), HALF + rng.randf_range(0.0, 0.025), 0.003), 0.085, Carpentry.Tone.WOOD, rng.randf_range(0.90, 1.06), wood())
+		s += w + 0.012
+	for e: float in [-1.0, 1.0]:
+		s = 0.0
+		while s < long - 0.05:
+			var to := minf(s + 0.25, long)
+			prism(rect(s, to + 0.002, e * (HALF - 0.075), e * (HALF - 0.02)) if e > 0 else rect(s, to + 0.002, -HALF + 0.02, -HALF + 0.075), 0.125, Carpentry.Tone.DARK, 1.0, Color.WHITE)
+			s = to
+# ไม้ ข แว่นไม้กลม
+func rounds() -> void:
+	var placed: Array = []
+	for size: Vector2 in [Vector2(0.125, 0.16), Vector2(0.085, 0.11), Vector2(0.045, 0.065)]:
+		for i in 900:
+			var r := rng.randf_range(size.x, size.y)
+			var c := Vector2(rng.randf_range(r, long - r), rng.randf_range(-HALF + r, HALF - r))
+			var w := spot(c.x, c.y)
+			if placed.any(func(o: Array) -> bool: return w.distance_to(o[0]) < (r + o[1]) * 1.03): continue
+			placed.append([w, r])
+			var h := rng.randf_range(0.055, 0.085)
+			var l := rng.randf_range(0.94, 1.08)
+			prism(disc(c, r), h, Carpentry.Tone.DARK, 0.95, Color.WHITE)
+			for k in 3:
+				prism(disc(c, r * (0.86 - 0.27 * k), 14, 0.02), h + 0.006 + 0.003 * k, Carpentry.Tone.WOOD, l * (1.08 if k % 2 == 0 else 0.90), Color(1.04, 1.0, 0.94), 0.004)
+# ไม้ ค กระดานยาวตามทาง
+func long_boards() -> void:
+	var lanes := 5
+	var w := HALF * 2.0 / lanes
+	var s := 0.1
+	while s < long:
+		prism(rect(s, minf(s + 0.1, long), -HALF - 0.05, HALF + 0.05), 0.045, Carpentry.Tone.DARK, 0.95, Color.WHITE)
+		s += 0.62
+	for k in lanes:
+		s = -rng.randf_range(0.0, 0.8)
+		while s < long - 0.03:
+			var to := s + rng.randf_range(0.9, 1.35)
+			var a := maxf(s, 0.0)
+			var tint := wood()
+			var l := rng.randf_range(0.92, 1.06)
+			while a < minf(to, long) - 0.01:
+				var b := minf(minf(a + 0.14, to), long)
+				prism(PackedVector2Array([Vector2(a, -HALF + w * k + 0.006), Vector2(b, -HALF + w * k + 0.006), Vector2(b, -HALF + w * (k + 1) - 0.006), Vector2(a, -HALF + w * (k + 1) - 0.006)]), 0.095, Carpentry.Tone.WOOD, l, tint, 0.0)
+				a = b
+			s = to + 0.012
+# หิน ก แผ่นใหญ่เข้ารูปกัน
+func flags(gap := 0.017) -> void:
+	var seeds := PackedVector2Array()
+	var s := 0.0
+	var k := 0
+	while s < long + 0.1:
+		var many := 2 if k % 2 == 0 else 3
+		for i in many:
+			seeds.append(Vector2(s + rng.randf_range(-0.06, 0.06), lerpf(-HALF, HALF, (i + 0.5) / many) + rng.randf_range(-0.05, 0.05)))
+		s += 0.27; k += 1
+	for a in seeds:
+		var poly := rect(maxf(a.x - 0.5, 0.0), minf(a.x + 0.5, long), -HALF - rng.randf_range(-0.03, 0.04), HALF + rng.randf_range(-0.03, 0.04))
+		for b in seeds:
+			if b == a or absf(b.x - a.x) > 0.9: continue
+			var dir := (b - a).normalized()
+			var mid := (a + b) / 2.0 - dir * gap
+			var far := dir.orthogonal() * 3.0
+			var got := Geometry2D.intersect_polygons(poly, PackedVector2Array([mid - far, mid + far, mid + far - dir * 6.0, mid - far - dir * 6.0]))
+			poly = got[0] if got else PackedVector2Array()
+			if poly.is_empty(): break
+		if poly.size() > 2: slab_of(poly)
+## มุมมน
+func soft(poly: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in poly.size():
+		var p := poly[i]
+		for q: Vector2 in [poly[i - 1], poly[(i + 1) % poly.size()]]:
+			out.append(p + (q - p).limit_length(minf(0.016, (q - p).length() * 0.3)))
+	return out
+# หิน ข หินแม่น้ำก้อนกลม
+func pebbles() -> void:
+	var placed: Array = []
+	for e: float in [-1.0, 1.0]:
+		var s := 0.06
+		while s < long - 0.04:
+			var r := rng.randf_range(0.062, 0.082)
+			placed.append([spot(s, e * (HALF - 0.05)), r])
+			prism(disc(Vector2(s, e * (HALF - 0.05)), r, 9, 0.06, 1.25), 0.105, 0 as Carpentry.Tone, rng.randf_range(0.94, 1.02), ivory(), 0.028)
+			s += r * 2.5
+	for size: Vector2 in [Vector2(0.050, 0.064), Vector2(0.034, 0.046), Vector2(0.020, 0.028)]:
+		for i in 2600:
+			var r := rng.randf_range(size.x, size.y)
+			var c := Vector2(rng.randf_range(r, long - r), rng.randf_range(-HALF + 0.11, HALF - 0.11))
+			var w := spot(c.x, c.y)
+			if placed.any(func(o: Array) -> bool: return absf(w.x - o[0].x) < 0.2 and w.distance_to(o[0]) < (r + o[1]) * 0.98): continue
+			placed.append([w, r])
+			prism(disc(c, r, 8, 0.07, rng.randf_range(0.95, 1.12)), rng.randf_range(0.045, 0.060), 0 as Carpentry.Tone, rng.randf_range(0.95, 1.08), ivory(), 0.018)
+## หินขาวนวลแบบพื้นปราสาท ต่างกันนิดเดียวทีละแผ่น
+var pale := false
+func ivory() -> Color:
+	var g := rng.randf_range(0.0, 1.0)
+	return Color(0.80, 0.80, 0.80).lerp(Color(0.88, 0.88, 0.87), g)
+func slab_of(poly: PackedVector2Array, high := 0.07) -> void:
+	prism(soft(poly), high + rng.randf_range(-0.006, 0.006), 0 as Carpentry.Tone, rng.randf_range(0.97, 1.08), ivory(), 0.016)
+# หิน ก แผ่นสี่เหลี่ยมใหญ่เล็กคละกัน เข้ารูปพอดี
+func castle(half := 0.30) -> void:
+	var s := 0.0
+	var last := -1
+	while s < long - 0.04:
+		var w := rng.randf_range(0.25, 0.34)
+		if long - s - w < 0.16: w = long - s
+		var kind := rng.randi_range(0, 3)
+		if kind == last: kind = (kind + 1) % 4
+		last = kind
+		var g := 0.008
+		var a := rng.randf_range(-0.06, 0.06)
+		var big := func(t0: float, t1: float) -> void: slab_of(rect(s + g, s + w - g, t0 + g, t1 - g, 0.004))
+		var two := func(t0: float, t1: float) -> void:
+			var m := s + w * rng.randf_range(0.42, 0.58)
+			slab_of(rect(s + g, m - g, t0 + g, t1 - g, 0.004)); slab_of(rect(m + g, s + w - g, t0 + g, t1 - g, 0.004))
+		match kind:
+			0: big.call(-half, a); big.call(a, half)
+			1: big.call(-half, half * 0.28 + a * 0.5); two.call(half * 0.28 + a * 0.5, half)
+			2: two.call(-half, -half * 0.28 + a * 0.5); big.call(-half * 0.28 + a * 0.5, half)
+			3: big.call(-half, -half * 0.36); big.call(-half * 0.36, half * 0.36); big.call(half * 0.36, half)
+		s += w
+# หิน ข ก้อนหินขาวหลายเหลี่ยมเข้ารูป
+func castle_flags() -> void:
+	pale = true; flags(0.010); pale = false
+# หิน ค แผ่นเล็กกลางทาง ขอบหินยาวสองข้าง
+func castle_edge() -> void:
+	var half := 0.31
+	for e: float in [-1.0, 1.0]:
+		var s := 0.0
+		while s < long - 0.02:
+			var to := s + rng.randf_range(0.26, 0.36)
+			if long - to < 0.16: to = long
+			var inner := e * (half - 0.085)
+			slab_of(rect(s + 0.006, to - 0.006, minf(inner, e * half), maxf(inner, e * half), 0.003), 0.11)
+			s = to
+	var s2 := 0.0
+	var k := 0
+	var inside := half - 0.09
+	while s2 < long - 0.03:
+		var w := minf(0.165, long - s2)
+		var cuts: Array[float] = [-inside, -inside / 3.0, inside / 3.0, inside]
+		if k % 2: cuts = [-inside, -inside * 0.62, 0.0, inside * 0.62, inside]
+		for i in cuts.size() - 1: slab_of(rect(s2 + 0.006, s2 + w - 0.006, cuts[i] + 0.006, cuts[i + 1] - 0.006, 0.003), 0.062)
+		s2 += w; k += 1
+func ruts(ground: ShaderMaterial, style: int) -> void:
+	var made := Shader.new()
+	var code: String = load("res://view3d/painted/ground.gdshader").code.replace("#include \"", "#include \"res://view3d/painted/")
+	if style == 1: code = code.replace("	return soil * (1.0 + streak * 0.22);", "	return soil * vec3(1.20, 1.20, 1.17) * (1.0 + streak * 0.16);")
+	if style == 2: code = code.replace("	return soil * (1.0 + streak * 0.22);", "	return soil * vec3(0.80, 0.77, 0.74) * (1.0 + streak * 0.22);")
+	made.code = code
+	ground.shader = made
+func go(m) -> void:
+	var sim: Simulation = m.sim
+	var pick := Vector2i(27, 22)
+	m.sim.fog.set_enabled(false)
+	for q in Town.cells_in(Rect2i(pick - Vector2i(3, 3), Vector2i(16, 13))):
+		if sim.world.terrain_at(q) == WorldMap.Terrain.FOREST: sim.world.set_terrain(q, WorldMap.Terrain.GRASS)
+	var path: Array[Vector2i] = []
+	for i in 4: path.append(pick + Vector2i(i, 3))
+	path.append(pick + Vector2i(3, 4)); path.append(pick + Vector2i(3, 5))
+	for i in 3: path.append(pick + Vector2i(4 + i, 5))
+	sim.town.place_road(path, Streets.Way.PATH)
+	var cells := {}
+	for c in path: cells[c] = true
+	var strips := PavingView._strips(cells, sim.town.road_shape())
+	print("ASK strips ", strips.size())
+	line = RoadLine.even(strips[0], 0.08)
+	long = RoadLine.length_of(line)
+	var cam = m._world.camera
+	cam.focus = Grid3D.to_world(Vector2(pick) + Vector2(3.2, 4.15)); cam.distance = 7.4; cam.pitch = 52.0; cam.yaw = 0.0; cam.snap()
+	sim.ticks = Raids.tick_of(1, 11.0)
+	for i in 100: await m.get_tree().process_frame
+	for v in m._world.get_children(): if v is MeshInstance3D and (v.global_transform * v.get_aabb()).size.x < 4.0 and (v.global_transform * v.get_aabb()).size.y < 0.4: v.layers = 0
+	m._speed_bar._select(0)
+	for v in m._world._villagers.values() if m._world.get("_villagers") is Dictionary else []: v.hide()
+	var ground: ShaderMaterial = m._world._ground_view._ground if m._world.get("_ground_view") else m._world._ground._ground
+	var whole := ground.shader
+	for v in m._world.find_children("*", "", true, false):
+		if v is Node3D and (v is PlanMarks or v is PlanView or v is LandPlansView): (v as Node3D).position.y = -60.0
+	var n := 0
+	for name in OS.get_environment("KINDS").split(","):
+		var body: MeshInstance3D = null
+		rng.seed = 7
+		work = Carpentry.new(); work.rng.seed = 7
+		if name.begins_with("d"): ruts(ground, int(name.substr(1)))
+		else:
+			ground.shader = whole
+			call(name)
+			body = MeshInstance3D.new(); body.mesh = work.mesh(); body.material_override = BuildingModels.carved_material(Color(0.915, 0.985, 0.82)) if name.begins_with("castle") or name == "pebbles" else BuildingModels.thing_material(); m._world.add_child(body)
+		RenderingServer.render_loop_enabled = true
+		for i in 3: await m.get_tree().process_frame
+		m.get_viewport().get_texture().get_image().save_png(OS.get_environment("OUT") + "/%s.png" % name)
+		RenderingServer.render_loop_enabled = false
+		if body: body.queue_free()

@@ -68,12 +68,13 @@ void vertex() {
 	float rough = (middle - 0.5) * 0.5;
 	float sandy = beach_at(noise, at.xz, ground - bank_drop(here.r, wall.r) + rough * 0.7, smoothstep(0.95, 0.70, soil.a), wall.r);
 	float room = (1.0 - smoothstep(mix(0.42, 0.10, smoothstep(0.1, 0.6, wall.r)), mix(0.56, 0.30, smoothstep(0.1, 0.6, wall.r)), here.r + rough * 0.3)) * (1.0 - smoothstep(0.10, 0.75, sandy + (textureLod(noise, at.xz * 0.62 + 0.21, 0.0).r - 0.5) * 0.7));
-	// หญ้าเตี้ยลงแล้วล้ำขอบทางเข้าไปนิดหนึ่ง
+	// หญ้าเตี้ยลงถึงขอบทาง บนเนื้อดินไม่มีหญ้า
 	float tuft = textureLod(noise, at.xz * 0.62 + 0.21, 0.0).r - 0.5;
 	float drift = (textureLod(noise, at.xz * 0.043 + 0.11, 0.0).r - 0.5) * 1.1 + (textureLod(noise, at.xz * 0.13 + 0.53, 0.0).r - 0.5) * 0.7;
 	vec4 way = textureLod(roads, cell_uv(at.xz), 0.0);
 	float clear_road = way.r * (1.0 - 0.16 * way.b);
 	room *= 1.0 - smoothstep(0.30, 0.48, clear_road + tuft * 0.32 + drift * mix(0.18, 0.42, max(step(0.70, way.g), way.a)) * step(0.02, way.r));
+	room *= 1.0 - smoothstep(0.30, 0.38, way.r);
 	room *= 1.0 - smoothstep(0.14, 0.40, floor_kind.g + tuft * 0.4 + drift * 0.75 * smoothstep(0.02, 0.10, floor_kind.g));
 	room *= 1.0 - smoothstep(0.34, 0.56, floor_kind.r + drift * 0.6 + tuft * 0.3);
 	// ขึ้นชิดผนังเป็นหย่อมๆ ไม่ทะลุเข้าไปในตัวบ้าน
