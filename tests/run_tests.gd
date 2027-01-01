@@ -10496,18 +10496,18 @@ func test_the_game_is_only_land_and_paths() -> void:
 	check(again.town.waiting_roads().is_empty() and again.town.has_road(woods[0]) and again.town.way_of(woods[0]) == Streets.Way.COBBLE, "cut down, it becomes a path")
 
 
-## เมนูของเกมตอนนี้มีทางดินอย่างเดียว เปิดสวิตช์แล้วทางไม้กับทางหินกลับมา
-func test_only_the_dirt_path_is_on_the_menu() -> void:
+## เมนูของเกมตอนนี้มีทางดินกับทางหิน เปิดสวิตช์แล้วทางไม้กลับมา
+func test_dirt_and_stone_paths_are_on_the_menu() -> void:
 	var build := BuildController.new()
 	build.sim = Simulation.new(Vector2i(40, 40), 3, true, true)
 	var bar := BuildBar.new()
 	bar._controller = build
 	check(bar.roads() == [0, 1, 2], "the full game keeps all three")
 	build.sim.go_simple()
-	check(not SimpleTown.has_other_paths and bar.roads() == [0] and BuildController.ROADS[0][1] == Streets.Way.PATH, "only dirt here")
-	SimpleTown.has_other_paths = true
-	check(bar.roads() == [0, 1, 2], "the others are only switched off")
-	SimpleTown.has_other_paths = false
+	check(not SimpleTown.has_boards and bar.roads().map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.COBBLE], "dirt and stone here")
+	SimpleTown.has_boards = true
+	check(bar.roads() == [0, 1, 2], "boards are only switched off")
+	SimpleTown.has_boards = false
 	bar.free()
 	build.free()
 
@@ -10711,6 +10711,53 @@ func test_steep_paths_become_stairs() -> void:
 	PathStairs.is_on = was_on
 	paving.free()
 	Grid3D.relief = old_relief
+
+
+## ทางหินเต็มช่อง: ช่องข้างๆ รู้ว่าต่อกัน ผืนกว้างเรียงแถวทางเดียวกัน หัวมุมโค้ง ริมน้ำไม่ก่อขอบท่า
+func test_stone_streets_join_into_one() -> void:
+	var sim := Simulation.new(Vector2i(32, 32), 5, false)
+	var town := sim.town
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.WATER if cell.y == 9 else WorldMap.Terrain.GRASS)
+	town.keeps_to_grid = true
+	town.is_simple = true
+	# ถนนกว้างสองช่องเลียบน้ำ ทางแคบที่แยกลงมาแล้วเลี้ยว และทางดินที่มาต่อ
+	check(town.place_road(Town.cells_in(Rect2i(5, 10, 10, 2)), Streets.Way.COBBLE), "a broad street")
+	var lane: Array[Vector2i] = [Vector2i(9, 12), Vector2i(9, 13), Vector2i(9, 14), Vector2i(10, 14), Vector2i(11, 14)]
+	check(town.place_road(lane, Streets.Way.COBBLE) and town.place_road([Vector2i(12, 14), Vector2i(13, 14)], Streets.Way.PATH), "a lane and a dirt path")
+	var streets: Dictionary[Vector2i, bool] = {}
+	for cell in town.road_cells():
+		if StreetPaint.is_street(town.way_of(cell)):
+			streets[cell] = true
+	var shape := town.road_shape()
+	check(streets.size() == 25, "dirt is not a street")
+	for cell in Town.cells_in(Rect2i(5, 10, 10, 2)):
+		check(StreetPaint.lay_of(cell, streets, shape) == StreetPaint.Lay.ALONG_X, "rows run one way at %s" % cell)
+	check(StreetPaint.lay_of(lane[1], streets, shape) == StreetPaint.Lay.ALONG_Y and StreetPaint.lay_of(lane[3], streets, shape) == StreetPaint.Lay.ALONG_X, "and turn with the lane")
+	check(StreetPaint.lay_of(lane[2], streets, shape) == StreetPaint.Lay.TURN + 1, "round the corner between right and up")
+	check(StreetPaint.sides_of(Vector2i(9, 10), town.has_road) & 15 == 7, "a walk only on the outer side")
+	check(StreetPaint.sides_of(Vector2i(9, 11), town.has_road) == 255 - 16 - 32, "corners of the side street get a slab")
+	check(StreetPaint.sides_of(lane[4], town.has_road) & 1 == 1, "no walk across the mouth of the dirt path")
+	check(not Streets.Kind.QUAY in Streets.kinds(town).values(), "nothing is built along the water")
+	# ภาพที่ shader อ่าน
+	var paint := StreetPaint.new(sim.world.size, 4)
+	paint.refresh(streets, shape, {lane[4]: true})
+	var seen := paint._dots
+	check(seen.get_pixelv(lane[2] + Vector2i(4, 4)).g8 == 4 and seen.get_pixelv(lane[4] + Vector2i(4, 4)).b8 == 255 and seen.get_pixelv(Vector2i(16, 18)).g8 == 0, "the shader is told")
+
+
+## บันไดหินกว้างเต็มช่อง ทางเท้าสองข้างขึ้นเป็นขั้นไปด้วย
+func test_stone_stairs_are_as_wide_as_the_street() -> void:
+	var flight := PathStairs.Flight.new()
+	for i in 21:
+		flight.points.append(Vector2(4.0 + i * 0.05, 6.0))
+	flight.starts = PackedFloat32Array([0.0, 7.0, 14.0, 20.0])
+	flight.tops = PackedFloat32Array([0.12, 0.24, 0.36])
+	var box := PathStairs.treads([flight]).get_aabb()
+	check(is_equal_approx(box.position.z, 5.5 * Grid3D.CELL) and is_equal_approx(box.size.z, Grid3D.CELL), "the whole cell with both walks")
+	check(is_equal_approx(box.end.y, 0.36) and is_equal_approx(box.size.x, Grid3D.CELL), "up to the top")
+	var none: Array[PathStairs.Flight] = []
+	check(PathStairs.treads(none) == null, "none on level ground")
 
 
 ## ทางเลียบลำธารบนที่สูงอยู่เหนือผิวน้ำทุกช่อง

@@ -49,8 +49,8 @@ static func kinds(town: Town) -> Dictionary[Vector2i, Kind]:
 		if town.is_water(cell):
 			continue
 		found[cell] = Kind.STREET
-		# ทางดินเลียบน้ำเป็นตลิ่งธรรมชาติ ไม่ก่อขอบท่า
-		if town.way_of(cell) in [Way.PATH, Way.STEPS, Way.BOARDS] or town.is_drawn(cell):
+		# ทางดินเลียบน้ำเป็นตลิ่งธรรมชาติ ไม่ก่อขอบท่า เกมที่มีแต่ทางไม่ก่อเลย
+		if town.is_simple or town.way_of(cell) in [Way.PATH, Way.STEPS, Way.BOARDS] or town.is_drawn(cell):
 			continue
 		for step in Town.NEIGHBORS:
 			if town.is_water(cell + step) and not town.has_road(cell + step):

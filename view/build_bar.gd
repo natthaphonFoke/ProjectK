@@ -303,7 +303,9 @@ func _create_strip() -> void:
 
 ## ทางที่มีให้เลือกในเมืองนี้
 func roads() -> Array[int]:
-	return MAIN_ROADS.slice(0, 1) if _controller.sim.simple and not SimpleTown.has_other_paths else MAIN_ROADS
+	if not _controller.sim.simple or SimpleTown.has_boards:
+		return MAIN_ROADS
+	return MAIN_ROADS.filter(func(i: int) -> bool: return BuildController.ROADS[i][1] != Streets.Way.BOARDS)
 
 
 func _add_choices(pages: Control, index: int) -> void:

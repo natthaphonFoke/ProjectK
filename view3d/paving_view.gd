@@ -55,6 +55,9 @@ func refresh() -> void:
 		if _is_dirt(line):
 			_refresh_dirt(line, all, wanted)
 			continue
+		if _sim.town.is_simple and StreetPaint.is_street(line.way):
+			_refresh_street(line, wanted)
+			continue
 		var over: Array[RoadLine] = []
 		for k in all.size():
 			if _shares_edge(line, all[k]) or all[k].way != line.way and k > i and all[k].box.intersects(line.box):
@@ -112,6 +115,22 @@ func _refresh_dirt(line: RoadLine, all: Array[RoadLine], wanted: Dictionary[Stri
 		if flights:
 			_flights[key] = flights
 		_patches[key] = _pave_dirt(line, near, flights)
+	_patch_at[line] = _patches[key]
+
+
+## ทางหินวาดบนพื้นทั้งหมด (StreetPaint) ที่ปั้นมีแต่บันไดหิน ทางเท้าสองข้างขึ้นเป็นขั้นไปด้วยกัน
+func _refresh_street(line: RoadLine, wanted: Dictionary[String, bool]) -> void:
+	var group: Array[RoadLine] = [line]
+	var key := str("street ", _name_of(line), _blocks_in(line.box, group), _ground_under(line.points))
+	wanted[key] = true
+	if not _patches.has(key):
+		var flights := PathStairs.flights_of(line.points)
+		if flights:
+			_flights[key] = flights
+		var patch := _show(PathStairs.treads(flights))
+		if patch:
+			patch.material_override = Look.street_steps()
+		_patches[key] = patch
 	_patch_at[line] = _patches[key]
 
 

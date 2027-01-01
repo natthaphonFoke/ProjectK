@@ -268,6 +268,8 @@ func _walk(cell: Vector2i) -> void:
 
 ## ถนนริมน้ำปูขอบหิน มีหลักผูกเรือและถังบ้าง
 func _edge_water(cell: Vector2i) -> void:
+	if _sim.town.is_simple:
+		return
 	for step in Town.NEIGHBORS:
 		if not _sim.town.is_water(cell + step) or _sim.town.has_road(cell + step):
 			continue

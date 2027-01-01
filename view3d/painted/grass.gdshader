@@ -8,6 +8,7 @@ render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 uniform sampler2D cells : filter_linear, repeat_disable;
 uniform sampler2D walls : filter_linear, repeat_disable;
 uniform sampler2D roads : filter_linear, repeat_disable;
+uniform sampler2D streets : filter_nearest, repeat_disable;
 uniform sampler2D paved : filter_linear, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D feet : filter_linear, repeat_disable;
@@ -37,6 +38,15 @@ float pressed(vec2 at) {
 float floor_at(vec2 at) {
 	vec2 size = vec2(textureSize(heights, 0));
 	return textureLod(heights, ((at / cell_size + 0.5) * 4.0 + 0.5) / size, 0.0).r;
+}
+
+// ทางหินเต็มช่อง (StreetPaint) ไม่มีหญ้า นอกโค้งของหัวมุมยังเป็นหญ้า
+float bare_of_street(vec2 at) {
+	int lay = int(texelFetch(streets, ivec2(floor(at) + pad), 0).g * 255.0 + 0.5);
+	if (lay < 3) {
+		return float(lay == 0);
+	}
+	return step(1.0, distance(fract(at), vec2(float((lay - 3) & 1), float((lay - 3) >> 1))));
 }
 
 void vertex() {
@@ -75,6 +85,7 @@ void vertex() {
 	float clear_road = way.r * (1.0 - 0.16 * way.b);
 	room *= 1.0 - smoothstep(0.30, 0.48, clear_road + tuft * 0.32 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r));
 	room *= 1.0 - smoothstep(0.30, 0.38, way.r);
+	room *= bare_of_street(at.xz / cell_size + 0.5);
 	room *= 1.0 - smoothstep(0.14, 0.40, floor_kind.g + tuft * 0.4 + drift * 0.75 * smoothstep(0.02, 0.10, floor_kind.g));
 	room *= 1.0 - smoothstep(0.34, 0.56, floor_kind.r + drift * 0.6 + tuft * 0.3);
 	// ขึ้นชิดผนังเป็นหย่อมๆ ไม่ทะลุเข้าไปในตัวบ้าน

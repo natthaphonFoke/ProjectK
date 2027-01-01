@@ -32,6 +32,7 @@ var _cells: Image
 var _walks: Dictionary[Vector2i, Vector2] = {}
 var _texture: ImageTexture
 var _road_paint: RoadPaint
+var _street_paint: StreetPaint
 ## ทางที่ยังไม่ได้วาง ช่องและผิวทาง
 var _plan: Dictionary[Vector2i, int] = {}
 ## ของที่ตั้งบนพื้นนอกจากอาคาร แต่ละวิวคืนรอยฐานของตัวเอง
@@ -63,6 +64,7 @@ func setup(sim: Simulation) -> void:
 	_paint_all()
 	_texture = ImageTexture.create_from_image(_cells)
 	_road_paint = RoadPaint.new(sim.world.size, PAD)
+	_street_paint = StreetPaint.new(sim.world.size, PAD)
 	_paint_roads()
 	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGB8)
 	_paint_yards()
@@ -89,6 +91,11 @@ func setup(sim: Simulation) -> void:
 			material.set_shader_parameter(&"feet", footings.texture)
 		_water.set_shader_parameter(&"feet", footings.texture)
 		Look.mist().set_shader_parameter(&"feet", footings.texture)
+		users.append(Look.street_steps())
+		for material: ShaderMaterial in [_ground, Look.grass(), Look.street_steps()]:
+			material.set_shader_parameter(&"streets", _street_paint.texture)
+			material.set_shader_parameter(&"walk_wide", StreetPaint.walk_wide)
+		_ground.set_shader_parameter(&"has_streets", sim.town.is_simple)
 		_tell_water()
 		for material: ShaderMaterial in [_ground, _water, Look.grass(), Look.turf()]:
 			material.set_shader_parameter(&"walls", shores.texture)
@@ -323,7 +330,14 @@ func _paint_roads() -> void:
 		if not town.is_water(cell):
 			by_cell[cell] = WAYS[_plan[cell] as Streets.Way]
 			faint[cell] = true
-	_road_paint.refresh(by_cell, planned_shape(town, _plan), town.lines, town.is_water, faint)
+	var shape := planned_shape(town, _plan)
+	_road_paint.refresh(by_cell, shape, town.lines, town.is_water, faint)
+	if town.is_simple:
+		var streets: Dictionary[Vector2i, bool] = {}
+		for cell in by_cell:
+			if StreetPaint.is_street(_plan.get(cell, town.way_of(cell))):
+				streets[cell] = true
+		_street_paint.refresh(streets, shape, faint)
 
 
 ## แนวทางของเมืองเมื่อรวมทางที่ยังไม่ได้วาง

@@ -4,6 +4,7 @@ render_mode diffuse_lambert_wrap, specular_disabled;
 
 #include "painted.gdshaderinc"
 #include "sunlight.gdshaderinc"
+#include "street.gdshaderinc"
 
 uniform sampler2D cells : filter_linear, repeat_disable;
 // r ทางเดิน ค่ามากคือกลางทาง ลดหนึ่งต่อหนึ่งช่อง ละเอียดกว่า cells  g ผิวทาง 0 ดินย่ำ 0.42 กรวด 1 ปูหิน
@@ -189,7 +190,7 @@ void vertex() {
 	where = world;
 	vec2 wall = textureLod(walls, cell_uv(place), 0.0).rg;
 	float wet = behind_wall(wetness(cells, noise, place, cell_size, pad), wall);
-	sunk = bank_drop(wet, wall.r);
+	sunk = has_streets && on_street(place / cell_size + 0.5, pad) ? 0.0 : bank_drop(wet, wall.r);
 	VERTEX.y += popped(place) - sunk;
 	bank_way = vec3(0.0, 1.0, 0.0);
 	if (wet > 0.20 && wet < 0.995) {
@@ -316,7 +317,9 @@ void fragment() {
 	vec3 below = color;
 	float road = way.r + fray * 0.55 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r);
 	float kind = way.g + (fine - 0.5) * 0.24;
-	float paving = step(0.70, kind);
+	vec4 street = street_paint(place / cell_size + 0.5, pad, noise, stroke, middle);
+	// ทางหินเต็มช่องวาดทับทีหลัง ตรงนี้เหลือแต่ดินที่มาต่อ
+	float paving = has_streets ? 0.0 : step(0.70, kind);
 	float path = 1.0 - paving;
 	vec3 earth = dirt * vec3(1.02, 0.99, 0.96);
 	if (path > 0.0) {
@@ -362,8 +365,14 @@ void fragment() {
 		color = mix(color, dirt * 0.62, pebble * smoothstep(size + 0.05, size + 0.02, length(away - vec2(0.03, 0.05))));
 		color = mix(color, paint(vec3(0.72, 0.70, 0.67) + slope * 4.0), pebble * smoothstep(size, size - 0.03, round_at));
 	}
+	if (street.a > 0.0) {
+		color = mix(color, paint(street.rgb * LESS_YELLOW), street.a);
+		road = mix(road, 0.6, street.a);
+		paving = street.a;
+	}
 	// ทางที่ยังไม่ได้วาง (way.a) เห็นพื้นเดิมลอดขึ้นมา
-	color = mix(color, below, way.a * PLAN_FADE * mix(0.5, 1.0, paving));
+	float faint = street.a > 0.0 ? float(street_at(floor(place / cell_size + 0.5), pad).b > 0) : way.a;
+	color = mix(color, below, faint * PLAN_FADE * mix(0.5, 1.0, paving));
 	// ลานหินแผ่นใหญ่: ริมลานหินหายไปทีละแผ่น เหลือแผ่นเล็กประปรายในหญ้า ร่องกลายเป็นดินและหญ้า
 	float yard = 0.0;
 	float spread = texture(paved, cell_uv(place)).r;

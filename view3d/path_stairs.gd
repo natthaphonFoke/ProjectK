@@ -141,17 +141,13 @@ static func _step(work: Carpentry, flight: Flight, k: int, is_open: Callable) ->
 	var from := flight.starts[k]
 	var to := flight.starts[k + 1]
 	var top := flight.tops[k]
-	var front := flight.spot(from)
-	var back := flight.spot(to)
 	var ahead := flight.ahead(from)
-	var beyond := flight.ahead(to)
 	var halves: Array[float] = []
 	for side: float in [-1.0, 1.0]:
 		halves.append(0.5 if is_open.call(flight.spot((from + to) / 2.0) + ahead.orthogonal() * -side * 0.5) else HALF)
-	# ซ้ายขวาของหน้าขั้นและท้ายขั้น
-	var left := -ahead.orthogonal()
-	var left_back := -beyond.orthogonal()
-	var corners: Array[Vector2] = [front - left * halves[0], front + left * halves[1], back + left_back * halves[1], back - left_back * halves[0]]
+	var corners := _corners(flight, k, halves)
+	var front := flight.spot(from)
+	var back := flight.spot(to)
 	var is_earth := style == Style.LOGS
 	_fill(work, corners, top - (0.0 if is_earth else 0.10 if style == Style.STONES else 0.03), k)
 	var facing := Vector3(ahead.x, 0, ahead.y)
@@ -192,6 +188,45 @@ static func _step(work: Carpentry, flight: Flight, k: int, is_open: Callable) ->
 			for end: Vector3 in [a, b]:
 				if k % 4 == 0 or k == flight.tops.size() - 1:
 					work.pole(end - Vector3.UP * 0.3, end + Vector3.UP * 0.20, 0.05, Carpentry.Tone.WOOD, 0.95, PLANK)
+
+
+## ซ้ายขวาของหน้าขั้นและท้ายขั้น
+static func _corners(flight: Flight, k: int, halves: Array[float]) -> Array[Vector2]:
+	var front := flight.spot(flight.starts[k])
+	var back := flight.spot(flight.starts[k + 1])
+	var left := -flight.ahead(flight.starts[k]).orthogonal()
+	var left_back := -flight.ahead(flight.starts[k + 1]).orthogonal()
+	return [front - left * halves[0], front + left * halves[1], back + left_back * halves[1], back - left_back * halves[0]]
+
+
+## บันไดของทางหิน เต็มช่องรวมทางเท้าสองข้าง เป็นหินทั้งขั้น ลายวาดใน street_steps.gdshader ต่อกับถนนพอดี UV คือระยะตามหน้าขั้นและจากหน้าขั้นเข้าไป
+static func treads(flights: Array[Flight]) -> ArrayMesh:
+	if flights.is_empty():
+		return null
+	var faces := SurfaceTool.new()
+	faces.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for flight in flights:
+		for k in flight.tops.size():
+			var corners := _corners(flight, k, [0.5, 0.5])
+			var up: Array[Vector3] = []
+			var down: Array[Vector3] = []
+			for corner in corners:
+				up.append(_at(corner, flight.tops[k]))
+				down.append(_at(corner, flight.tops[k] - DEEP))
+			var wide := up[0].distance_to(up[1])
+			_face(faces, [up[0], up[1], up[2], up[3]], [Vector2.ZERO, Vector2(wide, 0), Vector2(wide, up[1].distance_to(up[2])), Vector2(0, up[0].distance_to(up[3]))], Vector3.UP)
+			for i: int in [3, 0, 1]:
+				var j := (i + 1) % 4
+				var long := up[i].distance_to(up[j])
+				_face(faces, [down[i], up[i], up[j], down[j]], [Vector2(0, DEEP), Vector2.ZERO, Vector2(long, 0), Vector2(long, DEEP)], (up[j] - up[i]).cross(Vector3.UP).normalized())
+	return faces.commit()
+
+
+static func _face(faces: SurfaceTool, corners: Array[Vector3], marks: Array[Vector2], out: Vector3) -> void:
+	for i: int in [0, 1, 2, 0, 2, 3]:
+		faces.set_normal(out)
+		faces.set_uv(marks[i])
+		faces.add_vertex(corners[i])
 
 
 static func _at(spot: Vector2, high: float) -> Vector3:

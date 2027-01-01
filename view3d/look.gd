@@ -120,6 +120,10 @@ static func turf() -> ShaderMaterial:
 	return _material(&"turf", preload("res://view3d/painted/turf.gdshader"))
 
 
+static func street_steps() -> ShaderMaterial:
+	return _material(&"street_steps", preload("res://view3d/painted/street_steps.gdshader"))
+
+
 static func ground() -> ShaderMaterial:
 	return _material(&"ground", preload("res://view3d/painted/ground.gdshader"))
 
