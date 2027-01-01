@@ -1,7 +1,7 @@
 """แปลงบ้าน 3x3 ช่อง (6x6 หน่วย) ของเจ้าของ (T137): กระท่อมไม้เล็กๆ สองสามหลังหันเข้าหาลานดิน หลังคาจั่วตรงฟางปนไม้แผ่น รั้วไม้เตี้ยเป็นช่วงสั้น ราวตากผ้า มีสี่แปลงที่จัดไม่เหมือนกัน
-ของในลาน (บ่อน้ำ ลัง รถเข็น โต๊ะ กองไฟ) ต่างกันไปแต่ละแปลง หินปูทางชื่อ ground_ ยกตามพื้นเหมือนรั้ว จุด smoke ปากปล่องไฟ จุด fire กลางกองไฟ
+ของในลาน (ลัง รถเข็น โต๊ะ กองไฟ) ต่างกันไปแต่ละแปลง หินปูทางชื่อ ground_ ยกตามพื้นเหมือนรั้ว จุด smoke ปากปล่องไฟ จุด fire กลางกองไฟ
 ต้นไม้เป็นจุดเปล่าชื่อ tree_<ชนิด> ขนาดคือ scale เกมเอาต้นไม้ของตัวเอง (p_<ชนิด>) มาวางตรงนั้น
-รันจากโฟลเดอร์โปรเจค: python tools/blender/homestead.py <a|b|c|d> <ไฟล์ออก.glb>
+รันจากโฟลเดอร์โปรเจค: python tools/blender/homestead.py <a|b|c|d|well|commons> <ไฟล์ออก.glb> (well คือบ่อน้ำ 1 ช่อง commons คือบ่อน้ำกลางหมู่บ้าน 2x2 ช่อง สองอันนี้ผู้เล่นวางเอง)
 ออกมาเป็นชิ้นแยก วางกลางชิ้นไว้ที่ตำแหน่งของมัน แต่ละหลังจึงตั้งตามพื้นของตัวเองได้ หน้าแปลงหันไป -Y"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -435,7 +435,7 @@ def put(h, x, y, turn=0, size=1.0):
     o.location, o.rotation_euler, o.scale = (x, y, 0), (0, 0, math.radians(turn)), (size,) * 3
 
 
-def well(name, x, y, turn=0):
+def well(name, x, y, turn=0, size=.70):
     """บ่อน้ำกลม ก้อนหินสองชั้นครึ่ง หลังคาไม้แผ่นเล็กๆ กับถังแขวน"""
     h, R = House(name), dabs.R
     for v in (-.14, .08, .29):
@@ -463,7 +463,7 @@ def well(name, x, y, turn=0):
     h.limb([(0, 0, .58), (0, 0, .80)], [.085, .105], 'plank', 9, .95)
     h.limb([(0, 0, .73), (0, 0, .76)], [.107, .109], 'iron', 9, .9)
     disc(h, 0, 0, .79, .09, 'door', .6)
-    put(h, x, y, turn)
+    put(h, x, y, turn, size)
 
 
 def boxes(name, x, y, turn=0, kind='stack'):
@@ -644,7 +644,6 @@ def plot_d():
     fence('fence_front', [(-2.62, -1.75), (-2.62, -2.62), (-.60, -2.62)])
     laundry('laundry', (.62, .32), (2.50, .22), 'nsbt')
     tree('oval', -1.75, -2.05, .46)
-    well('well', -.55, -1.80, -15)
     table('table', .32, -.72, 80)
     boxes('crates', -.18, 1.72, 90)
     pebbles([[(.42, -2.85), (.35, -1.80), (-.25, -.85), (-.12, .25)], [(.45, -1.62), (1.02, -1.50)], [(-.05, .10), (.30, .75), (1.20, .95)]], [(.1, .9, .6, 8)])
@@ -693,11 +692,78 @@ def plot_a():
     laundry('laundry', (.45, -1.85), (2.25, -1.95), 'stbn')
     tree('fruit', 1.25, 2.20, .60)
     tree('oval', -2.50, .12, .46)
-    well('well', -.15, -.40, 20)
     boxes('crates', -.30, .48, 4)
     pebbles([[(-.35, -2.85), (-.80, -1.70), (-.85, -.60), (-1.60, .42)], [(-.72, -.02), (.10, .25), (.72, .02)]], [(.1, -1.2, .6, 9)])
 
 
+def plot_well():
+    """บ่อน้ำ 1 ช่อง มีหินแบนรอบๆ"""
+    dabs.start(71)
+    well('well', 0, .05, 12)
+    pebbles([[(.05, -.95), (-.10, -.45)]], [(0, 0, .85, 12)])
+
+
+def court(rings, gate=-math.pi / 2):
+    """ลานหินปูเป็นวงรอบบ่อ rings คือรัศมีขอบของแต่ละวง ทุกก้อนเป็นแผ่นแบนมุมมน"""
+    h, R = House('ground_court'), dabs.R
+    for r0, r1 in zip(rings, rings[1:]):
+        n = round(TAU * (r0 + r1) / 2 / .34)
+        turn = R.random()
+        cuts = [turn + TAU * (i + R.uniform(-.16, .16)) / n for i in range(n)]
+        for i in range(n):
+            a, b = cuts[i], cuts[(i + 1) % n] + (TAU if i == n - 1 else 0)
+            # วงนอกสุดแหว่งบ้าง ให้ลานกลืนกับดิน
+            if r1 == rings[-1] and R.random() < .22:
+                continue
+            g, lo, hi = .022, r0 + .02, r1 - .02 + R.uniform(-.02, .02)
+            at = lambda q, t, z: Vector((q * math.cos(t), q * math.sin(t), z))
+            da, k = g / lo, .05
+            ring = [(lo, a + da + k / lo), (lo, b - da - k / lo), (lo + k, b - da), (hi - k, b - da), (hi, b - da - k / hi), (hi, (a + b) / 2), (hi, a + da + k / hi), (hi - k, a + da), (lo + k, a + da)]
+            light, rnd, color, top = R.uniform(.84, 1.08), R.random(), 'stone' if R.random() < .78 else 'sand', .045 + R.uniform(-.008, .012)
+            mid = at((lo + hi) / 2, (a + b) / 2, 0)
+            inner = [at(q, t, 0).lerp(mid, .10) + Z * top for q, t in ring]
+            h.face(inner, color, light, Z, rnd)
+            for j in range(len(ring)):
+                p, q = at(*ring[j], top - .022), at(*ring[(j + 1) % len(ring)], top - .022)
+                o = ((p + q) / 2 - mid)
+                o.z = 0
+                h.face([p, q, inner[(j + 1) % len(ring)], inner[j]], color, light * .90, o.normalized() * .6 + Z, rnd)
+                h.face([p, q, q - Z * .10, p - Z * .10], color, light * .55, o, rnd)
+    h.done()
+
+
+def bucket(h, x, y, z=0, full=True):
+    h.limb([(x, y, z), (x, y, z + .20)], [.085, .115], 'plank', 10, .95)
+    h.limb([(x, y, z + .13), (x, y, z + .155)], [.113, .118], 'iron', 10, .9)
+    disc(h, x, y, z + .185, .10, 'glass' if full else 'door', .95 if full else .6, 12)
+    arc = [Vector((x + .11 * math.cos(math.pi * i / 6), y, z + .19 + .12 * math.sin(math.pi * i / 6))) for i in range(7)]
+    h.limb(arc, [.010] * 7, 'iron', 5, .9)
+
+
+def plot_commons():
+    """บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง ตัวบ่อใหญ่กว่า มีลานหินให้ยืนตักได้หลายคน รางน้ำ ถัง และม้านั่ง"""
+    dabs.start(83)
+    well('well', 0, 0, 14, 1.0)
+    court([.60, .90, 1.20, 1.50, 1.80])
+    h = House('trough')
+    for v in (-.17, .17):
+        h.block((0, v, 0), (.96, .09, .30), 'stone', 0, .96)
+    for u in (-.45, .45):
+        h.block((u, 0, 0), (.09, .30, .30), 'stone', 0, .90)
+    h.quad([(-.42, -.14, .24), (.42, -.14, .24), (.42, .14, .24), (-.42, .14, .24)], 'glass', .95, Z)
+    put(h, -1.18, .92, 52)
+    h = House('buckets')
+    bucket(h, 0, 0)
+    bucket(h, .27, .10, 0, False)
+    put(h, .62, -.78, 20)
+    h = House('bench')
+    h.block((0, 0, .24), (.92, .24, .07), 'plank', 0, .98)
+    for u in (-.32, .32):
+        h.block((u, 0, -.08), (.10, .20, .33), 'timber', 0, .88)
+    put(h, 1.18, 1.05, -48)
+    pebbles([], [(0, 0, 1.9, 26)])
+
+
 if __name__ == '__main__':
-    {'a': plot_a, 'b': plot_b, 'c': plot_c, 'd': plot_d}[sys.argv[1]]()
+    {'a': plot_a, 'b': plot_b, 'c': plot_c, 'd': plot_d, 'well': plot_well, 'commons': plot_commons}[sys.argv[1]]()
     bpy.ops.export_scene.gltf(filepath=os.path.abspath(sys.argv[2]), export_materials='NONE')
