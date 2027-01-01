@@ -11124,3 +11124,152 @@ func test_the_road_preview_is_the_road_itself() -> void:
 	paint.refresh(walks, RoadShape.new(cells), lines, dry, faint)
 	check(spot.call(heart + Vector2i.RIGHT).a == 0.0 and spot.call(heart + Vector2i.RIGHT).r > 0.5, "and it is solid once placed")
 	build.free()
+
+
+## โลกใบใหญ่: กติกาของที่ดินเหมือนแผนที่เล็ก แม่น้ำถึงทะเล และที่ตั้งเมืองราบ แห้ง อยู่บนแผ่นดินกว้าง
+func test_the_wide_world_is_well_formed() -> void:
+	var size := Vector2i(256, 256)
+	check(WorldMap.is_wide(load("res://view/main.gd").map_size()), "the simple game opens a wide world")
+	var layouts: Dictionary[int, bool] = {}
+	for map_seed: int in [2, 9]:
+		var map := WorldMap.new(size, map_seed, true, true)
+		check(map.is_vast() and map.has_zones(), "map %d is a wide one" % map_seed)
+		check(_land_faults(map).is_empty(), "map %d is well formed: %s" % [map_seed, _land_faults(map).slice(0, 5)])
+		var counts: Dictionary[int, int] = {}
+		for cell in Town.cells_in(Rect2i(Vector2i.ZERO, size)):
+			counts[map.zone_at(cell)] = counts.get(map.zone_at(cell), 0) + 1
+		for zone: int in Biomes.NAMES.size():
+			check(counts.get(zone, 0) > 300, "map %d has room for zone %s" % [map_seed, Biomes.NAMES[zone]])
+		for i in size.x:
+			for cell: Vector2i in [Vector2i(i, 0), Vector2i(0, i), Vector2i(i, size.y - 1), Vector2i(size.x - 1, i)]:
+				check(map.is_water(cell), "the sea goes round the world at %s" % cell)
+		var heart := map.heart
+		check(Town.cells_in(Rect2i(heart, Vector2i.ONE).grow(7)).all(func(cell: Vector2i) -> bool: return map.is_plain(cell) and map.level_at(cell) == 0), "level and dry round the start")
+		check(MapFinder._land(map, heart) == 0 and map.rivers.size() > 1, "there are rivers, and land never touches the rim: %d" % map.rivers.size())
+		for river in map.rivers:
+			var wet := 0
+			for point in river:
+				wet += int(map.is_water(Vector2i(point.round())))
+			check(wet > river.size() * 0.95 and map.level_at(Vector2i(river[-1].round())) == 0, "map %d: a river is water all the way down" % map_seed)
+		layouts[hash(map.to_data().cells)] = true
+	check(layouts.size() == 2, "every world is different")
+
+
+## บันทึกแล้วโหลดได้โลกเดิม และใช้แผนที่ที่หน้าเลือกปั้นไว้แล้วได้ผลเท่าปั้นใหม่
+func test_a_wide_town_is_saved_whole() -> void:
+	var size := Vector2i(256, 256)
+	var sim := Simulation.new(size, MapFinder.find(size, 9, true, true), true, true, MapFinder.found)
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	check(sim.world.to_data() == WorldMap.new(size, 9, true, true).to_data(), "the same number gives the same world")
+	var heart := sim.world.heart
+	check(sim.town.place_road([heart, heart + Vector2i.RIGHT] as Array[Vector2i], Streets.Way.PATH), "a path")
+	check(sim.town.place_plot(BuildingTypes.HOMESTEAD, heart + Vector2i(-1, -4)) != null, "a home")
+	var brooks := sim.town.brooks.all.size()
+	var loaded := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	loaded.go_simple()
+	loaded.simple.drop_switched_off()
+	check(loaded.world.to_data() == sim.world.to_data() and loaded.world.rivers == sim.world.rivers, "the same land and rivers")
+	check(loaded.town.road_cells() == sim.town.road_cells() and loaded.town.buildings.size() == sim.town.buildings.size(), "the same town")
+	check(brooks > 3 and loaded.town.brooks.all.size() == brooks, "the same brooks: %d" % brooks)
+
+
+## ภาพทางรอบกล้องที่เลื่อนตามกล้อง เท่ากับวาดใหม่ทั้งภาพ
+func test_the_road_picture_follows_the_camera() -> void:
+	var size := Vector2i(300, 300)
+	var start := Vector2i(150, 150)
+	var moved := NearWindow.new(size, 4, start)
+	var paint := RoadPaint.new(size, 4, moved)
+	var cells: Array[Vector2i] = []
+	for i in range(40, 260):
+		cells.append(Vector2i(i, 150 + i / 30))
+		cells.append(Vector2i(170, i))
+	var walks: Dictionary[Vector2i, Vector2] = {}
+	for cell in cells:
+		walks[cell] = GroundView.STONE_WAY
+	var lines: Array[RoadLine] = []
+	var dry := func(_cell: Vector2i) -> bool: return false
+	paint.refresh(walks, RoadShape.new(cells), lines, dry)
+	check(not moved.follow(start + Vector2i(9, 0)), "a small step changes nothing")
+	for goal: Vector2i in [Vector2i(183, 131), Vector2i(60, 220), Vector2i(290, 10)]:
+		var before := moved.from
+		check(moved.follow(goal) and Rect2i(moved.from, moved.size).grow(-60).has_point(goal), "the picture is round the camera")
+		paint.moved(before)
+		var near := NearWindow.new(size, 4, goal)
+		var fresh := RoadPaint.new(size, 4, near)
+		fresh.refresh(walks, RoadShape.new(cells), lines, dry)
+		check(near.from == moved.from and paint._dots == fresh._dots, "the same as painted afresh at %s" % goal)
+		check(paint._dots[0] == 0, "no road beyond the picture")
+	check(NearWindow.new(Vector2i(64, 64), 4).size == Vector2i(72, 72), "small maps are covered whole")
+
+
+## ของละเอียดมีเฉพาะรอบกล้อง ใกล้ก่อนไกล และไม่มีผืนไหนขึ้นซ้ำหรือค้างอยู่
+func test_only_land_near_the_camera_is_loaded() -> void:
+	var near := Nearby.new(Vector2i(512, 512))
+	var there: Dictionary[Vector2i, int] = {}
+	near.think = func(region: Vector2i, _area: Rect2i) -> Dictionary: return {"region": region}
+	near.steps = [
+		func(region: Vector2i, _area: Rect2i, data: Dictionary) -> void:
+			check(data.region == region and not there.has(region), "each region gets its own thoughts once")
+			there[region] = 1,
+		func(region: Vector2i, _area: Rect2i, _data: Dictionary) -> void: there[region] += 1]
+	near.drop = func(region: Vector2i, _area: Rect2i) -> void: there.erase(region)
+	near.fill(Vector2i(256, 256))
+	var first := there.size()
+	check(first > 12 and near.has(Nearby.region_of(Vector2i(256, 256))), "the start is ready at once")
+	for goal: Vector2i in [Vector2i(256, 256), Vector2i(300, 260), Vector2i(5, 500), Vector2i(0, 0)]:
+		near.follow(goal)
+		for i in 3000:
+			near.carry_on()
+			if i == 2:
+				near.settle()
+			if not near.is_busy():
+				break
+			OS.delay_usec(50)
+		check(not near.is_busy() and there.values().all(func(done: int) -> bool: return done == 2), "everything is finished at %s" % goal)
+		for y in 32:
+			for x in 32:
+				var far := Nearby._gap(Vector2i(x, y), goal)
+				if far <= Nearby.REACH:
+					check(there.has(Vector2i(x, y)), "%s is there" % Vector2i(x, y))
+				elif far > Nearby.REACH + Nearby.SLACK:
+					check(not there.has(Vector2i(x, y)), "%s is gone" % Vector2i(x, y))
+
+
+## ภาพของโลกใบใหญ่: พื้นรอบกล้องละเอียด ที่ไกลหยาบแต่สูงเท่ากัน วางของแล้วพื้นเปลี่ยนตาม
+func test_the_wide_world_is_drawn_in_parts() -> void:
+	var old_relief := Grid3D.relief
+	var sim := Simulation.new(Vector2i(256, 256), 9, true, true)
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	var ground := GroundView.new()
+	ground.think(sim)
+	ground.setup(sim)
+	var region := Nearby.region_of(sim.world.heart)
+	var area := Nearby.area_of(region)
+	check(not ground.has_area(area) and ground._chunks.is_empty(), "nothing is drawn before it is asked for")
+	var far: GeometryInstance3D = ground.far_land._parts[region][0]
+	check(far.visible and not ground.far_land._parts.has(Vector2i.ZERO), "the far land is there, the open sea has none")
+	ground.show_area(area, ground.shape_of(area))
+	ground.far_land.cover(region, true)
+	check(ground.has_area(area) and not far.visible, "the fine land takes its place")
+	var points: PackedVector3Array = (far as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for y: int in [0, 7, 16]:
+		for x: int in [0, 5, 16]:
+			var cell := Vector2(area.position) + Vector2(x, y) - Vector2.ONE * 0.5
+			check(absf(points[y * 17 + x].y - Grid3D.height_at(cell)) < 0.05, "both are as high at %s" % cell)
+	ground.drop_area(area)
+	ground.far_land.cover(region, false)
+	check(not ground.has_area(area) and far.visible, "and gives it back")
+	# ต้นไม้และต้นไม้น้ำก็มีเฉพาะผืนที่ขอ
+	var nature := PaintedNature.new()
+	nature.soils = ground.soils
+	nature.setup(sim)
+	check(nature._chunks.is_empty(), "no trees before they are asked for")
+	nature.show_chunk(sim.world.heart / nature.chunk_size)
+	check(nature._chunks.size() == 1, "one patch of trees")
+	nature.drop_chunk(sim.world.heart / nature.chunk_size)
+	check(nature._chunks.is_empty(), "and it is gone again")
+	nature.free()
+	ground.free()
+	Grid3D.relief = old_relief

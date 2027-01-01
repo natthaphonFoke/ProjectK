@@ -385,6 +385,23 @@ func _mark_steps() -> void:
 				_steps[i + k] |= 2 if there > here else 1
 
 
+## ที่ที่ต่างกันเกินหนึ่งชั้นหลังปรับเนิน ช่องล่างสูงขึ้นมาเหลือชั้นเดียว
+func _ease_drops() -> void:
+	var queue := PackedInt32Array()
+	for i in range(_wide + 1, _all - _wide - 1):
+		for near in _around:
+			if _levels[i + near] < _levels[i] - 1:
+				queue.append(i)
+				break
+	while not queue.is_empty():
+		var i := queue[-1]
+		queue.resize(queue.size() - 1)
+		for near in _around:
+			if _levels[i + near] < _levels[i] - 1:
+				_levels[i + near] = _levels[i] - 1
+				queue.append(i + near)
+
+
 ## ช่องล่างที่ติดช่องที่สูงกว่าเป็นหน้าผา เนินเล็กเกินไปหรือขึ้นไม่ได้ถูกปรับให้ราบ
 func _make_cliffs() -> void:
 	for tries in 6:
@@ -397,6 +414,7 @@ func _make_cliffs() -> void:
 					for i in part:
 						_levels[i] = level - 1
 						_peaks[i] = 0.0
+		_ease_drops()
 		if is_done:
 			break
 	_mark_steps()
@@ -407,6 +425,27 @@ func _make_cliffs() -> void:
 			_terrain[i] = CLIFF
 		elif _levels[i] > 0 and _terrain[i] == WATER:
 			_terrain[i] = GRASS
+	_fill_clefts()
+
+
+## ผาที่ข้างบนเป็นภูเขาล้วนไม่ใช่ผา เป็นซอกแคบของภูเขา ถมเป็นภูเขา
+func _fill_clefts() -> void:
+	for tries in 12:
+		var is_done := true
+		for i in range(_wide + 1, _all - _wide - 1):
+			if _terrain[i] != CLIFF:
+				continue
+			var is_cleft := true
+			for near in _around:
+				if _levels[i + near] > _levels[i] and _terrain[i + near] != PEAK:
+					is_cleft = false
+					break
+			if is_cleft:
+				_terrain[i] = PEAK
+				_peaks[i] = _levels[i] + 0.8
+				is_done = false
+		if is_done:
+			return
 
 
 ## ที่ราบระดับนี้ที่เดินต่อกันได้ แยกเป็นผืน
@@ -550,7 +589,9 @@ func _make_rivers() -> void:
 		for step: int in [1, -1, _wide, -_wide]:
 			var pool := i + step
 			var side := _wide if absi(step) == 1 else 1
-			if next[pool] >= 0 and _terrain[pool] <= WorldMap.Terrain.ROCK and _peaks[i - step] > 0.0 and _peaks[i - step * 2] > 0.0 and _peaks[i + side] > 0.0 and _peaks[i - side] > 0.0:
+			if next[pool] >= 0 and _terrain[pool] <= WorldMap.Terrain.ROCK and _peaks[i - step] > 0.0 and _peaks[i - step * 2] > 0.0 and _peaks[i + side] > 0.0 and _peaks[i - side] > 0.0 \
+					and _peaks[i - step + side] > 0.0 and _peaks[i - step - side] > 0.0 and _peaks[i - step * 2 + side] > 0.0 and _peaks[i - step * 2 - side] > 0.0 \
+					and _is_wettable(pool + side) and _is_wettable(pool - side):
 				springs.append(PackedInt32Array([pool, -step]))
 	var made := PackedVector2Array()
 	var most := ceili(RIVERS * _all / 10000.0)
@@ -620,6 +661,11 @@ func _is_plain(i: int) -> bool:
 		if _terrain[i + near] >= SLOPE:
 			return false
 	return true
+
+
+## ข้างน้ำตกต้องเป็นน้ำหรือภูเขา ไม่ใช่ที่ต่ำแห้งใต้สายน้ำ
+func _is_wettable(i: int) -> bool:
+	return _terrain[i] == WATER or _peaks[i] > 0.0 or _is_plain(i)
 
 
 func _spot(i: int) -> Vector2i:

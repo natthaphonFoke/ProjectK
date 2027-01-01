@@ -54,6 +54,9 @@ var _look_time := 0.0
 var _quit_failed := false
 ## เธรดที่กำลังปั้นโลกใบใหญ่ ปกติว่าง
 var _loader: Thread
+## เธรดที่กำลังเขียนไฟล์บันทึกอัตโนมัติ และลายนิ้วมือของสถานะที่เขียน
+var _writer: Thread
+var _writing_hash := 0
 var _until_autosave := AUTOSAVE_SECONDS
 var _pending_time := 0.0
 ## null เมื่อเข้าเมืองแล้ว
@@ -328,6 +331,8 @@ func _make_town_aside(data: Dictionary, loading: LoadingView) -> void:
 func _exit_tree() -> void:
 	if _loader and _loader.is_started():
 		_loader.wait_to_finish()
+	if _writer and _writer.is_started():
+		_writer.wait_to_finish()
 
 
 ## เมืองที่มีแค่บ้านกับทาง: หน้าจอเหลือปุ่มสร้าง ปุ่มระบบ เข็มทิศ และข้อความ แผ่นอื่นยังอยู่แต่ซ่อนและไม่รับปุ่มลัด
@@ -1076,7 +1081,8 @@ func _process(delta: float) -> void:
 		sim.tick()
 	_until_autosave -= delta
 	if _until_autosave <= 0.0:
-		_autosave()
+		_autosave(sim.world.is_vast())
+	_end_writing(false)
 	if _title and _world is World3DView:
 		_world.camera.yaw += delta * TITLE_SPIN
 	_fight_panel.pace = _speed_bar.speed
@@ -1210,12 +1216,17 @@ func _save_by_hand() -> void:
 
 
 ## คืน false ถ้าบันทึกไม่สำเร็จ เมืองที่ไม่มีอะไรเปลี่ยนถือว่าสำเร็จ
-func _autosave() -> bool:
+## aside คือเขียนไฟล์ในเธรด ไฟล์ของโลกใบใหญ่โต เขียนตรงๆ แล้วจอสะดุด
+func _autosave(aside := false) -> bool:
+	_end_writing(true)
 	_until_autosave = AUTOSAVE_SECONDS
-	if _state_hash() == _saved_hash:
+	if not aside and _state_hash() == _saved_hash:
 		return true
 	var untouched := sim.town.buildings.size() <= 1 and (sim.town.road_cells() + sim.town.waiting_roads().keys() if sim.simple else sim.town.main_roads().keys()).is_empty() and sim.zones.cells().is_empty()
 	if untouched and (sim.simple or sim.seconds_played() < AUTOSAVE_MIN_PLAYED):
+		return true
+	if aside:
+		_write_aside()
 		return true
 	if not _save(true):
 		return false
@@ -1223,15 +1234,44 @@ func _autosave() -> bool:
 	return true
 
 
-func _save(automatic: bool) -> bool:
-	var path := SaveMenu.auto_path(_town_id, _session_id) if automatic else SaveMenu.manual_path(_town_id)
+func _write_aside() -> void:
+	var body := var_to_bytes({"sim": sim.to_data(), "info": _save_info()})
+	var path := SaveMenu.auto_path(_town_id, _session_id)
+	var saved := _saved_hash
+	_writer = Thread.new()
+	_writer.start(func() -> Error:
+		_writing_hash = hash(var_to_bytes(bytes_to_var(body).sim))
+		return OK if _writing_hash == saved else SaveFile.write_bytes(path, body))
+
+
+## เก็บผลของเธรดที่เขียนไฟล์ waits คือรอจนเสร็จ
+func _end_writing(waits: bool) -> void:
+	if _writer == null or (not waits and _writer.is_alive()):
+		return
+	var error: Error = _writer.wait_to_finish()
+	_writer = null
+	if error != OK:
+		_messages.reply("บันทึกไม่สำเร็จ: %s" % error_string(error), Kit.BAD)
+		return
+	_saved_hash = _writing_hash
+	_quit_failed = false
+	SaveMenu.remove_old_autosaves(_town_id)
+
+
+func _save_info() -> Dictionary:
 	var info := {
 		"town_id": _town_id,
 		"population": sim.villagers.size(), "minutes": int(sim.seconds_played() / 60.0),
 		"saved_at": Time.get_datetime_string_from_system(false, true).left(16),
 	}
 	info.merge(_world.view_state())
-	var error := SaveFile.write(path, {"sim": sim.to_data(), "info": info})
+	return info
+
+
+func _save(automatic: bool) -> bool:
+	_end_writing(true)
+	var path := SaveMenu.auto_path(_town_id, _session_id) if automatic else SaveMenu.manual_path(_town_id)
+	var error := SaveFile.write(path, {"sim": sim.to_data(), "info": _save_info()})
 	if error != OK:
 		_messages.reply("บันทึกไม่สำเร็จ: %s" % error_string(error), Kit.BAD)
 		return false

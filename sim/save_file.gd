@@ -22,6 +22,11 @@ class Result:
 
 
 static func write(path: String, data: Dictionary) -> Error:
+	return write_bytes(path, var_to_bytes(data))
+
+
+## เหมือน write() แต่แปลงข้อมูลมาแล้ว เรียกในเธรดได้ เมืองจึงเดินต่อระหว่างเขียนไฟล์
+static func write_bytes(path: String, body: PackedByteArray) -> Error:
 	var error := DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	if error != OK:
 		return error
@@ -29,7 +34,6 @@ static func write(path: String, data: Dictionary) -> Error:
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
-	var body := var_to_bytes(data)
 	file.store_32(MAGIC)
 	file.store_32(VERSION)
 	file.store_buffer(_hash(body))

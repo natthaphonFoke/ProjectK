@@ -130,6 +130,10 @@ func settle() -> void:
 		WorkerThreadPool.wait_for_task_completion(_tasks[region])
 	var done := _tasks.keys()
 	_tasks.clear()
+	# ผืนที่หยิบมาแล้วแต่ยังไม่ได้ขึ้นฉากก็คิดใหม่ด้วย
+	if _raising != Vector2i.MAX and _step == 0:
+		done.append(_raising)
+		_raising = Vector2i.MAX
 	# ที่คิดไว้ก่อนเปลี่ยนใช้ไม่ได้แล้ว คิดใหม่
 	for region: Vector2i in done:
 		_thoughts.erase(region)
