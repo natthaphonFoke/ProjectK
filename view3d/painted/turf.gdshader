@@ -18,9 +18,16 @@ uniform bool is_hilly = false;
 varying vec3 tone;
 varying vec2 place;
 varying vec3 facing;
+// 1 คือผิวของขอบนูน ใช้รอยพู่กันเดียวกับพื้น
+varying float is_sod;
 
 vec2 cell_uv(vec2 at) {
 	return (at / cell_size + 0.5 + pad) / (map_size + 2.0 * pad);
+}
+
+// ความสูงของพื้น
+float floor_at(vec2 at) {
+	return textureLod(heights, ((at / cell_size + 0.5) * 4.0 + 0.5) / vec2(textureSize(heights, 0)), 0.0).r;
 }
 
 void vertex() {
@@ -31,8 +38,11 @@ void vertex() {
 	vec2 foot = is_blade ? MODEL_MATRIX[3].xz : at.xz;
 	place = at.xz;
 	float ground = 0.0;
+	vec2 slant = vec2(0.0);
 	if (is_hilly) {
-		ground = textureLod(heights, ((foot / cell_size + 0.5) * 4.0 + 0.5) / vec2(textureSize(heights, 0)), 0.0).r;
+		ground = floor_at(foot);
+		vec2 rise = vec2(floor_at(foot + vec2(0.35, 0.0)) - floor_at(foot - vec2(0.35, 0.0)), floor_at(foot + vec2(0.0, 0.35)) - floor_at(foot - vec2(0.0, 0.35)));
+		slant = -clamp(rise / 0.7, vec2(-0.32), vec2(0.32));
 	}
 	vec2 wall = textureLod(walls, cell_uv(foot), 0.0).rg;
 	vec4 soil = textureLod(soils, cell_uv(foot), 0.0);
@@ -41,6 +51,7 @@ void vertex() {
 	float broad = textureLod(noise, foot * 0.011, 0.0).r;
 	float middle = textureLod(noise, foot * 0.06, 0.0).r;
 	float sandy = max(beach_at(noise, foot, ground - drop + (middle - 0.5) * 0.35, smoothstep(0.95, 0.70, soil.a), wall.r), smoothstep(0.14, 0.56, soil.r * (1.0 - smoothstep(0.1, 0.7, wall.r)) + (middle - 0.5) * 0.15));
+	is_sod = is_blade || is_pebble ? 0.0 : 1.0;
 	float luck = fract(COLOR.g + (is_blade ? INSTANCE_CUSTOM.x : 0.0));
 	float up = COLOR.r;
 	// ผิวของขอบนูนกับกรวดอยู่บนพื้นมาแล้ว
@@ -71,7 +82,7 @@ void vertex() {
 	} else {
 		// ด้านนอกของขอบหายไปในทุ่ง สีและแสงจึงเท่าพื้นราบ
 		facing = normalize(mix(vec3(0.0, 1.0, 0.0), NORMAL, smoothstep(0.66, 0.90, COLOR.b)));
-		vec3 top = rolled(base, normalize(vec3(lumps(noise, foot), 1.0).xzy + facing * vec3(1.0, 0.0, 1.0)), 0.0);
+		vec3 top = rolled(base, normalize(vec3(slant * SWELL + lumps(noise, foot), 1.0).xzy + facing * vec3(1.0, 0.0, 1.0)), 0.0);
 		// เข้มเฉพาะหน้าตัดที่ติดเนื้อดิน
 		float low = (1.0 - up) * smoothstep(0.80, 0.92, COLOR.b);
 		// หิมะหนาเท่าพื้นรอบๆ (ground.gdshader)
@@ -80,7 +91,9 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = tone * (0.90 + 0.20 * texture(noise, place * vec2(0.9, 0.35)).r);
+	// รอยพู่กันบนขอบนูนต่อเนื่องกับพื้น (stroke ใน ground.gdshader)
+	float stroke = texture(noise, vec2(dot(place, vec2(0.8, 0.6)) * 0.10, dot(place, vec2(-0.6, 0.8)) * 0.26)).r;
+	ALBEDO = tone * mix(0.90 + 0.20 * texture(noise, place * vec2(0.9, 0.35)).r, 0.90 + 0.14 * stroke, is_sod);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(mix(facing, vec3(0.0, 1.0, 0.0), 0.35)), 0.0)).xyz);
 	ROUGHNESS = 1.0;
 }
