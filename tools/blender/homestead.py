@@ -1,5 +1,5 @@
-"""แปลงบ้าน 3x3 ช่อง (6x6 หน่วย) ของเจ้าของ (T137): กระท่อมไม้เล็กๆ สามหลังหันเข้าหาลานดิน หลังคาจั่วตรง ฟางสองหลัง ไม้แผ่นหนึ่งหลัง รั้วไม้เตี้ยเป็นช่วงสั้น
-รันจากโฟลเดอร์โปรเจค: python tools/blender/homestead.py <ไฟล์ออก.glb>
+"""แปลงบ้าน 3x3 ช่อง (6x6 หน่วย) ของเจ้าของ (T137): กระท่อมไม้เล็กๆ สองสามหลังหันเข้าหาลานดิน หลังคาจั่วตรงฟางปนไม้แผ่น รั้วไม้เตี้ยเป็นช่วงสั้น มีสี่แปลงที่จัดไม่เหมือนกัน
+รันจากโฟลเดอร์โปรเจค: python tools/blender/homestead.py <a|b|c|d> <ไฟล์ออก.glb>
 ออกมาเป็นชิ้นแยก วางกลางชิ้นไว้ที่ตำแหน่งของมัน แต่ละหลังจึงตั้งตามพื้นของตัวเองได้ หน้าแปลงหันไป -Y"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -9,6 +9,8 @@ import dabs
 
 FOOT = .14
 DEEP_IN = .5
+# ฟางเก่าตากฝนมาหลายปี สีน้ำตาลหม่น
+OLD_STRAW = [('sand', .84), ('sand', .78), ('sand', .73), ('grey', .84), ('hay', .68)]
 # ไม้ตากแดดฝน ช่องสี 17 กับ 18 ของ house.gdshader
 House.colors = House.colors + ['grey', 'dark']
 
@@ -20,6 +22,7 @@ class Hut:
         s.h, s.a, s.b, s.eave, s.peak = House(name), a, b, eave, peak
         s.rise = (peak - eave) / b
         s.over, s.ends = .20, .18
+        s.straw = STRAW
 
     def roof(s, side, u, v, lift=0.0):
         """ผิวหลังคาด้าน side (-1 หน้า) u ตามสัน v 0 ที่ชายคา 1 ที่สัน"""
@@ -55,7 +58,8 @@ class Hut:
     def straw_roof(s):
         h, R = s.h, dabs.R
         long, run = s.length()
-        s.skirt(.13, ['sand', 'hay', 'sand'], (.80, .88, .94))
+        old = s.straw is OLD_STRAW
+        s.skirt(.13, ['sand', 'grey', 'sand'] if old else ['sand', 'hay', 'sand'], (.62, .70, .76) if old else (.80, .88, .94))
         rows, n = 8, round(long / .036)
         for d in (-1, 1):
             up, wave = s.slope(d), R.random() * 9
@@ -65,7 +69,7 @@ class Hut:
                     a, b = i / n, (i + 1) / n
                     v0 = (k + R.uniform(-.55, .40)) / rows if k else R.uniform(-.05, .01)
                     v1, m = min(1, (k + 1.6) / rows), max(0, v0) + .30 / rows
-                    (color, k2), rnd = R.choice(STRAW), R.uniform(*WARM)
+                    (color, k2), rnd = R.choice(s.straw), R.uniform(*WARM)
                     tone = k2 * (.95 + .05 * math.sin(i * .21 + k * 1.7 + wave) + R.uniform(-.07, .07))
                     high = .034 + R.uniform(-.012, .012)
                     w = (b - a) * .40
@@ -79,7 +83,7 @@ class Hut:
         # ฟางครอบสัน แล้วไม้ไขว้คร่อมเป็นคู่
         n = round(long / .045)
         for i in range(n):
-            a, b, (color, k2), rnd = i / n, (i + 1) / n, R.choice(STRAW), R.uniform(*WARM)
+            a, b, (color, k2), rnd = i / n, (i + 1) / n, R.choice(s.straw), R.uniform(*WARM)
             top = [s.roof(-1, q, 1, 0) + Z * .105 for q in (a, b)]
             for d in (-1, 1):
                 low = R.uniform(.77, .85)
@@ -251,7 +255,52 @@ def fence(name, pts):
     h.done()
 
 
-def build():
+def hut(name, size, walls, roof, at, turn, door=None, panes=(), vine=False):
+    """กระท่อมหนึ่งหลัง door คือ (ผนัง ระยะ) panes คือหน้าต่าง (ผนัง ระยะ) ผนัง 0 หน้า 1 ขวา 2 หลัง 3 ซ้าย ระยะเป็นสัดส่วนของผนัง"""
+    s = Hut(name, *size)
+    s.straw = OLD_STRAW if roof == 'old' else STRAW
+    s.footing()
+    W = s.log_walls() if walls == 'logs' else s.plank_walls()
+    s.board_roof() if roof == 'boards' else s.straw_roof()
+    if door:
+        s.door(W[door[0]], W[door[0]].L * door[1])
+    for k, u in panes:
+        opening(s.h, W[k], W[k].L * u, .38 if size[2] > 1.25 else .30, .31, .35 if size[2] > 1.25 else .30)
+    if vine:
+        ivy(s, W)
+    s.place(*at, math.radians(turn))
+
+
+def plot_b():
+    """สองหลัง: บ้านซุงยาวหลังคาฟางเก่าทางซ้าย กระท่อมหลังคาฟางใหม่ด้านใน ลานกว้าง"""
+    dabs.start(23)
+    hut('hut_long', (1.34, .84, 1.42, 2.26), 'logs', 'old', (-1.74, .62), 92, (0, .40), ((0, .74), (1, .5), (2, .28), (2, .70), (3, .5)))
+    hut('hut_new', (1.02, .76, 1.34, 1.98), 'planks', 'straw', (1.48, 1.72), -4, (0, .32), ((0, .72), (1, .5), (2, .5)))
+    fence('fence_left', [(-2.62, -1.35), (-2.62, -2.62), (-.75, -2.62)])
+    fence('fence_right', [(2.62, .25), (2.62, -2.62), (1.55, -2.62)])
+
+
+def plot_c():
+    """บ้านยาวสองระดับด้านใน (ตัวบ้านกับห้องต่อหลังคาต่ำ) กระท่อมหลังคาไม้แผ่นทางขวา"""
+    dabs.start(37)
+    hut('hut_main', (1.12, .84, 1.42, 2.24), 'planks', 'straw', (-1.28, 1.60), 0, (0, .66), ((0, .28), (3, .5), (2, .5)))
+    hut('hut_wing', (.66, .64, 1.20, 1.70), 'planks', 'boards', (.42, 1.72), 0, None, ((0, .52), (2, .5)))
+    hut('hut_side', (.96, .70, 1.34, 1.96), 'logs', 'boards', (1.86, -1.02), -87, (0, .66), ((0, .28), (1, .5), (2, .5), (3, .5)), True)
+    fence('fence_left', [(-2.62, .15), (-2.62, -2.62), (-.95, -2.62)])
+
+
+def plot_d():
+    """สามหลังล้อมลาน: สองหลังริมถนน อีกหลังอยู่ด้านใน"""
+    dabs.start(53)
+    hut('hut_street', (.90, .68, 1.32, 1.92), 'planks', 'old', (-1.74, -1.66), 3, (0, .34), ((0, .74), (1, .5), (3, .5), (2, .5)))
+    hut('hut_cross', (.98, .74, 1.34, 2.00), 'logs', 'straw', (1.66, -1.42), 93, (2, .5), ((0, .30), (0, .72), (1, .5), (3, .5)))
+    hut('hut_back', (1.16, .80, 1.38, 2.08), 'planks', 'boards', (.10, 1.72), -2, (0, .36), ((0, .74), (1, .5), (3, .5), (2, .3), (2, .7)))
+    fence('fence_left', [(-2.62, .05), (-2.62, 2.62), (-1.75, 2.62)])
+    fence('fence_right', [(2.62, .55), (2.62, 2.62), (1.85, 2.62)])
+
+
+def plot_a():
+    """แปลงแรกที่เจ้าของอนุมัติ"""
     dabs.start(11)
     # หลังใหญ่ ซุงกลม หลังคาฟาง อยู่หลังแปลง หันหน้าออกถนน
     s = Hut('hut_logs', 1.18, .84, 1.40, 2.20)
@@ -292,5 +341,5 @@ def build():
 
 
 if __name__ == '__main__':
-    build()
-    bpy.ops.export_scene.gltf(filepath=os.path.abspath(sys.argv[1]), export_materials='NONE')
+    {'a': plot_a, 'b': plot_b, 'c': plot_c, 'd': plot_d}[sys.argv[1]]()
+    bpy.ops.export_scene.gltf(filepath=os.path.abspath(sys.argv[2]), export_materials='NONE')
