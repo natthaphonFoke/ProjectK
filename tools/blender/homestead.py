@@ -435,13 +435,20 @@ def put(h, x, y, turn=0, size=1.0):
     o.location, o.rotation_euler, o.scale = (x, y, 0), (0, 0, math.radians(turn)), (size,) * 3
 
 
+def pale(h):
+    """หินทรายอ่อนสีเดียวทั้งชิ้น เลขสุ่มคงที่ house.gdshader จึงไม่ย้อมบางก้อนเป็นฟ้าหรือส้ม"""
+    paint = h.face
+    h.face = lambda pts, color, lights, norms, rnd=0.0, moves=0.0: paint(pts, color, lights, norms, .42 if color == 'sand' else rnd, moves)
+    return h
+
+
 def well(name, x, y, turn=0, size=.70):
     """บ่อน้ำกลม ก้อนหินสองชั้นครึ่ง หลังคาไม้แผ่นเล็กๆ กับถังแขวน"""
-    h, R = House(name), dabs.R
+    h, R = pale(House(name)), dabs.R
     for v in (-.14, .08, .29):
         for k in range(11):
             a = TAU * (k + (.5 if v == .08 else 0)) / 11
-            cobble(h, (.42 * math.cos(a), .42 * math.sin(a), v + .08), (.125, .135, .125), 'stone', R.uniform(.88, 1.12), a)
+            cobble(h, (.42 * math.cos(a), .42 * math.sin(a), v + .08), (.125, .135, .125), 'sand', R.uniform(.93, .99), a)
     disc(h, 0, 0, .33, .36, 'glass', .95, 14)
     for x1 in (-.46, .46):
         h.limb([(x1, 0, -.2), (x1, 0, 1.30)], [.050, .044], 'timber', 7, .9)
@@ -544,13 +551,15 @@ def campfire(name, x, y):
     bpy.context.scene.collection.objects.link(spot)
 
 
-def pebbles(lines, loose=()):
+def pebbles(lines, loose=(), same=False):
     """หินแบนปูเป็นทางจากถนนถึงประตู lines กับก้อนเล็กหล่นประปราย loose (x y รัศมี จำนวน)"""
     h, R = House('ground_stones'), dabs.R
+    if same:
+        pale(h)
 
     def flat(x, y, r):
-        light = R.uniform(.86, 1.08)
-        h.solid((x, y, -.012), (r, r * R.uniform(.68, .92), .045 + r * .12), 'stone' if R.random() < .7 else 'sand', lambda d: light * (.70 + .30 * max(0, d.z)), ICO2 if r > .1 else ICO1, .22, 0, Matrix.Rotation(R.random() * 3, 3, 'Z'), R.random())
+        light = R.uniform(.96, 1.03) if same else R.uniform(.86, 1.08)
+        h.solid((x, y, -.012), (r, r * R.uniform(.68, .92), .045 + r * .12), 'stone' if R.random() < .7 and not same else 'sand', lambda d: light * (.70 + .30 * max(0, d.z)), ICO2 if r > .1 else ICO1, .22, 0, Matrix.Rotation(R.random() * 3, 3, 'Z'), R.random())
     for line in lines:
         side = 1
         for a, b in zip(line, line[1:]):
@@ -700,12 +709,12 @@ def plot_well():
     """บ่อน้ำ 1 ช่อง มีหินแบนรอบๆ"""
     dabs.start(71)
     well('well', 0, .05, 12)
-    pebbles([[(.05, -.95), (-.10, -.45)]], [(0, 0, .85, 12)])
+    pebbles([[(.05, -.95), (-.10, -.45)]], [(0, 0, .85, 12)], True)
 
 
 def court(rings, gate=-math.pi / 2):
     """ลานหินปูเป็นวงรอบบ่อ rings คือรัศมีขอบของแต่ละวง ทุกก้อนเป็นแผ่นแบนมุมมน"""
-    h, R = House('ground_court'), dabs.R
+    h, R = pale(House('ground_court')), dabs.R
     for r0, r1 in zip(rings, rings[1:]):
         n = round(TAU * (r0 + r1) / 2 / .34)
         turn = R.random()
@@ -715,11 +724,11 @@ def court(rings, gate=-math.pi / 2):
             # วงนอกสุดแหว่งบ้าง ให้ลานกลืนกับดิน
             if r1 == rings[-1] and R.random() < .22:
                 continue
-            g, lo, hi = .022, r0 + .02, r1 - .02 + R.uniform(-.02, .02)
+            g, lo, hi = .014, r0 + .012, r1 - .012 + R.uniform(-.02, .02)
             at = lambda q, t, z: Vector((q * math.cos(t), q * math.sin(t), z))
             da, k = g / lo, .05
             ring = [(lo, a + da + k / lo), (lo, b - da - k / lo), (lo + k, b - da), (hi - k, b - da), (hi, b - da - k / hi), (hi, (a + b) / 2), (hi, a + da + k / hi), (hi - k, a + da), (lo + k, a + da)]
-            light, rnd, color, top = R.uniform(.84, 1.08), R.random(), 'stone' if R.random() < .78 else 'sand', .045 + R.uniform(-.008, .012)
+            light, rnd, color, top = R.uniform(.89, .94), 0, 'sand', .045 + R.uniform(-.008, .012)
             mid = at((lo + hi) / 2, (a + b) / 2, 0)
             inner = [at(q, t, 0).lerp(mid, .10) + Z * top for q, t in ring]
             h.face(inner, color, light, Z, rnd)
@@ -745,11 +754,11 @@ def plot_commons():
     dabs.start(83)
     well('well', 0, 0, 14, 1.0)
     court([.60, .90, 1.20, 1.50, 1.80])
-    h = House('trough')
+    h = pale(House('trough'))
     for v in (-.17, .17):
-        h.block((0, v, 0), (.96, .09, .30), 'stone', 0, .96)
+        h.block((0, v, 0), (.96, .09, .30), 'sand', 0, 1.0)
     for u in (-.45, .45):
-        h.block((u, 0, 0), (.09, .30, .30), 'stone', 0, .90)
+        h.block((u, 0, 0), (.09, .30, .30), 'sand', 0, .97)
     h.quad([(-.42, -.14, .24), (.42, -.14, .24), (.42, .14, .24), (-.42, .14, .24)], 'glass', .95, Z)
     put(h, -1.18, .92, 52)
     h = House('buckets')
@@ -761,7 +770,7 @@ def plot_commons():
     for u in (-.32, .32):
         h.block((u, 0, -.08), (.10, .20, .33), 'timber', 0, .88)
     put(h, 1.18, 1.05, -48)
-    pebbles([], [(0, 0, 1.9, 26)])
+    pebbles([], [(0, 0, 1.9, 26)], True)
 
 
 if __name__ == '__main__':
