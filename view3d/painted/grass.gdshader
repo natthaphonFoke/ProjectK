@@ -13,7 +13,8 @@ uniform sampler2D paved : filter_linear, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D feet : filter_linear, repeat_disable;
 // รอยเท้า 0.5 คือไม่มีใครเหยียบ มากกว่านั้นคือลู่ลง น้อยกว่าคือดีดกลับ
-uniform sampler2D steps : filter_linear, repeat_disable;
+uniform sampler2D steps : filter_linear, repeat_enable;
+uniform vec2 steps_size = vec2(64.0);
 uniform vec2 map_size;
 uniform float cell_size;
 uniform float pad;
@@ -30,8 +31,17 @@ vec2 cell_uv(vec2 at) {
 	return (at / cell_size + 0.5 + pad) / (map_size + 2.0 * pad);
 }
 
+// ภาพทางเดินครอบเฉพาะรอบกล้องในโลกใบใหญ่ (NearWindow) นอกนั้นอ่านมุมภาพซึ่งว่างเสมอ
+uniform vec2 near_from = vec2(-6.0);
+uniform vec2 near_size = vec2(76.0);
+
+vec2 near_uv(vec2 at) {
+	vec2 uv = (at / cell_size + 0.5 - near_from) / near_size;
+	return any(greaterThan(abs(uv - 0.5), vec2(0.5))) ? vec2(0.0) : uv;
+}
+
 float pressed(vec2 at) {
-	return textureLod(steps, (at / cell_size + 0.5) / map_size, 0.0).r * 2.0 - 1.0;
+	return textureLod(steps, (at / cell_size + 0.5) / steps_size, 0.0).r * 2.0 - 1.0;
 }
 
 // ความสูงของพื้นใต้ใบหญ้าแต่ละใบ
@@ -83,7 +93,7 @@ void vertex() {
 	// หญ้าเตี้ยลงถึงขอบทาง บนเนื้อดินไม่มีหญ้า
 	float tuft = textureLod(noise, at.xz * 0.62 + 0.21, 0.0).r - 0.5;
 	float drift = (textureLod(noise, at.xz * 0.043 + 0.11, 0.0).r - 0.5) * 1.1 + (textureLod(noise, at.xz * 0.13 + 0.53, 0.0).r - 0.5) * 0.7;
-	vec4 way = textureLod(roads, cell_uv(at.xz), 0.0);
+	vec4 way = textureLod(roads, near_uv(at.xz), 0.0);
 	float clear_road = way.r * (1.0 - 0.16 * way.b);
 	room *= 1.0 - smoothstep(0.30, 0.48, clear_road + tuft * 0.32 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r));
 	room *= 1.0 - smoothstep(0.30, 0.38, way.r);

@@ -9,6 +9,9 @@ const FALLS := 4
 const SPRINGS := 4
 const APART := 9.0
 const SHORTEST := 4
+## โลกใบใหญ่มีลำธารหนึ่งสายต่อกี่ช่อง และห่างกันกี่ช่อง
+const BROOK_SHARE := 3600
+const WIDE_APART := 16
 const LONGEST := 34
 ## จุดของลำธารห่างกันกี่ช่อง
 const BEAT := 0.25
@@ -82,6 +85,9 @@ func load_data(data: Dictionary, on: WorldMap) -> void:
 func find(on: WorldMap) -> void:
 	all.clear()
 	world = on
+	if world.is_vast():
+		_find_wide()
+		return
 	var size := world.size
 	var patches := FastNoiseLite.new()
 	patches.seed = 41
@@ -143,6 +149,65 @@ func find(on: WorldMap) -> void:
 		for cell in way:
 			if not world.is_water(cell):
 				grid.set_point_solid(cell)
+
+
+## โลกใบใหญ่: เหมือน find() แต่หาทางน้ำในกรอบเล็กรอบต้นน้ำ ไม่กางตารางทั้งโลก
+func _find_wide() -> void:
+	var size := world.size
+	var patches := FastNoiseLite.new()
+	patches.seed = 41
+	patches.frequency = 0.085
+	patches.fractal_octaves = 2
+	var codes := world.codes()
+	var to_water := WideFields.far_from(codes, WideFields.table(func(terrain: int, level: int) -> bool: return terrain == WorldMap.Terrain.WATER and level == 0), size)
+	var starts: Array[Array] = []
+	for i in range(size.x * 2, codes.size() - size.x * 2):
+		var terrain := codes[i] & 7
+		if terrain == WorldMap.Terrain.CLIFF:
+			var cell := Vector2i(i % size.x, i / size.x)
+			var up := world.uphill(cell)
+			if up != Vector2i.ZERO and world.is_plain(cell + up * 2) and world.level_at(cell + up * 2) == world.level_at(cell) + 1 and _may_run(cell - up) \
+					and [Vector2i(up.y, up.x), -Vector2i(up.y, up.x)].all(func(side: Vector2i) -> bool: return world.terrain_at(cell + side) == WorldMap.Terrain.CLIFF):
+				starts.append([cell - up, up, hash(cell) % 100000])
+		elif terrain == WorldMap.Terrain.ROCK:
+			for step in Town.NEIGHBORS:
+				var near := Vector2i(i % size.x, i / size.x) + step
+				if _may_run(near) and to_water[near.y * size.x + near.x] > SHORTEST + 1:
+					starts.append([near, Vector2i.ZERO, hash(near) % 100000])
+	starts.sort_custom(func(a: Array, b: Array) -> bool: return a[2] < b[2])
+	var taken: Dictionary[Vector2i, bool] = {}
+	var made: Array[Vector2i] = []
+	var tries := 0
+	var most := size.x * size.y / BROOK_SHARE
+	for start in starts:
+		if made.size() >= most or tries >= most * 3:
+			break
+		var from: Vector2i = start[0]
+		if to_water[from.y * size.x + from.x] > WideFields.MOST - 1 or taken.has(from) or made.any(func(other: Vector2i) -> bool: return (other - from).length_squared() < WIDE_APART * WIDE_APART):
+			continue
+		tries += 1
+		var grid := AStarGrid2D.new()
+		grid.region = Rect2i(from, Vector2i.ONE).grow(20).intersection(Rect2i(Vector2i.ZERO, size))
+		grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		grid.update()
+		for cell in Town.cells_in(grid.region):
+			if taken.has(cell) or not world.is_water(cell) and not _may_run(cell):
+				grid.set_point_solid(cell)
+			grid.set_point_weight_scale(cell, 1.0 + absf(patches.get_noise_2d(cell.x * 2.6 + 500.0, cell.y * 2.6)) * 14.0)
+		var way := _way_to_water(grid, from)
+		if way.size() < SHORTEST or way.size() > LONGEST:
+			continue
+		made.append(from)
+		_add_brook(way, start[1])
+		for point in all[-1].points:
+			taken[Vector2i(point.round())] = true
+		for cell in way:
+			if not world.is_water(cell):
+				taken[cell] = true
+
+
+func _may_run(cell: Vector2i) -> bool:
+	return world.in_bounds(cell) and world.terrain_at(cell) in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST] and Vector2(cell).distance_to(world.middle()) >= CLEARING
 
 
 ## ถึงน้ำที่ใกล้ที่สุดในระดับเดียวกัน ช่องสุดท้ายเป็นน้ำ

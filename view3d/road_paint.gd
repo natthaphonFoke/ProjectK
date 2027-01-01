@@ -10,7 +10,8 @@ const TO_BRIDGE := 0.72
 
 var texture: ImageTexture
 var _size: Vector2i
-var _pad: int
+## ส่วนของแผนที่ที่ภาพครอบอยู่
+var window: NearWindow
 var _dots := PackedByteArray()
 var _walks: Dictionary[Vector2i, Vector2] = {}
 var _spots: Dictionary[Vector2i, Vector2] = {}
@@ -27,14 +28,18 @@ var _leaving: Array[Dictionary] = []
 var lets_go := false
 
 
-func _init(map_size: Vector2i, pad: int) -> void:
-	_pad = pad
-	_size = (map_size + Vector2i(pad, pad) * 2) * DOTS
+func _init(map_size: Vector2i, pad: int, near: NearWindow = null) -> void:
+	window = near if near else NearWindow.new(map_size, pad)
+	_size = window.size * DOTS
 	_dots.resize(_size.x * _size.y * 4)
 	texture = ImageTexture.create_from_image(_image())
 
 
 func _image() -> Image:
+	# มุมแรกคือค่าที่ shader อ่านเมื่ออยู่นอกกรอบ ต้องไม่ใช่ทาง
+	if not window.is_whole():
+		_dots[0] = 0
+		_dots[3] = 0
 	var shown := _dots
 	if not _leaving.is_empty():
 		shown = _dots.duplicate()
@@ -104,6 +109,15 @@ func refresh(walks: Dictionary[Vector2i, Vector2], shape: RoadShape, lines: Arra
 	texture.update(_image())
 
 
+## กรอบเลื่อนจาก before แล้ว เลื่อนภาพเดิมและวาดเฉพาะแถบที่เพิ่งเข้ามา
+func moved(before: Vector2i) -> void:
+	_leaving.clear()
+	_dots = window.shifted(_dots, before, DOTS, 4)
+	for box in window.news(before):
+		_paint(box, false)
+	texture.update(_image())
+
+
 ## จำจุดที่ทางหายไปหรือแคบลง
 func _keep(was: PackedByteArray, boxes: Array[Rect2i]) -> void:
 	var spots := PackedInt32Array()
@@ -122,7 +136,7 @@ func _keep(was: PackedByteArray, boxes: Array[Rect2i]) -> void:
 
 
 func _dots_of(box: Rect2i) -> Rect2i:
-	return Rect2i((box.position + Vector2i(_pad, _pad)) * DOTS, box.size * DOTS).intersection(Rect2i(Vector2i.ZERO, _size))
+	return Rect2i((box.position - window.from) * DOTS, box.size * DOTS).intersection(Rect2i(Vector2i.ZERO, _size))
 
 
 ## กรอบรอบช่องที่เปลี่ยน ช่องที่อยู่ไกลกันแยกกรอบ
@@ -142,9 +156,9 @@ func _boxes(dirty: Array[Vector2i]) -> Array[Rect2i]:
 	return boxes
 
 
-func _paint(box: Rect2i) -> void:
+func _paint(box: Rect2i, clears := true) -> void:
 	var dots := _dots_of(box)
-	for y in range(dots.position.y, dots.end.y):
+	for y in range(dots.position.y, dots.end.y if clears else dots.position.y):
 		for x in range(dots.position.x, dots.end.x):
 			var idx := (y * _size.x + x) * 4
 			_dots[idx] = 0
@@ -195,7 +209,7 @@ func _join(cell: Vector2i, other: Vector2i, step: Vector2i, clip: Rect2i) -> voi
 
 ## จุดภาพของพิกัดช่องนี้
 func _dot(at: Vector2) -> Vector2:
-	return (at + Vector2.ONE * (0.5 + _pad)) * DOTS - Vector2.ONE * 0.5
+	return (at + Vector2(0.5, 0.5) - Vector2(window.from)) * DOTS - Vector2.ONE * 0.5
 
 
 func _write_kind(index: int, kind_y: float, faint: int) -> void:

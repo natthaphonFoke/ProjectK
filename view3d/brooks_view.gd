@@ -25,7 +25,33 @@ var _touched: Dictionary[Vector2i, bool] = {}
 func setup(sim: Simulation, soils: Soils) -> void:
 	_sim = sim
 	_soils = soils
+	if sim.world.is_vast():
+		for brook in soils.brooks:
+			for point in brook.points:
+				var region := Nearby.region_of(Vector2i(point.round()))
+				if brook not in _passing.get_or_add(region, []):
+					_passing[region].append(brook)
+		return
 	reshape()
+
+
+## โลกใบใหญ่วาดสายที่ผ่านผืนรอบกล้อง ผืน -> ลำธาร
+var _passing: Dictionary[Vector2i, Array] = {}
+
+
+func show_region(region: Vector2i) -> void:
+	for brook: Brooks.Brook in _passing.get(region, []):
+		if not _holders.has(brook):
+			_raise(brook)
+
+
+## เก็บสายที่ไม่เหลือผืนไหนใช้
+func drop_region(region: Vector2i, nearby: Nearby) -> void:
+	for brook: Brooks.Brook in _passing.get(region, []):
+		if _holders.has(brook) and not brook.points.size() == 0 and not _passing.keys().any(func(other: Vector2i) -> bool: return other != region and nearby.has(other) and brook in _passing[other]):
+			_holders[brook].queue_free()
+			_holders.erase(brook)
+			_covers.erase(brook)
 
 
 ## จุดที่ลำธารตกผาจริง -1 คือไม่มี หรือมีของทับอยู่
@@ -53,14 +79,20 @@ func reshape() -> void:
 	for brook in _soils.brooks:
 		if _holders.has(brook) and not _touched.is_empty() and _covers[brook] == brook.covered and not _is_touched(brook):
 			continue
-		if _holders.has(brook):
-			_holders[brook].queue_free()
-		var holder := Node3D.new()
-		add_child(holder)
-		_holders[brook] = holder
-		_covers[brook] = brook.covered.duplicate()
-		_draw(brook, holder)
+		if _sim.world.is_vast() and not _holders.has(brook):
+			continue
+		_raise(brook)
 	_touched.clear()
+
+
+func _raise(brook: Brooks.Brook) -> void:
+	if _holders.has(brook):
+		_holders[brook].queue_free()
+	var holder := Node3D.new()
+	add_child(holder)
+	_holders[brook] = holder
+	_covers[brook] = brook.covered.duplicate()
+	_draw(brook, holder)
 
 
 func touch(cells: Array[Vector2i]) -> void:

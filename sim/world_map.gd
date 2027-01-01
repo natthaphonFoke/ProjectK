@@ -18,8 +18,12 @@ const YIELDS: Dictionary[int, int] = {
 ## จุดตั้งหมู่บ้านห่างขอบแผนที่และห่างกลางแผนที่อย่างน้อยเท่านี้ส่วน
 const HEART_MARGIN := 0.30
 const HEART_OFF := 0.10
+## กว้างตั้งแต่เท่านี้เป็นโลกใบใหญ่ (WideLand) มีทะเลล้อม ภาพทำเฉพาะรอบกล้อง
+const VAST := 256
 
 var size: Vector2i
+## มาจากไฟล์บันทึก (loaded)
+var is_loaded := false
 ## จุดที่ชาวบ้านมาหยุดตั้งหมู่บ้าน เกมจริงสุ่มจากหมายเลขแผนที่ (heart_of) ผู้เล่นเลือกไม่ได้
 var heart: Vector2i
 var _cells: PackedByteArray
@@ -32,6 +36,8 @@ var _zones := PackedByteArray()
 var old_bridges: Array[Array] = []
 ## ที่ซ่อนซากโบราณในป่าของแผนที่ใหม่ ใช้ครั้งเดียวตอนตั้งเมือง
 var old_ruins: Array[Vector2i] = []
+## กลางสายของแม่น้ำในโลกใบใหญ่ จากต้นน้ำถึงปากน้ำ หน่วยเป็นช่อง ภาพใช้หาทิศน้ำไหล
+var rivers: Array[PackedVector2Array] = []
 
 
 func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := false) -> void:
@@ -42,6 +48,9 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	_levels.resize(size.x * size.y)
 	if is_hilly and Biomes.fits(size):
 		_zones.resize(_cells.size())
+		if is_vast():
+			WideLand.form(self, map_seed)
+			return
 		GreatLand.form(self, map_seed)
 		return
 	_generate(map_seed)
@@ -88,6 +97,32 @@ func terrain_at(cell: Vector2i) -> Terrain:
 
 func level_at(cell: Vector2i) -> int:
 	return _levels[cell.y * size.x + cell.x] if in_bounds(cell) else 0
+
+
+func is_vast() -> bool:
+	return is_wide(size)
+
+
+static func is_wide(map_size: Vector2i) -> bool:
+	return mini(map_size.x, map_size.y) >= VAST
+
+
+## ชนิด + ระดับ * 8 ของทุกช่อง ใช้กับ WideFields
+func codes() -> PackedByteArray:
+	var made := PackedByteArray()
+	made.resize(_cells.size())
+	for i in made.size():
+		made[i] = _cells[i] | _levels[i] << 3
+	return made
+
+
+## แผนที่จากไฟล์ โดยไม่ปั้นของใหม่ทิ้งเปล่าๆ
+static func loaded(data: Dictionary) -> WorldMap:
+	var world := WorldMap.new(Vector2i.ZERO, 0)
+	world.size = data.size
+	world.load_data(data)
+	world.is_loaded = true
+	return world
 
 
 ## แผนที่นี้แบ่งโซนไหม
@@ -144,6 +179,15 @@ func uphill(cell: Vector2i) -> Vector2i:
 func is_fall(cell: Vector2i) -> bool:
 	return terrain_at(cell) == Terrain.WATER and in_bounds(cell) and Town.NEIGHBORS.any(func(step: Vector2i) -> bool:
 		return in_bounds(cell + step) and terrain_at(cell + step) == Terrain.WATER and level_at(cell + step) != level_at(cell))
+
+
+## แทนที่ที่ดินทั้งแผนที่ในครั้งเดียว (WideLand)
+func take_land(cells: PackedByteArray, levels: PackedByteArray, zones: PackedByteArray) -> void:
+	_cells = cells.duplicate()
+	_levels = levels.duplicate()
+	_zones = zones.duplicate()
+	for i in _cells.size():
+		_remaining[i] = 20 if _cells[i] == Terrain.FOREST else 40 if _cells[i] == Terrain.ROCK else 0
 
 
 ## ใช้ตอนปั้นที่ดินเท่านั้น คนเรียกแจ้ง land_changed เองเมื่อเสร็จ
@@ -205,6 +249,8 @@ func to_data() -> Dictionary:
 	var data := {"size": size, "cells": _cells.duplicate(), "remaining": _remaining.duplicate(), "levels": _levels.duplicate(), "heart": heart}
 	if has_zones():
 		data.zones = _zones.duplicate()
+	if not rivers.is_empty():
+		data.rivers = rivers.duplicate()
 	return data
 
 
@@ -216,6 +262,7 @@ func load_data(data: Dictionary) -> void:
 	if data.has("levels"):
 		_levels = data.levels.duplicate()
 	_zones = data.get("zones", PackedByteArray()).duplicate()
+	rivers.assign(data.get("rivers", []))
 	# เมืองก่อนมีเนินเป็นที่ราบทั้งแผนที่
 	_levels.resize(_cells.size())
 

@@ -47,6 +47,8 @@ var _area_of: Dictionary[Vector2i, int] = {}
 ## พื้นที่ใหญ่ที่สุดที่ติดศาลากลาง คนที่อยู่นอกนี้คือถูกล้อมไว้
 var _main_area := 0
 var _area_size: Dictionary[int, int] = {}
+## โลกใบใหญ่ที่ยังไม่มีคนเดินไม่ต้องคิดทางเดิน ตื่นเมื่อคนแรกมาถึง (Simulation.welcome_stranger)
+var is_asleep := false
 ## ช่องที่เมืองใช้เมื่อคิดครั้งก่อน
 var _used: Array[Vector2i] = []
 
@@ -57,6 +59,7 @@ func _init(town: Town) -> void:
 	_grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	_grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	_grid.update()
+	is_asleep = town.world.is_vast()
 	rebuild(town)
 
 
@@ -75,6 +78,8 @@ func look_again(cells: Array[Vector2i]) -> void:
 
 ## คิดใหม่เฉพาะช่องที่เมืองใช้อยู่ตอนนี้หรือเคยใช้ครั้งก่อน พื้นที่เปลี่ยนเองผ่าน refresh_cost แล้ว
 func rebuild(town: Town) -> void:
+	if is_asleep:
+		return
 	var fences: Dictionary[Vector2i, bool] = {}
 	if walks_free:
 		for cell in town.decor_cells():

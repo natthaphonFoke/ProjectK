@@ -122,7 +122,14 @@ func take_sides(now_furnished: Dictionary[Vector2i, bool]) -> void:
 				_bloomed.erase(cell)
 	_wheat = wheat
 	for chunk in dirty:
-		_refresh_chunk(chunk)
+		if not _is_streamed or _chunks.has(chunk):
+			_refresh_chunk(chunk)
+
+
+func drop_chunk(chunk: Vector2i) -> void:
+	super(chunk)
+	for cell in Town.cells_in(Rect2i(chunk * chunk_size, Vector2i.ONE * chunk_size)):
+		_standing.erase(cell)
 
 
 ## คนหรือเครื่องมือกระทบต้นไม้ใกล้จุดนี้

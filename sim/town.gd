@@ -144,7 +144,9 @@ var _rampart: Building
 func _init(world_map: WorldMap) -> void:
 	world = world_map
 	quarter = Quarter.new(self)
-	brooks.find(world)
+	# แผนที่ที่โหลดมามีลำธารในไฟล์แล้ว
+	if not world.is_loaded:
+		brooks.find(world)
 
 
 ## หน้าตาของบ้านทุกแปลงในย่านตามสิ่งรอบบ้าน (HomeRules) คิดใหม่เมื่อเมืองหรือผังเปลี่ยน

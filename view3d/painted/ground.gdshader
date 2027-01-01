@@ -59,6 +59,15 @@ vec2 cell_uv(vec2 at) {
 	return (at / cell_size + 0.5 + pad) / (map_size + 2.0 * pad);
 }
 
+// ภาพทางเดินครอบเฉพาะรอบกล้องในโลกใบใหญ่ (NearWindow) นอกนั้นอ่านมุมภาพซึ่งว่างเสมอ
+uniform vec2 near_from = vec2(-6.0);
+uniform vec2 near_size = vec2(76.0);
+
+vec2 near_uv(vec2 at) {
+	vec2 uv = (at / cell_size + 0.5 - near_from) / near_size;
+	return any(greaterThan(abs(uv - 0.5), vec2(0.5))) ? vec2(0.0) : uv;
+}
+
 // แผ่นหินขาวนวลหลายเหลี่ยมของทางหิน เรียงตามช่องจึงไม่มีเศษแผ่นที่ริมทาง
 vec2 flag_middle(vec2 id) {
 	vec2 pick = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5453);
@@ -173,7 +182,7 @@ vec4 trodden_earth(float deep, float stroke) {
 	float broad_rag = (texture(noise, place * 0.30).r - 0.5) * 0.20;
 	float inside = deep - DIRT_RIM + broad_rag + (texture(noise, place * 0.62).r - 0.5) * 0.07;
 	// เงาของขอบหญ้าทอดมาจากด้านที่แดดส่อง
-	float lee = texture(roads, cell_uv(place + normalize(sun_way.xz + vec2(0.0001)) * 0.20)).r - DIRT_RIM + broad_rag;
+	float lee = texture(roads, near_uv(place + normalize(sun_way.xz + vec2(0.0001)) * 0.20)).r - DIRT_RIM + broad_rag;
 	float run = dot(place, vec2(0.71, 0.70));
 	float streak = texture(noise, vec2(deep * 1.9 + 0.13, run * 0.050)).r * 0.6 + texture(noise, vec2(deep * 4.2 + 0.4, run * 0.11)).r * 0.4;
 	vec3 dark = paint(DIRT_DEEP);
@@ -320,7 +329,7 @@ void fragment() {
 	float foot = texture(feet, cell_uv(place)).r;
 	float rim = foot + drift * 0.30 + fray * 0.55;
 	color = mix(color, thin, smoothstep(0.88, 1.02, rim) * 0.7);
-	vec4 way = texture(roads, cell_uv(place + wobble * 0.30));
+	vec4 way = texture(roads, near_uv(place + wobble * 0.30));
 	vec3 below = color;
 	float road = way.r + fray * 0.55 + drift * mix(0.18, 0.42, step(0.70, way.g)) * step(0.02, way.r);
 	float kind = way.g + (fine - 0.5) * 0.24;
@@ -331,7 +340,7 @@ void fragment() {
 	vec3 earth = dirt * vec3(1.02, 0.99, 0.96);
 	if (path > 0.0) {
 		if (way.r > 0.05) {
-			float deep = texture(roads, cell_uv(place)).r;
+			float deep = texture(roads, near_uv(place)).r;
 			vec4 tread = trodden_earth(deep, stroke);
 			color = mix(color, tread.rgb, tread.a);
 			road = tread.a > 0.5 ? max(road, 0.5) : min(road, 0.19);
@@ -352,7 +361,7 @@ void fragment() {
 		if (paving > 0.0) {
 			// ทางหิน: แผ่นหลายเหลี่ยมเข้ารูปสีขาวนวลสีเดียว ร่องเป็นดินบางๆ ริมทางเรียบตามแนวทาง
 			vec2 on_road = place / cell_size;
-			float rim_at = texture(roads, cell_uv(place)).r - FLAG_RIM;
+			float rim_at = texture(roads, near_uv(place)).r - FLAG_RIM;
 			vec4 flag = flagstone(on_road * FLAGS);
 			float side = min(flag.z, rim_at * FLAGS);
 			vec2 facing = flag.z < rim_at * FLAGS ? flag.xy : vec2(0.0);
@@ -402,7 +411,7 @@ void fragment() {
 		color = mix(color, color * 0.72, stays * smoothstep(0.0, 0.10, slab.b) * (1.0 - body) * (1.0 - whole) * (1.0 - paving * smoothstep(0.30, FLAG_RIM, way.r)));
 		yard = max(body * stays, whole);
 		// ทางหินชนลานของอาคาร ทางอยู่บน ไม่มีแผ่นเทาแทรกในทางสีขาว
-		yard *= 1.0 - paving * smoothstep(FLAG_RIM - 0.03, FLAG_RIM, texture(roads, cell_uv(place)).r);
+		yard *= 1.0 - paving * smoothstep(FLAG_RIM - 0.03, FLAG_RIM, texture(roads, near_uv(place)).r);
 		// ลานหินเทาอมม่วง ไม่เหลืองครีม
 		color = mix(color, stone * vec3(0.74, 0.77, 0.98), yard);
 	}

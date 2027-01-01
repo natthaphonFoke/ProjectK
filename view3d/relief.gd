@@ -147,10 +147,16 @@ func _init(town: Town, soils: Soils = null, shores: Shores = null) -> void:
 	_shape(Rect2i(Vector2i.ZERO, _size))
 	_swell.resize(_bare.size())
 	if _soils:
-		_make_waves()
-		_find_lifts()
-		_find_dips()
-		_find_aprons()
+		if town.world.is_vast():
+			_waves = wide_waves(_size)
+			# สามอย่างนี้ไม่เกี่ยวกัน ทำพร้อมกันได้
+			var finds: Array[Callable] = [_find_lifts, _find_dips, _find_aprons]
+			WideFields.each(3, func(i: int) -> void: finds[i].call(Rect2i(Vector2i.ZERO, _size)))
+		else:
+			_waves = _make_waves(_size)
+			_find_lifts()
+			_find_dips()
+			_find_aprons()
 		_find_lots()
 	settle()
 	level_roads()
@@ -467,7 +473,17 @@ func _find_aprons(area := Rect2i(Vector2i.ZERO, _size)) -> Array[Vector2i]:
 	return changed
 
 
-func _make_waves() -> void:
+## ลอนไม่ขึ้นกับแผนที่ โลกใบใหญ่คิดครั้งเดียวต่อการเปิดเกม คิดล่วงหน้าระหว่างปั้นแผ่นดินได้
+static var _kept_waves := PackedFloat32Array()
+
+
+static func wide_waves(map_size: Vector2i) -> PackedFloat32Array:
+	if _kept_waves.size() != (map_size.x * STEPS + 1) * (map_size.y * STEPS + 1):
+		_kept_waves = _make_waves(map_size)
+	return _kept_waves
+
+
+static func _make_waves(map_size: Vector2i) -> PackedFloat32Array:
 	var small := FastNoiseLite.new()
 	small.seed = 71
 	small.frequency = SMALL_OFTEN
@@ -476,11 +492,22 @@ func _make_waves() -> void:
 	broad.seed = 72
 	broad.frequency = BROAD_OFTEN
 	broad.fractal_type = FastNoiseLite.FRACTAL_NONE
-	_waves.resize(_bare.size())
-	for y in _size.y * STEPS + 1:
-		for x in _across:
-			var at := Vector2(x, y) / STEPS
-			_waves[y * _across + x] = LIFT + small.get_noise_2dv(at) * SMALL + broad.get_noise_2dv(at) * BROAD
+	var across := map_size.x * STEPS + 1
+	var high := map_size.y * STEPS + 1
+	var rows: Array[PackedFloat32Array] = []
+	rows.resize(WideFields.bands(high, WideFields.BAND * STEPS))
+	WideFields.each(rows.size(), func(band: int) -> void:
+		var from := band * WideFields.BAND * STEPS
+		var row := PackedFloat32Array()
+		row.resize((mini(from + WideFields.BAND * STEPS, high) - from) * across)
+		for i in row.size():
+			var at := Vector2(i % across, from + i / across) / STEPS
+			row[i] = LIFT + small.get_noise_2dv(at) * SMALL + broad.get_noise_2dv(at) * BROAD
+		rows[band] = row)
+	var waves := PackedFloat32Array()
+	for row in rows:
+		waves.append_array(row)
+	return waves
 
 
 ## ลอนแรงแค่ไหนในแต่ละช่อง ริมน้ำ ริมผา และริมลำธารราบลง คืนช่องที่เปลี่ยน
@@ -584,13 +611,39 @@ func _spread(value_at: Callable, box: Rect2i) -> PackedFloat32Array:
 	return spots
 
 
+## มีค่าที่ไม่ใช่ศูนย์ในช่องที่กรอบนี้ใช้ไหม
+func _has_any(values: PackedFloat32Array, box: Rect2i) -> bool:
+	var area := Rect2i(box.position / STEPS, box.size / STEPS + Vector2i.ONE).grow(3).intersection(Rect2i(Vector2i.ZERO, _size))
+	for y in range(area.position.y, area.end.y):
+		for i in range(y * _size.x + area.position.x, y * _size.x + area.end.x):
+			if values[i] != 0.0:
+				return true
+	return false
+
+
 func _raise_swell(box: Rect2i) -> void:
 	var lift := _spread(func(cell: Vector2i) -> float: return _lifts[cell.y * _size.x + cell.x], box)
-	var dip := _spread(func(cell: Vector2i) -> float: return _dips[cell.y * _size.x + cell.x], box)
-	var apron := _spread(func(cell: Vector2i) -> float: return _aprons[cell.y * _size.x + cell.x], box)
+	# ห่างหาดและห่างผาสองค่านี้เป็นศูนย์ทั้งกรอบ ไม่ต้องเกลี่ย
+	var has_dips := _has_any(_dips, box)
+	var has_aprons := _has_any(_aprons, box)
+	var dip := _spread(func(cell: Vector2i) -> float: return _dips[cell.y * _size.x + cell.x], box) if has_dips else PackedFloat32Array()
+	var apron := _spread(func(cell: Vector2i) -> float: return _aprons[cell.y * _size.x + cell.x], box) if has_aprons else PackedFloat32Array()
 	var has_lots := _lots.keys().any(func(cell: Vector2i) -> bool: return box.grow(STEPS * 2).has_point(cell * STEPS))
 	var share := PackedFloat32Array()
 	var level := PackedFloat32Array()
+	if not has_lots and not has_dips and not has_aprons:
+		for y in box.size.y:
+			var index := (box.position.y + y) * _across + box.position.x
+			for i in range(y * box.size.x, (y + 1) * box.size.x):
+				var rise := lift[i] * maxf(_waves[index], LOWEST)
+				_swell[index] = rise
+				_heights[index] += rise
+				index += 1
+		return
+	if not has_dips:
+		dip.resize(lift.size())
+	if not has_aprons:
+		apron.resize(lift.size())
 	if has_lots:
 		share = _spread(func(cell: Vector2i) -> float: return 1.0 if _lots.has(cell) else 0.0, box)
 		level = _spread(func(cell: Vector2i) -> float: return _lots.get(cell, 0.0), box)
@@ -661,6 +714,9 @@ func _find_stairs() -> void:
 ## คิดความสูงของช่องใน area ใหม่ จุดบนขอบของ area เป็นของช่องข้างนอกด้วยจึงคงไว้
 func _shape(area: Rect2i) -> void:
 	var world := _town.world
+	if world.is_vast() and area.size == _size:
+		_shape_wide()
+		return
 	# ขอบแผนที่มีขอบเผื่อรอบนอกด้วย
 	var known := Rect2i(Vector2i.ZERO, _size).grow(PAD).intersection(area.grow(PAD))
 	for y in range(known.position.y, known.end.y):
@@ -714,6 +770,63 @@ func _shape(area: Rect2i) -> void:
 	_tell_crags()
 
 
+## ปั้นพื้นเปล่าของโลกใบใหญ่ แบ่งเป็นแถบทำพร้อมกันหลายแกน แถบคู่ก่อนแถบคี่ เพราะแถบติดกันใช้จุดตรงรอยต่อร่วมกัน
+func _shape_wide() -> void:
+	var world := _town.world
+	rockiness(Vector2.ZERO)
+	WideFields.rows(_size.y + PAD * 2, func(from: int, to: int) -> void:
+		for y in range(from, to):
+			for x in _wide:
+				var cell := Vector2i(x - PAD, y - PAD)
+				var terrain := world.terrain_at(cell)
+				_levels[y * _wide + x] = world.level_at(cell)
+				_faces[y * _wide + x] = 2 if terrain == WorldMap.Terrain.PEAK else int(terrain == WorldMap.Terrain.CLIFF or terrain == WorldMap.Terrain.SLOPE))
+	var kept := _heights
+	_heights = _bare
+	# ให้ _heights เป็นเจ้าของคนเดียว เขียนพร้อมกันหลายแกนได้โดยไม่ถูกทำสำเนา
+	_bare = PackedFloat32Array()
+	var count := WideFields.bands(_size.y)
+	for lay: Callable in [_lay_flats, _lay_ramps, _lay_cliffs]:
+		for odd in 2:
+			WideFields.each((count + 1 - odd) / 2, func(i: int) -> void:
+				var band := i * 2 + odd
+				lay.call(band * WideFields.BAND, mini((band + 1) * WideFields.BAND, _size.y)))
+	WideFields.rows(_size.y * STEPS + 1, func(from: int, to: int) -> void:
+		for i in range(from * _across, to * _across):
+			_heights[i] *= RISE, WideFields.BAND * STEPS)
+	_bare = _heights
+	_heights = kept
+	_crags_shown = _crags.duplicate()
+	_tell_crags()
+
+
+func _lay_flats(from: int, to: int) -> void:
+	for y in range(from, to):
+		for x in _size.x:
+			var at := (y + PAD) * _wide + x + PAD
+			if _faces[at] == 0:
+				_lay_flat(Vector2i(x, y), _levels[at])
+
+
+func _lay_ramps(from: int, to: int) -> void:
+	for y in range(from, to):
+		for x in _size.x:
+			var kind := _faces[(y + PAD) * _wide + x + PAD]
+			if kind == 1 and _town.world.terrain_at(Vector2i(x, y)) == WorldMap.Terrain.SLOPE:
+				_lay_ramp(Vector2i(x, y))
+	for y in range(from, to):
+		for x in _size.x:
+			if _faces[(y + PAD) * _wide + x + PAD] == 2:
+				_raise_peak(Vector2i(x, y))
+
+
+func _lay_cliffs(from: int, to: int) -> void:
+	for y in range(from, to):
+		for x in _size.x:
+			if _faces[(y + PAD) * _wide + x + PAD] == 1 and _town.world.terrain_at(Vector2i(x, y)) == WorldMap.Terrain.CLIFF:
+				_lay_cliff(Vector2i(x, y))
+
+
 func _tell_crags() -> void:
 	var image := Image.create_from_data(_across, _size.y * STEPS + 1, false, Image.FORMAT_RG8, _crags_shown)
 	if crags:
@@ -735,27 +848,97 @@ func settle(cells: Array[Vector2i] = []) -> void:
 	if not _is_bedding:
 		var land := Rect2i(box.position / STEPS, box.size / STEPS + Vector2i.ONE)
 		_unbedded = _unbedded.merge(land) if _unbedded.has_area() else land
-	if box == whole:
-		_heights = _bare.duplicate()
+	if box == whole and _town.world.is_vast():
+		_settle_wide()
 	else:
+		if box == whole:
+			_heights = _bare.duplicate()
+		top = maxf(top, _settle_box(box, box == whole))
+	_draw_heights(box)
+	if not _holds_back:
+		show_changes()
+
+
+## เนินเตี้ยและลำธารที่แตะแต่ละผืนกว้าง GROUP ช่อง โลกใบใหญ่มีเป็นพัน ไล่ดูทั้งหมดทุกผืนช้า
+const GROUP := 16
+var _knolls_in: Dictionary[Vector2i, Array] = {}
+var _brooks_in: Dictionary[Vector2i, Array] = {}
+
+
+func _group_soils() -> void:
+	_knolls_in.clear()
+	_brooks_in.clear()
+	for knoll in _soils.knolls:
+		_join_group(_knolls_in, Rect2(knoll.middle, Vector2.ZERO).grow(knoll.reach + 1.5), knoll)
+	for brook in _soils.brooks:
+		var box := Rect2(brook.points[0], Vector2.ZERO)
+		for point in brook.points:
+			box = box.expand(point)
+		_join_group(_brooks_in, box.grow(Soils.BANK + 1.5), brook)
+
+
+static func _join_group(groups: Dictionary[Vector2i, Array], box: Rect2, thing: Variant) -> void:
+	for y in range(floori(box.position.y / GROUP), floori(box.end.y / GROUP) + 1):
+		for x in range(floori(box.position.x / GROUP), floori(box.end.x / GROUP) + 1):
+			groups.get_or_add(Vector2i(x, y), []).append(thing)
+
+
+## ทั้งโลกใบใหญ่ ผืนละ GROUP ช่องพร้อมกันหลายแกน
+func _settle_wide() -> void:
+	_group_soils()
+	_heights = _bare.duplicate()
+	_land.resize(_bare.size())
+	var high := _size.y * STEPS + 1
+	const BLOCK := GROUP * STEPS
+	var wide := WideFields.bands(_across, BLOCK)
+	var tops := PackedFloat32Array()
+	tops.resize(wide * WideFields.bands(high, BLOCK))
+	WideFields.each(tops.size(), func(i: int) -> void:
+		var box := Rect2i(Vector2i(i % wide, i / wide) * BLOCK, Vector2i(BLOCK, BLOCK)).intersection(Rect2i(0, 0, _across, high))
+		# กลางทะเลพื้นเป็นศูนย์ทั้งผืน
+		if not _is_open_sea(Rect2i(box.position / STEPS, box.size / STEPS + Vector2i.ONE).grow(5)):
+			tops[i] = _settle_box(box, true))
+	if _town.has_ramps and _beds.is_empty():
+		_land = _heights.duplicate()
+		_crags_shown = _crags.duplicate()
+	top = 0.0
+	for one in tops:
+		top = maxf(top, one)
+
+
+func _is_open_sea(area: Rect2i) -> bool:
+	area = area.intersection(Rect2i(Vector2i.ZERO, _size))
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
+			if _town.world.terrain_at(Vector2i(x, y)) != WorldMap.Terrain.WATER:
+				return false
+	return true
+
+
+## คืนความสูงของจุดที่สูงสุดในกรอบ is_bare คือ _heights ในกรอบเป็นพื้นเปล่าอยู่แล้ว
+func _settle_box(box: Rect2i, is_bare: bool) -> float:
+	if not is_bare:
 		for y in range(box.position.y, box.end.y):
 			for x in range(box.position.x, box.end.x):
 				_heights[y * _across + x] = _bare[y * _across + x]
 	if _soils:
 		_raise_swell(box)
-		for knoll in _soils.knolls:
+		# ผืนเดียวพอดีของโลกใบใหญ่ใช้รายชื่อของผืนนั้น
+		var group := box.position / STEPS / GROUP
+		var is_group := is_bare and _town.world.is_vast()
+		for knoll: Soils.Knoll in _knolls_in.get(group, []) if is_group else _soils.knolls:
 			if not knoll.is_levelled:
 				_raise_knoll(knoll, box)
-		for brook in _soils.brooks:
+		for brook: Brooks.Brook in _brooks_in.get(group, []) if is_group else _soils.brooks:
 			_dig(brook, box)
-	_lay_beds(box)
+	if not (is_bare and _town.world.is_vast() and _beds.is_empty()):
+		_lay_beds(box)
 	# เนินที่ลดลงแล้วไม่ต้องลด top ใช้แค่เริ่มหาจุดที่เมาส์ชี้
+	var highest := 0.0
 	for y in range(box.position.y, box.end.y):
 		for x in range(box.position.x, box.end.x):
-			top = maxf(top, _heights[y * _across + x])
-	_draw_heights(box)
-	if not _holds_back:
-		show_changes()
+			highest = maxf(highest, _heights[y * _across + x])
+	return highest
 
 
 ## เขียนความสูงใน box ลงภาพ ที่เหลือของภาพคงเดิม
@@ -915,7 +1098,20 @@ func _nearest_plain(at: Vector2) -> Vector2:
 	return Vector2(sqrt(best.x), best.y)
 
 
+## รอบช่องนี้เป็นภูเขาไกลเกินระยะตีนเขาทุกด้าน
+func _is_deep_peak(cell: Vector2i) -> bool:
+	const REACH_OUT := 3
+	if cell.x < REACH_OUT or cell.y < REACH_OUT or cell.x >= _size.x - REACH_OUT or cell.y >= _size.y - REACH_OUT:
+		return false
+	for y in range(cell.y - REACH_OUT, cell.y + REACH_OUT + 1):
+		for x in range(cell.x - REACH_OUT, cell.x + REACH_OUT + 1):
+			if _faces[(y + PAD) * _wide + x + PAD] < 2:
+				return false
+	return true
+
+
 func _raise_peak(cell: Vector2i) -> void:
+	var is_deep := _is_deep_peak(cell)
 	for y in STEPS + 1:
 		for x in STEPS + 1:
 			var index := (cell.y * STEPS + y) * _across + cell.x * STEPS + x
@@ -927,7 +1123,7 @@ func _raise_peak(cell: Vector2i) -> void:
 			var much := clampf((height - 1.8) * 0.42, 0.0, 1.7)
 			height += _ridges.get_noise_2dv(at) * much + _ribs.get_noise_2dv(at * 1.1) * much * 0.22 + 0.2
 			# ตีนเขาผายออกหาที่ราบ ไม่ตั้งขึ้นจากพื้นทันที
-			var foot := _nearest_plain(at)
+			var foot := Vector2(PEAK_FOOT, 0.0) if is_deep else _nearest_plain(at)
 			var rise := clampf(foot.x / PEAK_FOOT, 0.0, 1.0)
 			height = lerpf(foot.y, maxf(height, foot.y + rise), rise * (0.55 + 0.45 * rise))
 			_heights[index] = height
@@ -1004,10 +1200,10 @@ func _lay_cliff(cell: Vector2i) -> void:
 
 ## เส้นขอบผาทุกเส้น จุดเป็นหน่วยช่อง ด้านต่ำอยู่ทางซ้ายมือของทิศเดิน (y, -x) ของทิศเดิน
 ## สองจุดติดกันห่างกันไม่เกินครึ่งช่อง
-func brinks() -> Array[PackedVector2Array]:
+func brinks(area := Rect2i(Vector2i.ZERO, _size)) -> Array[PackedVector2Array]:
 	var world := _town.world
 	var next: Dictionary[Vector2i, Vector2i] = {}
-	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+	for cell in Town.cells_in(area):
 		if world.terrain_at(cell) == WorldMap.Terrain.CLIFF and not _stairs.has(cell):
 			_trace(cell, world.level_at(cell) + 1, next)
 	var lines: Array[PackedVector2Array] = []

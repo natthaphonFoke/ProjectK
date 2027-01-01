@@ -28,7 +28,8 @@ var _age := LASTS
 
 func setup(world: WorldMap) -> void:
 	_world = world
-	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, world.size)):
+	# โลกใบใหญ่มีแต่บ้านกับทาง ยังไม่มีการปรับที่ดิน
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, Vector2i.ZERO if world.is_vast() else world.size)):
 		if world.is_water(cell):
 			_wet[cell] = true
 	RenderingServer.global_shader_parameter_set(&"land_pop_left", 0.0)

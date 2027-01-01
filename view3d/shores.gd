@@ -39,7 +39,8 @@ var _ponds: Dictionary[Vector2i, bool] = {}
 
 func _init(town: Town) -> void:
 	_town = town
-	_size = (town.world.size + Vector2i(PAD, PAD) * 2) * DOTS
+	# โลกใบใหญ่ไม่มีแนวไม้ ภาพว่างจุดเดียวพอ
+	_size = Vector2i.ONE if town.world.is_vast() else (town.world.size + Vector2i(PAD, PAD) * 2) * DOTS
 	_stretches.seed = 53
 	_stretches.frequency = 0.11
 	_dots.resize(_size.x * _size.y * 2)
@@ -90,7 +91,7 @@ func _used_cells() -> Dictionary[Vector2i, bool]:
 
 func _find_walls(used: Dictionary[Vector2i, bool]) -> Array[PackedVector2Array]:
 	# เกมที่มีแต่พื้นดินกับทาง ฝั่งเป็นธรรมชาติทั้งหมด แนวไม้จะได้ไม่พาดทับสะพาน
-	if _town.is_simple:
+	if _town.is_simple or _town.world.is_vast():
 		return []
 	var world := _town.world
 	# ขอบ (ช่องดิน, ทิศที่เป็นน้ำ) -> ก่อหรือไม่
@@ -287,6 +288,9 @@ func _paint() -> void:
 func measure() -> void:
 	_last_used = {}
 	var world := _town.world
+	if world.is_vast():
+		_measure_wide()
+		return
 	var size := world.size + Vector2i(PAD, PAD) * 2
 	var far := PackedFloat32Array()
 	far.resize(size.x * size.y)
@@ -327,8 +331,64 @@ func measure() -> void:
 	far_texture = ImageTexture.create_from_image(image)
 
 
+## โลกใบใหญ่ นอกแผนที่เป็นทะเลลึก
+func _measure_wide() -> void:
+	var world := _town.world
+	var size := world.size + Vector2i(PAD, PAD) * 2
+	var far := WideFields.far_from(world.codes(), WideFields.table(func(terrain: int, _level: int) -> bool: return terrain != WorldMap.Terrain.WATER), world.size)
+	_ponds = ponds_of(world)
+	currents = Currents.new(world)
+	var calm := PackedByteArray()
+	calm.resize(far.size())
+	for cell in _ponds:
+		for y in range(cell.y - 1, cell.y + 2):
+			for x in range(cell.x - 1, cell.x + 2):
+				calm[y * world.size.x + x] = 255
+	var bytes := PackedByteArray()
+	bytes.resize(size.x * size.y * 3)
+	WideFields.rows(size.y, func(from: int, to: int) -> void:
+		for y in range(from, to):
+			var inside := clampi(y - PAD, 0, world.size.y - 1) * world.size.x
+			for x in size.x:
+				var i := inside + clampi(x - PAD, 0, world.size.x - 1)
+				var at := (y * size.x + x) * 3
+				bytes[at] = int(minf(far[i] / FAR, 1.0) * 255.0)
+				bytes[at + 1] = calm[i]
+				bytes[at + 2] = int(currents.seen_wide(i) * 255.0))
+	far_texture = ImageTexture.create_from_image(Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGB8, bytes))
+
+
+static func _wide_ponds(world: WorldMap) -> Dictionary[Vector2i, bool]:
+	var ponds: Dictionary[Vector2i, bool] = {}
+	var wide := world.size.x
+	var wet := world.codes()
+	for i in wet.size():
+		wet[i] = int(wet[i] & 7 == WorldMap.Terrain.WATER)
+	# ขอบโลกเป็นทะเลเสมอ เริ่มจากทะเลจึงเหลือแต่น้ำในแผ่นดิน
+	var first := wet.find(1)
+	while first >= 0:
+		var body := PackedInt32Array([first])
+		wet[first] = 0
+		var head := 0
+		while head < body.size():
+			var at := body[head]
+			head += 1
+			for step: int in [1, -1, wide, -wide]:
+				var next := at + step
+				if next >= 0 and next < wet.size() and wet[next]:
+					wet[next] = 0
+					body.append(next)
+		if body.size() <= POND:
+			for i in body:
+				ponds[Vector2i(i % wide, i / wide)] = true
+		first = wet.find(1, first)
+	return ponds
+
+
 ## ช่องของน้ำผืนเล็กที่ไม่ต่อกับทะเล
 static func ponds_of(world: WorldMap) -> Dictionary[Vector2i, bool]:
+	if world.is_vast():
+		return _wide_ponds(world)
 	var ponds: Dictionary[Vector2i, bool] = {}
 	var seen: Dictionary[Vector2i, bool] = {}
 	for start in Town.cells_in(Rect2i(Vector2i.ZERO, world.size)):

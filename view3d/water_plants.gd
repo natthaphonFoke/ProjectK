@@ -37,26 +37,80 @@ static var _sedge: ArrayMesh
 func setup(sim: Simulation, shores: Shores = null) -> void:
 	_sim = sim
 	_shores = shores
+	if sim.world.is_vast():
+		return
 	_find()
 	refresh()
 
 
+## โลกใบใหญ่วาดทีละผืนรอบกล้อง: กรอบ -> ที่เก็บ และช่องที่วาดไว้
+var _holders: Dictionary[Rect2i, Node3D] = {}
+var _drawn_in: Dictionary[Rect2i, Array] = {}
+
+
+## plants มาจาก plants_in() ที่คิดในเธรดไว้ก่อนได้
+func show_area(area: Rect2i, plants := plants_in(area)) -> void:
+	_plants.merge(plants)
+	_redraw(area)
+
+
+func drop_area(area: Rect2i) -> void:
+	_clear(area)
+	_drawn_in.erase(area)
+	for cell in Town.cells_in(area):
+		_plants.erase(cell)
+
+
+func _clear(area: Rect2i) -> void:
+	if not _holders.has(area):
+		return
+	for plant: Node in _holders[area].get_children():
+		_leafy.erase(plant)
+	_holders[area].queue_free()
+	_holders.erase(area)
+
+
+func _redraw(area: Rect2i) -> void:
+	_clear(area)
+	_drawn_in[area] = _free_in(area)
+	if _drawn_in[area].is_empty():
+		return
+	var holder := Node3D.new()
+	add_child(holder)
+	_holders[area] = holder
+	_draw(_drawn_in[area], holder)
+
+
+func _free_in(area: Rect2i) -> Array:
+	return Town.cells_in(area).filter(func(cell: Vector2i) -> bool: return _plants.has(cell) and _sim.town.is_open_water(cell))
+
+
 ## ผู้เล่นขุดหรือถมน้ำ
 func reshape() -> void:
+	if _sim.world.is_vast():
+		for area: Rect2i in _drawn_in.keys():
+			drop_area(area)
+			show_area(area)
+		return
 	_drawn.clear()
 	_find()
 	refresh()
 
 
 func _find() -> void:
+	_plants = plants_in(Rect2i(Vector2i.ZERO, _sim.world.size))
+
+
+## ของทุกช่องในกรอบ ไม่แตะฉาก เรียกในเธรดได้
+func plants_in(area: Rect2i) -> Dictionary[Vector2i, Array]:
+	var plants: Dictionary[Vector2i, Array] = {}
 	var sim := _sim
 	# บัวขึ้นในน้ำนิ่งเท่านั้น ทะเลและแม่น้ำใหญ่ไม่มี
-	var ponds := Shores.ponds_of(sim.world)
-	_plants.clear()
+	var ponds := _shores._ponds if _shores else Shores.ponds_of(sim.world)
 	var patches := FastNoiseLite.new()
 	patches.seed = 11
 	patches.frequency = 0.16
-	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+	for cell in Town.cells_in(area):
 		if not sim.town.is_water(cell):
 			continue
 		# น้ำที่เพิ่งตกลงมายังไหลแรง
@@ -96,7 +150,8 @@ func _find() -> void:
 				var turn := atan2(bank.x, bank.y) if bank else rng.randf() * TAU
 				found.append([DRIFTS[rng.randi() % DRIFTS.size()], Transform3D(Basis(Vector3.UP, turn + rng.randf_range(-0.35, 0.35)).scaled(Vector3.ONE * rng.randf_range(0.8, 1.15)), Grid3D.to_water(at) + Vector3.UP * (0.008 + 0.002 * i))])
 		if not found.is_empty():
-			_plants[cell] = found
+			plants[cell] = found
+	return plants
 
 
 ## พุ่มหญ้าน้ำเรียงชิดตลิ่งทุกด้านที่เป็นดิน กลางสายน้ำเว้นโล่ง
@@ -157,6 +212,11 @@ func _bank_from(at: Vector2, cell: Vector2i) -> Vector2:
 
 ## เรียกเมื่อเมืองเปลี่ยน วาดใหม่เฉพาะเมื่อมีของมาทับหรือพ้นไป
 func refresh() -> void:
+	if _sim.world.is_vast():
+		for area: Rect2i in _drawn_in.keys():
+			if _free_in(area) != _drawn_in[area]:
+				_redraw(area)
+		return
 	var free: Array[Vector2i] = []
 	free.assign(_plants.keys().filter(_sim.town.is_open_water))
 	if free == _drawn and not free.is_empty():
@@ -170,10 +230,10 @@ func refresh() -> void:
 	for cell in free:
 		blocks.get_or_add(cell / BLOCK, []).append(cell)
 	for block in blocks:
-		_draw(blocks[block])
+		_draw(blocks[block], self)
 
 
-func _draw(cells: Array) -> void:
+func _draw(cells: Array, holder: Node3D) -> void:
 	var places: Dictionary[StringName, Array] = {}
 	var tints: Dictionary[StringName, Array] = {}
 	for cell: Vector2i in cells:
@@ -186,7 +246,7 @@ func _draw(cells: Array) -> void:
 		var colors: Array[Color] = []
 		colors.assign(tints[part])
 		var is_sedge: bool = part == SEDGE
-		var many := Look.scatter_mesh(self, sedge() if is_sedge else HomeBuilder.mesh_of(part), spots, colors, Look.leaf() if is_sedge else BuildingModels.thing_material())
+		var many := Look.scatter_mesh(holder, sedge() if is_sedge else HomeBuilder.mesh_of(part), spots, colors, Look.leaf() if is_sedge else BuildingModels.thing_material())
 		many.visibility_range_end = SEEN
 		if part in FLOATING:
 			WaterMirror.hide_from(many)

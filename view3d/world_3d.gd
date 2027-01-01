@@ -122,6 +122,69 @@ var _parting_due := 0.0
 var _is_parting := false
 
 
+## โลกใบใหญ่: ของละเอียดเฉพาะรอบกล้อง ว่างคือแผนที่ธรรมดา
+var _nearby: Nearby
+
+
+## งานคิดทั้งแผนที่ก่อน setup() เรียกในเธรดได้
+func think(sim: Simulation) -> void:
+	_ground.think(sim)
+
+
+func _watch_nearby(nature: NatureView) -> void:
+	_nearby = Nearby.new(_sim.world.size)
+	_nearby.think = func(region: Vector2i, area: Rect2i) -> Dictionary:
+		if FarLand.is_sea(_sim.world, region):
+			return {}
+		return {"ground": _ground.shape_of(area), "rocks": _cliffs.places_in(area), "plants": _water_plants.plants_in(area)}
+	# ผืนที่เป็นทะเลล้วนไม่มีอะไรให้วาด
+	var on_land := func(what: Callable) -> Callable:
+		return func(region: Vector2i, area: Rect2i, data: Dictionary) -> void:
+			if not data.is_empty():
+				what.call(region, area, data)
+	var steps: Array[Callable] = [
+		func(region: Vector2i, area: Rect2i, data: Dictionary) -> void:
+			_ground.show_area(area, data.ground)
+			_ground.far_land.cover(region, true),
+		func(_region: Vector2i, area: Rect2i, data: Dictionary) -> void: _cliffs.show_area(area, data.rocks),
+		func(_region: Vector2i, area: Rect2i, data: Dictionary) -> void: _water_plants.show_area(area, data.plants),
+		func(region: Vector2i, _area: Rect2i, _data: Dictionary) -> void: _brooks.show_region(region)]
+	var part := Nearby.REGION / nature.chunk_size
+	# ผืนย่อยใหญ่เท่าผืนต้นไม้ งานต่อขั้นจึงสั้น
+	var part_of := func(chunk: Vector2i) -> Rect2i: return Rect2i(chunk * nature.chunk_size, Vector2i.ONE * nature.chunk_size)
+	for y in part:
+		for x in part:
+			steps.append(func(region: Vector2i, _area: Rect2i, _data: Dictionary) -> void: _streams.show_area(part_of.call(region * part + Vector2i(x, y))))
+			steps.append(func(region: Vector2i, _area: Rect2i, _data: Dictionary) -> void: nature.show_chunk(region * part + Vector2i(x, y)))
+	for step in steps:
+		_nearby.steps.append(on_land.call(step))
+	_nearby.drop = func(region: Vector2i, area: Rect2i) -> void:
+		if not _ground.has_area(area):
+			return
+		_ground.drop_area(area)
+		_ground.far_land.cover(region, false)
+		_cliffs.drop_area(area)
+		_water_plants.drop_area(area)
+		_brooks.drop_region(region, _nearby)
+		for y in part:
+			for x in part:
+				nature.drop_chunk(region * part + Vector2i(x, y))
+				_streams.drop_area(part_of.call(region * part + Vector2i(x, y)))
+
+
+func _exit_tree() -> void:
+	if _nearby:
+		_nearby.settle()
+
+
+## ของรอบกล้องตามกล้องไป วางของอยู่ก็รอให้เสร็จก่อน
+func _stream() -> void:
+	var cell := Grid3D.to_cell(camera.focus)
+	_nearby.follow(cell)
+	if not _ground.follow(cell):
+		_nearby.carry_on()
+
+
 ## info คือข้อมูลที่ view_state() เคยคืนไว้ ว่างเปล่าถ้าเป็นเมืองใหม่
 func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_sim = sim
@@ -191,6 +254,10 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	add_child(camera)
 	camera.snap()
 	camera.make_current()
+	if sim.world.is_vast():
+		_watch_nearby(nature)
+		_ground.follow(Grid3D.to_cell(camera.focus))
+		_nearby.fill(Grid3D.to_cell(camera.focus))
 	for villager in sim.villagers:
 		_add_villager(villager)
 	sim.villager_joined.connect(_add_villager)
@@ -510,6 +577,7 @@ func look_at_cell(cell: Vector2i) -> void:
 func _paint_scene() -> void:
 	_footprints = Footprints.new(_sim.world.size)
 	Look.grass().set_shader_parameter(&"steps", _footprints.texture)
+	Look.grass().set_shader_parameter(&"steps_size", Vector2(_footprints.tile))
 	_critters = Critters.new()
 	add_child(_critters)
 	_critters.setup(_sim)
@@ -668,6 +736,8 @@ func _show_carts(fraction: float, delta: float) -> void:
 func show_villagers(fraction: float, delta: float) -> void:
 	if _lots.is_waiting:
 		_show_lots()
+	if _nearby and not (_late.is_empty() and _chores.is_empty()):
+		_nearby.settle()
 	if not _late.is_empty():
 		_raise_late()
 	elif not _chores.is_empty() and _chores[0] in [_ground.settle, _ground.settle_roads, _lay_roads]:
@@ -675,8 +745,8 @@ func show_villagers(fraction: float, delta: float) -> void:
 	elif not _ground.carry_on() and not _wild.carry_on():
 		if not _chores.is_empty():
 			_chores.pop_front().call()
-		else:
-			_bridges.carry_on()
+		elif not _bridges.carry_on() and _nearby:
+			_stream()
 	for view in _villagers:
 		# ดูทั้งเท้าและหัว คนที่ขอบจอล่างอาจเห็นแค่หัว
 		view.show_at(fraction, delta, camera.is_position_in_frustum(view.position) or camera.is_position_in_frustum(view.position + HEAD))

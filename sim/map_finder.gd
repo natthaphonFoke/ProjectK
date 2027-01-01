@@ -18,12 +18,20 @@ const TRIES := 200
 
 ## แผนที่ล่าสุดที่ find() หาได้ ใช้วาดรูปโดยไม่ต้องปั้นใหม่ ห้ามแก้
 static var found: WorldMap
+## หมายเลขของ found เมืองที่เอา found ไปใช้ต่อแล้วตั้งเป็น 0
+static var found_seed := 0
 
 
 ## หมายเลขแผนที่ดีแผ่นแรกนับจาก first
 static func find(size: Vector2i, first: int, is_hilly := false, wanders := false) -> int:
+	# โลกใบใหญ่มีที่ราบ แม่น้ำ ป่า และภูเขาทุกใบ ไม่ต้องคัด
+	if WorldMap.is_wide(size):
+		found = WorldMap.new(size, first, is_hilly, wanders)
+		found_seed = first
+		return first
 	for i in TRIES:
 		found = WorldMap.new(size, first + i, is_hilly, wanders)
+		found_seed = first + i
 		if is_good(found):
 			return first + i
 	return first

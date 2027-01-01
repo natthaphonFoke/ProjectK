@@ -52,6 +52,9 @@ func refresh() -> void:
 
 ## เรียกเมื่อได้แผนที่ใหม่หรือผู้เล่นปรับที่ดิน นอกจากนั้นน้ำไม่เปลี่ยน
 func map_loaded() -> void:
+	# โลกใบใหญ่ยังไม่มีคนมาตกปลา
+	if _town.world.is_vast():
+		return
 	_beside_water.assign(Town.cells_in(Rect2i(Vector2i.ZERO, _town.world.size)).filter(func(cell: Vector2i) -> bool:
 		# ดูแค่แผนที่ ไม่ดูสะพาน เมืองที่โหลดมาจึงได้รายการเดียวกัน
 		return _town.world.is_plain(cell) and Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return _town.world.is_water(cell + step))))

@@ -16,13 +16,40 @@ var _sim: Simulation
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
-	reshape()
+	if not sim.world.is_vast():
+		reshape()
+
+
+## โลกใบใหญ่วาดทีละผืนรอบกล้อง
+var _holders: Dictionary[Rect2i, Node3D] = {}
+
+
+func show_area(area: Rect2i) -> void:
+	drop_area(area)
+	var holder := Node3D.new()
+	add_child(holder)
+	_holders[area] = holder
+	_draw(area, holder)
+
+
+func drop_area(area: Rect2i) -> void:
+	if _holders.has(area):
+		_holders[area].queue_free()
+		_holders.erase(area)
 
 
 ## วาดใหม่ทั้งหมด ใช้ตอนเริ่มและเมื่อผู้เล่นปรับที่ดิน
 func reshape() -> void:
+	if _sim.world.is_vast():
+		for area: Rect2i in _holders.keys():
+			show_area(area)
+		return
 	for child in get_children():
 		child.queue_free()
+	_draw(Rect2i(Vector2i.ZERO, _sim.world.size), self)
+
+
+func _draw(area: Rect2i, holder: Node3D) -> void:
 	if Grid3D.relief == null:
 		return
 	var sim := _sim
@@ -32,7 +59,7 @@ func reshape() -> void:
 	falls.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var has_falls := false
 	var has_pools := false
-	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+	for cell in Town.cells_in(area):
 		if not sim.town.is_water(cell):
 			continue
 		if sim.world.level_at(cell) > 0:
@@ -44,23 +71,23 @@ func reshape() -> void:
 				_add_fall(falls, cell, step)
 				has_falls = true
 	if has_pools:
-		_show(pools.commit(), Look.water())
+		_show(holder, pools.commit(), Look.water())
 	if has_falls:
-		_show(falls.commit(), Look.fall())
+		_show(holder, falls.commit(), Look.fall())
 
 
 static func surface_at(world: WorldMap, cell: Vector2i) -> float:
 	return world.level_at(cell) * Relief.RISE + GroundView.WATER_HEIGHT
 
 
-func _show(mesh: Mesh, material: Material) -> void:
+func _show(holder: Node3D, mesh: Mesh, material: Material) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = material
 	if material == Look.water():
 		WaterMirror.hide_from(node)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+	holder.add_child(node)
 
 
 ## แผ่นน้ำเต็มช่อง ยื่นเข้าใต้ตลิ่งเฉพาะด้านที่พื้นสูงเท่ากัน ไม่โผล่ออกจากหน้าผา

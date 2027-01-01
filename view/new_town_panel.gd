@@ -29,6 +29,9 @@ var _picture := TextureRect.new()
 var _facts := HBoxContainer.new()
 var _place := Kit.title("", 18)
 var _level := LevelPicker.new()
+var _start: Button
+## เธรดที่กำลังปั้นโลกใบใหญ่ ปกติว่าง
+var _maker: Thread
 
 
 func setup(map_size: Vector2i) -> void:
@@ -56,6 +59,7 @@ func setup(map_size: Vector2i) -> void:
 	row.add_theme_constant_override(&"separation", 8)
 	column.add_child(row)
 	var start := Kit.button("เริ่มสร้างเมือง" if SimpleTown.is_chosen else "เริ่มตั้งค่าย", Kit.glyph(&"flag_red"), func() -> void: chosen.emit(map_seed, _level.level), 17)
+	_start = start
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(start)
 	for button: Button in row.get_children():
@@ -67,7 +71,69 @@ func setup(map_size: Vector2i) -> void:
 
 
 func another() -> void:
+	if WorldMap.is_wide(_size):
+		_find_wide()
+		return
 	show_map(MapFinder.find(_size, randi_range(1, 1000000), true, true), MapFinder.found)
+
+
+## โลกใบใหญ่ปั้นและวาดในเธรด หน้าจอไม่ค้าง
+func _find_wide() -> void:
+	if _maker:
+		return
+	_start.disabled = true
+	_picture.modulate.a = 0.35
+	_place.text = "กำลังวาดแผนที่..."
+	for child in _facts.get_children():
+		child.hide()
+	_maker = Thread.new()
+	_maker.start(func() -> Array:
+		var found := MapFinder.find(_size, randi_range(1, 1000000), true, true)
+		return [found, _draw_wide(MapFinder.found)])
+	while _maker.is_alive():
+		await get_tree().process_frame
+	var made: Array = _maker.wait_to_finish()
+	_maker = null
+	map_seed = made[0]
+	_picture.texture = ImageTexture.create_from_image(made[1])
+	_picture.modulate.a = 1.0
+	_place.text = "ที่ราบ%s" % MapFinder.found.place_name()
+	for child in _facts.get_children():
+		_facts.remove_child(child)
+		child.queue_free()
+	_show_zones(MapFinder.found)
+	_start.disabled = false
+
+
+func _exit_tree() -> void:
+	if _maker and _maker.is_started():
+		_maker.wait_to_finish()
+
+
+## สองช่องต่อจุดก็ละเอียดเกินขนาดรูปแล้ว
+const WIDE_STEP := 2
+
+
+func _draw_wide(world: WorldMap) -> Image:
+	var picture := Image.create_empty(_size.x / WIDE_STEP, _size.y / WIDE_STEP, false, Image.FORMAT_RGB8)
+	for y in picture.get_height():
+		for x in picture.get_width():
+			picture.set_pixel(x, y, _color_at(world, Vector2i(x, y) * WIDE_STEP))
+	return picture
+
+
+## สีไม่เท่ากันเล็กน้อยให้เหมือนระบายด้วยพู่กัน
+func _color_at(world: WorldMap, cell: Vector2i) -> Color:
+	var terrain := world.terrain_at(cell)
+	var level := world.level_at(cell)
+	var color := COLORS[terrain]
+	if world.has_zones() and terrain in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST, WorldMap.Terrain.SLOPE]:
+		color = ZONES[world.zone_at(cell)].darkened(0.28 if terrain == WorldMap.Terrain.FOREST else 0.0)
+	if terrain == WorldMap.Terrain.PEAK:
+		color = color.lerp(SNOW, clampf((level - 4) / 4.0, 0.0, 1.0))
+	elif terrain != WorldMap.Terrain.WATER:
+		color = color.lightened(level * LIGHTER)
+	return color.darkened(fposmod(sin(cell.x * 12.9 + cell.y * 78.2) * 437.5, 1.0) * 0.12)
 
 
 func show_map(new_seed: int, world: WorldMap = null) -> void:
@@ -88,17 +154,9 @@ func show_map(new_seed: int, world: WorldMap = null) -> void:
 		seen += 1
 		var terrain := world.terrain_at(cell)
 		counts[terrain] += 1
-		# สีไม่เท่ากันเล็กน้อยให้เหมือนระบายด้วยพู่กัน
-		var level := world.level_at(cell)
-		var color := COLORS[terrain]
-		if world.has_zones() and terrain in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST, WorldMap.Terrain.SLOPE]:
-			color = ZONES[world.zone_at(cell)].darkened(0.28 if terrain == WorldMap.Terrain.FOREST else 0.0)
-		if terrain == WorldMap.Terrain.PEAK:
-			color = color.lerp(SNOW, clampf((level - 4) / 4.0, 0.0, 1.0))
-		elif terrain != WorldMap.Terrain.WATER:
-			color = color.lightened(level * LIGHTER)
-			high += int(level > 0)
-		picture.set_pixelv(cell, color.darkened(fposmod(sin(cell.x * 12.9 + cell.y * 78.2) * 437.5, 1.0) * 0.12))
+		if terrain != WorldMap.Terrain.PEAK and terrain != WorldMap.Terrain.WATER:
+			high += int(world.level_at(cell) > 0)
+		picture.set_pixelv(cell, _color_at(world, cell))
 	for bridge in world.old_bridges if not SimpleTown.is_chosen else []:
 		for cell: Vector2i in bridge:
 			if Vector2(cell).distance_to(world.middle()) <= SEEN:
@@ -125,15 +183,17 @@ func show_map(new_seed: int, world: WorldMap = null) -> void:
 ## สีในรูปคือโซนอะไร เรียงจากสูงลงต่ำ
 func _show_zones(world: WorldMap) -> void:
 	var counts: Dictionary[int, int] = {}
-	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
-		var zone := world.zone_at(cell)
+	# โลกใบใหญ่นับเป็นตัวอย่าง พอบอกสัดส่วน
+	var step := 8 if world.is_vast() else 1
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size / step)):
+		var zone := world.zone_at(cell * step)
 		counts[zone] = counts.get(zone, 0) + 1
 	var table := GridContainer.new()
 	table.columns = 3
 	table.add_theme_constant_override(&"h_separation", 18)
 	_facts.add_child(table)
 	for zone in ZONES:
-		if counts.get(zone, 0) < LEAST * _size.x * _size.y:
+		if counts.get(zone, 0) * step * step < LEAST * _size.x * _size.y:
 			continue
 		var row := HBoxContainer.new()
 		var dab := Panel.new()

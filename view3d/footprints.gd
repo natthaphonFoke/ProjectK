@@ -15,10 +15,19 @@ var _size: Vector2i
 ## จุดในภาพกับเวลาที่ถูกเหยียบล่าสุด
 var _touched: Dictionary[Vector2i, float] = {}
 var _until_update := 0.0
+## ภาพครอบกี่ช่อง
+var tile: Vector2i
+var _is_tiled := false
+
+
+## โลกใบใหญ่ใช้ภาพกว้างเท่านี้ช่องปูซ้ำ (steps_size ใน grass.gdshader) รอยที่ซ้ำกันอยู่ไกลจนไม่เห็นพร้อมกัน
+const TILE := 128
 
 
 func _init(map_size: Vector2i) -> void:
-	_size = map_size * PER_CELL
+	_is_tiled = WorldMap.is_wide(map_size)
+	tile = Vector2i(TILE, TILE) if _is_tiled else map_size
+	_size = tile * PER_CELL
 	_image = Image.create_empty(_size.x, _size.y, false, Image.FORMAT_R8)
 	_image.fill(Color(0.5, 0, 0))
 	texture = ImageTexture.create_from_image(_image)
@@ -38,6 +47,8 @@ func step_on(place: Vector3) -> void:
 	var corner := Vector2i(spot.floor())
 	for offset: Vector2i in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
 		var pixel := corner + offset
+		if _is_tiled:
+			pixel = Vector2i(posmod(pixel.x, _size.x), posmod(pixel.y, _size.y))
 		if Rect2i(Vector2i.ZERO, _size).has_point(pixel):
 			_touched[pixel] = Look.now
 

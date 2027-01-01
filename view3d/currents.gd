@@ -35,8 +35,18 @@ var _spots: Dictionary[Vector2i, Vector3] = {}
 var _eased: Dictionary[Vector2i, float] = {}
 
 
+## โลกใบใหญ่: แม่น้ำไหลตามกลางสายที่รู้ตั้งแต่ปั้นแผนที่ (WorldMap.rivers) แถวละสี่ค่าต่อช่อง (ขวาง, ตาม, แรง, ฟอง)
+var _streams := PackedFloat32Array()
+## ความกว้างที่ลายไหลครอบจากกลางสาย และไหลต่อออกไปในทะเลกี่ช่อง จางหายภายในกี่ช่อง
+const STREAM := Vector2(3.6, 6.4)
+const OUT_TO_SEA := 9
+
+
 func _init(world: WorldMap) -> void:
 	_world = world
+	if world.is_vast():
+		_follow_rivers()
+		return
 	var seen: Dictionary[Vector2i, bool] = {}
 	for start in Town.cells_in(Rect2i(Vector2i.ZERO, world.size)):
 		if world.is_water(start) and not seen.has(start):
@@ -51,12 +61,79 @@ func _init(world: WorldMap) -> void:
 	texture = ImageTexture.create_from_image(_image())
 
 
+func _follow_rivers() -> void:
+	var wide := _world.size.x
+	_streams.resize(wide * _world.size.y * 4)
+	var ranks := PackedFloat32Array()
+	ranks.resize(wide * _world.size.y)
+	for river in _world.rivers:
+		if river.size() < 4:
+			continue
+		var line := river.duplicate()
+		var on := (line[-1] - line[maxi(line.size() - 7, 0)]).normalized()
+		for k in OUT_TO_SEA:
+			line.append(line[-1] + on)
+		for turn in 3:
+			line = Brooks._soften(line)
+		line = Brooks.even(line, 1.0)
+		var count := line.size()
+		var reach := ceili(STREAM.y)
+		# ฟองใต้น้ำตก
+		var froth := PackedFloat32Array()
+		froth.resize(count)
+		var high := _world.level_at(Vector2i(line[0].round()))
+		for k in count:
+			var level := _world.level_at(Vector2i(line[k].round()))
+			if level < high or k == 0:
+				for near in range(maxi(k - 1, 0), mini(k + FROTH, count)):
+					froth[near] = maxf(froth[near], 0.5 if near < k else 1.0 - float(near - k) / FROTH)
+			high = mini(high, level)
+		for k in count:
+			var way := (line[mini(k + 1, count - 1)] - line[maxi(k - 1, 0)]).normalized()
+			var fade := smoothstep(0.0, OUT_TO_SEA, count - 1 - k)
+			var middle := Vector2i(line[k].round())
+			for y in range(maxi(middle.y - reach, 0), mini(middle.y + reach + 1, _world.size.y)):
+				for x in range(maxi(middle.x - reach, 0), mini(middle.x + reach + 1, wide)):
+					var off := Vector2(x, y) - line[k]
+					var far := off.length()
+					var power := fade * (1.0 - smoothstep(STREAM.x, STREAM.y, far))
+					# ช่องที่สองสายแย่งกันใช้สายที่ใกล้และแรงกว่า
+					var rank := power + 2.0 / (1.0 + far) * (0.2 + fade)
+					var i := y * wide + x
+					if power <= 0.0 or ranks[i] >= rank:
+						continue
+					ranks[i] = rank
+					_streams[i * 4] = off.dot(Vector2(-way.y, way.x))
+					_streams[i * 4 + 1] = k + off.dot(way)
+					_streams[i * 4 + 2] = power
+					_streams[i * 4 + 3] = froth[k]
+	var size := _world.size + Vector2i(PAD, PAD) * 2
+	var values := PackedFloat32Array()
+	values.resize(size.x * size.y * 3)
+	for i in ranks.size():
+		if ranks[i] > 0.0:
+			var at := ((i / wide + PAD) * size.x + i % wide + PAD) * 3
+			values[at] = _streams[i * 4]
+			values[at + 1] = _streams[i * 4 + 1]
+			values[at + 2] = _streams[i * 4 + 3]
+	texture = ImageTexture.create_from_image(Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBF, values.to_byte_array()))
+
+
+## ความไหลที่เห็นของช่องที่ i ในโลกใบใหญ่
+func seen_wide(i: int) -> float:
+	return _streams[i * 4 + 2]
+
+
 func strength_at(cell: Vector2i) -> float:
+	if _world.is_vast():
+		return _streams[(cell.y * _world.size.x + cell.x) * 4 + 2] if _world.in_bounds(cell) else 0.0
 	return _spots[cell].z if _spots.has(cell) else 0.0
 
 
 ## ความไหลที่เห็นบนผิวน้ำ เบาลงทีละช่องจนกลืนกับน้ำนิ่ง
 func seen_at(cell: Vector2i) -> float:
+	if _world.is_vast():
+		return strength_at(cell)
 	return _eased.get(cell, 0.0)
 
 

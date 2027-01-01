@@ -204,8 +204,26 @@ func settle() -> Array[Vector2i]:
 
 func _find_soils(area: Rect2i) -> void:
 	var world := _town.world
+	if world.is_vast() and area.size == _size:
+		var codes := world.codes()
+		_to_water = WideFields.far_from(codes, WideFields.table(func(terrain: int, level: int) -> bool: return terrain == WorldMap.Terrain.WATER and level == 0), _size)
+		_to_cliff = WideFields.far_from(codes, WideFields.table(func(terrain: int, _level: int) -> bool: return terrain in [WorldMap.Terrain.CLIFF, WorldMap.Terrain.PEAK]), _size)
+		var wide := WideFields.bands(_size.x)
+		WideFields.each(wide * WideFields.bands(_size.y), func(i: int) -> void:
+			var box := Rect2i(Vector2i(i % wide, i / wide) * WideFields.BAND, Vector2i.ONE * WideFields.BAND).intersection(area)
+			for y in range(box.position.y, box.end.y):
+				for x in range(box.position.x, box.end.x):
+					if _town.world.terrain_at(Vector2i(x, y)) != WorldMap.Terrain.WATER:
+						_lay_soils(box)
+						return)
+		return
 	Brooks.measure(_to_water, _size, area, func(cell: Vector2i) -> bool: return world.is_water(cell) and world.level_at(cell) == 0, true)
 	Brooks.measure(_to_cliff, _size, area, func(cell: Vector2i) -> bool: return world.terrain_at(cell) in [WorldMap.Terrain.CLIFF, WorldMap.Terrain.PEAK], false)
+	_lay_soils(area)
+
+
+func _lay_soils(area: Rect2i) -> void:
+	var world := _town.world
 	var center := world.middle()
 	for cell in Town.cells_in(area):
 		var index := cell.y * _size.x + cell.x
@@ -250,6 +268,9 @@ func _smallness(cell: Vector2i) -> float:
 
 func _paint() -> void:
 	var size := _size + Vector2i(PAD, PAD) * 2
+	if _town.world.is_vast():
+		_paint_wide(size)
+		return
 	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
 	var zones := _soft_zones()
 	for y in size.y:
@@ -268,6 +289,37 @@ func _paint() -> void:
 		texture = ImageTexture.create_from_image(image)
 
 
+## นอกโลกใบใหญ่เป็นทะเลทั้งหมด จึงไม่มีหาด
+func _paint_wide(size: Vector2i) -> void:
+	var zones := _soft_zones()
+	var rows: Array[PackedByteArray] = []
+	rows.resize(WideFields.bands(size.y))
+	WideFields.each(rows.size(), func(band: int) -> void:
+		var row := PackedByteArray()
+		var from := band * WideFields.BAND
+		var to := mini(from + WideFields.BAND, size.y)
+		row.resize((to - from) * size.x * 4)
+		var at := 0
+		for y in range(from, to):
+			var inside := clampi(y - PAD, 0, _size.y - 1) * _size.x
+			for x in size.x:
+				var i := inside + clampi(x - PAD, 0, _size.x - 1)
+				row[at] = int(_sand[i] * 255.0)
+				row[at + 1] = int(zones[i] * 255.0)
+				row[at + 2] = int(_tall[i] * 255.0)
+				row[at + 3] = int(minf(_to_water[i] / 3.0, 1.0) * 255.0)
+				at += 4
+		rows[band] = row)
+	var all := PackedByteArray()
+	for row in rows:
+		all.append_array(row)
+	var image := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, all)
+	if texture:
+		texture.update(image)
+	else:
+		texture = ImageTexture.create_from_image(image)
+
+
 ## โซนของทุกช่อง 0 ถึง 1 เกลี่ยขอบให้ไล่สีเข้าหากัน โซนไม่เปลี่ยนระหว่างเล่น
 func _soft_zones() -> PackedFloat32Array:
 	if not _zones.is_empty():
@@ -275,6 +327,20 @@ func _soft_zones() -> PackedFloat32Array:
 	_zones.resize(_size.x * _size.y)
 	_zones.fill(Biomes.tone(Biomes.Kind.PLAIN))
 	if not _town.world.has_zones():
+		return _zones
+	if _town.world.is_vast():
+		# ย่อแล้วขยายภาพเกลี่ยขอบได้กว้างเท่ากันและเร็วกว่ามาก
+		WideFields.rows(_size.y, func(from: int, to: int) -> void:
+			for y in range(from, to):
+				for x in _size.x:
+					_zones[y * _size.x + x] = Biomes.tone(_town.world.zone_at(Vector2i(x, y))))
+		var image := Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RF, _zones.to_byte_array())
+		image.resize(_size.x / (ZONE_BLUR * 2), _size.y / (ZONE_BLUR * 2), Image.INTERPOLATE_TRILINEAR)
+		image.resize(_size.x, _size.y, Image.INTERPOLATE_CUBIC)
+		image.convert(Image.FORMAT_RF)
+		_zones = image.get_data().to_float32_array()
+		for i in _zones.size():
+			_zones[i] = clampf(_zones[i], 0.0, 1.0)
 		return _zones
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
 		_zones[cell.y * _size.x + cell.x] = Biomes.tone(_town.world.zone_at(cell))
@@ -296,13 +362,34 @@ func _soft_zones() -> PackedFloat32Array:
 func _find_knolls() -> void:
 	knolls.clear()
 	var world := _town.world
-	var center := world.middle()
-	var rng := RandomNumberGenerator.new()
+	if world.is_vast():
+		var wide_room := WideFields.far_from(world.codes(), WideFields.table(func(terrain: int, _level: int) -> bool: return terrain > WorldMap.Terrain.ROCK or terrain == WorldMap.Terrain.WATER), _size)
+		_near_brooks()
+		# แถบละหลายแถวพร้อมกัน แล้วต่อกันตามลำดับเดิม
+		const ROWS := KNOLL_GAP * DUNE_GAP * 2
+		var hills: Array[Array] = []
+		hills.resize(WideFields.bands(_size.y, ROWS) * 2)
+		WideFields.each(hills.size(), func(i: int) -> void:
+			var rows := Vector2i(i / 2 * ROWS, mini((i / 2 + 1) * ROWS, _size.y))
+			hills[i] = _raise_knolls(rows, wide_room) if i % 2 == 0 else _raise_dunes(rows, wide_room))
+		for some in hills:
+			knolls.append_array(some)
+		return
 	# ที่ว่างรอบช่อง จนถึงน้ำ ผา ขอบแผนที่ หรือที่ต่างระดับ
 	var room := PackedFloat32Array()
 	room.resize(_size.x * _size.y)
 	Brooks.measure(room, _size, Rect2i(Vector2i.ZERO, _size), func(cell: Vector2i) -> bool: return not world.is_plain(cell) or cell.x == 0 or cell.y == 0 or cell.x == _size.x - 1 or cell.y == _size.y - 1, false)
-	for y in range(KNOLL_GAP / 2, _size.y, KNOLL_GAP):
+	knolls.append_array(_raise_knolls(Vector2i(0, _size.y), room))
+	knolls.append_array(_raise_dunes(Vector2i(0, _size.y), room))
+
+
+## เนินเตี้ยในแถว rows.x ถึงก่อน rows.y
+func _raise_knolls(rows: Vector2i, room: PackedFloat32Array) -> Array[Knoll]:
+	var found: Array[Knoll] = []
+	var world := _town.world
+	var center := world.middle()
+	var rng := RandomNumberGenerator.new()
+	for y in range(rows.x + KNOLL_GAP / 2, rows.y, KNOLL_GAP):
 		for x in range(KNOLL_GAP / 2, _size.x, KNOLL_GAP):
 			rng.seed = hash(Vector2i(x, y)) + 17
 			var middle := Vector2(x, y) + Vector2(rng.randf_range(-1.8, 1.8), rng.randf_range(-1.8, 1.8))
@@ -320,8 +407,16 @@ func _find_knolls() -> void:
 			knoll.height = knoll.radius * rng.randf_range(KNOLL_RISE.x, KNOLL_RISE.y)
 			knoll.reach = knoll.radius * 1.17
 			if knoll.radius >= KNOLL_SIZES.x:
-				knolls.append(knoll)
-	for y in range(1, _size.y, DUNE_GAP):
+				found.append(knoll)
+	return found
+
+
+func _raise_dunes(rows: Vector2i, room: PackedFloat32Array) -> Array[Knoll]:
+	var found: Array[Knoll] = []
+	var world := _town.world
+	var center := world.middle()
+	var rng := RandomNumberGenerator.new()
+	for y in range(rows.x + 1, rows.y, DUNE_GAP):
 		for x in range(1, _size.x, DUNE_GAP):
 			rng.seed = hash(Vector2i(x, y)) + 29
 			var middle := Vector2(x, y) + Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0))
@@ -337,12 +432,32 @@ func _find_knolls() -> void:
 			dune.turn = rng.randf() * TAU
 			dune.phase = rng.randf() * TAU
 			if dune.radius >= DUNE_SIZES.x:
-				knolls.append(dune)
+				found.append(dune)
+	return found
+
+
+## จุดของลำธารแยกตามกรอบกว้าง BROOK_BOX ช่อง โลกใบใหญ่มีลำธารหลายสาย
+const BROOK_BOX := 10.0
+var _brook_boxes: Dictionary[Vector2i, PackedVector2Array] = {}
+
+
+func _near_brooks() -> void:
+	for brook in brooks:
+		for spot in brook.points:
+			var box := Vector2i((spot / BROOK_BOX).floor())
+			var spots: PackedVector2Array = _brook_boxes.get(box, PackedVector2Array())
+			spots.append(spot)
+			_brook_boxes[box] = spots
 
 
 ## ห่างจากลำธารที่ใกล้ที่สุดกี่ช่อง นับแม้ท่อนที่ถูกทับอยู่
 func _to_brook(point: Vector2) -> float:
 	var best := INF
+	if _town.world.is_vast():
+		for near in Town.cells_in(Rect2i(Vector2i((point / BROOK_BOX).floor()) - Vector2i.ONE, Vector2i(3, 3))):
+			for spot in _brook_boxes.get(near, PackedVector2Array()) as PackedVector2Array:
+				best = minf(best, spot.distance_squared_to(point))
+		return sqrt(best)
 	for brook in brooks:
 		for spot in brook.points:
 			best = minf(best, spot.distance_squared_to(point))

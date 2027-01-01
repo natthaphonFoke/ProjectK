@@ -64,6 +64,9 @@ static func is_by_water(cell: Vector2i, world: WorldMap) -> bool:
 func map_loaded() -> void:
 	_banks.clear()
 	var world := _town.world
+	# โลกใบใหญ่ยังไม่มีคนมาตักน้ำ
+	if world.is_vast():
+		return
 	var sea := _sea_of(world)
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, world.size)):
 		if not world.is_plain(cell):

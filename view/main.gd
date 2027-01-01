@@ -3,6 +3,8 @@ extends Node
 ## โหนด World เป็นภาพของเมือง เป็น 2D (view/world_2d.gd) หรือ 3D (view3d/world_3d.gd) ก็ได้
 
 const MAP_SIZE := Vector2i(128, 128)
+## เมืองที่เลือกวางเองได้โลกใบใหญ่ เห็นและวาดเฉพาะรอบกล้อง
+const WIDE_SIZE := Vector2i(512, 512)
 const MAP_SEED := 1
 const TERRAIN_NAMES: Dictionary[int, String] = {
 	WorldMap.Terrain.GRASS: "ทุ่งหญ้า",
@@ -32,6 +34,8 @@ static var _next_data: Dictionary = {}
 static var _started := false
 static var _next_seed := MAP_SEED
 static var _next_level := Raids.Level.NORMAL
+## แผนที่ที่หน้าเลือกปั้นไว้แล้ว ใช้ต่อเลย ไม่ต้องปั้นซ้ำ
+static var _next_world: WorldMap
 ## ปิดไว้เมื่อสคริปต์ทดสอบเปิดฉากนี้ตรงๆ
 static var shows_title := true
 
@@ -48,6 +52,8 @@ var _known: Array = Settings.read("game", "tips_seen", [])
 var _looked_at := &""
 var _look_time := 0.0
 var _quit_failed := false
+## เธรดที่กำลังปั้นโลกใบใหญ่ ปกติว่าง
+var _loader: Thread
 var _until_autosave := AUTOSAVE_SECONDS
 var _pending_time := 0.0
 ## null เมื่อเข้าเมืองแล้ว
@@ -108,27 +114,16 @@ func _ready() -> void:
 	if on_title:
 		data = _latest_town()
 	var is_new := data.is_empty()
-	if is_new:
-		sim = Simulation.new(MAP_SIZE, _next_seed, true, true)
-		sim.raids.level = _next_level
-		if not SimpleTown.is_chosen:
-			sim.town.begin_camp()
-		_town_id = _new_id()
-	else:
-		sim = Simulation.from_data(data.sim)
-		_town_id = data.info.town_id
-	if SimpleTown.is_chosen:
-		sim.go_simple()
-		if is_new:
-			sim.simple.clear_old_things()
-		else:
-			sim.simple.drop_switched_off()
-	else:
-		sim.go_live()
-	if is_new and sim.simple == null:
-		sim.virtues.bare_the_ore()
-	_saved_hash = _state_hash()
 	get_tree().auto_accept_quit = false
+	_town_id = _new_id() if is_new else data.info.town_id
+	var loading: LoadingView
+	if WorldMap.is_wide(map_size() if is_new else data.sim.world.size):
+		loading = LoadingView.new()
+		add_child(loading)
+		await _make_town_aside(data, loading)
+	else:
+		sim = _make_town(data)
+		_saved_hash = _state_hash()
 	_build.sim = sim
 	_build.pick = _world.hovered_cell
 	if _world.has_method(&"hovered_point"):
@@ -240,7 +235,7 @@ func _ready() -> void:
 		_news.announce(Announcer.Kind.LOSS, "เมืองเหลือคนไม่พอแล้ว", "เหลือ %d คน" % left)
 		exodus.open())
 	var new_town: NewTownPanel = $UI/NewTownPanel
-	new_town.setup(MAP_SIZE)
+	new_town.setup(map_size())
 	new_town.chosen.connect(_start_new_town)
 	_save_menu.new_town_requested.connect(func() -> void:
 		_save_menu.hide()
@@ -270,6 +265,69 @@ func _ready() -> void:
 		_guide.start()
 		$UI/Side/GoalPanel.muted = true
 	_started = true
+	if loading:
+		loading.leave()
+
+
+## ขนาดแผนที่ของเมืองใหม่
+static func map_size() -> Vector2i:
+	return WIDE_SIZE if SimpleTown.is_chosen else MAP_SIZE
+
+
+## เมืองใหม่ถ้า data ว่าง ไม่แตะฉาก เรียกในเธรดได้
+static func _make_town(data: Dictionary) -> Simulation:
+	var made: Simulation
+	if data.is_empty():
+		var ready_world := _next_world if _next_world and _next_world.size == map_size() else null
+		_next_world = null
+		made = Simulation.new(map_size(), _next_seed, true, true, ready_world)
+		made.raids.level = _next_level
+		if not SimpleTown.is_chosen:
+			made.town.begin_camp()
+	else:
+		made = Simulation.from_data(data.sim)
+	if SimpleTown.is_chosen:
+		made.go_simple()
+		if data.is_empty():
+			made.simple.clear_old_things()
+		else:
+			made.simple.drop_switched_off()
+	else:
+		made.go_live()
+	if data.is_empty() and made.simple == null:
+		made.virtues.bare_the_ore()
+	return made
+
+
+## ปั้นโลกใบใหญ่ในเธรด ระหว่างนั้นทุกอย่างใต้ฉากนี้หยุดรอ
+func _make_town_aside(data: Dictionary, loading: LoadingView) -> void:
+	process_mode = Node.PROCESS_MODE_DISABLED
+	$UI.hide()
+	loading.tell("ปั้นภูเขา แม่น้ำ และทะเล", 0.35)
+	_loader = Thread.new()
+	_loader.start(func() -> Simulation:
+		var made := _make_town(data)
+		_saved_hash = hash(var_to_bytes(made.to_data()))
+		loading.tell.call_deferred("ปูหญ้าและระบายสีพื้น", 0.92)
+		if _world.has_method(&"think"):
+			_world.think(made)
+		return made)
+	while _loader.is_alive():
+		await get_tree().process_frame
+	sim = _loader.wait_to_finish()
+	_loader = null
+	loading.tell("ปลูกต้นไม้", 0.97)
+	# ให้ข้อความขึ้นก่อน ขั้นต่อไปหยุดจอครู่หนึ่ง
+	for i in 2:
+		await get_tree().process_frame
+	$UI.show()
+	process_mode = Node.PROCESS_MODE_INHERIT
+
+
+## ปิดเกมหรือเปลี่ยนฉากระหว่างปั้นโลก ต้องรอเธรดก่อน
+func _exit_tree() -> void:
+	if _loader and _loader.is_started():
+		_loader.wait_to_finish()
 
 
 ## เมืองที่มีแค่บ้านกับทาง: หน้าจอเหลือปุ่มสร้าง ปุ่มระบบ เข็มทิศ และข้อความ แผ่นอื่นยังอยู่แต่ซ่อนและไม่รับปุ่มลัด
@@ -430,7 +488,7 @@ func _show_title(has_town: bool) -> void:
 	_town_view = _world.view_state()
 	_title = TitleScreen.new()
 	add_child(_title)
-	_title.setup(MAP_SIZE, has_town)
+	_title.setup(map_size(), has_town)
 	_title.continue_requested.connect(_leave_title)
 	_title.new_town_requested.connect(_start_new_town)
 	_title.load_requested.connect(_load_town)
@@ -467,6 +525,11 @@ func _leave_title() -> void:
 func _start_new_town(map_seed: int, level: Raids.Level) -> void:
 	_next_seed = map_seed
 	_next_level = level
+	_next_world = null
+	if MapFinder.found and MapFinder.found_seed == map_seed and MapFinder.found.is_vast():
+		_next_world = MapFinder.found
+		MapFinder.found = null
+		MapFinder.found_seed = 0
 	_switch_to({})
 
 
@@ -1028,7 +1091,7 @@ func _notification(what: int) -> void:
 
 func _quit() -> void:
 	# บันทึกไม่ได้ให้ผู้เล่นรู้ก่อน กดปิดอีกครั้งจึงออกจริง
-	if _title or _autosave() or _quit_failed:
+	if sim == null or _title or _autosave() or _quit_failed:
 		get_tree().quit()
 	else:
 		_quit_failed = true

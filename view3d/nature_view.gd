@@ -96,9 +96,11 @@ func setup(sim: Simulation) -> void:
 	_garden = _find_garden()
 	for cell in sim.zones.cells():
 		_marked[cell] = true
-	for y in ceili(sim.world.size.y / float(chunk_size)):
-		for x in ceili(sim.world.size.x / float(chunk_size)):
-			_refresh_chunk(Vector2i(x, y))
+	_is_streamed = sim.world.is_vast()
+	if not _is_streamed:
+		for y in ceili(sim.world.size.y / float(chunk_size)):
+			for x in ceili(sim.world.size.x / float(chunk_size)):
+				_refresh_chunk(Vector2i(x, y))
 	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void: _refresh_later(cell / chunk_size))
 	sim.saplings.resized.connect(func(cell: Vector2i) -> void: _refresh_later(cell / chunk_size))
 	sim.zones.changed.connect(func() -> void:
@@ -107,6 +109,22 @@ func setup(sim: Simulation) -> void:
 		for cell in _sim.zones.cells():
 			_marked[cell] = true
 		_refresh_changed(before, _marked))
+
+
+## โลกใบใหญ่มีเฉพาะผืนรอบกล้อง ผืนที่ยังไม่มีไม่ต้องวาดใหม่ มันอ่านค่าล่าสุดเองเมื่อถึงคิว
+var _is_streamed := false
+
+
+func show_chunk(chunk: Vector2i) -> void:
+	_refresh_chunk(chunk)
+
+
+func drop_chunk(chunk: Vector2i) -> void:
+	if _chunks.has(chunk):
+		_chunks[chunk].queue_free()
+		_chunks.erase(chunk)
+	_waiting.erase(chunk)
+	_dirty.erase(chunk)
 
 
 ## ช่องที่เพิ่งรื้อ ดอกไม้ป่ายังไม่ขึ้นจนกว่าของเดิมจะหายไปจริง
@@ -141,6 +159,8 @@ func reshape(cells: Array[Vector2i]) -> void:
 
 ## วาดผืนนี้ใหม่ ถ้า is_patient เข้าคิวรอ carry_on()
 func _ask(chunk: Vector2i) -> void:
+	if _is_streamed and not _chunks.has(chunk):
+		return
 	if is_patient:
 		_waiting[chunk] = true
 	else:

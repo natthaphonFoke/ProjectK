@@ -52,13 +52,32 @@ const SHAPE_TIME := 2500
 var is_patient := false
 var _settling: Array[Vector2i] = []
 var _unshaped: Dictionary[Vector2i, bool] = {}
+## โลกใบใหญ่มีผืนละเอียดเฉพาะรอบกล้อง (Nearby) และภาพทางเดินครอบเฉพาะกรอบนี้
+var near: NearWindow
+var _is_vast := false
+
+
+var _relief: Relief
+## พื้นไกลของโลกใบใหญ่
+var far_land: FarLand
+
+
+## งานคิดล้วนๆ ของทั้งแผนที่ ไม่แตะฉาก โลกใบใหญ่เรียกในเธรดก่อน setup() หน้าจอจึงไม่ค้าง
+func think(sim: Simulation) -> void:
+	soils = Soils.new(sim.town) if Look.painted else null
+	shores = Shores.new(sim.town) if Look.painted else null
+	_relief = Relief.new(sim.town, soils, shores) if soils or sim.world.is_hilly() else null
+	if sim.world.is_vast():
+		far_land = FarLand.new()
+		far_land.think(sim.world, _relief)
 
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
-	soils = Soils.new(sim.town) if Look.painted else null
-	shores = Shores.new(sim.town) if Look.painted else null
-	Grid3D.relief = Relief.new(sim.town, soils, shores) if soils or sim.world.is_hilly() else null
+	_is_vast = sim.world.is_vast()
+	if soils == null:
+		think(sim)
+	Grid3D.relief = _relief
 	var size := sim.world.size + Vector2i(PAD, PAD) * 2
 	_cells = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
 	if Look.painted:
@@ -70,7 +89,8 @@ func setup(sim: Simulation) -> void:
 	_walks = _find_walks()
 	_paint_all()
 	_texture = ImageTexture.create_from_image(_cells)
-	_road_paint = RoadPaint.new(sim.world.size, PAD)
+	near = NearWindow.new(sim.world.size, PAD, sim.world.heart)
+	_road_paint = RoadPaint.new(sim.world.size, PAD, near)
 	_street_paint = StreetPaint.new(sim.world.size, PAD)
 	_paint_roads()
 	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGB8)
@@ -117,25 +137,24 @@ func setup(sim: Simulation) -> void:
 		material.set_shader_parameter(&"map_size", Vector2(sim.world.size))
 		material.set_shader_parameter(&"cell_size", Grid3D.CELL)
 		material.set_shader_parameter(&"pad", float(PAD))
+	near.tell(_near_users())
 	_tell_heights()
 	_flat = PlaneMesh.new()
 	_flat.size = Vector2(CHUNK, CHUNK) * Grid3D.CELL
 	_flat.subdivide_width = CHUNK * STEPS_PER_CELL - 1
 	_flat.subdivide_depth = CHUNK * STEPS_PER_CELL - 1
 	# แบ่งเป็นผืนย่อย เพราะหนึ่ง mesh รับแสงจากตะเกียงได้จำกัด
-	for y in range(-CHUNK, sim.world.size.y + CHUNK, CHUNK):
-		for x in range(-CHUNK, sim.world.size.x + CHUNK, CHUNK):
-			var chunk := MeshInstance3D.new()
-			var middle := Grid3D.rect_center(Rect2i(x, y, CHUNK, CHUNK))
-			chunk.position = Vector3(middle.x, 0.0, middle.z)
-			chunk.material_override = _ground
-			chunk.extra_cull_margin = 2.0
-			add_child(chunk)
-			_chunks[Vector2i(x, y)] = chunk
-			_shape_chunk(Vector2i(x, y))
+	if not _is_vast:
+		for y in range(-CHUNK, sim.world.size.y + CHUNK, CHUNK):
+			for x in range(-CHUNK, sim.world.size.x + CHUNK, CHUNK):
+				_add_chunk(Vector2i(x, y))
+				_shape_chunk(Vector2i(x, y))
+	else:
+		add_child(far_land)
+		far_land.setup(_ground)
 	var sea := MeshInstance3D.new()
 	var sea_mesh := PlaneMesh.new()
-	sea_mesh.size = Vector2(WATER_SIZE, WATER_SIZE)
+	sea_mesh.size = Vector2(WATER_SIZE, WATER_SIZE) + (Vector2(sim.world.size) * Grid3D.CELL if _is_vast else Vector2.ZERO)
 	sea_mesh.material = _water
 	sea.mesh = sea_mesh
 	sea.position = Vector3(sim.world.size.x, 0.0, sim.world.size.y) * Grid3D.CELL / 2.0 + Vector3(0, WATER_HEIGHT, 0)
@@ -145,6 +164,67 @@ func setup(sim: Simulation) -> void:
 	sim.world.terrain_changed.connect(func(cell: Vector2i) -> void:
 		_paint(cell)
 		_texture.update(_cells))
+
+
+func _add_chunk(corner: Vector2i) -> void:
+	var chunk := MeshInstance3D.new()
+	var middle := Grid3D.rect_center(Rect2i(corner, Vector2i.ONE * CHUNK))
+	chunk.position = Vector3(middle.x, 0.0, middle.z)
+	chunk.material_override = _ground
+	chunk.extra_cull_margin = 2.0
+	add_child(chunk)
+	_chunks[corner] = chunk
+
+
+func _near_users() -> Array[ShaderMaterial]:
+	var users: Array[ShaderMaterial] = []
+	if Look.painted:
+		users.assign([_ground, Look.grass()])
+	return users
+
+
+## โลกใบใหญ่: กล้องมองช่องนี้ ภาพทางเดินเลื่อนตาม คืนจริงเมื่อเลื่อน
+func follow(cell: Vector2i) -> bool:
+	var before := near.from
+	if not near.follow(cell):
+		return false
+	_road_paint.moved(before)
+	near.tell(_near_users())
+	return true
+
+
+static func chunks_in(area: Rect2i) -> Array[Vector2i]:
+	var corners: Array[Vector2i] = []
+	for y in range(area.position.y, area.end.y, CHUNK):
+		for x in range(area.position.x, area.end.x, CHUNK):
+			corners.append(Vector2i(x, y))
+	return corners
+
+
+## รูปของผืนพื้นในกรอบนี้ เรียกในเธรดได้
+func shape_of(area: Rect2i) -> Array[Array]:
+	var shapes: Array[Array] = []
+	for corner in chunks_in(area):
+		shapes.append(_arrays_of(corner))
+	return shapes
+
+
+func show_area(area: Rect2i, shapes: Array) -> void:
+	var corners := chunks_in(area)
+	for i in corners.size():
+		_add_chunk(corners[i])
+		_show_shape(corners[i], shapes[i])
+
+
+func has_area(area: Rect2i) -> bool:
+	return _chunks.has(area.position)
+
+
+func drop_area(area: Rect2i) -> void:
+	for corner in chunks_in(area):
+		_chunks[corner].queue_free()
+		_chunks.erase(corner)
+		_unshaped.erase(corner)
 
 
 func _tell_water() -> void:
@@ -303,12 +383,27 @@ func show_feet() -> void:
 
 ## ผืนที่มีเนินเป็น mesh ของตัวเอง ผืนราบใช้แผ่นเดียวกันทั้งหมด
 func _shape_chunk(corner: Vector2i) -> void:
+	if _chunks.has(corner):
+		_show_shape(corner, _arrays_of(corner))
+
+
+## arrays ว่างคือผืนราบ
+func _show_shape(corner: Vector2i, arrays: Array) -> void:
 	var chunk := _chunks[corner]
-	var relief := Grid3D.relief
-	if relief == null or relief.is_flat(Rect2i(corner, Vector2i(CHUNK, CHUNK))):
+	if arrays.is_empty():
 		chunk.mesh = _flat
 		chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	chunk.mesh = mesh
+	chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+func _arrays_of(corner: Vector2i) -> Array:
+	var relief := Grid3D.relief
+	if relief == null or relief.is_flat(Rect2i(corner, Vector2i(CHUNK, CHUNK))):
+		return []
 	var count := CHUNK * Relief.STEPS + 1
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -343,10 +438,7 @@ func _shape_chunk(corner: Vector2i) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = order
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	chunk.mesh = mesh
-	chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return arrays
 
 
 ## พื้นดินที่ยื่นออกนอกแผนที่ไม่เท่ากัน ให้เกาะมีชายฝั่งเว้าแหว่ง มีไว้ดูอย่างเดียว
@@ -534,13 +626,41 @@ func _soften_paving() -> void:
 
 
 func _paint_all() -> void:
+	if _is_vast:
+		_paint_wide()
+		return
 	_paint_outside()
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _sim.world.size)):
 		_paint(cell)
 
 
+## โลกใบใหญ่มีทะเลล้อม นอกแผนที่จึงเป็นน้ำทั้งหมด
+func _paint_wide() -> void:
+	var size := _cells.get_size()
+	var codes := _sim.world.codes()
+	var bytes := PackedByteArray()
+	bytes.resize(size.x * size.y * 4)
+	WideFields.rows(size.y, func(from: int, to: int) -> void:
+		for y in range(from, to):
+			for x in size.x:
+				var at := (y * size.x + x) * 4
+				var cell := Vector2i(x - PAD, y - PAD)
+				var terrain := codes[cell.y * _sim.world.size.x + cell.x] & 7 if _sim.world.in_bounds(cell) else WorldMap.Terrain.WATER
+				if terrain == WorldMap.Terrain.WATER:
+					bytes[at] = 255
+				elif terrain == WorldMap.Terrain.FOREST:
+					bytes[at + 1] = 255
+				elif terrain == WorldMap.Terrain.ROCK:
+					bytes[at + 2] = 255)
+	_cells = Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, bytes)
+	for cell in _walks:
+		_paint(cell)
+
+
 ## ทะเลกับหาดนอกแผนที่ หาดเปิดให้แม่น้ำไหลออกทะเล
 func _paint_outside() -> void:
+	if _is_vast:
+		return
 	var mouths := shores.currents.mouths() if shores else {} as Dictionary[Vector2i, bool]
 	for y in range(-PAD, _sim.world.size.y + PAD):
 		for x in range(-PAD, _sim.world.size.x + PAD):

@@ -124,9 +124,10 @@ var _rng := RandomNumberGenerator.new()
 
 
 ## is_hilly คือแผนที่แบบใหม่ที่มีเนิน ภูเขา และแม่น้ำ
-func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := false) -> void:
+## ready คือแผนที่ที่ปั้นหรือโหลดไว้แล้ว ไม่ต้องปั้นใหม่
+func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := false, ready: WorldMap = null) -> void:
 	_rng.seed = map_seed
-	world = WorldMap.new(map_size, map_seed, is_hilly, wanders)
+	world = ready if ready else WorldMap.new(map_size, map_seed, is_hilly, wanders)
 	town = Town.new(world)
 	for bridge: Array[Vector2i] in world.old_bridges:
 		town.lay_old_road(bridge)
@@ -705,7 +706,7 @@ func to_data() -> Dictionary:
 
 
 static func from_data(data: Dictionary) -> Simulation:
-	var sim := Simulation.new(data.world.size, 0)
+	var sim := Simulation.new(data.world.size, 0, false, false, WorldMap.loaded(data.world) if WorldMap.is_wide(data.world.size) else null)
 	# คนเริ่มเกมต้องออกก่อน ไม่อย่างนั้นการเปลี่ยนแผนที่จะไปยุ่งกับเส้นทางของเขา
 	sim.villagers.clear()
 	sim.world.load_data(data.world)
@@ -1154,6 +1155,7 @@ func wander(villager: Villager) -> void:
 ## คิดเส้นทางและระบบอื่นที่ข้ามไว้ตอนเมืองยังไม่มีคน
 func _catch_up() -> void:
 	_is_behind = false
+	pathfinder.is_asleep = false
 	pathfinder.forget()
 	pathfinder.rebuild(town)
 	surroundings.refresh()
