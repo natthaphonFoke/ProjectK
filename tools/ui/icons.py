@@ -494,9 +494,23 @@ def ivory(c, wide):
                 c.add([(x, y, 0.055) for x, y in poly], [list(range(n))], tone)
 
 
-@icon('card_road_2', lift=FLAT)
+@icon('card_road_2', lift=FLAT, bevel=0.030)
 def _(c, name):
-    ivory(c, 0.46)
+    # ทางหิน: ก้อนสีเทาเรียงแถวขวางทาง ทางเท้าแผ่นหินสองข้าง (street.gdshaderinc)
+    lawn(c, lambda x, y: abs(y) > 0.66)
+    c.box((0, 0, 0), (1.96, 1.16, 0.012), (84, 82, 86))
+    x = -0.97
+    while x < 0.90:
+        deep = min(R.uniform(0.19, 0.25), 0.97 - x)
+        cuts = [-0.40, *(-0.40 + 0.80 * (n + R.uniform(-0.28, 0.28)) / 4 for n in (1, 2, 3)), 0.40]
+        for a, b in zip(cuts, cuts[1:]):
+            tone = R.choice([(128, 124, 120), (144, 139, 133), (158, 152, 145), (150, 132, 116)])
+            c.box((x + deep / 2, (a + b) / 2, 0), (deep - 0.034, b - a - 0.034, R.uniform(0.050, 0.065)), mixed(tone, (84, 82, 86), 0.45), top=tone, turn=R.uniform(-0.09, 0.09))
+        x += deep
+    for side in (-1, 1):
+        for n in range(4):
+            tone = R.choice([(204, 192, 176), (194, 183, 168), (212, 201, 186)])
+            c.box((-0.97 + 0.485 * (n + 0.5), side * 0.50, 0), (0.470, 0.165, 0.062), mixed(tone, (130, 122, 116), 0.5), top=tone)
 
 
 @icon('card_road_3', lift=FLAT)
