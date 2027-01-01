@@ -1,4 +1,5 @@
 """แปลงบ้าน 3x3 ช่อง (6x6 หน่วย) ของเจ้าของ (T137): กระท่อมไม้เล็กๆ สองสามหลังหันเข้าหาลานดิน หลังคาจั่วตรงฟางปนไม้แผ่น รั้วไม้เตี้ยเป็นช่วงสั้น ราวตากผ้า มีสี่แปลงที่จัดไม่เหมือนกัน
+ของในลาน (บ่อน้ำ ลัง รถเข็น โต๊ะ กองไฟ) ต่างกันไปแต่ละแปลง หินปูทางชื่อ ground_ ยกตามพื้นเหมือนรั้ว จุด smoke ปากปล่องไฟ จุด fire กลางกองไฟ
 ต้นไม้เป็นจุดเปล่าชื่อ tree_<ชนิด> ขนาดคือ scale เกมเอาต้นไม้ของตัวเอง (p_<ชนิด>) มาวางตรงนั้น
 รันจากโฟลเดอร์โปรเจค: python tools/blender/homestead.py <a|b|c|d> <ไฟล์ออก.glb>
 ออกมาเป็นชิ้นแยก วางกลางชิ้นไว้ที่ตำแหน่งของมัน แต่ละหลังจึงตั้งตามพื้นของตัวเองได้ หน้าแปลงหันไป -Y"""
@@ -23,7 +24,7 @@ class Hut:
         s.h, s.a, s.b, s.eave, s.peak = House(name), a, b, eave, peak
         s.rise = (peak - eave) / b
         s.over, s.ends = .20, .18
-        s.straw = STRAW
+        s.straw, s.kind, s.smoke = STRAW, 'straw', None
 
     def roof(s, side, u, v, lift=0.0):
         """ผิวหลังคาด้าน side (-1 หน้า) u ตามสัน v 0 ที่ชายคา 1 ที่สัน"""
@@ -199,6 +200,115 @@ class Hut:
                 s.gable_end(w, .05)
         return [Side(w.at(0, 0, .11).to_2d(), w.d.to_2d(), w.L, FOOT) for w in W]
 
+    def cover(s, P, up, long, run, kind, rim=True):
+        """มุงผืนเล็ก (เพิง ห้องต่อ หลังคาหน้าต่าง) P(u, v, lift) เหมือน roof()"""
+        h, R = s.h, dabs.R
+        straw = kind != 'boards'
+        thick, edge = (.10, ['sand', 'hay']) if straw else (.05, ['dark'])
+        h.face([P(0, 0, .004), P(1, 0, .004), P(1, 1, .004), P(0, 1, .004)], 'hay' if straw else 'door', .58, up, .5)
+        h.face([P(0, 0, -thick), P(1, 0, -thick), P(1, 1, -thick), P(0, 1, -thick)], 'timber', .42, -up)
+        side = (P(1, 0) - P(0, 0)).normalized()
+        down = (P(0, 0) - P(0, 1)).normalized()
+        for a, b, o in ((P(0, 0, .03), P(1, 0, .03), down), (P(0, 0, .03), P(0, 1, .03), -side), (P(1, 0, .03), P(1, 1, .03), side)):
+            k = max(2, round((b - a).length / .09))
+            for i in range(k):
+                p, q, t = a.lerp(b, i / k), a.lerp(b, (i + 1) / k), R.uniform(.78, .94)
+                h.face([p, q, q - up * (thick + .03), p - up * (thick + .03)], R.choice(edge), [t, t, t * .62, t * .62], o, R.uniform(*WARM))
+        if straw:
+            rows, n = max(2, round(run / .15)), round(long / .036)
+            for k in range(rows):
+                for i in range(n):
+                    a, b = i / n, (i + 1) / n
+                    v0 = (k + R.uniform(-.5, .4)) / rows if k else R.uniform(-.06, .01)
+                    v1, m = min(1, (k + 1.6) / rows), max(0, v0) + .30 / rows
+                    (color, k2), rnd, high, w = R.choice(s.straw), R.uniform(*WARM), .034 + R.uniform(-.012, .012), (b - a) * .4
+                    tone = k2 * (.95 + R.uniform(-.07, .07))
+                    c = (a + b) / 2
+                    a, b = max(-.004, a - w), min(1.004, b + w)
+                    p, q = P(a, m, high * .85), P(b, m, high * .85)
+                    h.face([P(c, v0, high), q, p], color, [tone * 1.05, tone, tone], up, rnd)
+                    h.face([p, q, P(b, v1, .012), P(a, v1, .012)], color, [tone, tone, tone * .8, tone * .8], up, rnd)
+            h.bar(P(.01, .42, .056), P(.99, .42, .056), .015, 'grey', .84, 5)
+        else:
+            u = 0
+            while u < .99:
+                w = min(R.uniform(.12, .19) / long, 1 - u)
+                w = 1 - u if 1 - u - w < .06 else w
+                a, b, lo, t, color = u + .006, u + w - .006, R.uniform(-.04, .0), R.uniform(.74, 1.0), R.choice(['dark', 'dark', 'grey', 'timber'])
+                p = [P(a, lo, .036), P(b, lo, .036), P(b, 1, .030), P(a, 1, .030)]
+                h.face(p, color, [t * 1.04, t * 1.04, t * .9, t * .9], up, R.random())
+                h.face([p[0], p[1], P(b, lo), P(a, lo)], color, t * .6, down, .5)
+                u += w
+            h.bar(P(.0, .45, .055), P(1, .45, .055), .016, 'dark', .9, 5)
+
+    def lean(s, k, u0, u1, out, kind, is_open, hi=None, lo=.98):
+        """ส่วนยื่นจากผนัง k ช่วงสัดส่วน u0 ถึง u1: เพิงโล่งมีเสา หรือห้องเล็กผนังไม้กระดาน"""
+        h, R = s.h, dabs.R
+        w = h.sides(-s.a, s.a, -s.b, s.b, 0)[k]
+        hi = s.eave - .03 if hi is None else hi
+        x0, x1 = w.L * u0, w.L * u1
+        over = .13
+        grade = (hi - lo) / out
+        up = (w.n * grade + Z).normalized()
+        P = lambda u, v, l=0: w.at(x0 - over + (x1 - x0 + 2 * over) * u, lo - over * grade + (hi - lo + over * grade) * v, (out + over) * (1 - v)) + up * l
+        s.cover(P, up, x1 - x0 + 2 * over, (out + over) * math.hypot(1, grade), kind)
+        if is_open:
+            for x in (x0 + .05, x1 - .05):
+                h.limb([w.at(x, -.45, out - .06), w.at(x, lo - .03, out - .06)], [.052, .046], 'timber', 7, .90)
+                h.bar(w.at(x, lo - .28, out - .07), w.at(x + (.20 if x < (x0 + x1) / 2 else -.20), lo - .05, out - .07), .026, 'timber', .9, 5)
+            h.bar(w.at(x0 - .06, lo - .06, out - .06), w.at(x1 + .06, lo - .06, out - .06), .042, 'timber', .86, 6)
+            return
+        f = Side(w.at(x0, 0, out).to_2d(), w.d.to_2d(), x1 - x0, 0)
+        ends = [Side(w.at(x0, 0, 0).to_2d(), w.n.to_2d(), out, 0), Side(w.at(x1, 0, out).to_2d(), (-w.n).to_2d(), out, 0)]
+        for i, q in enumerate([f] + ends):
+            top = (lambda x: lo - .04) if i == 0 else (lambda x: hi - .05 - grade * x) if i == 1 else (lambda x: lo - .05 + grade * x)
+            h.face([q.at(0, -.45), q.at(q.L, -.45), q.at(q.L, .12), q.at(0, .12)], 'stone', [.5, .5, .7, .7], q.n)
+            u = 0
+            while u < q.L - .01:
+                g = min(R.uniform(.13, .20), q.L - u)
+                g = q.L - u if q.L - u - g < .07 else g
+                a, b, t = u + .005, u + g - .005, R.uniform(.78, 1.0)
+                h.face([q.at(a, .10, .03), q.at(b, .10, .03), q.at(b, top(b), .03), q.at(a, top(a), .03)], R.choice(['plank', 'plank', 'timber']), [t * .86, t * .86, t, t], q.n, R.random())
+                u += g
+            h.face([q.at(0, .10, .0), q.at(q.L, .10, .0), q.at(q.L, top(q.L), .0), q.at(0, top(0), .0)], 'timber', .35, q.n)
+            h.slab(q, -.03, q.L + .03, .08, .17, 0, .065, 'timber', .80)
+            for x in (.05, q.L - .05):
+                h.slab(q, x - .05, x + .05, .08, top(x), 0, .06, 'timber', .84)
+        if x1 - x0 > .8:
+            opening(h, Side(f.at(0, 0, .03).to_2d(), f.d.to_2d(), f.L, 0), f.L / 2, .44, .26, .28)
+
+    def chimney(s, k, u, high=.46):
+        """ปล่องไฟหินตั้งตรงนอกผนังจั่ว k จุด smoke คือปากปล่อง ให้เกมปล่อยควัน"""
+        h = s.h
+        w = h.sides(-s.a, s.a, -s.b, s.b, 0)[k]
+        p = w.at(w.L * u, 0, .13)
+        ridge = s.peak - abs(p.y) * s.rise
+        h.block((p.x, p.y, -.45), (.52, .52, 1.20), 'stone', 0, .88)
+        for q in h.sides(p.x - .26, p.x + .26, p.y - .26, p.y + .26, 0):
+            h.stones(q, .74, 'stone', 12, 0, .8)
+        h.chimney(p.x, p.y, .70, ridge + high, .36, 'stone')
+        s.smoke = Vector((p.x, p.y, ridge + high + .22))
+
+    def dormer(s, side, u, wide=.50, v=.30):
+        """หน้าต่างเล็กโผล่บนหลังคา หลังคาของมันลาดทางเดียวไปชนหลังคาใหญ่"""
+        h = s.h
+        c = s.roof(side, u, v)
+        tall = .42
+        back = tall / (s.rise - .32)
+        d = Vector((-side, 0, 0))
+        f = Side((c - d * wide / 2).to_2d(), d.to_2d(), wide, c.z - .04)
+        h.slab(f, 0, wide, 0, tall + .04, -.03, .02, 'plank', .92)
+        for e in (0, 1):
+            x = f.at(wide * e, 0, 0)
+            h.face([x, x + Z * (tall + .04), x - f.n * back + Z * (tall + .04 + back * .32)], 'plank', .84, d * (1 if e else -1))
+        a, b = .26, .25
+        h.slab(f, wide / 2 - a / 2 - .05, wide / 2 + a / 2 + .05, .09, .09 + b + .07, 0, .045, 'timber', .84)
+        h.quad([f.at(wide / 2 - a / 2, .12, .05), f.at(wide / 2 + a / 2, .12, .05), f.at(wide / 2 + a / 2, .12 + b, .05), f.at(wide / 2 - a / 2, .12 + b, .05)], 'glass', .95, f.n)
+        h.slab(f, wide / 2 - .013, wide / 2 + .013, .12, .12 + b, .05, .065, 'sand', .98)
+        up = (f.n * .32 + Z).normalized()
+        P = lambda x, y, l=0: f.at(-.09 + (wide + .18) * x, tall + .06 - .13 * .32 + (back + .17) * .32 * y, .13 - (back + .17) * y) + up * l
+        s.cover(P, up, wide + .18, back + .17, s.kind)
+
     def door(s, w, u, wide=.52, high=.98):
         h, R = s.h, dabs.R
         for d in (-1, 1):
@@ -225,6 +335,10 @@ class Hut:
         h.n = [tuple(m @ Vector(p)) for p in h.n]
         h.done()
         bpy.data.objects[h.name].location = (x, y, 0)
+        if s.smoke:
+            spot = bpy.data.objects.new('smoke', None)
+            spot.location = m @ s.smoke + Vector((x, y, 0))
+            bpy.context.scene.collection.objects.link(spot)
 
 
 def ivy(s, W):
@@ -314,62 +428,226 @@ def laundry(name, a, b, goods, high=1.12):
     bpy.data.objects[name].location = mid
 
 
+def put(h, x, y, turn=0, size=1.0):
+    """จบชิ้นแล้ววางที่ x y หมุน turn องศา"""
+    h.done()
+    o = bpy.data.objects[h.name]
+    o.location, o.rotation_euler, o.scale = (x, y, 0), (0, 0, math.radians(turn)), (size,) * 3
+
+
+def well(name, x, y, turn=0):
+    """บ่อน้ำกลม ก้อนหินสองชั้นครึ่ง หลังคาไม้แผ่นเล็กๆ กับถังแขวน"""
+    h, R = House(name), dabs.R
+    for v in (-.14, .08, .29):
+        for k in range(11):
+            a = TAU * (k + (.5 if v == .08 else 0)) / 11
+            cobble(h, (.42 * math.cos(a), .42 * math.sin(a), v + .08), (.125, .135, .125), 'stone', R.uniform(.88, 1.12), a)
+    disc(h, 0, 0, .33, .36, 'glass', .95, 14)
+    for x1 in (-.46, .46):
+        h.limb([(x1, 0, -.2), (x1, 0, 1.30)], [.050, .044], 'timber', 7, .9)
+    h.bar((-.54, 0, 1.06), (.66, 0, 1.06), .036, 'timber', .95, 7)
+    h.bar((.66, 0, 1.06), (.66, -.16, .96), .022, 'timber', .9, 6)
+    for side in (-1, 1):
+        n = Vector((0, side * .62, 1)).normalized()
+        for k in range(6):
+            a, b, l, c = -.62 + k * .207, -.62 + k * .207 + .195, R.uniform(.76, 1.02), R.choice(['dark', 'dark', 'grey', 'timber'])
+            low = .44 + R.uniform(-.02, .02)
+            p = [Vector((a, side * low, 1.25)), Vector((b, side * low, 1.25)), Vector((b, 0, 1.53)), Vector((a, 0, 1.53))]
+            h.face(p, c, l, n, R.random())
+            h.face([q - Z * .045 for q in p], 'timber', .45, -n)
+            h.face([p[0], p[1], p[1] - Z * .045, p[0] - Z * .045], c, l * .6, (0, side, 0))
+        for e in (-.62, .615):
+            h.face([(e, side * .44, 1.25), (e, 0, 1.53), (e, 0, 1.485), (e, side * .44, 1.205)], 'timber', .7, (1 if e > 0 else -1, 0, 0))
+    h.bar((-.65, 0, 1.54), (.65, 0, 1.54), .034, 'timber', .9, 6)
+    h.limb([(0, 0, 1.05), (0, 0, .82)], [.012, .012], 'sand', 5, .9)
+    h.limb([(0, 0, .58), (0, 0, .80)], [.085, .105], 'plank', 9, .95)
+    h.limb([(0, 0, .73), (0, 0, .76)], [.107, .109], 'iron', 9, .9)
+    disc(h, 0, 0, .79, .09, 'door', .6)
+    put(h, x, y, turn)
+
+
+def boxes(name, x, y, turn=0, kind='stack'):
+    """ลังไม้กับถังและกระสอบ"""
+    h = House(name)
+    if kind == 'stack':
+        crate(h, -.20, 0, 0, .36, .08)
+        crate(h, .22, .03, 0, .33, -.14)
+        crate(h, -.02, .02, .37, .27, .35)
+        sack(h, .12, -.30, .13)
+    else:
+        crate(h, -.30, 0, 0, .36, .10)
+        h.barrel(.14, .02, .18, .44)
+        sack(h, .44, -.04, .14, 'hay')
+    put(h, x, y, turn)
+
+
+def cart(name, x, y, turn=0):
+    """รถเข็นสองล้อบรรทุกหญ้า คานวางกับพื้น"""
+    h = House(name)
+    for v in (-.38, .38):
+        q = [Vector((.32 * math.cos(TAU * k / 16), v, .32 + .32 * math.sin(TAU * k / 16))) for k in range(16)]
+        for k in range(16):
+            h.bar(q[k], q[(k + 1) % 16], .036, 'timber', .95, 6)
+        for k in range(0, 16, 4):
+            h.bar((0, v, .32), q[k], .026, 'timber', .9, 5)
+        h.solid((0, v, .32), .065, 'timber', lambda d: .9)
+    h.bar((0, -.44, .32), (0, .44, .32), .038)
+    h.block((-.05, 0, .42), (1.05, .58, .06), 'plank', 0, .95)
+    for v in (-.29, .29):
+        h.block((-.05, v, .48), (1.05, .05, .24), 'plank', 0, .92)
+        h.bar((.40, v * .9, .44), (1.20, v * .85, .05), .032, 'timber', .95, 6)
+    for e in (-.56, .46):
+        h.block((e, 0, .48), (.05, .60, .24), 'plank', 0, .86)
+    h.solid((-.20, .02, .66), (.33, .26, .20), 'hay', lambda d: .78 + .28 * d.z, ICO2, .14)
+    h.solid((.20, -.02, .64), (.22, .22, .15), 'hay', lambda d: .76 + .28 * d.z, ICO2, .14)
+    put(h, x, y, turn, .92)
+
+
+def table(name, x, y, turn=0):
+    """โต๊ะไม้กับม้านั่งสองตัว มีเหยือก ชาม และขนมปัง"""
+    h = House(name)
+    for v in (-.15, 0, .15):
+        h.block((0, v, .44), (1.16, .142, .055), 'plank', 0, dabs.R.uniform(.92, 1.06))
+    for u in (-.44, .44):
+        for v in (-.15, .15):
+            h.block((u, v, -.10), (.07, .07, .54), 'timber', 0, .9)
+    for v in (-.43, .43):
+        h.block((0, v, .22), (1.06, .19, .05), 'plank', 0, .92)
+        for u in (-.40, .40):
+            h.block((u, v, -.10), (.07, .14, .32), 'timber', 0, .88)
+    h.limb([(-.32, .04, .49), (-.32, .04, .56), (-.32, .04, .64), (-.32, .04, .68)], [.055, .075, .05, .058], 'roof', 9, .95)
+    h.limb([(.02, -.05, .49), (.02, -.05, .55)], [.05, .095], 'sand', 10, 1.0)
+    h.solid((.34, .03, .53), (.12, .075, .06), 'hay', lambda d: .82 + .25 * d.z, ICO2)
+    put(h, x, y, turn, .9)
+
+
+def campfire(name, x, y):
+    """กองไฟวงหินกับท่อนซุงนั่งสองท่อน จุด fire ให้เกมวางเปลวไฟ"""
+    h, R = House(name), dabs.R
+    for k in range(10):
+        a = TAU * k / 10
+        cobble(h, (.34 * math.cos(a), .34 * math.sin(a), .03), (R.uniform(.085, .115), R.uniform(.09, .12), R.uniform(.08, .11)), 'stone', R.uniform(.85, 1.1), a)
+    disc(h, 0, 0, .025, .30, 'iron', .6, 12)
+    for k in range(6):
+        a = TAU * k / 6 + .3
+        h.limb([(.22 * math.cos(a), .22 * math.sin(a), .04), (-.02 * math.cos(a), -.02 * math.sin(a), .24)], [.05, .036], 'timber', 6, R.uniform(.5, .85))
+    for a, long in ((2.5, .34), (.5, .30)):
+        c, d = Vector((.74 * math.cos(a), .74 * math.sin(a), .11)), Vector((-math.sin(a), math.cos(a), 0))
+        h.limb([c - d * long, c + d * long], [.125, .120], 'plank', 9, .9)
+        for e in (-1, 1):
+            q, o = c + d * e * (long + .002), Vector((d.y, -d.x, 0))
+            for w, color, l in ((.122, 'timber', .85), (.10, 'sand', .92), (.05, 'plank', .9)):
+                h.face([q + d * e * (.13 - w) * .05 + (o * math.cos(TAU * k / 9) + Z * math.sin(TAU * k / 9)) * w for k in range(9)], color, l, d * e)
+    put(h, x, y)
+    spot = bpy.data.objects.new('fire', None)
+    spot.location = (x, y, .05)
+    bpy.context.scene.collection.objects.link(spot)
+
+
+def pebbles(lines, loose=()):
+    """หินแบนปูเป็นทางจากถนนถึงประตู lines กับก้อนเล็กหล่นประปราย loose (x y รัศมี จำนวน)"""
+    h, R = House('ground_stones'), dabs.R
+
+    def flat(x, y, r):
+        light = R.uniform(.86, 1.08)
+        h.solid((x, y, -.012), (r, r * R.uniform(.68, .92), .045 + r * .12), 'stone' if R.random() < .7 else 'sand', lambda d: light * (.70 + .30 * max(0, d.z)), ICO2 if r > .1 else ICO1, .22, 0, Matrix.Rotation(R.random() * 3, 3, 'Z'), R.random())
+    for line in lines:
+        side = 1
+        for a, b in zip(line, line[1:]):
+            a, b = Vector(a), Vector(b)
+            n = max(1, round((b - a).length / .30))
+            o = Vector((a.y - b.y, b.x - a.x)).normalized()
+            for i in range(n):
+                p = a.lerp(b, (i + .5) / n) + o * side * R.uniform(.04, .11)
+                side = -side
+                flat(p.x, p.y, R.uniform(.12, .17))
+                if R.random() < .6:
+                    q = p - o * side * R.uniform(-.34, -.22)
+                    flat(q.x, q.y, R.uniform(.035, .06))
+    for x, y, far, count in loose:
+        for i in range(count):
+            a, d = R.random() * TAU, far * math.sqrt(R.random())
+            flat(x + d * math.cos(a), y + d * math.sin(a), R.uniform(.03, .065))
+    h.done()
+
+
 def tree(kind, x, y, size):
     spot = bpy.data.objects.new('tree_' + kind, None)
     spot.location, spot.scale = (x, y, 0), (size,) * 3
     bpy.context.scene.collection.objects.link(spot)
 
 
-def hut(name, size, walls, roof, at, turn, door=None, panes=(), vine=False):
-    """กระท่อมหนึ่งหลัง door คือ (ผนัง ระยะ) panes คือหน้าต่าง (ผนัง ระยะ) ผนัง 0 หน้า 1 ขวา 2 หลัง 3 ซ้าย ระยะเป็นสัดส่วนของผนัง"""
+def hut(name, size, walls, roof, at, turn, door=None, panes=(), vine=False, chimney=None, leans=(), dormers=()):
+    """กระท่อมหนึ่งหลัง door คือ (ผนัง ระยะ) panes คือหน้าต่าง (ผนัง ระยะ) ผนัง 0 หน้า 1 ขวา 2 หลัง 3 ซ้าย ระยะเป็นสัดส่วนของผนัง
+    chimney (ผนัง ระยะ) leans ส่วนยื่น (ผนัง เริ่ม จบ ยื่น โล่งไหม) dormers หน้าต่างบนหลังคา (ด้าน ระยะ)"""
     s = Hut(name, *size)
-    s.straw = OLD_STRAW if roof == 'old' else STRAW
+    s.straw, s.kind = OLD_STRAW if roof == 'old' else STRAW, roof
     s.footing()
     W = s.log_walls() if walls == 'logs' else s.plank_walls()
     s.board_roof() if roof == 'boards' else s.straw_roof()
     if door:
-        s.door(W[door[0]], W[door[0]].L * door[1])
+        big = size[0] > 1.4
+        s.door(W[door[0]], W[door[0]].L * door[1], .60 if big else .46 if size[0] < .8 else .52, 1.10 if big else .92 if size[0] < .8 else .98)
     for k, u in panes:
-        opening(s.h, W[k], W[k].L * u, .38 if size[2] > 1.25 else .30, .31, .35 if size[2] > 1.25 else .30)
+        big = size[0] > 1.4
+        opening(s.h, W[k], W[k].L * u, .46 if big else .38 if size[2] > 1.25 else .32, .38 if big else .31 if size[0] > .8 else .24, .44 if big else .35 if size[2] > 1.25 else .28)
+    for k, u0, u1, out, is_open in leans:
+        s.lean(k, u0, u1, out, roof, is_open)
+    for side, u in dormers:
+        s.dormer(side, u)
+    if chimney:
+        s.chimney(*chimney)
     if vine:
         ivy(s, W)
     s.place(*at, math.radians(turn))
 
 
+# ขนาดบ้าน: ครึ่งยาว ครึ่งลึก ชายคาสูง สันสูง
+LARGE, MEDIUM, SMALL = (1.62, 1.02, 1.62, 2.66), (1.14, .84, 1.40, 2.20), (.74, .60, 1.24, 1.76)
+
+
 def plot_b():
-    """สองหลัง: บ้านซุงยาวหลังคาฟางเก่าทางซ้าย กระท่อมหลังคาฟางใหม่ด้านใน ลานกว้าง"""
+    """บ้านใหญ่หลังคาไม้แผ่นมีหน้าต่างบนหลังคาและปล่องไฟ กับกระท่อมเล็กมีเพิงยื่น"""
     dabs.start(23)
-    hut('hut_long', (1.34, .84, 1.42, 2.26), 'logs', 'old', (-1.74, .62), 92, (0, .40), ((0, .74), (1, .5), (2, .28), (2, .70), (3, .5)))
-    hut('hut_new', (1.02, .76, 1.34, 1.98), 'planks', 'straw', (1.48, 1.72), -4, (0, .32), ((0, .72), (1, .5), (2, .5)))
-    fence('fence_left', [(-2.62, -1.35), (-2.62, -2.62), (-.75, -2.62)])
-    fence('fence_right', [(2.62, .25), (2.62, -2.62), (1.55, -2.62)])
-    laundry('laundry', (-.35, -1.35), (1.55, -1.05), 'bsnt')
-    tree('fruit', 2.00, -1.95, .62)
-    tree('birch', -.22, 2.45, .62)
+    hut('hut_large', LARGE, 'planks', 'boards', (-.86, 1.46), 0, (0, .54), ((0, .20), (0, .84), (1, .5), (2, .25), (2, .72)), False, (3, .5), (), ((-1, .30), (-1, .70)))
+    hut('hut_little', SMALL, 'logs', 'straw', (2.00, -.42), -88, (0, .34), ((0, .76), (3, .5)), False, None, ((1, .06, .94, .62, True),))
+    fence('fence_left', [(-2.62, -.55), (-2.62, -2.62), (-.75, -2.62)])
+    laundry('laundry', (-2.10, -1.25), (-.25, -1.45), 'bsnt')
+    tree('fruit', 2.15, 1.95, .60)
+    tree('birch', -2.30, -.20, .46)
+    cart('cart', .52, -.95, 112)
+    boxes('crates', 2.05, -1.46, 0, 'row')
+    pebbles([[(-.35, -2.85), (.02, -1.70), (-.45, -.60), (-.72, .12)], [(-.20, -.35), (.55, -.10), (1.22, -.16)]], [(1.1, -1.9, .6, 9), (-1.5, -.5, .6, 6)])
 
 
 def plot_c():
-    """บ้านยาวสองระดับด้านใน (ตัวบ้านกับห้องต่อหลังคาต่ำ) กระท่อมหลังคาไม้แผ่นทางขวา"""
+    """บ้านกลางต่อห้องข้างหลังคาต่ำและมีปล่องไฟ กระท่อมทางขวามีห้องยื่นออกมาหน้าบ้าน"""
     dabs.start(37)
-    hut('hut_main', (1.12, .84, 1.42, 2.24), 'planks', 'straw', (-1.28, 1.60), 0, (0, .66), ((0, .28), (3, .5), (2, .5)))
-    hut('hut_wing', (.66, .64, 1.20, 1.70), 'planks', 'boards', (.42, 1.72), 0, None, ((0, .52), (2, .5)))
-    hut('hut_side', (.96, .70, 1.34, 1.96), 'logs', 'boards', (1.86, -1.02), -87, (0, .66), ((0, .28), (1, .5), (2, .5), (3, .5)), True)
+    hut('hut_main', MEDIUM, 'planks', 'straw', (-1.10, 1.60), 0, (0, .66), ((0, .28), (2, .5)), False, (3, .5))
+    hut('hut_wing', (.66, .64, 1.20, 1.70), 'planks', 'boards', (.62, 1.72), 0, None, ((0, .52), (2, .5)))
+    hut('hut_side', (.90, .70, 1.34, 1.96), 'logs', 'boards', (1.90, -.82), -88, (0, .70), ((0, .30), (2, .5), (3, .5)), False, None, ((1, .10, .90, .58, False),))
     fence('fence_left', [(-2.62, .15), (-2.62, -2.62), (-.95, -2.62)])
-    laundry('laundry', (-2.20, -.45), (-.35, -.62), 'tsbn')
-    tree('round', 2.20, 1.75, .66)
-    tree('fruit', -2.00, -1.95, .50)
+    laundry('laundry', (-2.15, .30), (-2.15, -1.40), 'tsbn')
+    tree('round', 2.25, 1.80, .62)
+    tree('fruit', -2.05, -2.05, .50)
+    campfire('campfire', -.55, -1.72)
+    table('table', -1.20, -.42, 4)
+    pebbles([[(.62, -2.85), (.45, -1.70), (.05, -.75), (-.25, -.05), (-.72, .45)], [(.50, -1.15), (1.05, -1.16)]], [(-.5, -1.6, .8, 10), (-1.6, .2, .5, 6)])
 
 
 def plot_d():
-    """สามหลังล้อมลาน: สองหลังริมถนน อีกหลังอยู่ด้านใน"""
+    """บ้านใหญ่หลังคาฟางเก่ามีเพิงหน้าบ้านและปล่องไฟ กับกระท่อมเล็กสองหลัง"""
     dabs.start(53)
-    hut('hut_street', (.90, .68, 1.32, 1.92), 'planks', 'old', (-1.74, -1.66), 3, (0, .34), ((0, .74), (1, .5), (3, .5), (2, .5)))
-    hut('hut_cross', (.98, .74, 1.34, 2.00), 'logs', 'straw', (1.66, -1.42), 93, (2, .5), ((0, .30), (0, .72), (1, .5), (3, .5)))
-    hut('hut_back', (1.16, .80, 1.38, 2.08), 'planks', 'boards', (.10, 1.72), -2, (0, .36), ((0, .74), (1, .5), (3, .5), (2, .3), (2, .7)))
-    fence('fence_left', [(-2.62, .05), (-2.62, 2.62), (-1.75, 2.62)])
-    fence('fence_right', [(2.62, .55), (2.62, 2.62), (1.85, 2.62)])
-    laundry('laundry', (-2.02, 1.35), (-2.02, -.28), 'nsbt')
-    tree('oval', 2.12, 1.15, .60)
+    hut('hut_large', LARGE, 'logs', 'old', (-1.62, .55), 90, (0, .50), ((0, .16), (0, .84), (1, .5), (3, .5), (2, .3), (2, .7)), False, (1, .5), ((0, .33, .67, .60, True),), ((-1, .20), (-1, .80)))
+    hut('hut_little', SMALL, 'planks', 'straw', (1.78, 1.90), -3, (0, .36), ((0, .78), (1, .5), (2, .5)), False, None, ((3, .08, .92, .48, False),))
+    hut('hut_cross', (.90, .70, 1.34, 1.94), 'planks', 'boards', (1.84, -1.48), 92, (2, .5), ((0, .28), (0, .72), (1, .5), (3, .5)), True)
+    fence('fence_front', [(-2.62, -1.75), (-2.62, -2.62), (-.60, -2.62)])
+    laundry('laundry', (.62, .32), (2.50, .22), 'nsbt')
+    tree('oval', -1.75, -2.05, .46)
+    well('well', -.55, -1.80, -15)
+    table('table', .32, -.72, 80)
+    boxes('crates', -.18, 1.72, 90)
+    pebbles([[(.42, -2.85), (.35, -1.80), (-.25, -.85), (-.12, .25)], [(.45, -1.62), (1.02, -1.50)], [(-.05, .10), (.30, .75), (1.20, .95)]], [(.1, .9, .6, 8)])
 
 
 def plot_a():
@@ -384,7 +662,7 @@ def plot_a():
     opening(s.h, W[0], 1.68, .38, .32, .36)
     opening(s.h, W[1], W[1].L / 2, .38, .32, .36)
     opening(s.h, W[2], W[2].L / 2, .38, .32, .36)
-    opening(s.h, W[3], W[3].L / 2, .38, .32, .36)
+    s.chimney(3, .5)
     ivy(s, W)
     s.place(-1.30, 1.55, math.radians(-3))
     # หลังข้าง ไม้กระดาน หลังคาไม้แผ่น ประตูหันเข้าลาน
@@ -400,20 +678,24 @@ def plot_a():
     opening(s.h, W[3], W[3].L / 2, .38, .32, .36)
     s.place(1.72, .30, math.radians(-90 + 4))
     # หลังเล็ก หลังคาฟาง ริมถนน ประตูหันเข้าลาน
-    s = Hut('hut_small', .84, .66, 1.32, 1.94)
+    s = Hut('hut_small', .74, .60, 1.24, 1.76)
     s.footing()
     W = s.plank_walls()
     s.straw_roof()
-    s.door(W[0], .58)
-    opening(s.h, W[0], 1.24, .38, .28, .34)
-    opening(s.h, W[3], W[3].L / 2, .38, .30, .34)
-    opening(s.h, W[2], W[2].L / 2, .38, .30, .34)
-    s.place(-1.72, -1.52, math.radians(90 - 3))
+    s.door(W[0], .48, .46, .92)
+    opening(s.h, W[0], 1.10, .34, .24, .28)
+    s.lean(1, .08, .92, .46, 'straw', False)
+    opening(s.h, W[3], W[3].L / 2, .34, .26, .30)
+    opening(s.h, W[2], W[2].L / 2, .34, .26, .30)
+    s.place(-1.72, -1.62, math.radians(90 - 3))
     fence('fence_front', [(.55, -2.62), (2.62, -2.62), (2.62, -1.45)])
     fence('fence_back', [(.55, 2.62), (2.62, 2.62), (2.62, 1.95)])
     laundry('laundry', (.45, -1.85), (2.25, -1.95), 'stbn')
     tree('fruit', 1.25, 2.20, .60)
     tree('oval', -2.50, .12, .46)
+    well('well', -.15, -.40, 20)
+    boxes('crates', -.30, .48, 4)
+    pebbles([[(-.35, -2.85), (-.80, -1.70), (-.85, -.60), (-1.60, .42)], [(-.72, -.02), (.10, .25), (.72, .02)]], [(.1, -1.2, .6, 9)])
 
 
 if __name__ == '__main__':
