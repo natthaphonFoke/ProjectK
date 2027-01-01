@@ -29,8 +29,8 @@ const GROUPS: Array[Array] = [
 ]
 ## เมืองที่มีแค่บ้านกับทางเดิน (SimpleTown)
 const SIMPLE_GROUPS: Array[Array] = [["ทางเดิน", &"road", [BuildController.Tool.DEMOLISH]], ["บ้าน", &"homes", [BuildController.Tool.HOMES]]]
-## แปลงบ้าน บ่อน้ำ และโรงตัดไม้ (SimpleTown.has_plots)
-const PLOT_GROUP: Array = ["บ้านและอาคาร", &"homestead", [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildController.Tool.DEMOLISH]]
+## แปลงบ้าน บ่อน้ำ โรงตัดไม้ และโรงหิน (SimpleTown.has_plots)
+const PLOT_GROUP: Array = ["บ้านและอาคาร", &"homestead", [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildController.Tool.DEMOLISH]]
 const FRAME_HINT := "กดค้างแล้วลากเป็นกรอบ เห็นก่อนว่าได้บ้านกี่หลัง อยู่ได้กี่คน\nปล่อยเมาส์แล้วบ้านขึ้นเต็มกรอบทันที กด Shift ค้างแล้วลากเพื่อเอาบ้านออก"
 const FRAME_KEYS := "กดค้างแล้วลากเป็นกรอบ   Shift เอาบ้านออก"
 ## ชื่อสั้นใต้วงของแต่ละทาง

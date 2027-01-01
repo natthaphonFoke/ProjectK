@@ -42,9 +42,11 @@ const HOMESTEAD := &"homestead"
 const VILLAGE_WELL := &"village_well"
 ## โรงตัดไม้แบบแปลง 3x3 ช่อง (T145) คนละอันกับ WOODCUTTER ของเกมเต็ม ยังไม่มีคนทำงาน
 const LUMBER_CAMP := &"lumber_camp"
-const PLOTS: Dictionary[StringName, String] = {HOMESTEAD: "บ้าน", VILLAGE_WELL: "บ่อน้ำ", LUMBER_CAMP: "โรงตัดไม้"}
+## โรงหินแบบแปลง 3x3 ช่อง (T146) คนละอันกับ QUARRY ของเกมเต็ม ยังไม่มีคนทำงาน
+const STONE_YARD := &"stone_yard"
+const PLOTS: Dictionary[StringName, String] = {HOMESTEAD: "บ้าน", VILLAGE_WELL: "บ่อน้ำ", LUMBER_CAMP: "โรงตัดไม้", STONE_YARD: "โรงหิน"}
 ## คำนับตอนบอกว่าจะรื้ออะไรบ้าง
-const PLOT_UNITS: Dictionary[StringName, String] = {HOMESTEAD: "หลัง", VILLAGE_WELL: "บ่อ", LUMBER_CAMP: "โรง"}
+const PLOT_UNITS: Dictionary[StringName, String] = {HOMESTEAD: "หลัง", VILLAGE_WELL: "บ่อ", LUMBER_CAMP: "โรง", STONE_YARD: "โรง"}
 ## แปลงบ้านจัดไว้กี่แบบ เกมเลือกให้ไม่ซ้ำกับแปลงข้างๆ
 const HOMESTEAD_VARIANTS := 4
 
@@ -130,6 +132,7 @@ const SIZES: Dictionary[StringName, int] = {
 	HOMESTEAD: 3,
 	VILLAGE_WELL: 2,
 	LUMBER_CAMP: 3,
+	STONE_YARD: 3,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
@@ -181,6 +184,7 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	HOMESTEAD: {},
 	VILLAGE_WELL: {},
 	LUMBER_CAMP: {},
+	STONE_YARD: {},
 }
 ## แรงงานก่อสร้าง หน่วยเป็นวินาทีของหนึ่งคน
 const LABOR: Dictionary[StringName, float] = {
@@ -265,6 +269,7 @@ const HINTS: Dictionary[StringName, String] = {
 	HOMESTEAD: "แปลง 3x3 ช่อง มี 4 แบบ\nเกมสลับแบบให้เอง หน้าบ้านหันหาทางเอง กด R หมุนเองได้",
 	VILLAGE_WELL: "บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง",
 	LUMBER_CAMP: "แปลง 3x3 ช่อง ยังไม่มีคนทำงาน\nหน้าโรงหันหาทางเอง กด R หมุนเองได้",
+	STONE_YARD: "แปลง 3x3 ช่อง ยังไม่มีคนทำงาน\nหน้าโรงหันหาทางเอง กด R หมุนเองได้",
 	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",
 }
 ## จำนวนคนที่อยู่ได้

@@ -54,7 +54,7 @@ func setup(controller: BuildController, build_bar: BuildBar) -> void:
 	cards[&"post"].pressed.connect(_choose_flag.bind(&"post"))
 	_button = ToolCard.new(Kit.tile(&"mode_build"), BIG, "", "สร้าง")
 	_button.toggle_mode = false
-	_button.tooltip_text = "สมุดก่อสร้าง (Tab)\n%s" % (("ทางเดิน บ้าน บ่อน้ำ และโรงตัดไม้" if SimpleTown.has_plots else "ทางเดินและบ้าน" if SimpleTown.has_homes else "ทางเดิน") if controller.sim.simple else "ถนน บ้าน อาคาร ที่ดิน และของตกแต่ง")
+	_button.tooltip_text = "สมุดก่อสร้าง (Tab)\n%s" % (("ทางเดิน บ้าน บ่อน้ำ โรงตัดไม้ และโรงหิน" if SimpleTown.has_plots else "ทางเดินและบ้าน" if SimpleTown.has_homes else "ทางเดิน") if controller.sim.simple else "ถนน บ้าน อาคาร ที่ดิน และของตกแต่ง")
 	_button.pressed.connect(_press)
 	add_child(_button)
 	controller.tool_changed.connect(_follow_tool)

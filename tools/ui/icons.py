@@ -701,6 +701,15 @@ def _(c, name):
         model(part, (0, 0, 0), file='lumber_camp', scale=0.325, roof=(63, 125, 92), shutter=(95, 138, 128))
 
 
+@icon('card_stone_yard', lift=FLAT * 0.6)
+def _(c, name):
+    slab(c)
+    c.box((0.0, 0.0, 0), (1.84, 1.84, 0.010), DIRT, top=DIRT)
+    tufts(c, 260, [GRASS, GRASS_DARK, (154, 204, 92)], 0.10, 0.05, lambda x, y: max(abs(x), abs(y)) > 0.90)
+    for part in ('shop', 'bench_tools', 'bench_slab', 'bench_block', 'stump', 'crane', 'pile_big', 'pile_small', 'boulders', 'wagon', 'handcart', 'fence_left', 'fence_right', 'fence_back', 'ground_rubble'):
+        model(part, (0, 0, 0), file='stone_yard', scale=0.325, roof=(106, 95, 66), shutter=(95, 138, 128))
+
+
 @icon('card_upgrade')
 def _(c, name):
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.80, 260)

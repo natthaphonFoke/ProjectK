@@ -1,16 +1,20 @@
 class_name HomesteadModel
 extends RefCounted
-## แปลงบ้าน 3x3 ช่อง บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง (tools/blender/homestead.py) และโรงตัดไม้ 3x3 ช่อง (lumber_camp.py) แต่ละหลังและของแต่ละชิ้นตั้งตามพื้นของตัวเอง
+## แปลงบ้าน 3x3 ช่อง บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง (tools/blender/homestead.py) โรงตัดไม้ 3x3 ช่อง (lumber_camp.py) และโรงหิน 3x3 ช่อง (stone_yard.py) แต่ละหลังและของแต่ละชิ้นตั้งตามพื้นของตัวเอง
 ## ชื่อชิ้นในไฟล์: fence_ กับ ground_ ยกตามพื้นทั้งชิ้น จุดว่าง smoke ปากปล่องไฟ fire กองไฟ tree_<ชนิด> ต้นไม้ของเกม (NatureView)
 
 const FILES: Dictionary[StringName, Array] = {
 	BuildingTypes.HOMESTEAD: ["homestead_a", "homestead_b", "homestead_c", "homestead_d"],
 	BuildingTypes.VILLAGE_WELL: ["village_well"],
 	BuildingTypes.LUMBER_CAMP: ["lumber_camp"],
+	BuildingTypes.STONE_YARD: ["stone_yard"],
 }
 const ROOF := Color(0.6, 0.4, 0.35)
-## หลังคาไม้ทาเขียวเก่าของโรงตัดไม้ ตามภาพที่เจ้าของส่ง
-const CAMP_ROOF := Color("3f7d5c")
+## หลังคาที่ต่างจากแปลงบ้าน ตามภาพที่เจ้าของส่ง: ไม้ทาเขียวเก่า และแผ่นไม้เปลือย (ห้ามดูเป็นกระเบื้อง)
+const ROOFS: Dictionary[StringName, Color] = {
+	BuildingTypes.LUMBER_CAMP: Color("3f7d5c"),
+	BuildingTypes.STONE_YARD: Color("6a5f42"),
+}
 const SHUTTER := Color("5f8a80")
 ## แปลงบ้านเป็นลานดินของตัวเองเต็มทุกช่อง หญ้าไม่ขึ้นข้างใน (เจ้าของสั่ง) ริมแปลงแหว่งนิดๆ นอกรั้วเป็นหญ้า
 const YARD_DIRT := 1.0
@@ -56,7 +60,7 @@ static func parts_of(file: String) -> Array:
 ## is_faint คือตัวอย่างก่อนวาง เห็นเป็นของจริงแบบจาง
 static func create(building: Building, is_faint := false) -> Node3D:
 	var holder := Node3D.new()
-	var paint := BuildingModels.painted_material(CAMP_ROOF if building.type == BuildingTypes.LUMBER_CAMP else ROOF, SHUTTER)
+	var paint := BuildingModels.painted_material(ROOFS.get(building.type, ROOF) as Color, SHUTTER)
 	if is_faint:
 		if not _faint.has(building.type):
 			_faint[building.type] = RoadGhost.faint(paint)
