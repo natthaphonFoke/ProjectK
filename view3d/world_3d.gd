@@ -274,11 +274,11 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.construction.finished.connect(func(_done: Building) -> void: _sounds.event(&"build"))
 	if sim.simple == null:
 		sim.villager_joined.connect(func(_who: Villager) -> void: _sounds.event(&"welcome"))
+		sim.villager_left.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
 	sim.town.quarter.planned.connect(func() -> void:
 		if sim.simple:
 			_sounds.event(&"build"))
 	sim.villager_died.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
-	sim.villager_left.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
 	sim.memories.recorded.connect(_show_feeling)
 	_watch_battle()
 	_merchant = MerchantView.new()

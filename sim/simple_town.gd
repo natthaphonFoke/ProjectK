@@ -9,6 +9,8 @@ extends RefCounted
 static var is_chosen := true
 ## แปลงบ้านแบบใหม่กับบ่อน้ำกลางหมู่บ้าน ผู้เล่นเลือกที่วางเองทีละอัน (BuildingTypes.PLOTS)
 static var has_plots := true
+## คนเดินเล่นของแปลงบ้าน บ้านละ 4 คน ยังไม่ทำงาน (Strollers) เจ้าของขอให้ใส่เพื่อดูขนาด ใช้เมื่อ has_people ปิดอยู่
+static var has_strollers := true
 ## เปิดสามอย่างนี้แล้วเริ่มเมืองใหม่ เมืองที่บันทึกไว้ก่อนเปิดยังไม่มีศาลากลางและคน
 static var has_homes := false
 static var has_people := false
@@ -32,6 +34,7 @@ const INDOORS := Vector2(12.0, 35.0)
 
 ## วินาทีที่เล่นมา เวลาในเมืองหยุดอยู่จึงนับแยก
 var seconds := 0.0
+var strollers: Strollers
 var _sim: Simulation
 var _until_arrival := ARRIVAL_SECONDS
 var _roads: Array[Vector2i] = []
@@ -40,6 +43,7 @@ var _roads_for := -1
 
 func _init(sim: Simulation) -> void:
 	_sim = sim
+	strollers = Strollers.new(sim)
 
 
 ## เมืองใหม่เริ่มจากแผนที่ที่มีแต่ธรรมชาติ ไม่มีสะพานเก่าและซากโบราณ
@@ -54,7 +58,10 @@ func clear_old_things() -> void:
 ## เมืองที่บันทึกไว้ตอนยังมีบ้านแบบเก่า คน หรือศาลากลาง เอาของที่ปิดสวิตช์แล้วออก ทางกับแปลงบ้านอยู่ต่อ
 func drop_switched_off() -> void:
 	if not has_people:
-		_sim.villagers.clear()
+		# คนเดินเล่นของแปลงบ้านอยู่ต่อ
+		_sim.villagers.assign(_sim.villagers.filter(func(who: Villager) -> bool:
+			var home: Building = _sim.town.buildings.get(who.home)
+			return has_strollers and home != null and home.type == BuildingTypes.HOMESTEAD))
 	if not has_homes:
 		_sim.town.remove_homes(Rect2i(Vector2i.ZERO, _sim.world.size))
 	if not has_hall and _sim.town.has_any(BuildingTypes.TOWN_HALL):
@@ -82,6 +89,9 @@ static func people_in(homes: Array[HomePlan.Lot]) -> int:
 
 func tick(delta: float) -> void:
 	seconds += delta
+	if has_strollers and not has_people:
+		strollers.tick(delta)
+		return
 	_until_arrival -= delta
 	if _until_arrival <= 0.0 and has_people:
 		_until_arrival = ARRIVAL_SECONDS

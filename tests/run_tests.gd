@@ -10633,13 +10633,58 @@ func test_homesteads_and_the_well_are_placed_one_by_one() -> void:
 	check(well != null and well.footprint() == Rect2i(28, 24, 2, 2) and town.name_of(well) == "บ่อน้ำ" and town.name_of(first) == "บ้าน", "the well takes two by two")
 	for i in 300:
 		sim.tick()
-	check(town.buildings.size() == 5 and sim.villagers.is_empty(), "nothing else comes by itself")
+	check(town.buildings.size() == 5 and sim.villagers.all(func(who: Villager) -> bool: return town.buildings[who.home].type == BuildingTypes.HOMESTEAD), "only people of the homes come by themselves")
 	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
 	again.go_simple()
 	again.simple.drop_switched_off()
 	var shape := func(b: Building) -> Array: return [b.type, b.origin, b.variant, b.facing]
 	check(again.town.buildings.values().map(shape) == town.buildings.values().map(shape), "the same after loading")
 	check(again.town.check_road(Vector2i(25, 25)) == Town.BuildError.OCCUPIED, "and still in the way")
+
+
+## คนเดินเล่นของแปลงบ้าน (T147): บ้านละสี่คน ไม่เดินทะลุอะไร แวะหน้าโรงได้ อยู่ในเซฟ และไปพร้อมบ้าน
+func test_people_stroll_around_their_homes() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	var town := sim.town
+	for cell in Town.cells_in(Rect2i(14, 14, 36, 36)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	for i in 50:
+		sim.tick()
+	check(sim.villagers.is_empty(), "nobody without a home")
+	var home := sim.build(BuildingTypes.HOMESTEAD, Vector2i(28, 28))
+	sim.build(BuildingTypes.HOMESTEAD, Vector2i(34, 28))
+	var camp := sim.build(BuildingTypes.LUMBER_CAMP, Vector2i(28, 34))
+	town.place_road(Town.cells_in(Rect2i(26, 32, 14, 1)))
+	var walkers := sim.simple.strollers
+	var is_outside := true
+	var visited := false
+	var held := town.stock.to_data()
+	var seen: Dictionary[Vector2i, bool] = {}
+	for i in 3000:
+		sim.tick()
+		for who in sim.villagers:
+			is_outside = is_outside and walkers.is_open(who.cell())
+			visited = visited or who.cell() == Strollers.gate_of(camp)
+			seen[who.cell()] = true
+	check(sim.villagers.size() == 2 * Strollers.PER_HOME and sim.villagers.size() == walkers.places(), "four people for every home")
+	check(is_outside and seen.size() > 40, "they walk about and never through a house")
+	check(visited and town.building_at(Strollers.gate_of(camp)) == camp and town.stock.to_data() == held, "they look in at the camp but do not work")
+	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	again.go_simple()
+	again.simple.drop_switched_off()
+	check(again.villagers.map(func(who: Villager) -> Array: return [who.name, who.home, who.position]) == sim.villagers.map(func(who: Villager) -> Array: return [who.name, who.home, who.position]), "the same people after loading")
+	# วางบ้านทับที่ยืนอยู่
+	var who := sim.villagers[0]
+	who.position = Vector2(40, 40)
+	who.path.clear()
+	check(sim.build(BuildingTypes.VILLAGE_WELL, Vector2i(40, 40)) != null, "a well where someone stands")
+	sim.tick()
+	check(walkers.is_open(who.cell()), "they step aside")
+	town.take_away(home.footprint())
+	sim.tick()
+	check(sim.villagers.size() == Strollers.PER_HOME and sim.villagers.all(func(other: Villager) -> bool: return other.home != home.id), "taken away, its people go too")
 
 
 ## โรงตัดไม้และโรงหิน (T145, T146): วางเหมือนแปลงบ้าน 3x3 ช่อง หันหาทาง อยู่ในเซฟ และรื้อได้ ยังไม่ผลิตอะไร

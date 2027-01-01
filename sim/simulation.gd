@@ -394,6 +394,15 @@ func welcome_stranger() -> void:
 	_welcome(migration.stranger(villagers))
 
 
+## คนเดินเล่นหนึ่งคนของแปลงบ้าน (Strollers)
+func add_stroller(home: Building, cell: Vector2i) -> Villager:
+	var person := migration.stranger(villagers)
+	var villager := _add_villager(person.name, person.practice, person.traits, cell)
+	villager.home = home.id
+	villager_joined.emit(villager)
+	return villager
+
+
 func random_between(span: Vector2) -> float:
 	return _rng.randf_range(span.x, span.y)
 
@@ -1200,7 +1209,7 @@ func _on_town_changed() -> void:
 	clearing.forget()
 	_work.forget_cells()
 	# เมืองที่ยังไม่มีคน ไม่มีใครใช้เส้นทางและระบบอื่น คิดครั้งเดียวตอนคนแรกมา วางของจึงไม่ค้าง
-	if simple and villagers.is_empty():
+	if simple and (villagers.is_empty() or not SimpleTown.has_people):
 		_is_behind = true
 		return
 	_is_behind = false
