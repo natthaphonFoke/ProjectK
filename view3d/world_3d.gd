@@ -181,6 +181,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_doom_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_doom_overlay.albedo_color = GHOST_BAD
 	camera.limit = Vector2(sim.world.size) * Grid3D.CELL
+	camera.furthest = GameCamera3D.DISTANCE_MAX_BIG if sim.world.has_zones() else GameCamera3D.DISTANCE_MAX
 	var view: Dictionary = info.get("camera3d", {})
 	camera.home = Vector3(sim.world.heart.x, 0, sim.world.heart.y) * Grid3D.CELL
 	camera.focus = view.get("focus", camera.home)

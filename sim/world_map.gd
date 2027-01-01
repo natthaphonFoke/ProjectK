@@ -26,6 +26,8 @@ var _cells: PackedByteArray
 var _remaining: PackedInt32Array
 ## พื้นแต่ละช่องอยู่ชั้นที่เท่าไร 0 คือที่ราบเดิม
 var _levels: PackedByteArray
+## โซนภูมิประเทศของแต่ละช่อง (Biomes.Kind) ว่างคือแผนที่เล็กแบบเดิม เป็นที่ราบทั้งผืน
+var _zones := PackedByteArray()
 ## สะพานเก่าข้ามแม่น้ำของแผนที่ใหม่ ใช้ครั้งเดียวตอนตั้งเมือง
 var old_bridges: Array[Array] = []
 ## ที่ซ่อนซากโบราณในป่าของแผนที่ใหม่ ใช้ครั้งเดียวตอนตั้งเมือง
@@ -38,6 +40,10 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	_cells.resize(size.x * size.y)
 	_remaining.resize(size.x * size.y)
 	_levels.resize(size.x * size.y)
+	if is_hilly and Biomes.fits(size):
+		_zones.resize(_cells.size())
+		GreatLand.form(self, map_seed)
+		return
 	_generate(map_seed)
 	if is_hilly:
 		Land.shape(self, map_seed)
@@ -82,6 +88,19 @@ func terrain_at(cell: Vector2i) -> Terrain:
 
 func level_at(cell: Vector2i) -> int:
 	return _levels[cell.y * size.x + cell.x] if in_bounds(cell) else 0
+
+
+## แผนที่นี้แบ่งโซนไหม
+func has_zones() -> bool:
+	return not _zones.is_empty()
+
+
+func zone_at(cell: Vector2i) -> Biomes.Kind:
+	return _zones[cell.y * size.x + cell.x] as Biomes.Kind if has_zones() and in_bounds(cell) else Biomes.Kind.PLAIN
+
+
+func set_zone(cell: Vector2i, zone: Biomes.Kind) -> void:
+	_zones[cell.y * size.x + cell.x] = zone
 
 
 func is_water(cell: Vector2i) -> bool:
@@ -183,7 +202,10 @@ func grow(cell: Vector2i, wood := YIELDS[Terrain.FOREST]) -> void:
 
 
 func to_data() -> Dictionary:
-	return {"size": size, "cells": _cells.duplicate(), "remaining": _remaining.duplicate(), "levels": _levels.duplicate(), "heart": heart}
+	var data := {"size": size, "cells": _cells.duplicate(), "remaining": _remaining.duplicate(), "levels": _levels.duplicate(), "heart": heart}
+	if has_zones():
+		data.zones = _zones.duplicate()
+	return data
 
 
 func load_data(data: Dictionary) -> void:
@@ -193,6 +215,7 @@ func load_data(data: Dictionary) -> void:
 	_levels = PackedByteArray()
 	if data.has("levels"):
 		_levels = data.levels.duplicate()
+	_zones = data.get("zones", PackedByteArray()).duplicate()
 	# เมืองก่อนมีเนินเป็นที่ราบทั้งแผนที่
 	_levels.resize(_cells.size())
 

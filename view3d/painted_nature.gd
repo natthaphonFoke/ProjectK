@@ -18,6 +18,13 @@ const WILD: Array[Color] = [Color("ea6f5e"), Color("d98be0"), Color("f19a8c"), C
 const BLOOMS := 0.34
 const CUPS: Array[Color] = [Color("f4716e"), Color("f7d25a"), Color("fbf3e4"), Color("f59ab2")]
 const ZONE_TINT := Color(1.25, 1.1, 0.72)
+## สีของแต่ละโซน (Biomes): ต้นไม้ริมบึงเขียวหม่น ที่ราบสูงเหลืองทองกับม่วงหม่น เนินป่าเขียวเข้ม
+const MARSH_GREENS: Array[Color] = [Color("7f9a6a"), Color("8fa06c"), Color("6f9275")]
+const MARSH_CUPS: Array[Color] = [Color("fbf3e4"), Color("f7e07a"), Color("e9b9d0"), Color("fbf3e4")]
+const REEDS: Array[Color] = [Color("7f9a5a"), Color("94a863"), Color("6c9166"), Color("b3ad6c")]
+const HIGH_GREENS: Array[Color] = [Color("b3ab5f"), Color("a3a862"), Color("c6a95c"), Color("93a065")]
+const HEATHS: Array[Color] = [Color("d9b75a"), Color("b48ac0"), Color("cf8f62"), Color("e3cf86"), Color("a87fb4")]
+const DEEP_GREENS: Array[Color] = [Color("5d9460"), Color("4f8a66"), Color("729c58")]
 const FALL_SECONDS := 1.1
 const REST_SECONDS := 1.4
 const MEADOW_FLOWERS: Array[StringName] = [&"p_lavender", &"p_poppies"]
@@ -27,6 +34,10 @@ const RIM_REDS: Array[Color] = [Color("e2574a"), Color("ea6f5e"), Color("7f9be0"
 const SHRUNK: Dictionary[StringName, float] = {&"p_lavender": 0.62, &"p_poppies": 0.66, &"p_blossom_bush": 0.8}
 const NEAR_GRASS := 58.0
 const NEAR_TREES := 72.0
+## ป่าทึบของเนินป่าและภูเขาหิมะ ต้นไม้ชิดกันจนมองไม่ออก
+const NEAR_WOODS := 46.0
+const FAR_GRASS := 130.0
+const REED := &"p_reed"
 const SMALL_THINGS := 120.0
 const TREE_LINE := 9.0
 
@@ -115,7 +126,8 @@ func take_sides(now_furnished: Dictionary[Vector2i, bool]) -> void:
 ## คนหรือเครื่องมือกระทบต้นไม้ใกล้จุดนี้
 func strike(place: Vector3) -> void:
 	for tree: Array in _standing.get(Grid3D.to_cell(place), []):
-		(tree[0] as MultiMesh).set_instance_custom_data(tree[1], Color(Look.now, 0, 0, 0))
+		var many: MultiMesh = tree[0]
+		many.set_instance_custom_data(tree[1], Color(Look.now, 0, many.get_instance_custom_data(tree[1]).b, 0))
 	if _standing.has(Grid3D.to_cell(place)):
 		_burst(place + Vector3(0, 2.2, 0), 5, _standing[Grid3D.to_cell(place)][0][4])
 
@@ -177,15 +189,20 @@ func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints
 	var is_greens := String(kind).begins_with("p_greens")
 	if is_greens:
 		material = Look.crop()
-	var many := Look.scatter(node, kind, spots, tints, material, births)
+	var many := Look.scatter_mesh(node, WaterPlants.sedge(), spots, tints, Look.leaf(), births) if kind == REED else Look.scatter(node, kind, spots, tints, material, births)
 	many.extra_cull_margin = 1.0
 	if is_grass or is_greens or kind in BIG:
-		var near := NEAR_GRASS if is_grass or is_greens else NEAR_TREES
+		var near := NEAR_GRASS if is_grass or is_greens else NEAR_WOODS if _is_dense(spots[0]) else NEAR_TREES
 		var far := Look.scatter(node, StringName("far_" + kind), spots, tints, material, births)
 		far.extra_cull_margin = 1.0
 		far.visibility_range_begin = near
+		if is_grass:
+			# ไกลกว่านี้ใบหญ้าเล็กกว่าจุดบนจอ พื้นข้างใต้สีเดียวกันอยู่แล้ว
+			far.visibility_range_end = FAR_GRASS
 		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		many.visibility_range_end = near
+	if kind in BIG or kind == &"p_bush":
+		_frost(node, spots)
 	if kind in BIG:
 		for i in spots.size():
 			var cell := Grid3D.to_cell(spots[i].origin)
@@ -201,6 +218,92 @@ func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints
 	elif not is_grass and not is_greens:
 		many.visibility_range_end = SMALL_THINGS
 	many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _is_dense(spot: Transform3D) -> bool:
+	return _sim.world.zone_at(Grid3D.to_cell(spot.origin)) in [Biomes.Kind.FOREST, Biomes.Kind.SNOW]
+
+
+## ต้นไม้ในโซนภูเขาหิมะมีหิมะค้างบนยอดตลอดปี
+func _frost(node: Node3D, spots: Array[Transform3D]) -> void:
+	if not _sim.world.has_zones():
+		return
+	for i in spots.size():
+		if _sim.world.zone_at(Grid3D.to_cell(spots[i].origin)) != Biomes.Kind.SNOW:
+			continue
+		for child: MultiMeshInstance3D in node.get_children().slice(-2):
+			if child.multimesh.instance_count == spots.size() and child.multimesh.use_custom_data:
+				var data := child.multimesh.get_instance_custom_data(i)
+				data.b = 1.0
+				child.multimesh.set_instance_custom_data(i, data)
+
+
+## ป่าของแต่ละโซน ที่ราบใช้ป่าแบบเดิม
+func _plant_wood(zone: Biomes.Kind, rng: RandomNumberGenerator, add: Callable) -> void:
+	var angle := rng.randf() * TAU
+	match zone:
+		Biomes.Kind.SNOW:
+			for i in rng.randi_range(1, 3):
+				add.call(&"p_column" if rng.randf() < 0.45 else &"p_spire", Vector2.from_angle(angle + TAU / 3.0 * i) * rng.randf_range(0.20, 0.40), rng.randf_range(0.60, 1.05), TEALS[rng.randi() % TEALS.size()])
+		Biomes.Kind.PLATEAU:
+			# ต้นเดี่ยวพุ่มกลมสีทอง กับพุ่มเตี้ย
+			add.call(&"p_round" if rng.randf() < 0.7 else &"p_birch", Vector2.from_angle(angle) * rng.randf_range(0.0, 0.25), rng.randf_range(0.62, 0.95), HIGH_GREENS[rng.randi() % HIGH_GREENS.size()])
+			if rng.randf() < 0.55:
+				add.call(&"p_bush", Vector2.from_angle(angle + PI) * 0.34, rng.randf_range(0.6, 1.0), HIGH_GREENS[rng.randi() % HIGH_GREENS.size()])
+		Biomes.Kind.WETLAND:
+			for i in rng.randi_range(1, 2):
+				add.call(&"p_oval" if rng.randf() < 0.65 else &"p_birch", Vector2.from_angle(angle + PI * i) * rng.randf_range(0.15, 0.34), rng.randf_range(0.66, 0.98), MARSH_GREENS[rng.randi() % MARSH_GREENS.size()])
+			_add_reeds(rng, add, 2)
+		Biomes.Kind.FOREST:
+			for i in 3:
+				var spot := Vector2.from_angle(angle + TAU / 3.0 * i) * rng.randf_range(0.28, 0.42)
+				if rng.randf() < 0.55:
+					add.call(&"p_column" if rng.randf() < 0.5 else &"p_spire", spot, rng.randf_range(0.85, 1.30), TEALS[rng.randi() % TEALS.size()])
+				else:
+					add.call(&"p_round" if rng.randf() < 0.5 else &"p_oval", spot, rng.randf_range(0.80, 1.15), DEEP_GREENS[rng.randi() % DEEP_GREENS.size()])
+			if rng.randf() < 0.4:
+				add.call(&"p_bush", _spot(rng), rng.randf_range(0.7, 1.1), DEEP_GREENS[rng.randi() % DEEP_GREENS.size()])
+
+
+## ทุ่งของโซนที่ไม่ใช่ที่ราบ
+func _plant_field(zone: Biomes.Kind, cell: Vector2i, rng: RandomNumberGenerator, add: Callable) -> void:
+	var luck := rng.randf()
+	match zone:
+		Biomes.Kind.SNOW:
+			if luck < 0.05:
+				add.call(&"p_spire", _spot(rng) * 0.6, rng.randf_range(0.45, 0.85), TEALS[rng.randi() % TEALS.size()])
+			elif luck < 0.10:
+				add.call(StringName("r_boulder_%d" % (rng.randi() % Rocks.BOULDERS)), _spot(rng) * 0.6, rng.randf_range(0.5, 1.0), Color.WHITE)
+		Biomes.Kind.PLATEAU:
+			if _flowers.get_noise_2dv(cell) > 0.02 and luck < 0.72:
+				var color := _pick(HEATHS, cell, 5)
+				for i in rng.randi_range(1, 3):
+					add.call(&"p_lavender", _spot(rng) * 0.9, rng.randf_range(0.75, 1.15), color)
+			elif luck < 0.07:
+				add.call(StringName("r_boulder_%d" % (rng.randi() % Rocks.BOULDERS)), _spot(rng) * 0.6, rng.randf_range(0.45, 1.0), Color.WHITE)
+			elif luck < 0.15:
+				add.call(StringName("r_pebbles_%d" % (rng.randi() % Rocks.PEBBLES)), _spot(rng), rng.randf_range(0.8, 1.3), Color.WHITE)
+			elif luck < 0.18:
+				add.call(&"p_bush", _spot(rng) * 0.6, rng.randf_range(0.5, 0.9), HIGH_GREENS[rng.randi() % HIGH_GREENS.size()])
+		Biomes.Kind.FOREST:
+			if luck < 0.16:
+				add.call(&"p_bush", _spot(rng) * 0.7, rng.randf_range(0.5, 1.0), DEEP_GREENS[rng.randi() % DEEP_GREENS.size()])
+			elif luck < 0.24:
+				add.call(&"p_spire" if rng.randf() < 0.5 else &"p_oval", _spot(rng) * 0.6, rng.randf_range(0.5, 0.9), TEALS[rng.randi() % TEALS.size()])
+			elif luck < 0.40:
+				add.call(&"p_poppies", _spot(rng) * 0.6, rng.randf_range(0.7, 1.0), _pick([Color("fbf3e4"), Color("a98be6"), Color("c9a6ee")] as Array[Color], cell, 4))
+		Biomes.Kind.WETLAND:
+			if _flowers.get_noise_2d(cell.x * 1.4 + 50.0, cell.y * 1.4) > -0.08:
+				_add_reeds(rng, add, rng.randi_range(2, 4))
+			if luck < 0.16:
+				add.call(&"p_poppies", _spot(rng) * 0.7, rng.randf_range(0.8, 1.1), _pick(MARSH_CUPS, cell, 4))
+			elif luck < 0.20:
+				add.call(&"p_bush", _spot(rng) * 0.6, rng.randf_range(0.5, 0.9), MARSH_GREENS[rng.randi() % MARSH_GREENS.size()])
+
+
+func _add_reeds(rng: RandomNumberGenerator, add: Callable, count: int) -> void:
+	for i in count:
+		add.call(REED, _spot(rng) * 1.1, rng.randf_range(1.0, 1.75), REEDS[rng.randi() % REEDS.size()])
 
 
 func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dictionary[StringName, Array]) -> void:
@@ -228,6 +331,7 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			colors[kind] = []
 		places[kind].append(Transform3D(Basis(Vector3.UP, rng.randi() % 4 * PI / 2.0), Grid3D.to_world(Vector2(cell))))
 		colors[kind].append(Color.WHITE)
+	var zone := _sim.world.zone_at(cell)
 	match _sim.world.terrain_at(cell):
 		WorldMap.Terrain.WATER when Neighborhoods.around(cell).any(_sim.world.is_plain):
 			# ฝั่งคดเคี้ยวล้ำเข้ามาในช่องน้ำ หญ้าตามไปถึงขอบ ใบที่ตกน้ำ shader ซ่อนเอง
@@ -244,6 +348,9 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			var side := _spot(rng) * 0.6
 			add.call(&"p_spire", side, rng.randf_range(0.62, 0.90), TEALS[rng.randi() % TEALS.size()])
 			add.call(StringName("r_boulder_%d" % (rng.randi() % Rocks.BOULDERS)), -side, rng.randf_range(0.6, 0.95), Color.WHITE)
+		WorldMap.Terrain.FOREST when zone != Biomes.Kind.PLAIN:
+			tuft.call(&"p_grass")
+			_plant_wood(zone, rng, add)
 		WorldMap.Terrain.FOREST:
 			tuft.call(&"p_grass")
 			var angle := rng.randf() * TAU
@@ -288,11 +395,11 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 				tuft.call(&"p_grass_tall")
 			if rng.randf() < (0.34 if is_bank else 0.22):
 				add.call(&"p_bush", _spot(rng) * 0.8, rng.randf_range(0.6, 1.0), GREENS[rng.randi() % GREENS.size()])
-			if is_bank and rng.randf() < 0.40:
+			if is_bank and zone < Biomes.Kind.PLATEAU and rng.randf() < 0.40:
 				add.call(&"p_lavender", _spot(rng) * 0.8, rng.randf_range(0.8, 1.2), _pick(EDGE_SPIKES, cell, 4))
 		WorldMap.Terrain.SLOPE:
 			tuft.call(&"p_grass")
-			if rng.randf() < 0.4:
+			if zone != Biomes.Kind.SNOW and rng.randf() < 0.4:
 				add.call(&"p_poppies", _spot(rng) * 0.7, rng.randf_range(0.7, 1.0), _pick(CUPS, cell, 5))
 		WorldMap.Terrain.PEAK:
 			# สนเกาะตีนเขาจนถึงแนวหิมะ
@@ -361,6 +468,9 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 					add.call(StringName("r_pebbles_%d" % (rng.randi() % Rocks.PEBBLES)), _spot(rng), rng.randf_range(0.6, 1.1), Color.WHITE)
 				elif rng.randf() < 0.03:
 					add.call(StringName("r_boulder_%d" % (rng.randi() % Rocks.BOULDERS)), _spot(rng) * 0.6, rng.randf_range(0.4, 0.8), Color.WHITE)
+				return
+			if zone != Biomes.Kind.PLAIN:
+				_plant_field(zone, cell, rng, add)
 				return
 			# ช่อดอกสีทองกับชมพูขึ้นเป็นแนวริมน้ำ ริมดิน และในหญ้าสูง
 			if soils.water_near(cell) < 4.5 and rng.randf() < 0.16:

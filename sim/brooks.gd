@@ -117,9 +117,11 @@ func find(on: WorldMap) -> void:
 	var falls := 0
 	var springs := 0
 	var tries := 0
+	# แผนที่ใหญ่มีลำธารมากกว่า
+	var more := 3 if world.has_zones() else 1
 	for start in starts:
 		var is_fall: bool = start[1] != Vector2i.ZERO
-		if (falls >= FALLS if is_fall else springs >= SPRINGS) or tries > 60:
+		if (falls >= FALLS * more if is_fall else springs >= SPRINGS * more) or tries > 60 * more:
 			continue
 		var from: Vector2i = start[0]
 		if made.any(func(other: Vector2i) -> bool: return Vector2(other - from).length() < APART):

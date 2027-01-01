@@ -5,6 +5,8 @@ extends Node3D
 enum Phase { DAY, EVENING, NIGHT }
 
 ## ชั่วโมงที่ใช้เมื่อผู้เล่นให้เวลาอยู่กับที่
+## กล้องไกลกว่านี้หมอกเริ่มถอย
+const FOG_FREE := 60.0
 const PHASE_HOURS: Array[float] = [12.0, 18.0, 23.0]
 const SUNRISE := 5.2
 const SUNSET := 19.6
@@ -152,3 +154,7 @@ static func cover_on(day: int) -> float:
 ## เงาละเอียดเฉพาะระยะที่กล้องเห็น ซูมเข้าเงาจึงคมขึ้น
 func follow(camera_distance: float) -> void:
 	_sun.directional_shadow_max_distance = clampf(camera_distance * 2.4, 40.0, 220.0)
+	# ซูมออกไกลแล้วหมอกถอยตาม ไม่บังกลางจอ
+	var back := maxf(0.0, camera_distance - FOG_FREE)
+	air.fog_depth_begin = (80.0 if Look.painted else 90.0) + back * 1.5
+	air.fog_depth_end = (380.0 if Look.painted else 320.0) + back * 1.5

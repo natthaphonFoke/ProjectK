@@ -25,6 +25,10 @@ const DOTS := 5
 const REACH := 8
 ## ไม่มีน้ำเปลี่ยน เหลือแค่ระยะที่หน้าผามีผลกับดิน
 const DRY_REACH := 4
+## ขอบระหว่างโซนค่อยๆ เปลี่ยนในกี่ช่อง และหาดทรายกับความสูงของหญ้าต่างไปในแต่ละโซนแค่ไหน
+const ZONE_BLUR := 2
+const ZONE_SAND: Dictionary[int, float] = {Biomes.Kind.WETLAND: 0.30, Biomes.Kind.PLAIN: 1.0, Biomes.Kind.FOREST: 0.6, Biomes.Kind.PLATEAU: 0.8, Biomes.Kind.SNOW: 0.0}
+const ZONE_TALL: Dictionary[int, float] = {Biomes.Kind.WETLAND: 0.28, Biomes.Kind.PLAIN: 0.0, Biomes.Kind.FOREST: 0.10, Biomes.Kind.PLATEAU: -0.12, Biomes.Kind.SNOW: -0.30}
 
 
 class Knoll:
@@ -66,6 +70,7 @@ var _to_cliff := PackedFloat32Array()
 ## จุดของลำธารที่ยังเห็นอยู่รอบแต่ละช่อง
 var _wet_cells: Dictionary[Vector2i, PackedVector2Array] = {}
 var _patches := FastNoiseLite.new()
+var _zones := PackedFloat32Array()
 
 
 func _init(town: Town) -> void:
@@ -197,9 +202,11 @@ func _find_soils(area: Rect2i) -> void:
 			_sand[index] = smoothstep(width + 0.7, width - 0.5, far) if width > 0.35 else 0.0
 			if terrain == WorldMap.Terrain.FOREST:
 				_sand[index] *= 0.5
+			_sand[index] *= ZONE_SAND.get(world.zone_at(cell), 1.0)
 		var grow := 0.46 + _patches.get_noise_2d(cell.x * 1.1 + 300.0, cell.y * 1.1) * 1.25
 		# ริมน้ำที่ไม่ใช่หาดหญ้าขึ้นรก ใกล้ศาลากลางสั้น
 		grow += smoothstep(3.0, 1.0, far) * 0.30 * (1.0 - _sand[index])
+		grow += ZONE_TALL.get(world.zone_at(cell), 0.0)
 		grow = lerpf(0.30, grow, smoothstep(2.0, 6.0, Vector2(cell).distance_to(center)))
 		_tall[index] = clampf(grow, 0.0, 1.0) * (1.0 - _sand[index] * 0.7)
 
@@ -225,20 +232,44 @@ func _smallness(cell: Vector2i) -> float:
 func _paint() -> void:
 	var size := _size + Vector2i(PAD, PAD) * 2
 	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	var zones := _soft_zones()
 	for y in size.y:
 		for x in size.x:
 			var cell := Vector2i(x, y) - Vector2i(PAD, PAD)
 			if _town.world.in_bounds(cell):
-				image.set_pixel(x, y, Color(sand_at(cell), 0.0, tall_at(cell), clampf(water_near(cell) / 3.0, 0.0, 1.0)))
+				image.set_pixel(x, y, Color(sand_at(cell), zones[cell.y * _size.x + cell.x], tall_at(cell), clampf(water_near(cell) / 3.0, 0.0, 1.0)))
 			else:
 				# ชายฝั่งนอกแผนที่ต่อจากหาดข้างใน
 				var inside := cell.clamp(Vector2i.ZERO, _size - Vector2i.ONE)
 				var beach := smoothstep(-0.30, 0.10, _patches.get_noise_2d(cell.x * 0.8 + 200.0, cell.y * 0.8))
-				image.set_pixel(x, y, Color(maxf(beach, sand_at(inside)), 0.0, 0.5))
+				image.set_pixel(x, y, Color(maxf(beach, sand_at(inside)), zones[inside.y * _size.x + inside.x], 0.5))
 	if texture and texture.get_size() == Vector2(size):
 		texture.update(image)
 	else:
 		texture = ImageTexture.create_from_image(image)
+
+
+## โซนของทุกช่อง 0 ถึง 1 เกลี่ยขอบให้ไล่สีเข้าหากัน โซนไม่เปลี่ยนระหว่างเล่น
+func _soft_zones() -> PackedFloat32Array:
+	if not _zones.is_empty():
+		return _zones
+	_zones.resize(_size.x * _size.y)
+	_zones.fill(Biomes.tone(Biomes.Kind.PLAIN))
+	if not _town.world.has_zones():
+		return _zones
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+		_zones[cell.y * _size.x + cell.x] = Biomes.tone(_town.world.zone_at(cell))
+	for along: int in [1, _size.x, 1, _size.x]:
+		var before := _zones.duplicate()
+		for y in _size.y:
+			for x in _size.x:
+				var at := x if along == 1 else y
+				var last := (_size.x if along == 1 else _size.y) - 1
+				var sum := 0.0
+				for step in range(-ZONE_BLUR, ZONE_BLUR + 1):
+					sum += before[y * _size.x + x + (clampi(at + step, 0, last) - at) * along]
+				_zones[y * _size.x + x] = sum / (ZONE_BLUR * 2 + 1)
+	return _zones
 
 
 # ===== เนินเตี้ย

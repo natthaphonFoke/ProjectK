@@ -8,6 +8,12 @@ const COLORS: Dictionary[int, Color] = {
 	WorldMap.Terrain.GRASS: Color("8fae5d"), WorldMap.Terrain.FOREST: Color("3f6b43"),
 	WorldMap.Terrain.ROCK: Color("a9a39a"), WorldMap.Terrain.WATER: Color("4f93a8"),
 	WorldMap.Terrain.CLIFF: Color("75695f"), WorldMap.Terrain.SLOPE: Color("a5a765"), WorldMap.Terrain.PEAK: Color("a7a6ad")}
+## สีของแต่ละโซนในรูปและในคำอธิบายใต้รูป
+const ZONES: Dictionary[int, Color] = {
+	Biomes.Kind.SNOW: Color("e6edf1"), Biomes.Kind.PLATEAU: Color("cdb76a"), Biomes.Kind.FOREST: Color("56895a"),
+	Biomes.Kind.PLAIN: Color("9cc263"), Biomes.Kind.WETLAND: Color("7ba68c"), Biomes.Kind.LAKE: Color("4f93a8")}
+## โซนที่เล็กกว่าเท่านี้ส่วนไม่บอก
+const LEAST := 0.01
 const SNOW := Color("f4f7fa")
 const BRIDGE := Color("b98a57")
 ## เนินสูงขึ้นหนึ่งชั้นสีสว่างขึ้นเท่านี้
@@ -55,17 +61,19 @@ func setup(map_size: Vector2i) -> void:
 	for button: Button in row.get_children():
 		button.custom_minimum_size.y = 40.0
 	visibility_changed.connect(func() -> void:
-		if visible and map_seed == 0:
+		# เมืองที่เลือกวางเอง เปิดหน้านี้แต่ละครั้งได้แผนที่ใหม่
+		if visible and (map_seed == 0 or SimpleTown.is_chosen):
 			another())
 
 
 func another() -> void:
-	show_map(MapFinder.find(_size, randi_range(1, 1000000), true, true))
+	show_map(MapFinder.find(_size, randi_range(1, 1000000), true, true), MapFinder.found)
 
 
-func show_map(new_seed: int) -> void:
+func show_map(new_seed: int, world: WorldMap = null) -> void:
 	map_seed = new_seed
-	var world := WorldMap.new(_size, map_seed, true, true)
+	if world == null:
+		world = WorldMap.new(_size, map_seed, true, true)
 	var picture := Image.create_empty(_size.x, _size.y, false, Image.FORMAT_RGB8)
 	var counts: Array[int] = []
 	counts.resize(WorldMap.Terrain.size())
@@ -83,6 +91,8 @@ func show_map(new_seed: int) -> void:
 		# สีไม่เท่ากันเล็กน้อยให้เหมือนระบายด้วยพู่กัน
 		var level := world.level_at(cell)
 		var color := COLORS[terrain]
+		if world.has_zones() and terrain in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST, WorldMap.Terrain.SLOPE]:
+			color = ZONES[world.zone_at(cell)].darkened(0.28 if terrain == WorldMap.Terrain.FOREST else 0.0)
 		if terrain == WorldMap.Terrain.PEAK:
 			color = color.lerp(SNOW, clampf((level - 4) / 4.0, 0.0, 1.0))
 		elif terrain != WorldMap.Terrain.WATER:
@@ -101,9 +111,40 @@ func show_map(new_seed: int) -> void:
 	for child in _facts.get_children():
 		_facts.remove_child(child)
 		child.queue_free()
+	if world.has_zones():
+		_show_zones(world)
+		return
 	for fact: Array in [[&"tile_wood", counts[WorldMap.Terrain.FOREST], "ป่า"], [&"stone", counts[WorldMap.Terrain.ROCK], "หิน"],
 			[&"tile_water", counts[WorldMap.Terrain.WATER], "น้ำ"], [&"tile_land", high, "ที่สูง"]]:
 		var icon := Kit.image(Kit.picture(fact[0]), 34.0)
 		icon.tooltip_text = fact[2]
 		_facts.add_child(icon)
 		_facts.add_child(Kit.label("%d%%" % (fact[1] / cells), 15))
+
+
+## สีในรูปคือโซนอะไร เรียงจากสูงลงต่ำ
+func _show_zones(world: WorldMap) -> void:
+	var counts: Dictionary[int, int] = {}
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, _size)):
+		var zone := world.zone_at(cell)
+		counts[zone] = counts.get(zone, 0) + 1
+	var table := GridContainer.new()
+	table.columns = 3
+	table.add_theme_constant_override(&"h_separation", 18)
+	_facts.add_child(table)
+	for zone in ZONES:
+		if counts.get(zone, 0) < LEAST * _size.x * _size.y:
+			continue
+		var row := HBoxContainer.new()
+		var dab := Panel.new()
+		var look := StyleBoxFlat.new()
+		look.bg_color = ZONES[zone]
+		look.set_corner_radius_all(7)
+		look.set_border_width_all(1)
+		look.border_color = ZONES[zone].darkened(0.3)
+		dab.add_theme_stylebox_override(&"panel", look)
+		dab.custom_minimum_size = Vector2(14, 14)
+		dab.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(dab)
+		row.add_child(Kit.label(Biomes.NAMES[zone], 15))
+		table.add_child(row)

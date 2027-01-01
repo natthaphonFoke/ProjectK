@@ -12,6 +12,8 @@ const RIM := 0.27
 const RIM_DRIFTS := 7
 const RAFT := 0.34
 const SEEN := 110.0
+## ผืนหนึ่งกว้างกี่ช่อง
+const BLOCK := 24
 ## บัวขึ้นเป็นหย่อม ค่ายิ่งมากยิ่งหายาก
 const RARE := 0.02
 const RARE_HIGH := 0.18
@@ -71,13 +73,14 @@ func _find() -> void:
 				is_rocky = is_rocky or sim.world.terrain_at(cell + step) == WorldMap.Terrain.ROCK
 		var is_near := Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)).any(func(near: Vector2i) -> bool:
 			return sim.world.in_bounds(near) and not sim.town.is_water(near))
+		var marsh := 0.16 if sim.world.zone_at(cell) == Biomes.Kind.WETLAND else 0.0
 		var add := func(part: StringName, at: Vector2, size: float) -> void:
 			found.append([part, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * size), Grid3D.to_water(at) + Vector3.UP * 0.015)])
 		if shore and is_rocky and rng.randf() < STONES:
 			add.call(&"l_stones", Vector2(cell) + Vector2(shore) * 0.12, rng.randf_range(0.8, 1.3))
-		elif is_near and ponds.has(cell) and patches.get_noise_2dv(cell) > (RARE if sim.world.level_at(cell) == 0 else RARE_HIGH):
+		elif is_near and ponds.has(cell) and patches.get_noise_2dv(cell) > (RARE if sim.world.level_at(cell) == 0 else RARE_HIGH) - marsh:
 			add.call(PADS[rng.randi() % PADS.size()], Vector2(cell) + (Vector2(shore) * 0.08 if shore else Vector2.ZERO), rng.randf_range(0.85, 1.1))
-		if shore and not is_rocky and rng.randf() < REEDS and patches.get_noise_2d(cell.x + 60.0, cell.y) > -0.05:
+		if shore and not is_rocky and rng.randf() < REEDS + marsh * 2.0 and patches.get_noise_2d(cell.x + 60.0, cell.y) > -0.05 - marsh:
 			add.call(&"l_reeds", Vector2(cell) + Vector2(shore) * 0.36 + Vector2(shore.y, shore.x) * rng.randf_range(-0.3, 0.3), rng.randf_range(0.8, 1.15))
 		if _shores and _shores.currents.strength_at(cell) > 0.3:
 			_add_sedge(cell, patches, rng, found)
@@ -162,9 +165,18 @@ func refresh() -> void:
 	_leafy.clear()
 	for child in get_children():
 		child.queue_free()
+	# แบ่งเป็นผืน แผนที่ใหญ่จึงวาดเฉพาะที่เห็น
+	var blocks: Dictionary[Vector2i, Array] = {}
+	for cell in free:
+		blocks.get_or_add(cell / BLOCK, []).append(cell)
+	for block in blocks:
+		_draw(blocks[block])
+
+
+func _draw(cells: Array) -> void:
 	var places: Dictionary[StringName, Array] = {}
 	var tints: Dictionary[StringName, Array] = {}
-	for cell in free:
+	for cell: Vector2i in cells:
 		for plant: Array in _plants[cell]:
 			places.get_or_add(plant[0], []).append(plant[1])
 			tints.get_or_add(plant[0], []).append(plant[2] if plant.size() > 2 else Color.WHITE)

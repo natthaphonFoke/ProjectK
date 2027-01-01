@@ -42,6 +42,11 @@ var _levels: Dictionary[Vector2i, int] = {}
 var _peaks: Dictionary[Vector2i, float] = {}
 var _center := Vector2.ZERO
 var _mountain := Vector2.ZERO
+## ชั้นสูงสุดของที่ราบ และผืนที่กว้างทุกกี่ช่องมีทางลาดเพิ่มหนึ่งแห่ง 0 คือไม่เพิ่ม (GreatLand ตั้งเอง)
+var _highest := 2
+var _ramp_share := 0
+## ต้นน้ำของแม่น้ำอยู่ใกล้จุดนี้ที่สุด
+var _spring_near := Vector2.ZERO
 
 
 static func shape(world: WorldMap, map_seed: int) -> void:
@@ -60,6 +65,7 @@ func _shape(world: WorldMap, map_seed: int) -> void:
 	_plan_levels()
 	_make_cliffs()
 	_make_ramps()
+	_spring_near = _center
 	_make_stream()
 	_hide_ruins()
 
@@ -124,16 +130,7 @@ func _plan_levels() -> void:
 		wish = _blur(wish)
 	for cell in wish:
 		_levels[cell] = clampi(roundi(wish[cell]), 0, 2)
-	for level: int in [1, 2]:
-		# เนินแคบกว่าสามช่องและแหว่งเล็กๆ หายไป
-		var inside := func(cell: Vector2i) -> bool: return _levels.get(cell, 0) >= level
-		var core: Dictionary[Vector2i, bool] = {}
-		for cell in _all():
-			if _around(cell, 1).all(inside) and (level == 1 or _around(cell, 3).all(func(near: Vector2i) -> bool: return _levels.get(near, 1) >= 1)):
-				core[cell] = true
-		for cell in _all():
-			if _levels[cell] >= level and not _around(cell, 1).any(func(near: Vector2i) -> bool: return core.has(near)):
-				_levels[cell] = level - 1
+	_drop_slivers()
 	for cell in _levels:
 		if _levels[cell] > 0 and _world.terrain_at(cell) == WorldMap.Terrain.WATER:
 			_put(cell, WorldMap.Terrain.GRASS)
@@ -147,6 +144,19 @@ func _plan_levels() -> void:
 				var at := _mountain + Vector2.from_angle(lean + i * 2.3) * SHOULDERS[i].x
 				rise = maxf(rise, pow(maxf(0.0, 1.0 - Vector2(cell).distance_to(at) / SHOULDERS[i].y), 1.3) * SHOULDERS[i].z)
 			_peaks[cell] = 2.0 + 0.8 + SUMMIT * rise
+
+
+## เนินแคบกว่าสามช่องและแหว่งเล็กๆ หายไป
+func _drop_slivers() -> void:
+	for level in range(1, _highest + 1):
+		var inside := func(cell: Vector2i) -> bool: return _levels.get(cell, 0) >= level
+		var core: Dictionary[Vector2i, bool] = {}
+		for cell in _all():
+			if _around(cell, 1).all(inside) and (level == 1 or _around(cell, 3).all(func(near: Vector2i) -> bool: return _levels.get(near, level - 1) >= level - 1)):
+				core[cell] = true
+		for cell in _all():
+			if _levels[cell] >= level and not _around(cell, 1).any(func(near: Vector2i) -> bool: return core.has(near)):
+				_levels[cell] = level - 1
 
 
 func _blur(values: Dictionary[Vector2i, float]) -> Dictionary[Vector2i, float]:
@@ -163,7 +173,7 @@ func _blur(values: Dictionary[Vector2i, float]) -> Dictionary[Vector2i, float]:
 func _make_cliffs() -> void:
 	for tries in 6:
 		var is_done := true
-		for level: int in [2, 1]:
+		for level in range(_highest, 0, -1):
 			for part in _parts(level):
 				if part.size() < SMALLEST or _ramps_of(part, level).is_empty():
 					is_done = false
@@ -229,13 +239,14 @@ func _ramps_of(part: Array, level: int) -> Array[Array]:
 
 
 func _make_ramps() -> void:
-	for level: int in [1, 2]:
+	for level in range(1, _highest + 1):
 		for part in _parts(level):
 			var places := _ramps_of(part, level)
+			var most := 3 + (part.size() / _ramp_share if _ramp_share > 0 else 0)
 			var made: Array[Vector2i] = []
 			for place in places:
 				var at: Vector2i = place[0]
-				if made.size() >= 3 or made.any(func(other: Vector2i) -> bool: return Vector2(other - at).length() < SECOND_RAMP):
+				if made.size() >= most or made.any(func(other: Vector2i) -> bool: return Vector2(other - at).length() < SECOND_RAMP):
 					continue
 				made.append(at)
 				for cell: Vector2i in [place[0], place[1], place[0] - place[2], place[1] - place[2]]:
@@ -254,8 +265,8 @@ func _make_stream() -> void:
 			var pool := cell + step
 			if _world.terrain_at(pool) in [WorldMap.Terrain.GRASS, WorldMap.Terrain.FOREST, WorldMap.Terrain.ROCK] and _peaks.has(cell - step) and _peaks.has(cell - step * 2) \
 					and _peaks.has(cell + Vector2i(step.y, step.x)) and _peaks.has(cell - Vector2i(step.y, step.x)) \
-					and Vector2(pool).distance_to(_center) < nearest:
-				nearest = Vector2(pool).distance_to(_center)
+					and Vector2(pool).distance_to(_spring_near) < nearest:
+				nearest = Vector2(pool).distance_to(_spring_near)
 				start = pool
 				inward = -step
 	if start.x < 0:
@@ -277,6 +288,11 @@ func _make_stream() -> void:
 	for near in _around(start, 1):
 		if _is_plain(near):
 			_put(near, WorldMap.Terrain.WATER)
+	_widen(way)
+	_find_bridges(way)
+
+
+func _widen(way: Array[Vector2i]) -> void:
 	for i in way.size():
 		var cell: Vector2i = way[i]
 		if _levels[cell] > 0 or i == 0:
@@ -285,7 +301,12 @@ func _make_stream() -> void:
 		var beside := cell + Vector2i(absi(step.y), absi(step.x))
 		if _is_plain(beside) and Vector2(beside).distance_to(_center) > CLEARING * 0.7:
 			_put(beside, WorldMap.Terrain.WATER)
-	_find_bridges(way)
+
+
+## แม่น้ำออกจากแผนที่ตรงช่องขอบนี้ได้ไหม
+func _is_mouth(cell: Vector2i) -> bool:
+	var is_edge := cell.x == 0 or cell.y == 0 or cell.x == _size.x - 1 or cell.y == _size.y - 1
+	return is_edge and (Vector2(cell) - _center).dot(_mountain - _center) < 0.0
 
 
 ## ที่ที่แม่น้ำแคบและสองฝั่งโล่ง ใกล้กลางแผนที่ก่อน
@@ -340,8 +361,7 @@ func _way_down(start: Vector2i) -> Array[Vector2i]:
 		var cell := open[best]
 		open.remove_at(best)
 		var terrain := _world.terrain_at(cell)
-		var is_edge := cell.x == 0 or cell.y == 0 or cell.x == _size.x - 1 or cell.y == _size.y - 1
-		if _levels[cell] == 0 and is_edge and terrain != WorldMap.Terrain.CLIFF and (Vector2(cell) - _center).dot(_mountain - _center) < 0.0:
+		if _levels[cell] == 0 and terrain != WorldMap.Terrain.CLIFF and _is_mouth(cell):
 			var way: Array[Vector2i] = [cell]
 			while came.has(way[-1]):
 				way.append(came[way[-1]])

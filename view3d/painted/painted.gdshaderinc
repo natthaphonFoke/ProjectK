@@ -134,13 +134,41 @@ vec3 rolled(vec3 color, vec3 lie, float bare) {
 	return color * mix(vec3(1.0), mix(vec3(1.16, 1.12, 0.94), vec3(1.10, 1.07, 1.06), bare), smoothstep(0.72, 0.98, lit));
 }
 
+// โซนภูมิประเทศ (Biomes.Kind หารสี่ อยู่ในช่อง g ของ Soils): 0 ที่ชุ่มน้ำ 1 ที่ราบ 2 เนินป่า 3 ที่ราบสูง 4 ภูเขาหิมะ
+// ขอบเขตแหว่งตามลาย middle พื้นและหญ้าต้องเรียกด้วยค่าเดียวกัน
+float zone_of(float climate, float middle) {
+	return climate * 4.0 + (middle - 0.5) * 1.5 * smoothstep(0.02, 0.25, abs(fract(climate * 4.0 + 0.5) - 0.5));
+}
+
+float marshy(float zone) {
+	return 1.0 - smoothstep(0.20, 0.80, zone);
+}
+
+float highland(float zone) {
+	return smoothstep(2.25, 2.75, zone);
+}
+
+// หิมะที่ค้างตลอดปีในโซนภูเขา
+float frozen(float zone) {
+	return smoothstep(3.30, 3.70, zone);
+}
+
+// สีหญ้าของแต่ละโซน ที่ราบใช้สีเดิม
+vec3 zone_tone(vec3 color, float zone, float middle) {
+	float light = 0.90 + 0.22 * smoothstep(0.30, 0.70, middle);
+	color = mix(color, vec3(0.440, 0.585, 0.470) * light, marshy(zone) * 0.82);
+	color = mix(color, vec3(0.395, 0.570, 0.375) * light, smoothstep(1.25, 1.75, zone) * 0.62);
+	return mix(color, mix(vec3(0.745, 0.680, 0.415), vec3(0.810, 0.735, 0.470), middle) * light, highland(zone) * 0.80);
+}
+
 // สีทุ่งเปลี่ยนช้าๆ เป็นผืนกว้าง ไม่เป็นด่าง หญ้าและพื้นใช้สีเดียวกันจึงกลืนกัน
 // tall 0 หญ้าสั้นสีเขียวตองสด 1 หญ้าสูงอมเหลือง dark คือ dapple()
-vec3 meadow(float broad, float middle, float tall, float dark) {
+vec3 meadow(float broad, float middle, float tall, float dark, float zone) {
 	vec3 color = mix(vec3(0.550, 0.690, 0.435), vec3(0.655, 0.760, 0.475), smoothstep(0.32, 0.66, broad));
 	color = mix(color, vec3(0.625, 0.765, 0.465), (1.0 - smoothstep(0.10, 0.60, tall)) * 0.45);
 	color = mix(color, vec3(0.690, 0.750, 0.460), smoothstep(0.50, 0.95, tall) * 0.40);
 	color = mix(color, vec3(0.300, 0.520, 0.390), dark * 0.62);
+	color = zone_tone(color, zone, middle);
 	color *= 0.95 + 0.10 * smoothstep(0.30, 0.70, middle);
 	color = mix(color, color * vec3(1.05, 1.02, 0.88), season.y);
 	vec3 dry = mix(vec3(0.68, 0.59, 0.37), vec3(0.80, 0.67, 0.40), smoothstep(0.36, 0.66, middle));

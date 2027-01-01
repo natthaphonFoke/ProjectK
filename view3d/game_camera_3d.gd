@@ -5,6 +5,8 @@ extends Camera3D
 const SPIN_SPEED := 100.0
 const DISTANCE_MIN := 7.0
 const DISTANCE_MAX := 90.0
+## แผนที่ที่แบ่งโซนซูมออกได้ไกลกว่า
+const DISTANCE_MAX_BIG := 130.0
 const PITCH_MIN := 12.0
 const PITCH_MAX := 85.0
 const HOME_YAW := 35.0
@@ -24,6 +26,8 @@ var pitch := HOME_PITCH
 var distance := HOME_DISTANCE
 ## ขอบเขตที่จุดมองไปได้
 var limit := Vector2(128, 128)
+## ซูมออกได้ไกลสุด
+var furthest := DISTANCE_MAX
 ## ตามคนที่เลือกอยู่ เลื่อนกล้องเองเมื่อไรก็เลิกตาม
 var following := false
 var _shown_distance := HOME_DISTANCE
@@ -70,7 +74,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			distance = maxf(distance / 1.12, DISTANCE_MIN)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			distance = minf(distance * 1.12, DISTANCE_MAX)
+			distance = minf(distance * 1.12, furthest)
 	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_HOME:
 		go_home()
 

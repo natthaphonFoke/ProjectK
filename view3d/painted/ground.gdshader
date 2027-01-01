@@ -30,7 +30,7 @@ uniform vec2 map_size;
 uniform float cell_size;
 uniform float pad;
 uniform float grid = 0.0;
-// r ทราย b ความสูงของหญ้า (Soils)
+// r ทราย g โซน (zone_of) b ความสูงของหญ้า (Soils)
 uniform sampler2D soils : filter_linear, repeat_disable;
 // 1 กลางลำธาร 0 ห่างหนึ่งช่อง
 uniform sampler2D brooks : filter_linear, repeat_disable;
@@ -210,8 +210,10 @@ void fragment() {
 
 	vec4 soil = texture(soils, cell_uv(place + wobble * 0.8));
 	vec2 wall = texture(walls, cell_uv(place)).rg;
-	soil.rg *= 1.0 - smoothstep(0.1, 0.7, wall.r);
-	vec3 grass = meadow(broad, middle, soil.b, dapple(noise, place)) * (0.90 + 0.14 * stroke);
+	soil.r *= 1.0 - smoothstep(0.1, 0.7, wall.r);
+	float zone = zone_of(texture(soils, cell_uv(place)).g, middle);
+	float winter = max(season.w, frozen(zone));
+	vec3 grass = meadow(broad, middle, soil.b, dapple(noise, place), zone) * (0.90 + 0.14 * stroke);
 	vec3 forest = paint(mix(vec3(0.33, 0.50, 0.38), vec3(0.44, 0.52, 0.34), smoothstep(0.4, 0.65, middle))) * (0.72 + 0.5 * stroke);
 	// ลานหินเป็นกรวดซีดสลับหย่อมหญ้า
 	vec3 rock = paint(mix(vec3(0.60, 0.59, 0.585), vec3(0.735, 0.71, 0.665), smoothstep(0.35, 0.65, stroke)));
@@ -236,6 +238,10 @@ void fragment() {
 	float ragged = (fine - 0.5) * 0.30 + (stroke - 0.5) * 0.35;
 	float sandy = soil.r + ragged * 0.6;
 	color = mix(color, sand, smoothstep(0.16, 0.56, sandy));
+	// ที่ชุ่มน้ำมีปื้นโคลน ที่ราบสูงมีดินแห้งโผล่
+	float muddy = smoothstep(0.50, 0.62, middle * 0.45 + texture(noise, place * 0.11 + 0.63).r * 0.55 + (fine - 0.5) * 0.20);
+	color = mix(color, dirt * vec3(0.52, 0.53, 0.46), muddy * marshy(zone) * 0.85);
+	color = mix(color, loam, muddy * highland(zone) * 0.55);
 	// ตลิ่งลำธารเล็กเป็นดินชื้นปนกรวด ท้องน้ำเข้ม
 	float brook = texture(brooks, cell_uv(place)).r;
 	color = mix(color, mix(dirt * vec3(0.70, 0.68, 0.64), rock, step(0.52, fine)), smoothstep(0.46, 0.56, brook + ragged * 0.30));
@@ -406,8 +412,8 @@ void fragment() {
 	float bare = max(max(smoothstep(0.30, 0.50, road), smoothstep(0.26, 0.40, worn)) * 0.75, yard * 0.65);
 	bare = max(bare, smoothstep(0.35, 0.6, near.b) * 0.35);
 	bare = max(bare, smoothstep(0.42, 0.60, shore));
-	float snow = smoothstep(0.0, 0.35, season.w * 1.25 - bare - (stroke * 0.7 + fine * 0.3) * 0.55 * (0.4 + bare));
-	color = mix(color, paint(SNOW * mix(vec3(0.89, 0.93, 0.985), vec3(1.05, 1.03, 1.0), smoothstep(0.30, 0.66, broad * 0.6 + stroke * 0.4))), snow * smoothstep(0.0, 0.3, season.w) * mix(1.0, smoothstep(0.40, 0.60, stroke * 0.7 + fine * 0.3) * 0.9 + 0.08, steep));
+	float snow = smoothstep(0.0, 0.35, winter * 1.25 - bare - (stroke * 0.7 + fine * 0.3) * 0.55 * (0.4 + bare));
+	color = mix(color, paint(SNOW * mix(vec3(0.89, 0.93, 0.985), vec3(1.05, 1.03, 1.0), smoothstep(0.30, 0.66, broad * 0.6 + stroke * 0.4))), snow * smoothstep(0.0, 0.3, winter) * mix(1.0, smoothstep(0.40, 0.60, stroke * 0.7 + fine * 0.3) * 0.9 + 0.08, steep));
 	color = mix(color, paint(SNOW * mix(vec3(0.90, 0.94, 0.99), vec3(1.08, 1.06, 1.04), smoothstep(0.30, 0.80, 0.5 + 0.5 * dot(facet, painted_sun()) + (middle - 0.5) * 0.5))), peak_snow);
 
 	vec2 edge = abs(fract(place / cell_size + 0.5) - 0.5) * cell_size;

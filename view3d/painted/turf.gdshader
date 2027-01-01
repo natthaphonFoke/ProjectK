@@ -66,8 +66,9 @@ void vertex() {
 	}
 	VERTEX = at;
 
-	vec3 base = meadow(broad, middle, soil.b, dapple(noise, foot));
-	float snow = season.w * (0.62 + 0.38 * smoothstep(0.35, 0.60, middle));
+	float zone = zone_of(soil.g, middle);
+	vec3 base = meadow(broad, middle, soil.b, dapple(noise, foot), zone);
+	float snow = max(season.w, frozen(zone)) * (0.62 + 0.38 * smoothstep(0.35, 0.60, middle));
 	vec3 white = paint(SNOW * mix(vec3(0.89, 0.93, 0.985), vec3(1.05, 1.03, 1.0), smoothstep(0.35, 0.62, broad)));
 	if (is_blade) {
 		vec3 tip = base * mix(0.95, 1.35, luck) * mix(vec3(1.0), vec3(1.10, 1.05, 0.85), step(0.8, luck));
@@ -86,7 +87,7 @@ void vertex() {
 		// เข้มเฉพาะหน้าตัดที่ติดเนื้อดิน
 		float low = (1.0 - up) * smoothstep(0.80, 0.92, COLOR.b);
 		// หิมะหนาเท่าพื้นรอบๆ (ground.gdshader)
-		tone = mix(mix(top, base * vec3(0.60, 0.74, 0.66), low), white * (1.0 - 0.25 * low), smoothstep(0.0, 0.35, season.w * 1.25 - middle * 0.22) * smoothstep(0.0, 0.3, season.w));
+		tone = mix(mix(top, base * vec3(0.60, 0.74, 0.66), low), white * (1.0 - 0.25 * low), smoothstep(0.0, 0.35, max(season.w, frozen(zone)) * 1.25 - middle * 0.22) * smoothstep(0.0, 0.3, max(season.w, frozen(zone))));
 	}
 }
 

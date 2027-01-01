@@ -74,11 +74,16 @@ func reshape() -> void:
 	if has_falls:
 		_show(falls.commit(), Look.fall())
 	Rocks.spread(self, stones)
-	if reeds:
+	var blocks: Dictionary[Vector2i, Array] = {}
+	for reed in reeds:
+		blocks.get_or_add(Vector2i((Vector2(reed.origin.x, reed.origin.z) / Rocks.BLOCK).floor()), []).append(reed)
+	for block in blocks:
+		var here: Array[Transform3D] = []
+		here.assign(blocks[block])
 		var colors: Array[Color] = []
-		colors.resize(reeds.size())
+		colors.resize(here.size())
 		colors.fill(Color.WHITE)
-		var many := Look.scatter_mesh(self, HomeBuilder.mesh_of(&"l_reeds"), reeds, colors, BuildingModels.thing_material())
+		var many := Look.scatter_mesh(self, HomeBuilder.mesh_of(&"l_reeds"), here, colors, BuildingModels.thing_material())
 		many.visibility_range_end = Rocks.SMALL_SEEN
 		many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

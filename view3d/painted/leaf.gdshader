@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 // ต้นไม้ ดอกไม้ สัตว์ เรือ และธง จาก painted.glb
 // UV.x ช่องสี (0 คือสีของแต่ละต้น) UV.y แสงที่วาดไว้ UV2.x เลขสุ่มของแต้ม UV2.y ส่วนที่ขยับ: 0 ใบหรือตัว 0.12 ผลไม้ 0.22 ขาสัตว์ 0.24 คอกับหัว 0.5 ปีก 1 ผ้า
-// INSTANCE_CUSTOM.x เวลาที่ถูกฟันล่าสุด zw ท่าของสัตว์ (Look.gait)
+// INSTANCE_CUSTOM.x เวลาที่ถูกฟันล่าสุด zw ท่าของสัตว์ (Look.gait) ของต้นไม้ z คือหิมะที่ค้างตลอดปี
 
 #include "painted.gdshaderinc"
 #include "sunlight.gdshaderinc"
@@ -174,7 +174,7 @@ void vertex() {
 	}
 	// หิมะเกาะแต้มที่หงายขึ้นและรับแสง
 	float top = normalize(mat3(MODEL_MATRIX) * NORMAL).y;
-	float cap = smoothstep(0.30, 0.62, top * 0.55 + UV.y * 0.42 + (UV2.x - 0.5) * 0.35) * step(0.001, sway) * smoothstep(0.1, 0.8, season.w);
+	float cap = smoothstep(0.30, 0.62, top * 0.55 + UV.y * 0.42 + (UV2.x - 0.5) * 0.35) * step(0.001, sway) * smoothstep(0.1, 0.8, sway > 0.0 ? max(season.w, INSTANCE_CUSTOM.z) : season.w);
 	tone = mix(tone, paint(SNOW) * mix(0.72, 1.0, UV.y), cap);
 }
 

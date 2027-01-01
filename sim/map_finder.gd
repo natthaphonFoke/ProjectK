@@ -5,6 +5,8 @@ extends RefCounted
 const LAND := 0.6
 ## แผนที่มีภูเขาเดินได้น้อยกว่า
 const HILLY_LAND := 0.52
+## แผนที่แบ่งโซนมีแนวภูเขาทั้งขอบเหนือ
+const ZONED_LAND := 0.5
 const WATER := Vector2(0.03, 0.24)
 const FOREST := 0.12
 const ROCK := 0.03
@@ -14,16 +16,22 @@ const NEAR_FOREST := 40
 const NEAR_ROCK := 12
 const TRIES := 200
 
+## แผนที่ล่าสุดที่ find() หาได้ ใช้วาดรูปโดยไม่ต้องปั้นใหม่ ห้ามแก้
+static var found: WorldMap
+
 
 ## หมายเลขแผนที่ดีแผ่นแรกนับจาก first
 static func find(size: Vector2i, first: int, is_hilly := false, wanders := false) -> int:
 	for i in TRIES:
-		if is_good(WorldMap.new(size, first + i, is_hilly, wanders)):
+		found = WorldMap.new(size, first + i, is_hilly, wanders)
+		if is_good(found):
 			return first + i
 	return first
 
 
 static func is_good(world: WorldMap) -> bool:
+	if world.has_zones():
+		return _has_river(world) and _land(world, world.heart) >= ZONED_LAND * world.size.x * world.size.y
 	var cells := world.size.x * world.size.y
 	var center := world.heart
 	var counts: Array[int] = []
@@ -61,3 +69,8 @@ static func _land(world: WorldMap, from: Vector2i) -> int:
 				seen[next] = true
 				queue.append(next)
 	return seen.size() if touches_edge else 0
+
+
+## แม่น้ำจากภูเขาไหลลงมาถึงที่ราบ
+static func _has_river(world: WorldMap) -> bool:
+	return Town.cells_in(Rect2i(Vector2i.ZERO, world.size)).any(func(cell: Vector2i) -> bool: return world.is_water(cell) and world.level_at(cell) == 1)

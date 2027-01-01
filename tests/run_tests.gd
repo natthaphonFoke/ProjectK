@@ -800,6 +800,46 @@ func _land_faults(world: WorldMap) -> Array[Vector2i]:
 	return faults
 
 
+## แผนที่ใหญ่แบ่งโซน: ที่ราบลุ่มอยู่กลาง มีภูเขาหิมะ ที่ราบสูง เนินป่า และที่ชุ่มน้ำครบ แม่น้ำไหลจากที่สูงถึงที่ต่ำ (T140)
+func test_big_maps_have_zones() -> void:
+	var size := Vector2i(128, 128)
+	check(not _hilly().has_zones() and _hilly().zone_at(Vector2i(5, 5)) == Biomes.Kind.PLAIN, "small maps are one plain")
+	var layouts: Dictionary[int, bool] = {}
+	for map_seed: int in [1, 4, 7]:
+		var map := WorldMap.new(size, map_seed, true, true)
+		check(MapFinder.is_good(map), "map %d is a good place" % map_seed)
+		check(_land_faults(map).is_empty(), "map %d is well formed: %s" % [map_seed, _land_faults(map)])
+		var counts: Dictionary[int, int] = {}
+		for cell in Town.cells_in(Rect2i(Vector2i.ZERO, size)):
+			var zone := map.zone_at(cell)
+			counts[zone] = counts.get(zone, 0) + 1
+			if zone == Biomes.Kind.LAKE and not map.is_water(cell):
+				check(false, "the lake is all water at %s" % cell)
+		for zone: int in [Biomes.Kind.WETLAND, Biomes.Kind.PLAIN, Biomes.Kind.FOREST, Biomes.Kind.PLATEAU, Biomes.Kind.SNOW]:
+			check(counts.get(zone, 0) > 300, "map %d has room for zone %s" % [map_seed, Biomes.NAMES[zone]])
+		check(map.zone_at(map.heart) == Biomes.Kind.PLAIN and map.level_at(map.heart) == 0 and map.is_plain(map.heart), "the village starts on the plain")
+		layouts[hash(map.to_data().zones)] = true
+	check(layouts.size() == 3, "every map is laid out differently")
+	var sim := Simulation.new(size, 4, true, true)
+	check(sim.world.to_data() == WorldMap.new(size, 4, true, true).to_data(), "the same number gives the same map")
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	var loaded := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(loaded.world.has_zones() and loaded.world.to_data() == sim.world.to_data(), "zones are saved")
+	var old := sim.to_data()
+	old.world.erase("zones")
+	check(not Simulation.from_data(old).world.has_zones(), "saves from before zones are one plain")
+	# โซนเป็นแค่หน้าตา วางทางได้ทุกโซน
+	for zone: int in [Biomes.Kind.WETLAND, Biomes.Kind.FOREST, Biomes.Kind.PLATEAU, Biomes.Kind.SNOW]:
+		var open := Town.cells_in(Rect2i(Vector2i.ZERO, size)).filter(func(cell: Vector2i) -> bool:
+			return sim.world.zone_at(cell) == zone and sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS and sim.town.check_road(cell) == Town.BuildError.OK)
+		check(not open.is_empty(), "a path can be laid in zone %s" % Biomes.NAMES[zone])
+	var soils := Soils.new(sim.town)
+	var snow := Town.cells_in(Rect2i(Vector2i.ZERO, size)).filter(func(cell: Vector2i) -> bool:
+		return Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(4)).all(func(near: Vector2i) -> bool: return sim.world.in_bounds(near) and sim.world.zone_at(near) == Biomes.Kind.SNOW))
+	check(not snow.is_empty() and is_equal_approx(soils.texture.get_image().get_pixelv(snow[0] + Vector2i.ONE * Soils.PAD).g, 1.0) if DisplayServer.get_name() != "headless" else true, "the picture knows the zones")
+
+
 func test_raising_and_lowering_land() -> void:
 	var sim := Simulation.new(Vector2i(64, 64), 1)
 	var town := sim.town

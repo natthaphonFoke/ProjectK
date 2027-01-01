@@ -2,7 +2,7 @@ extends Node
 ## ควบคุมเกมทั้งหมด: เวลา หน้าจอเมนู บันทึกและโหลด
 ## โหนด World เป็นภาพของเมือง เป็น 2D (view/world_2d.gd) หรือ 3D (view3d/world_3d.gd) ก็ได้
 
-const MAP_SIZE := Vector2i(64, 64)
+const MAP_SIZE := Vector2i(128, 128)
 const MAP_SEED := 1
 const TERRAIN_NAMES: Dictionary[int, String] = {
 	WorldMap.Terrain.GRASS: "ทุ่งหญ้า",
