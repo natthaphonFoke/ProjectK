@@ -89,6 +89,9 @@ func _used_cells() -> Dictionary[Vector2i, bool]:
 
 
 func _find_walls(used: Dictionary[Vector2i, bool]) -> Array[PackedVector2Array]:
+	# เกมที่มีแต่พื้นดินกับทาง ฝั่งเป็นธรรมชาติทั้งหมด แนวไม้จะได้ไม่พาดทับสะพาน
+	if _town.is_simple:
+		return []
 	var world := _town.world
 	# ขอบ (ช่องดิน, ทิศที่เป็นน้ำ) -> ก่อหรือไม่
 	var edges: Dictionary[Vector4i, bool] = {}

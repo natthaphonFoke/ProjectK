@@ -52,6 +52,8 @@ const BED_EVEN := 8
 const BED_STEEP := 0.72
 const BED_ROUNDS := 90
 const BED_EDGE := Vector2(0.10, 0.46)
+## ดินหัวสะพานต่ำกว่าพื้นไม้เท่านี้ ไม้จึงไม่จมดิน
+const UNDER_DECK := 0.05
 
 var top := 0.0
 ## เพิ่มทุกครั้งที่ความสูงเปลี่ยน และอายุของแต่ละแถบกว้าง AGE_AREA ช่อง (MarksView ใช้ดูว่าต้องคิดใหม่ไหม)
@@ -172,7 +174,8 @@ func level_roads() -> Array[Vector2i]:
 	var changed: Array[Vector2i] = []
 	if not _town.has_ramps:
 		return changed
-	var roads: Array[Vector2i] = _town.road_cells().filter(func(cell: Vector2i) -> bool: return not _town.is_water(cell))
+	# เกมที่มีแต่ทาง พื้นใต้สะพานเสมอกันทั้งช่อง ตลิ่งข้างๆ จึงไม่เกยแผ่นไม้
+	var roads: Array[Vector2i] = _town.road_cells().filter(func(cell: Vector2i) -> bool: return _town.is_simple or not _town.is_water(cell))
 	var key := hash([roads, age])
 	if key == _beds_key:
 		return changed
@@ -200,6 +203,11 @@ func level_roads() -> Array[Vector2i]:
 	return changed
 
 
+## พื้นสะพานเหนือช่องน้ำนี้สูงเท่าไร ท้องน้ำริมหาดยุบลงแต่สะพานไม่ยุบตาม
+func deck_level(cell: Vector2i) -> float:
+	return maxf(_land[(cell.y * STEPS + STEPS / 2) * _across + cell.x * STEPS + STEPS / 2], 0.0)
+
+
 func _find_beds(roads: Array[Vector2i]) -> Dictionary[Vector2i, float]:
 	var high: Dictionary[Vector2i, float] = {}
 	var held: Dictionary[Vector2i, bool] = {}
@@ -209,8 +217,19 @@ func _find_beds(roads: Array[Vector2i]) -> Dictionary[Vector2i, float]:
 		high[cell] = (_land[middle] * 2.0 + _land[middle - 1] + _land[middle + 1] + _land[middle - _across] + _land[middle + _across]) / 6.0
 	for cell in roads:
 		# หัวสะพานและในประตูกำแพงอยู่ที่เดิม
-		if _town.building_at(cell) or _town.is_gateway(cell) or Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return _town.is_water(cell + step) and _town.has_road(cell + step)):
+		if _town.is_water(cell):
 			held[cell] = true
+			high[cell] = deck_level(cell) - UNDER_DECK
+			continue
+		if _town.building_at(cell) or _town.is_gateway(cell):
+			held[cell] = true
+			continue
+		for step in Town.NEIGHBORS:
+			if _town.is_water(cell + step) and _town.has_road(cell + step):
+				held[cell] = true
+				# ทางลงมาเสมอพื้นสะพาน ตลิ่งสูงกลายเป็นบันไดถัดจากสะพานไป
+				if _town.is_simple:
+					high[cell] = deck_level(cell + step) - UNDER_DECK
 		for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
 			if high.has(cell + step):
 				pairs.append([cell, cell + step])
@@ -240,6 +259,24 @@ func _find_beds(roads: Array[Vector2i]) -> Dictionary[Vector2i, float]:
 	return high
 
 
+## จุดใต้แผ่นไม้หัวสะพานจนถึงกลางช่องบนฝั่ง สูงได้ไม่เกินนี้ ทางเริ่มขึ้นถัดจากแผ่นไม้
+func _under_sills(area: Rect2i) -> Dictionary[Vector2i, float]:
+	var found: Dictionary[Vector2i, float] = {}
+	if not _town.is_simple:
+		return found
+	for cell in _beds:
+		if not area.has_point(cell) or _town.is_water(cell):
+			continue
+		for step in Town.NEIGHBORS:
+			if not _beds.has(cell + step) or not _town.is_water(cell + step):
+				continue
+			var top := deck_level(cell + step) - UNDER_DECK
+			for out in STEPS / 2 + 1:
+				for side in range(-STEPS / 2, STEPS / 2 + 1):
+					found[cell * STEPS + Vector2i.ONE * (STEPS / 2) + step * out + Vector2i(step.y, step.x) * side] = top
+	return found
+
+
 ## ปรับพื้นใต้ทางให้เสมอกันเต็มความกว้าง แล้วลาดกลับไปหาพื้นเดิมข้างทาง ใต้อาคารไม่แตะ
 func _lay_beds(box: Rect2i) -> void:
 	if not _town.has_ramps:
@@ -258,6 +295,7 @@ func _lay_beds(box: Rect2i) -> void:
 	for cell in Town.cells_in(area):
 		if _town.building_at(cell) and not _beds.has(cell):
 			built[cell] = true
+	var sills := _under_sills(area)
 	var is_rock := false
 	for y in box.size.y:
 		for x in box.size.x:
@@ -272,7 +310,7 @@ func _lay_beds(box: Rect2i) -> void:
 			if not built.is_empty() and (built.has(cell) or built.has(last) or built.has(Vector2i(cell.x, last.y)) or built.has(Vector2i(last.x, cell.y))):
 				continue
 			var index := spot.y * _across + spot.x
-			_heights[index] = lerpf(_land[index], high[i] / share[i], much)
+			_heights[index] = minf(lerpf(_land[index], high[i] / share[i], much), sills.get(spot, INF))
 			if _crags[index * 2] > 0:
 				is_rock = true
 				_crags_shown[index * 2] = int(_crags[index * 2] * (1.0 - much))

@@ -10557,6 +10557,94 @@ func test_a_dirt_path_lies_between_banks_of_turf() -> void:
 	Grid3D.relief = old_relief
 
 
+## ทางข้ามน้ำ: ไม่มีแนวไม้กั้นน้ำพาดสะพาน แผ่นไม้ไม่จมน้ำหรือจมดิน
+func test_a_bridge_has_no_sea_wall_across_it() -> void:
+	var old_relief := Grid3D.relief
+	for is_simple: bool in [false, true]:
+		var sim := Simulation.new(Vector2i(32, 32), 5, false)
+		for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+			sim.world.set_terrain(cell, WorldMap.Terrain.WATER if cell.x in [14, 15] else WorldMap.Terrain.GRASS)
+		var town := sim.town
+		town.keeps_to_grid = true
+		town.has_ramps = true
+		town.is_simple = is_simple
+		town.stock.add(Goods.Kind.WOOD, 90)
+		town.stock.add(Goods.Kind.STONE, 90)
+		check(town.place_road(Town.cells_in(Rect2i(8, 20, 14, 1))), "a path over the water")
+		var shores := Shores.new(town)
+		check(shores.walls.is_empty() == is_simple, "sea walls only in the full game")
+		if not is_simple:
+			continue
+		Grid3D.relief = Relief.new(town, Soils.new(town), shores)
+		Grid3D.relief.level_roads()
+		var streets := StreetsView.new()
+		streets.setup(sim)
+		var count := 0
+		for piece: StringName in [&"s_deck_0", &"s_deck_1", &"s_sill"]:
+			for spot: Transform3D in streets._places.get(piece, []):
+				count += 1
+				check(spot.origin.y > -0.05, "%s is above the water: %.2f" % [piece, spot.origin.y])
+		check(count == 4, "two boards and a sill at each end: %d" % count)
+		for x: int in [13, 14, 15, 16]:
+			for side: float in [-0.4, 0.0, 0.4]:
+				check(Grid3D.height_at(Vector2(x, 20.0 + side)) < StreetsView.SINK, "no earth over the boards at %d: %.3f" % [x, Grid3D.height_at(Vector2(x, 20.0 + side))])
+		streets.free()
+	Grid3D.relief = old_relief
+
+
+## ทางชันเป็นบันได ขั้นเท่ากัน คนก้าวได้ ไม่มีดินโผล่ ทางราบไม่มีบันได
+func test_steep_paths_become_stairs() -> void:
+	var was_on := PathStairs.is_on
+	PathStairs.is_on = true
+	var sim := Simulation.new(Vector2i(64, 64), 5, false)
+	var town := sim.town
+	var world := sim.world
+	town.keeps_to_grid = true
+	town.has_ramps = true
+	town.is_simple = true
+	var old_relief := Grid3D.relief
+	Grid3D.relief = Relief.new(town, Soils.new(town))
+	# แนวที่ขึ้นสูงสุด แล้วเลี้ยวที่ปลาย
+	var path: Array[Vector2i] = []
+	var most := 0.0
+	for cell in Town.cells_in(Rect2i(8, 8, 40, 48)):
+		var line: Array[Vector2i] = []
+		for i in 9:
+			line.append(cell + Vector2i(i, 0))
+		line.append(cell + Vector2i(8, 1))
+		line.append(cell + Vector2i(8, 2))
+		if line.all(func(at: Vector2i) -> bool: return town.check_road(at) == Town.BuildError.OK and not town.can_clear(at) and not town.is_water(at)):
+			var rise := absf(Grid3D.height_at(Vector2(cell)) - Grid3D.height_at(Vector2(cell + Vector2i(6, 0))))
+			if rise > most:
+				most = rise
+				path = line
+	check(most > 1.0 and town.place_road(path, Streets.Way.PATH), "a path up a hill of %.1f" % most)
+	Grid3D.relief.level_roads()
+	var paving := PavingView.new()
+	paving.setup(sim)
+	paving.refresh()
+	var steps := 0
+	for group: Array in paving._flights.values():
+		for flight: PathStairs.Flight in group:
+			for k in flight.tops.size():
+				steps += 1
+				var before := flight.tops[k - 1] if k else Grid3D.height_at(flight.points[0])
+				check(flight.tops[k] - before > 0.06 and flight.tops[k] - before < 0.17, "a step one can climb: %.3f" % (flight.tops[k] - before))
+				check((flight.starts[k + 1] - flight.starts[k]) * PathStairs.FINE * Grid3D.CELL > 0.15, "with room for a foot")
+				var middle := flight.spot((flight.starts[k] + flight.starts[k + 1]) / 2.0)
+				check(Grid3D.height_at(middle) <= flight.tops[k], "no earth above the step")
+				check(is_equal_approx(Grid3D.stand(middle).y, flight.tops[k]), "people stand on it")
+	check(steps >= 6, "stairs: %d steps" % steps)
+	paving.clear()
+	check(Grid3D.flights.is_empty(), "and nobody climbs stairs that are gone")
+	# ทางราบ
+	Grid3D.relief = null
+	check(PathStairs.flights_of(PackedVector2Array([Vector2(4, 4), Vector2(14, 4)])).is_empty(), "a level path has none")
+	PathStairs.is_on = was_on
+	paving.free()
+	Grid3D.relief = old_relief
+
+
 ## ทางที่กำลังลากบอกเฉพาะช่องที่จะเปลี่ยนจริง ช่องที่วางไม่ได้เป็นแผ่นแดง
 func test_the_road_preview_is_the_road_itself() -> void:
 	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)

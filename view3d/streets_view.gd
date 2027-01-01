@@ -131,7 +131,15 @@ func _mesh_for(piece: StringName) -> Mesh:
 
 
 func _add(piece: StringName, cell: Vector2, yaw := 0.0, height := SINK, size := 1.0) -> void:
-	_places.get_or_add(piece, []).append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size), (Grid3D.to_water(cell) + Vector3.UP * (height - GroundView.WATER_HEIGHT) if height < SINK - 0.2 else Grid3D.to_world(cell) + Vector3.UP * height)))
+	_places.get_or_add(piece, []).append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size), (Grid3D.to_water(cell) + Vector3.UP * (height - GroundView.WATER_HEIGHT) if height < SINK - 0.2 else _floor(cell) + Vector3.UP * height)))
+
+
+## พื้นของช่องนี้ ท้องน้ำริมหาดยุบลง แต่สะพานไม่ยุบตาม
+func _floor(cell: Vector2) -> Vector3:
+	var spot := Grid3D.to_world(cell)
+	if _sim.town.is_water(Vector2i(cell.round())):
+		spot.y = maxf(spot.y, 0.0)
+	return spot
 
 
 ## ชิ้นที่ยืนริมด้าน +X ของโมเดล หันให้อยู่ด้าน step

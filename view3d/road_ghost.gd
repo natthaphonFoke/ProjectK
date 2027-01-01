@@ -45,7 +45,7 @@ func show_plan(plan: Dictionary[Vector2i, int], shape: RoadShape) -> void:
 func _deck(cell: Vector2i, shape: RoadShape) -> void:
 	var is_across := shape.has(cell + Vector2i.LEFT) or shape.has(cell + Vector2i.RIGHT)
 	var turn := PI / 2.0 if is_across and not (shape.has(cell + Vector2i.UP) and shape.has(cell + Vector2i.DOWN)) else 0.0
-	_add(StreetsView.mesh_of(&"s_deck_0"), Transform3D(Basis(Vector3.UP, turn), Grid3D.to_world(cell) + Vector3.UP * StreetsView.SINK))
+	_add(StreetsView.mesh_of(&"s_deck_0"), Transform3D(Basis(Vector3.UP, turn), Grid3D.to_water(cell) + Vector3.UP * (StreetsView.SINK - GroundView.WATER_HEIGHT)))
 
 
 func _add(mesh: Mesh, place: Transform3D) -> void:

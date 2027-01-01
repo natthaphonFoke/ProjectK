@@ -19,6 +19,8 @@ const VERGE_LIGHT := Color(0.70, 1.42, 0.30)
 
 var _sim: Simulation
 var _patches: Dictionary[String, MeshInstance3D] = {}
+## บันไดของแต่ละผืน
+var _flights: Dictionary[String, Array] = {}
 ## ผืนที่แต่ละเส้นอยู่
 var _patch_at: Dictionary[RoadLine, MeshInstance3D] = {}
 var _grid_lines: Array[RoadLine] = []
@@ -38,6 +40,8 @@ func clear() -> void:
 		if patch:
 			patch.queue_free()
 	_patches.clear()
+	_flights.clear()
+	Grid3D.flights.clear()
 
 
 ## เรียกเมื่อเมืองเปลี่ยน ปูใหม่เฉพาะผืนที่เส้น ของข้างๆ หรือทางที่ทับเปลี่ยน
@@ -76,6 +80,19 @@ func refresh() -> void:
 			if _patches[key]:
 				_patches[key].queue_free()
 			_patches.erase(key)
+			_flights.erase(key)
+	_tell_flights()
+
+
+## บอกคนเดินว่าช่องไหนมีขั้นบันได
+func _tell_flights() -> void:
+	Grid3D.flights.clear()
+	for key in _flights:
+		for flight: PathStairs.Flight in _flights[key]:
+			for point in flight.points:
+				var here: Array = Grid3D.flights.get_or_add(Vector2i(point.round()), [])
+				if flight not in here:
+					here.append(flight)
 
 
 static func _is_dirt(line: RoadLine) -> bool:
@@ -91,16 +108,19 @@ func _refresh_dirt(line: RoadLine, all: Array[RoadLine], wanted: Dictionary[Stri
 	var key := str("dirt ", _name_of(line), near.map(_name_of), _blocks_in(line.box, group), _ground_under(line.points))
 	wanted[key] = true
 	if not _patches.has(key):
-		_patches[key] = _pave_dirt(line, near)
+		var flights := PathStairs.flights_of(DirtTurf.core(line, line in _grid_lines).points)
+		if flights:
+			_flights[key] = flights
+		_patches[key] = _pave_dirt(line, near, flights)
 	_patch_at[line] = _patches[key]
 
 
-func _pave_dirt(line: RoadLine, near: Array[RoadLine]) -> MeshInstance3D:
+func _pave_dirt(line: RoadLine, near: Array[RoadLine], flights: Array[PathStairs.Flight]) -> MeshInstance3D:
 	var dirt: Array[RoadLine] = []
 	var rest: Array[RoadLine] = []
 	for other in near:
 		(dirt if _is_dirt(other) else rest).append(DirtTurf.core(other, other in _grid_lines))
-	var turf := DirtTurf.new(DirtTurf.core(line, line in _grid_lines), dirt, rest, func(spot: Vector2) -> bool: return _is_joint(spot) or _is_blocked(spot), _is_square)
+	var turf := DirtTurf.new(DirtTurf.core(line, line in _grid_lines), dirt, rest, func(spot: Vector2) -> bool: return _is_joint(spot) or _is_blocked(spot), _is_square, func(spot: Vector2) -> bool: return flights.any(func(flight: PathStairs.Flight) -> bool: return flight.is_near(spot)))
 	var patch := _show(turf.mesh())
 	if patch == null:
 		return null
@@ -125,6 +145,14 @@ func _pave_dirt(line: RoadLine, near: Array[RoadLine]) -> MeshInstance3D:
 		blades.visibility_range_end = BLADES_SEEN
 		WaterMirror.hide_from(blades)
 		patch.add_child(blades)
+	var steps := PathStairs.build(flights, _is_square)
+	if steps:
+		var stairs := MeshInstance3D.new()
+		stairs.mesh = steps
+		stairs.material_override = BuildingModels.thing_material()
+		stairs.visibility_range_end = SEEN
+		WaterMirror.hide_from(stairs)
+		patch.add_child(stairs)
 	return patch
 
 

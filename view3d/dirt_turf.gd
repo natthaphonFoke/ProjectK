@@ -72,13 +72,13 @@ static func _is_turn_end(point: Vector2) -> bool:
 
 
 ## line กับ dirt กับ rest เป็นแนวจาก core() dirt คือทางดินเส้นอื่นที่อยู่ใกล้ rest คือทางแบบอื่น
-## is_blocked(จุด) คือของที่ขวาง is_square(จุด) คือกลางลานที่ดินเต็ม
-func _init(line: RoadLine, dirt: Array[RoadLine], rest: Array[RoadLine], is_blocked: Callable, is_square: Callable) -> void:
+## is_blocked(จุด) คือของที่ขวาง is_square(จุด) คือกลางลานที่ดินเต็ม is_stairs(จุด) คือบนบันได
+func _init(line: RoadLine, dirt: Array[RoadLine], rest: Array[RoadLine], is_blocked: Callable, is_square: Callable, is_stairs := func(_spot: Vector2) -> bool: return false) -> void:
 	_rng.seed = hash(line.points[0])
 	var around := PathArea.new(dirt, rest)
 	for rim in _rims(line, around, is_blocked, is_square):
 		_lay_rim(rim)
-	_lay_middle(line, dirt + rest, is_blocked, is_square)
+	_lay_middle(line, dirt + rest, func(spot: Vector2) -> bool: return is_stairs.call(spot) or is_blocked.call(spot), is_square)
 
 
 func mesh() -> ArrayMesh:
