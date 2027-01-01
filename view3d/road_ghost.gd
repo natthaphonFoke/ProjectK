@@ -35,9 +35,33 @@ func show_plan(plan: Dictionary[Vector2i, int], shape: RoadShape) -> void:
 			_deck(cell, shape)
 		elif Streets.look_of(plan[cell] as Streets.Way) == Streets.Way.BOARDS:
 			boards[cell] = true
+	if _town.is_simple:
+		_rail(plan, shape)
 	if not boards.is_empty():
 		for piece in Boardwalk.pieces_of(boards, shape, shape.has):
 			var mesh := Boardwalk.build(piece)
+			if mesh:
+				_add(mesh, Transform3D.IDENTITY)
+
+
+## ราวของสะพานที่แผนนี้ทำให้ข้ามถึงฝั่ง รวมช่วงที่มีอยู่แล้ว
+func _rail(plan: Dictionary[Vector2i, int], shape: RoadShape) -> void:
+	var done: Dictionary[Vector2i, bool] = {}
+	for first in plan:
+		if done.has(first) or not _town.is_water(first):
+			continue
+		var part: Array[Vector2i] = [first]
+		done[first] = true
+		var head := 0
+		while head < part.size():
+			for step in Town.NEIGHBORS:
+				var next := part[head] + step
+				if shape.has(next) and _town.is_water(next) and not done.has(next):
+					done[next] = true
+					part.append(next)
+			head += 1
+		if BridgeRails.is_crossing(part, shape.has, _town.is_water):
+			var mesh := BridgeRails.build(BridgeRails.runs_of(part, shape.has, _town.is_water, func(cell: Vector2i) -> float: return Grid3D.to_water(cell).y - GroundView.WATER_HEIGHT))
 			if mesh:
 				_add(mesh, Transform3D.IDENTITY)
 

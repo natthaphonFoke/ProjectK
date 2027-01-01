@@ -64,18 +64,25 @@ func refresh() -> void:
 	_tree_of.clear()
 	for child in get_children():
 		child.queue_free()
+	var railed: Dictionary[Vector2i, bool] = {}
+	for part in Streets.crossings(_sim.town, _sim.town.road_cells()):
+		if _has_rails(part):
+			for cell: Vector2i in part:
+				railed[cell] = true
 	for cell in _kinds:
 		# สะพานของทางที่ลากเองอยู่ใน BridgesView
 		if _sim.town.is_drawn(cell):
 			continue
 		match _kinds[cell]:
 			Streets.Kind.BRIDGE, Streets.Kind.STONE_BRIDGE, Streets.Kind.PIER:
-				_cross(cell)
+				_cross(cell, railed.has(cell))
 			Streets.Kind.QUAY, Streets.Kind.PLAZA:
 				_edge_water(cell)
 	for part in Streets.crossings(_sim.town, _sim.town.road_cells()):
 		if _sim.town.arranges_itself and _kinds[part[0]] == Streets.Kind.PIER:
 			_moor_boat(part)
+	if _sim.town.is_simple:
+		_rail_bridges()
 	for cell in _decks:
 		_walk(cell)
 	for cell in _things:
@@ -153,7 +160,7 @@ static func _to_front(step: Vector2i) -> float:
 
 
 ## ช่องเหนือน้ำ: พื้น ราว และรอยต่อกับฝั่ง
-func _cross(cell: Vector2i) -> void:
+func _cross(cell: Vector2i, has_rails: bool) -> void:
 	var town := _sim.town
 	var kind := _kinds[cell]
 	var is_stone := kind == Streets.Kind.STONE_BRIDGE
@@ -176,6 +183,8 @@ func _cross(cell: Vector2i) -> void:
 				_add(&"s_apron" if is_stone else &"s_sill", Vector2(cell), _to_front(step))
 			continue
 		sides.append(step)
+		if has_rails:
+			continue
 		if kind == Streets.Kind.PIER:
 			# ปลายท่าและช่องเว้นช่องมีเสาผูกเรือ
 			if town.is_water(next) and (posmod(cell.x + cell.y, 2) == 0):
@@ -186,6 +195,32 @@ func _cross(cell: Vector2i) -> void:
 		for side in sides:
 			for end in ends:
 				_add(&"s_post", Vector2(cell) + Vector2(side) * 0.505 + Vector2(end) * 0.585, 0.0)
+
+
+## ราวไม้ของสะพานที่มีทางขึ้นฝั่งอย่างน้อยสองทาง ปลายตันเป็นท่าเรือ มีแต่เสาผูกเรือ
+func _rail_bridges() -> void:
+	var town := _sim.town
+	var runs: Array[BridgeRails.Run] = []
+	for part in Streets.crossings(town, town.road_cells()):
+		var cells: Array[Vector2i] = []
+		cells.assign(part.filter(func(cell: Vector2i) -> bool: return not town.is_drawn(cell)))
+		if _has_rails(part):
+			runs.append_array(BridgeRails.runs_of(cells, town.has_road, town.is_water, func(cell: Vector2i) -> float: return _floor(Vector2(cell)).y))
+	var mesh := BridgeRails.build(runs)
+	if mesh == null:
+		return
+	var rails := MeshInstance3D.new()
+	rails.mesh = mesh
+	rails.material_override = BuildingModels.thing_material()
+	rails.visibility_range_end = SEEN
+	WaterMirror.hide_from(rails)
+	add_child(rails)
+
+
+func _has_rails(part: Array) -> bool:
+	var cells: Array[Vector2i] = []
+	cells.assign(part)
+	return _sim.town.is_simple and BridgeRails.is_crossing(cells, _sim.town.has_road, _sim.town.is_water)
 
 
 ## ซอยไม้ของย่านริมน้ำ มีราวเป็นช่วงๆ ด้านที่ติดน้ำ

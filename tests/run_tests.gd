@@ -10592,6 +10592,43 @@ func test_a_bridge_has_no_sea_wall_across_it() -> void:
 	Grid3D.relief = old_relief
 
 
+## ราวสองข้างต่อเนื่องตลอดสะพาน มุมชนกันพอดี ไม่ขวางทางที่มาต่อ ท่าเรือปลายตันไม่มีราว
+func test_bridges_have_rails_to_hold() -> void:
+	var water := func(cell: Vector2i) -> bool: return cell.x >= 10 and cell.x <= 16
+	var runs_for := func(roads: Array[Vector2i]) -> Array[BridgeRails.Run]:
+		var wet: Array[Vector2i] = roads.filter(water)
+		return BridgeRails.runs_of(wet, roads.has, water, func(_cell: Vector2i) -> float: return 0.0)
+	var straight := Town.cells_in(Rect2i(8, 5, 11, 1))
+	var runs: Array[BridgeRails.Run] = runs_for.call(straight)
+	check(runs.size() == 2 and runs.all(func(run: BridgeRails.Run) -> bool: return run.is_first and run.is_last and run.from.distance_to(run.to) > 7.4), "one long rail on each side, on to both banks")
+	check(BridgeRails.is_crossing(straight.filter(water), straight.has, water), "it is a bridge")
+	var pier := Town.cells_in(Rect2i(8, 5, 5, 1))
+	check(not BridgeRails.is_crossing(pier.filter(water), pier.has, water), "a pier is not")
+	# กว้างสองช่อง ไม่มีราวคั่นกลาง
+	check((runs_for.call(Town.cells_in(Rect2i(8, 5, 11, 2))) as Array).size() == 2, "a wide bridge has nothing down the middle")
+	# เลี้ยวกลางน้ำ ราวสองเส้นของแต่ละมุมเจอกัน
+	var bent := Town.cells_in(Rect2i(8, 5, 6, 1))
+	bent.append_array(Town.cells_in(Rect2i(13, 6, 1, 3)))
+	bent.append_array(Town.cells_in(Rect2i(14, 8, 5, 1)))
+	runs = runs_for.call(bent)
+	check(runs.size() == 6, "six rails round two bends: %d" % runs.size())
+	var tips: Array[Vector2] = []
+	for run in runs:
+		if not run.is_first:
+			tips.append(run.from)
+		if not run.is_last:
+			tips.append(run.to)
+	for i in tips.size():
+		var near := range(tips.size()).filter(func(k: int) -> bool: return k != i and tips[k].distance_to(tips[i]) < 0.01)
+		check(near.size() == 1, "the rails meet at %s" % tips[i])
+	for cell in bent:
+		for step in Town.NEIGHBORS:
+			if (cell + step) in bent:
+				var gate := Vector2(cell) + Vector2(step) * 0.5
+				check(runs.all(func(run: BridgeRails.Run) -> bool: return Geometry2D.get_closest_point_to_segment(gate, run.from, run.to).distance_to(gate) > 0.4), "the way is open at %s" % gate)
+	check(BridgeRails.build(runs) != null, "and it can be drawn")
+
+
 ## ทางชันเป็นบันได ขั้นเท่ากัน คนก้าวได้ ไม่มีดินโผล่ ทางราบไม่มีบันได
 func test_steep_paths_become_stairs() -> void:
 	var was_on := PathStairs.is_on
