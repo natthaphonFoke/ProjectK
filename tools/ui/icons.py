@@ -1234,6 +1234,21 @@ def _(c, name):
     c.box((0.02, 0, -0.005), (0.24, 0.90, 0.52), (72, 132, 196))
 
 
+@icon('card_take_down', thing=True)
+def _(c, name):
+    """ค้อนไขว้กับยางลบ: การ์ดรื้อถอนในสมุดก่อสร้าง"""
+    m = Matrix.Rotation(math.radians(45), 4, 'Z')
+    c.moves.append(m @ Matrix.Translation((-0.42, 0, 0.75)) @ Matrix.Rotation(math.radians(-24), 4, 'Y') @ Matrix.Translation((0, 0, -0.75)))
+    c.rod((0, 0, -0.16), (0, 0, 1.30), 0.085, WOOD)
+    c.box((-0.02, 0, 1.14), (0.74, 0.28, 0.30), STEEL)
+    c.moves.pop()
+    c.moves.append(m @ Matrix.Translation((0.66, 0, 0.52)) @ Matrix.Rotation(math.radians(-38), 4, 'Y'))
+    c.box((-0.25, 0, -0.17), (0.44, 0.36, 0.34), (240, 112, 120))
+    c.box((0.02, 0, -0.18), (0.12, 0.38, 0.36), (72, 132, 196))
+    c.box((0.26, 0, -0.17), (0.38, 0.36, 0.34), (252, 250, 244))
+    c.moves.pop()
+
+
 # ===== หน้าตาอารมณ์ และฤดู
 FACE = Matrix.Rotation(math.radians(45), 4, 'Z')
 MOODS = [(232, 92, 78), (244, 146, 74), (250, 200, 76), (184, 214, 82), (112, 202, 96)]

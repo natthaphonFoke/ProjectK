@@ -11,6 +11,20 @@ const TAB := Vector2(182.0, 35.0)
 const ITEM := Vector2(264.0, 62.0)
 const COLUMNS := 2
 const PAGE_HEIGHT := 334.0
+## การ์ดใหญ่ของ SimpleTown (T158 ตามภาพที่เจ้าของส่งมา) หน้าหนึ่งเห็นหกใบพอดี
+const CARD := Vector2(264.0, 136.0)
+const CARD_GAP := 10
+const CARD_PAGE := CARD.y * 3.0 + CARD_GAP * 2.0
+const CARD_EDGE := Color("e6ddd0")
+const BOOK_PAPER := Color("fdf9f2")
+const CHIP := Color("f4ece1")
+const TAG := Color("e8dbc8")
+const TAG_INK := Color("6b5038")
+const DANGER := Color("d9574a")
+const DANGER_FILL := Color("fdeeec")
+const DANGER_EDGE := Color("e3968d")
+## ป้ายมุมซ้ายบนของการ์ด
+const TAGS: Dictionary[StringName, String] = {BuildingTypes.HOMESTEAD: "ขนาด 3x3", BuildingTypes.VILLAGE_WELL: "ขนาด 2x2", BuildingTypes.LUMBER_CAMP: "ผลิตไม้", BuildingTypes.STONE_YARD: "ผลิตหิน", BuildingTypes.WAREHOUSE: "เก็บของ"}
 ## ที่ว่างข้างล่างสำหรับปุ่มใหญ่ (ModeBar)
 const ABOVE_BUTTON := 98.0
 ## หน้าที่เปิดครั้งแรก
@@ -140,8 +154,12 @@ class Item:
 	func _init(texture: Texture2D, title: String) -> void:
 		toggle_mode = true
 		focus_mode = Control.FOCUS_NONE
-		custom_minimum_size = ITEM
 		clip_contents = true
+		_lay_out(texture, title)
+
+
+	func _lay_out(texture: Texture2D, title: String) -> void:
+		custom_minimum_size = ITEM
 		add_theme_stylebox_override(&"normal", Kit.patch(Color("faf7f2"), 11))
 		add_theme_stylebox_override(&"disabled", Kit.patch(Color("f3f3f3"), 11))
 		var row := HBoxContainer.new()
@@ -181,6 +199,12 @@ class Item:
 			part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+	func show_price(cost: Dictionary, coins: int, stock: Stockpile, purse: int) -> void:
+		Kit.fill_price(price, cost, 12, coins, stock)
+		if coins > purse:
+			Kit.tint(price.get_child(1), Kit.BAD)
+
+
 	func set_locked(on: bool) -> void:
 		disabled = on
 		_lock.visible = on
@@ -191,6 +215,96 @@ class Item:
 
 	func _process(_delta: float) -> void:
 		modulate = Color(1.0, 0.86, 0.45).lerp(Color.WHITE, 0.5 + 0.5 * sin(Time.get_ticks_msec() / 180.0)) if is_pointed else Color.WHITE
+
+
+## การ์ดใหญ่ของ SimpleTown: ป้ายมุมซ้ายบน ภาพ ชื่อ ราคาเป็นเม็ด และคำอธิบาย เรียงกลาง
+class Card:
+	extends Item
+	var tag := Kit.label("", 12, TAG_INK)
+	var _corner := PanelContainer.new()
+
+
+	func _lay_out(texture: Texture2D, title: String) -> void:
+		custom_minimum_size = CARD
+		var column := VBoxContainer.new()
+		column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+		column.alignment = BoxContainer.ALIGNMENT_CENTER
+		column.add_theme_constant_override(&"separation", 2)
+		add_child(column)
+		picture = Kit.image(texture)
+		picture.custom_minimum_size = Vector2(96.0, 54.0)
+		picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		picture.add_child(_lock)
+		_lock.position = Vector2(58.0, 32.0)
+		_lock.hide()
+		name_label = Kit.label(title, 16)
+		name_label.add_theme_font_override(&"font", preload("res://assets/fonts/title.tres"))
+		price.add_theme_constant_override(&"separation", 5)
+		price.alignment = BoxContainer.ALIGNMENT_CENTER
+		line.clip_text = true
+		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		for words: Label in [name_label, line]:
+			words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		progress.hide()
+		for part: Control in [picture, name_label, price, line, progress]:
+			column.add_child(part)
+		_corner.position = Vector2(8.0, 8.0)
+		_corner.add_child(tag)
+		add_child(_corner)
+		# ไม่มีของต่อท้ายคำอธิบายในการ์ดแบบนี้
+		add_child(under)
+		under.hide()
+		for part: Control in [column, picture, _lock, name_label, price, line, progress, _corner, tag, under]:
+			part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dress("", false)
+
+
+	## is_danger คือการ์ดรื้อถอน สีแดงอ่อนทั้งใบ
+	func dress(text: String, is_danger: bool) -> void:
+		tag.text = text
+		_corner.visible = text != ""
+		_corner.add_theme_stylebox_override(&"panel", Kit.patch(DANGER if is_danger else TAG, 6, 7, 1))
+		Kit.tint(tag, Color.WHITE if is_danger else TAG_INK)
+		var fill := DANGER_FILL if is_danger else Color.WHITE
+		_frame([&"normal", &"disabled"], fill, DANGER_EDGE if is_danger else CARD_EDGE, 1)
+		_frame([&"hover"], Color("fbdfdb") if is_danger else Color("fffaf0"), DANGER if is_danger else Kit.RING, 2)
+		_frame([&"pressed", &"hover_pressed"], Kit.PICKED, Kit.RING, 2)
+
+
+	func _frame(states: Array[StringName], fill: Color, edge: Color, wide: int) -> void:
+		var box := Kit.patch(fill, 10)
+		box.set_border_width_all(wide)
+		box.border_color = edge
+		box.shadow_size = 2
+		box.shadow_offset = Vector2(0.0, 1.0)
+		box.shadow_color = Color(0.25, 0.16, 0.08, 0.10)
+		for state in states:
+			add_theme_stylebox_override(state, box)
+
+
+	func show_price(cost: Dictionary, coins: int, stock: Stockpile, purse: int) -> void:
+		for child in price.get_children():
+			price.remove_child(child)
+			child.free()
+		price.visible = coins > 0 or not cost.is_empty()
+		if coins > 0:
+			_add_chip(Kit.picture(&"coin"), coins, coins <= purse)
+		for kind: int in cost:
+			_add_chip(Kit.picture(Kit.GOODS[kind]), cost[kind], stock.amount(kind) >= cost[kind])
+
+
+	## ของไม่พอเป็นตัวเลขแดง
+	func _add_chip(texture: Texture2D, amount: int, is_enough: bool) -> void:
+		var chip := PanelContainer.new()
+		chip.add_theme_stylebox_override(&"panel", Kit.patch(CHIP, 7, 7, 1))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override(&"separation", 4)
+		chip.add_child(row)
+		row.add_child(Kit.image(texture, 17.0))
+		row.add_child(Kit.label(str(amount), 14, Kit.INK if is_enough else Kit.BAD))
+		for part: Control in [chip, row, row.get_child(0), row.get_child(1)]:
+			part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		price.add_child(chip)
 
 
 ## ของในเมืองเปลี่ยนแล้วแต่รายการยังไม่ได้เขียนใหม่
@@ -264,10 +378,18 @@ func _create_book() -> void:
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override(&"separation", 2)
 	var shelf := PanelContainer.new()
-	shelf.add_theme_stylebox_override(&"panel", Kit.patch(TAB_FILL, 11, 5, 5))
+	var board := Kit.patch(TAB_FILL, 11, 5, 5)
+	if _controller.sim.simple:
+		board.set_border_width_all(1)
+		board.border_color = CARD_EDGE
+		var paper := _book.get_theme_stylebox(&"panel", &"WindowPanel").duplicate() as StyleBoxFlat
+		if paper:
+			paper.bg_color = BOOK_PAPER
+			_book.add_theme_stylebox_override(&"panel", paper)
+	shelf.add_theme_stylebox_override(&"panel", board)
 	shelf.add_child(side)
 	body.add_child(shelf)
-	_scroll.custom_minimum_size = Vector2(ITEM.x * COLUMNS + 22.0, PAGE_HEIGHT)
+	_scroll.custom_minimum_size = Vector2(CARD.x * COLUMNS + CARD_GAP, CARD_PAGE) if _controller.sim.simple else Vector2(ITEM.x * COLUMNS + 22.0, PAGE_HEIGHT)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(_scroll)
 	var pages := VBoxContainer.new()
@@ -333,14 +455,14 @@ func roads() -> Array[int]:
 func _add_choices(pages: Control, index: int) -> void:
 	var page := GridContainer.new()
 	page.columns = COLUMNS
-	page.add_theme_constant_override(&"h_separation", 6)
-	page.add_theme_constant_override(&"v_separation", 6)
+	for way: StringName in [&"h_separation", &"v_separation"]:
+		page.add_theme_constant_override(way, CARD_GAP if _controller.sim.simple else 6)
 	pages.add_child(page)
 	_pages.append(page)
 	var members: Array[Item] = []
 	if index == 0:
 		for i: int in roads():
-			var road := Item.new(Kit.picture("card_road_%d" % i), ROAD_NAMES[i])
+			var road := _new_item(Kit.picture("card_road_%d" % i), ROAD_NAMES[i], "ทางเดิน")
 			road.tool = BuildController.Tool.ROAD
 			road.choice = i
 			members.append(_add_card(page, road))
@@ -349,13 +471,25 @@ func _add_choices(pages: Control, index: int) -> void:
 		# ปราสาทเป็นของเมืองใหญ่เมืองอื่น เมืองเก่าที่เริ่มสร้างไว้แล้วยังเห็นอยู่
 		if is_type and item == BuildingTypes.CASTLE and _controller.sim.eras.is_endless and _controller.sim.eras.castle() == null:
 			continue
-		var card := Item.new(Kit.picture("card_" + (item if is_type else TOOL_PICTURES[item])), _name_of(item) if is_type else _tool_name(item))
+		var is_danger: bool = not is_type and item == BuildController.Tool.DEMOLISH
+		var picture: String = item if is_type else "take_down" if is_danger and _controller.sim.simple else TOOL_PICTURES[item]
+		var tag: String = TAGS.get(item, "") if is_type else "เครื่องมือ"
+		var card := _new_item(Kit.picture("card_" + picture), _name_of(item) if is_type else _tool_name(item), tag, is_danger)
 		card.tool = item if not is_type else BuildController.Tool.DECOR if Decor.NAMES.has(item) else BuildController.Tool.BUILDING
 		card.type = item if is_type else &""
 		if card.type in Crops.GROWERS:
 			card.under.add_child(Kit.seasons([true, true, true, false]))
 		members.append(_add_card(page, card))
 	_members.append(members)
+
+
+## SimpleTown ใช้การ์ดใหญ่ เกมเต็มมีของหลายสิบอย่างจึงใช้แถวเล็กแบบเดิม
+func _new_item(texture: Texture2D, title: String, tag: String, is_danger := false) -> Item:
+	if not _controller.sim.simple:
+		return Item.new(texture, title)
+	var card := Card.new(texture, title)
+	card.dress(tag, is_danger)
+	return card
 
 
 func _add_card(page: Control, card: Item) -> Item:
@@ -429,7 +563,7 @@ func _process(_delta: float) -> void:
 func _tool_name(tool: BuildController.Tool) -> String:
 	if _controller.sim.simple and tool == BuildController.Tool.HOMES:
 		return "สร้างบ้าน"
-	return "รื้อ" if _takes_plots() and tool == BuildController.Tool.DEMOLISH else TOOL_NAMES.get(tool, "")
+	return "รื้อถอน" if _takes_plots() and tool == BuildController.Tool.DEMOLISH else TOOL_NAMES.get(tool, "")
 
 
 ## เครื่องมือรื้อของเมืองนี้ใช้กับแปลงบ้านและบ่อน้ำด้วยไหม
@@ -585,9 +719,7 @@ func _fill(card: Item) -> void:
 			note = gate if gate else "เปิดหลังค่ายเป็นหมู่บ้าน" if _controller.town.is_camp and era == 0 else "สร้างได้เมื่อเป็น%s" % Eras.NAMES[era]
 	card.set_locked(is_locked)
 	if not is_locked:
-		Kit.fill_price(card.price, cost, 12, coins, _controller.town.stock)
-		if coins > _controller.sim.trade.coins:
-			Kit.tint(card.price.get_child(1), Kit.BAD)
+		card.show_price(cost, coins, _controller.town.stock, _controller.sim.trade.coins)
 	var words := PackedStringArray([name])
 	if not cost.is_empty():
 		words[0] += "  %s%s" % ["เริ่มที่ " if card.tool == BuildController.Tool.HOMES else "ช่องละ " if BuildController.LAND_WORKS.has(card.tool) else "", Goods.describe(cost)]

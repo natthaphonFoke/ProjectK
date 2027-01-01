@@ -1,0 +1,7 @@
+#!/bin/bash
+# ถ่ายหน้าจอ UI จากเกมจริง: bash tools/shots/ui.sh <โฟลเดอร์> <หน้า,หน้า,หน้า> [ขนาดจอ]     POOR=1 คือของไม่พอ
+# หน้า: book1 book2 (หมวดของสมุดก่อสร้าง) place (กำลังวาง) plot (การ์ดโรง) help save settings none
+cd "$(dirname "$0")/../.." || exit 1
+mkdir -p "$1"; SIZE=${3:-1600x900}
+OUT=$(realpath "$1") PAGES=$2 timeout 110 xvfb-run -a -s "-screen 0 ${SIZE}x24" godot --path . --audio-driver Dummy --rendering-driver opengl3 \
+	--fixed-fps 60 --resolution "$SIZE" --script res://tools/shots/ui.gd 2>&1 | grep -E "^shot|SCRIPT|at:.*gd:" | head -20

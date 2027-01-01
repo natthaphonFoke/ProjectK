@@ -11306,6 +11306,40 @@ func test_only_dirt_paths_are_on_the_menu() -> void:
 	build.free()
 
 
+## สมุดก่อสร้างแบบการ์ดใหญ่: ป้าย ชื่อ ราคาเป็นเม็ด ของไม่พอเป็นเลขแดง และทั้งหน้าไม่ล้นจอ 1280x720
+func test_the_book_shows_big_cards() -> void:
+	var old_works := SimpleTown.has_works
+	SimpleTown.has_works = true
+	var build := BuildController.new()
+	build.sim = Simulation.new(Vector2i(40, 40), 3, true, true)
+	build.sim.go_simple()
+	var stock := build.sim.town.stock
+	stock.take_out({Goods.Kind.WOOD: stock.amount(Goods.Kind.WOOD), Goods.Kind.STONE: stock.amount(Goods.Kind.STONE)} as Dictionary[int, int])
+	stock.add(Goods.Kind.WOOD, 30)
+	build.sim.trade.coins = 60
+	var bar := BuildBar.new()
+	bar.setup(build)
+	bar.show_group(1)
+	check(bar._members[1].size() == 6 and bar._members[1].all(func(item: BuildBar.Item) -> bool: return item is BuildBar.Card), "six big cards")
+	for card: BuildBar.Card in bar._members[1]:
+		check(card.tag.text != "" and card.name_label.text != "" and card.line.text != "", "%s says what it is" % card.name_label.text)
+		check(card.get_child(0).get_combined_minimum_size().y <= BuildBar.CARD.y - 12.0, "%s fits its card" % card.name_label.text)
+		var price := build.sim.town.works.price_of(card.type) if card.type else null
+		check(card.price.get_child_count() == (price.goods.size() + int(price.coins > 0) if price else 0), "%s has its price" % card.name_label.text)
+		# บ้านหลังแรกฟรีเมื่อของไม่พอ จึงไม่มีราคา
+		if price and price.coins > 0:
+			var numbers: Array = card.price.get_children().map(func(chip: Node) -> Label: return chip.get_child(0).get_child(1))
+			check(numbers[0].text == str(price.coins) and (numbers[0].get_theme_color(&"font_color") == Kit.BAD) == (price.coins > 60), "%s: coins" % card.type)
+			for i in price.goods.size():
+				var kind: int = price.goods.keys()[i]
+				check(numbers[i + 1].text == str(price.goods[kind]) and (numbers[i + 1].get_theme_color(&"font_color") == Kit.BAD) == (stock.amount(kind) < price.goods[kind]), "%s: goods" % card.type)
+	check(bar.get_combined_minimum_size().y <= 720.0 - 60.0, "the book leaves the purse in sight on a small screen: %s" % bar.get_combined_minimum_size())
+	check(ResourceLoader.exists("res://assets/ui/pictures/card_take_down.png"), "the picture for taking down")
+	bar.free()
+	build.free()
+	SimpleTown.has_works = old_works
+
+
 ## ทางดิน: ขอบหญ้านูนอยู่นอกเนื้อดินเท่านั้น ไม่กั้นทางแยก ลาน และที่ต่อกับทางแบบอื่น หญ้ากลางทางเว้นที่ให้สองคนสวนกัน
 func test_a_dirt_path_lies_between_banks_of_turf() -> void:
 	var sim := Simulation.new(Vector2i(32, 32), 5)
