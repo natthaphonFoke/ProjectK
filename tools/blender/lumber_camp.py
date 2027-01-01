@@ -1,16 +1,26 @@
 """ค่ายตัดไม้ 3x3 ช่อง (6x6 หน่วย) ตามภาพที่เจ้าของส่ง (T145): กระท่อมซุงหลังคาไม้แผ่นสีเขียวเก่า ระเบียงไม้มีบันได ปล่องไฟหิน
-กองซุงใหญ่ กองฟืน ตอไม้กับขวาน ม้าเลื่อย รถเข็น เกวียนกับม้า รั้วไม้ และหินขอบแปลง
+กองซุงใหญ่ กองฟืน ตอไม้กับขวาน ม้าเลื่อย รถเข็น เกวียน และรั้วไม้ (เจ้าของสั่งเอาหินขอบแปลงออก)
 รันจากโฟลเดอร์โปรเจค: python tools/blender/lumber_camp.py <ไฟล์ออก.glb>
 ชื่อชิ้นใช้กติกาเดียวกับ homestead.py (fence_ ground_ ยกตามพื้น จุด smoke ปากปล่องไฟ) หน้าค่ายหันไป -Y
-ช่องสี roof คือสีหลังคา เกมใส่สีเขียวให้ตอนวาด ม้าเป็นชิ้นแยกชื่อ horse"""
+ช่องสี roof คือสีหลังคา เกมใส่สีเขียวให้ตอนวาด"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import homestead
 from homestead import *
 
 FLOOR = .32
-ICO3 = dabs.ball_of(3)
 ROWS = 8
+# จุดกลางของชิ้นอยู่ต่ำกว่าพื้นเท่านี้ house.gdshader ย้อมเขียวใกล้จุดกลาง ไม้ที่เพิ่งตัดจึงไม่เขียว
+SINK = 1.1
+# หินสีเทาโทนเดียว เลขสุ่มคงที่ shader จึงไม่ย้อมบางก้อนเป็นฟ้าหรือส้ม
+_paint = House.face
+House.face = lambda h, pts, color, lights, norms, rnd=0.0, moves=0.0: _paint(h, pts, color, lights, norms, .42 if color == 'stone' else rnd, moves)
+
+
+def put(h, x, y, turn=0):
+    h.v = [(a, b, c + SINK) for a, b, c in h.v]
+    homestead.put(h, x, y, turn)
+    bpy.data.objects[h.name].location.z = -SINK
 
 
 class Cabin(Hut):
@@ -30,20 +40,18 @@ class Cabin(Hut):
     def log_walls(s):
         h, R = s.h, dabs.R
         W = h.sides(-s.a, s.a, -s.b, s.b, FLOOR)
-        r = (s.eave - FLOOR) / ROWS / 2
+        r = (s.eave - .10 - FLOOR) / ROWS / 2
         for k, w in enumerate(W):
             h.sheet(w, s.eave - FLOOR - .06, 'timber', (.32, .32), 1)
             for i in range(ROWS):
                 v = r * (2 * i + 1) + (r if k % 2 else 0)
-                if FLOOR + v + r > s.eave + .02:
-                    continue
                 e = .15 + R.uniform(-.025, .025)
                 # หัวไม้ท่อนบนต้องไม่ทะลุหลังคา
-                if FLOOR + v > s.eave - .16:
-                    e = .04 if k % 2 else .10
+                if i == ROWS - 1:
+                    e = -.06 if k % 2 else .10
                 tone, fat = R.uniform(.72, .92), r * R.uniform(1.02, 1.12)
                 a, b = w.at(-e, v), w.at(w.L + e, v)
-                h.limb([a, a.lerp(b, .5), b], [fat, fat * 1.03, fat], R.choice(['plank', 'timber', 'timber']), 9, tone)
+                h.limb([a, a.lerp(b, .5), b], [fat, fat * 1.03, fat], R.choice(['timber', 'dark', 'timber', 'dark', 'plank']), 9, tone)
                 for p, d in ((a, -w.d), (b, w.d)):
                     cut(h, p, d, fat, 9)
             if k % 2:
@@ -121,14 +129,14 @@ class Cabin(Hut):
     def porch(s, W):
         """ระเบียงหน้าบ้าน พื้นไม้แผ่น ราวกากบาท บันไดขวา ม้านั่ง และโคมข้างประตู"""
         h, R = s.h, dabs.R
-        x0, x1, y1, y0 = -s.a - .02, s.a + .02, -s.b - .06, -s.b - .92
+        x0, x1, y1, y0 = -s.a - .02, s.a + .02, -s.b - .06, -s.b - .82
         deck = FLOOR - .02
         x = x0
         while x < x1 - .01:
             w = min(R.uniform(.11, .15), x1 - x)
             w = x1 - x if x1 - x - w < .05 else w
             y = y0 - R.uniform(0, .035)
-            h.block((x + w / 2, (y + y1) / 2, deck - .05), (w - .012, y1 - y, .05), R.choice(['plank', 'grey', 'plank', 'dark']), 0, R.uniform(.84, 1.02))
+            h.block((x + w / 2, (y + y1) / 2, deck - .05), (w - .012, y1 - y, .05), R.choice(['plank', 'timber', 'plank', 'dark']), 0, R.uniform(.84, 1.02))
             x += w
         h.block(((x0 + x1) / 2, y0 + .05, deck - .17), (x1 - x0, .07, .12), 'timber', 0, .74)
         for x in (x0 + .05, x1 - .05):
@@ -155,11 +163,11 @@ class Cabin(Hut):
         rail((x1 - .05, y0 + .05), (x1 - .05, y1 - .05), True)
         for i in range(3):
             z = deck - .075 * (i + 1) - .03
-            h.block(((gate + x1) / 2 + .02, y0 - .10 - .17 * i, z), (x1 - gate - .10, .19, .045), R.choice(['plank', 'grey']), 0, R.uniform(.90, 1.02))
+            h.block(((gate + x1) / 2 + .02, y0 - .09 - .15 * i, z), (x1 - gate - .10, .17, .045), R.choice(['plank', 'timber']), 0, R.uniform(.90, 1.02))
         for x in (gate + .10, x1 - .06):
-            h.face([(x, y0, deck - .03), (x, y0, -.3), (x, y0 - .56, -.3), (x, y0 - .56, .06)], 'timber', .66, (-1, 0, 0))
-            h.face([(x + .05, y0, deck - .03), (x + .05, y0, -.3), (x + .05, y0 - .56, -.3), (x + .05, y0 - .56, .06)], 'timber', .66, (1, 0, 0))
-            h.face([(x, y0, deck - .03), (x + .05, y0, deck - .03), (x + .05, y0 - .56, .06), (x, y0 - .56, .06)], 'timber', .84, (0, -.4, 1))
+            h.face([(x, y0, deck - .03), (x, y0, -.3), (x, y0 - .48, -.3), (x, y0 - .48, .06)], 'timber', .66, (-1, 0, 0))
+            h.face([(x + .05, y0, deck - .03), (x + .05, y0, -.3), (x + .05, y0 - .48, -.3), (x + .05, y0 - .48, .06)], 'timber', .66, (1, 0, 0))
+            h.face([(x, y0, deck - .03), (x + .05, y0, deck - .03), (x + .05, y0 - .48, .06), (x, y0 - .48, .06)], 'timber', .84, (0, -.4, 1))
         # ม้านั่งใต้หน้าต่าง
         bx, by = s.a - .46, y1 - .14
         h.block((bx, by, deck + .17), (.62, .20, .04), 'plank', 0, .96)
@@ -203,7 +211,7 @@ def log(h, a, b, r, n=12, bark=(.58, .74), scars=0):
 def timber_pile(x, y, turn):
     """กองซุงใหญ่สี่ชั้น มีเสากันกลิ้ง"""
     h, R = House('timber_pile'), dabs.R
-    r, long = .175, 2.05
+    r, long = .165, 1.90
     for u in (-.62, .62):
         h.bar((u, -.78, .035), (u, .78, .035), .045, 'timber', .8, 6)
     for row, count in enumerate((4, 3, 2, 1)):
@@ -214,7 +222,7 @@ def timber_pile(x, y, turn):
             log(h, (-long / 2 + j, v, z), (long / 2 + j + R.uniform(-.05, .05), v, z), r * R.uniform(.95, 1.02), 14, scars=3)
     for u in (-.72, .72):
         for e in (-1, 1):
-            h.limb([(u, e * .80, -.25), (u, e * .78, .52), (u, e * .78, .56)], [.055, .050, .025], 'timber', 7, .82)
+            h.limb([(u, e * .75, -.25), (u, e * .73, .50), (u, e * .73, .54)], [.055, .050, .025], 'timber', 7, .82)
     put(h, x, y, turn)
 
 
@@ -241,10 +249,14 @@ def stump(x, y, turn):
     """ตอไม้ผ่าฟืนกับขวานปักอยู่ ฟืนผ่าซีกวางข้างๆ"""
     h, R = House('stump'), dabs.R
     log(h, (0, 0, -.12), (0, .001, .30), .21, 14)
-    h.limb([(.02, .03, .36), (-.20, -.02, .56), (-.42, -.05, .72)], [.019, .018, .022], 'plank', 6, 1.0)
-    h.face([(.00, -.01, .42), (.07, .02, .36), (.10, .03, .27), (.02, 0, .29), (-.03, -.02, .37)], 'iron', 1.05, (0, -1, .2), .5)
-    h.face([(.00, .05, .42), (.07, .05, .36), (.10, .03, .27), (.02, .05, .29), (-.03, .05, .37)], 'iron', .9, (0, 1, .2), .5)
-    h.face([(.00, -.01, .42), (.07, .02, .36), (.07, .05, .36), (.00, .05, .42)], 'slate', 1.1, (.5, 0, 1), .5)
+    # หัวขวานจมในตอ ด้ามชี้เฉียงขึ้น
+    b = Vector((.05, -.02, .405))
+    h.limb([b - Vector((.02, 0, .0)), b + Vector((-.26, -.05, .17)), b + Vector((-.50, -.09, .28))], [.017, .016, .021], 'plank', 6, 1.0)
+    for e in (-1, 1):
+        o = Vector((.10, 1, 0)).normalized() * e
+        h.face([b + o * .022 + Vector((-.045, 0, .035)), b + o * .022 + Vector((.05, 0, .045)), b + o * .004 + Vector((.075, 0, -.13)), b + o * .004 + Vector((-.055, 0, -.13))], 'slate', 1.05, o, .5)
+    o = Vector((.10, 1, 0)).normalized() * .022
+    h.face([b - o + Vector((-.045, 0, .035)), b - o + Vector((.05, 0, .045)), b + o + Vector((.05, 0, .045)), b + o + Vector((-.045, 0, .035))], 'iron', 1.1, Z, .5)
     for px, py, a, l in ((.38, -.16, .4, .30), (.44, .05, 1.3, .28), (-.30, -.30, 2.5, .30), (.10, -.42, .1, .28)):
         o, s2 = Vector((math.cos(a), math.sin(a), 0)) * l / 2, Vector((-math.sin(a), math.cos(a), 0)) * .07
         c = Vector((px, py, .01))
@@ -317,92 +329,14 @@ def handcart(x, y, turn):
 
 
 def wagon(x, y, turn):
-    """เกวียนบรรทุกไม้ คานลากยื่นไปทาง +x"""
+    """เกวียนบรรทุกไม้จอดไว้ คานลากวางกับพื้นทาง +x ไม่มีม้า (เจ้าของสั่ง)"""
     h, R = House('wagon'), dabs.R
     for e in (-.42, .42):
         wheel(h, -.05, e, .33, 8, .032)
     h.bar((-.05, -.43, .33), (-.05, .43, .33), .040, 'timber', .8, 7)
     tray(h, -.66, .56, .68, .42, .30, 3)
     for e in (-.21, .21):
-        h.bar((.50, e, .42), (1.72, e, .50), .026, 'plank', .94, 6)
-    put(h, x, y, turn)
-
-
-def grow(balls, fine, melt, most):
-    """หลอมลูกกลมเป็นผิวเรียบผืนเดียว แบบเดียวกับวัวและแกะใน herd.py"""
-    v, f = [], []
-    for c, r in balls:
-        b = len(v)
-        r = r if hasattr(r, '__len__') else (r, r, r)
-        v += [(c[0] + d.x * r[0], c[1] + d.y * r[1], c[2] + d.z * r[2]) for d in ICO3[0]]
-        f += [[b + i for i in q] for q in ICO3[1]]
-    me = bpy.data.meshes.new('skin')
-    me.from_pydata(v, [], f)
-    o = bpy.data.objects.new('skin', me)
-    bpy.context.scene.collection.objects.link(o)
-    m = o.modifiers.new('a', 'REMESH')
-    m.mode, m.voxel_size = 'VOXEL', fine
-    m = o.modifiers.new('b', 'SMOOTH')
-    m.factor, m.iterations = .5, melt
-    m = o.modifiers.new('c', 'DECIMATE')
-    m.ratio = 1
-    o.update_tag()
-    bpy.context.view_layer.update()
-    count = sum(len(p.vertices) - 2 for p in o.evaluated_get(bpy.context.evaluated_depsgraph_get()).data.polygons)
-    m.ratio = min(1, most / max(1, count))
-    bpy.context.view_layer.update()
-    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
-    out = [x.co.copy() for x in e.vertices], [x.normal.copy() for x in e.vertices], [list(p.vertices) for p in e.polygons]
-    bpy.data.objects.remove(o)
-    return out
-
-
-def rod(pts, radii):
-    out = []
-    for (p, r), (q, s) in zip(zip(pts, radii), list(zip(pts, radii))[1:]):
-        p, q = Vector(p), Vector(q)
-        n = max(1, int((q - p).length / (min(r, s) * .35)))
-        out += [(tuple(p.lerp(q, k / n)), r + (s - r) * k / n) for k in range(n)]
-    return out + [(tuple(pts[-1]), radii[-1])]
-
-
-def horse(x, y, turn):
-    """ม้าลากสีน้ำตาลแดง หันหน้าไปทาง +x ขาเข้ม แผงคอดำ มีปลอกคอลาก"""
-    h, R = House('horse'), dabs.R
-
-    def skin(made, color, low, high, gain=1.0):
-        v, n, f = made
-        for q in f:
-            mid = sum((v[i] for i in q), Vector()) / len(q)
-            h.face([v[i] for i in q], color(mid), [gain * max(.05, min(1.05, .66 + .32 * n[i].z + .16 * ((v[i].z - low) / (high - low) - .5))) for i in q], [n[i] for i in q], .42)
-    body = [((-.30, 0, .76), (.215, .165, .190)), ((-.10, 0, .74), (.24, .160, .178)), ((.14, 0, .74), (.22, .160, .185)), ((.28, 0, .78), (.155, .135, .175))]
-    body += rod([(.30, 0, .84), (.44, 0, 1.00), (.55, 0, 1.15)], [.135, .098, .080])
-    for e in (-.085, .085):
-        body += rod([(.28, e, .66), (.285, e, .40), (.28, e, .36), (.285, e, .12)], [.082, .050, .044, .036])
-        body += rod([(-.36, e, .70), (-.33, e, .50), (-.41, e, .36), (-.385, e, .12)], [.110, .066, .046, .037])
-    skin(grow(body, .020, 6, 2200), lambda p: 'dark' if p.z < .24 else 'door', .1, 1.1, 1.06)
-    head = rod([(.55, 0, 1.17), (.66, 0, 1.11), (.79, 0, .98)], [.083, .074, .052]) + [((.805, 0, .965), (.054, .050, .050)), ((.60, 0, 1.09), (.075, .058, .070))]
-    skin(grow(head, .015, 5, 700), lambda p: 'plaster' if abs(p.y) < .020 and .60 < p.x < .76 and p.z > 1.04 - (p.x - .66) * .6 else 'dark' if p.x > .80 else 'door', .9, 1.2, 1.06)
-    for e in (-1, 1):
-        h.limb([(.53, e * .045, 1.22), (.535, e * .058, 1.29), (.545, e * .055, 1.345)], [.026, .026, .004], 'door', 7, 1.0)
-        h.solid((.655, e * .066, 1.135), (.016, .010, .016), 'iron', lambda d: .5)
-        for px in (.285, -.385):
-            h.limb([(px, e * .085, .10), (px + .012, e * .085, 0)], [.040, .054], 'iron', 9, .66)
-    # แผงคอและหาง
-    for i in range(15):
-        t = i / 14
-        c = Vector((.24, 0, .97)).lerp(Vector((.545, 0, 1.27)), t) + Vector((-.030 * math.sin(math.pi * t) * -1, 0, 0))
-        h.limb([c + Vector((.01, 0, .01)), c + Vector((-.030, -.060, -.045)), c + Vector((-.040, -.095, -.135 - .03 * R.random()))], [.030, .030, .006], 'iron', 6, R.uniform(.55, .80))
-    h.limb([(.55, 0, 1.27), (.63, -.005, 1.235), (.675, -.01, 1.17)], [.028, .024, .005], 'iron', 6, .7)
-    for o in (-.028, 0, .028):
-        h.limb([(-.48, o * .5, .84), (-.57, o, .76), (-.585, o * 1.3, .55), (-.565, o * .8, .36)], [.026, .040, .038, .006], 'iron', 7, R.uniform(.56, .74))
-    # ปลอกคอกับสายลาก
-    ring = [Vector((.335 + .085 * math.sin(TAU * k / 14), .155 * math.cos(TAU * k / 14), .83 + .185 * math.sin(TAU * k / 14))) for k in range(15)]
-    h.limb(ring, [.030] * 15, 'timber', 7, .78)
-    h.limb([Vector((-.03, .172 * math.cos(TAU * k / 14), .74 + .194 * math.sin(TAU * k / 14))) for k in range(15)], [.014] * 15, 'timber', 5, .6)
-    for e in (-1, 1):
-        h.bar((.33, e * .165, .80), (-.03, e * .182, .70), .012, 'timber', .6, 5)
-        h.bar((-.03, e * .182, .70), (-.72, e * .20, .52), .012, 'timber', .6, 5)
+        h.bar((.50, e, .42), (1.62, e * .92, .03), .026, 'plank', .94, 6)
     put(h, x, y, turn)
 
 
@@ -416,23 +350,6 @@ def crates(x, y, turn):
     put(h, x, y, turn)
 
 
-def edging(gates):
-    """หินก้อนเตี้ยเรียงขอบแปลง เว้นช่องทางเข้า gates คือ (ด้าน เริ่ม จบ) ด้าน 0 หน้า 1 ขวา 2 หลัง 3 ซ้าย"""
-    h, R = House('ground_edging'), dabs.R
-    h.soft = True
-    far = 2.86
-    for k in range(4):
-        m = Matrix.Rotation(TAU * k / 4, 3, 'Z')
-        u = -far - .07
-        while u < far - .07:
-            w = R.uniform(.26, .42)
-            if not any(side == k and lo < u + w / 2 < hi for side, lo, hi in gates):
-                c = m @ Vector((u + w / 2, -far, -.10))
-                h.block(c, (w - .025, .17 + R.uniform(-.015, .015), .21 + R.uniform(-.02, .025)), 'stone', TAU * k / 4 + R.uniform(-.03, .03), R.uniform(.84, 1.02))
-            u += w
-    h.done()
-
-
 def litter(spots):
     """เศษไม้และขี้เลื่อยรอบที่ผ่าฟืน"""
     h, R = House('ground_chips'), dabs.R
@@ -441,7 +358,7 @@ def litter(spots):
             a, d = R.random() * TAU, far * math.sqrt(R.random())
             c, t, l, w = Vector((x + d * math.cos(a), y + d * math.sin(a) * .8, .018)), R.random() * TAU, R.uniform(.035, .09), R.uniform(.018, .035)
             o, s = Vector((math.cos(t), math.sin(t), R.uniform(-.1, .1))) * l, Vector((-math.sin(t), math.cos(t), 0)) * w
-            h.face([c - o - s, c + o - s * .7, c + o * .9 + s, c - o * .8 + s], R.choice(['sand', 'hay', 'sand', 'plank']), R.uniform(.88, 1.06), Z, .42)
+            h.face([c - o - s, c + o - s * .7, c + o * .9 + s, c - o * .8 + s], R.choice(['sand', 'sand', 'sand', 'plank']), R.uniform(.88, 1.06), Z, .42)
     h.done()
 
 
@@ -475,24 +392,24 @@ def camp():
         h.slab(W[0], u - .26, u + .20, v - .025, v + .025, .035, .050, 'iron', .9)
     h.solid(W[0].at(u + .19, .48, .06), .026, 'gold')
     for k, q in ((0, 1.92), (1, .92), (2, .70), (2, 1.95)):
-        opening(h, W[k], q, .46, .36, .38) if k else pane(h, W[k], q, .50, .44, .40)
+        pane(h, W[k], q, .44 if k else .50, .44, .40)
     s.porch(W)
+    h.v = [(x, y, z + SINK) for x, y, z in h.v]
     s.place(-.50, 1.42, 0)
-    timber_pile(1.50, -1.62, 14)
-    firewood(-1.62, -1.86, 12)
-    stump(-.72, -1.02, 12)
-    sawhorse(.10, -1.12, 62)
-    handcart(-2.14, -.62, 128)
-    wagon(2.06, 1.72, -90)
-    horse(2.06, .22, -90)
+    bpy.data.objects[h.name].location.z = -SINK
+    timber_pile(1.60, -1.50, 8)
+    firewood(-1.66, -1.96, 8)
+    stump(-.98, -.92, 12)
+    sawhorse(-.10, -1.38, 24)
+    handcart(-2.12, -.50, -52)
+    wagon(2.00, 1.42, -86)
     crates(1.16, 1.72, 0)
     bush('bush_a', -2.36, .62, .20)
     bush('bush_b', -2.30, 2.16, .24)
     fence('fence_left', [(-2.62, -.05), (-2.62, -2.58), (-.62, -2.58)])
     fence('fence_right', [(.62, -2.58), (2.62, -2.58), (2.62, -.55)])
     fence('fence_back', [(2.62, 1.55), (2.62, 2.66), (1.20, 2.66)])
-    edging([(0, -.62, .62)])
-    litter([(-.72, -1.15, .75, 46), (.12, -1.15, .55, 34), (-1.3, -2.25, .5, 12), (1.2, -.75, .6, 10)])
+    litter([(-.90, -1.10, .60, 40), (-.05, -1.45, .55, 40), (-1.3, -2.25, .5, 12), (1.2, -.75, .6, 10)])
 
 
 def pane(h, w, u, v, a, b):
