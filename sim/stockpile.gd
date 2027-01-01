@@ -156,9 +156,14 @@ func deliver(kind: Goods.Kind, count: int) -> int:
 
 ## ส่วนที่ยังขาด ว่างเปล่าถ้าของพอ
 func missing(cost: Dictionary[int, int]) -> Dictionary[int, int]:
-	var lacking: Dictionary[int, int] = {}
 	if is_endless:
-		return lacking
+		return {}
+	return lacks(cost)
+
+
+## ส่วนที่ยังขาดจากของที่มีจริง แม้ในเมืองที่ทางเดินฟรี (PlotWorks)
+func lacks(cost: Dictionary[int, int]) -> Dictionary[int, int]:
+	var lacking: Dictionary[int, int] = {}
 	for kind in cost:
 		if _amounts[kind] < cost[kind]:
 			lacking[kind] = cost[kind] - _amounts[kind]
@@ -169,13 +174,24 @@ func missing(cost: Dictionary[int, int]) -> Dictionary[int, int]:
 func spend(cost: Dictionary[int, int]) -> bool:
 	if not missing(cost).is_empty():
 		return false
-	if is_endless:
-		return true
+	if not is_endless:
+		take_out(cost)
+	return true
+
+
+## เอาของออกจากคลังจริง ผู้เรียกตรวจแล้วว่าพอ
+func take_out(cost: Dictionary[int, int]) -> void:
 	for kind in cost:
 		_amounts[kind] -= cost[kind]
 		_went[kind] = _went.get(kind, 0) + cost[kind]
 	_after_change()
-	return true
+
+
+## ตั้งของตั้งต้นใหม่ ชนิดที่ไม่มีในนี้เป็นศูนย์
+func set_amounts(start: Dictionary[int, int]) -> void:
+	for kind in _amounts:
+		_amounts[kind] = start.get(kind, 0)
+	_after_change()
 
 
 ## ได้มาวันละเท่าไร นับจากเมื่อวาน วันแรกนับเท่าที่ผ่านมาของวันนี้

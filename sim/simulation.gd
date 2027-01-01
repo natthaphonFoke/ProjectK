@@ -383,6 +383,7 @@ func go_simple() -> void:
 	pathfinder.feels_ways = true
 	pathfinder.walks_free = true
 	pathfinder.rebuild(town)
+	simple.open_works()
 	ticks = roundi((SimpleTown.HOUR - START_HOUR) / 24.0 * DAY_SECONDS / STEP)
 	memories.now = ticks
 
@@ -709,7 +710,7 @@ func to_data() -> Dictionary:
 		"festival": festival.to_data(), "stories": stories.to_data(), "eras": eras.to_data(), "siege": siege.to_data(),
 		"requests": requests.to_data(), "ruins": ruins.to_data(), "wages": wages.to_data(), "works": works.to_data(),
 		"packs": packs.to_data(), "ramparts": ramparts.to_data(), "groundwork": groundwork.to_data(), "initiatives": initiatives.to_data(), "notices": notices.to_data(), "fitness": fitness.to_data(), "potions": potions.to_data(), "medicine": medicine.to_data(), "unlocks": unlocks.to_data(), "guild": guild.to_data(), "duels": duels.to_data(), "fog": fog.to_data(), "market": market.to_data(), "leases": leases.to_data(), "shops": shops.to_data(), "obsession": obsession.enabled, "freelance": minds.is_freelance, "exodus": exodus.to_data(), "pollution": pollution.to_data(), "sickness": sickness.to_data(), "fires": fires.to_data(), "shifts": shifts.to_data(), "discipline": discipline.to_data(), "sagas": sagas.to_data(),
-		"simple_seconds": simple.seconds if simple else 0.0,
+		"simple_seconds": simple.seconds if simple else 0.0, "plot_works": simple.works.to_data() if simple and simple.works else {},
 		"rng_seed": _rng.seed, "rng_state": _rng.state,
 	}
 
@@ -798,6 +799,8 @@ static func from_data(data: Dictionary) -> Simulation:
 	if sim.town.is_simple:
 		sim.simple = SimpleTown.new(sim)
 		sim.simple.seconds = data.simple_seconds
+		if not data.get("plot_works", {}).is_empty():
+			sim.simple.open_works(data.plot_works)
 	# การสร้างเมืองใช้เลขสุ่มไปแล้ว จึงตั้งกลับเป็นลำดับสุดท้าย
 	sim._rng.seed = data.rng_seed
 	sim._rng.state = data.rng_state
@@ -1178,6 +1181,14 @@ func _catch_up() -> void:
 
 func _on_terrain_changed(cell: Vector2i) -> void:
 	if town.is_clearing:
+		return
+	if simple and not SimpleTown.has_people:
+		# ระบบของเกมเต็มไม่ได้เดินอยู่ ไม่ต้องคิดใหม่ทุกครั้งที่ตัดต้นไม้
+		if world.terrain_at(cell) == WorldMap.Terrain.GRASS:
+			regrowth.note_cut(cell, simple.clock())
+		clearing.forget()
+		town.open_waiting(cell)
+		simple.strollers.land_changed()
 		return
 	pathfinder.refresh_cost(town, cell)
 	if world.terrain_at(cell) == WorldMap.Terrain.GRASS:

@@ -9,7 +9,7 @@ signal decor_removed(type: StringName)
 
 enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE, NOT_CLOSE, NO_COINS, NO_SHORE, TOO_STEEP, IN_FOG, NO_ROOM }
 enum UpgradeError { OK, NOT_HOME, ALREADY_FINE, NO_TAVERN, CANT_AFFORD, TOO_EARLY }
-enum ImproveError {OK, NOT_A_WORKPLACE, FINISHED, NO_ROOM}
+enum ImproveError {OK, NOT_A_WORKPLACE, FINISHED, NO_ROOM, BUSY, CANT_AFFORD, NO_COINS}
 
 const NOWHERE := Vector2i(-1, -1)
 ## ช่องที่กลางช่องห่างกำแพงของอาคารที่วางอิสระไม่เกินนี้คือช่องติดอาคาร
@@ -132,6 +132,11 @@ var is_simple := false:
 		stock.is_endless = on
 		quarter.is_fixed = on
 		_after_change()
+## เงิน ของ และเวลาสร้างของแปลง null คือวางแล้วเสร็จทันทีและฟรี (SimpleTown.has_works)
+var works: PlotWorks:
+	set(on):
+		works = on
+		_refresh_capacity()
 ## กำลังเก็บต้นไม้กับหินหลายช่องพร้อมกัน เมืองคิดใหม่ครั้งเดียวตอนจบ
 var is_clearing := false
 ## ช่องของไซต์ที่ยังมีต้นไม้ค้าง เดินเข้าไปโค่นได้จนกว่าจะโล่ง
@@ -579,6 +584,8 @@ func check_free(plan: Building) -> BuildError:
 		return BuildError.NO_ROOM
 	if error == BuildError.OK and not stock.missing(cost_of(plan, plan.level)).is_empty():
 		return BuildError.CANT_AFFORD
+	if error == BuildError.OK and works and plan.type in BuildingTypes.PLOTS:
+		return works.check(works.price_of(plan.type))
 	return error
 
 
@@ -674,7 +681,10 @@ func has_sites() -> bool:
 
 func finish(building: Building) -> void:
 	building.labor_left = 0.0
-	if building.is_rising:
+	if building.is_rising and building.type in BuildingTypes.PLOTS:
+		building.is_rising = false
+		building.tier += 1
+	elif building.is_rising:
 		building.is_rising = false
 		building.was_raised = true
 		building.is_urgent = false
@@ -701,7 +711,7 @@ func start_mending(building: Building, cost: Dictionary[int, int], labor: float)
 
 ## ไซต์ที่ยังไม่มีใครลงแรง ย้ายไปที่อื่นได้โดยไม่เสียของ
 func can_move_site(site: Building) -> bool:
-	return site != null and buildings.has(site.id) and site.type != BuildingTypes.RAMPART and not site.in_quarter and not site.is_rising and not site.is_done() and site.labor_left >= site.labor_total()
+	return site != null and buildings.has(site.id) and site.type not in BuildingTypes.PLOTS and site.type != BuildingTypes.RAMPART and not site.in_quarter and not site.is_rising and not site.is_done() and site.labor_left >= site.labor_total()
 
 
 ## วางไซต์นี้ที่ใหม่ได้ไหม ไม่นับตัวไซต์เองว่าขวาง
@@ -766,7 +776,7 @@ func place_building(type: StringName, origin: Vector2i, turned := -1, labor := 0
 	return _raise(building, building.cells(), labor)
 
 
-## แปลงบ้านหรือบ่อน้ำของ SimpleTown เสร็จทันที ต้นไม้กับหินตรงนั้นหายไปเลย คืน null ถ้าวางไม่ได้
+## แปลงของ SimpleTown จ่ายตอนวางแล้วรอสร้าง ไม่มี works คือเสร็จทันที ต้นไม้กับหินตรงนั้นหายไปเลย คืน null ถ้าวางไม่ได้
 func place_plot(type: StringName, origin: Vector2i, turned := -1) -> Building:
 	var plot := plan_building(type, origin, turned)
 	if check_free(plot) != BuildError.OK:
@@ -774,27 +784,43 @@ func place_plot(type: StringName, origin: Vector2i, turned := -1) -> Building:
 	for cell in plot.cells():
 		_waiting.erase(cell)
 	_clear_ground(plot.cells())
-	return _raise(plot, plot.cells(), 0.0)
+	if works == null:
+		return _raise(plot, plot.cells(), 0.0)
+	works.pay(plot, works.price_of(type))
+	return _raise(plot, plot.cells(), plot.labor_total())
 
 
 ## อัปเกรดโรงนี้ได้ไหม โรง 3x3 จากเซฟเก่าต้องขยายเป็น 4x4 ก่อน
 func check_improve(plot: Building) -> ImproveError:
 	if plot == null or not buildings.has(plot.id) or not BuildingTypes.PLOT_TIERS.has(plot.type):
 		return ImproveError.NOT_A_WORKPLACE
+	if not plot.is_done():
+		return ImproveError.BUSY
 	if plot.tier >= BuildingTypes.PLOT_TIERS[plot.type]:
 		return ImproveError.FINISHED
 	if is_old_size(plot) and wider_spot(plot, true) == NOWHERE:
 		return ImproveError.NO_ROOM
+	if works:
+		match works.check(works.price_of(plot.type, plot.tier + 1)):
+			BuildError.CANT_AFFORD:
+				return ImproveError.CANT_AFFORD
+			BuildError.NO_COINS:
+				return ImproveError.NO_COINS
 	return ImproveError.OK
 
 
-## โรงเลเวลถัดไปทันที ไม่ใช้ของ
+## เริ่มสร้างเลเวลถัดไป จ่ายตอนเริ่ม โรงเดิมยังใช้ได้ในนั่งร้าน ไม่มี works คือได้ทันทีและฟรี
 func improve(plot: Building) -> bool:
 	if check_improve(plot) != ImproveError.OK:
 		return false
 	if is_old_size(plot):
 		_widen(plot, wider_spot(plot, true))
-	plot.tier += 1
+	if works:
+		works.pay(plot, works.price_of(plot.type, plot.tier + 1))
+		plot.is_rising = true
+		plot.labor_left = plot.labor_total()
+	else:
+		plot.tier += 1
 	_after_change()
 	return true
 
@@ -847,7 +873,7 @@ func _widen(plot: Building, at: Vector2i) -> void:
 func _raise(building: Building, moved: Array[Vector2i], labor: float) -> Building:
 	building.level = first_build(building.type)
 	stock.spend(cost_of(building, building.level))
-	if labor > 0.0:
+	if labor > 0.0 and building.type not in BuildingTypes.PLOTS:
 		labor *= BuildingLevels.LABOR[building.level] * building.scale()
 	var shift := room_for_building(building)
 	if shift:
@@ -944,6 +970,26 @@ func check_path(path: Array[Vector2i]) -> BuildError:
 			if part.any(func(cell: Vector2i) -> bool: return cell in path) and Streets.shores(self, part).is_empty():
 				return BuildError.NO_SHORE
 	return BuildError.OK if stock.missing(path_cost(path)).is_empty() else BuildError.CANT_AFFORD
+
+
+## ทางหินทุกแบบกลายเป็นทางดินตรงที่เดิม รวมที่รอตัดต้นไม้อยู่
+func lift_stones() -> void:
+	var is_stone := func(way: int) -> bool: return Streets.look_of(way as Streets.Way) == Streets.Way.COBBLE
+	var is_changed := false
+	for cell in road_cells():
+		if is_stone.call(way_of(cell)):
+			_ways[cell] = Streets.Way.PATH
+			is_changed = true
+	for cell in _waiting:
+		if is_stone.call(_waiting[cell]):
+			_waiting[cell] = Streets.Way.PATH
+			is_changed = true
+	for line in lines:
+		if is_stone.call(line.way):
+			line.way = Streets.Way.PATH
+			is_changed = true
+	if is_changed:
+		_after_change()
 
 
 ## ถนนที่ไม่ได้เลือกผิวเป็นทางกรวดในหมู่บ้าน และปูหินเองเมื่อเป็นเมือง
@@ -1475,7 +1521,7 @@ func plots_in(area: Rect2i) -> Array[Building]:
 	return found
 
 
-## รื้อทาง แปลงบ้าน และบ่อน้ำในกรอบทีเดียว อาคารอื่นไม่โดน ได้ของของทางคืนครึ่งหนึ่ง คืน false ถ้าไม่มีอะไรให้รื้อ
+## รื้อทาง แปลงบ้าน และบ่อน้ำในกรอบทีเดียว อาคารอื่นไม่โดน ได้ของคืนบางส่วนเฉพาะที่จ่ายไป คืน false ถ้าไม่มีอะไรให้รื้อ
 func take_away(area: Rect2i) -> bool:
 	var cells := roads_in(area)
 	var plots := plots_in(area)
@@ -1498,7 +1544,11 @@ func take_away(area: Rect2i) -> bool:
 		before.erase(cell)
 	taken_away.emit(before, plots)
 	_after_change()
-	for kind in refund:
+	if works:
+		for plot in plots:
+			works.refund(plot)
+	# ทางที่ไม่เสียของก็ไม่มีของคืน
+	for kind in refund if not stock.is_endless else {}:
 		stock.add(kind, refund[kind])
 	return true
 
@@ -1768,7 +1818,7 @@ func to_data() -> Dictionary:
 			"id": building.id, "type": building.type, "origin": building.origin,
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
 			"labor_left": building.labor_left, "tier": building.tier, "grown": building.grown,
-			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "is_tent": building.is_tent, "fund": building.fund, "style": building.style, "keeper": building.keeper, "water": building.water, "is_mending": building.is_mending, "held": building.held, "is_urgent": building.is_urgent, "level": building.level, "is_rising": building.is_rising, "size": building.size,
+			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "is_tent": building.is_tent, "fund": building.fund, "style": building.style, "keeper": building.keeper, "water": building.water, "is_mending": building.is_mending, "held": building.held, "is_urgent": building.is_urgent, "level": building.level, "is_rising": building.is_rising, "size": building.size, "paid": building.paid.duplicate(), "paid_coins": building.paid_coins,
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
@@ -1816,6 +1866,8 @@ func load_data(data: Dictionary) -> void:
 		building.is_rising = saved.get("is_rising", false)
 		building.is_mending = saved.get("is_mending", false)
 		building.water = saved.get("water", 1.0)
+		building.paid.assign(saved.get("paid", {}))
+		building.paid_coins = saved.get("paid_coins", 0)
 		building.held = saved.get("held", false)
 		if building.extent:
 			building.size = maxi(building.extent.x, building.extent.y)
@@ -1987,6 +2039,8 @@ func _refresh_capacity() -> void:
 			total += roundi(BuildingTypes.STORAGE.get(building.type, 0) * BuildingLevels.STORAGE[building.level])
 	if is_roomy:
 		total = roundi(total * BuildingTypes.ROOMY)
+	if works:
+		total = works.capacity()
 	if total != stock.capacity:
 		stock.capacity = total
 

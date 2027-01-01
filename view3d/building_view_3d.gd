@@ -63,9 +63,9 @@ func _init(target: Building) -> void:
 
 ## tier คือขั้นของบ้านที่ยกระดับแล้ว site คือที่ตั้งของบ้านในย่าน
 func refresh(tier := 0, site: HomeSite = null) -> void:
-	# แปลงบ้านและบ่อน้ำดูใหม่เมื่อหันหน้าใหม่ อัปเกรด หรือพื้นแถวนั้นเปลี่ยนเท่านั้น
+	# แปลงบ้านและบ่อน้ำดูใหม่เมื่อหันหน้าใหม่ สร้างเสร็จ อัปเกรด หรือพื้นแถวนั้นเปลี่ยนเท่านั้น
 	if building.type in BuildingTypes.PLOTS:
-		var key := [building.yaw(), tier, building.size, BuildingModels.spot_of(building, tier, site), 0 if Grid3D.relief == null else maxi(Grid3D.relief.age_at(building.origin), Grid3D.relief.age_at(building.footprint().end))]
+		var key := [building.yaw(), tier, building.size, building.is_done(), BuildingModels.spot_of(building, tier, site), 0 if Grid3D.relief == null else maxi(Grid3D.relief.age_at(building.origin), Grid3D.relief.age_at(building.footprint().end))]
 		if _model and key == _plot_key:
 			return
 		_plot_key = key
@@ -177,10 +177,14 @@ func _set_up_site(rect: Rect2i) -> void:
 	_site_height = 0.0
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
 		_site_height = maxf(_site_height, mesh.mesh.get_aabb().end.y)
+		if mesh.mesh is QuadMesh:
+			# ยังไม่มีใครก่อไฟ
+			mesh.visible = building.is_open()
 		# กำลังเปลี่ยนเลเวล หลังเดิมยังอยู่ครบในนั่งร้าน
 		if mesh.material_override is ShaderMaterial and Look.painted and not building.is_open():
 			mesh.material_override = mesh.material_override.duplicate()
 			_site_paint.append(mesh.material_override)
+	var shape := BuildingModels.thing(&"scaffold")
 	var wide := Vector2(building.front() if building.is_free else rect.size) / 2.0
 	var turned := Basis(Vector3.UP, building.yaw() if building.is_free else 0.0)
 	var frames: Array[Transform3D] = [Transform3D(turned * Basis.from_scale(Vector3(wide.x, maxf(_site_height / 3.0, 0.8), wide.y)), Vector3.ZERO)]
@@ -188,10 +192,17 @@ func _set_up_site(rect: Rect2i) -> void:
 		frames.clear()
 		for frame in RampartModel.scaffolds(building):
 			frames.append(Transform3D(turned * Basis.from_scale(Vector3(frame[1], frame[2] / 3.0, 1.3)), turned * Vector3(frame[0], 0, 0)))
+	elif building.type in BuildingTypes.PLOTS:
+		# นั่งร้านล้อมเฉพาะตัวอาคาร ลานกับรั้วเห็นได้
+		var body := HomesteadModel.body_of(building)
+		var middle := body.get_center()
+		turned = Basis(Vector3.UP, building.yaw())
+		shape = PlotScaffold.mesh_of(body)
+		frames.assign([Transform3D(turned, turned * Vector3(middle.x, 0, middle.z))])
 	var tints: Array[Color] = []
 	tints.resize(frames.size())
 	tints.fill(Color.WHITE)
-	_scaffold = Look.scatter_mesh(self, BuildingModels.thing(&"scaffold"), frames, tints, BuildingModels.thing_material())
+	_scaffold = Look.scatter_mesh(self, shape, frames, tints, BuildingModels.thing_material())
 	_show_progress()
 
 

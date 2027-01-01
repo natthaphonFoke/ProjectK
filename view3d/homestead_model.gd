@@ -1,6 +1,6 @@
 class_name HomesteadModel
 extends RefCounted
-## แปลงบ้าน 3x3 ช่อง บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง (tools/blender/homestead.py) โรงตัดไม้และโรงหิน 4x4 ช่อง (lumber_camp.py, stone_yard.py เลเวล 2 works_level2.py) แต่ละหลังและของแต่ละชิ้นตั้งตามพื้นของตัวเอง
+## แปลงบ้าน 3x3 ช่อง บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง (tools/blender/homestead.py) โรงตัดไม้และโรงหิน 4x4 ช่อง (lumber_camp.py, stone_yard.py เลเวล 2 works_level2.py) โกดัง 4x4 ช่อง (trial/plot_warehouse.py) แต่ละหลังและของแต่ละชิ้นตั้งตามพื้นของตัวเอง
 ## ชื่อชิ้นในไฟล์: fence_ กับ ground_ ยกตามพื้นทั้งชิ้น จุดว่าง smoke ปากปล่องไฟ fire กองไฟ tree_<ชนิด> ต้นไม้ของเกม (NatureView)
 
 const FILES: Dictionary[StringName, Array] = {
@@ -8,6 +8,7 @@ const FILES: Dictionary[StringName, Array] = {
 	BuildingTypes.VILLAGE_WELL: ["village_well"],
 	BuildingTypes.LUMBER_CAMP: ["lumber_camp_wide"],
 	BuildingTypes.STONE_YARD: ["stone_yard_wide"],
+	BuildingTypes.WAREHOUSE: ["warehouse"],
 }
 ## เลเวล 2 และโรง 3x3 จากเซฟเก่าที่ยังขยายไม่ได้ (Town.widen_old_plots)
 const BETTER: Dictionary[StringName, String] = {BuildingTypes.LUMBER_CAMP: "lumber_camp_2", BuildingTypes.STONE_YARD: "stone_yard_2"}
@@ -17,9 +18,10 @@ const ROOF := Color(0.6, 0.4, 0.35)
 const ROOFS: Dictionary[StringName, Color] = {
 	BuildingTypes.LUMBER_CAMP: Color("3f7d5c"),
 	BuildingTypes.STONE_YARD: Color("6a5f42"),
+	BuildingTypes.WAREHOUSE: Color("5a8fb0"),
 }
-## เลเวล 2 ที่หลังคาเปลี่ยนวัสดุ โรงหินมุงหินชนวน
-const BETTER_ROOFS: Dictionary[StringName, Color] = {BuildingTypes.STONE_YARD: Color("566b74")}
+## เลเวล 2 ที่หลังคาเปลี่ยนวัสดุ โรงหินมุงแผ่นหินสีน้ำตาล (เจ้าของสั่ง สีฟ้าเก็บไว้ให้โกดัง)
+const BETTER_ROOFS: Dictionary[StringName, Color] = {BuildingTypes.STONE_YARD: Color("6b4a35")}
 const SHUTTER := Color("5f8a80")
 ## แปลงบ้านเป็นลานดินของตัวเองเต็มทุกช่อง หญ้าไม่ขึ้นข้างใน (เจ้าของสั่ง) ริมแปลงแหว่งนิดๆ นอกรั้วเป็นหญ้า
 const YARD_DIRT := 1.0
@@ -104,6 +106,17 @@ static func _stand(holder: Node3D, node: Node3D, part: Part) -> void:
 	node.position = part.at
 	node.set_meta(&"rests_at", part.at.y)
 	holder.add_child(node)
+
+
+## กรอบของอาคารหลักในแปลง คือชิ้นที่ใหญ่สุด ใช้ตั้งนั่งร้าน
+static func body_of(building: Building) -> AABB:
+	var found := AABB()
+	for part: Part in parts_of(file_of(building)):
+		if part.mesh and not follows_ground(part):
+			var box := Transform3D(Basis.from_scale(part.scale), part.at) * part.mesh.get_aabb()
+			if box.get_volume() > found.get_volume():
+				found = box
+	return found
 
 
 static func flame_mesh() -> QuadMesh:

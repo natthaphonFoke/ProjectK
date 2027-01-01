@@ -272,6 +272,8 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.villager_set_out.connect(_remove_villager)
 	sim.villager_returned.connect(_add_villager)
 	sim.construction.finished.connect(func(_done: Building) -> void: _sounds.event(&"build"))
+	if sim.simple and sim.simple.works:
+		sim.simple.works.finished.connect(func(_done: Building) -> void: _sounds.event(&"build"))
 	if sim.simple == null:
 		sim.villager_joined.connect(func(_who: Villager) -> void: _sounds.event(&"welcome"))
 		sim.villager_left.connect(func(_who: Villager) -> void: _sounds.event(&"farewell"))
@@ -897,8 +899,8 @@ func _refresh_smoke() -> void:
 		var building := view.building
 		var lit: bool
 		if building.type in BuildingTypes.PLOTS:
-			# ในเมืองแบบ SimpleTown เวลาหยุดและยังไม่มีคน ปล่องไฟมีควันตลอด
-			lit = true
+			# ในเมืองแบบ SimpleTown เวลาหยุด ปล่องไฟของหลังที่สร้างเสร็จมีควันตลอด
+			lit = building.is_open()
 		elif building.type == BuildingTypes.COTTAGE:
 			var homes := _sim.town.buildings.values().filter(func(b: Building) -> bool:
 				return b == building or (building.is_merged() and b.is_merged() and b.block == building.block))

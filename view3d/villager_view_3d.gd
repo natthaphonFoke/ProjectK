@@ -559,6 +559,10 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		var water := Leisure.water_beside(_sim.town, villager.cell())
 		if water != Vector2i.ZERO:
 			_face(atan2(water.x, water.y), turn)
+	elif villager.task == Villager.Task.GATHER and villager.work_cell != villager.cell():
+		# เมืองแบบ SimpleTown ยืนข้างต้นไม้หรือหิน (PlotCrew)
+		var toward := Vector2(villager.work_cell) - place
+		_face(atan2(toward.x, toward.y), turn)
 	elif villager.task == Villager.Task.DIG:
 		var toward := Vector2(_sim.groundwork.cell_of(villager)) - place
 		_face(atan2(toward.x, toward.y), turn)

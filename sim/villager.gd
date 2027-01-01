@@ -30,7 +30,7 @@ const SAVED_FIELDS: Array[String] = [
 	"talent", "gift", "ambition", "dream", "lesson", "trade", "trade_days",
 	"labor", "sold", "idle", "meals", "purse", "unpaid", "shame", "post", "post_days", "served", "craze", "mastery", "mentor", "is_master",
 	"ill", "cure", "care", "well_until", "helped", "shift", "owed",
-	"strength", "agility", "vigor", "gear", "has_coat", "boost", "boost_left", "course", "potions", "tonic_left", "life", "rank", "glory",
+	"employer", "strength", "agility", "vigor", "gear", "has_coat", "boost", "boost_left", "course", "potions", "tonic_left", "life", "rank", "glory",
 ]
 
 var id: int
@@ -150,6 +150,8 @@ var work_kind: Goods.Kind
 ## อาคารที่ไปเก็บอาหาร เป็น 0 ถ้าเป็นงานในเขตที่ผู้เล่นกำหนด
 var work_building := 0
 var work_left := 0.0
+## โรงที่เป็นงานประจำในเมืองแบบ SimpleTown 0 คือไม่มี (PlotCrew)
+var employer := 0
 var carried_kind: Goods.Kind
 var carried := 0
 ## 0 อิ่ม, 1 หิวจัด

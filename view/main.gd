@@ -100,6 +100,7 @@ var _initiative_panel := InitiativePanel.new()
 @onready var _guide: GuidePanel = $UI/Side/GuidePanel
 @onready var _info: HoverPanel = $UI/Info
 var _plot_panel := PlotPanel.new()
+var _purse_bar: PurseBar
 
 
 func _init() -> void:
@@ -265,7 +266,7 @@ func _ready() -> void:
 		_news.announce(Announcer.Kind.ERA, "เริ่มต้นใหม่ด้วยกัน", "ที่ราบ%s" % sim.world.place_name())
 	elif sim.simple:
 		if is_new:
-			_messages.reply("กดปุ่มสร้างข้างล่าง แล้วเลือกทางเดิน%s" % (" บ้าน บ่อน้ำ โรงตัดไม้ หรือโรงหิน" if SimpleTown.has_plots else "หรือบ้าน" if SimpleTown.has_homes else ""), Kit.GOOD)
+			_messages.reply("กดปุ่มสร้างข้างล่าง แล้วเลือกทางเดิน%s" % (" บ้าน โรงตัดไม้ โรงหิน หรือโกดัง" if SimpleTown.has_plots else "หรือบ้าน" if SimpleTown.has_homes else ""), Kit.GOOD)
 	elif not is_new:
 		_speed_bar.pause()
 		_messages.reply("โหลดแล้ว กดเว้นวรรคเพื่อเล่นต่อ", Kit.GOOD)
@@ -345,6 +346,13 @@ func _leave_only_homes() -> void:
 	for part: Control in [_stock_bar, _clock, _speed_bar, $UI/Left, $UI/Side, _ring]:
 		part.hide()
 		part.process_mode = Node.PROCESS_MODE_DISABLED
+	if sim.simple.works:
+		_purse_bar = PurseBar.new()
+		$UI.add_child(_purse_bar)
+		$UI.move_child(_purse_bar, _info.get_index())
+		_purse_bar.setup(sim, _build)
+		sim.simple.works.finished.connect(func(plot: Building) -> void:
+			_messages.reply("%s%sเสร็จแล้ว%s" % ["อัปเกรด" if plot.tier > 0 else "สร้าง", sim.town.name_of(plot), " มีคนย้ายเข้ามาอยู่" if plot.type == BuildingTypes.HOMESTEAD else ""], Kit.GOOD))
 
 
 ## ปุ่มในโหมดต่างๆ แต่ละปุ่มเปิดหน้าต่างของตัวเอง เปิดได้ทีละหน้าต่าง
@@ -1420,10 +1428,24 @@ func _update_simple_info() -> void:
 		var building := sim.town.building_at(cell)
 		if villager:
 			info = villager.name
+			if sim.simple.works:
+				info += "\n" + sim.simple.works.crew.doing(villager)
 		elif building:
 			info = sim.town.name_of(building)
 			if BuildingTypes.PLOT_TIERS.has(building.type):
-				info += " เลเวล %d%s" % [building.tier + 1, "\nคลิกเพื่ออัปเกรด" if building.tier < BuildingTypes.PLOT_TIERS[building.type] else ""]
+				info += " เลเวล %d" % (building.tier + 1)
+				if sim.simple.works:
+					var trouble := sim.simple.works.crew.trouble_of(building)
+					info += "\n" + (trouble if trouble else "คนงาน %d คน" % sim.simple.works.crew.workers_of(building).size())
+				if building.tier < BuildingTypes.PLOT_TIERS[building.type]:
+					info += "\nคลิกเพื่ออัปเกรด"
+			if sim.simple.works and not building.is_done():
+				info = "%s\n%s" % [sim.town.name_of(building), PlotPanel.building_text(sim.simple.works, building)]
+			elif building.type == BuildingTypes.HOMESTEAD and sim.simple.works:
+				var family := sim.villagers.filter(func(who: Villager) -> bool: return who.home == building.id)
+				info += "\nอยู่ %d คน ทำงานประจำ %d คน" % [family.size(), family.filter(func(who: Villager) -> bool: return who.employer != 0).size()]
+			elif building.type == BuildingTypes.WAREHOUSE and sim.simple.works:
+				info += "\nเก็บไม้และหินได้เพิ่มชนิดละ %d" % PlotWorks.WAREHOUSE_ROOM
 			if building.type == BuildingTypes.COTTAGE:
 				var people := sim.villagers.filter(func(who: Villager) -> bool: return who.home == building.id).size()
 				info += "\nคนในบ้าน %d/%d" % [people, Housing.places_of(building)]
