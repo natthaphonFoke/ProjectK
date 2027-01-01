@@ -99,6 +99,7 @@ var _initiative_panel := InitiativePanel.new()
 @onready var _compass: Compass = $UI/Compass
 @onready var _guide: GuidePanel = $UI/Side/GuidePanel
 @onready var _info: HoverPanel = $UI/Info
+var _plot_panel := PlotPanel.new()
 
 
 func _init() -> void:
@@ -158,6 +159,10 @@ func _ready() -> void:
 	_stock_bar.store_pressed.connect(func() -> void: _target_panel.visible = not _target_panel.visible)
 	_person_panel.watched.connect(_world.watch)
 	_home_panel.setup(sim)
+	$UI.add_child(_plot_panel)
+	$UI.move_child(_plot_panel, _info.get_index() + 1)
+	_plot_panel.setup(sim, _build)
+	_plot_panel.chosen.connect(_world.choose)
 	_home_panel.chosen.connect(_world.choose)
 	_home_panel.person_chosen.connect(func(villager: Villager) -> void:
 		_home_panel.close()
@@ -363,6 +368,7 @@ func _dress_buttons() -> void:
 				_talk_panel.hide()
 				if window != _map_panel:
 					_person_panel.close()
+					_plot_panel.close()
 					_home_panel.close())
 		if window.has_signal(&"closed"):
 			window.connect(&"closed", window.hide)
@@ -1130,6 +1136,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_work_panel.visible = not _work_panel.visible
 	elif (event as InputEventKey).keycode == KEY_ESCAPE:
 		_close_windows(null)
+		_plot_panel.close()
 		_dock.close_open()
 
 
@@ -1173,6 +1180,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT or _build.tool != BuildController.Tool.NONE:
 		return
 	if sim.simple:
+		if $UI.visible:
+			_plot_panel.open(sim.town.building_at(_world.hovered_cell()))
 		return
 	if _world is World3DView:
 		var fight: Trip = _world.hovered_fight()
@@ -1413,6 +1422,8 @@ func _update_simple_info() -> void:
 			info = villager.name
 		elif building:
 			info = sim.town.name_of(building)
+			if BuildingTypes.PLOT_TIERS.has(building.type):
+				info += " เลเวล %d%s" % [building.tier + 1, "\nคลิกเพื่ออัปเกรด" if building.tier < BuildingTypes.PLOT_TIERS[building.type] else ""]
 			if building.type == BuildingTypes.COTTAGE:
 				var people := sim.villagers.filter(func(who: Villager) -> bool: return who.home == building.id).size()
 				info += "\nคนในบ้าน %d/%d" % [people, Housing.places_of(building)]

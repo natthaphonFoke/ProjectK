@@ -710,6 +710,25 @@ def _(c, name):
         model(part, (0, 0, 0), file='stone_yard', scale=0.325, roof=(106, 95, 66), shutter=(95, 138, 128))
 
 
+def level_two(c, file, parts, roof):
+    """การ์ดของโรงเลเวล 2 แปลง 4x4 ช่อง (T150)"""
+    slab(c)
+    c.box((0.0, 0.0, 0), (1.84, 1.84, 0.010), DIRT, top=DIRT)
+    tufts(c, 260, [GRASS, GRASS_DARK, (154, 204, 92)], 0.10, 0.05, lambda x, y: max(abs(x), abs(y)) > 0.90)
+    for part in ('house', 'shed_front', 'shed_long', 'crane', 'handcart', 'gate', 'fence_piers', 'fence_left', 'fence_right', 'fence_back', 'ground_paving') + parts:
+        model(part, (0, 0, 0), file=file, scale=0.244, roof=roof, shutter=(95, 138, 128))
+
+
+@icon('card_lumber_camp_2', lift=FLAT * 0.6)
+def _(c, name):
+    level_two(c, 'lumber_camp_2', ('wing', 'timber_pile', 'boards_a', 'boards_b', 'boards_c', 'log_rack', 'sawhorse', 'bench_slab'), (63, 125, 92))
+
+
+@icon('card_stone_yard_2', lift=FLAT * 0.6)
+def _(c, name):
+    level_two(c, 'stone_yard_2', ('pile_big', 'pile_slabs', 'pile_small', 'boulders', 'wagon', 'stump', 'bench_block'), (86, 107, 116))
+
+
 @icon('card_upgrade')
 def _(c, name):
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.80, 260)

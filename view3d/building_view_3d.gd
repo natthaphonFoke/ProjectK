@@ -63,9 +63,9 @@ func _init(target: Building) -> void:
 
 ## tier คือขั้นของบ้านที่ยกระดับแล้ว site คือที่ตั้งของบ้านในย่าน
 func refresh(tier := 0, site: HomeSite = null) -> void:
-	# แปลงบ้านและบ่อน้ำไม่เปลี่ยนรูป ดูใหม่เมื่อหันหน้าใหม่หรือพื้นแถวนั้นเปลี่ยนเท่านั้น
+	# แปลงบ้านและบ่อน้ำดูใหม่เมื่อหันหน้าใหม่ อัปเกรด หรือพื้นแถวนั้นเปลี่ยนเท่านั้น
 	if building.type in BuildingTypes.PLOTS:
-		var key := [building.yaw(), BuildingModels.spot_of(building, tier, site), 0 if Grid3D.relief == null else maxi(Grid3D.relief.age_at(building.origin), Grid3D.relief.age_at(building.footprint().end))]
+		var key := [building.yaw(), tier, building.size, BuildingModels.spot_of(building, tier, site), 0 if Grid3D.relief == null else maxi(Grid3D.relief.age_at(building.origin), Grid3D.relief.age_at(building.footprint().end))]
 		if _model and key == _plot_key:
 			return
 		_plot_key = key
@@ -216,7 +216,7 @@ func _dress_front(half: Vector2) -> void:
 	for thing in _porch:
 		thing.queue_free()
 	_porch.clear()
-	if Look.painted and building.is_done() and building.level != BuildingLevels.CAMP and _tier > 0 and not building.in_quarter:
+	if Look.painted and building.is_done() and building.level != BuildingLevels.CAMP and _tier > 0 and not building.in_quarter and building.type not in BuildingTypes.PLOTS:
 		_decorate(Basis(Vector3.UP, _model.rotation.y), half.x)
 
 

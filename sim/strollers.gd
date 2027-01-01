@@ -56,9 +56,46 @@ func tick(delta: float) -> void:
 			_set_off(villager)
 
 
-## ช่องหน้าประตูในแปลงของโรง คนเดินเข้ามาถึงช่องนี้ได้
+## ช่องหน้าประตูในแปลงของโรง คนเดินเข้ามาถึงช่องนี้ได้ แปลงกว้างเลขคู่ประตูอยู่ระหว่างสองช่อง ได้ช่องแรก
 static func gate_of(plot: Building) -> Vector2i:
-	return Vector2i(plot.middle().round()) + FRONTS[plot.facing] * (plot.size / 2)
+	return gates_of(plot)[0]
+
+
+static func gates_of(plot: Building) -> Array[Vector2i]:
+	var front := FRONTS[plot.facing]
+	var across := Vector2(absi(front.y), absi(front.x)) * 0.5 * float(1 - plot.size % 2)
+	var middle := plot.middle() + Vector2(front) * (plot.size - 1) / 2.0
+	var found: Array[Vector2i] = [Vector2i((middle - across).round())]
+	if across:
+		found.append(Vector2i((middle + across).round()))
+	return found
+
+
+static func is_workplace(building: Building) -> bool:
+	return building != null and building.type in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD]
+
+
+## คนยืนตรงไหนของช่องนี้ ปกติคือกลางช่อง ที่ประตูกว้างสองช่องและหน้าประตูคือตรงกลางระหว่างสองช่อง จะได้ไม่ชนเสา
+func spot_of(cell: Vector2i) -> Vector2:
+	var town := _sim.town
+	var inside := town.building_at(cell)
+	if is_workplace(inside):
+		return _between(inside, Vector2i.ZERO) if cell in gates_of(inside) else Vector2(cell)
+	for front in FRONTS:
+		var plot := town.building_at(cell - front)
+		if is_workplace(plot) and FRONTS[plot.facing] == front and cell - front in gates_of(plot) and is_reachable(plot):
+			return _between(plot, front)
+	return Vector2(cell)
+
+
+static func _between(plot: Building, out: Vector2i) -> Vector2:
+	var gates := gates_of(plot)
+	return (Vector2(gates[0]) + Vector2(gates[-1])) / 2.0 + Vector2(out)
+
+
+## หน้าประตูว่างทั้งสองช่อง เดินเข้าตรงกลางได้
+func is_reachable(plot: Building) -> bool:
+	return gates_of(plot).all(func(gate: Vector2i) -> bool: return is_open(gate + FRONTS[plot.facing]))
 
 
 func is_open(cell: Vector2i) -> bool:
@@ -67,7 +104,7 @@ func is_open(cell: Vector2i) -> bool:
 		return false
 	var building := town.building_at(cell)
 	if building:
-		return building.type in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD] and cell == gate_of(building)
+		return is_workplace(building) and cell in gates_of(building)
 	if town.is_crossed(cell):
 		return true
 	return not _sim.world.is_barrier(cell) and _sim.world.terrain_at(cell) not in [WorldMap.Terrain.FOREST, WorldMap.Terrain.ROCK]
@@ -112,15 +149,15 @@ func _make_way() -> void:
 		if not is_open(villager.cell()):
 			var cell := _open_near(villager.cell(), 5)
 			if cell != Town.NOWHERE:
-				villager.position = Vector2(cell)
+				villager.position = spot_of(cell)
 				villager.previous_position = villager.position
 			villager.path.clear()
 		var from := villager.position
 		for step in villager.path:
-			if not _is_clear(from, Vector2(step)):
+			if not _is_clear(from, spot_of(step)):
 				villager.path.clear()
 				break
-			from = Vector2(step)
+			from = spot_of(step)
 
 
 func _open_near(cell: Vector2i, reach: int) -> Vector2i:
@@ -133,7 +170,7 @@ func _open_near(cell: Vector2i, reach: int) -> Vector2i:
 
 func _step(villager: Villager, far: float) -> void:
 	while far > 0.0 and villager.is_walking():
-		var goal := Vector2(villager.path[0])
+		var goal := spot_of(villager.path[0])
 		var gap := villager.position.distance_to(goal)
 		villager.position = villager.position.move_toward(goal, far)
 		far -= gap
@@ -156,7 +193,7 @@ func _pick_goal(middle: Vector2i) -> Vector2i:
 	var goals: Array[Vector2i] = []
 	if roll < VISIT_CHANCE:
 		for building: Building in _sim.town.buildings.values():
-			if building.type in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD] and around.has_point(gate_of(building)):
+			if is_workplace(building) and around.has_point(gate_of(building)) and is_reachable(building):
 				goals.append(gate_of(building))
 	elif roll < VISIT_CHANCE + ROAD_CHANCE:
 		goals = _sim.town.roads_in(around).filter(is_open)
@@ -164,7 +201,7 @@ func _pick_goal(middle: Vector2i) -> Vector2i:
 		return goals[int(_sim.random_between(Vector2(0.0, goals.size() - 0.01)))]
 	for i in 8:
 		var cell := middle + Vector2i(roundi(_sim.random_between(Vector2(-ROAM, ROAM))), roundi(_sim.random_between(Vector2(-ROAM, ROAM))))
-		if is_open(cell):
+		if is_open(cell) and _sim.town.building_at(cell) == null:
 			return cell
 	return Town.NOWHERE
 
@@ -189,8 +226,8 @@ func _way(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	var at := 0
 	while at < cells.size() - 1:
 		var next := at + 1
-		# บนทางเดินตามทาง บนหญ้าตัดตรง
-		while next + 1 < cells.size() and _sim.town.has_road(cells[next + 1]) == _sim.town.has_road(cells[at]) and _is_clear(Vector2(cells[at]), Vector2(cells[next + 1])):
+		# บนทางเดินตามทาง บนหญ้าตัดตรง เข้าออกประตูโรงตรงๆ ไม่เฉียงชนเสา
+		while next + 1 < cells.size() and _sim.town.building_at(cells[at]) == null and _sim.town.building_at(cells[next + 1]) == null and _sim.town.has_road(cells[next + 1]) == _sim.town.has_road(cells[at]) and _is_clear(spot_of(cells[at]), spot_of(cells[next + 1])):
 			next += 1
 		turns.append(cells[next])
 		at = next

@@ -9,6 +9,7 @@ signal decor_removed(type: StringName)
 
 enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE, NOT_CLOSE, NO_COINS, NO_SHORE, TOO_STEEP, IN_FOG, NO_ROOM }
 enum UpgradeError { OK, NOT_HOME, ALREADY_FINE, NO_TAVERN, CANT_AFFORD, TOO_EARLY }
+enum ImproveError {OK, NOT_A_WORKPLACE, FINISHED, NO_ROOM}
 
 const NOWHERE := Vector2i(-1, -1)
 ## ช่องที่กลางช่องห่างกำแพงของอาคารที่วางอิสระไม่เกินนี้คือช่องติดอาคาร
@@ -774,6 +775,72 @@ func place_plot(type: StringName, origin: Vector2i, turned := -1) -> Building:
 		_waiting.erase(cell)
 	_clear_ground(plot.cells())
 	return _raise(plot, plot.cells(), 0.0)
+
+
+## อัปเกรดโรงนี้ได้ไหม โรง 3x3 จากเซฟเก่าต้องขยายเป็น 4x4 ก่อน
+func check_improve(plot: Building) -> ImproveError:
+	if plot == null or not buildings.has(plot.id) or not BuildingTypes.PLOT_TIERS.has(plot.type):
+		return ImproveError.NOT_A_WORKPLACE
+	if plot.tier >= BuildingTypes.PLOT_TIERS[plot.type]:
+		return ImproveError.FINISHED
+	if is_old_size(plot) and wider_spot(plot, true) == NOWHERE:
+		return ImproveError.NO_ROOM
+	return ImproveError.OK
+
+
+## โรงเลเวลถัดไปทันที ไม่ใช้ของ
+func improve(plot: Building) -> bool:
+	if check_improve(plot) != ImproveError.OK:
+		return false
+	if is_old_size(plot):
+		_widen(plot, wider_spot(plot, true))
+	plot.tier += 1
+	_after_change()
+	return true
+
+
+func is_old_size(plot: Building) -> bool:
+	return BuildingTypes.OLD_SIZES.has(plot.type) and plot.size < BuildingTypes.SIZES[plot.type]
+
+
+## โรงในเซฟเก่าที่รอบตัวว่างอยู่ขยายเป็นขนาดใหม่ ที่ไม่ว่างคงเดิม ไม่แตะทาง บ้าน และต้นไม้
+func widen_old_plots() -> void:
+	var is_changed := false
+	for plot: Building in buildings.values():
+		if is_old_size(plot):
+			var at := wider_spot(plot, false)
+			if at != NOWHERE:
+				_widen(plot, at)
+				is_changed = true
+	if is_changed:
+		_after_change()
+
+
+## มุมของแปลงถ้าขยายเป็นขนาดใหม่ NOWHERE ถ้าไม่มีที่ เลือกแบบที่หน้าโรงอยู่ที่เดิมก่อน
+func wider_spot(plot: Building, may_clear: bool) -> Vector2i:
+	var size := BuildingTypes.SIZES[plot.type]
+	var found := NOWHERE
+	for step: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		var at := plot.origin - step
+		var is_free := cells_in(Rect2i(at, Vector2i(size, size))).all(func(cell: Vector2i) -> bool:
+			return building_at(cell) == plot or check_ground(cell, true) == BuildError.OK and not _waiting.has(cell) and not is_hidden(cell) and (may_clear or not can_clear(cell)))
+		if not is_free:
+			continue
+		var keeps_front: bool = [step.y == 1, step.x == 1, step.y == 0, step.x == 0][plot.facing]
+		if keeps_front:
+			return at
+		if found == NOWHERE:
+			found = at
+	return found
+
+
+func _widen(plot: Building, at: Vector2i) -> void:
+	_release(plot)
+	plot.origin = at
+	plot.size = BuildingTypes.SIZES[plot.type]
+	_clear_ground(plot.cells())
+	buildings[plot.id] = plot
+	_claim(plot)
 
 
 ## บ้านในย่านที่ทับช่อง moved หลีกทางให้
@@ -1701,7 +1768,7 @@ func to_data() -> Dictionary:
 			"id": building.id, "type": building.type, "origin": building.origin,
 			"variant": building.variant, "ready": building.ready, "turned": building.turned,
 			"labor_left": building.labor_left, "tier": building.tier, "grown": building.grown,
-			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "is_tent": building.is_tent, "fund": building.fund, "style": building.style, "keeper": building.keeper, "water": building.water, "is_mending": building.is_mending, "held": building.held, "is_urgent": building.is_urgent, "level": building.level, "is_rising": building.is_rising,
+			"extent": building.extent, "in_quarter": building.in_quarter, "kept": building.kept, "is_tent": building.is_tent, "fund": building.fund, "style": building.style, "keeper": building.keeper, "water": building.water, "is_mending": building.is_mending, "held": building.held, "is_urgent": building.is_urgent, "level": building.level, "is_rising": building.is_rising, "size": building.size,
 		})
 		if building.is_free:
 			saved[-1].merge({"spot": building.spot, "heading": building.heading})
@@ -1728,6 +1795,8 @@ func load_data(data: Dictionary) -> void:
 		building.type = saved.type
 		building.origin = saved.origin
 		building.size = BuildingTypes.SIZES[building.type]
+		if BuildingTypes.OLD_SIZES.has(building.type):
+			building.size = saved.get("size", BuildingTypes.OLD_SIZES[building.type])
 		building.variant = saved.variant
 		building.ready = saved.ready
 		# ไฟล์ที่บันทึกก่อนมีการหมุนอาคารไม่มีค่านี้

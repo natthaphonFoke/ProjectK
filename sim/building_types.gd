@@ -40,11 +40,15 @@ const RAMPART := &"rampart"
 ## แปลงบ้าน 3x3 ช่องและบ่อน้ำกลางหมู่บ้าน 2x2 ช่อง มีเฉพาะเมืองแบบ SimpleTown ผู้เล่นวางเองทีละอัน ไม่ใช้ของและแรงงาน (Town.place_plot)
 const HOMESTEAD := &"homestead"
 const VILLAGE_WELL := &"village_well"
-## โรงตัดไม้แบบแปลง 3x3 ช่อง (T145) คนละอันกับ WOODCUTTER ของเกมเต็ม ยังไม่มีคนทำงาน
+## โรงตัดไม้แบบแปลง 4x4 ช่อง (T145, T150) คนละอันกับ WOODCUTTER ของเกมเต็ม ยังไม่มีคนทำงาน
 const LUMBER_CAMP := &"lumber_camp"
-## โรงหินแบบแปลง 3x3 ช่อง (T146) คนละอันกับ QUARRY ของเกมเต็ม ยังไม่มีคนทำงาน
+## โรงหินแบบแปลง 4x4 ช่อง (T146, T150) คนละอันกับ QUARRY ของเกมเต็ม ยังไม่มีคนทำงาน
 const STONE_YARD := &"stone_yard"
 const PLOTS: Dictionary[StringName, String] = {HOMESTEAD: "บ้าน", VILLAGE_WELL: "บ่อน้ำ", LUMBER_CAMP: "โรงตัดไม้", STONE_YARD: "โรงหิน"}
+## โรงที่อัปเกรดได้ ถึง Building.tier เท่าไร (0 คือเลเวล 1) ตอนนี้ไม่ใช้ของ (Town.improve)
+const PLOT_TIERS: Dictionary[StringName, int] = {LUMBER_CAMP: 1, STONE_YARD: 1}
+## ขนาดของโรงในเซฟก่อน T150 ถ้ารอบโรงไม่ว่างก็คงขนาดนี้ไว้
+const OLD_SIZES: Dictionary[StringName, int] = {LUMBER_CAMP: 3, STONE_YARD: 3}
 ## คำนับตอนบอกว่าจะรื้ออะไรบ้าง
 const PLOT_UNITS: Dictionary[StringName, String] = {HOMESTEAD: "หลัง", VILLAGE_WELL: "บ่อ", LUMBER_CAMP: "โรง", STONE_YARD: "โรง"}
 ## แปลงบ้านจัดไว้กี่แบบ เกมเลือกให้ไม่ซ้ำกับแปลงข้างๆ
@@ -131,8 +135,8 @@ const SIZES: Dictionary[StringName, int] = {
 	RAMPART: WALL_DEPTH,
 	HOMESTEAD: 3,
 	VILLAGE_WELL: 2,
-	LUMBER_CAMP: 3,
-	STONE_YARD: 3,
+	LUMBER_CAMP: 4,
+	STONE_YARD: 4,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
@@ -268,8 +272,8 @@ const HINTS: Dictionary[StringName, String] = {
 	RAMPART: "กดค้างแล้วลากเป็นแนวขวางทางที่ภัยมา ได้กำแพง ประตู หอคอยสังเกตที่เตือนภัยแต่ไกล และหอธนูยิงช่วย พวกที่มาทางนี้ต้องพังประตูก่อน เริ่มเป็นไม้แล้วแข็งแรงขึ้นตามเมือง",
 	HOMESTEAD: "แปลง 3x3 ช่อง มี 4 แบบ\nเกมสลับแบบให้เอง หน้าบ้านหันหาทางเอง กด R หมุนเองได้",
 	VILLAGE_WELL: "บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง",
-	LUMBER_CAMP: "แปลง 3x3 ช่อง ยังไม่มีคนทำงาน\nหน้าโรงหันหาทางเอง กด R หมุนเองได้",
-	STONE_YARD: "แปลง 3x3 ช่อง ยังไม่มีคนทำงาน\nหน้าโรงหันหาทางเอง กด R หมุนเองได้",
+	LUMBER_CAMP: "แปลง 4x4 ช่อง ยังไม่มีคนทำงาน\nวางแล้วคลิกที่โรงเพื่ออัปเกรด\nหน้าโรงหันหาทางเอง กด R หมุนเองได้",
+	STONE_YARD: "แปลง 4x4 ช่อง ยังไม่มีคนทำงาน\nวางแล้วคลิกที่โรงเพื่ออัปเกรด\nหน้าโรงหันหาทางเอง กด R หมุนเองได้",
 	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",
 }
 ## จำนวนคนที่อยู่ได้

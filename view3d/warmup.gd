@@ -28,6 +28,10 @@ func setup(town: Town, camera: Camera3D, overlays: Array[Material]) -> void:
 						var copy: GeometryInstance3D = mesh.duplicate()
 						copy.material_overlay = overlay
 						model.add_child(copy)
+			if HomesteadModel.BETTER.has(type):
+				# ตัวที่ได้หลังอัปเกรด
+				plot.tier = 1
+				add_child(HomesteadModel.create(plot))
 			for tree in HomesteadModel.trees_of(plot):
 				Look.scatter(self, tree[0], [Transform3D(tree[2], Vector3.ZERO)] as Array[Transform3D], [tree[3]] as Array[Color], Look.leaf())
 	var paints: Array[Material] = [BuildingModels.thing_material(), RoadGhost.material(), Look.turf(), Look.street_steps()]

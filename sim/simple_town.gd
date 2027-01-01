@@ -67,6 +67,7 @@ func drop_switched_off() -> void:
 	if not has_hall and _sim.town.has_any(BuildingTypes.TOWN_HALL):
 		_sim.town.lift_hall()
 		_sim.town.settle_plan()
+	_sim.town.widen_old_plots()
 
 
 ## ที่อยู่ในบ้านทุกหลังรวมกัน ไม่นับศาลากลาง

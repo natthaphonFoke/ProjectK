@@ -10660,16 +10660,21 @@ func test_people_stroll_around_their_homes() -> void:
 	var walkers := sim.simple.strollers
 	var is_outside := true
 	var visited := false
+	var is_centred := true
 	var held := town.stock.to_data()
 	var seen: Dictionary[Vector2i, bool] = {}
 	for i in 3000:
 		sim.tick()
 		for who in sim.villagers:
 			is_outside = is_outside and walkers.is_open(who.cell())
-			visited = visited or who.cell() == Strollers.gate_of(camp)
+			if town.building_at(who.cell()) == camp:
+				visited = true
+				# ประตูอยู่กึ่งกลางสี่ช่อง เดินเข้าตรงกลางไม่ชนเสา
+				is_centred = is_centred and absf(who.position.x - camp.middle().x) < 0.01
 			seen[who.cell()] = true
 	check(sim.villagers.size() == 2 * Strollers.PER_HOME and sim.villagers.size() == walkers.places(), "four people for every home")
 	check(is_outside and seen.size() > 40, "they walk about and never through a house")
+	check(is_centred and Strollers.gates_of(camp) == [Vector2i(29, 37), Vector2i(30, 37)], "through the middle of its gate: %s" % [Strollers.gates_of(camp)])
 	check(visited and town.building_at(Strollers.gate_of(camp)) == camp and town.stock.to_data() == held, "they look in at the camp but do not work")
 	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
 	again.go_simple()
@@ -10687,7 +10692,7 @@ func test_people_stroll_around_their_homes() -> void:
 	check(sim.villagers.size() == Strollers.PER_HOME and sim.villagers.all(func(other: Villager) -> bool: return other.home != home.id), "taken away, its people go too")
 
 
-## โรงตัดไม้และโรงหิน (T145, T146): วางเหมือนแปลงบ้าน 3x3 ช่อง หันหาทาง อยู่ในเซฟ และรื้อได้ ยังไม่ผลิตอะไร
+## โรงตัดไม้และโรงหิน (T145, T146, T150): วางเหมือนแปลงบ้าน 4x4 ช่อง หันหาทาง อยู่ในเซฟ และรื้อได้ ยังไม่ผลิตอะไร
 func test_workplaces_are_placed_like_a_home() -> void:
 	for type: StringName in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD]:
 		var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
@@ -10699,9 +10704,9 @@ func test_workplaces_are_placed_like_a_home() -> void:
 		sim.world.set_terrain(Vector2i(25, 25), WorldMap.Terrain.FOREST)
 		var held := town.stock.to_data()
 		var camp := sim.build(type, Vector2i(24, 24))
-		check(camp != null and camp.is_done() and camp.footprint() == Rect2i(24, 24, 3, 3) and town.name_of(camp) == BuildingTypes.PLOTS[type], "it stands at once, three cells wide")
+		check(camp != null and camp.is_done() and camp.footprint() == Rect2i(24, 24, 4, 4) and town.name_of(camp) == BuildingTypes.PLOTS[type], "it stands at once, four cells wide")
 		check(sim.world.terrain_at(Vector2i(25, 25)) == WorldMap.Terrain.GRASS and sim.build(BuildingTypes.HOMESTEAD, Vector2i(26, 24)) == null, "the tree is gone and nothing goes on top")
-		check(town.place_road(Town.cells_in(Rect2i(27, 25, 1, 1))) and camp.facing == 1, "it turns to the path")
+		check(town.place_road(Town.cells_in(Rect2i(28, 25, 1, 1))) and camp.facing == 1, "it turns to the path")
 		for i in 300:
 			sim.tick()
 		check(town.stock.to_data() == held and sim.villagers.is_empty(), "it costs and makes nothing yet")
@@ -10712,6 +10717,94 @@ func test_workplaces_are_placed_like_a_home() -> void:
 		check(BuildingTypes.PLOTS.keys().all(func(type: StringName) -> bool: return BuildingTypes.PLOT_UNITS.has(type)), "every plot can be counted")
 		town.take_away(Rect2i(26, 26, 1, 1))
 		check(town.buildings.is_empty() and sim.build(type, Vector2i(24, 24)) != null, "taken away from any corner, and the land is free")
+
+
+## อัปเกรดโรง (T150): คลิกโรงแล้วกดปุ่ม ไม่ใช้ของ อยู่ในเซฟ อาคารอื่นไม่มีเลเวล
+func test_workplaces_can_be_improved() -> void:
+	for type: StringName in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD]:
+		var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
+		sim.go_simple()
+		sim.simple.clear_old_things()
+		var town := sim.town
+		for cell in Town.cells_in(Rect2i(20, 20, 24, 24)):
+			sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+		var camp := sim.build(type, Vector2i(24, 24))
+		var home := sim.build(BuildingTypes.HOMESTEAD, Vector2i(30, 24))
+		var held := town.stock.to_data()
+		var build := BuildController.new()
+		build.sim = sim
+		var panel := PlotPanel.new()
+		panel.setup(sim, build)
+		panel.open(home)
+		check(panel.plot == null and not panel.visible and not town.improve(home), "a home has no levels")
+		panel.open(camp)
+		check(panel.visible and panel._title.text == BuildingTypes.PLOTS[type] and panel._go.visible and not panel._go.disabled, "a click on it shows what comes next")
+		var plain := HomesteadModel.file_of(camp)
+		panel._go.pressed.emit()
+		panel._process(0.0)
+		check(camp.tier == 1 and camp.footprint() == Rect2i(24, 24, 4, 4) and HomesteadModel.file_of(camp) != plain, "level two in the same place")
+		check(not panel._go.visible and panel.visible and town.check_improve(camp) == Town.ImproveError.FINISHED and not town.improve(camp), "and no further")
+		check(town.stock.to_data() == held, "it costs nothing yet")
+		var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+		again.go_simple()
+		again.simple.drop_switched_off()
+		check(again.town.building_at(Vector2i(25, 25)).tier == 1 and again.town.buildings.size() == 2, "the same after loading")
+		town.take_away(Rect2i(24, 24, 1, 1))
+		panel._process(0.0)
+		check(panel.plot == null and not panel.visible, "gone with the building")
+		panel.open(sim.build(type, Vector2i(24, 24)))
+		build.select_tool(BuildController.Tool.ROAD)
+		panel._process(0.0)
+		check(not panel.visible, "and away while building")
+		panel.free()
+		build.free()
+
+
+## โรง 3x3 ในเซฟก่อน T150: ขยายเองเมื่อรอบตัวว่าง ไม่แตะทาง บ้าน และต้นไม้ ที่ไม่พอก็อยู่ต่อแบบเดิม
+func test_old_workplaces_grow_where_there_is_room() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	for cell in Town.cells_in(Rect2i(10, 10, 44, 44)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	# โล่ง มีทางหน้าโรงด้านใต้
+	sim.build(BuildingTypes.LUMBER_CAMP, Vector2i(20, 20), 0)
+	# ทางล้อมทุกด้าน
+	sim.build(BuildingTypes.STONE_YARD, Vector2i(30, 20), 0)
+	# ต้นไม้ล้อมทุกด้าน
+	sim.build(BuildingTypes.STONE_YARD, Vector2i(40, 20), 0)
+	var data: Dictionary = bytes_to_var(var_to_bytes(sim.to_data()))
+	for saved: Dictionary in data.town.buildings:
+		saved.erase("size")
+	var old := Simulation.from_data(data)
+	old.go_simple()
+	var town := old.town
+	check(town.buildings.values().all(func(plot: Building) -> bool: return plot.size == 3), "three cells wide in an old save")
+	check(town.place_road(Town.cells_in(Rect2i(20, 23, 3, 1))), "a path in front")
+	for cell in Town.cells_in(Rect2i(29, 19, 5, 5)):
+		if town.building_at(cell) == null:
+			town.place_road([cell] as Array[Vector2i])
+	for cell in Town.cells_in(Rect2i(39, 19, 5, 5)):
+		if town.building_at(cell) == null:
+			old.world.set_terrain(cell, WorldMap.Terrain.FOREST)
+	var roads := town.road_cells()
+	old.simple.drop_switched_off()
+	var open: Building = town.building_at(Vector2i(21, 21))
+	var walled: Building = town.building_at(Vector2i(31, 21))
+	var wooded: Building = town.building_at(Vector2i(41, 21))
+	check(open.footprint() == Rect2i(20, 19, 4, 4) and town.building_at(Vector2i(23, 19)) == open, "it grows away from the path: %s" % open.footprint())
+	check(walled.footprint() == Rect2i(30, 20, 3, 3) and wooded.footprint() == Rect2i(40, 20, 3, 3) and town.road_cells() == roads, "the others stay and nothing near them is lost")
+	check(old.world.terrain_at(Vector2i(39, 19)) == WorldMap.Terrain.FOREST, "trees too")
+	check(town.check_improve(walled) == Town.ImproveError.NO_ROOM and not town.improve(walled) and walled.tier == 0, "no room for level two between paths")
+	check(town.improve(wooded) and wooded.size == 4 and wooded.tier == 1, "trees make way when asked")
+	var again := Simulation.from_data(bytes_to_var(var_to_bytes(old.to_data())))
+	again.go_simple()
+	again.simple.drop_switched_off()
+	var shape := func(plot: Building) -> Array: return [plot.type, plot.footprint(), plot.tier, plot.facing]
+	check(again.town.buildings.values().map(shape) == town.buildings.values().map(shape), "the same after loading")
+	town.take_away(Rect2i(29, 19, 5, 1))
+	town.take_away(Rect2i(29, 20, 1, 4))
+	check(town.improve(walled) and walled.size == 4, "room once the path is gone")
 
 
 ## รื้อ: คลิกช่องไหนของแปลงก็หายทั้งแปลง ลากคลุมได้ทั้งทาง บ้าน บ่อน้ำ และทางที่รอตัดต้นไม้ ที่ว่างวางใหม่ได้
@@ -10854,10 +10947,16 @@ func test_homestead_models_stay_on_their_plot() -> void:
 	Grid3D.relief = null
 	for type: StringName in BuildingTypes.PLOTS:
 		check(HomesteadModel.FILES[type].size() == (BuildingTypes.HOMESTEAD_VARIANTS if type == BuildingTypes.HOMESTEAD else 1), "a model for every kind of %s" % type)
-		for variant in HomesteadModel.FILES[type].size():
+		# ต่อจากแบบปกติ: โรงเลเวล 2 และโรง 3x3 จากเซฟเก่า
+		var kinds := HomesteadModel.FILES[type].size()
+		for variant in kinds + (2 if HomesteadModel.BETTER.has(type) else 0):
 			for facing in 4:
 				var plot := town.plan_building(type, Vector2i(30, 30), facing)
 				plot.variant = variant
+				if variant == kinds:
+					plot.tier = 1
+				elif variant > kinds:
+					plot.size = BuildingTypes.OLD_SIZES[type]
 				var box := Rect2(plot.footprint())
 				box.position -= Vector2(0.5, 0.5)
 				var model := BuildingModels.create(plot)
@@ -10887,7 +10986,7 @@ func test_dirt_and_stone_paths_are_on_the_menu() -> void:
 	build.sim.go_simple()
 	check(not SimpleTown.has_boards and bar.roads().map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.COBBLE], "dirt and stone here")
 	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[BuildController.Tool.DEMOLISH], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildController.Tool.DEMOLISH]], "then the new homes, the well, the lumber camp, the stone yard and taking away, and no old homes")
-	for picture: String in ["tile_homestead", "card_homestead", "card_village_well", "card_lumber_camp", "card_stone_yard"]:
+	for picture: String in ["tile_homestead", "card_homestead", "card_village_well", "card_lumber_camp", "card_stone_yard", "card_lumber_camp_2", "card_stone_yard_2"]:
 		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % picture), "a picture for %s" % picture)
 	SimpleTown.has_boards = true
 	check(bar.roads() == [0, 1, 2], "boards are only switched off")
