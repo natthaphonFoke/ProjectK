@@ -241,6 +241,23 @@ func rise() -> void:
 	create_tween().tween_property(_model, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
+## รื้อแล้ว: พองนิดหนึ่งแล้วยุบลงกับพื้น จบแล้วหายไปเอง beside คือของข้างบ้านที่หดตาม
+func leave(beside: Node3D) -> void:
+	tint(null)
+	set_smoking(false)
+	for flame in _flames:
+		flame.hide()
+	lamp.hide()
+	var things: Array[Node3D] = [_model]
+	for thing: Node3D in beside.get_children():
+		things.append(thing)
+	var fall := create_tween().set_parallel()
+	for thing in things:
+		fall.tween_property(thing, "scale", Vector3(0.94, 1.07, 0.94), Parting.SECONDS * 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		fall.tween_property(thing, "scale", Vector3(1.08, 0.02, 1.08) if thing == _model else Vector3.ONE * 0.02, Parting.SECONDS * 0.78).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN).set_delay(Parting.SECONDS * 0.22)
+	fall.chain().tween_callback(queue_free)
+
+
 func _process(delta: float) -> void:
 	# ฤดูเปลี่ยนพืชเปลี่ยน หรือที่ดินเปลี่ยนเป็นดินผักหลังวางแล้ว
 	if Look.painted and building.type == BuildingTypes.FARM and _greens != WheatLand.greens_of(town, building):

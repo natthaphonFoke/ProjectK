@@ -21,6 +21,10 @@ var _shape: RoadShape
 var _is_wet := Callable()
 ## ช่องที่ยังไม่ได้วาง
 var _planned: Dictionary[Vector2i, bool] = {}
+## จุดภาพของทางที่เพิ่งรื้อ ทางแคบลงจนหาย แต่ละชุดคือ {left 1 ถึง 0, spots, dots (ภาพเดิม)}
+var _leaving: Array[Dictionary] = []
+## วาดครั้งหน้าที่มีอะไรเปลี่ยน ส่วนที่หายไปค่อยๆ หาย
+var lets_go := false
 
 
 func _init(map_size: Vector2i, pad: int) -> void:
@@ -31,7 +35,32 @@ func _init(map_size: Vector2i, pad: int) -> void:
 
 
 func _image() -> Image:
-	return Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RGBA8, _dots)
+	var shown := _dots
+	if not _leaving.is_empty():
+		shown = _dots.duplicate()
+		for part in _leaving:
+			var left: float = part.left
+			var was: PackedByteArray = part.dots
+			var at := 0
+			for index: int in part.spots:
+				var value := int(was[at] * left)
+				if value > shown[index]:
+					shown[index] = value
+					for i in range(1, 4):
+						shown[index + i] = was[at + i]
+				at += 4
+	return Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RGBA8, shown)
+
+
+## ทางที่เพิ่งรื้อแคบลงอีก คืน false ถ้าหายหมดแล้ว
+func step(part: float) -> bool:
+	if _leaving.is_empty():
+		return false
+	for one in _leaving:
+		one.left -= part
+	_leaving.assign(_leaving.filter(func(one: Dictionary) -> bool: return one.left > 0.0))
+	texture.update(_image())
+	return true
 
 
 ## walks คือความกว้าง (x) และผิวทาง (y) ของแต่ละช่อง lines คือทางที่ลากเอง วาดใหม่เฉพาะส่วนที่เปลี่ยน
@@ -65,9 +94,35 @@ func refresh(walks: Dictionary[Vector2i, Vector2], shape: RoadShape, lines: Arra
 	_decks = decks
 	if dirty.is_empty():
 		return
-	for box in _boxes(dirty):
+	var boxes := _boxes(dirty)
+	var was := _dots.duplicate() if lets_go else PackedByteArray()
+	for box in boxes:
 		_paint(box)
+	if lets_go:
+		lets_go = false
+		_keep(was, boxes)
 	texture.update(_image())
+
+
+## จำจุดที่ทางหายไปหรือแคบลง
+func _keep(was: PackedByteArray, boxes: Array[Rect2i]) -> void:
+	var spots := PackedInt32Array()
+	var dots := PackedByteArray()
+	for box in boxes:
+		var area := _dots_of(box)
+		for y in range(area.position.y, area.end.y):
+			for x in range(area.position.x, area.end.x):
+				var index := (y * _size.x + x) * 4
+				if was[index] > _dots[index]:
+					spots.append(index)
+					for i in 4:
+						dots.append(was[index + i])
+	if not spots.is_empty():
+		_leaving.append({"left": 1.0, "spots": spots, "dots": dots})
+
+
+func _dots_of(box: Rect2i) -> Rect2i:
+	return Rect2i((box.position + Vector2i(_pad, _pad)) * DOTS, box.size * DOTS).intersection(Rect2i(Vector2i.ZERO, _size))
 
 
 ## กรอบรอบช่องที่เปลี่ยน ช่องที่อยู่ไกลกันแยกกรอบ
@@ -88,7 +143,7 @@ func _boxes(dirty: Array[Vector2i]) -> Array[Rect2i]:
 
 
 func _paint(box: Rect2i) -> void:
-	var dots := Rect2i((box.position + Vector2i(_pad, _pad)) * DOTS, box.size * DOTS).intersection(Rect2i(Vector2i.ZERO, _size))
+	var dots := _dots_of(box)
 	for y in range(dots.position.y, dots.end.y):
 		for x in range(dots.position.x, dots.end.x):
 			var idx := (y * _size.x + x) * 4

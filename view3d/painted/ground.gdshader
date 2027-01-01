@@ -371,7 +371,11 @@ void fragment() {
 		paving = street.a;
 	}
 	// ทางที่ยังไม่ได้วาง (way.a) เห็นพื้นเดิมลอดขึ้นมา
-	float faint = street.a > 0.0 ? float(street_at(floor(place / cell_size + 0.5), pad).b > 0) : way.a;
+	float faint = way.a;
+	if (street.a > 0.0) {
+		int gone = street_at(floor(place / cell_size + 0.5), pad).b;
+		faint = gone == 255 ? 1.0 : float(gone) / 254.0 / PLAN_FADE;
+	}
 	color = mix(color, below, faint * PLAN_FADE * mix(0.5, 1.0, paving));
 	// ลานหินแผ่นใหญ่: ริมลานหินหายไปทีละแผ่น เหลือแผ่นเล็กประปรายในหญ้า ร่องกลายเป็นดินและหญ้า
 	float yard = 0.0;

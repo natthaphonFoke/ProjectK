@@ -10646,6 +10646,61 @@ func test_homes_wells_and_paths_can_be_taken_away() -> void:
 	build.free()
 
 
+## ภาพตอนรื้อ: เมืองบอกว่ามีอะไรหายไป ทางดินแคบลงทีละนิด ทางหินจางลง แล้วไม่เหลือค้าง (T139)
+func test_what_is_taken_away_fades_out() -> void:
+	var town := _grass_town()
+	town.is_simple = true
+	var dirt := Town.cells_in(Rect2i(30, 30, 4, 1))
+	var stone := Town.cells_in(Rect2i(30, 34, 4, 1))
+	town.place_road(dirt, Streets.Way.PATH)
+	town.place_road(stone, Streets.Way.COBBLE)
+	var home := town.place_plot(BuildingTypes.HOMESTEAD, Vector2i(30, 31))
+	var news := []
+	town.taken_away.connect(func(roads: Dictionary[Vector2i, int], plots: Array[Building]) -> void: news.append([roads, plots]))
+	var widths := func() -> Dictionary[Vector2i, Vector2]:
+		var found: Dictionary[Vector2i, Vector2] = {}
+		for cell in town.road_cells():
+			found[cell] = GroundView.WAYS[town.way_of(cell)]
+		return found
+	var streets := func() -> Dictionary[Vector2i, bool]:
+		var found: Dictionary[Vector2i, bool] = {}
+		for cell in town.road_cells():
+			if StreetPaint.is_street(town.way_of(cell)):
+				found[cell] = true
+		return found
+	var none: Dictionary[Vector2i, bool] = {}
+	var paint := RoadPaint.new(town.world.size, 2)
+	var blocks := StreetPaint.new(town.world.size, 2)
+	var redraw := func() -> void:
+		paint.refresh(widths.call(), town.road_shape(), [] as Array[RoadLine], town.is_water)
+		blocks.refresh(streets.call(), town.road_shape(), none)
+	redraw.call()
+	var middle := Vector2i(31 + 2, 30 + 2)
+	var dot := middle * RoadPaint.DOTS + Vector2i.ONE * 2
+	var block := Vector2i(31 + 2, 34 + 2)
+	var wide := paint._image().get_pixelv(dot).r
+	check(wide > 0.5 and blocks._shown().get_pixelv(block).g > 0.0, "both paths are drawn")
+	check(town.take_away(Rect2i(30, 30, 4, 5)) and news.size() == 1 and news[0][0].size() == 8 and news[0][1] == [home], "the town tells what went")
+	check(news[0][0][dirt[0]] == Streets.Way.PATH and news[0][0][stone[0]] == Streets.Way.COBBLE, "and of what kind")
+	paint.lets_go = true
+	blocks.let_go(news[0][0].keys())
+	redraw.call()
+	check(is_equal_approx(paint._image().get_pixelv(dot).r, wide), "still there at first")
+	check(paint.step(0.5) and blocks.step(0.5), "going")
+	var half := paint._image().get_pixelv(dot).r
+	var pale := blocks._shown().get_pixelv(block)
+	check(half > 0.0 and half < wide * 0.6, "the dirt path is narrower")
+	check(pale.g > 0.0 and pale.b8 > 100 and pale.b8 < 150, "the stone path is paler")
+	# วางใหม่ระหว่างที่ของเดิมยังจางไม่หมด ของใหม่เต็มทันที
+	town.place_road([stone[1]] as Array[Vector2i], Streets.Way.COBBLE)
+	redraw.call()
+	check(blocks._shown().get_pixelv(block).b8 == 0, "a new path over it is solid at once")
+	paint.step(0.6)
+	blocks.step(0.6)
+	check(paint._image().get_pixelv(dot).r == 0.0 and blocks._shown().get_pixelv(Vector2i(34, 36)).g == 0.0, "then gone")
+	check(not paint.step(0.1) and not blocks.step(0.1), "and nothing is left to do")
+
+
 ## เมืองที่บันทึกไว้ตอนยังมีบ้านแบบเก่า คน และศาลากลาง เปิดแล้วเหลือทางกับแปลงบ้าน
 func test_old_homes_leave_a_saved_town() -> void:
 	SimpleTown.has_homes = true

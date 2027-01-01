@@ -105,6 +105,10 @@ func setup(sim: Simulation) -> void:
 		_refresh_changed(before, _marked))
 
 
+## ช่องที่เพิ่งรื้อ ดอกไม้ป่ายังไม่ขึ้นจนกว่าของเดิมจะหายไปจริง
+var resting: Dictionary[Vector2i, float] = {}
+
+
 ## เรียกเมื่อเมืองเปลี่ยน
 func refresh() -> void:
 	var before := _occupied
@@ -135,6 +139,8 @@ func reshape(cells: Array[Vector2i]) -> void:
 func _find_occupied() -> Dictionary[Vector2i, bool]:
 	var found: Dictionary[Vector2i, bool] = {}
 	for cell in _sim.town.road_cells():
+		found[cell] = true
+	for cell in resting:
 		found[cell] = true
 	for building: Building in _sim.town.buildings.values():
 		for cell in Plot.cells_of(building.spot, Vector2(building.front()), building.heading, 0.4) if building.is_free else building.cells():

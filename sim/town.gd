@@ -3,6 +3,8 @@ extends RefCounted
 ## ถนนและอาคารทั้งหมดบนแผนที่
 
 signal changed
+## รื้อทางกับแปลงบ้านแล้ว ส่งก่อน changed ให้ภาพเล่นตอนหายไป ทางแต่ละช่องมากับผิวทาง
+signal taken_away(roads: Dictionary[Vector2i, int], plots: Array[Building])
 signal decor_removed(type: StringName)
 
 enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE, NOT_CLOSE, NO_COINS, NO_SHORE, TOO_STEEP, IN_FOG, NO_ROOM }
@@ -1412,6 +1414,9 @@ func take_away(area: Rect2i) -> bool:
 		return false
 	for plot in plots:
 		_release(plot)
+	var before: Dictionary[Vector2i, int] = {}
+	for cell in _roads:
+		before[cell] = way_of(cell)
 	var refund: Dictionary[int, int] = {}
 	for cell in cells:
 		_waiting.erase(cell)
@@ -1420,6 +1425,9 @@ func take_away(area: Rect2i) -> bool:
 			var back := _take_road(cell)
 			for kind in back:
 				refund[kind] = refund.get(kind, 0) + back[kind]
+	for cell in _roads:
+		before.erase(cell)
+	taken_away.emit(before, plots)
 	_after_change()
 	for kind in refund:
 		stock.add(kind, refund[kind])

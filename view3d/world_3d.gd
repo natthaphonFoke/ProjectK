@@ -102,6 +102,8 @@ var _last_shift: HomeShift
 ## บ้านตัวอย่างของแปลงที่ยังไม่ได้สร้าง ขึ้นและเปลี่ยนตามพู่กันทันที
 var _lots := LotsView.new()
 var _ghost: Node3D
+## ต้นไม้และดอกไม้ป่า
+var _wild: NatureView
 ## ชนิด แบบ และขนาดของตัวอย่างที่แสดงอยู่
 var _ghost_kind: Array = []
 ## คนที่ผู้เล่นเปิดประวัติดูอยู่ และกล้องตามเขาหรือไม่
@@ -114,6 +116,10 @@ var _ghost_overlay := StandardMaterial3D.new()
 ## บ้านและบ่อน้ำที่กำลังจะรื้อ ย้อมแดงไว้
 var _doomed: Array[int] = []
 var _doom_overlay := StandardMaterial3D.new()
+var _parting := Parting.new()
+## เวลาที่ยังไม่ได้ขยับภาพตอนรื้อ ขยับ 30 ครั้งต่อวินาทีพอ
+var _parting_due := 0.0
+var _is_parting := false
 
 
 ## info คือข้อมูลที่ view_state() เคยคืนไว้ ว่างเปล่าถ้าเป็นเมืองใหม่
@@ -227,6 +233,9 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	if _courts:
 		_ground.things.append(_courts.feet)
 	_ground.show_feet()
+	add_child(_parting)
+	_wild = nature
+	sim.town.taken_away.connect(_see_off)
 	# เนินเตี้ยราบลงก่อนที่อาคารจะวางตัว แล้วค่อยวาดของรอบๆ ใหม่
 	sim.town.changed.connect(_ground.settle)
 	_ground.settled.connect(_reset_around.bind(nature))
@@ -656,6 +665,7 @@ func show_villagers(fraction: float, delta: float) -> void:
 	_show_carts(fraction, delta)
 	_show_watched()
 	var real_delta := get_process_delta_time()
+	_part(real_delta)
 	_pass_time(real_delta)
 	if Look.painted:
 		_wayfarers.show_at(delta)
@@ -890,6 +900,40 @@ func _raise_late() -> void:
 		else:
 			_late.erase(id)
 	_show_lots()
+
+
+## เพิ่งรื้อทางหรือแปลงบ้าน ของในเมืองหายไปแล้ว ภาพค่อยๆ หาย
+func _see_off(roads: Dictionary[Vector2i, int], plots: Array[Building]) -> void:
+	_is_parting = true
+	_sounds.event(&"demolish")
+	_road_count = _sim.town.road_cells().size()
+	_ground.let_go(roads, plots)
+	for plot in plots:
+		for cell in plot.cells():
+			_wild.resting[cell] = Parting.SECONDS
+		if _buildings.has(plot.id):
+			_parting.take_plot(_buildings[plot.id])
+			_buildings.erase(plot.id)
+	for cell in roads:
+		_wild.resting[cell] = Parting.SECONDS
+	_parting.take_roads(_sim.town, roads, GroundView.planned_shape(_sim.town, roads))
+
+
+func _part(delta: float) -> void:
+	if not _is_parting:
+		return
+	_parting_due += delta
+	if _parting_due < 1.0 / 30.0:
+		return
+	# พื้นวาดใหม่ช้ากว่าตอนรื้อไม่กี่เฟรม จึงหายหลังช่องที่พักอยู่นิดหนึ่ง
+	_is_parting = _ground.step_out(_parting_due / Parting.SECONDS) or not _wild.resting.is_empty()
+	for cell: Vector2i in _wild.resting.keys():
+		_wild.resting[cell] -= _parting_due
+		if _wild.resting[cell] <= 0.0:
+			_wild.resting.erase(cell)
+			if _wild.refresh not in _chores:
+				_chores.append(_wild.refresh)
+	_parting_due = 0.0
 
 
 ## เรียกก่อนปรับโมเดล จึงเทียบกับของเดิมได้

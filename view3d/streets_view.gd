@@ -28,6 +28,8 @@ var _places: Dictionary[StringName, Array] = {}
 var _tree_of: Dictionary[Vector2i, Vector2i] = {}
 var _standing: Dictionary[String, bool] = {}
 var _is_first := true
+## พื้นเปลี่ยนความสูง ต้องวาดใหม่แม้ถนนเหมือนเดิมหรือไม่เหลือแล้ว
+var _is_stale := false
 
 
 func setup(sim: Simulation) -> void:
@@ -76,7 +78,7 @@ func _sill_of(cell: Vector2i, step: Vector2i) -> StringName:
 
 ## พื้นใต้ถนนสูงไม่เท่าเดิม
 func reshape() -> void:
-	_kinds.clear()
+	_is_stale = true
 	refresh()
 
 
@@ -85,8 +87,9 @@ func refresh() -> void:
 	var kinds := _sim.town.street_kinds()
 	var things := _sim.town.street_things()
 	var decks := _sim.town.quarter.decks()
-	if not _is_first and kinds == _kinds and things == _things and decks == _decks:
+	if not _is_first and not _is_stale and kinds == _kinds and things == _things and decks == _decks:
 		return
+	_is_stale = false
 	_decks = decks
 	_kinds = kinds.duplicate()
 	_things = things.duplicate(true)

@@ -35,6 +35,8 @@ var _road_paint: RoadPaint
 var _street_paint: StreetPaint
 ## ทางที่ยังไม่ได้วาง ช่องและผิวทาง
 var _plan: Dictionary[Vector2i, int] = {}
+## ดินย่ำของแปลงที่เพิ่งรื้อ แต่ละช่องคือ [ส่วนที่เหลือ 1 ถึง 0, ดินเดิม]
+var _old_yards: Dictionary[Vector2i, Vector2] = {}
 ## ของที่ตั้งบนพื้นนอกจากอาคาร แต่ละวิวคืนรอยฐานของตัวเอง
 var things: Array[Callable] = []
 var footings: Footings
@@ -232,7 +234,7 @@ func refresh() -> void:
 		_shape_around(Grid3D.relief.refresh())
 	_refresh_roads()
 	_paint_yards()
-	_paved_texture.update(_paved)
+	_paved_texture.update(_worn())
 
 
 ## เรียกหลังจากของทุกชิ้นตั้งเสร็จ
@@ -355,6 +357,45 @@ func show_plan(plan: Dictionary[Vector2i, int]) -> void:
 	_plan = plan
 	if Look.painted:
 		_paint_roads()
+
+
+## ทางและแปลงเหล่านี้เพิ่งรื้อ วาดครั้งหน้าแล้วค่อยๆ หาย เรียกก่อนวาดใหม่
+func let_go(roads: Dictionary[Vector2i, int], plots: Array[Building]) -> void:
+	if not Look.painted:
+		return
+	if not roads.is_empty():
+		_road_paint.lets_go = true
+		_street_paint.let_go(roads.keys())
+	for plot in plots:
+		for cell in plot.cells():
+			_old_yards[cell] = Vector2(1.0, HomesteadModel.dirt_of(plot, cell))
+
+
+## part คือส่วนที่หายไปเพิ่มในก้าวนี้ 1 คือหายหมด คืน false ถ้าไม่เหลืออะไรให้หายแล้ว
+func step_out(part: float) -> bool:
+	var goes_on := _road_paint.step(part)
+	goes_on = _street_paint.step(part) or goes_on
+	if not _old_yards.is_empty():
+		for cell: Vector2i in _old_yards.keys():
+			_old_yards[cell].x -= part
+		_paved_texture.update(_worn())
+		for cell: Vector2i in _old_yards.keys():
+			if _old_yards[cell].x <= 0.0:
+				_old_yards.erase(cell)
+		goes_on = true
+	return goes_on
+
+
+## พื้นลานรวมดินของแปลงที่กำลังหายไป
+func _worn() -> Image:
+	if _old_yards.is_empty():
+		return _paved
+	var shown: Image = _paved.duplicate()
+	for cell in _old_yards:
+		var at := cell + Vector2i(PAD, PAD)
+		var here := _paved.get_pixelv(at)
+		shown.set_pixelv(at, Color(here.r, maxf(here.g, _old_yards[cell].y * maxf(_old_yards[cell].x, 0.0)), here.b))
+	return shown
 
 
 func _refresh_roads() -> void:
