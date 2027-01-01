@@ -172,6 +172,12 @@ func _watch_nearby(nature: NatureView) -> void:
 				_streams.drop_area(part_of.call(region * part + Vector2i(x, y)))
 
 
+## คลิกซ้ายอาจวางหรือรื้อของ เธรดที่กำลังอ่านแผนที่ต้องเสร็จก่อนแผนที่เปลี่ยน
+func _input(event: InputEvent) -> void:
+	if _nearby and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_nearby.settle()
+
+
 func _exit_tree() -> void:
 	if _nearby:
 		_nearby.settle()

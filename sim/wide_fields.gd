@@ -15,6 +15,15 @@ static func each(count: int, job: Callable) -> void:
 		WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(job, count, -1, true))
 
 
+## สำเนาที่ไม่ใช้เนื้อที่ร่วมกับต้นฉบับแล้วจริงๆ ต้องใช้ตัวนี้ก่อนให้หลายแกนเขียนพร้อมกัน
+## duplicate() เฉยๆ ยังใช้ที่เดียวกันจนกว่าจะเขียนครั้งแรก หลายแกนเขียนครั้งแรกพร้อมกันแล้วเกมพัง
+static func own(values: Variant) -> Variant:
+	var made: Variant = values.duplicate()
+	if not made.is_empty():
+		made[0] = made[0]
+	return made
+
+
 static func bands(high: int, band := BAND) -> int:
 	return ceili(high / float(band))
 

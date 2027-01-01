@@ -11245,6 +11245,12 @@ func test_the_wide_world_is_drawn_in_parts() -> void:
 	var ground := GroundView.new()
 	ground.think(sim)
 	ground.setup(sim)
+	# หลายแกนเขียนภาพเดียวกัน ทำซ้ำได้ผลเดิมทุกครั้ง ต้นฉบับไม่ถูกแก้
+	var heights := hash(ground._relief._heights)
+	var bare := hash(ground._relief._bare)
+	for i in 6:
+		ground._relief._settle_wide()
+		check(hash(ground._relief._heights) == heights and hash(ground._relief._bare) == bare, "the same land every time")
 	var region := Nearby.region_of(sim.world.heart)
 	var area := Nearby.area_of(region)
 	check(not ground.has_area(area) and ground._chunks.is_empty(), "nothing is drawn before it is asked for")

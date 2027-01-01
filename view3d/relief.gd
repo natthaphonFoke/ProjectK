@@ -796,7 +796,7 @@ func _shape_wide() -> void:
 			_heights[i] *= RISE, WideFields.BAND * STEPS)
 	_bare = _heights
 	_heights = kept
-	_crags_shown = _crags.duplicate()
+	_crags_shown = WideFields.own(_crags)
 	_tell_crags()
 
 
@@ -886,8 +886,9 @@ static func _join_group(groups: Dictionary[Vector2i, Array], box: Rect2, thing: 
 ## ทั้งโลกใบใหญ่ ผืนละ GROUP ช่องพร้อมกันหลายแกน
 func _settle_wide() -> void:
 	_group_soils()
-	_heights = _bare.duplicate()
+	_heights = WideFields.own(_bare)
 	_land.resize(_bare.size())
+	_crags_shown = WideFields.own(_crags)
 	var high := _size.y * STEPS + 1
 	const BLOCK := GROUP * STEPS
 	var wide := WideFields.bands(_across, BLOCK)
@@ -900,7 +901,6 @@ func _settle_wide() -> void:
 			tops[i] = _settle_box(box, true))
 	if _town.has_ramps and _beds.is_empty():
 		_land = _heights.duplicate()
-		_crags_shown = _crags.duplicate()
 	top = 0.0
 	for one in tops:
 		top = maxf(top, one)
