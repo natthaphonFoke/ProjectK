@@ -726,7 +726,7 @@ def _(c, name):
 
 @icon('card_stone_yard_2', lift=FLAT * 0.6)
 def _(c, name):
-    level_two(c, 'stone_yard_2', ('pile_big', 'pile_slabs', 'pile_small', 'boulders', 'wagon', 'stump', 'bench_block'), (86, 107, 116))
+    level_two(c, 'stone_yard_2', ('pile_big', 'pile_slabs', 'pile_small', 'boulders', 'wagon', 'stump', 'bench_block'), (107, 74, 53))
 
 
 @icon('card_upgrade')

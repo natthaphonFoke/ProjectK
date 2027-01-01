@@ -18,8 +18,8 @@ const ROOFS: Dictionary[StringName, Color] = {
 	BuildingTypes.LUMBER_CAMP: Color("3f7d5c"),
 	BuildingTypes.STONE_YARD: Color("6a5f42"),
 }
-## เลเวล 2 ที่หลังคาเปลี่ยนวัสดุ โรงหินมุงหินชนวน
-const BETTER_ROOFS: Dictionary[StringName, Color] = {BuildingTypes.STONE_YARD: Color("566b74")}
+## เลเวล 2 ที่หลังคาเปลี่ยนวัสดุ โรงหินมุงแผ่นหินสีน้ำตาล (เจ้าของสั่ง สีฟ้าเก็บไว้ให้โกดัง)
+const BETTER_ROOFS: Dictionary[StringName, Color] = {BuildingTypes.STONE_YARD: Color("6b4a35")}
 const SHUTTER := Color("5f8a80")
 ## แปลงบ้านเป็นลานดินของตัวเองเต็มทุกช่อง หญ้าไม่ขึ้นข้างใน (เจ้าของสั่ง) ริมแปลงแหว่งนิดๆ นอกรั้วเป็นหญ้า
 const YARD_DIRT := 1.0
