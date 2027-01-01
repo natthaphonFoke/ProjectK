@@ -54,6 +54,8 @@ const BED_ROUNDS := 90
 const BED_EDGE := Vector2(0.10, 0.46)
 ## ดินหัวสะพานต่ำกว่าพื้นไม้เท่านี้ ไม้จึงไม่จมดิน
 const UNDER_DECK := 0.05
+## ทางข้างลำธารบนที่สูงอยู่เหนือผิวน้ำอย่างน้อยเท่านี้
+const ABOVE_WATER := 0.10
 
 var top := 0.0
 ## เพิ่มทุกครั้งที่ความสูงเปลี่ยน และอายุของแต่ละแถบกว้าง AGE_AREA ช่อง (MarksView ใช้ดูว่าต้องคิดใหม่ไหม)
@@ -208,9 +210,23 @@ func deck_level(cell: Vector2i) -> float:
 	return maxf(_land[(cell.y * STEPS + STEPS / 2) * _across + cell.x * STEPS + STEPS / 2], 0.0)
 
 
+## ทางช่องนี้ต่ำได้แค่ไหนน้ำข้างๆ จึงไม่ท่วม แผ่นน้ำยื่นเข้าใต้ตลิ่งรอบช่องของมัน (HighWater._add_pool)
+func _above_water(cell: Vector2i) -> float:
+	var least := -INF
+	for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(1)):
+		if not _town.is_water(near) or _town.has_road(near) or _town.world.level_at(near) == 0:
+			continue
+		# ที่ปากน้ำตกแผ่นน้ำไม่ยื่นออกข้าง ช่องที่เฉียงกันจึงไม่โดน
+		if absi(near.x - cell.x) + absi(near.y - cell.y) == 2 and Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return _town.is_water(near + step) and _town.world.level_at(near + step) < _town.world.level_at(near)):
+			continue
+		least = maxf(least, HighWater.surface_at(_town.world, near) + ABOVE_WATER)
+	return least
+
+
 func _find_beds(roads: Array[Vector2i]) -> Dictionary[Vector2i, float]:
 	var high: Dictionary[Vector2i, float] = {}
 	var held: Dictionary[Vector2i, bool] = {}
+	var least: Dictionary[Vector2i, float] = {}
 	var pairs: Array[Array] = []
 	for cell in roads:
 		var middle := (cell.y * STEPS + STEPS / 2) * _across + cell.x * STEPS + STEPS / 2
@@ -230,6 +246,9 @@ func _find_beds(roads: Array[Vector2i]) -> Dictionary[Vector2i, float]:
 				# ทางลงมาเสมอพื้นสะพาน ตลิ่งสูงกลายเป็นบันไดถัดจากสะพานไป
 				if _town.is_simple:
 					high[cell] = deck_level(cell + step) - UNDER_DECK
+		if _town.is_simple and not held.has(cell):
+			least[cell] = _above_water(cell)
+			high[cell] = maxf(high[cell], least[cell])
 		for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
 			if high.has(cell + step):
 				pairs.append([cell, cell + step])
@@ -240,7 +259,7 @@ func _find_beds(roads: Array[Vector2i]) -> Dictionary[Vector2i, float]:
 			sums[pair[1]] = sums.get(pair[1], Vector2.ZERO) + Vector2(high[pair[0]], 1.0)
 		for cell in sums:
 			if not held.has(cell):
-				high[cell] = lerpf(high[cell], sums[cell].x / sums[cell].y, 0.5)
+				high[cell] = maxf(lerpf(high[cell], sums[cell].x / sums[cell].y, 0.5), least.get(cell, -INF))
 	for i in BED_ROUNDS:
 		var worst := 0.0
 		for pair in pairs:
@@ -254,6 +273,8 @@ func _find_beds(roads: Array[Vector2i]) -> Dictionary[Vector2i, float]:
 			var move := signf(gap) * over
 			high[a] += 0.0 if held.has(a) else move if held.has(b) else move / 2.0
 			high[b] -= 0.0 if held.has(b) else move if held.has(a) else move / 2.0
+			high[a] = maxf(high[a], least.get(a, -INF))
+			high[b] = maxf(high[b], least.get(b, -INF))
 		if worst < 0.02:
 			break
 	return high

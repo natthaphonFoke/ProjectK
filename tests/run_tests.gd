@@ -10645,6 +10645,29 @@ func test_steep_paths_become_stairs() -> void:
 	Grid3D.relief = old_relief
 
 
+## ทางเลียบลำธารบนที่สูงอยู่เหนือผิวน้ำทุกช่อง
+func test_paths_beside_high_streams_stay_dry() -> void:
+	var old_relief := Grid3D.relief
+	for map_seed: int in [3, 8]:
+		var sim := Simulation.new(Vector2i(64, 64), map_seed, true, true)
+		sim.go_simple()
+		var town := sim.town
+		Grid3D.relief = Relief.new(town, Soils.new(town))
+		var banks: Array[Vector2i] = []
+		for cell in Town.cells_in(Rect2i(6, 6, 52, 52)):
+			if not town.is_water(cell) and not town.can_clear(cell) and town.check_road(cell) == Town.BuildError.OK \
+					and Town.NEIGHBORS.any(func(step: Vector2i) -> bool: return town.is_water(cell + step) and sim.world.level_at(cell + step) > 0):
+				banks.append(cell)
+		check(banks.size() > 8 and town.place_road(banks, Streets.Way.PATH), "seed %d: paths along the streams: %d" % [map_seed, banks.size()])
+		Grid3D.relief.level_roads()
+		for cell in banks:
+			for step in Town.NEIGHBORS:
+				if town.is_water(cell + step) and sim.world.level_at(cell + step) > 0:
+					var over := Grid3D.height_at(Vector2(cell)) - HighWater.surface_at(sim.world, cell + step)
+					check(over > 0.0, "seed %d: dry at %s: %.2f" % [map_seed, cell, over])
+	Grid3D.relief = old_relief
+
+
 ## ทางที่กำลังลากบอกเฉพาะช่องที่จะเปลี่ยนจริง ช่องที่วางไม่ได้เป็นแผ่นแดง
 func test_the_road_preview_is_the_road_itself() -> void:
 	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
