@@ -10496,7 +10496,22 @@ func test_the_game_is_only_land_and_paths() -> void:
 	check(again.town.waiting_roads().is_empty() and again.town.has_road(woods[0]) and again.town.way_of(woods[0]) == Streets.Way.COBBLE, "cut down, it becomes a path")
 
 
-## ทางที่กำลังลากบอกเฉพาะช่องที่จะเปลี่ยนจริง ช่องที่วางไม่ได้เป็นแผ่นแดง
+## เมนูของเกมตอนนี้มีทางดินอย่างเดียว เปิดสวิตช์แล้วทางไม้กับทางหินกลับมา
+func test_only_the_dirt_path_is_on_the_menu() -> void:
+	var build := BuildController.new()
+	build.sim = Simulation.new(Vector2i(40, 40), 3, true, true)
+	var bar := BuildBar.new()
+	bar._controller = build
+	check(bar.roads() == [0, 1, 2], "the full game keeps all three")
+	build.sim.go_simple()
+	check(not SimpleTown.has_other_paths and bar.roads() == [0] and BuildController.ROADS[0][1] == Streets.Way.PATH, "only dirt here")
+	SimpleTown.has_other_paths = true
+	check(bar.roads() == [0, 1, 2], "the others are only switched off")
+	SimpleTown.has_other_paths = false
+	bar.free()
+	build.free()
+
+
 ## ทางดิน: ขอบหญ้านูนอยู่นอกเนื้อดินเท่านั้น ไม่กั้นทางแยก ลาน และที่ต่อกับทางแบบอื่น หญ้ากลางทางเว้นที่ให้สองคนสวนกัน
 func test_a_dirt_path_lies_between_banks_of_turf() -> void:
 	var sim := Simulation.new(Vector2i(32, 32), 5)
@@ -10542,6 +10557,7 @@ func test_a_dirt_path_lies_between_banks_of_turf() -> void:
 	Grid3D.relief = old_relief
 
 
+## ทางที่กำลังลากบอกเฉพาะช่องที่จะเปลี่ยนจริง ช่องที่วางไม่ได้เป็นแผ่นแดง
 func test_the_road_preview_is_the_road_itself() -> void:
 	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
 	sim.go_simple()

@@ -301,6 +301,11 @@ func _create_strip() -> void:
 	row.add_child(back)
 
 
+## ทางที่มีให้เลือกในเมืองนี้
+func roads() -> Array[int]:
+	return MAIN_ROADS.slice(0, 1) if _controller.sim.simple and not SimpleTown.has_other_paths else MAIN_ROADS
+
+
 func _add_choices(pages: Control, index: int) -> void:
 	var page := GridContainer.new()
 	page.columns = COLUMNS
@@ -310,7 +315,7 @@ func _add_choices(pages: Control, index: int) -> void:
 	_pages.append(page)
 	var members: Array[Item] = []
 	if index == 0:
-		for i: int in MAIN_ROADS:
+		for i: int in roads():
 			var road := Item.new(Kit.picture("card_road_%d" % i), ROAD_NAMES[i])
 			road.tool = BuildController.Tool.ROAD
 			road.choice = i

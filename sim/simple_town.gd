@@ -11,6 +11,8 @@ static var is_chosen := true
 static var has_homes := false
 static var has_people := false
 static var has_hall := false
+## ทางไม้กับทางหินในเมนู ปิดแล้วเหลือทางดินอย่างเดียว ที่วางไว้แล้วในเมืองยังอยู่
+static var has_other_paths := false
 
 ## เวลาหยุดอยู่ที่ชั่วโมงนี้ของวันแรก ไม่มีกลางคืนและฤดู
 const HOUR := 11.0
