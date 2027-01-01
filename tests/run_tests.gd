@@ -10694,7 +10694,7 @@ func test_people_stroll_around_their_homes() -> void:
 
 ## โรงตัดไม้และโรงหิน (T145, T146, T150): วางเหมือนแปลงบ้าน 4x4 ช่อง หันหาทาง อยู่ในเซฟ และรื้อได้ ยังไม่ผลิตอะไร
 func test_workplaces_are_placed_like_a_home() -> void:
-	for type: StringName in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD]:
+	for type: StringName in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE]:
 		var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
 		sim.go_simple()
 		sim.simple.clear_old_things()
@@ -10985,8 +10985,8 @@ func test_dirt_and_stone_paths_are_on_the_menu() -> void:
 	check(bar.roads() == [0, 1, 2], "the full game keeps all three")
 	build.sim.go_simple()
 	check(not SimpleTown.has_boards and bar.roads().map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.COBBLE], "dirt and stone here")
-	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[BuildController.Tool.DEMOLISH], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildController.Tool.DEMOLISH]], "then the new homes, the well, the lumber camp, the stone yard and taking away, and no old homes")
-	for picture: String in ["tile_homestead", "card_homestead", "card_village_well", "card_lumber_camp", "card_stone_yard", "card_lumber_camp_2", "card_stone_yard_2"]:
+	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[BuildController.Tool.DEMOLISH], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildController.Tool.DEMOLISH]], "then the new homes, the well, the lumber camp, the stone yard, the warehouse and taking away, and no old homes")
+	for picture: String in ["tile_homestead", "card_homestead", "card_village_well", "card_lumber_camp", "card_stone_yard", "card_lumber_camp_2", "card_stone_yard_2", "card_warehouse"]:
 		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % picture), "a picture for %s" % picture)
 	SimpleTown.has_boards = true
 	check(bar.roads() == [0, 1, 2], "boards are only switched off")

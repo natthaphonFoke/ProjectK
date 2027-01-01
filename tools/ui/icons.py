@@ -729,6 +729,15 @@ def _(c, name):
     level_two(c, 'stone_yard_2', ('pile_big', 'pile_slabs', 'pile_small', 'boulders', 'wagon', 'stump', 'bench_block'), (107, 74, 53))
 
 
+@icon('card_warehouse', lift=FLAT * 0.6)
+def _(c, name):
+    slab(c)
+    c.box((0.0, 0.0, 0), (1.84, 1.84, 0.010), DIRT, top=DIRT)
+    tufts(c, 260, [GRASS, GRASS_DARK, (154, 204, 92)], 0.10, 0.05, lambda x, y: max(abs(x), abs(y)) > 0.90)
+    for part in ('warehouse', 'balance_scale', 'bush_a', 'bush_b', 'cargo_wagon', 'clerk_desk', 'front_goods', 'handcart', 'side_crates', 'side_goods_right', 'back_left', 'back_right', 'gate', 'fence_piers', 'fence_left', 'fence_right', 'fence_back', 'ground_chips', 'ground_paving'):
+        model(part, (0, 0, 0), file='warehouse', scale=0.244, roof=(90, 143, 176), shutter=(95, 138, 128))
+
+
 @icon('card_upgrade')
 def _(c, name):
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.80, 260)

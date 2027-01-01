@@ -72,7 +72,7 @@ static func gates_of(plot: Building) -> Array[Vector2i]:
 
 
 static func is_workplace(building: Building) -> bool:
-	return building != null and building.type in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD]
+	return building != null and building.type in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE]
 
 
 ## คนยืนตรงไหนของช่องนี้ ปกติคือกลางช่อง ที่ประตูกว้างสองช่องและหน้าประตูคือตรงกลางระหว่างสองช่อง จะได้ไม่ชนเสา
