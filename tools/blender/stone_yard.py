@@ -1,7 +1,7 @@
 """โรงหิน 3x3 ช่อง (6x6 หน่วย) ตามภาพที่เจ้าของส่ง (T146): โรงช่างก่อหินเปิดโล่งด้านหน้ากับด้านซ้าย หลังคาไม้แผ่นสีน้ำตาล มีเพิงยื่นและปล่องไฟหลังโรง
 รอกไม้ยกก้อนหิน กองหินตัด กองหินดิบ เกวียนบรรทุกหิน รถเข็น โต๊ะสกัด ตอไม้ เศษหิน และรั้วไม้ ไม่มีหินขอบแปลง (เจ้าของสั่งไว้กับโรงตัดไม้)
 รันจากโฟลเดอร์โปรเจค: python tools/blender/stone_yard.py <ไฟล์ออก.glb>
-สีหลังคาที่ออกแบบไว้คือ 6b573f (ช่องสี roof)
+สีหลังคาที่ออกแบบไว้คือ 6a5f42 ไม้เก่าสีน้ำตาล ห้ามติดแดง (เจ้าของย้ำว่าเป็นหลังคาไม้) (ช่องสี roof)
 ชื่อชิ้นใช้กติกาเดียวกับ homestead.py และ lumber_camp.py หน้าโรงหันไป -Y"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -12,7 +12,7 @@ GROUND = .08
 WALL = .15
 
 
-def shingles(h, P, up, long, run, row=.19):
+def shingles(h, P, up, long, run, row=.30):
     """ไม้แผ่นสั้นซ้อนเป็นแถว P(u, v, lift) เหมือน Hut.roof"""
     R = dabs.R
     down = (P(0, 0) - P(0, 1)).normalized()
@@ -22,16 +22,22 @@ def shingles(h, P, up, long, run, row=.19):
     for k in range(rows):
         u = -R.uniform(0, .09) / long
         while u < .998:
-            w = R.uniform(.085, .165) / long
+            w = R.uniform(.065, .125) / long
             a, b = max(0, u) + .0015, min(1, u + w) - .0015
             u += w
             if b - a < .02 / long:
                 continue
-            v0, v1 = (k + (R.uniform(-.16, .10) if k else R.uniform(-.14, .02))) / rows, min(1, (k + 1.25) / rows)
-            t, high, c, rnd = R.uniform(.80, 1.12), .050 + R.uniform(-.008, .012), R.choice(['roof', 'roof', 'roof', 'roof', 'dark']), R.random()
+            v0, v1 = (k + (R.uniform(-.20, .12) if k else R.uniform(-.14, .02))) / rows, min(1, (k + 1.25) / rows)
+            t, high, c, rnd = R.uniform(.72, 1.18), .050 + R.uniform(-.008, .012), R.choice(['roof', 'roof', 'roof', 'roof', 'dark']), R.random()
             p = [P(a, v0, high), P(b, v0, high), P(b, v1, .014), P(a, v1, .014)]
             h.face(p, c, [t * 1.04, t * 1.04, t * .84, t * .84], up, rnd)
             h.face([p[0], p[1], P(b, v0, high - .045), P(a, v0, high - .045)], c, t * .50, down, rnd)
+            # ร่องลายไม้ตามยาว
+            for q in range(R.choice([1, 1, 2])):
+                x, g = a + (b - a) * R.uniform(.2, .8), (b - a) * .07
+                y0, y1 = v0 + (v1 - v0) * R.uniform(0, .25), v0 + (v1 - v0) * R.uniform(.5, .85)
+                l = lambda v: high + (.014 - high) * (v - v0) / (v1 - v0) + .003
+                h.face([P(x - g, y0, l(y0)), P(x + g, y0, l(y0)), P(x + g * .4, y1, l(y1)), P(x - g * .4, y1, l(y1))], c, t * .66, up, rnd)
             for x, e in ((a, -1), (b, 1)):
                 h.face([P(x, v0, high), P(x, v1, .014), P(x, v1, 0), P(x, v0, high - .045)], c, t * .52, side * e, rnd)
 
