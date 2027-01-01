@@ -18,6 +18,7 @@ const VERGE_DEEP := Color(0.42, 1.02, 0.22)
 const VERGE_LIGHT := Color(0.70, 1.42, 0.30)
 
 var _sim: Simulation
+var _entrances: Entrances
 var _patches: Dictionary[String, MeshInstance3D] = {}
 ## บันไดของแต่ละผืน
 var _flights: Dictionary[String, Array] = {}
@@ -41,6 +42,7 @@ var covered: Dictionary[Vector2i, bool] = {}
 
 func setup(sim: Simulation) -> void:
 	_sim = sim
+	_entrances = Entrances.new(sim.town)
 
 
 func clear() -> void:
@@ -55,7 +57,7 @@ func clear() -> void:
 ## เรียกเมื่อเมืองเปลี่ยน ปูใหม่เฉพาะผืนที่เส้น ของข้างๆ หรือทางที่ทับเปลี่ยน
 func refresh() -> void:
 	_jobs.clear()
-	var all := _old_lines() + _sim.town.lines
+	var all := _old_lines() + _sim.town.lines + _entrances.lines()
 	var wanted: Dictionary[String, bool] = {}
 	_patch_at.clear()
 	# ปูทีละเส้น เว้นตรงที่เส้นอื่นทับ ลากทางใหม่จึงปูใหม่แค่เส้นที่แตะกัน
@@ -186,7 +188,7 @@ func _pave_dirt(line: RoadLine, near: Array[RoadLine], flights: Array[PathStairs
 	var rest: Array[RoadLine] = []
 	for other in near:
 		(dirt if _is_dirt(other) else rest).append(DirtTurf.core(other, other in _grid_lines))
-	var turf := DirtTurf.new(DirtTurf.core(line, line in _grid_lines), dirt, rest, func(spot: Vector2) -> bool: return _is_joint(spot) or _is_blocked(spot), _is_square, func(spot: Vector2) -> bool: return flights.any(func(flight: PathStairs.Flight) -> bool: return flight.is_near(spot)))
+	var turf := DirtTurf.new(DirtTurf.core(line, line in _grid_lines), dirt, rest, func(spot: Vector2) -> bool: return _is_joint(spot) or _is_blocked(spot) or _is_on_street(spot), _is_square, func(spot: Vector2) -> bool: return flights.any(func(flight: PathStairs.Flight) -> bool: return flight.is_near(spot)))
 	await turf.grow(clock)
 	var patch := _show(turf.mesh())
 	if patch == null:
@@ -236,6 +238,12 @@ func _is_joint(spot: Vector2) -> bool:
 		if Geometry2D.get_closest_point_to_segment(spot, a, b).distance_to(spot) < JOINT:
 			return true
 	return false
+
+
+## ทางหินเต็มช่อง หญ้าของทางดินที่มาชนไม่ล้ำขึ้นไป
+func _is_on_street(spot: Vector2) -> bool:
+	var cell := Vector2i(spot.round())
+	return _sim.town.is_simple and _sim.town.has_road(cell) and StreetPaint.is_street(_sim.town.way_of(cell))
 
 
 ## กลางลานที่ทั้งสี่มุมเป็นทาง ดินเต็มไม่มีขอบ (RoadPaint._fill)

@@ -39,7 +39,7 @@ const ROAD_NAMES: Array[String] = ["ทางดิน", "ทางไม้", "
 const MAIN_ROADS: Array[int] = [0, 1, 2]
 const TREES_HINT := "กดค้างแล้วลากเพื่อปลูกต้นไม้ ไม่เสียของ แต่ตัดแล้วได้ไม้น้อยกว่าป่าเดิม\nกด R เปลี่ยนขนาด, Shift ค้างเพื่อถอน"
 const HUNT_HINT := "กดค้างแล้วลากบนป่าให้พรานไปล่าตรงนั้น ป่า 40 ช่องต่อกระท่อมได้สัตว์เต็มที่\nหลายกระท่อมใช้เขตเดียวกันได้แต่แบ่งสัตว์กัน ตัดไม้ในเขตแล้วสัตว์ลดลง"
-const ROAD_HINT := "กดค้างแล้วลากตามช่อง ทับทางเดิมคือเปลี่ยน\nกด R เปลี่ยนขนาด เล็ก กลาง ใหญ่"
+const ROAD_HINT := "กดค้างแล้วลากตามช่อง\nกด R เปลี่ยนขนาด เล็ก กลาง ใหญ่"
 ## ของเมืองที่มีแปลงบ้าน รื้อบ้านกับบ่อน้ำได้ด้วย
 const TAKE_HINT := "คลิกหรือลากคลุมของที่วางผิด\nเห็นเป็นสีแดงก่อน ปล่อยเมาส์แล้วจึงหายไป กด 9 หยิบได้ทุกเมื่อ"
 const TAKE_KEYS := "คลิกหรือลากคลุมของที่จะรื้อ"
@@ -323,9 +323,11 @@ static func simple_groups() -> Array[Array]:
 
 ## ทางที่มีให้เลือกในเมืองนี้
 func roads() -> Array[int]:
-	if not _controller.sim.simple or SimpleTown.has_boards:
+	if not _controller.sim.simple:
 		return MAIN_ROADS
-	return MAIN_ROADS.filter(func(i: int) -> bool: return BuildController.ROADS[i][1] != Streets.Way.BOARDS)
+	return MAIN_ROADS.filter(func(i: int) -> bool:
+		var way: Streets.Way = BuildController.ROADS[i][1]
+		return (SimpleTown.has_boards or way != Streets.Way.BOARDS) and (SimpleTown.has_stones or way != Streets.Way.COBBLE))
 
 
 func _add_choices(pages: Control, index: int) -> void:

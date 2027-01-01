@@ -972,6 +972,26 @@ func check_path(path: Array[Vector2i]) -> BuildError:
 	return BuildError.OK if stock.missing(path_cost(path)).is_empty() else BuildError.CANT_AFFORD
 
 
+## ทางหินทุกแบบกลายเป็นทางดินตรงที่เดิม รวมที่รอตัดต้นไม้อยู่
+func lift_stones() -> void:
+	var is_stone := func(way: int) -> bool: return Streets.look_of(way as Streets.Way) == Streets.Way.COBBLE
+	var is_changed := false
+	for cell in road_cells():
+		if is_stone.call(way_of(cell)):
+			_ways[cell] = Streets.Way.PATH
+			is_changed = true
+	for cell in _waiting:
+		if is_stone.call(_waiting[cell]):
+			_waiting[cell] = Streets.Way.PATH
+			is_changed = true
+	for line in lines:
+		if is_stone.call(line.way):
+			line.way = Streets.Way.PATH
+			is_changed = true
+	if is_changed:
+		_after_change()
+
+
 ## ถนนที่ไม่ได้เลือกผิวเป็นทางกรวดในหมู่บ้าน และปูหินเองเมื่อเป็นเมือง
 func way_of(cell: Vector2i) -> Streets.Way:
 	return _ways.get(cell, Streets.Way.COBBLE if era > 0 else Streets.Way.GRAVEL) as Streets.Way

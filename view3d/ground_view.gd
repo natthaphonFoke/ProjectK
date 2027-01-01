@@ -33,6 +33,8 @@ var _walks: Dictionary[Vector2i, Vector2] = {}
 var _texture: ImageTexture
 var _road_paint: RoadPaint
 var _street_paint: StreetPaint
+## ทางเข้าของแต่ละแปลง
+var _entrances: Entrances
 ## ทางที่ยังไม่ได้วาง ช่องและผิวทาง
 var _plan: Dictionary[Vector2i, int] = {}
 ## ดินย่ำของแปลงที่เพิ่งรื้อ แต่ละช่องคือ [ส่วนที่เหลือ 1 ถึง 0, ดินเดิม]
@@ -92,6 +94,7 @@ func setup(sim: Simulation) -> void:
 	near = NearWindow.new(sim.world.size, PAD, sim.world.heart)
 	_road_paint = RoadPaint.new(sim.world.size, PAD, near)
 	_street_paint = StreetPaint.new(sim.world.size, PAD)
+	_entrances = Entrances.new(sim.town)
 	_paint_roads()
 	_paved = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGB8)
 	_paint_yards()
@@ -477,7 +480,7 @@ func _paint_roads() -> void:
 			by_cell[cell] = WAYS[_plan[cell] as Streets.Way]
 			faint[cell] = true
 	var shape := planned_shape(town, _plan)
-	_road_paint.refresh(by_cell, shape, town.lines, town.is_water, faint)
+	_road_paint.refresh(by_cell, shape, town.lines + _entrances.lines(), town.is_water, faint)
 	if town.is_simple:
 		var streets: Dictionary[Vector2i, bool] = {}
 		for cell in by_cell:
@@ -511,6 +514,8 @@ func let_go(roads: Dictionary[Vector2i, int], plots: Array[Building]) -> void:
 		_road_paint.lets_go = true
 		_street_paint.let_go(roads.keys())
 	for plot in plots:
+		if _entrances.has(plot):
+			_road_paint.lets_go = true
 		for cell in plot.cells():
 			_old_yards[cell] = Vector2(1.0, HomesteadModel.dirt_of(plot))
 

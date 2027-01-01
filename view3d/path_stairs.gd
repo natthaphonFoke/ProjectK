@@ -26,7 +26,8 @@ const PLANK := Color(0.84, 0.84, 0.86)
 ## เจ้าของเลือก LOGS (1 ม.ค.) อีกสองแบบเก็บไว้
 enum Style { LOGS, STONES, PLANKS }
 static var style := Style.LOGS
-static var is_on := true
+## เจ้าของสั่งเอาบันไดออกแล้ว ทางลาดไปตามพื้นเฉยๆ
+static var is_on := false
 
 
 ## บันไดช่วงหนึ่ง จุดเรียงจากล่างขึ้นบน หน่วยเป็นช่อง

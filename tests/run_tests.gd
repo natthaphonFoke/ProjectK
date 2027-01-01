@@ -10897,6 +10897,64 @@ func test_plots_cost_goods_coins_and_time() -> void:
 	check(sim.trade.coins == 5 and town.stock.amount(Goods.Kind.WOOD) == 30, "and nothing comes back for it")
 
 
+## เมืองที่เซฟไว้ตอนยังมีทางหิน: เปิดมาเป็นทางดินที่เดิมครบทุกช่อง ทั้งทางที่รอตัดต้นไม้และเส้นที่ลากเอง
+func test_old_stone_streets_open_as_dirt() -> void:
+	var sim := _working_town()
+	var town := sim.town
+	town.place_road(Town.cells_in(Rect2i(20, 24, 9, 2)), Streets.Way.COBBLE)
+	town.place_road(Town.cells_in(Rect2i(20, 30, 4, 1)), Streets.Way.BRICK)
+	town.place_road(Town.cells_in(Rect2i(11, 24, 3, 1)), Streets.Way.COBBLE)
+	var cells := town.road_cells().size()
+	check(town.way_of(Vector2i(22, 24)) == Streets.Way.COBBLE and town.waiting_roads().size() == 3, "stones before")
+	var again := _reopened(sim)
+	check(again.town.road_cells().size() == cells and again.town.road_cells().all(func(cell: Vector2i) -> bool: return again.town.way_of(cell) == Streets.Way.PATH), "the same streets, all of earth")
+	check(again.town.waiting_roads().size() == 3 and again.town.waiting_roads().values().all(func(way: int) -> bool: return way == Streets.Way.PATH), "and so are the ones that wait")
+
+
+## ทางเข้าของแปลง: ดินต่อจากทางเดินถึงประตูของทุกแปลงทุกทิศ ไม่ผ่านอาคารอื่น ต้นไม้ หรือน้ำ หายเมื่อไม่มีทาง และไม่เพิ่มช่องทางเดินจริง
+func test_every_plot_has_a_way_in() -> void:
+	SimpleTown.has_works = false
+	for facing in 4:
+		for type: StringName in BuildingTypes.PLOTS:
+			var sim := _working_town()
+			var town := sim.town
+			var plot := sim.build(type, Vector2i(30, 30), facing)
+			var entrances := Entrances.new(town)
+			check(entrances.lines().is_empty(), "no road, no way in")
+			var out := Strollers.FRONTS[plot.facing]
+			var area := plot.footprint()
+			var row := Rect2i(area.position - Vector2i.ONE * 3, area.size + Vector2i.ONE * 6)
+			# ทางขนานหน้าแปลง ติดแปลงหรือห่างสองช่อง
+			for gap in [1, 3]:
+				var road := Town.cells_in(row).filter(func(cell: Vector2i) -> bool:
+					return (cell.x if out.x else cell.y) == ((area.end.x - 1 if out.x > 0 else area.position.x) if out.x else (area.end.y - 1 if out.y > 0 else area.position.y)) + (out.x + out.y) * gap)
+				var cells: Array[Vector2i] = []
+				cells.assign(road)
+				check(town.place_road(cells), "a road in front")
+				var count := town.road_cells().size()
+				var lines := entrances.lines()
+				check(lines.size() == 1 and entrances.has(plot), "%s facing %d gets one way in" % [type, facing])
+				if lines.is_empty():
+					continue
+				var line := lines[0]
+				check(town.building_at(Vector2i(line.points[0].round())) == plot and town.has_road(Vector2i(line.points[-1].round())), "from inside the plot to the road")
+				check(entrances.lines()[0] == line and town.road_cells().size() == count, "it stays the same and is no road of its own")
+				var paint := RoadPaint.new(town.world.size, GroundView.PAD)
+				paint.refresh({} as Dictionary[Vector2i, Vector2], town.road_shape(), lines, town.is_water)
+				var dot := Vector2i(((line.points[line.points.size() / 2] + Vector2.ONE * (GroundView.PAD + 0.5)) * RoadPaint.DOTS).floor())
+				check(paint._image().get_pixelv(dot).r > 0.5, "earth is painted there")
+				town.take_away(Rect2i(row.position, row.size) if gap == 3 else Rect2i(cells[0], cells[-1] - cells[0] + Vector2i.ONE))
+	# ของขวาง และทางหินที่มีผิวของตัวเอง
+	var sim := _working_town()
+	var home := sim.build(BuildingTypes.HOMESTEAD, Vector2i(30, 30), 0)
+	sim.town.place_road(Town.cells_in(Rect2i(28, 35, 8, 1)), Streets.Way.COBBLE)
+	var line := Entrances.way_in(sim.town, home)
+	check(line.size() > 2 and line[-1].y > 34.5 and line[-1].y < 34.7, "it stops at the kerb of a street: %s" % line)
+	sim.world.set_terrain(Vector2i(line[2].round()), WorldMap.Terrain.FOREST)
+	check(Entrances.way_in(sim.town, home).is_empty(), "not through a tree")
+	SimpleTown.has_works = true
+
+
 ## ภาพของงานก่อสร้าง: นั่งร้านล้อมตัวอาคารทุกแบบแล้วหายไปเมื่อเสร็จ แถบบนและป้ายในสมุดบอกราคาตรงกับที่จ่าย
 func test_scaffolds_stand_around_the_building() -> void:
 	var sim := _working_town()
@@ -11227,21 +11285,23 @@ func test_homestead_models_stay_on_their_plot() -> void:
 	Grid3D.relief = old_relief
 
 
-## เมนูของเกมตอนนี้มีทางดินกับทางหิน เปิดสวิตช์แล้วทางไม้กลับมา
-func test_dirt_and_stone_paths_are_on_the_menu() -> void:
+## เมนูของเกมตอนนี้มีแต่ทางดิน เปิดสวิตช์แล้วทางไม้กับทางหินกลับมา
+func test_only_dirt_paths_are_on_the_menu() -> void:
 	var build := BuildController.new()
 	build.sim = Simulation.new(Vector2i(40, 40), 3, true, true)
 	var bar := BuildBar.new()
 	bar._controller = build
 	check(bar.roads() == [0, 1, 2], "the full game keeps all three")
 	build.sim.go_simple()
-	check(not SimpleTown.has_boards and bar.roads().map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.COBBLE], "dirt and stone here")
+	check(not SimpleTown.has_boards and not SimpleTown.has_stones and bar.roads().map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH], "only dirt here")
 	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[BuildController.Tool.DEMOLISH], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildController.Tool.DEMOLISH]], "then the new homes, the well, the lumber camp, the stone yard, the warehouse and taking away, and no old homes")
 	for picture: String in ["tile_homestead", "card_homestead", "card_village_well", "card_lumber_camp", "card_stone_yard", "card_lumber_camp_2", "card_stone_yard_2", "card_warehouse"]:
 		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % picture), "a picture for %s" % picture)
 	SimpleTown.has_boards = true
-	check(bar.roads() == [0, 1, 2], "boards are only switched off")
+	SimpleTown.has_stones = true
+	check(bar.roads() == [0, 1, 2], "boards and stones are only switched off")
 	SimpleTown.has_boards = false
+	SimpleTown.has_stones = false
 	bar.free()
 	build.free()
 
@@ -11397,6 +11457,7 @@ func test_bridges_have_rails_to_hold() -> void:
 ## ทางชันเป็นบันได ขั้นเท่ากัน คนก้าวได้ ไม่มีดินโผล่ ทางราบไม่มีบันได
 func test_steep_paths_become_stairs() -> void:
 	var was_on := PathStairs.is_on
+	check(not was_on, "no stairs in the game now, paths just slope")
 	PathStairs.is_on = true
 	var sim := Simulation.new(Vector2i(64, 64), 5, false)
 	var town := sim.town

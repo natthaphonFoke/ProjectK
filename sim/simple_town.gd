@@ -17,8 +17,10 @@ static var has_works := true
 static var has_homes := false
 static var has_people := false
 static var has_hall := false
-## ทางไม้ในเมนู ปิดแล้วเหลือทางดินกับทางหิน ที่วางไว้แล้วในเมืองยังอยู่
+## ทางไม้ในเมนู ที่วางไว้แล้วในเมืองยังอยู่
 static var has_boards := false
+## ทางหิน ถนนใหญ่ และลานหิน (เจ้าของสั่งให้เอาออก) ปิดแล้ววางไม่ได้ และที่มีอยู่ในเมืองเดิมกลายเป็นทางดิน
+static var has_stones := false
 
 ## เวลาหยุดอยู่ที่ชั่วโมงนี้ของวันแรก ไม่มีกลางคืนและฤดู
 const HOUR := 11.0
@@ -91,6 +93,8 @@ func drop_switched_off() -> void:
 	if not has_hall and _sim.town.has_any(BuildingTypes.TOWN_HALL):
 		_sim.town.lift_hall()
 		_sim.town.settle_plan()
+	if not has_stones:
+		_sim.town.lift_stones()
 	_sim.town.widen_old_plots()
 
 
