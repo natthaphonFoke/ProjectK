@@ -5,6 +5,8 @@ extends RefCounted
 signal changed
 ## รื้อทางกับแปลงบ้านแล้ว ส่งก่อน changed ให้ภาพเล่นตอนหายไป ทางแต่ละช่องมากับผิวทาง
 signal taken_away(roads: Dictionary[Vector2i, int], plots: Array[Building])
+## แปลงนี้กำลังจะย้าย ยังอยู่ที่เดิม
+signal lifted(plot: Building)
 signal decor_removed(type: StringName)
 
 enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE, NOT_CLOSE, NO_COINS, NO_SHORE, TOO_STEEP, IN_FOG, NO_ROOM }
@@ -788,6 +790,57 @@ func place_plot(type: StringName, origin: Vector2i, turned := -1) -> Building:
 		return _raise(plot, plot.cells(), 0.0)
 	works.pay(plot, works.price_of(type))
 	return _raise(plot, plot.cells(), plot.labor_total())
+
+
+## แปลงนี้ถ้าย้ายไปมุม origin ยังไม่เปลี่ยนอะไรในเมือง turned -1 คือหันหาทางที่ใหม่เอง ไม่มีทางก็หันทางเดิม
+func plan_move(plot: Building, origin: Vector2i, turned := -1) -> Building:
+	var plan := Building.new()
+	plan.id = plot.id
+	plan.type = plot.type
+	plan.size = plot.size
+	plan.variant = plot.variant
+	plan.tier = plot.tier
+	plan.level = plot.level
+	plan.labor_left = plot.labor_left
+	plan.is_rising = plot.is_rising
+	plan.origin = origin
+	plan.turned = plot.turned if turned < 0 and _roads_beside(plan.footprint()).max() == 0 else turned
+	plan.facing = _facing_of(plan.footprint(), plan.turned)
+	return plan
+
+
+## ย้ายได้ทุกแปลง ทั้งที่สร้างเสร็จแล้วและที่กำลังสร้าง ที่ใหม่ซ้อนกับที่เดิมได้
+func check_plot_move(plot: Building, plan: Building) -> BuildError:
+	if plot == null or plot.type not in BuildingTypes.PLOTS or buildings.get(plot.id) != plot:
+		return BuildError.OCCUPIED
+	for cell in plan.cells():
+		if building_at(cell) == plot:
+			continue
+		if world.in_bounds(cell) and is_hidden(cell):
+			return BuildError.IN_FOG
+		var error := check_ground(cell, true)
+		if error != BuildError.OK:
+			return error
+	return BuildError.OK
+
+
+## ย้ายฟรีและทันที งานที่สร้างไปแล้ว เลเวล และของที่จ่ายไปอยู่ครบ คืน false ถ้าไม่ได้ย้าย
+func move_plot(plot: Building, origin: Vector2i, turned := -1) -> bool:
+	var plan := plan_move(plot, origin, turned)
+	if check_plot_move(plot, plan) != BuildError.OK or plan.origin == plot.origin and plan.facing == plot.facing:
+		return false
+	lifted.emit(plot)
+	_release(plot)
+	plot.origin = plan.origin
+	plot.turned = plan.turned
+	plot.facing = plan.facing
+	for cell in plot.cells():
+		_waiting.erase(cell)
+	_clear_ground(plot.cells())
+	buildings[plot.id] = plot
+	_claim(plot)
+	_after_change()
+	return true
 
 
 ## อัปเกรดโรงนี้ได้ไหม โรง 3x3 จากเซฟเก่าต้องขยายเป็น 4x4 ก่อน

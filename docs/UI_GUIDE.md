@@ -41,7 +41,7 @@
 2. แก้ แล้วถ่ายภาพจากเกมจริงมาดูทุกครั้ง ทั้งจอใหญ่และจอเล็ก:
    - `bash tools/shots/ui.sh <โฟลเดอร์นอกโปรเจค> book1,book2,place`
    - `POOR=1 bash tools/shots/ui.sh <โฟลเดอร์> book2,plot 1280x720` (ของไม่พอ ดูเลขแดง)
-   - หน้าที่ถ่ายได้: `book1` `book2` `place` `plot` `help` `save` `settings` `none` เพิ่มหน้าใหม่ที่ `_open` ใน `tools/shots/ui.gd`
+   - หน้าที่ถ่ายได้: `book1` `book2` `place` `plot` `home` `site` `move` `moved` `help` `save` `settings` `none` เพิ่มหน้าใหม่ที่ `_open` ใน `tools/shots/ui.gd`
 3. เทสต์ของสมุด: `godot --headless --path . --script res://tests/run_tests.gd -- big_cards` (คำอื่น: `menu` `one_button` `picture`) แล้วรันทั้งชุดก่อน commit
 4. เพิ่มแถวในตารางข้างล่าง
 
@@ -55,3 +55,4 @@
 | งาน | ทำอะไร | ไฟล์ |
 |---|---|---|
 | T158 | สมุดก่อสร้างเป็นการ์ดใหญ่ 2 คอลัมน์ ปุ่ม "รื้อ" ในสมุดเป็น "รื้อถอน" สีแดงอ่อน ไอคอนค้อนกับยางลบ | `view/build_bar.gd` `tools/ui/icons.py` |
+| T159 | การ์ดอาคารเปิดได้ทุกแปลง มีรายชื่อคน (รูปหน้า ชื่อ กำลังทำอะไร) และปุ่ม "ย้ายไปที่อื่น" แถบเล็กตอนย้ายขึ้น "ไม่ย้าย" | `view/plot_panel.gd` `view/build_controller.gd` `view/main.gd` |

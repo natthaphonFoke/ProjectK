@@ -174,6 +174,8 @@ var shows_land := false:
 ## กำลังย้ายจุดของข้อเสนอหรือไซต์ คลิกแล้วส่ง (จุด, มุมเอียง) ให้ on_drop แทนการสร้าง is_ok_at ตรวจจุดเดียวกัน คืน Town.BuildError
 var on_drop: Callable
 var is_ok_at: Callable
+## แปลงของ SimpleTown ที่กำลังย้าย null คือไม่ได้ย้าย ใช้คู่กับ on_drop
+var moving: Building
 var _hover := NO_CELL
 var _right_at := Vector2.INF
 var _right_since := 0
@@ -283,6 +285,7 @@ func select_tool(new_tool: Tool, type: StringName = &"") -> void:
 	building_type = type
 	on_drop = Callable()
 	is_ok_at = Callable()
+	moving = null
 	# เลือกของที่ยังสร้างไม่ได้ คนจะไปหาของที่ขาดมาให้
 	if tool == Tool.BUILDING:
 		sim.gather_for(town.price_of(type))
@@ -313,12 +316,24 @@ func start_move(type: StringName, drop: Callable, check: Callable) -> void:
 	preview_changed.emit()
 
 
+## ย้ายแปลงของ SimpleTown วางแล้วเรียก done(ย้ายจริงไหม)
+func start_move_plot(plot: Building, done: Callable) -> void:
+	select_tool(Tool.BUILDING, plot.type)
+	moving = plot
+	on_drop = func(origin: Vector2i, to: int) -> void: done.call(sim.move_plot(plot, origin, to))
+	is_ok_at = func(origin: Vector2i, to: int) -> Town.BuildError: return town.check_plot_move(plot, town.plan_move(plot, origin, to))
+	preview_changed.emit()
+	tool_changed.emit()
+
+
 func is_moving() -> bool:
 	return on_drop.is_valid()
 
 
-## จุดกลางและมุมเอียงที่ตัวแบบอยู่ตอนนี้
+## จุดกลางและมุมเอียงที่ตัวแบบอยู่ตอนนี้ แปลงที่กำลังย้ายเป็นมุมแปลงและทิศที่หมุนไว้
 func _drop_spot() -> Array:
+	if moving:
+		return [_building_origin(), turned]
 	if tool == Tool.BUILDING:
 		var plan := planned_building()
 		return [plan.middle(), plan.yaw()]
@@ -618,6 +633,8 @@ func _hunt_hint() -> String:
 
 
 func hint_text() -> String:
+	if moving:
+		return _move_hint()
 	if is_moving():
 		return "คลิกเพื่อย้ายมาตรงนี้ กด Esc เพื่อไม่ย้าย\n" + _turn_hint()
 	if tool == Tool.HOMES:
@@ -683,7 +700,7 @@ func hint_text() -> String:
 
 ## ตัวที่เพิ่งวางอยู่ใต้เมาส์พอดี ยังไม่ต้องบอกว่าวางไม่ได้
 func is_on_last() -> bool:
-	if tool != Tool.BUILDING or building_type not in BuildingTypes.PLOTS:
+	if tool != Tool.BUILDING or building_type not in BuildingTypes.PLOTS or moving:
 		return false
 	var under := town.building_at(_hover)
 	return under != null and under.type == building_type and under.origin == _building_origin()
@@ -699,20 +716,32 @@ func _plot_hint() -> String:
 		lines[0] += "  สร้าง %d วินาที" % ceili(PlotWorks.seconds_of(building_type, 0))
 		if PlotCrew.MAKES.has(building_type):
 			lines.append(_supply_text())
-	if can_place():
-		var gone := planned_building().cells().filter(town.can_clear).size()
-		if gone > 0:
-			lines.append("ต้นไม้และหิน %d ช่องตรงนี้จะหายไป" % gone)
+	lines.append_array(_gone_text())
 	lines.append("คลิกเพื่อวาง กด R หมุน")
 	return "\n".join(lines)
 
 
+func _move_hint() -> String:
+	var lines := PackedStringArray(["ย้าย%s" % town.name_of(moving)])
+	if town.works and PlotCrew.MAKES.has(moving.type):
+		lines.append(_supply_text())
+	lines.append_array(_gone_text())
+	lines.append("คลิกเพื่อย้ายมาตรงนี้ กด R หมุน\nคลิกขวาหรือ Esc เพื่อไม่ย้าย")
+	return "\n".join(lines)
+
+
+func _gone_text() -> PackedStringArray:
+	var gone := planned_building().cells().filter(town.can_clear).size() if can_place() else 0
+	return PackedStringArray(["ต้นไม้และหิน %d ช่องตรงนี้จะหายไป" % gone] if gone > 0 else [])
+
+
 ## ต้นไม้หรือหินที่คนงานจะเดินไปถึงถ้าวางโรงตรงนี้ นับใหม่เมื่อเมาส์ย้ายช่อง
 func _supply_text() -> String:
-	var key := [building_type, _building_origin(), town.version]
+	var tier := moving.tier if moving else 0
+	var key := [building_type, tier, _building_origin(), town.version]
 	if _supply_key != key:
 		_supply_key = key
-		_supply = town.works.crew.supply(building_type, planned_building().middle(), 0)
+		_supply = town.works.crew.supply(building_type, planned_building().middle(), tier)
 	var thing := "ต้นไม้" if building_type == BuildingTypes.LUMBER_CAMP else "ก้อนหิน"
 	return "มี%sในระยะ %d ช่อง" % [thing, _supply] if _supply else "แถวนี้ไม่มี%sให้คนงาน" % thing
 
@@ -723,6 +752,8 @@ func _plot_marks() -> Array[Dictionary]:
 	if is_on_last():
 		return result
 	for cell in planned_building().cells():
+		if moving and town.building_at(cell) == moving:
+			continue
 		if not sim.world.in_bounds(cell) or town.check_ground(cell, true) != Town.BuildError.OK:
 			result.append(_fill(Rect2i(cell, Vector2i.ONE), false))
 		elif town.can_clear(cell):
@@ -1197,7 +1228,7 @@ func _brush_cells(at := _hover) -> Array[Vector2i]:
 
 
 func _building_origin() -> Vector2i:
-	var half := BuildingTypes.SIZES[building_type] / 2
+	var half := (moving.size if moving else BuildingTypes.SIZES[building_type]) / 2
 	return _hover - Vector2i(half, half)
 
 
@@ -1443,6 +1474,8 @@ func can_place() -> bool:
 func planned_building() -> Building:
 	if tool != Tool.BUILDING:
 		return null
+	if moving:
+		return town.plan_move(moving, _building_origin(), turned)
 	if draws_wall():
 		var spot := [_wall_from, _point, _wall_flipped, null if is_nan(aim) else aim, town.version]
 		if spot != _planned_for:

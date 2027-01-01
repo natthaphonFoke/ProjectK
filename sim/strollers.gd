@@ -158,6 +158,23 @@ func _see_off_homeless() -> void:
 			_sim.villager_left.emit(villager)
 
 
+## บ้านย้ายไปแล้ว คนที่ว่างและอยู่ไกลหรือเดินไปไม่ถึงไปโผล่หน้าบ้านใหม่ ที่เหลือเดินกลับเอง คนที่ทำงานอยู่ทำต่อ
+func follow_home(home: Building) -> void:
+	var door := gate_of(home) + FRONTS[home.facing]
+	var spots := Town.cells_in(Rect2i(door, Vector2i.ONE).grow(4)).filter(func(cell: Vector2i) -> bool: return is_open(cell) and _sim.town.building_at(cell) == null)
+	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.distance_squared_to(door) < b.distance_squared_to(door))
+	for villager in _sim.villagers:
+		if villager.home != home.id or spots.is_empty() or PlotCrew.is_busy(villager):
+			continue
+		var is_near: bool = villager.position.distance_to(door) <= REACH and (villager.cell() == spots[0] or not _way(villager.cell(), spots[0]).is_empty())
+		if is_near:
+			continue
+		villager.position = spot_of(spots.pop_front())
+		villager.previous_position = villager.position
+		villager.path.clear()
+		villager.rest_time = _sim.random_between(PAUSE)
+
+
 ## ของใหม่วางทับที่ยืนอยู่ก็ขยับออกมา ทางที่กำลังเดินถูกขวางก็หยุดแล้วเลือกใหม่
 func _make_way() -> void:
 	for villager in _sim.villagers:

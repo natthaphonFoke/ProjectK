@@ -895,6 +895,14 @@ func move_site(site: Building, at: Vector2, heading: float) -> bool:
 	return true
 
 
+## ย้ายแปลงของ SimpleTown คนในบ้านย้ายตามบ้าน
+func move_plot(plot: Building, origin: Vector2i, turned := -1) -> bool:
+	if not town.move_plot(plot, origin, turned):
+		return false
+	simple.strollers.follow_home(plot)
+	return true
+
+
 ## ช่องที่พู่กันปรับที่ดินทำได้ ไม่รวมที่จ้างไว้แล้ว
 func able_land(cells: Array[Vector2i], work: Earthworks.Work, base: int) -> Array[Vector2i]:
 	return groundwork.able(cells, work, base)

@@ -20,6 +20,11 @@ func take_plot(view: BuildingView3D) -> void:
 	_splinters(view.position, 5 if building.type == BuildingTypes.VILLAGE_WELL else 12, wide * 0.5)
 
 
+## แปลงที่ย้ายไป เหลือแค่ฝุ่นตรงที่เดิม
+func lift_plot(building: Building) -> void:
+	_puff(Grid3D.to_world(building.middle()), 26, building.size * Grid3D.CELL * 0.85, 1.25, building.size * Grid3D.CELL * 0.3)
+
+
 ## ทางที่เพิ่งรื้อ ช่องและผิวทาง shape คือแนวทางก่อนรื้อ
 func take_roads(town: Town, roads: Dictionary[Vector2i, int], shape: RoadShape) -> void:
 	var every := ceili(roads.size() / float(MOST_PUFFS))

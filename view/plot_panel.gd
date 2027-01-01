@@ -1,14 +1,18 @@
 class_name PlotPanel
 extends PanelContainer
-## การ์ดของโรงหรือโกดังที่คลิก (T150, T153): ภาพตอนนี้เทียบกับเลเวลถัดไป ความคืบหน้าของการก่อสร้าง คนงาน และปุ่มอัปเกรดพร้อมราคา
+## การ์ดของบ้านหรืออาคารที่คลิก (T150, T153, T159): ภาพ ความคืบหน้าของการก่อสร้าง ใครอยู่หรือใครทำงาน ปุ่มอัปเกรดพร้อมราคา และปุ่มย้าย
 
 ## plot เป็น null เมื่อปิด
 signal chosen(plot: Building)
+signal move_requested(plot: Building)
 
 const WIDTH := 292.0
 const PICTURE := Vector2(132, 116)
+const FACE := 30.0
 ## ภาพการ์ดของเลเวล 1 และ 2
 const PICTURES: Dictionary[StringName, Array] = {
+	BuildingTypes.HOMESTEAD: [&"card_homestead"],
+	BuildingTypes.VILLAGE_WELL: [&"card_village_well"],
 	BuildingTypes.LUMBER_CAMP: [&"card_lumber_camp", &"card_lumber_camp_2"],
 	BuildingTypes.STONE_YARD: [&"card_stone_yard", &"card_stone_yard_2"],
 	BuildingTypes.WAREHOUSE: [&"card_warehouse"],
@@ -24,6 +28,11 @@ var _names: Array[Label] = []
 var _arrow := Kit.image(Kit.glyph(&"arrow"), 20.0)
 var _bar := Kit.bar(&"green", 9.0)
 var _state := Kit.label("", 13)
+## ดาวคืออัปเกรดได้ รูปบ้านคืออาคารที่ไม่มีเลเวล
+var _crest: TextureRect
+## หนึ่งแถวต่อคน: หน้า ชื่อ และกำลังทำอะไร
+var _people := VBoxContainer.new()
+var _listed: Array[Villager] = []
 var _price := HBoxContainer.new()
 var _go: Button
 var _note := Kit.label("", 12, Kit.SOFT)
@@ -43,7 +52,9 @@ func setup(sim: Simulation, build: BuildController) -> void:
 	column.custom_minimum_size.x = WIDTH
 	column.add_theme_constant_override(&"separation", 6)
 	add_child(column)
-	column.add_child(Kit.header("โรง", close, "ปิด", Kit.glyph(&"star"), Kit.LINE_GREEN))
+	var header := Kit.header("โรง", close, "ปิด", Kit.glyph(&"star"), Kit.LINE_GREEN)
+	column.add_child(header)
+	_crest = header.find_children("*", "TextureRect", true, false)[0]
 	_title = column.find_child("Title", true, false)
 	var pair := HBoxContainer.new()
 	pair.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -68,6 +79,8 @@ func setup(sim: Simulation, build: BuildController) -> void:
 		_names.append(name)
 	column.add_child(_bar)
 	column.add_child(_state)
+	_people.add_theme_constant_override(&"separation", 3)
+	column.add_child(_people)
 	_price.alignment = BoxContainer.ALIGNMENT_CENTER
 	_price.add_theme_constant_override(&"separation", 3)
 	column.add_child(_price)
@@ -75,6 +88,10 @@ func setup(sim: Simulation, build: BuildController) -> void:
 	_go.custom_minimum_size.y = 36.0
 	column.add_child(_go)
 	column.add_child(_note)
+	var move := Kit.button("ย้ายไปที่อื่น", Kit.glyph(&"map"), func() -> void: move_requested.emit(plot))
+	move.custom_minimum_size.y = 36.0
+	move.tooltip_text = "ย้ายฟรี งานที่สร้างไปแล้วและคนในบ้านไปด้วย"
+	column.add_child(move)
 	for line: Label in [_state, _note]:
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hide()
@@ -131,6 +148,8 @@ func _refresh() -> void:
 	_bar.value = plot.progress()
 	_put(_state, _state_text())
 	_state.visible = not _state.text.is_empty()
+	_list_people()
+	_crest.texture = Kit.glyph(&"star" if BuildingTypes.PLOT_TIERS.has(plot.type) else &"home")
 	var is_offered := can_grow and plot.is_done()
 	_go.visible = is_offered
 	_go.text = "อัปเกรดเป็นเลเวล %d" % (plot.tier + 2)
@@ -156,13 +175,47 @@ func _fill_price(works: PlotWorks) -> void:
 	_price.add_child(Kit.label("  สร้าง %d วินาที" % ceili(price.seconds), 13, Kit.SOFT))
 
 
+## คนในบ้าน หรือคนที่ทำงานประจำที่นี่
+func people() -> Array[Villager]:
+	if plot.type == BuildingTypes.HOMESTEAD:
+		return _sim.villagers.filter(func(who: Villager) -> bool: return who.home == plot.id)
+	if _sim.town.works and PlotCrew.is_maker(plot):
+		return _sim.town.works.crew.workers_of(plot)
+	return []
+
+
+func _list_people() -> void:
+	var now := people()
+	if now != _listed:
+		_listed = now
+		for row in _people.get_children():
+			_people.remove_child(row)
+			row.free()
+		for who in now:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override(&"separation", 8)
+			row.add_child(Kit.portrait(who, FACE))
+			row.add_child(Kit.label(who.name, 14))
+			var doing := Kit.label("", 12, Kit.SOFT)
+			doing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			doing.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			doing.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			row.add_child(doing)
+			_people.add_child(row)
+	_people.visible = not now.is_empty()
+	for i in now.size():
+		_put(_people.get_child(i).get_child(2) as Label, _sim.town.works.crew.doing(now[i]) if _sim.town.works else "")
+
+
 ## กำลังสร้างถึงไหน หรือใครทำงานอยู่และติดอะไร
 func _state_text() -> String:
 	var works := _sim.town.works
-	if works == null:
+	if works and not plot.is_done():
+		return building_text(works, plot) + ("\nเสร็จแล้วจะมีคนย้ายเข้ามา %d คน" % Strollers.PER_HOME if plot.type == BuildingTypes.HOMESTEAD else "")
+	if plot.type == BuildingTypes.HOMESTEAD:
+		return "คนในบ้าน %d/%d" % [people().size(), Strollers.PER_HOME]
+	if works == null or plot.type == BuildingTypes.VILLAGE_WELL:
 		return ""
-	if not plot.is_done():
-		return building_text(works, plot)
 	if plot.type == BuildingTypes.WAREHOUSE:
 		return "เก็บได้ชนิดละ %d ทั้งเมือง\nไม้ %d   หิน %d" % [_sim.town.stock.capacity, _sim.town.stock.amount(Goods.Kind.WOOD), _sim.town.stock.amount(Goods.Kind.STONE)]
 	var trouble := works.crew.trouble_of(plot)

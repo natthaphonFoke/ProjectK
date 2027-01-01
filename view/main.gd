@@ -164,6 +164,7 @@ func _ready() -> void:
 	$UI.move_child(_plot_panel, _info.get_index() + 1)
 	_plot_panel.setup(sim, _build)
 	_plot_panel.chosen.connect(_world.choose)
+	_plot_panel.move_requested.connect(_move_plot)
 	_home_panel.chosen.connect(_world.choose)
 	_home_panel.person_chosen.connect(func(villager: Villager) -> void:
 		_home_panel.close()
@@ -625,6 +626,14 @@ func _move_site(site: Building) -> void:
 			if sim.move_site(site, at, yaw):
 				_messages.reply("ย้ายที่สร้าง%sแล้ว" % BuildingTypes.NAMES[site.type], Kit.SOFT),
 		func(at: Vector2, yaw: float) -> Town.BuildError: return sim.town.check_move(site, at, yaw))
+
+
+## ย้ายบ้านหรืออาคารของ SimpleTown วางแล้วการ์ดเปิดกลับมา
+func _move_plot(plot: Building) -> void:
+	_build.start_move_plot(plot, func(is_moved: bool) -> void:
+		if is_moved:
+			_messages.reply("ย้าย%sแล้ว" % sim.town.name_of(plot), Kit.GOOD)
+		_plot_panel.open(plot))
 
 
 ## เรื่องที่หัวหน้าหมู่บ้านคัดกรองมาแล้ว
@@ -1437,8 +1446,6 @@ func _update_simple_info() -> void:
 				if sim.simple.works:
 					var trouble := sim.simple.works.crew.trouble_of(building)
 					info += "\n" + (trouble if trouble else "คนงาน %d คน" % sim.simple.works.crew.workers_of(building).size())
-				if building.tier < BuildingTypes.PLOT_TIERS[building.type]:
-					info += "\nคลิกเพื่ออัปเกรด"
 			if sim.simple.works and not building.is_done():
 				info = "%s\n%s" % [sim.town.name_of(building), PlotPanel.building_text(sim.simple.works, building)]
 			elif building.type == BuildingTypes.HOMESTEAD and sim.simple.works:
@@ -1446,6 +1453,9 @@ func _update_simple_info() -> void:
 				info += "\nอยู่ %d คน ทำงานประจำ %d คน" % [family.size(), family.filter(func(who: Villager) -> bool: return who.employer != 0).size()]
 			elif building.type == BuildingTypes.WAREHOUSE and sim.simple.works:
 				info += "\nเก็บไม้และหินได้เพิ่มชนิดละ %d" % PlotWorks.WAREHOUSE_ROOM
+			if building.type in BuildingTypes.PLOTS:
+				var can_grow: bool = building.is_done() and building.tier < BuildingTypes.PLOT_TIERS.get(building.type, 0)
+				info += "\nคลิกเพื่อ%s" % ("อัปเกรดหรือย้าย" if can_grow else "ดูคนในบ้านหรือย้าย" if building.type == BuildingTypes.HOMESTEAD and building.is_done() else "ย้าย")
 			if building.type == BuildingTypes.COTTAGE:
 				var people := sim.villagers.filter(func(who: Villager) -> bool: return who.home == building.id).size()
 				info += "\nคนในบ้าน %d/%d" % [people, Housing.places_of(building)]

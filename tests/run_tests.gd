@@ -10743,7 +10743,7 @@ func test_workplaces_can_be_improved() -> void:
 		var panel := PlotPanel.new()
 		panel.setup(sim, build)
 		panel.open(home)
-		check(panel.plot == null and not panel.visible and not town.improve(home), "a home has no levels")
+		check(panel.visible and not panel._go.visible and not town.improve(home), "a home has a card but no levels")
 		panel.open(camp)
 		check(panel.visible and panel._title.text == BuildingTypes.PLOTS[type] and panel._go.visible and not panel._go.disabled, "a click on it shows what comes next")
 		var plain := HomesteadModel.file_of(camp)
@@ -11112,6 +11112,97 @@ func test_people_cut_wood_and_quarry_stone() -> void:
 	for i in 200:
 		sim.tick()
 	check(crew.workers_of(far).size() == 2 and crew.trouble_of(far).contains("ไม่เหลือ"), "it says when there is nothing left: %s" % crew.trouble_of(far))
+
+
+## ย้ายแปลง: กำลังสร้างหรือเสร็จแล้วก็ย้ายได้ ฟรี งานและคนอยู่ครบ ที่ใหม่ซ้อนที่เดิมได้ ทับของอื่นไม่ได้ และอยู่ในเซฟ
+func test_plots_can_be_moved() -> void:
+	var sim := _working_town()
+	var town := sim.town
+	town.stock.set_amounts({Goods.Kind.WOOD: 200, Goods.Kind.STONE: 200})
+	sim.trade.coins = 1000
+	town.place_road(Town.cells_in(Rect2i(20, 30, 20, 1)))
+	var home := sim.build(BuildingTypes.HOMESTEAD, Vector2i(22, 27))
+	var camp := sim.build(BuildingTypes.LUMBER_CAMP, Vector2i(26, 26))
+	for i in 50:
+		sim.tick()
+	var have := [town.stock.amount(Goods.Kind.WOOD), town.stock.amount(Goods.Kind.STONE), sim.trade.coins]
+	var left := home.labor_left
+	var look := home.variant
+	check(not home.is_done() and left < home.labor_total(), "half built")
+	check(not sim.move_plot(home, Vector2i(25, 27)), "not onto the camp")
+	check(not sim.move_plot(home, Vector2i(22, 29)), "not onto the path")
+	check(not sim.move_plot(home, home.origin), "nowhere is no move")
+	check(home.origin == Vector2i(22, 27) and town.building_at(Vector2i(23, 28)) == home, "and it stays where it was")
+	# ใต้ทาง หันกลับมาหาทางเอง
+	check(sim.move_plot(home, Vector2i(32, 31)) and home.facing == 2 and town.building_at(Vector2i(33, 32)) == home and town.building_at(Vector2i(23, 28)) == null, "over to the other side, facing the path")
+	check(home.labor_left == left and home.variant == look and not home.is_done() and town.sites().has(home), "the work done so far comes along")
+	check([town.stock.amount(Goods.Kind.WOOD), town.stock.amount(Goods.Kind.STONE), sim.trade.coins] == have, "for free")
+	check(sim.build(BuildingTypes.VILLAGE_WELL, Vector2i(22, 28)) != null, "the old place is free")
+	for site: Building in town.sites().duplicate():
+		town.finish(site)
+	for i in 100:
+		sim.tick()
+	var family := sim.villagers.filter(func(who: Villager) -> bool: return who.home == home.id)
+	var workers := sim.simple.works.crew.workers_of(camp)
+	check(family.size() == 4 and workers.size() == 2, "people live there and work at the camp")
+	# ทีละช่อง ซ้อนที่เดิม แล้วไกลสุดแผนที่
+	check(sim.move_plot(home, Vector2i(33, 31), 1) and home.facing == 1, "one step, overlapping itself, turned by hand")
+	check(sim.move_plot(home, Vector2i(44, 50)), "far away")
+	for i in 5:
+		sim.tick()
+	check(sim.villagers.size() == 4 and family.all(func(who: Villager) -> bool: return PlotCrew.is_busy(who) or who.position.distance_to(home.middle()) < 14.0), "the family goes with the house")
+	check(sim.move_plot(camp, Vector2i(10, 20)) and sim.world.terrain_at(Vector2i(11, 21)) != WorldMap.Terrain.FOREST and sim.simple.works.crew.workers_of(camp) == workers, "a camp moves into the wood with its workers")
+	check(town.improve(camp) and sim.move_plot(camp, Vector2i(16, 20)) and camp.is_rising and camp.tier == 0, "even while it grows")
+	var again := _reopened(sim)
+	check(again.town.building_at(Vector2i(45, 51)).id == home.id and again.town.building_at(Vector2i(17, 21)).is_rising, "and it is saved")
+	var was_open := true
+	for i in 600:
+		sim.tick()
+		was_open = was_open and sim.villagers.all(func(who: Villager) -> bool: return sim.simple.strollers.is_open(who.cell()))
+	check(camp.tier == 1 and was_open, "life goes on")
+
+
+## คลิกบ้านเห็นว่าใครอยู่ กดย้าย ตัวแบบตามเมาส์ วางแล้วเรียกกลับ เลิกกลางคันไม่เปลี่ยนอะไร
+func test_the_card_of_a_home_lists_people_and_moves_it() -> void:
+	var sim := _working_town()
+	var town := sim.town
+	town.place_road(Town.cells_in(Rect2i(20, 30, 20, 1)))
+	var home := sim.build(BuildingTypes.HOMESTEAD, Vector2i(22, 27))
+	var build := BuildController.new()
+	build.sim = sim
+	var panel := PlotPanel.new()
+	panel.setup(sim, build)
+	for type: StringName in BuildingTypes.PLOTS:
+		check(PlotPanel.PICTURES.has(type), "a card for %s" % type)
+	panel.open(home)
+	check(panel.visible and panel._bar.visible and not panel._people.visible and panel._state.text.contains("ย้ายเข้ามา"), "a site says who will come: %s" % panel._state.text)
+	town.finish(home)
+	for i in 100:
+		sim.tick()
+	panel._process(0.1)
+	check(panel._people.get_child_count() == 4 and panel._state.text == "คนในบ้าน 4/4", "everyone at home is listed")
+	check(range(4).all(func(i: int) -> bool: return panel._people.get_child(i).get_child(1).text == panel.people()[i].name and panel._people.get_child(i).get_child(2).text != ""), "by name, and what they do")
+	var asked: Array[Building] = []
+	panel.move_requested.connect(func(plot: Building) -> void: asked.append(plot))
+	(panel.find_children("*", "Button", true, false).filter(func(button: Button) -> bool: return button.text.begins_with("ย้าย"))[0] as Button).pressed.emit()
+	check(asked.size() == 1 and asked[0] == home, "the button asks to move it")
+	var done: Array[bool] = []
+	build.start_move_plot(home, func(is_moved: bool) -> void: done.append(is_moved))
+	panel._process(0.1)
+	check(build.is_moving() and build.moving == home and not panel.visible, "the card folds away")
+	build._hover = Vector2i(23, 28)
+	check(build.can_place() and build.planned_building().origin == home.origin and not build.is_on_last() and build._plot_marks().is_empty(), "its own place is no obstacle")
+	build._hover = Vector2i(23, 30)
+	check(not build.can_place() and build.problem_text() != "", "the path is")
+	build.select_tool(BuildController.Tool.NONE)
+	check(build.moving == null and done.is_empty() and home.origin == Vector2i(22, 27), "put down again, nothing happens")
+	build.start_move_plot(home, func(is_moved: bool) -> void: done.append(is_moved))
+	build._hover = Vector2i(33, 32)
+	check(build.hint_text().begins_with("ย้ายบ้าน") and build.planned_building().variant == home.variant, "the same house follows the mouse")
+	build._press()
+	check(done.size() == 1 and done[0] and home.origin == Vector2i(32, 31) and build.tool == BuildController.Tool.NONE, "one click puts it there")
+	panel.free()
+	build.free()
 
 
 ## รื้อ: คลิกช่องไหนของแปลงก็หายทั้งแปลง ลากคลุมได้ทั้งทาง บ้าน บ่อน้ำ และทางที่รอตัดต้นไม้ ที่ว่างวางใหม่ได้

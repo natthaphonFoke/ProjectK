@@ -49,7 +49,7 @@ func _process(_delta: float) -> void:
 
 ## ราคาของแปลงที่ถืออยู่ null ถ้าไม่ได้กำลังวาง
 func _price() -> PlotWorks.Price:
-	if _build.tool != BuildController.Tool.BUILDING or _build.building_type not in BuildingTypes.PLOTS:
+	if _build.tool != BuildController.Tool.BUILDING or _build.building_type not in BuildingTypes.PLOTS or _build.is_moving():
 		return null
 	return _sim.simple.works.price_of(_build.building_type)
 

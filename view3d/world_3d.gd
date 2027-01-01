@@ -106,6 +106,8 @@ var _ghost: Node3D
 var _wild: NatureView
 ## ชนิด แบบ และขนาดของตัวอย่างที่แสดงอยู่
 var _ghost_kind: Array = []
+## แปลงที่กำลังย้าย ซ่อนไว้ เห็นแต่ตัวแบบที่ตามเมาส์ 0 คือไม่มี
+var _away := 0
 ## คนที่ผู้เล่นเปิดประวัติดูอยู่ และกล้องตามเขาหรือไม่
 var _watched: Villager
 var _ring := MeshInstance3D.new()
@@ -317,6 +319,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	_wild = nature
 	_wild.is_patient = true
 	sim.town.taken_away.connect(_see_off)
+	sim.town.lifted.connect(_lift)
 	# เนินเตี้ยราบลงก่อนที่อาคารจะวางตัว แล้วค่อยวาดของรอบๆ ใหม่
 	# ทำเฟรมละอย่าง คลิกวางของจึงไม่ค้าง
 	_ground.is_patient = true
@@ -975,6 +978,8 @@ func _sync_building(id: int, animate: bool, from: int) -> void:
 	_buildings[id].refresh(tier, site)
 	_buildings[id].show_clearing(_sim.town.is_wooded(building))
 	_light(_buildings[id])
+	if id == _away:
+		_buildings[id].hide()
 	if is_new and animate and building.is_done():
 		_buildings[id].rise()
 	if building.type == BuildingTypes.RAMPART:
@@ -1013,6 +1018,27 @@ func _see_off(roads: Dictionary[Vector2i, int], plots: Array[Building]) -> void:
 	for cell in roads:
 		_wild.resting[cell] = Parting.SECONDS
 	_parting.take_roads(_sim.town, roads, GroundView.planned_shape(_sim.town, roads))
+
+
+## แปลงกำลังย้าย ดินตรงที่เดิมค่อยๆ มีหญ้าคลุม ตัวอาคารไปโผล่ที่ใหม่เองใน _sync_building
+func _lift(plot: Building) -> void:
+	_is_parting = true
+	_sounds.event(&"build")
+	_ground.let_go({} as Dictionary[Vector2i, int], [plot] as Array[Building])
+	for cell in plot.cells():
+		_wild.resting[cell] = Parting.SECONDS
+	_parting.lift_plot(plot)
+
+
+func _hide_moving() -> void:
+	var now := _build.moving.id if _build.moving else 0
+	if now == _away:
+		return
+	if _buildings.has(_away):
+		_buildings[_away].show()
+	_away = now
+	if _buildings.has(_away):
+		_buildings[_away].hide()
 
 
 func _part(delta: float) -> void:
@@ -1086,9 +1112,10 @@ func _show_preview() -> void:
 	_preview.show_marks(marks if over.is_empty() else marks.filter(func(mark: Dictionary) -> bool: return not mark.has("on_trees")))
 	_ground.show_grid(_build.tool != BuildController.Tool.NONE)
 	_show_doomed()
+	_hide_moving()
 	var planned := _build.planned_building()
 	var is_decor := _build.tool == BuildController.Tool.DECOR
-	var kind := [planned.type, planned.variant, planned.extent, [planned.spot, planned.heading] if planned.type == BuildingTypes.RAMPART else []] if planned else [_build.building_type] if is_decor else []
+	var kind := [planned.type, planned.variant, planned.tier, planned.size, planned.extent, [planned.spot, planned.heading] if planned.type == BuildingTypes.RAMPART else []] if planned else [_build.building_type] if is_decor else []
 	if kind != _ghost_kind:
 		_ghost_kind = kind
 		if _ghost:

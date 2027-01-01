@@ -1,6 +1,6 @@
 extends SceneTree
 ## ถ่ายหน้าจอเมนูของ SimpleTown ในเมืองตัวอย่างเล็กๆ ที่สร้างเสร็จแล้ว ใช้ตรวจงาน UI (วิธีใช้อยู่ใน docs/UI_GUIDE.md)
-## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,help,save,settings,none POOR=1 (ของไม่พอ ดูเลขแดง)
+## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,help,save,settings,none POOR=1 (ของไม่พอ ดูเลขแดง)
 ## ขนาดจอสั่งด้วย --resolution 1280x720 ครั้งละไม่เกินสามหน้า รวมราว 35 วินาที
 
 const WINDOWS: Dictionary[String, String] = {"help": "UI/HelpPanel", "save": "UI/SaveMenu", "settings": "UI/SettingsPanel"}
@@ -64,7 +64,8 @@ func _shoot() -> void:
 		_open(main, page)
 		await _wait(20)
 		RenderingServer.render_loop_enabled = true
-		await _wait(2)
+		# รูปหน้าคนวาดทีละรูปต่อเฟรม
+		await _wait(10 if main._plot_panel.visible else 2)
 		root.get_texture().get_image().save_png("%s/%s.png" % [_env("OUT", "user://"), page])
 		RenderingServer.render_loop_enabled = false
 		print("shot ", page)
@@ -86,3 +87,27 @@ func _open(main: Node, page: String) -> void:
 		main._build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.HOMESTEAD)
 	elif page == "plot":
 		main._plot_panel.open(main.sim.town.building_at(Vector2i(23, 32)))
+	elif page in ["home", "site", "move", "moved"]:
+		_show_home(main, page)
+
+
+## home การ์ดบ้านที่มีคนอยู่ครบ site บ้านที่กำลังสร้าง move กำลังเลือกที่ใหม่ moved ย้ายไซต์กับบ้านไปแล้วทั้งคู่
+func _show_home(main: Node, page: String) -> void:
+	var sim: Simulation = main.sim
+	while sim.villagers.size() < 16:
+		sim.tick()
+	var home := sim.town.building_at(Vector2i(31, 28))
+	var site := sim.town.building_at(Vector2i(39, 28))
+	main._world.camera.focus = Vector3(74, 0, 58)
+	main._world.camera.snap()
+	if site == null:
+		site = sim.build(BuildingTypes.HOMESTEAD, Vector2i(38, 27), 0)
+		for i in 60:
+			sim.tick()
+	if page == "move":
+		main._build.start_move_plot(home, func(_is_moved: bool) -> void: pass)
+		return
+	if page == "moved":
+		sim.move_plot(site, Vector2i(38, 31))
+		sim.move_plot(home, Vector2i(33, 23))
+	main._plot_panel.open(site if page == "site" else home)

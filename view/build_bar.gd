@@ -337,6 +337,7 @@ var _undo: Button
 var _redo: Button
 ## ปุ่มรื้อในแถบเล็กตอนวางทาง บ้าน และบ่อน้ำ กำลังรื้ออยู่เป็นปุ่มกลับไปวางของเดิม
 var _erase: Button
+var _back: Button
 ## หน้าที่เปิดล่าสุด เปิดสมุดครั้งหน้าอยู่ที่เดิม
 var _last := FIRST_PAGE
 ## รายการที่กำลังชี้ให้ผู้เล่นใหม่เห็น
@@ -429,10 +430,10 @@ func _create_strip() -> void:
 	_erase = Kit.button("รื้อ (9)", Kit.picture(&"card_demolish"), _controller.toggle_demolish, 13)
 	_erase.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_erase)
-	var back := Kit.button("กลับไปที่สมุด", null, _controller.select_tool.bind(BuildController.Tool.NONE), 13)
-	back.tooltip_text = "คลิกขวาหรือ Esc"
-	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(back)
+	_back = Kit.button("", null, _controller.select_tool.bind(BuildController.Tool.NONE), 13)
+	_back.tooltip_text = "คลิกขวาหรือ Esc"
+	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_back)
 
 
 ## หมวดของ SimpleTown ตามสวิตช์ที่เปิดอยู่
@@ -659,6 +660,7 @@ func _fill_strip() -> void:
 		cost = plot_price.goods
 		coins = plot_price.coins
 	_strip_picture.visible = _strip_picture.texture != null
+	_back.text = "ไม่ย้าย" if _controller.is_moving() else "กลับไปที่สมุด"
 	_erase.visible = _controller.can_toggle_demolish()
 	_erase.text = "วางต่อ (9)" if tool == BuildController.Tool.DEMOLISH else "รื้อ (9)"
 	_erase.tooltip_text = "กลับไปวางของที่ถืออยู่ก่อนหน้า" if tool == BuildController.Tool.DEMOLISH else "วางผิดก็รื้อได้ แล้วกด 9 กลับมาวางต่อ"
