@@ -26,7 +26,7 @@ const REACH := 8
 ## ไม่มีน้ำเปลี่ยน เหลือแค่ระยะที่หน้าผามีผลกับดิน
 const DRY_REACH := 4
 ## ขอบระหว่างโซนค่อยๆ เปลี่ยนในกี่ช่อง และหาดทรายกับความสูงของหญ้าต่างไปในแต่ละโซนแค่ไหน
-const ZONE_BLUR := 2
+const ZONE_BLUR := 3
 const ZONE_SAND: Dictionary[int, float] = {Biomes.Kind.WETLAND: 0.30, Biomes.Kind.PLAIN: 1.0, Biomes.Kind.FOREST: 0.6, Biomes.Kind.PLATEAU: 0.8, Biomes.Kind.SNOW: 0.0}
 const ZONE_TALL: Dictionary[int, float] = {Biomes.Kind.WETLAND: 0.28, Biomes.Kind.PLAIN: 0.0, Biomes.Kind.FOREST: 0.10, Biomes.Kind.PLATEAU: -0.12, Biomes.Kind.SNOW: -0.30}
 

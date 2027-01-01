@@ -83,7 +83,8 @@ void vertex() {
 	} else {
 		// ด้านนอกของขอบหายไปในทุ่ง สีและแสงจึงเท่าพื้นราบ
 		facing = normalize(mix(vec3(0.0, 1.0, 0.0), NORMAL, smoothstep(0.66, 0.90, COLOR.b)));
-		vec3 top = rolled(base, normalize(vec3(slant * SWELL + lumps(noise, foot), 1.0).xzy + facing * vec3(1.0, 0.0, 1.0)), 0.0);
+		base = fluffed(base, fluff(noise, foot), fluff(noise, sunward_of(foot)));
+		vec3 top = rolled(base * under_grass(length((VIEW_MATRIX * vec4(at, 1.0)).xyz)), normalize(vec3(slant * SWELL + lumps(noise, foot), 1.0).xzy + facing * vec3(1.0, 0.0, 1.0)), 0.0);
 		// เข้มเฉพาะหน้าตัดที่ติดเนื้อดิน
 		float low = (1.0 - up) * smoothstep(0.80, 0.92, COLOR.b);
 		// หิมะหนาเท่าพื้นรอบๆ (ground.gdshader)

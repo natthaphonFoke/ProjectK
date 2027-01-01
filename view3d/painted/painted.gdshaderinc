@@ -118,8 +118,30 @@ float dapple(sampler2D noise_map, vec2 at) {
 
 // ลอนนุ่มๆ ของพื้นที่มีแต่แสงเงา ไม่มีความสูงจริง
 vec2 lumps(sampler2D noise_map, vec2 at) {
-	return vec2(textureLod(noise_map, at * 0.019 + 0.13, 0.0).r, textureLod(noise_map, at.yx * 0.019 + 0.57, 0.0).r) - 0.5;
+	return vec2(textureLod(noise_map, at * 0.019 + 0.13, 0.0).r, textureLod(noise_map, at.yx * 0.019 + 0.57, 0.0).r) * 0.45 - 0.225;
 }
+
+// ความฟูของหญ้าเป็นลอนเล็กๆ 0 ร่องระหว่างกอ 1 ยอดกอ หญ้าสูงต่ำและแสงเงาคิดจากค่านี้ พื้นไกลๆ ใช้ด้วยจึงนุ่มเหมือนกัน
+float fluff(sampler2D noise_map, vec2 at) {
+	return smoothstep(0.30, 0.70, textureLod(noise_map, at * 0.115 + 0.47, 0.0).r * 0.72 + textureLod(noise_map, at * 0.33 + 0.09, 0.0).r * 0.28);
+}
+
+// แสงบนลอนหญ้า: ด้านที่หันหาแดดอุ่นสว่าง ด้านหลังกอเป็นเงาเขียวอมฟ้า
+vec3 fluffed(vec3 color, float here, float sunward) {
+	float lit = clamp((here - sunward) * 1.25 + (here - 0.5) * 0.35, -0.5, 0.5);
+	return color * mix(vec3(1.0), lit > 0.0 ? vec3(1.18, 1.14, 1.02) : vec3(0.68, 0.80, 0.84), abs(lit) * 2.0 * 0.75);
+}
+
+// กอข้างๆ ทางแดดอยู่ห่างแค่นี้
+vec2 sunward_of(vec2 at) {
+	return at + normalize(sun_way.xz + vec2(0.0001)) * 0.9;
+}
+
+// พื้นใต้หญ้าเป็นร่มของใบ ใกล้กล้องเห็นเข้มตามร่อง ไกลจนใบหญ้าหายแล้วสว่างเท่ายอดหญ้า
+vec3 under_grass(float far) {
+	return mix(vec3(0.66, 0.77, 0.72), vec3(1.0), smoothstep(50.0, 125.0, far));
+}
+
 
 // ทิศแดดสำหรับแสงเงาที่วาดในสี หมุนตามดวงอาทิตย์แต่สูงเท่าเดิมเสมอ พื้นราบจึงสว่างเท่ากันทั้งวัน
 vec3 painted_sun() {
@@ -137,39 +159,39 @@ vec3 rolled(vec3 color, vec3 lie, float bare) {
 // โซนภูมิประเทศ (Biomes.Kind หารสี่ อยู่ในช่อง g ของ Soils): 0 ที่ชุ่มน้ำ 1 ที่ราบ 2 เนินป่า 3 ที่ราบสูง 4 ภูเขาหิมะ
 // ขอบเขตแหว่งตามลาย middle พื้นและหญ้าต้องเรียกด้วยค่าเดียวกัน
 float zone_of(float climate, float middle) {
-	return climate * 4.0 + (middle - 0.5) * 1.5 * smoothstep(0.02, 0.25, abs(fract(climate * 4.0 + 0.5) - 0.5));
+	return climate * 4.0 + (middle - 0.5) * 0.9 * smoothstep(0.02, 0.25, abs(fract(climate * 4.0 + 0.5) - 0.5));
 }
 
 float marshy(float zone) {
-	return 1.0 - smoothstep(0.20, 0.80, zone);
+	return 1.0 - smoothstep(0.10, 0.90, zone);
 }
 
 float highland(float zone) {
-	return smoothstep(2.25, 2.75, zone);
+	return smoothstep(2.05, 2.95, zone);
 }
 
 // หิมะที่ค้างตลอดปีในโซนภูเขา
 float frozen(float zone) {
-	return smoothstep(3.30, 3.70, zone);
+	return smoothstep(3.20, 3.80, zone);
 }
 
 // สีหญ้าของแต่ละโซน ที่ราบใช้สีเดิม
 vec3 zone_tone(vec3 color, float zone, float middle) {
-	float light = 0.90 + 0.22 * smoothstep(0.30, 0.70, middle);
+	float light = 0.97 + 0.08 * smoothstep(0.25, 0.75, middle);
 	color = mix(color, vec3(0.440, 0.585, 0.470) * light, marshy(zone) * 0.82);
-	color = mix(color, vec3(0.395, 0.570, 0.375) * light, smoothstep(1.25, 1.75, zone) * 0.62);
-	return mix(color, mix(vec3(0.745, 0.680, 0.415), vec3(0.810, 0.735, 0.470), middle) * light, highland(zone) * 0.80);
+	color = mix(color, vec3(0.395, 0.570, 0.375) * light, smoothstep(1.10, 1.90, zone) * 0.62);
+	return mix(color, mix(vec3(0.800, 0.705, 0.430), vec3(0.835, 0.745, 0.475), middle) * light, highland(zone) * 0.92);
 }
 
 // สีทุ่งเปลี่ยนช้าๆ เป็นผืนกว้าง ไม่เป็นด่าง หญ้าและพื้นใช้สีเดียวกันจึงกลืนกัน
 // tall 0 หญ้าสั้นสีเขียวตองสด 1 หญ้าสูงอมเหลือง dark คือ dapple()
 vec3 meadow(float broad, float middle, float tall, float dark, float zone) {
-	vec3 color = mix(vec3(0.550, 0.690, 0.435), vec3(0.655, 0.760, 0.475), smoothstep(0.32, 0.66, broad));
-	color = mix(color, vec3(0.625, 0.765, 0.465), (1.0 - smoothstep(0.10, 0.60, tall)) * 0.45);
-	color = mix(color, vec3(0.690, 0.750, 0.460), smoothstep(0.50, 0.95, tall) * 0.40);
-	color = mix(color, vec3(0.300, 0.520, 0.390), dark * 0.62);
+	// เขียวเต็มผืน (เจ้าของสั่ง) ต่างกันแค่พอไม่แบน เปลี่ยนช้าๆ ไม่มีขอบ
+	vec3 color = mix(vec3(0.565, 0.695, 0.480), vec3(0.620, 0.730, 0.500), smoothstep(0.25, 0.75, broad));
+	color = mix(color, vec3(0.645, 0.735, 0.475), smoothstep(0.40, 1.0, tall) * 0.30);
+	color = mix(color, vec3(0.430, 0.640, 0.390), dark * 0.14);
 	color = zone_tone(color, zone, middle);
-	color *= 0.95 + 0.10 * smoothstep(0.30, 0.70, middle);
+	color *= 0.98 + 0.04 * smoothstep(0.25, 0.75, middle);
 	color = mix(color, color * vec3(1.05, 1.02, 0.88), season.y);
 	vec3 dry = mix(vec3(0.68, 0.59, 0.37), vec3(0.80, 0.67, 0.40), smoothstep(0.36, 0.66, middle));
 	return paint(mix(color, dry, season.z * (0.45 + 0.40 * smoothstep(0.30, 0.60, broad))));

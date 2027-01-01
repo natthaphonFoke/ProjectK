@@ -101,8 +101,9 @@ void vertex() {
 		float stony = textureLod(crags, ((at.xz / cell_size + 0.5) * 4.0 + 0.5) / vec2(textureSize(crags, 0)), 0.0).r;
 		room *= 1.0 - smoothstep(0.36, 0.66, stony + tuft * 0.6 + rough * 0.4) * smoothstep(0.10, 0.30, cliff);
 	}
+	float puffy = fluff(noise, at.xz);
 	// สนามเตี้ยติดดิน ทุ่งสูงถึงเข่า เปลี่ยนเป็นหย่อมๆ
-	float tall = room * mix(0.58, 1.20, smoothstep(0.12, 0.92, soil.b + (middle - 0.5) * 0.35)) * (0.75 + 0.5 * middle);
+	float tall = room * mix(0.72, 1.16, smoothstep(0.12, 0.92, soil.b + (middle - 0.5) * 0.20)) * mix(0.68, 1.28, puffy);
 	// ที่ชุ่มน้ำหญ้าแหวกเป็นหย่อม เห็นโคลนและน้ำซึม
 	tall *= 1.0 - 0.85 * marshy(zone) * smoothstep(0.48, 0.60, middle * 0.45 + textureLod(noise, at.xz * 0.11 + 0.63, 0.0).r * 0.55);
 	tall *= 1.0 - 0.52 * winter;
@@ -114,6 +115,10 @@ void vertex() {
 	float flutter = sin(now * 3.4 + UV2.x * 6.0 + at.x * 0.8) * 0.045;
 	vec2 lean = WIND * (power * 0.24 + flutter * (0.5 + power)) + away * 0.30;
 	at.y = at.y * tall * (1.0 - 0.6 * max(press, 0.0)) - (1.0 - smoothstep(0.0, 0.15, room)) * 0.3;
+	// หญ้าแถวเดียวกันลู่ไปทางเดียวกัน ทิศเปลี่ยนช้าๆ ทั้งทุ่ง เหมือนขนที่หวีแล้ว ปลายโค้งลง
+	vec2 comb = (vec2(textureLod(noise, at.xz * 0.027 + 0.31, 0.0).r, textureLod(noise, at.zx * 0.027 + 0.83, 0.0).r) - 0.5) * 1.5 + WIND * 0.16;
+	lean += comb;
+	at.y -= at.y * dot(lean, lean) * 0.30 * up;
 	at.xz += lean * up * up * tall;
 	// ริมตลิ่งยุบไปกับพื้น ใบที่ไม่มีที่ขึ้นจมหายไปทั้งใบ
 	at.y += ground - bank_drop(here.r, wall.r) - (1.0 - smoothstep(0.02, 0.12, room)) * 1.6;
@@ -130,17 +135,21 @@ void vertex() {
 	base = mix(base, base * WANING, smoothstep(0.60, 0.10, ground - bank_drop(here.r, wall.r) - WATER_AT) * smoothstep(0.95, 0.70, soil.a) * (1.0 - smoothstep(0.1, 0.6, wall.r)));
 	base = mix(base, paint(vec3(0.33, 0.52, 0.40)), smoothstep(0.35, 0.75, here.g) * 0.75);
 	float snow = winter * (0.62 + 0.38 * smoothstep(0.35, 0.60, middle));
-	low = mix(base * vec3(0.72, 0.84, 0.80), paint(SNOW * mix(vec3(0.82, 0.88, 0.96), vec3(0.95, 0.96, 0.98), smoothstep(0.35, 0.62, broad))), snow);
+	base = fluffed(base, puffy, fluff(noise, sunward_of(at.xz)));
+	// โคนเข้มเป็นเงาระหว่างกอ ในร่องเข้มกว่าบนยอดกอ ไกลแล้วจางลงเท่าพื้น
+	float far = length((VIEW_MATRIX * vec4(at, 1.0)).xyz);
+	low = mix(base * mix(mix(vec3(0.42, 0.58, 0.54), vec3(0.62, 0.75, 0.67), puffy), vec3(0.86, 0.92, 0.90), smoothstep(40.0, 110.0, far)), paint(SNOW * mix(vec3(0.82, 0.88, 0.96), vec3(0.95, 0.96, 0.98), smoothstep(0.35, 0.62, broad))), snow);
 	// ลมพัดผ่านแล้วปลายหญ้าพลิกเป็นสีอ่อน เห็นเป็นระลอกวิ่งไปทั้งทุ่ง
 	// ส่วนใหญ่ใกล้สีพื้น บางใบเหลืองสด บางใบเขียวเข้ม เหมือนขีดพู่กันบางๆ
-	high = base * mix(vec3(1.10, 1.10, 1.0), vec3(1.55, 1.48, 1.25), smoothstep(0.45, 1.0, power) * 0.6) * (0.84 + 0.36 * UV2.x);
-	high = mix(high, high * vec3(1.16, 1.09, 0.90), step(0.80, UV2.x));
-	high *= mix(vec3(1.0), vec3(0.76, 0.88, 0.88), step(UV2.x, 0.16));
+	// แดดส่องทะลุปลายใบ เหลืองสว่างขึ้นเมื่อมองย้อนแดด ใบข้างกันต่างกันนิดเดียวจึงดูนุ่ม
+	float through = max(dot(normalize(INV_VIEW_MATRIX[2].xz + vec2(0.0001)), -normalize(sun_way.xz + vec2(0.0001))), 0.0);
+	high = base * mix(vec3(1.14, 1.12, 1.05), vec3(1.38, 1.33, 1.20), smoothstep(0.45, 1.0, power) * 0.45) * (0.95 + 0.11 * UV2.x);
+	high *= mix(vec3(1.0), vec3(1.16, 1.10, 0.88), 0.35 * step(0.80, UV2.x) + 0.40 * through);
 	high = mix(high, paint(mix(SNOW * mix(vec3(0.90, 0.94, 1.0), vec3(1.07, 1.05, 1.02), smoothstep(0.35, 0.62, broad)), vec3(0.72, 0.68, 0.56), step(0.66, UV2.x))), snow);
 }
 
 void fragment() {
-	ALBEDO = mix(low, high, UV.y);
+	ALBEDO = mix(low, high, smoothstep(0.0, 1.0, UV.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(lie, 0.0)).xyz);
 	ROUGHNESS = 1.0;
 }

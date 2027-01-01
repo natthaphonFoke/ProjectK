@@ -800,6 +800,17 @@ func _land_faults(world: WorldMap) -> Array[Vector2i]:
 	return faults
 
 
+## หญ้านุ่มแทนหญ้าเดิมทุกชนิด ไม่หนักกว่าเดิมเกินควร และอยู่ในช่องของตัวเอง (T141)
+func test_soft_grass() -> void:
+	for kind in SoftGrass.KINDS:
+		var blades := Look.mesh(kind)
+		var box := blades.get_aabb()
+		check(blades.get_faces().size() / 3 <= (192 if String(kind).begins_with("far_") else 624), "%s stays light" % kind)
+		check(box.position.x > -1.6 and box.end.x < 1.6 and box.position.z > -1.6 and box.end.z < 1.6, "%s stays by its cell" % kind)
+		check(box.end.y > 0.4 and box.end.y < 0.95, "%s is knee high" % kind)
+	check(Look.mesh(&"p_grass_tall").get_aabb().end.y > Look.mesh(&"p_grass").get_aabb().end.y, "tall grass is taller")
+
+
 ## แผนที่ใหญ่แบ่งโซน: ที่ราบลุ่มอยู่กลาง มีภูเขาหิมะ ที่ราบสูง เนินป่า และที่ชุ่มน้ำครบ แม่น้ำไหลจากที่สูงถึงที่ต่ำ (T140)
 func test_big_maps_have_zones() -> void:
 	var size := Vector2i(128, 128)

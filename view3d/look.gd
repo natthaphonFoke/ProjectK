@@ -61,6 +61,8 @@ static func mesh(kind: StringName) -> Mesh:
 			for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 				_meshes[StringName(node.name)] = node.mesh
 			scene.free()
+		for grass in SoftGrass.KINDS:
+			_meshes[grass] = SoftGrass.build(grass)
 	return _meshes[kind]
 
 
