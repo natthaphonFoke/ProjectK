@@ -23,10 +23,10 @@ const MOSS := Color(0.82, 0.95, 0.70)
 const TUFT := Color(0.62, 1.05, 0.42)
 const PLANK := Color(0.84, 0.84, 0.86)
 
+## เจ้าของเลือก LOGS (1 ม.ค.) อีกสองแบบเก็บไว้
 enum Style { LOGS, STONES, PLANKS }
 static var style := Style.LOGS
-## รอเจ้าของเลือกแบบ
-static var is_on := false
+static var is_on := true
 
 
 ## บันไดช่วงหนึ่ง จุดเรียงจากล่างขึ้นบน หน่วยเป็นช่อง
@@ -162,8 +162,11 @@ static func _step(work: Carpentry, flight: Flight, k: int, is_open: Callable) ->
 			var thick := rng.randf_range(0.066, 0.080)
 			var out := (b - a).normalized()
 			work.pole(a - out * rng.randf_range(0.02, 0.09) - Vector3.UP * (thick - 0.018 - rng.randf_range(-0.008, 0.008)), b + out * rng.randf_range(0.02, 0.09) - Vector3.UP * (thick - 0.018 - rng.randf_range(-0.008, 0.008)), thick, Carpentry.Tone.WOOD, rng.randf_range(0.84, 1.02), LOG)
-			for end: Vector3 in [a + out * 0.10, b - out * 0.10]:
-				var peg := end - facing * (thick + 0.022)
+			for side in 2:
+				# กลางลานขั้นต่อกัน ไม่ต้องมีหมุด
+				if halves[side] > HALF:
+					continue
+				var peg := (a + out * 0.10 if side == 0 else b - out * 0.10) - facing * (thick + 0.022)
 				work.pole(peg - Vector3.UP * 0.22, peg + Vector3.UP * rng.randf_range(0.015, 0.04), 0.030, Carpentry.Tone.DARK, rng.randf_range(0.9, 1.05), LOG)
 		Style.STONES:
 			var deep := maxf((back - front).length() * Grid3D.CELL, 0.20) + 0.07
