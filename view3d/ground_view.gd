@@ -9,10 +9,11 @@ const STEPS_PER_CELL := Relief.STEPS
 const WATER_HEIGHT := -0.5
 const WATER_SIZE := 1200.0
 const GRID_STRENGTH := 0.10
-## ความกว้างที่กลางทางของแต่ละผิว แคบพอดีตัวคน และเลขผิวที่ shader ใช้แยก ทางไม้เป็นดินใต้กระดาน (Boardwalk)
-const DIRT_WAY := Vector2(0.66, 0.0)
+## ความกว้างที่กลางทางของแต่ละผิว ทางดินพอให้สองคนเดินสวนกัน และเลขผิวที่ shader ใช้แยก ทางไม้เป็นดินใต้กระดาน (Boardwalk)
+const DIRT_WAY := Vector2(0.76, 0.0)
+const BOARDS_WAY := Vector2(0.66, 0.0)
 const STONE_WAY := Vector2(0.72, 1.0)
-const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: DIRT_WAY, Streets.Way.GRAVEL: DIRT_WAY, Streets.Way.COBBLE: STONE_WAY, Streets.Way.LOGS: DIRT_WAY, Streets.Way.PLANKS: DIRT_WAY, Streets.Way.STEPS: DIRT_WAY, Streets.Way.BRICK: STONE_WAY, Streets.Way.BOARDS: DIRT_WAY}
+const WAYS: Dictionary[Streets.Way, Vector2] = {Streets.Way.PATH: DIRT_WAY, Streets.Way.GRAVEL: DIRT_WAY, Streets.Way.COBBLE: STONE_WAY, Streets.Way.LOGS: DIRT_WAY, Streets.Way.PLANKS: DIRT_WAY, Streets.Way.STEPS: DIRT_WAY, Streets.Way.BRICK: STONE_WAY, Streets.Way.BOARDS: BOARDS_WAY}
 const PAVED_TYPES: Array[StringName] = [BuildingTypes.TOWN_HALL, BuildingTypes.STOREHOUSE]
 
 ## ผืนดินหลายแบบ มีในแนวภาพวาดเท่านั้น
@@ -77,6 +78,7 @@ func setup(sim: Simulation) -> void:
 	var users: Array[ShaderMaterial] = [_ground, _water]
 	if Look.painted:
 		users.append(Look.grass())
+		users.append(Look.turf())
 		users.append(Look.fall())
 		users.append(Look.brook())
 		users.append(Look.mist())
@@ -88,7 +90,7 @@ func setup(sim: Simulation) -> void:
 		_water.set_shader_parameter(&"feet", footings.texture)
 		Look.mist().set_shader_parameter(&"feet", footings.texture)
 		_tell_water()
-		for material: ShaderMaterial in [_ground, _water, Look.grass()]:
+		for material: ShaderMaterial in [_ground, _water, Look.grass(), Look.turf()]:
 			material.set_shader_parameter(&"walls", shores.texture)
 		add_child(_palisade)
 		_palisade.setup(shores)
@@ -138,7 +140,7 @@ func _tell_water() -> void:
 
 
 func _tell_soils() -> void:
-	for material: ShaderMaterial in [_ground, Look.grass()]:
+	for material: ShaderMaterial in [_ground, Look.grass(), Look.turf()]:
 		material.set_shader_parameter(&"soils", soils.texture)
 		material.set_shader_parameter(&"brooks", soils.brook_texture)
 
@@ -147,6 +149,7 @@ func _tell_heights() -> void:
 	var users: Array[ShaderMaterial] = [_ground, _water]
 	if Look.painted:
 		users.append(Look.grass())
+		users.append(Look.turf())
 	for material in users:
 		material.set_shader_parameter(&"heights", Grid3D.relief.texture if Grid3D.relief else null)
 		material.set_shader_parameter(&"is_hilly", Grid3D.relief != null)

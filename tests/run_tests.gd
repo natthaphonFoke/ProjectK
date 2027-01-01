@@ -10497,6 +10497,51 @@ func test_the_game_is_only_land_and_paths() -> void:
 
 
 ## ทางที่กำลังลากบอกเฉพาะช่องที่จะเปลี่ยนจริง ช่องที่วางไม่ได้เป็นแผ่นแดง
+## ทางดิน: ขอบหญ้านูนอยู่นอกเนื้อดินเท่านั้น ไม่กั้นทางแยก ลาน และที่ต่อกับทางแบบอื่น หญ้ากลางทางเว้นที่ให้สองคนสวนกัน
+func test_a_dirt_path_lies_between_banks_of_turf() -> void:
+	var sim := Simulation.new(Vector2i(32, 32), 5)
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	sim.town.keeps_to_grid = true
+	sim.town.stock.add(Goods.Kind.STONE, 90)
+	var old_relief := Grid3D.relief
+	Grid3D.relief = null
+	var paving := PavingView.new()
+	paving.setup(sim)
+	# ทางยาวมีทางแยก ปลายหนึ่งชนทางหิน และลานสามคูณสาม
+	sim.town.place_road(Town.cells_in(Rect2i(4, 6, 12, 1)))
+	sim.town.place_road(Town.cells_in(Rect2i(9, 7, 1, 5)))
+	sim.town.place_road(Town.cells_in(Rect2i(16, 6, 3, 1)), Streets.Way.COBBLE)
+	sim.town.place_road(Town.cells_in(Rect2i(22, 20, 3, 3)))
+	paving.refresh()
+	var clumps := PackedVector3Array()
+	var tops := PackedVector3Array()
+	for patch in paving.get_children():
+		for blades in patch.get_children():
+			var buffer: PackedFloat32Array = blades.multimesh.buffer
+			for i in range(0, buffer.size(), DirtTurf.STRIDE):
+				clumps.append(Vector3(buffer[i + 3] / Grid3D.CELL, buffer[i + 7], buffer[i + 11] / Grid3D.CELL))
+		for spot in ((patch as MeshInstance3D).mesh as ArrayMesh).get_faces():
+			if spot.y > 0.06:
+				tops.append(Vector3(spot.x / Grid3D.CELL, spot.y, spot.z / Grid3D.CELL))
+	check(clumps.size() > 500 and tops.size() > 500, "turf along the path: %d clumps, %d corners" % [clumps.size(), tops.size()])
+	var high_in := func(box: Rect2) -> int: return Array(tops).filter(func(spot: Vector3) -> bool: return box.has_point(Vector2(spot.x, spot.z))).size()
+	check(high_in.call(Rect2(5, 6.38, 3, 0.4)) > 50 and high_in.call(Rect2(5, 5.22, 3, 0.4)) > 50, "a bank on both sides")
+	check(high_in.call(Rect2(5, 6.16, 3, 0.10)) == 0 and high_in.call(Rect2(5, 5.74, 3, 0.10)) == 0, "a bare rut for each way")
+	check(high_in.call(Rect2(8.75, 5.75, 0.5, 1.5)) == 0, "the fork is open")
+	check(high_in.call(Rect2(15.0, 5.75, 0.9, 0.5)) == 0, "and so is the way on to the stones")
+	check(high_in.call(Rect2(22, 20, 2, 2)) == 0, "a yard is bare all over")
+	check(high_in.call(Rect2(21.2, 20, 0.5, 2)) > 20, "with turf round it")
+	# ต่อทางยาวขึ้น หญ้าเดิมอยู่ที่เดิม
+	var wave := DirtTurf._wave(Vector2(5, 6), 0.3, 1.0)
+	check(wave == DirtTurf._wave(Vector2(5, 6), 0.3, 1.0) and absf(wave) <= 1.0, "the same place always looks the same")
+	var before := paving._patches.size()
+	paving.refresh()
+	check(paving._patches.size() == before, "nothing is laid twice")
+	paving.free()
+	Grid3D.relief = old_relief
+
+
 func test_the_road_preview_is_the_road_itself() -> void:
 	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
 	sim.go_simple()

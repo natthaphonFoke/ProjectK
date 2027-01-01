@@ -115,6 +115,11 @@ static func grass() -> ShaderMaterial:
 	return _material(&"grass", preload("res://view3d/painted/grass.gdshader"))
 
 
+## ขอบหญ้าและหญ้ากลางทางของทางดิน (DirtTurf)
+static func turf() -> ShaderMaterial:
+	return _material(&"turf", preload("res://view3d/painted/turf.gdshader"))
+
+
 static func ground() -> ShaderMaterial:
 	return _material(&"ground", preload("res://view3d/painted/ground.gdshader"))
 

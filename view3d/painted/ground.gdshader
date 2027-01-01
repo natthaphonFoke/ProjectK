@@ -39,6 +39,10 @@ const float FLAGS = 3.0;
 const float FLAG_STRAY = 0.52;
 const float FLAG_RIM = 0.40;
 const float PLAN_FADE = 0.28;
+// ทางดิน: ขอบเนื้อดินอยู่ตรงค่าไหนของ roads สีดินแห้งและสีดินในร่ม
+const float DIRT_RIM = 0.33;
+const vec3 DIRT_PALE = vec3(0.86, 0.76, 0.67);
+const vec3 DIRT_DEEP = vec3(0.63, 0.51, 0.44);
 uniform bool is_hilly = false;
 // r หน้าหินของผา g ลงมาจากขอบบนแค่ไหน (Relief.crags)
 uniform sampler2D crags : filter_linear, repeat_disable;
@@ -162,12 +166,21 @@ vec3 boulder_paint(vec3 at, vec3 way, float down, float big) {
 	return color * LESS_YELLOW;
 }
 
-// ทางดินที่คนเดินมานาน: ดินเรียบสีน้ำตาลอมชมพู ปื้นอ่อนเข้มกว้างๆ กลางทางอัดแน่นเข้มกว่านิดเดียว ไม่มีก้อนหิน
-// deep คือระยะจากขอบถึงกลางทาง (ค่า r ของ roads) ริ้วบางๆ จึงโค้งตามทางเอง
-vec3 trodden_earth(vec3 dirt, float deep, float stroke) {
-	float streak = texture(noise, vec2(deep * 1.3 + 0.13, dot(place, vec2(0.71, 0.70)) * 0.045)).r - 0.5;
-	vec3 soil = mix(dirt * vec3(1.02, 0.99, 0.96), dirt * vec3(0.90, 0.85, 0.82), smoothstep(0.44, 0.74, deep + (stroke - 0.5) * 0.3));
-	return soil * vec3(1.20, 1.20, 1.17) * (1.0 + streak * 0.16);
+// ทางดินที่คนเดินมานาน: ดินแห้งสีครีม มีปื้นเข้มจางๆ ใต้ขอบหญ้าเป็นดินในร่ม a คือเป็นเนื้อดินไหม
+// deep คือค่า r ของ roads ตรงนี้ ริ้วบางๆ จึงโค้งตามทางเอง ขอบหญ้าที่นูนเป็น mesh (DirtTurf)
+vec4 trodden_earth(float deep, float stroke) {
+	float broad_rag = (texture(noise, place * 0.30).r - 0.5) * 0.20;
+	float inside = deep - DIRT_RIM + broad_rag + (texture(noise, place * 0.62).r - 0.5) * 0.07;
+	// เงาของขอบหญ้าทอดมาจากด้านที่แดดส่อง
+	float lee = texture(roads, cell_uv(place + normalize(sun_way.xz + vec2(0.0001)) * 0.20)).r - DIRT_RIM + broad_rag;
+	float run = dot(place, vec2(0.71, 0.70));
+	float streak = texture(noise, vec2(deep * 1.9 + 0.13, run * 0.050)).r * 0.6 + texture(noise, vec2(deep * 4.2 + 0.4, run * 0.11)).r * 0.4;
+	vec3 dark = paint(DIRT_DEEP);
+	vec3 soil = mix(paint(DIRT_PALE), dark, smoothstep(0.44, 0.64, streak) * 0.13 + smoothstep(0.42, 0.66, texture(noise, place * 0.13 + 0.4).r) * 0.30);
+	soil *= 0.93 + 0.14 * stroke;
+	soil = mix(soil, dark * 0.62, smoothstep(0.09, 0.0, inside) * 0.45);
+	soil = mix(soil, dark * 0.42, smoothstep(0.05, -0.05, lee) * 0.62);
+	return vec4(soil, smoothstep(-0.03, 0.02, inside));
 }
 
 void vertex() {
@@ -305,13 +318,18 @@ void fragment() {
 	float kind = way.g + (fine - 0.5) * 0.24;
 	float paving = step(0.70, kind);
 	float path = 1.0 - paving;
-	// กลางทางที่คนย่ำอัดแน่นจนเข้ม ริมทางยังมีหญ้าเป็นกระจุก (ทางแผ่นหินเว้นหญ้าไว้ระหว่างก้อน)
 	vec3 earth = dirt * vec3(1.02, 0.99, 0.96);
-	if (path > 0.0 && way.r > 0.05) {
-		earth = mix(earth, trodden_earth(dirt, way.r, stroke), path);
+	if (path > 0.0) {
+		if (way.r > 0.05) {
+			float deep = texture(roads, cell_uv(place)).r;
+			vec4 tread = trodden_earth(deep, stroke);
+			color = mix(color, tread.rgb, tread.a);
+			road = tread.a > 0.5 ? max(road, 0.5) : min(road, 0.19);
+		}
+	} else {
+		color = mix(color, thin, smoothstep(0.20, 0.40, road) * 0.9);
+		color = mix(color, earth, smoothstep(0.32, 0.50, road));
 	}
-	color = mix(color, thin, smoothstep(0.20, 0.40, road) * 0.9);
-	color = mix(color, earth, smoothstep(0.32, 0.50, road));
 	float open = sandy - 0.12;
 	if (max(max(road, worn), open) > 0.20) {
 		float block = STONE;

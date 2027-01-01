@@ -1,10 +1,15 @@
 class_name PavingView
 extends Node3D
 ## หญ้าสองข้างทางทุกแบบ และกระดานของทางไม้ ทางที่ทับหรือชิดกันเป็นทางเดียว หญ้าอยู่เฉพาะขอบนอก
+## ทางดินมีขอบหญ้านูนกับหญ้ากลางทาง (DirtTurf)
 ## หน้าทางดินกับทางหินวาดใน ground.gdshader
 
 const SEEN := 260.0
-## หญ้าริมทางดิน: ร่นจากขอบเส้นเข้ามา กระจายออกไป ระยะระหว่างกอ (ช่อง) และความสูง (เมตร)
+## ไกลกว่านี้ใบหญ้าริมทางดินเล็กกว่าจุดบนจอ เห็นแค่ขอบนูน
+const BLADES_SEEN := 110.0
+## ครึ่งความกว้างของดินที่ต่อไปหาทางแบบอื่น (ช่อง)
+const JOINT := 0.36
+## หญ้าริมทาง: ร่นจากขอบเส้นเข้ามา กระจายออกไป ระยะระหว่างกอ (ช่อง) และความสูง (เมตร)
 const VERGE_IN := 0.04
 const VERGE_OUT := Vector2(0.0, 0.12)
 const VERGE_STEP := Vector2(0.07, 0.15)
@@ -43,6 +48,9 @@ func refresh() -> void:
 	# ปูทีละเส้น เว้นตรงที่เส้นอื่นทับ ลากทางใหม่จึงปูใหม่แค่เส้นที่แตะกัน
 	for i in all.size():
 		var line := all[i]
+		if _is_dirt(line):
+			_refresh_dirt(line, all, wanted)
+			continue
 		var over: Array[RoadLine] = []
 		for k in all.size():
 			if _shares_edge(line, all[k]) or all[k].way != line.way and k > i and all[k].box.intersects(line.box):
@@ -68,6 +76,79 @@ func refresh() -> void:
 			if _patches[key]:
 				_patches[key].queue_free()
 			_patches.erase(key)
+
+
+static func _is_dirt(line: RoadLine) -> bool:
+	return Look.painted and Streets.look_of(line.way as Streets.Way) == Streets.Way.PATH
+
+
+func _refresh_dirt(line: RoadLine, all: Array[RoadLine], wanted: Dictionary[String, bool]) -> void:
+	var near: Array[RoadLine] = []
+	for other in all:
+		if other != line and other.box.intersects(line.box):
+			near.append(other)
+	var group: Array[RoadLine] = [line]
+	var key := str("dirt ", _name_of(line), near.map(_name_of), _blocks_in(line.box, group), _ground_under(line.points))
+	wanted[key] = true
+	if not _patches.has(key):
+		_patches[key] = _pave_dirt(line, near)
+	_patch_at[line] = _patches[key]
+
+
+func _pave_dirt(line: RoadLine, near: Array[RoadLine]) -> MeshInstance3D:
+	var dirt: Array[RoadLine] = []
+	var rest: Array[RoadLine] = []
+	for other in near:
+		(dirt if _is_dirt(other) else rest).append(DirtTurf.core(other, other in _grid_lines))
+	var turf := DirtTurf.new(DirtTurf.core(line, line in _grid_lines), dirt, rest, func(spot: Vector2) -> bool: return _is_joint(spot) or _is_blocked(spot), _is_square)
+	var patch := _show(turf.mesh())
+	if patch == null:
+		return null
+	patch.material_override = Look.turf()
+	# ความสูงของพื้นบวกใน shader กรอบจึงต้องเผื่อเอง
+	var box := patch.mesh.get_aabb()
+	var low := INF
+	var high := -INF
+	for point in line.points:
+		low = minf(low, Grid3D.height_at(point))
+		high = maxf(high, Grid3D.height_at(point))
+	box.position.y = low - 2.0
+	box.size.y = high - low + 4.0
+	patch.custom_aabb = box
+	var many := turf.blades()
+	if many:
+		var blades := MultiMeshInstance3D.new()
+		blades.multimesh = many
+		blades.material_override = Look.turf()
+		blades.custom_aabb = box
+		blades.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		blades.visibility_range_end = BLADES_SEEN
+		WaterMirror.hide_from(blades)
+		patch.add_child(blades)
+	return patch
+
+
+## ดินที่ยื่นไปหาทางแบบอื่นหรือหัวสะพานในช่องถัดไป คนเดินผ่านตรงนี้ จึงไม่มีขอบหญ้ากั้น
+func _is_joint(spot: Vector2) -> bool:
+	var town := _sim.town
+	var corner := Vector2i(spot.floor())
+	for pair: Array in [[Vector2i.ZERO, Vector2i.RIGHT], [Vector2i.DOWN, Vector2i.ONE], [Vector2i.ZERO, Vector2i.DOWN], [Vector2i.RIGHT, Vector2i.ONE]]:
+		var a: Vector2i = corner + pair[0]
+		var b: Vector2i = corner + pair[1]
+		if not town.has_road(a) or not town.has_road(b) or Streets.look_of(town.way_of(a)) == Streets.look_of(town.way_of(b)) and town.is_water(a) == town.is_water(b):
+			continue
+		if Geometry2D.get_closest_point_to_segment(spot, a, b).distance_to(spot) < JOINT:
+			return true
+	return false
+
+
+## กลางลานที่ทั้งสี่มุมเป็นทาง ดินเต็มไม่มีขอบ (RoadPaint._fill)
+func _is_square(spot: Vector2) -> bool:
+	var corner := Vector2i(spot.floor())
+	for step: Vector2i in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
+		if not _sim.town.has_road(corner + step) or _sim.town.is_drawn(corner + step):
+			return false
+	return true
 
 
 ## ทางแบบเดียวกันที่ต่อกับเส้นนี้ ขอบที่อยู่ในกันและกันไม่มี
