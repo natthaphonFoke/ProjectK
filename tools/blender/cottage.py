@@ -1,5 +1,5 @@
 """กระท่อมชนบทแบบใหม่ของเจ้าของ (T137): ไม้ทั้งหลัง ชั้นเดียว หลังคาฟางหนาคลุมต่ำ เถาวัลย์เกาะผนัง กินที่ 2x2 ช่อง (4x4 หน่วย) หน้าบ้านหันไป -Y
-รันจากโฟลเดอร์โปรเจค: python tools/blender/cottage.py <logs|planks> <ไฟล์ออก.glb>"""
+รันจากโฟลเดอร์โปรเจค: python tools/blender/cottage.py <logs|planks> <ไฟล์ออก.glb> [small]"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from house_kit import *
@@ -11,6 +11,11 @@ DOOR, DOOR_WIDE, DOOR_HIGH = -.46, .66, 1.20
 # หลังคา: ชายคาเป็นสี่เหลี่ยมมุมมน (WIDE, DEEP) สันหลังคายาว RIDGE
 WIDE, DEEP, EAVE, PEAK, RIDGE, THICK = 1.80, 1.47, 1.66, 3.12, .92, .24
 
+if 'small' in sys.argv:
+    # ย่อตัวบ้านและกดหลังคาลง ประตูยังสูงพอให้คนเข้า
+    X0, X1, Y0, Y1, FOOT, TOP = -1.22, 1.22, -.98, .98, .18, 1.38
+    DOOR, DOOR_WIDE, DOOR_HIGH = -.46, .58, 1.10
+    WIDE, DEEP, EAVE, PEAK, RIDGE, THICK = 1.52, 1.28, 1.50, 2.48, .74, .20
 
 # สีฟางปนกันสองสี ฟางตากแดดหม่นกับฟางสด ตัวเลขคือความสว่าง
 STRAW = [('sand', 1.0), ('sand', .93), ('sand', .87), ('hay', .84), ('hay', .76)]
@@ -256,11 +261,11 @@ def build(kind):
     W = log_walls(h) if kind == 'logs' else plank_walls(h)
     thatch(h)
     doorway(h, W[0])
-    opening(h, W[0], .60 - X0, .50, .44, .50)
-    opening(h, W[1], W[1].L * .56, .50, .44, .50)
-    opening(h, W[2], W[2].L * .30, .50, .44, .50)
-    opening(h, W[2], W[2].L * .72, .50, .44, .50)
-    opening(h, W[3], W[3].L * .66, .50, .44, .50)
+    opening(h, W[0], (X1 + DOOR + DOOR_WIDE / 2) / 2 - X0, .50 * TOP / 1.52, .44 * X1 / 1.46, .50 * TOP / 1.52)
+    opening(h, W[1], W[1].L * .56, .50 * TOP / 1.52, .44 * X1 / 1.46, .50 * TOP / 1.52)
+    opening(h, W[2], W[2].L * .30, .50 * TOP / 1.52, .44 * X1 / 1.46, .50 * TOP / 1.52)
+    opening(h, W[2], W[2].L * .72, .50 * TOP / 1.52, .44 * X1 / 1.46, .50 * TOP / 1.52)
+    opening(h, W[3], W[3].L * .66, .50 * TOP / 1.52, .44 * X1 / 1.46, .50 * TOP / 1.52)
     creeper(h, W)
     h.done()
 
