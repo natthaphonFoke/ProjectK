@@ -125,6 +125,7 @@
 
 # กติกาของโมเดล
 - skill `.agents/skills/painted-building/SKILL.md` อ่านก่อนปั้นทุกครั้ง ไม่ต้องโหลด skill หรือ MCP อื่น
+- แปลงที่มีลาน (แบบโรงตัดไม้ โรงหิน) ใช้ skill `.agents/skills/painted-plot/SKILL.md` แทน ขนาด คำสั่ง และกติกาของแปลงอยู่ในนั้น หัวข้อข้างล่างนี้เป็นของอาคารเดี่ยว
 - วนปั้น: แก้ `tools/blender/trial/<ชื่อ>.py` → `python tools/blender/try_model.py <ชื่อ>` → `godot --headless --path . --import` → `godot --path . --script res://tools/shots/model.gd -- <ชื่อ> <ที่อยู่เต็มของ .png นอกโปรเจค>` ดูภาพแล้วแก้จนดีกว่าเดิมทั้งสี่มุม
 - หนึ่งช่องกว้าง 2 หน่วย จุดกลางที่ดินอยู่ที่ (0, 0) พื้นคือ z = 0 หน้าบ้านและประตูหันไป -Y
 

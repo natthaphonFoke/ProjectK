@@ -21,6 +21,9 @@
 - เลเวล 2: `tools/blender/works_level2.py lumber|stone <ออก.glb>` ตามภาพของเจ้าของ สีหลังคา (ช่อง `roof`) โรงหิน `566b74` โรงตัดไม้ `3f7d5c` ผนังปูนใช้ช่อง `sand` เพราะ `plaster` ขาวเกินไปกลางแดด
 - ตอนใส่ในเกมต้องทำ: `SIZES` เป็น 4, ข้อความ "3x3 ช่อง" ในคำอธิบายและ `help_panel.gd`, ไอคอน `card_` (scale ราว 0.24), `Strollers.gate_of` สำหรับแปลงเลขคู่, เทสต์ขนาด, เซฟเดิมที่มีโรง 3x3 อยู่แล้ว และถามเจ้าของว่าเลเวล 2 ได้มาอย่างไร
 
+**สกิลปั้นแปลงให้ Antigravity ลอง (T149)** `.agents/skills/painted-plot/` (วิธี ตัวอย่าง รายการชิ้นส่วน ภาพมาตรฐาน) กับ `tools/shots/plot.gd` ถ่ายภาพและตรวจของล้น ลอย ขวางประตู ใช้กับงานของ Claude ได้ด้วย ผลของ Antigravity จะอยู่ที่ `assets/incoming/plots/` รอเจ้าของดู
+- **`antigravity/models` ตามหลัง 190 commit และ merge ชุดปลอดภัยแล้ว CONFLICT 6 ไฟล์** (`sim/building` `housing` `initiatives` `town`, `run_tests`, `building_models`) จึงแนะให้เจ้าของสั่ง Antigravity แตก branch ใหม่ `antigravity/plots` จากชุดปลอดภัย กติกาใน `AGENTS.md` ยังบอกให้ใช้ `antigravity/models` เจ้าของต้องสั่งยกเว้นเองในแชต
+
 - `HomesteadModel` อ่านแค่ตำแหน่งของชิ้น ไม่อ่านมุมหมุนและขนาด ของในแปลงบ้านเดิม (รถเข็น โต๊ะ ลัง บ่อน้ำ) จึงไม่ได้หมุนตามที่เขียนใน `homestead.py` ยังไม่แก้เพราะหน้าตาที่เจ้าของเห็นอยู่จะเปลี่ยน โมเดลใหม่ให้หมุนที่ตัวจุด
 - เพิ่มแปลงชนิดใหม่: `PLOTS` `PLOT_UNITS` `SIZES` `COSTS` คำอธิบาย, `HomesteadModel.FILES`, `BuildBar.PLOT_GROUP`, ไอคอน `card_`
 
