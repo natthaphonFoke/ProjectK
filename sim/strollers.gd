@@ -1,6 +1,6 @@
 class_name Strollers
 extends RefCounted
-## คนของแปลงบ้าน (SimpleTown.has_strollers) บ้านละ PER_HOME คน เดินเล่นแถวบ้าน ตามทาง และแวะเข้าประตูโรงตัดไม้กับโรงหิน ยังไม่ทำงาน ไม่หิว ไม่เหนื่อย
+## คนของแปลงบ้าน (SimpleTown.has_strollers) บ้านละ PER_HOME คน เดินเล่นแถวบ้าน ตามทาง และแวะเข้าประตูโรง งานของคนอยู่ที่ PlotCrew คนที่ไม่มีงานเดินเล่น ไม่หิว ไม่เหนื่อย
 ## หาทางเองในกรอบเล็กรอบตัว ไม่ใช้ Pathfinder ของทั้งแผนที่ แผนที่ใหญ่จึงวางของได้ไม่ค้าง
 
 const PER_HOME := 4
@@ -22,6 +22,8 @@ const LOOK_STEP := 0.25
 ## ด้านหน้าของแปลงตาม Building.facing
 const FRONTS: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]
 
+## งานของคน null คือเดินเล่นอย่างเดียว (SimpleTown.has_works)
+var crew: PlotCrew
 var _sim: Simulation
 var _until_arrival := 0.0
 var _town_version := -1
@@ -29,6 +31,13 @@ var _town_version := -1
 
 func _init(sim: Simulation) -> void:
 	_sim = sim
+
+
+## ต้นไม้หรือหินเปลี่ยน คนที่ยืนอยู่ตรงที่ต้นไม้งอกต้องขยับ
+func land_changed() -> void:
+	_town_version = -1
+	if crew:
+		crew.forget()
 
 
 ## คนที่ควรมีทั้งเมือง
@@ -48,11 +57,15 @@ func tick(delta: float) -> void:
 	for villager in _sim.villagers:
 		villager.previous_position = villager.position
 		if villager.is_walking():
-			_step(villager, PACE * delta)
+			_step(villager, (PlotCrew.PACE if crew and PlotCrew.is_busy(villager) else PACE) * delta)
+			continue
+		if crew and crew.act(villager, delta):
 			continue
 		villager.rest_time -= delta
 		if villager.rest_time <= 0.0:
 			villager.rest_time = _sim.random_between(PAUSE)
+			if crew and crew.start(villager):
+				continue
 			_set_off(villager)
 
 
@@ -104,7 +117,7 @@ func is_open(cell: Vector2i) -> bool:
 		return false
 	var building := town.building_at(cell)
 	if building:
-		return is_workplace(building) and cell in gates_of(building)
+		return is_workplace(building) and building.is_open() and cell in gates_of(building)
 	if town.is_crossed(cell):
 		return true
 	return not _sim.world.is_barrier(cell) and _sim.world.terrain_at(cell) not in [WorldMap.Terrain.FOREST, WorldMap.Terrain.ROCK]
@@ -113,7 +126,7 @@ func is_open(cell: Vector2i) -> bool:
 func _homes() -> Array[Building]:
 	var found: Array[Building] = []
 	for building: Building in _sim.town.buildings.values():
-		if building.type == BuildingTypes.HOMESTEAD:
+		if building.type == BuildingTypes.HOMESTEAD and building.is_done():
 			found.append(building)
 	return found
 
@@ -128,9 +141,11 @@ func _welcome_next() -> void:
 	for home in _homes():
 		if living.get(home.id, 0) >= PER_HOME:
 			continue
-		var cell := _open_near(gate_of(home) + FRONTS[home.facing], 3)
+		var cell := open_near(gate_of(home) + FRONTS[home.facing], 3)
 		if cell != Town.NOWHERE:
 			_sim.add_stroller(home, cell)
+			# ออกเดินเลย คนถัดไปจะได้ไม่ออกมายืนทับ
+			_sim.villagers[-1].rest_time = 0.0
 			return
 
 
@@ -147,7 +162,7 @@ func _see_off_homeless() -> void:
 func _make_way() -> void:
 	for villager in _sim.villagers:
 		if not is_open(villager.cell()):
-			var cell := _open_near(villager.cell(), 5)
+			var cell := open_near(villager.cell(), 5)
 			if cell != Town.NOWHERE:
 				villager.position = spot_of(cell)
 				villager.previous_position = villager.position
@@ -160,12 +175,18 @@ func _make_way() -> void:
 			from = spot_of(step)
 
 
-func _open_near(cell: Vector2i, reach: int) -> Vector2i:
+func open_near(cell: Vector2i, reach: int) -> Vector2i:
 	for ring in reach + 1:
 		for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(ring)):
 			if maxi(absi(near.x - cell.x), absi(near.y - cell.y)) == ring and is_open(near):
 				return near
 	return Town.NOWHERE
+
+
+## เดินไปช่องนี้ คืน false ถ้าไปไม่ถึง อยู่ตรงนั้นแล้วก็นับว่าถึง
+func walk_to(villager: Villager, goal: Vector2i) -> bool:
+	villager.path = [] as Array[Vector2i] if goal == villager.cell() else _way(villager.cell(), goal)
+	return goal == villager.cell() or villager.is_walking()
 
 
 func _step(villager: Villager, far: float) -> void:
@@ -182,26 +203,36 @@ func _set_off(villager: Villager) -> void:
 	var home: Building = _sim.town.buildings.get(villager.home)
 	if home == null:
 		return
-	var goal := _pick_goal(Vector2i(home.middle().round()))
+	var goal := _pick_goal(Vector2i(home.middle().round()), _stood_on(villager))
 	if goal != Town.NOWHERE and goal != villager.cell():
 		villager.path = _way(villager.cell(), goal)
 
 
-func _pick_goal(middle: Vector2i) -> Vector2i:
+## จุดที่คนอื่นยืนอยู่หรือกำลังเดินไป จะได้ไม่ไปยืนซ้อนกัน
+func _stood_on(villager: Villager) -> Dictionary[Vector2, bool]:
+	var taken: Dictionary[Vector2, bool] = {}
+	for other in _sim.villagers:
+		if other != villager:
+			taken[spot_of(other.path[-1]) if other.is_walking() else other.position] = true
+	return taken
+
+
+func _pick_goal(middle: Vector2i, taken: Dictionary[Vector2, bool]) -> Vector2i:
 	var around := Rect2i(middle, Vector2i.ONE).grow(ROAM)
 	var roll := _sim.random_between(Vector2(0.0, 1.0))
 	var goals: Array[Vector2i] = []
 	if roll < VISIT_CHANCE:
 		for building: Building in _sim.town.buildings.values():
-			if is_workplace(building) and around.has_point(gate_of(building)) and is_reachable(building):
+			if is_workplace(building) and building.is_open() and around.has_point(gate_of(building)) and is_reachable(building):
 				goals.append(gate_of(building))
 	elif roll < VISIT_CHANCE + ROAD_CHANCE:
 		goals = _sim.town.roads_in(around).filter(is_open)
+	goals = goals.filter(func(cell: Vector2i) -> bool: return not taken.has(spot_of(cell)))
 	if not goals.is_empty():
 		return goals[int(_sim.random_between(Vector2(0.0, goals.size() - 0.01)))]
 	for i in 8:
 		var cell := middle + Vector2i(roundi(_sim.random_between(Vector2(-ROAM, ROAM))), roundi(_sim.random_between(Vector2(-ROAM, ROAM))))
-		if is_open(cell) and _sim.town.building_at(cell) == null:
+		if is_open(cell) and _sim.town.building_at(cell) == null and not taken.has(spot_of(cell)):
 			return cell
 	return Town.NOWHERE
 

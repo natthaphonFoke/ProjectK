@@ -1,6 +1,6 @@
 class_name SimpleTown
 extends RefCounted
-## เกมที่เหลือแค่พื้นดิน ทางเดิน แปลงบ้าน และบ่อน้ำ (เจ้าของสั่ง) ระบบอื่นทั้งหมดปิดไว้แต่โค้ดยังอยู่ครบ ไม่ใช้ของ ไม่ใช้แรงงาน
+## เกมที่เหลือแค่พื้นดิน ทางเดิน แปลงบ้าน และบ่อน้ำ (เจ้าของสั่ง) และโรงกับโกดังที่ใช้ไม้ หิน เหรียญ และเวลาสร้าง (PlotWorks) ระบบอื่นทั้งหมดปิดไว้แต่โค้ดยังอยู่ครบ
 ## บ้านแบบเก่า คน และศาลากลางของเมืองแบบนี้ทำไว้แล้วและปิดอยู่ เปิดทีละอย่างได้ที่ has_homes, has_people, has_hall
 ## บ้าน: ลากกรอบแล้วบ้านขึ้นเต็มกรอบทันที ไม่ใช้ของ ไม่ใช้แรงงาน คนย้ายเข้ามาจนเต็มบ้านแล้วเดินเล่นอย่างเดียว ไม่หิว ไม่ทำงาน ไม่ป่วย
 ## เปิดเกมเต็มกลับมา: เปลี่ยน is_chosen เป็น false ที่เดียว
@@ -9,8 +9,10 @@ extends RefCounted
 static var is_chosen := true
 ## แปลงบ้านแบบใหม่กับบ่อน้ำกลางหมู่บ้าน ผู้เล่นเลือกที่วางเองทีละอัน (BuildingTypes.PLOTS)
 static var has_plots := true
-## คนเดินเล่นของแปลงบ้าน บ้านละ 4 คน ยังไม่ทำงาน (Strollers) เจ้าของขอให้ใส่เพื่อดูขนาด ใช้เมื่อ has_people ปิดอยู่
+## คนเดินเล่นของแปลงบ้าน บ้านละ 4 คน (Strollers) ใช้เมื่อ has_people ปิดอยู่
 static var has_strollers := true
+## เงิน ไม้ หิน เวลาก่อสร้าง และคนงานของแปลง (PlotWorks, PlotCrew) ปิดแล้ววางเสร็จทันทีและฟรี คนเดินเล่นอย่างเดียว
+static var has_works := true
 ## เปิดสามอย่างนี้แล้วเริ่มเมืองใหม่ เมืองที่บันทึกไว้ก่อนเปิดยังไม่มีศาลากลางและคน
 static var has_homes := false
 static var has_people := false
@@ -35,6 +37,8 @@ const INDOORS := Vector2(12.0, 35.0)
 ## วินาทีที่เล่นมา เวลาในเมืองหยุดอยู่จึงนับแยก
 var seconds := 0.0
 var strollers: Strollers
+## null ถ้า has_works ปิดอยู่
+var works: PlotWorks
 var _sim: Simulation
 var _until_arrival := ARRIVAL_SECONDS
 var _roads: Array[Vector2i] = []
@@ -44,6 +48,26 @@ var _roads_for := -1
 func _init(sim: Simulation) -> void:
 	_sim = sim
 	strollers = Strollers.new(sim)
+
+
+## เปิดเงิน ของ และงาน data คือที่บันทึกไว้ ว่างถ้าเมืองยังไม่เคยมีระบบนี้
+func open_works(data := {}) -> void:
+	if works or not has_works or not has_plots:
+		return
+	works = PlotWorks.new(_sim)
+	strollers.crew = works.crew
+	_sim.town.works = works
+	# ป่าที่ตัดงอกกลับที่เดิมช้าๆ ไม่ชิดทางและบ้าน
+	_sim.regrowth.avoids_people = true
+	if data.is_empty():
+		works.give_start()
+	else:
+		works.load_data(data)
+
+
+## นาฬิกาของระบบที่นับเป็น tick เวลาในเมืองหยุดอยู่จึงนับจากวินาทีที่เล่น
+func clock() -> int:
+	return roundi(seconds / Simulation.STEP)
 
 
 ## เมืองใหม่เริ่มจากแผนที่ที่มีแต่ธรรมชาติ ไม่มีสะพานเก่าและซากโบราณ
@@ -90,6 +114,10 @@ static func people_in(homes: Array[HomePlan.Lot]) -> int:
 
 func tick(delta: float) -> void:
 	seconds += delta
+	if works:
+		works.tick(delta)
+		if clock() % Regrowth.CHECK_TICKS == 0:
+			_sim.regrowth.update(clock())
 	if has_strollers and not has_people:
 		strollers.tick(delta)
 		return

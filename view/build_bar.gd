@@ -439,6 +439,12 @@ static func _name_of(type: StringName) -> String:
 	return Decor.NAMES[type] if Decor.NAMES.has(type) else BuildingTypes.name_of(type)
 
 
+## ราคาของแปลงใน SimpleTown null ถ้าไม่ใช่แปลงหรือเมืองนี้วางฟรี
+func _plot_price(type: StringName) -> PlotWorks.Price:
+	var works := _controller.town.works
+	return works.price_of(type) if works and type in BuildingTypes.PLOTS else null
+
+
 ## ของที่ต้องใช้กับเครื่องมือนี้
 static func cost_of(tool: BuildController.Tool, type: StringName, town: Town) -> Dictionary[int, int]:
 	if tool == BuildController.Tool.HOMES:
@@ -511,14 +517,21 @@ func _fill_strip() -> void:
 			_strip_picture.texture = card.picture.texture
 			_strip_name.text = ("ย้าย" if _controller.is_moving() else "") + card.name_label.text
 			cost = cost_of(tool, type, _controller.town)
+	var coins := 0
+	var plot_price := _plot_price(type) if tool == BuildController.Tool.BUILDING else null
+	if plot_price:
+		cost = plot_price.goods
+		coins = plot_price.coins
 	_strip_picture.visible = _strip_picture.texture != null
 	_erase.visible = _controller.can_toggle_demolish()
 	_erase.text = "วางต่อ (9)" if tool == BuildController.Tool.DEMOLISH else "รื้อ (9)"
 	_erase.tooltip_text = "กลับไปวางของที่ถืออยู่ก่อนหน้า" if tool == BuildController.Tool.DEMOLISH else "วางผิดก็รื้อได้ แล้วกด 9 กลับมาวางต่อ"
 	if tool == BuildController.Tool.ROAD:
 		_strip_name.text = BuildController.ROADS[_controller.road_choice][0]
-	_strip_price.visible = not cost.is_empty() and not _controller.is_moving()
-	Kit.fill_price(_strip_price, cost, 14, 0, _controller.town.stock)
+	_strip_price.visible = (not cost.is_empty() or coins > 0) and not _controller.is_moving()
+	Kit.fill_price(_strip_price, cost, 14, coins, _controller.town.stock)
+	if coins > _controller.sim.trade.coins:
+		Kit.tint(_strip_price.get_child(1), Kit.BAD)
 	for part in _strip_price.get_children():
 		if part is Label:
 			Kit.tint(part, StockBar.ON_WOOD[Kit.BAD if part.get_theme_color(&"font_color") == Kit.BAD else Kit.INK])
@@ -541,6 +554,10 @@ func _fill(card: Item) -> void:
 	var note := ""
 	var coins := 0
 	var is_locked := false
+	var plot_price := _plot_price(card.type)
+	if plot_price:
+		cost = plot_price.goods
+		coins = plot_price.coins
 	card.progress.hide()
 	if Decor.GIFTS.has(card.type):
 		var place := Decor.GIFTS[card.type]
@@ -572,7 +589,9 @@ func _fill(card: Item) -> void:
 	var words := PackedStringArray([name])
 	if not cost.is_empty():
 		words[0] += "  %s%s" % ["เริ่มที่ " if card.tool == BuildController.Tool.HOMES else "ช่องละ " if BuildController.LAND_WORKS.has(card.tool) else "", Goods.describe(cost)]
-	if coins > 0:
+	if plot_price:
+		words[0] = "%s  %s  สร้าง %d วินาที" % [name, PlotWorks.describe(plot_price), ceili(plot_price.seconds)]
+	elif coins > 0:
 		words[0] += "  " + Decor.describe_cost(card.type)
 	if note:
 		words.append(note)

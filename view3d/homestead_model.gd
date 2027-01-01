@@ -108,6 +108,17 @@ static func _stand(holder: Node3D, node: Node3D, part: Part) -> void:
 	holder.add_child(node)
 
 
+## กรอบของอาคารหลักในแปลง คือชิ้นที่ใหญ่สุด ใช้ตั้งนั่งร้าน
+static func body_of(building: Building) -> AABB:
+	var found := AABB()
+	for part: Part in parts_of(file_of(building)):
+		if part.mesh and not follows_ground(part):
+			var box := Transform3D(Basis.from_scale(part.scale), part.at) * part.mesh.get_aabb()
+			if box.get_volume() > found.get_volume():
+				found = box
+	return found
+
+
 static func flame_mesh() -> QuadMesh:
 	if _flame == null:
 		_flame = QuadMesh.new()

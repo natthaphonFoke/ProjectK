@@ -1,6 +1,6 @@
 class_name PlotPanel
 extends PanelContainer
-## การ์ดของโรงตัดไม้หรือโรงหินที่คลิก (T150): ภาพตอนนี้เทียบกับเลเวลถัดไป และปุ่มอัปเกรด ยังไม่ใช้ของ
+## การ์ดของโรงหรือโกดังที่คลิก (T150, T153): ภาพตอนนี้เทียบกับเลเวลถัดไป ความคืบหน้าของการก่อสร้าง คนงาน และปุ่มอัปเกรดพร้อมราคา
 
 ## plot เป็น null เมื่อปิด
 signal chosen(plot: Building)
@@ -11,6 +11,7 @@ const PICTURE := Vector2(132, 116)
 const PICTURES: Dictionary[StringName, Array] = {
 	BuildingTypes.LUMBER_CAMP: [&"card_lumber_camp", &"card_lumber_camp_2"],
 	BuildingTypes.STONE_YARD: [&"card_stone_yard", &"card_stone_yard_2"],
+	BuildingTypes.WAREHOUSE: [&"card_warehouse"],
 }
 
 var plot: Building
@@ -21,6 +22,9 @@ var _sides: Array[VBoxContainer] = []
 var _pictures: Array[TextureRect] = []
 var _names: Array[Label] = []
 var _arrow := Kit.image(Kit.glyph(&"arrow"), 20.0)
+var _bar := Kit.bar(&"green", 9.0)
+var _state := Kit.label("", 13)
+var _price := HBoxContainer.new()
 var _go: Button
 var _note := Kit.label("", 12, Kit.SOFT)
 var _seen := -1
@@ -62,15 +66,21 @@ func setup(sim: Simulation, build: BuildController) -> void:
 		var name := Kit.title("เลเวล %d" % (i + 1), 15)
 		side.add_child(name)
 		_names.append(name)
+	column.add_child(_bar)
+	column.add_child(_state)
+	_price.alignment = BoxContainer.ALIGNMENT_CENTER
+	_price.add_theme_constant_override(&"separation", 3)
+	column.add_child(_price)
 	_go = Kit.button("", Kit.glyph(&"star"), _improve)
 	_go.custom_minimum_size.y = 36.0
 	column.add_child(_go)
-	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(_note)
+	for line: Label in [_state, _note]:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hide()
 
 
-## คลิกที่อื่นหรืออาคารที่ไม่มีเลเวลคือปิด
+## คลิกที่อื่นหรืออาคารที่ไม่มีการ์ดคือปิด
 func open(target: Building) -> void:
 	if target == null or not PICTURES.has(target.type):
 		close()
@@ -93,39 +103,96 @@ func _process(_delta: float) -> void:
 		return
 	if not _sim.town.buildings.has(plot.id) or _build.tool != BuildController.Tool.NONE:
 		close()
-	elif _seen != _sim.town.version:
+		return
+	var is_changed := _seen != _sim.town.version
+	# ความคืบหน้า คนงาน และราคาที่จ่ายไหวเปลี่ยนได้ตลอด
+	if is_changed or _sim.town.works:
 		_refresh()
+	if is_changed:
 		chosen.emit(plot)
 
 
 func _refresh() -> void:
 	_seen = _sim.town.version
+	var works := _sim.town.works
 	var error := _sim.town.check_improve(plot)
-	var is_top := error == Town.ImproveError.FINISHED
+	var pictures: Array = PICTURES[plot.type]
+	var can_grow := error not in [Town.ImproveError.FINISHED, Town.ImproveError.NOT_A_WORKPLACE] and (plot.is_done() or plot.is_rising)
 	_title.text = _sim.town.name_of(plot)
+	# ไม่มีเลเวลถัดไปแล้วเห็นแต่ภาพของตอนนี้
 	for i in 2:
-		_pictures[i].texture = Kit.picture(PICTURES[plot.type][i])
-	# เลเวลสูงสุดแล้วเห็นแต่ภาพของเลเวลนั้น
-	_sides[0].visible = not is_top
-	_arrow.visible = not is_top
-	_names[0].add_theme_color_override(&"font_color", Kit.SOFT)
-	_go.visible = not is_top
+		_sides[i].visible = can_grow or i == plot.tier
+		if i < pictures.size():
+			_pictures[i].texture = Kit.picture(pictures[i])
+		_names[i].visible = pictures.size() > 1
+	_arrow.visible = can_grow
+	_names[0].add_theme_color_override(&"font_color", Kit.SOFT if can_grow else Kit.INK)
+	_bar.visible = not plot.is_done()
+	_bar.value = plot.progress()
+	_put(_state, _state_text())
+	_state.visible = not _state.text.is_empty()
+	var is_offered := can_grow and plot.is_done()
+	_go.visible = is_offered
 	_go.text = "อัปเกรดเป็นเลเวล %d" % (plot.tier + 2)
 	_go.disabled = error != Town.ImproveError.OK
-	_note.add_theme_color_override(&"font_color", Kit.BAD if error == Town.ImproveError.NO_ROOM else Kit.SOFT)
-	_note.text = note_of(error, _sim.town.is_old_size(plot))
+	_price.visible = is_offered and works != null
+	if _price.visible:
+		_fill_price(works)
+	Kit.tint(_note, Kit.BAD if error in [Town.ImproveError.NO_ROOM, Town.ImproveError.CANT_AFFORD, Town.ImproveError.NO_COINS] else Kit.SOFT)
+	_put(_note, _note_text(error))
+	_note.visible = not _note.text.is_empty()
 	reset_size()
 
 
-static func note_of(error: Town.ImproveError, is_old: bool) -> String:
+func _fill_price(works: PlotWorks) -> void:
+	var price := works.price_of(plot.type, plot.tier + 1)
+	var key := [plot.type, plot.tier, _sim.town.stock.lacks(price.goods), _sim.trade.coins >= price.coins]
+	if _price.get_meta(&"key", []) == key:
+		return
+	_price.set_meta(&"key", key)
+	Kit.fill_price(_price, price.goods, 14, price.coins, _sim.town.stock)
+	if _sim.trade.coins < price.coins:
+		Kit.tint(_price.get_child(1), Kit.BAD)
+	_price.add_child(Kit.label("  สร้าง %d วินาที" % ceili(price.seconds), 13, Kit.SOFT))
+
+
+## กำลังสร้างถึงไหน หรือใครทำงานอยู่และติดอะไร
+func _state_text() -> String:
+	var works := _sim.town.works
+	if works == null:
+		return ""
+	if not plot.is_done():
+		return building_text(works, plot)
+	if plot.type == BuildingTypes.WAREHOUSE:
+		return "เก็บได้ชนิดละ %d ทั้งเมือง\nไม้ %d   หิน %d" % [_sim.town.stock.capacity, _sim.town.stock.amount(Goods.Kind.WOOD), _sim.town.stock.amount(Goods.Kind.STONE)]
+	var trouble := works.crew.trouble_of(plot)
+	return "คนงาน %d/%d\n%s" % [works.crew.workers_of(plot).size(), PlotCrew.WORKERS[plot.tier], trouble if trouble else "กำลังหา%sเข้าคลัง" % Goods.NAMES[PlotCrew.MAKES[plot.type]]]
+
+
+static func building_text(works: PlotWorks, site: Building) -> String:
+	var helpers := works.crew.helpers_of(site)
+	return "%s %d%%  เหลือราว %d วินาที%s" % ["กำลังอัปเกรด" if site.is_rising else "กำลังก่อสร้าง", floori(site.progress() * 100.0), ceili(works.time_left(site)), "\nคนในเมืองมาช่วย %d คน" % helpers if helpers else ""]
+
+
+func _note_text(error: Town.ImproveError) -> String:
 	match error:
+		Town.ImproveError.CANT_AFFORD, Town.ImproveError.NO_COINS:
+			return "ยังขาด %s" % _sim.town.works.lack_text(_sim.town.works.price_of(plot.type, plot.tier + 1))
+		Town.ImproveError.BUSY, Town.ImproveError.NOT_A_WORKPLACE:
+			return ""
 		Town.ImproveError.FINISHED:
 			return "เลเวลสูงสุดแล้ว"
 		Town.ImproveError.NO_ROOM:
 			return "ที่ไม่พอ โรงต้องใช้ 4x4 ช่อง\nรื้อทางหรือบ้านที่ติดโรงออกก่อน"
-	return "โรงจะขยายเป็น 4x4 ช่อง ต้นไม้ที่ติดโรงจะหายไป" if is_old else "ตอนนี้ยังไม่ต้องใช้ของ"
+	return "โรงจะขยายเป็น 4x4 ช่อง ต้นไม้ที่ติดโรงจะหายไป" if _sim.town.is_old_size(plot) else "คนงาน %d คน ทำงานได้ไกลขึ้น" % PlotCrew.WORKERS[plot.tier + 1] if _sim.town.works else ""
+
+
+static func _put(label: Label, text: String) -> void:
+	if label.text != text:
+		label.text = text
 
 
 func _improve() -> void:
 	if plot:
 		_sim.town.improve(plot)
+		_refresh()

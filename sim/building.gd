@@ -64,6 +64,9 @@ var is_rising := false
 var was_raised := false
 ## กำลังซ่อมส่วนที่พัง ยังใช้งานได้ระหว่างนั้น (Ramparts)
 var is_mending := false
+## ของและเหรียญที่จ่ายไปกับแปลงนี้ รื้อแล้วได้คืนบางส่วน (PlotWorks)
+var paid: Dictionary[int, int] = {}
+var paid_coins := 0
 ## ช่องใต้ซุ้มประตูกำแพง คนและถนนผ่านได้ จึงไม่อยู่ใน cells()
 var passage: Array[Vector2i] = []
 
@@ -85,6 +88,8 @@ func progress() -> float:
 
 
 func labor_total() -> float:
+	if type in BuildingTypes.PLOTS:
+		return PlotWorks.seconds_of(type, tier + (1 if is_rising else 0))
 	if is_mending:
 		return Ramparts.MEND_LABOR
 	if is_rising:

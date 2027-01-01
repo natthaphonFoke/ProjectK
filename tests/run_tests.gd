@@ -10603,6 +10603,7 @@ func test_the_game_is_only_land_and_paths() -> void:
 
 ## แปลงบ้านและบ่อน้ำ: ผู้เล่นวางเองทีละอันตามช่อง เสร็จทันที ไม่ใช้ของ ต้นไม้ใต้แปลงหายไป หน้าหันหาทางแล้วอยู่อย่างนั้น (T137)
 func test_homesteads_and_the_well_are_placed_one_by_one() -> void:
+	SimpleTown.has_works = false
 	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
 	sim.go_simple()
 	sim.simple.clear_old_things()
@@ -10640,10 +10641,12 @@ func test_homesteads_and_the_well_are_placed_one_by_one() -> void:
 	var shape := func(b: Building) -> Array: return [b.type, b.origin, b.variant, b.facing]
 	check(again.town.buildings.values().map(shape) == town.buildings.values().map(shape), "the same after loading")
 	check(again.town.check_road(Vector2i(25, 25)) == Town.BuildError.OCCUPIED, "and still in the way")
+	SimpleTown.has_works = true
 
 
 ## คนเดินเล่นของแปลงบ้าน (T147): บ้านละสี่คน ไม่เดินทะลุอะไร แวะหน้าโรงได้ อยู่ในเซฟ และไปพร้อมบ้าน
 func test_people_stroll_around_their_homes() -> void:
+	SimpleTown.has_works = false
 	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
 	sim.go_simple()
 	sim.simple.clear_old_things()
@@ -10690,10 +10693,12 @@ func test_people_stroll_around_their_homes() -> void:
 	town.take_away(home.footprint())
 	sim.tick()
 	check(sim.villagers.size() == Strollers.PER_HOME and sim.villagers.all(func(other: Villager) -> bool: return other.home != home.id), "taken away, its people go too")
+	SimpleTown.has_works = true
 
 
 ## โรงตัดไม้และโรงหิน (T145, T146, T150): วางเหมือนแปลงบ้าน 4x4 ช่อง หันหาทาง อยู่ในเซฟ และรื้อได้ ยังไม่ผลิตอะไร
 func test_workplaces_are_placed_like_a_home() -> void:
+	SimpleTown.has_works = false
 	for type: StringName in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE]:
 		var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
 		sim.go_simple()
@@ -10717,10 +10722,12 @@ func test_workplaces_are_placed_like_a_home() -> void:
 		check(BuildingTypes.PLOTS.keys().all(func(type: StringName) -> bool: return BuildingTypes.PLOT_UNITS.has(type)), "every plot can be counted")
 		town.take_away(Rect2i(26, 26, 1, 1))
 		check(town.buildings.is_empty() and sim.build(type, Vector2i(24, 24)) != null, "taken away from any corner, and the land is free")
+	SimpleTown.has_works = true
 
 
 ## อัปเกรดโรง (T150): คลิกโรงแล้วกดปุ่ม ไม่ใช้ของ อยู่ในเซฟ อาคารอื่นไม่มีเลเวล
 func test_workplaces_can_be_improved() -> void:
+	SimpleTown.has_works = false
 	for type: StringName in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD]:
 		var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
 		sim.go_simple()
@@ -10758,10 +10765,12 @@ func test_workplaces_can_be_improved() -> void:
 		check(not panel.visible, "and away while building")
 		panel.free()
 		build.free()
+	SimpleTown.has_works = true
 
 
 ## โรง 3x3 ในเซฟก่อน T150: ขยายเองเมื่อรอบตัวว่าง ไม่แตะทาง บ้าน และต้นไม้ ที่ไม่พอก็อยู่ต่อแบบเดิม
 func test_old_workplaces_grow_where_there_is_room() -> void:
+	SimpleTown.has_works = false
 	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
 	sim.go_simple()
 	sim.simple.clear_old_things()
@@ -10805,10 +10814,251 @@ func test_old_workplaces_grow_where_there_is_room() -> void:
 	town.take_away(Rect2i(29, 19, 5, 1))
 	town.take_away(Rect2i(29, 20, 1, 4))
 	check(town.improve(walled) and walled.size == 4, "room once the path is gone")
+	SimpleTown.has_works = true
+
+
+## เมืองทุ่งหญ้าที่มีเงิน ของ และเวลาสร้าง ป่าเป็นแถบทางตะวันตก หินเป็นแถบทางตะวันออก
+func _working_town() -> Simulation:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	for cell in Town.cells_in(Rect2i(8, 8, 48, 48)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.FOREST if cell.x < 14 else WorldMap.Terrain.ROCK if cell.x > 48 else WorldMap.Terrain.GRASS)
+	return sim
+
+
+func _reopened(sim: Simulation) -> Simulation:
+	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	again.go_simple()
+	again.simple.drop_switched_off()
+	return again
+
+
+## ก่อสร้าง (T153): จ่ายไม้ หิน และเหรียญตอนวาง รอเวลาสร้าง คนว่างมาช่วยแล้วเร็วขึ้น อยู่ในเซฟ รื้อได้คืน ของไม่พอวางไม่ได้
+func test_plots_cost_goods_coins_and_time() -> void:
+	check(SimpleTown.has_works, "switched on in the game")
+	for type: StringName in BuildingTypes.PLOTS:
+		check(PlotWorks.PRICES[type].size() == BuildingTypes.PLOT_TIERS.get(type, 0) + 1, "a price for every level of %s" % type)
+	var sim := _working_town()
+	var town := sim.town
+	var works := sim.simple.works
+	var have := func() -> Array: return [town.stock.amount(Goods.Kind.WOOD), town.stock.amount(Goods.Kind.STONE), sim.trade.coins]
+	check(have.call() == [120, 40, 300] and town.stock.capacity == PlotWorks.ROOM, "a new town starts with something: %s" % [have.call()])
+	check(town.place_road(Town.cells_in(Rect2i(24, 27, 3, 1)), Streets.Way.COBBLE) and have.call() == [120, 40, 300], "paths are still free")
+	var home := sim.build(BuildingTypes.HOMESTEAD, Vector2i(24, 24))
+	check(have.call() == [105, 35, 270] and not home.is_done() and not home.connected and is_zero_approx(home.progress()), "a home is paid for and then built: %s" % [have.call()])
+	for i in 120:
+		sim.tick()
+	check(sim.villagers.is_empty() and is_equal_approx(home.progress(), 12.0 / 25.0), "half way, nobody moves in yet: %f" % home.progress())
+	var again := _reopened(sim)
+	var same := again.town.building_at(Vector2i(25, 25))
+	check(is_equal_approx(same.progress(), home.progress()) and again.trade.coins == 270 and again.town.stock.amount(Goods.Kind.WOOD) == 105, "the same after loading, nothing is given twice")
+	again.town.take_away(Rect2i(24, 24, 1, 1))
+	check([again.town.stock.amount(Goods.Kind.WOOD), again.town.stock.amount(Goods.Kind.STONE), again.trade.coins] == [120, 40, 300], "everything comes back while it is not finished")
+	var news: Array[Building] = []
+	works.finished.connect(func(plot: Building) -> void: news.append(plot))
+	for i in 135:
+		sim.tick()
+	check(home.is_done() and news == [home] and town.sites().is_empty() and home.connected, "done on time")
+	for i in 40:
+		sim.tick()
+	check(sim.villagers.size() == Strollers.PER_HOME, "then people move in")
+	# คนว่างมาช่วย
+	var store := sim.build(BuildingTypes.WAREHOUSE, Vector2i(28, 28))
+	check(town.stock.capacity == PlotWorks.ROOM, "no room in a store that is not finished")
+	var most := 0
+	var ticks := 0
+	while not store.is_done() and ticks < 600:
+		sim.tick()
+		ticks += 1
+		most = maxi(most, works.crew.helpers_of(store))
+	check(most == PlotWorks.MOST_HELPERS and ticks < 400, "neighbours help and it goes faster: %d people %d ticks" % [most, ticks])
+	check(town.stock.capacity == PlotWorks.ROOM + PlotWorks.WAREHOUSE_ROOM, "then it holds more")
+	sim.tick()
+	check(sim.villagers.all(func(who: Villager) -> bool: return not PlotCrew.is_busy(who)), "and the helpers go home")
+	var before: Array = have.call()
+	town.take_away(Rect2i(28, 28, 1, 1))
+	check(have.call() == [before[0] + 25, before[1] + 12, before[2] + 40], "half comes back from a finished one")
+	# ค่าเช่า
+	var coins := sim.trade.coins
+	for i in 600:
+		sim.tick()
+	check(sim.trade.coins == coins + roundi(works.income()) and roundi(works.income()) == 8, "people pay rent")
+	# ของไม่พอ
+	town.stock.set_amounts({Goods.Kind.WOOD: 30, Goods.Kind.STONE: 10})
+	check(sim.build(BuildingTypes.WAREHOUSE, Vector2i(28, 28)) == null and town.check_free(town.plan_building(BuildingTypes.WAREHOUSE, Vector2i(28, 28))) == Town.BuildError.CANT_AFFORD, "not enough goods")
+	check(works.lack_text(works.price_of(BuildingTypes.WAREHOUSE)) == Goods.describe({Goods.Kind.WOOD: 20, Goods.Kind.STONE: 15} as Dictionary[int, int]), "it says what is missing")
+	sim.trade.coins = 5
+	check(sim.build(BuildingTypes.STONE_YARD, Vector2i(28, 28)) == null and town.check_free(town.plan_building(BuildingTypes.STONE_YARD, Vector2i(28, 28))) == Town.BuildError.NO_COINS, "not enough coins")
+	check(sim.build(BuildingTypes.HOMESTEAD, Vector2i(28, 24)) == null, "a second home is not free")
+	var camp := sim.build(BuildingTypes.LUMBER_CAMP, Vector2i(28, 28))
+	check(camp != null and sim.trade.coins == 5 and town.stock.amount(Goods.Kind.WOOD) == 30, "but the first lumber camp is, so no town gets stuck")
+	town.take_away(Rect2i(28, 28, 1, 1))
+	check(sim.trade.coins == 5 and town.stock.amount(Goods.Kind.WOOD) == 30, "and nothing comes back for it")
+
+
+## ภาพของงานก่อสร้าง: นั่งร้านล้อมตัวอาคารทุกแบบแล้วหายไปเมื่อเสร็จ แถบบนและป้ายในสมุดบอกราคาตรงกับที่จ่าย
+func test_scaffolds_stand_around_the_building() -> void:
+	var sim := _working_town()
+	sim.town.stock.set_amounts({Goods.Kind.WOOD: 200, Goods.Kind.STONE: 200})
+	sim.trade.coins = 1000
+	var x := 16
+	for type: StringName in BuildingTypes.PLOTS:
+		var plot := sim.build(type, Vector2i(x, 24), x % 4)
+		x += 5
+		var body := HomesteadModel.body_of(plot)
+		var frame := PlotScaffold.mesh_of(body).get_aabb()
+		check(body.size.y > 0.5 and frame.size.x > body.size.x and frame.size.z > body.size.z and frame.size.x < body.size.x + 2.0 and frame.end.y < body.end.y + 1.0, "it goes around the %s and no further: %s %s" % [type, body, frame])
+		var view := BuildingView3D.new(plot)
+		view.refresh()
+		check(view._scaffold != null, "the %s is in a scaffold" % type)
+		sim.town.finish(plot)
+		view.refresh()
+		check(view._scaffold == null or view._scaffold.is_queued_for_deletion(), "and then it is gone")
+		view.free()
+	var bar := PurseBar.new()
+	var build := BuildController.new()
+	build.sim = sim
+	bar.setup(sim, build)
+	bar._process(0.0)
+	var words := " ".join(bar.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text))
+	check(words.contains(str(sim.trade.coins)) and words.contains(str(sim.town.stock.amount(Goods.Kind.WOOD))), "the bar counts: %s" % words)
+	bar.free()
+	build.free()
+
+
+## เซฟก่อนมีเงินและของ: ได้ของตั้งต้น อาคารเดิมเสร็จอยู่แล้ว รื้อแล้วไม่ได้เงินคืน
+func test_towns_from_before_money_get_a_start() -> void:
+	SimpleTown.has_works = false
+	var sim := _working_town()
+	sim.build(BuildingTypes.LUMBER_CAMP, Vector2i(24, 24))
+	var data: Dictionary = bytes_to_var(var_to_bytes(sim.to_data()))
+	data.erase("plot_works")
+	for saved: Dictionary in data.town.buildings:
+		saved.erase("paid")
+		saved.erase("paid_coins")
+	SimpleTown.has_works = true
+	var old := Simulation.from_data(data)
+	old.go_simple()
+	old.simple.drop_switched_off()
+	check(old.trade.coins == PlotWorks.START_COINS and old.town.stock.amount(Goods.Kind.WOOD) == 120 and old.town.building_at(Vector2i(24, 24)).is_done(), "goods to start with, and the old camp still stands")
+	old.town.take_away(Rect2i(24, 24, 1, 1))
+	check(old.trade.coins == PlotWorks.START_COINS, "it was free, so nothing comes back")
+	old.trade.coins = 7
+	check(_reopened(old).trade.coins == 7, "given only once")
+
+
+## อัปเกรดในเมืองที่มีเงิน: จ่ายก่อน โรงเดิมยังทำงานในนั่งร้าน เสร็จแล้วจึงเป็นเลเวล 2
+func test_level_two_is_paid_for_and_built() -> void:
+	var sim := _working_town()
+	var town := sim.town
+	var camp := sim.build(BuildingTypes.LUMBER_CAMP, Vector2i(24, 24))
+	var build := BuildController.new()
+	build.sim = sim
+	var panel := PlotPanel.new()
+	panel.setup(sim, build)
+	panel.open(camp)
+	check(panel.visible and panel._bar.visible and not panel._go.visible and town.check_improve(camp) == Town.ImproveError.BUSY, "no upgrade while it is being built")
+	town.finish(camp)
+	town.stock.set_amounts({Goods.Kind.WOOD: 41, Goods.Kind.STONE: 3})
+	panel._process(0.0)
+	check(panel._go.visible and panel._go.disabled and panel._note.text == "ยังขาด " + Goods.describe({Goods.Kind.STONE: 27} as Dictionary[int, int]), "it says what is missing: %s" % panel._note.text)
+	town.stock.add(Goods.Kind.STONE, 30)
+	sim.trade.coins = 130
+	panel._process(0.0)
+	panel._go.pressed.emit()
+	check(camp.is_rising and camp.tier == 0 and camp.is_open() and not camp.is_done() and [town.stock.amount(Goods.Kind.WOOD), town.stock.amount(Goods.Kind.STONE), sim.trade.coins] == [1, 3, 10], "paid, and the old one works on")
+	check(panel._bar.visible and not panel._go.visible, "the card shows how far it is")
+	var again := _reopened(sim)
+	var ticks := 0
+	for one: Simulation in [sim, again]:
+		ticks = 0
+		while one.town.has_sites() and ticks < 1000:
+			one.tick()
+			ticks += 1
+		var plot := one.town.building_at(Vector2i(25, 25))
+		check(plot.tier == 1 and not plot.is_rising and plot.is_done() and absi(ticks - 600) <= 1, "level two after a minute: %d" % ticks)
+	panel._process(0.0)
+	check(not panel._bar.visible and not panel._go.visible, "nothing more to do")
+	var store := sim.town.place_plot(BuildingTypes.WAREHOUSE, Vector2i(30, 24))
+	check(store == null, "no money left for a store")
+	panel.free()
+	build.free()
+
+
+## คนงาน (T154): ได้งานเอง ตัดไม้และขุดหินจนหมดช่องแล้วต้นไม้หาย แบกไปส่ง คลังเต็มแล้วหยุด ทางที่รอตัดต้นไม้เปิดได้ ไม่มีใครเดินทะลุอะไร
+func test_people_cut_wood_and_quarry_stone() -> void:
+	var sim := _working_town()
+	var town := sim.town
+	var crew := sim.simple.works.crew
+	town.stock.set_amounts({Goods.Kind.WOOD: 200, Goods.Kind.STONE: 200})
+	sim.trade.coins = 1000
+	sim.build(BuildingTypes.HOMESTEAD, Vector2i(28, 28))
+	var camp := sim.build(BuildingTypes.LUMBER_CAMP, Vector2i(17, 28))
+	var yard := sim.build(BuildingTypes.STONE_YARD, Vector2i(42, 28))
+	check(crew.trouble_of(camp) != "", "nobody works there yet")
+	for site: Building in town.sites().duplicate():
+		town.finish(site)
+	town.stock.set_amounts({})
+	check(town.place_road(Town.cells_in(Rect2i(10, 30, 7, 1))) and town.waiting_roads().size() == 4, "a path into the wood waits")
+	var trees := crew.supply(BuildingTypes.LUMBER_CAMP, camp.middle(), 0)
+	var is_outside := true
+	var was_loaded := false
+	var stacked := 0
+	var made_path_at := 0
+	for i in 2400:
+		sim.tick()
+		for who in sim.villagers:
+			is_outside = is_outside and sim.simple.strollers.is_open(who.cell())
+			was_loaded = was_loaded or who.carried > 0
+		var standing: Dictionary[Vector2, bool] = {}
+		for who in sim.villagers:
+			if not who.is_walking() and not PlotCrew.is_busy(who):
+				stacked += int(standing.has(who.position))
+				standing[who.position] = true
+		if made_path_at == 0 and town.waiting_roads().is_empty():
+			made_path_at = i
+	check(crew.workers_of(camp).size() == 2 and crew.workers_of(yard).size() == 2, "two people at each")
+	# สองคนส่งของที่ประตูเดียวกันพร้อมกันได้แวบเดียว
+	check(stacked <= 10, "nobody stands inside someone else: %d ticks" % stacked)
+	check(is_outside and was_loaded, "they walk around things and carry what they get")
+	check(made_path_at > 0, "the path is cut first")
+	check(town.stock.amount(Goods.Kind.WOOD) > 60 and town.stock.amount(Goods.Kind.STONE) > 30 and town.stock.amount(Goods.Kind.CROPS) == 0, "wood and stone come in: %d %d" % [town.stock.amount(Goods.Kind.WOOD), town.stock.amount(Goods.Kind.STONE)])
+	check(crew.supply(BuildingTypes.LUMBER_CAMP, camp.middle(), 0) <= trees - 4 and sim.regrowth.count() > 0, "trees go, and may grow back one day")
+	town.stock.set_amounts({})
+	check(crew.trouble_of(camp) == "" and crew.trouble_of(yard) == "", "all is well")
+	# เซฟกลางคัน
+	var again := _reopened(sim)
+	check(again.villagers.map(func(who: Villager) -> Array: return [who.employer, who.task, who.work_cell, who.carried]) == sim.villagers.map(func(who: Villager) -> Array: return [who.employer, who.task, who.work_cell, who.carried]), "everyone goes on with their work after loading")
+	var had := again.town.stock.amount(Goods.Kind.WOOD)
+	for i in 600:
+		again.tick()
+	check(again.town.stock.amount(Goods.Kind.WOOD) > had, "and brings more")
+	# คลังเต็ม
+	town.stock.set_amounts({Goods.Kind.WOOD: town.stock.capacity, Goods.Kind.STONE: 0})
+	for i in 600:
+		sim.tick()
+	check(town.stock.amount(Goods.Kind.WOOD) == town.stock.capacity and crew.trouble_of(camp).contains("เต็ม") and not crew.workers_of(camp).any(PlotCrew.is_busy), "they stop when it is full")
+	# โรงถูกรื้อ
+	town.take_away(yard.footprint())
+	for i in 20:
+		sim.tick()
+	check(sim.villagers.filter(func(who: Villager) -> bool: return who.employer != 0).size() == 2, "no work at a yard that is gone")
+	# ไม่เหลือหิน
+	town.stock.set_amounts({Goods.Kind.WOOD: 100, Goods.Kind.STONE: 100})
+	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		if sim.world.terrain_at(cell) == WorldMap.Terrain.ROCK:
+			sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var far := sim.build(BuildingTypes.STONE_YARD, Vector2i(30, 36))
+	town.finish(far)
+	for i in 200:
+		sim.tick()
+	check(crew.workers_of(far).size() == 2 and crew.trouble_of(far).contains("ไม่เหลือ"), "it says when there is nothing left: %s" % crew.trouble_of(far))
 
 
 ## รื้อ: คลิกช่องไหนของแปลงก็หายทั้งแปลง ลากคลุมได้ทั้งทาง บ้าน บ่อน้ำ และทางที่รอตัดต้นไม้ ที่ว่างวางใหม่ได้
 func test_homes_wells_and_paths_can_be_taken_away() -> void:
+	SimpleTown.has_works = false
 	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
 	sim.go_simple()
 	sim.simple.clear_old_things()
@@ -10860,6 +11110,7 @@ func test_homes_wells_and_paths_can_be_taken_away() -> void:
 	again.go_simple()
 	check(again.town.buildings.size() == 1 and again.town.road_cells().size() == 6, "still gone after loading")
 	build.free()
+	SimpleTown.has_works = true
 
 
 ## ภาพตอนรื้อ: เมืองบอกว่ามีอะไรหายไป ทางดินแคบลงทีละนิด ทางหินจางลง แล้วไม่เหลือค้าง (T139)

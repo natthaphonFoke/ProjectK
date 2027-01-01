@@ -347,6 +347,8 @@ func problem_text() -> String:
 			return ""
 		Tool.BUILDING:
 			var error := _problem()
+			if town.works and building_type in BuildingTypes.PLOTS and error in [Town.BuildError.CANT_AFFORD, Town.BuildError.NO_COINS]:
+				return "ยังขาด %s" % town.works.lack_text(town.works.price_of(building_type))
 			if error == Town.BuildError.CANT_AFFORD:
 				var plan := planned_building()
 				var cost := town.cost_of(plan, plan.level)
@@ -687,14 +689,32 @@ func is_on_last() -> bool:
 	return under != null and under.type == building_type and under.origin == _building_origin()
 
 
+var _supply_key: Array = []
+var _supply := 0
+
+
 func _plot_hint() -> String:
 	var lines := PackedStringArray([BuildingTypes.PLOTS[building_type]])
+	if town.works:
+		lines[0] += "  สร้าง %d วินาที" % ceili(PlotWorks.seconds_of(building_type, 0))
+		if PlotCrew.MAKES.has(building_type):
+			lines.append(_supply_text())
 	if can_place():
 		var gone := planned_building().cells().filter(town.can_clear).size()
 		if gone > 0:
 			lines.append("ต้นไม้และหิน %d ช่องตรงนี้จะหายไป" % gone)
 	lines.append("คลิกเพื่อวาง กด R หมุน")
 	return "\n".join(lines)
+
+
+## ต้นไม้หรือหินที่คนงานจะเดินไปถึงถ้าวางโรงตรงนี้ นับใหม่เมื่อเมาส์ย้ายช่อง
+func _supply_text() -> String:
+	var key := [building_type, _building_origin(), town.version]
+	if _supply_key != key:
+		_supply_key = key
+		_supply = town.works.crew.supply(building_type, planned_building().middle(), 0)
+	var thing := "ต้นไม้" if building_type == BuildingTypes.LUMBER_CAMP else "ก้อนหิน"
+	return "มี%sในระยะ %d ช่อง" % [thing, _supply] if _supply else "แถวนี้ไม่มี%sให้คนงาน" % thing
 
 
 ## ช่องที่วางไม่ได้เป็นแผ่นแดง และกรอบบนต้นไม้ที่จะหายไป ตัวบ้านเห็นเป็นของจริงแบบจาง (HomesteadModel)
