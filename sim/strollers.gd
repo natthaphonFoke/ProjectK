@@ -4,6 +4,8 @@ extends RefCounted
 ## หาทางเองในกรอบเล็กรอบตัว ไม่ใช้ Pathfinder ของทั้งแผนที่ แผนที่ใหญ่จึงวางของได้ไม่ค้าง
 
 const PER_HOME := 4
+## บ้านเลเวล 2 อยู่เพิ่มได้อีกกี่คน (T160)
+const MORE_PER_TIER := 2
 ## คนใหม่ออกมาจากบ้านห่างกันกี่วินาที
 const ARRIVAL_SECONDS := 0.6
 ## ช่องต่อวินาที
@@ -42,7 +44,15 @@ func land_changed() -> void:
 
 ## คนที่ควรมีทั้งเมือง
 func places() -> int:
-	return mini(_homes().size() * PER_HOME, SimpleTown.MOST_PEOPLE)
+	var room := 0
+	for home in _homes():
+		room += places_at(home.tier)
+	return mini(room, SimpleTown.MOST_PEOPLE)
+
+
+## บ้านเลเวลนี้อยู่ได้กี่คน
+static func places_at(tier: int) -> int:
+	return PER_HOME + MORE_PER_TIER * tier
 
 
 func tick(delta: float) -> void:
@@ -126,7 +136,7 @@ func is_open(cell: Vector2i) -> bool:
 func _homes() -> Array[Building]:
 	var found: Array[Building] = []
 	for building: Building in _sim.town.buildings.values():
-		if building.type == BuildingTypes.HOMESTEAD and building.is_done():
+		if building.type == BuildingTypes.HOMESTEAD and building.is_open():
 			found.append(building)
 	return found
 
@@ -139,7 +149,7 @@ func _welcome_next() -> void:
 	for villager in _sim.villagers:
 		living[villager.home] = living.get(villager.home, 0) + 1
 	for home in _homes():
-		if living.get(home.id, 0) >= PER_HOME:
+		if living.get(home.id, 0) >= places_at(home.tier):
 			continue
 		var cell := open_near(gate_of(home) + FRONTS[home.facing], 3)
 		if cell != Town.NOWHERE:

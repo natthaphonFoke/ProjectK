@@ -353,7 +353,7 @@ func _leave_only_homes() -> void:
 		$UI.move_child(_purse_bar, _info.get_index())
 		_purse_bar.setup(sim, _build)
 		sim.simple.works.finished.connect(func(plot: Building) -> void:
-			_messages.reply("%s%sเสร็จแล้ว%s" % ["อัปเกรด" if plot.tier > 0 else "สร้าง", sim.town.name_of(plot), " มีคนย้ายเข้ามาอยู่" if plot.type == BuildingTypes.HOMESTEAD else ""], Kit.GOOD))
+			_messages.reply("%s%sเสร็จแล้ว%s" % ["อัปเกรด" if plot.tier > 0 else "สร้าง", sim.town.name_of(plot), "" if plot.type != BuildingTypes.HOMESTEAD else " อยู่ได้ %d คนแล้ว" % Strollers.places_at(plot.tier) if plot.tier > 0 else " มีคนย้ายเข้ามาอยู่"], Kit.GOOD))
 
 
 ## ปุ่มในโหมดต่างๆ แต่ละปุ่มเปิดหน้าต่างของตัวเอง เปิดได้ทีละหน้าต่าง
@@ -1443,7 +1443,7 @@ func _update_simple_info() -> void:
 			info = sim.town.name_of(building)
 			if BuildingTypes.PLOT_TIERS.has(building.type):
 				info += " เลเวล %d" % (building.tier + 1)
-				if sim.simple.works:
+				if sim.simple.works and PlotCrew.is_maker(building):
 					var trouble := sim.simple.works.crew.trouble_of(building)
 					info += "\n" + (trouble if trouble else "คนงาน %d คน" % sim.simple.works.crew.workers_of(building).size())
 			if sim.simple.works and not building.is_done():

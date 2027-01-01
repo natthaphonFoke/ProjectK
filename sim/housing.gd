@@ -19,7 +19,7 @@ static func places_of(building: Building, at := -1) -> int:
 	if not building.is_open():
 		return 0
 	if building.type == BuildingTypes.HOMESTEAD:
-		return Strollers.PER_HOME
+		return Strollers.places_at(tier)
 	return BuildingTypes.HOUSING.get(building.type, 0) + (BuildingTypes.BLOCK_HOUSING_BONUS if building.is_merged() else 0) \
 		+ BuildingTypes.FINE_HOUSING_BONUS * tier
 

@@ -9,14 +9,14 @@ signal move_requested(plot: Building)
 const WIDTH := 292.0
 const PICTURE := Vector2(132, 116)
 const FACE := 30.0
-## ภาพการ์ดของเลเวล 1 และ 2
+## ภาพการ์ดของเลเวล 1 และ 2 แปลงบ้านมีภาพของแต่ละแบบ (HOMES ตาม Building.variant เรียงเดียวกับ HomesteadModel)
 const PICTURES: Dictionary[StringName, Array] = {
-	BuildingTypes.HOMESTEAD: [&"card_homestead"],
 	BuildingTypes.VILLAGE_WELL: [&"card_village_well"],
 	BuildingTypes.LUMBER_CAMP: [&"card_lumber_camp", &"card_lumber_camp_2"],
 	BuildingTypes.STONE_YARD: [&"card_stone_yard", &"card_stone_yard_2"],
 	BuildingTypes.WAREHOUSE: [&"card_warehouse"],
 }
+const HOMES: Array[Array] = [[&"card_homestead_a", &"card_house2_lv2"], [&"card_homestead_b", &"card_house1_lv2"], [&"card_homestead_c", &"card_house3_lv2"], [&"card_homestead", &"card_house2_lv2"]]
 
 var plot: Building
 var _sim: Simulation
@@ -99,13 +99,17 @@ func setup(sim: Simulation, build: BuildController) -> void:
 
 ## คลิกที่อื่นหรืออาคารที่ไม่มีการ์ดคือปิด
 func open(target: Building) -> void:
-	if target == null or not PICTURES.has(target.type):
+	if target == null or pictures_of(target).is_empty():
 		close()
 		return
 	plot = target
 	_refresh()
 	show()
 	chosen.emit(plot)
+
+
+static func pictures_of(target: Building) -> Array:
+	return HOMES[target.variant % HOMES.size()] if target.type == BuildingTypes.HOMESTEAD else PICTURES.get(target.type, [])
 
 
 func close() -> void:
@@ -133,7 +137,7 @@ func _refresh() -> void:
 	_seen = _sim.town.version
 	var works := _sim.town.works
 	var error := _sim.town.check_improve(plot)
-	var pictures: Array = PICTURES[plot.type]
+	var pictures := pictures_of(plot)
 	var can_grow := error not in [Town.ImproveError.FINISHED, Town.ImproveError.NOT_A_WORKPLACE] and (plot.is_done() or plot.is_rising)
 	_title.text = _sim.town.name_of(plot)
 	# ไม่มีเลเวลถัดไปแล้วเห็นแต่ภาพของตอนนี้
@@ -211,9 +215,10 @@ func _list_people() -> void:
 func _state_text() -> String:
 	var works := _sim.town.works
 	if works and not plot.is_done():
-		return building_text(works, plot) + ("\nเสร็จแล้วจะมีคนย้ายเข้ามา %d คน" % Strollers.PER_HOME if plot.type == BuildingTypes.HOMESTEAD else "")
+		var after := "" if plot.type != BuildingTypes.HOMESTEAD else "\nเสร็จแล้วอยู่ได้ %d คน" % Strollers.places_at(plot.tier + 1) if plot.is_rising else "\nเสร็จแล้วจะมีคนย้ายเข้ามา %d คน" % Strollers.PER_HOME
+		return building_text(works, plot) + after
 	if plot.type == BuildingTypes.HOMESTEAD:
-		return "คนในบ้าน %d/%d" % [people().size(), Strollers.PER_HOME]
+		return "คนในบ้าน %d/%d" % [people().size(), Strollers.places_at(plot.tier)]
 	if works == null or plot.type == BuildingTypes.VILLAGE_WELL:
 		return ""
 	if plot.type == BuildingTypes.WAREHOUSE:
@@ -237,6 +242,8 @@ func _note_text(error: Town.ImproveError) -> String:
 			return "เลเวลสูงสุดแล้ว"
 		Town.ImproveError.NO_ROOM:
 			return "ที่ไม่พอ โรงต้องใช้ 4x4 ช่อง\nรื้อทางหรือบ้านที่ติดโรงออกก่อน"
+	if plot.type == BuildingTypes.HOMESTEAD:
+		return "อยู่ได้ %d คน ได้ค่าเช่าเพิ่มตามจำนวนคน" % Strollers.places_at(plot.tier + 1)
 	return "โรงจะขยายเป็น 4x4 ช่อง ต้นไม้ที่ติดโรงจะหายไป" if _sim.town.is_old_size(plot) else "คนงาน %d คน ทำงานได้ไกลขึ้น" % PlotCrew.WORKERS[plot.tier + 1] if _sim.town.works else ""
 
 

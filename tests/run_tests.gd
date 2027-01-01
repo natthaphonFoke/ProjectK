@@ -10743,7 +10743,7 @@ func test_workplaces_can_be_improved() -> void:
 		var panel := PlotPanel.new()
 		panel.setup(sim, build)
 		panel.open(home)
-		check(panel.visible and not panel._go.visible and not town.improve(home), "a home has a card but no levels")
+		check(panel.visible and panel._go.visible, "a home has a card with an upgrade too")
 		panel.open(camp)
 		check(panel.visible and panel._title.text == BuildingTypes.PLOTS[type] and panel._go.visible and not panel._go.disabled, "a click on it shows what comes next")
 		var plain := HomesteadModel.file_of(camp)
@@ -11162,6 +11162,59 @@ func test_plots_can_be_moved() -> void:
 	check(camp.tier == 1 and was_open, "life goes on")
 
 
+## บ้านเลเวล 2 (T160): แต่ละแบบมีโมเดลและการ์ดของตัวเอง จ่ายแล้วรอ คนอยู่ต่อระหว่างนั้น เสร็จแล้วอยู่ได้หกคน ย้ายและเซฟได้ ทางเข้าถึงประตู
+func test_homes_grow_to_level_two() -> void:
+	var sim := _working_town()
+	var town := sim.town
+	town.stock.set_amounts({Goods.Kind.WOOD: 200, Goods.Kind.STONE: 200})
+	sim.trade.coins = 1000
+	town.place_road(Town.cells_in(Rect2i(16, 30, 30, 1)))
+	var homes: Array[Building] = []
+	for i in 4:
+		homes.append(sim.build(BuildingTypes.HOMESTEAD, Vector2i(18 + i * 4, 27)))
+		homes[i].variant = i
+		town.finish(homes[i])
+	for i in 200:
+		sim.tick()
+	check(sim.villagers.size() == 16 and Housing.places_of(homes[0]) == 4, "four people in each")
+	var build := BuildController.new()
+	build.sim = sim
+	var panel := PlotPanel.new()
+	panel.setup(sim, build)
+	var files: Dictionary[String, bool] = {}
+	for home in homes:
+		var plain := HomesteadModel.file_of(home)
+		var held := [town.stock.amount(Goods.Kind.WOOD), town.stock.amount(Goods.Kind.STONE), sim.trade.coins]
+		panel.open(home)
+		check(panel._go.visible and not panel._go.disabled and panel._note.text.contains("6"), "it says what comes next: %s" % panel._note.text)
+		check(panel._pictures[0].texture != null and panel._pictures[1].texture != null and panel._pictures[0].texture != panel._pictures[1].texture, "pictures of this very house")
+		panel._go.pressed.emit()
+		check([town.stock.amount(Goods.Kind.WOOD), town.stock.amount(Goods.Kind.STONE), sim.trade.coins] == [held[0] - 25, held[1] - 20, held[2] - 60], "paid at once")
+		check(home.is_rising and home.tier == 0 and HomesteadModel.file_of(home) == plain and Housing.places_of(home) == 4 and panel._state.text.contains("อยู่ได้ 6"), "the old house stands in its scaffold: %s" % panel._state.text)
+	for i in 30:
+		sim.tick()
+	check(sim.villagers.size() == 16 and sim.simple.strollers.places() == 16, "everyone stays while it is built")
+	check(sim.move_plot(homes[1], Vector2i(22, 31)) and homes[1].is_rising, "it can be moved meanwhile")
+	for i in 800:
+		sim.tick()
+	check(homes.all(func(home: Building) -> bool: return home.tier == 1 and home.is_done()) and sim.villagers.size() == 24, "six people in each: %d" % sim.villagers.size())
+	for home in homes:
+		var file := HomesteadModel.file_of(home)
+		files[file] = true
+		var names := HomesteadModel.parts_of(file).map(func(part: HomesteadModel.Part) -> String: return part.name)
+		check("smoke" in names and ("fire" in names) == (file == "house3_lv2"), "smoke and fire in %s" % file)
+		check(HomesteadModel.trees_of(home).size() == (0 if file == "house2_lv2" else 1), "its fruit tree in %s" % file)
+		check(not Entrances.way_in(town, home).is_empty(), "a path to its gate")
+		check(town.check_improve(home) == Town.ImproveError.FINISHED, "that is the last one")
+	check(files.size() == 3, "three kinds")
+	panel.open(homes[0])
+	check(not panel._go.visible and panel._state.text == "คนในบ้าน 6/6" and panel._people.get_child_count() == 6, "all six are listed")
+	var again := _reopened(sim)
+	check(again.town.building_at(Vector2i(19, 28)).tier == 1 and again.villagers.size() == 24, "and it is saved")
+	panel.free()
+	build.free()
+
+
 ## คลิกบ้านเห็นว่าใครอยู่ กดย้าย ตัวแบบตามเมาส์ วางแล้วเรียกกลับ เลิกกลางคันไม่เปลี่ยนอะไร
 func test_the_card_of_a_home_lists_people_and_moves_it() -> void:
 	var sim := _working_town()
@@ -11173,7 +11226,7 @@ func test_the_card_of_a_home_lists_people_and_moves_it() -> void:
 	var panel := PlotPanel.new()
 	panel.setup(sim, build)
 	for type: StringName in BuildingTypes.PLOTS:
-		check(PlotPanel.PICTURES.has(type), "a card for %s" % type)
+		check(type == BuildingTypes.HOMESTEAD or PlotPanel.PICTURES.has(type), "a card for %s" % type)
 	panel.open(home)
 	check(panel.visible and panel._bar.visible and not panel._people.visible and panel._state.text.contains("ย้ายเข้ามา"), "a site says who will come: %s" % panel._state.text)
 	town.finish(home)
@@ -11347,15 +11400,18 @@ func test_homestead_models_stay_on_their_plot() -> void:
 	Grid3D.relief = null
 	for type: StringName in BuildingTypes.PLOTS:
 		check(HomesteadModel.FILES[type].size() == (BuildingTypes.HOMESTEAD_VARIANTS if type == BuildingTypes.HOMESTEAD else 1), "a model for every kind of %s" % type)
-		# ต่อจากแบบปกติ: โรงเลเวล 2 และโรง 3x3 จากเซฟเก่า
+		# ต่อจากแบบปกติ: เลเวล 2 ทุกแบบ และโรง 3x3 จากเซฟเก่า
 		var kinds := HomesteadModel.FILES[type].size()
-		for variant in kinds + (2 if HomesteadModel.BETTER.has(type) else 0):
+		var better: int = HomesteadModel.BETTER[type].size() if HomesteadModel.BETTER.has(type) else 0
+		check(better == (kinds if BuildingTypes.PLOT_TIERS.has(type) else 0), "and for every kind at level two")
+		for variant in kinds + better + int(HomesteadModel.OLD.has(type)):
 			for facing in 4:
 				var plot := town.plan_building(type, Vector2i(30, 30), facing)
 				plot.variant = variant
-				if variant == kinds:
+				if variant >= kinds and variant < kinds + better:
+					plot.variant = variant - kinds
 					plot.tier = 1
-				elif variant > kinds:
+				elif variant >= kinds + better:
 					plot.size = BuildingTypes.OLD_SIZES[type]
 				var box := Rect2(plot.footprint())
 				box.position -= Vector2(0.5, 0.5)
@@ -11386,7 +11442,7 @@ func test_only_dirt_paths_are_on_the_menu() -> void:
 	build.sim.go_simple()
 	check(not SimpleTown.has_boards and not SimpleTown.has_stones and bar.roads().map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH], "only dirt here")
 	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[BuildController.Tool.DEMOLISH], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildController.Tool.DEMOLISH]], "then the new homes, the well, the lumber camp, the stone yard, the warehouse and taking away, and no old homes")
-	for picture: String in ["tile_homestead", "card_homestead", "card_village_well", "card_lumber_camp", "card_stone_yard", "card_lumber_camp_2", "card_stone_yard_2", "card_warehouse"]:
+	for picture: String in ["tile_homestead", "card_homestead", "card_village_well", "card_lumber_camp", "card_stone_yard", "card_lumber_camp_2", "card_stone_yard_2", "card_warehouse", "card_homestead_a", "card_homestead_b", "card_homestead_c", "card_house1_lv2", "card_house2_lv2", "card_house3_lv2"]:
 		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % picture), "a picture for %s" % picture)
 	SimpleTown.has_boards = true
 	SimpleTown.has_stones = true

@@ -7,7 +7,7 @@ signal finished(plot: Building)
 
 ## แต่ละเลเวล: [ไม้ หิน เหรียญค่าก่อสร้าง วินาทีที่สร้าง]
 const PRICES: Dictionary[StringName, Array] = {
-	BuildingTypes.HOMESTEAD: [[15, 5, 30, 25.0]],
+	BuildingTypes.HOMESTEAD: [[15, 5, 30, 25.0], [25, 20, 60, 45.0]],
 	BuildingTypes.VILLAGE_WELL: [[4, 12, 20, 15.0]],
 	BuildingTypes.LUMBER_CAMP: [[20, 0, 50, 35.0], [40, 30, 120, 60.0]],
 	BuildingTypes.STONE_YARD: [[25, 0, 50, 35.0], [50, 20, 120, 60.0]],

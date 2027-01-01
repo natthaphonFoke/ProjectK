@@ -48,7 +48,7 @@ const STONE_YARD := &"stone_yard"
 const WAREHOUSE := &"warehouse"
 const PLOTS: Dictionary[StringName, String] = {HOMESTEAD: "บ้าน", VILLAGE_WELL: "บ่อน้ำ", LUMBER_CAMP: "โรงตัดไม้", STONE_YARD: "โรงหิน", WAREHOUSE: "โกดัง"}
 ## โรงที่อัปเกรดได้ ถึง Building.tier เท่าไร (0 คือเลเวล 1) ตอนนี้ไม่ใช้ของ (Town.improve)
-const PLOT_TIERS: Dictionary[StringName, int] = {LUMBER_CAMP: 1, STONE_YARD: 1}
+const PLOT_TIERS: Dictionary[StringName, int] = {HOMESTEAD: 1, LUMBER_CAMP: 1, STONE_YARD: 1}
 ## ขนาดของโรงในเซฟก่อน T150 ถ้ารอบโรงไม่ว่างก็คงขนาดนี้ไว้
 const OLD_SIZES: Dictionary[StringName, int] = {LUMBER_CAMP: 3, STONE_YARD: 3}
 ## คำนับตอนบอกว่าจะรื้ออะไรบ้าง

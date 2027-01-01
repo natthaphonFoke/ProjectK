@@ -683,6 +683,29 @@ def _(c, name):
     whole('homestead_d', ['hut_cross', 'hut_large', 'hut_little', 'fence_front', 'laundry', 'table', 'crates', 'ground_stones'], 0.325)
 
 
+# แปลงบ้านทุกแบบ (T160) การ์ดอาคารแสดงแบบที่คลิกจริงและแบบที่จะได้เมื่ออัปเกรด card_homestead คือแบบ d
+HOME_PARTS = {
+    'homestead_a': 'hut_logs hut_boards hut_small fence_back fence_front crates laundry ground_stones',
+    'homestead_b': 'hut_large hut_little fence_left cart crates laundry ground_stones',
+    'homestead_c': 'hut_main hut_side hut_wing fence_left campfire table laundry ground_stones',
+    'house1_lv2': 'house1 hay_cart laundry right_yard_goods back_goods bush_a bush_b fence_piers fence_left fence_right fence_back ground_chips ground_paving',
+    'house2_lv2': 'house_main cottage_left barn_right laundry planter_box bush_a bush_b fence_piers fence_left fence_right fence_back ground_chips ground_paving',
+    'house3_lv2': 'house_main wing_right campfire laundry bush_a bush_b fence_piers fence_left fence_right fence_back ground_chips ground_paving',
+}
+
+
+@icon('card_homestead_a', 'card_homestead_b', 'card_homestead_c', 'card_house1_lv2', 'card_house2_lv2', 'card_house3_lv2', lift=FLAT * 0.6)
+def _(c, name):
+    file = name.removeprefix('card_')
+    is_better = file.endswith('_lv2')
+    slab(c)
+    wide = 1.78 if is_better else 1.30
+    c.box((0.0, 0.0 if is_better else -0.10, 0), (wide if is_better else 1.10, wide, 0.010), DIRT, top=DIRT)
+    tufts(c, 260, [GRASS, GRASS_DARK, (154, 204, 92)], 0.10, 0.05, lambda x, y: max(abs(x), abs(y)) > 0.89)
+    for part in HOME_PARTS[file].split():
+        model(part, (0, 0, 0), file=file, scale=0.312 if is_better else 0.325, roof=(86, 103, 117) if is_better else (153, 102, 89), shutter=(95, 138, 128))
+
+
 @icon('card_village_well', lift=FLAT * 0.6)
 def _(c, name):
     slab(c)

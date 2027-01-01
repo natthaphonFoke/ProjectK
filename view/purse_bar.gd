@@ -61,7 +61,7 @@ func _refresh() -> void:
 	var busy := _sim.villagers.filter(func(who: Villager) -> bool: return who.employer != 0).size()
 	StockBar._put(_people.number, str(_sim.villagers.size()))
 	StockBar._put(_people.rest, "  ว่าง %d" % (_sim.villagers.size() - busy))
-	_people.tooltip_text = "คนในเมือง %d คน ทำงานประจำ %d คน\nบ้านหนึ่งหลังอยู่ %d คน มีโรงแล้วคนไปทำงานเอง คนว่างช่วยสร้างอาคาร" % [_sim.villagers.size(), busy, Strollers.PER_HOME]
+	_people.tooltip_text = "คนในเมือง %d คน ทำงานประจำ %d คน\nบ้านหนึ่งหลังอยู่ %d คน เลเวล 2 อยู่ %d คน มีโรงแล้วคนไปทำงานเอง คนว่างช่วยสร้างอาคาร" % [_sim.villagers.size(), busy, Strollers.PER_HOME, Strollers.places_at(1)]
 	for kind: Goods.Kind in _goods:
 		var need: int = price.goods.get(kind, 0) if price else 0
 		_show(_goods[kind], stock.amount(kind), need, "/%d" % stock.capacity, stock.free_space(kind) == 0)

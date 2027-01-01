@@ -1,6 +1,6 @@
 class_name HomesteadModel
 extends RefCounted
-## แปลงบ้าน 3x3 ช่อง บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง (tools/blender/homestead.py) โรงตัดไม้และโรงหิน 4x4 ช่อง (lumber_camp.py, stone_yard.py เลเวล 2 works_level2.py) โกดัง 4x4 ช่อง (trial/plot_warehouse.py) แต่ละหลังและของแต่ละชิ้นตั้งตามพื้นของตัวเอง
+## แปลงบ้าน 3x3 ช่อง บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง (tools/blender/homestead.py) โรงตัดไม้และโรงหิน 4x4 ช่อง (lumber_camp.py, stone_yard.py เลเวล 2 works_level2.py) โกดัง 4x4 ช่อง (trial/plot_warehouse.py) บ้านเลเวล 2 (trial/plot_house1_lv2.py ถึง plot_house3_lv2.py) แต่ละหลังและของแต่ละชิ้นตั้งตามพื้นของตัวเอง
 ## ชื่อชิ้นในไฟล์: fence_ กับ ground_ ยกตามพื้นทั้งชิ้น จุดว่าง smoke ปากปล่องไฟ fire กองไฟ tree_<ชนิด> ต้นไม้ของเกม (NatureView)
 
 const FILES: Dictionary[StringName, Array] = {
@@ -11,7 +11,12 @@ const FILES: Dictionary[StringName, Array] = {
 	BuildingTypes.WAREHOUSE: ["warehouse"],
 }
 ## เลเวล 2 และโรง 3x3 จากเซฟเก่าที่ยังขยายไม่ได้ (Town.widen_old_plots)
-const BETTER: Dictionary[StringName, String] = {BuildingTypes.LUMBER_CAMP: "lumber_camp_2", BuildingTypes.STONE_YARD: "stone_yard_2"}
+## บ้านเลเวล 2 มีสามแบบ จับคู่กับแบบเดิมที่หน้าตาใกล้กัน แบบ a กับ d เป็นบ้านสามหลังเหมือนกันจึงใช้แบบเดียวกัน
+const BETTER: Dictionary[StringName, Array] = {
+	BuildingTypes.HOMESTEAD: ["house2_lv2", "house1_lv2", "house3_lv2", "house2_lv2"],
+	BuildingTypes.LUMBER_CAMP: ["lumber_camp_2"],
+	BuildingTypes.STONE_YARD: ["stone_yard_2"],
+}
 const OLD: Dictionary[StringName, String] = {BuildingTypes.LUMBER_CAMP: "lumber_camp", BuildingTypes.STONE_YARD: "stone_yard"}
 const ROOF := Color(0.6, 0.4, 0.35)
 ## หลังคาที่ต่างจากแปลงบ้าน ตามภาพที่เจ้าของส่ง: ไม้ทาเขียวเก่า และแผ่นไม้เปลือย (ห้ามดูเป็นกระเบื้อง)
@@ -20,8 +25,8 @@ const ROOFS: Dictionary[StringName, Color] = {
 	BuildingTypes.STONE_YARD: Color("6a5f42"),
 	BuildingTypes.WAREHOUSE: Color("5a8fb0"),
 }
-## เลเวล 2 ที่หลังคาเปลี่ยนวัสดุ โรงหินมุงแผ่นหินสีน้ำตาล (เจ้าของสั่ง สีฟ้าเก็บไว้ให้โกดัง)
-const BETTER_ROOFS: Dictionary[StringName, Color] = {BuildingTypes.STONE_YARD: Color("6b4a35")}
+## เลเวล 2 ที่หลังคาเปลี่ยนวัสดุ โรงหินมุงแผ่นหินสีน้ำตาล (เจ้าของสั่ง สีฟ้าเก็บไว้ให้โกดัง) บ้านมุงหินชนวนเทาอมฟ้า
+const BETTER_ROOFS: Dictionary[StringName, Color] = {BuildingTypes.STONE_YARD: Color("6b4a35"), BuildingTypes.HOMESTEAD: Color("566775")}
 const SHUTTER := Color("5f8a80")
 ## แปลงบ้านเป็นลานดินของตัวเองเต็มทุกช่อง หญ้าไม่ขึ้นข้างใน (เจ้าของสั่ง) ริมแปลงแหว่งนิดๆ นอกรั้วเป็นหญ้า
 const YARD_DIRT := 1.0
@@ -40,12 +45,12 @@ class Part:
 
 static var _parts: Dictionary[String, Array] = {}
 static var _flame: QuadMesh
-static var _faint: Dictionary[StringName, ShaderMaterial] = {}
+static var _faint: Dictionary[Color, ShaderMaterial] = {}
 
 
 static func file_of(building: Building) -> String:
 	if building.tier > 0 and BETTER.has(building.type):
-		return BETTER[building.type]
+		return BETTER[building.type][building.variant % BETTER[building.type].size()]
 	if OLD.has(building.type) and building.size == BuildingTypes.OLD_SIZES[building.type]:
 		return OLD[building.type]
 	var files := FILES[building.type]
@@ -76,9 +81,9 @@ static func create(building: Building, is_faint := false) -> Node3D:
 		roof = BETTER_ROOFS.get(building.type, roof)
 	var paint := BuildingModels.painted_material(roof, SHUTTER)
 	if is_faint:
-		if not _faint.has(building.type):
-			_faint[building.type] = RoadGhost.faint(paint)
-		paint = _faint[building.type]
+		if not _faint.has(roof):
+			_faint[roof] = RoadGhost.faint(paint)
+		paint = _faint[roof]
 	for part: Part in parts_of(file_of(building)):
 		if part.mesh and follows_ground(part):
 			# สีที่ a เป็น 0 บอก house.gdshader ให้ยกทุกจุดตามพื้นใต้มัน
