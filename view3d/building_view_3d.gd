@@ -125,6 +125,13 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 		add_child(shine)
 
 
+## ย้อมแปลงบ้านหรือบ่อน้ำทั้งแปลง null คือกลับเป็นสีเดิม รั้วกับพื้นยกตามดินใน shader จึงย้อมไม่ได้
+func tint(overlay: Material) -> void:
+	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
+		if mesh.mesh is not QuadMesh:
+			mesh.material_overlay = overlay
+
+
 ## บานประตูกำแพงและแถบความแข็งแรง แถบเห็นเฉพาะตอนถูกตี
 func show_gate(gate: Ramparts.Gate, part: float, is_attacked: bool) -> void:
 	if gate != _gate:

@@ -484,6 +484,11 @@ func cut_off_by(plan: Building) -> int:
 	var gone: Dictionary[Vector2i, bool] = {}
 	for cell in roads_under(plan):
 		gone[cell] = true
+	return cut_off_without(gone)
+
+
+## อาคารที่จะไม่ติดเมืองแล้ว ถ้าทางช่องเหล่านี้หายไป
+func cut_off_without(gone: Dictionary[Vector2i, bool]) -> int:
 	if gone.is_empty():
 		return 0
 	var reached := main_roads(gone)
@@ -1380,6 +1385,44 @@ func demolish(cell: Vector2i) -> bool:
 		stock.add(kind, refund[kind])
 	if gone:
 		decor_removed.emit(gone)
+	return true
+
+
+## ทางในกรอบที่รื้อได้ รวมทางที่ยังรอคนมาตัดต้นไม้ ไม่รวมทางใต้ไซต์และทางที่ยังอยู่ในหมอก
+func roads_in(area: Rect2i) -> Array[Vector2i]:
+	return cells_in(area.intersection(Rect2i(Vector2i.ZERO, world.size))).filter(func(cell: Vector2i) -> bool:
+		return (_roads.has(cell) or _waiting.has(cell)) and not _building_at.has(cell) and not is_hidden(cell))
+
+
+## แปลงบ้านและบ่อน้ำที่แตะกรอบ
+func plots_in(area: Rect2i) -> Array[Building]:
+	var found: Array[Building] = []
+	for cell in cells_in(area):
+		var plot := building_at(cell)
+		if plot and plot.type in BuildingTypes.PLOTS and plot not in found:
+			found.append(plot)
+	return found
+
+
+## รื้อทาง แปลงบ้าน และบ่อน้ำในกรอบทีเดียว อาคารอื่นไม่โดน ได้ของของทางคืนครึ่งหนึ่ง คืน false ถ้าไม่มีอะไรให้รื้อ
+func take_away(area: Rect2i) -> bool:
+	var cells := roads_in(area)
+	var plots := plots_in(area)
+	if cells.is_empty() and plots.is_empty():
+		return false
+	for plot in plots:
+		_release(plot)
+	var refund: Dictionary[int, int] = {}
+	for cell in cells:
+		_waiting.erase(cell)
+		# ช่องก่อนหน้าอาจพาช่องนี้หายไปด้วยแล้ว เช่นปลายสะพานที่ลอยอยู่
+		if _roads.has(cell):
+			var back := _take_road(cell)
+			for kind in back:
+				refund[kind] = refund.get(kind, 0) + back[kind]
+	_after_change()
+	for kind in refund:
+		stock.add(kind, refund[kind])
 	return true
 
 

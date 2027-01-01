@@ -18,7 +18,7 @@ const FIRST_PAGE := 1
 const TAB_FILL := Color("f3ede4")
 ## ชื่อหมวด ภาพ และสิ่งที่อยู่ในหมวด ตัวเลขคือเครื่องมือ ชื่อคืออาคารหรือของตกแต่ง หมวดแรกมีทางเดินนำหน้า (MAIN_ROADS)
 const GROUPS: Array[Array] = [
-	["ถนนและทางเดิน", &"road", []],
+	["ถนนและทางเดิน", &"road", [BuildController.Tool.DEMOLISH]],
 	["บ้านเมือง", &"homes", [BuildController.Tool.HOMES, BuildController.Tool.UPGRADE, Decor.WELL, Decor.CAMPFIRE, BuildingTypes.STOREHOUSE, BuildingTypes.TAVERN, BuildingTypes.TRAINING_YARD]],
 	["ไม้และหิน", &"wood", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR, BuildingTypes.WOODCUTTER, BuildingTypes.QUARRY, BuildingTypes.MINE]],
 	["อาหารและงานช่าง", &"wheat", [BuildController.Tool.WORKS, BuildingTypes.FARM, BuildingTypes.HUNTER, BuildController.Tool.HUNT, BuildingTypes.FISHERY, BuildingTypes.ORCHARD, BuildingTypes.BAKERY, BuildingTypes.PASTURE, BuildingTypes.WEAVER, BuildingTypes.SMITHY]],
@@ -28,9 +28,9 @@ const GROUPS: Array[Array] = [
 	["ของขวัญเพื่อนบ้าน", &"gift", [Decor.LIGHTHOUSE, Decor.SILK_ARCH, Decor.CRYSTAL, Decor.WINDMILL]],
 ]
 ## เมืองที่มีแค่บ้านกับทางเดิน (SimpleTown)
-const SIMPLE_GROUPS: Array[Array] = [["ทางเดิน", &"road", []], ["บ้าน", &"homes", [BuildController.Tool.HOMES]]]
+const SIMPLE_GROUPS: Array[Array] = [["ทางเดิน", &"road", [BuildController.Tool.DEMOLISH]], ["บ้าน", &"homes", [BuildController.Tool.HOMES]]]
 ## แปลงบ้านกับบ่อน้ำ (SimpleTown.has_plots)
-const PLOT_GROUP: Array = ["บ้านและบ่อน้ำ", &"homestead", [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL]]
+const PLOT_GROUP: Array = ["บ้านและบ่อน้ำ", &"homestead", [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildController.Tool.DEMOLISH]]
 const FRAME_HINT := "กดค้างแล้วลากเป็นกรอบ เห็นก่อนว่าได้บ้านกี่หลัง อยู่ได้กี่คน\nปล่อยเมาส์แล้วบ้านขึ้นเต็มกรอบทันที กด Shift ค้างแล้วลากเพื่อเอาบ้านออก"
 const FRAME_KEYS := "กดค้างแล้วลากเป็นกรอบ   Shift เอาบ้านออก"
 ## ชื่อสั้นใต้วงของแต่ละทาง
@@ -40,13 +40,17 @@ const MAIN_ROADS: Array[int] = [0, 1, 2]
 const TREES_HINT := "กดค้างแล้วลากเพื่อปลูกต้นไม้ ไม่เสียของ แต่ตัดแล้วได้ไม้น้อยกว่าป่าเดิม\nกด R เปลี่ยนขนาด, Shift ค้างเพื่อถอน"
 const HUNT_HINT := "กดค้างแล้วลากบนป่าให้พรานไปล่าตรงนั้น ป่า 40 ช่องต่อกระท่อมได้สัตว์เต็มที่\nหลายกระท่อมใช้เขตเดียวกันได้แต่แบ่งสัตว์กัน ตัดไม้ในเขตแล้วสัตว์ลดลง"
 const ROAD_HINT := "กดค้างแล้วลากตามช่อง ทับทางเดิมคือเปลี่ยน\nกด R เปลี่ยนขนาด เล็ก กลาง ใหญ่"
+## ของเมืองที่มีแปลงบ้าน รื้อบ้านกับบ่อน้ำได้ด้วย
+const TAKE_HINT := "คลิกหรือลากคลุมของที่วางผิด\nเห็นเป็นสีแดงก่อน ปล่อยเมาส์แล้วจึงหายไป กด 9 หยิบได้ทุกเมื่อ"
+const TAKE_KEYS := "คลิกหรือลากคลุมของที่จะรื้อ"
+const DEMOLISH_HINT := "ลากคลุมทางที่วางผิด ปล่อยแล้วจึงรื้อ ไม่โดนอาคารและของตกแต่ง\nกด 9 หยิบได้ทุกเมื่อ"
 const TOOL_NAMES: Dictionary[int, String] = {
-	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ที่ดินให้เช่า", BuildController.Tool.WORKS: "ระบายย่านงาน", BuildController.Tool.TREES: "ระบายต้นไม้", BuildController.Tool.HUNT: "เขตล่าสัตว์",
+	BuildController.Tool.ROAD: "ทางเดิน", BuildController.Tool.DEMOLISH: "รื้อทาง", BuildController.Tool.UPGRADE: "ยกระดับบ้าน", BuildController.Tool.HOMES: "ที่ดินให้เช่า", BuildController.Tool.WORKS: "ระบายย่านงาน", BuildController.Tool.TREES: "ระบายต้นไม้", BuildController.Tool.HUNT: "เขตล่าสัตว์",
 	BuildController.Tool.RAISE: "ยกเนิน", BuildController.Tool.LOWER: "ลดเนิน", BuildController.Tool.DIG: "ขุดน้ำ", BuildController.Tool.FILL: "ถมน้ำ", BuildController.Tool.RESTORE: "ลบที่ปรับ",
 	BuildController.Tool.ZONE_WOOD: "ตัดตรงนี้ก่อน", BuildController.Tool.ZONE_STONE: "ขุดตรงนี้ก่อน", BuildController.Tool.ZONE_CLEAR: "เลิกที่สั่งไว้",
 }
 const TOOL_PICTURES: Dictionary[int, StringName] = {
-	BuildController.Tool.UPGRADE: &"upgrade", BuildController.Tool.HOMES: &"homes", BuildController.Tool.WORKS: &"works", BuildController.Tool.TREES: &"trees", BuildController.Tool.HUNT: &"zone_hunt",
+	BuildController.Tool.DEMOLISH: &"demolish", BuildController.Tool.UPGRADE: &"upgrade", BuildController.Tool.HOMES: &"homes", BuildController.Tool.WORKS: &"works", BuildController.Tool.TREES: &"trees", BuildController.Tool.HUNT: &"zone_hunt",
 	BuildController.Tool.RAISE: &"raise", BuildController.Tool.LOWER: &"lower", BuildController.Tool.DIG: &"dig", BuildController.Tool.FILL: &"fill", BuildController.Tool.RESTORE: &"restore",
 	BuildController.Tool.ZONE_WOOD: &"zone_wood", BuildController.Tool.ZONE_STONE: &"zone_stone", BuildController.Tool.ZONE_CLEAR: &"zone_clear",
 }
@@ -56,6 +60,7 @@ const TOOL_PICTURES: Dictionary[int, StringName] = {
 const WALL_KEYS := "กดค้างแล้วลากเป็นแนว   คลิกวางขนาดปกติ   R หมุน"
 const DRAG_KEYS := "กดค้างแล้วลาก   R ขนาด   Shift ลบ"
 const KEYS: Dictionary[int, String] = {
+	BuildController.Tool.DEMOLISH: "คลิกหรือลากคลุมทางที่จะรื้อ",
 	BuildController.Tool.ROAD: "กดค้างแล้วลาก   R ขนาด   Shift เส้นตรง", BuildController.Tool.BUILDING: "คลิกเพื่อวาง   R หมุน", BuildController.Tool.DECOR: "คลิกหรือลากเพื่อวาง   R หมุน",
 	BuildController.Tool.UPGRADE: "คลิกบ้านที่จะยกระดับ",
 	BuildController.Tool.HOMES: DRAG_KEYS, BuildController.Tool.WORKS: DRAG_KEYS, BuildController.Tool.TREES: DRAG_KEYS, BuildController.Tool.HUNT: DRAG_KEYS,
@@ -216,6 +221,8 @@ var _strip_keys := Kit.label("", 13, StockBar.DIM)
 var _strip_seasons: HBoxContainer
 var _undo: Button
 var _redo: Button
+## ปุ่มรื้อในแถบเล็กตอนวางทาง บ้าน และบ่อน้ำ กำลังรื้ออยู่เป็นปุ่มกลับไปวางของเดิม
+var _erase: Button
 ## หน้าที่เปิดล่าสุด เปิดสมุดครั้งหน้าอยู่ที่เดิม
 var _last := FIRST_PAGE
 ## รายการที่กำลังชี้ให้ผู้เล่นใหม่เห็น
@@ -297,6 +304,9 @@ func _create_strip() -> void:
 		row.add_child(step)
 	_controller.town.land_log.changed.connect(func() -> void: _is_due = true)
 	_controller.sim.groundwork.changed.connect(func() -> void: _is_due = true)
+	_erase = Kit.button("รื้อ (9)", Kit.picture(&"card_demolish"), _controller.toggle_demolish, 13)
+	_erase.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_erase)
 	var back := Kit.button("กลับไปที่สมุด", null, _controller.select_tool.bind(BuildController.Tool.NONE), 13)
 	back.tooltip_text = "คลิกขวาหรือ Esc"
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -403,6 +413,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var number := key.physical_keycode - KEY_1
 	if number >= 0 and number < _groups.size():
 		toggle_group(number)
+	elif key.physical_keycode == KEY_9:
+		_controller.toggle_demolish()
+		if _controller.tool != BuildController.Tool.NONE:
+			opened.emit()
 
 
 func _process(_delta: float) -> void:
@@ -411,7 +425,14 @@ func _process(_delta: float) -> void:
 
 
 func _tool_name(tool: BuildController.Tool) -> String:
-	return "สร้างบ้าน" if _controller.sim.simple and tool == BuildController.Tool.HOMES else TOOL_NAMES.get(tool, "")
+	if _controller.sim.simple and tool == BuildController.Tool.HOMES:
+		return "สร้างบ้าน"
+	return "รื้อ" if _takes_plots() and tool == BuildController.Tool.DEMOLISH else TOOL_NAMES.get(tool, "")
+
+
+## เครื่องมือรื้อของเมืองนี้ใช้กับแปลงบ้านและบ่อน้ำด้วยไหม
+func _takes_plots() -> bool:
+	return _controller.sim.simple != null and SimpleTown.has_plots
 
 
 static func _name_of(type: StringName) -> String:
@@ -444,6 +465,8 @@ static func _hint(tool: BuildController.Tool, type: StringName) -> String:
 		return TREES_HINT
 	if tool == BuildController.Tool.ROAD:
 		return ROAD_HINT
+	if tool == BuildController.Tool.DEMOLISH:
+		return DEMOLISH_HINT
 	if BuildController.LAND_WORKS.has(tool):
 		return BuildController.LAND_HINTS[tool]
 	if tool == BuildController.Tool.DECOR:
@@ -489,6 +512,9 @@ func _fill_strip() -> void:
 			_strip_name.text = ("ย้าย" if _controller.is_moving() else "") + card.name_label.text
 			cost = cost_of(tool, type, _controller.town)
 	_strip_picture.visible = _strip_picture.texture != null
+	_erase.visible = _controller.can_toggle_demolish()
+	_erase.text = "วางต่อ (9)" if tool == BuildController.Tool.DEMOLISH else "รื้อ (9)"
+	_erase.tooltip_text = "กลับไปวางของที่ถืออยู่ก่อนหน้า" if tool == BuildController.Tool.DEMOLISH else "วางผิดก็รื้อได้ แล้วกด 9 กลับมาวางต่อ"
 	if tool == BuildController.Tool.ROAD:
 		_strip_name.text = BuildController.ROADS[_controller.road_choice][0]
 	_strip_price.visible = not cost.is_empty() and not _controller.is_moving()
@@ -497,7 +523,7 @@ func _fill_strip() -> void:
 		if part is Label:
 			Kit.tint(part, StockBar.ON_WOOD[Kit.BAD if part.get_theme_color(&"font_color") == Kit.BAD else Kit.INK])
 	_strip_seasons.visible = type in Crops.GROWERS and tool == BuildController.Tool.BUILDING
-	_strip_keys.text = FRAME_KEYS if _controller.frames_homes() else KEYS.get(tool, "")
+	_strip_keys.text = FRAME_KEYS if _controller.frames_homes() else TAKE_KEYS if _takes_plots() and tool == BuildController.Tool.DEMOLISH else KEYS.get(tool, "")
 	var is_land := BuildController.LAND_WORKS.has(tool)
 	_undo.visible = is_land
 	_redo.visible = is_land
@@ -550,7 +576,7 @@ func _fill(card: Item) -> void:
 		words[0] += "  " + Decor.describe_cost(card.type)
 	if note:
 		words.append(note)
-	var hint := FRAME_HINT if _controller.sim.simple and card.tool == BuildController.Tool.HOMES else _hint(card.tool, card.type)
+	var hint := FRAME_HINT if _controller.sim.simple and card.tool == BuildController.Tool.HOMES else TAKE_HINT if _takes_plots() and card.tool == BuildController.Tool.DEMOLISH else _hint(card.tool, card.type)
 	if hint:
 		words.append(hint)
 	card.line.text = note if note else hint.get_slice("\n", 0)

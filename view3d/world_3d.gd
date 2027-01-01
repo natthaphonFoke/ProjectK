@@ -111,6 +111,9 @@ var _arrow := MeshInstance3D.new()
 var _wagon: MeshInstance3D
 var _plans := PlanView.new()
 var _ghost_overlay := StandardMaterial3D.new()
+## บ้านและบ่อน้ำที่กำลังจะรื้อ ย้อมแดงไว้
+var _doomed: Array[int] = []
+var _doom_overlay := StandardMaterial3D.new()
 
 
 ## info คือข้อมูลที่ view_state() เคยคืนไว้ ว่างเปล่าถ้าเป็นเมืองใหม่
@@ -168,6 +171,9 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 		add_child(mark)
 	_ghost_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ghost_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_doom_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_doom_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_doom_overlay.albedo_color = GHOST_BAD
 	camera.limit = Vector2(sim.world.size) * Grid3D.CELL
 	var view: Dictionary = info.get("camera3d", {})
 	camera.home = Vector3(sim.world.heart.x, 0, sim.world.heart.y) * Grid3D.CELL
@@ -939,6 +945,7 @@ func _show_preview() -> void:
 	_canopy.show_marks(over)
 	_preview.show_marks(marks if over.is_empty() else marks.filter(func(mark: Dictionary) -> bool: return not mark.has("on_trees")))
 	_ground.show_grid(_build.tool != BuildController.Tool.NONE)
+	_show_doomed()
 	var planned := _build.planned_building()
 	var is_decor := _build.tool == BuildController.Tool.DECOR
 	var kind := [planned.type, planned.variant, planned.extent, [planned.spot, planned.heading] if planned.type == BuildingTypes.RAMPART else []] if planned else [_build.building_type] if is_decor else []
@@ -971,6 +978,19 @@ func _show_preview() -> void:
 		_ghost_overlay.albedo_color = GHOST_OK if _build.can_place() else GHOST_BAD
 		_ghost.transform = PropsView.decor_place(_build.building_type, _build.decor_spot(), _build.decor_yaw())
 		_ghost.visible = _sim.world.in_bounds(_build.hovered())
+
+
+## ย้อมแดงบ้านและบ่อน้ำที่จะหายไปถ้าปล่อยเมาส์ตอนนี้
+func _show_doomed() -> void:
+	var now: Array[int] = []
+	now.assign(_build.doomed_plots().map(func(plot: Building) -> int: return plot.id))
+	for id in _doomed:
+		if id not in now and _buildings.has(id):
+			_buildings[id].tint(null)
+	for id in now:
+		if _buildings.has(id):
+			_buildings[id].tint(_doom_overlay)
+	_doomed = now
 
 
 ## ทางที่ลากอยู่และทางที่รอคนมาตัดต้นไม้ เห็นเป็นทางจริงแบบจาง

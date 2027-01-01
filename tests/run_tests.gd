@@ -9693,6 +9693,60 @@ func test_only_the_player_places_things() -> void:
 	check(sim.initiatives.acts_alone({"kind": Initiatives.Kind.BUILDING}), "buildings are as before")
 
 
+## เครื่องมือรื้อทาง: ลากคลุมทางที่วางผิด อาคารและของตกแต่งไม่โดน เปลี่ยนใจกลางคันได้
+func test_the_player_takes_roads_away() -> void:
+	var sim := _open_field()
+	var town := sim.town
+	sim.go_live()
+	sim.fog.set_enabled(false)
+	var from := sim.world.heart + Vector2i(9, 9)
+	town.stock.add(Goods.Kind.WOOD, 100)
+	town.place_road(Town.cells_in(Rect2i(from, Vector2i(6, 1))), Streets.Way.COBBLE)
+	var hut := town.place_building(BuildingTypes.HUNTER, from + Vector2i(1, 1))
+	check(hut != null and sim.place_decor(Decor.SEAT, from + Vector2i(0, 1)), "a hut and a seat by the road")
+	var build := BuildController.new()
+	var mouse := [from]
+	build.sim = sim
+	build.pick = func() -> Vector2i: return mouse[0]
+	var drag := func(a: Vector2i, b: Vector2i) -> void:
+		mouse[0] = a
+		build._process(0.1)
+		build._press()
+		mouse[0] = b
+		build._process(0.1)
+	build.select_road(2)
+	build.toggle_demolish()
+	check(build.tool == BuildController.Tool.DEMOLISH and build.can_toggle_demolish(), "the eraser is in hand")
+	drag.call(from, from + Vector2i(3, 1))
+	check(build.marks().size() == 5 and "ทาง 4 ช่อง" in build.hint_text(), "what will go is shown: %s" % build.hint_text())
+	build.select_tool(BuildController.Tool.NONE)
+	build._release()
+	check(town.has_road(from), "a dropped tool takes nothing")
+	build.select_road(2)
+	build.toggle_demolish()
+	var changes := [0]
+	town.changed.connect(func() -> void: changes[0] += 1)
+	drag.call(from, from + Vector2i(3, 1))
+	build._release()
+	check(range(6).map(func(i: int) -> bool: return town.has_road(from + Vector2i(i, 0))) == [false, false, false, false, true, true], "the road in the frame is gone, the rest stays")
+	check(town.buildings.has(hut.id) and town.decor_at(from + Vector2i(0, 1)) == Decor.SEAT, "the hut and the seat stay")
+	check(changes[0] == 1, "the town is worked out once: %d" % changes[0])
+	drag.call(from + Vector2i(4, 0), from + Vector2i(4, 0))
+	build._release()
+	check(not town.has_road(from + Vector2i(4, 0)) and town.has_road(from + Vector2i(5, 0)), "a click takes one cell")
+	build.toggle_demolish()
+	check(build.tool == BuildController.Tool.ROAD and build.road_choice == 2, "back to the same road")
+	build.free()
+	# สะพาน: รื้อทั้งแนวทีเดียว ไม่เหลือชิ้นลอยน้ำ
+	for y in range(from.y + 4, from.y + 7):
+		for x in range(from.x - 3, from.x + 9):
+			town.world.set_terrain(Vector2i(x, y), WorldMap.Terrain.WATER if y == from.y + 5 else WorldMap.Terrain.GRASS)
+	var span := Town.cells_in(Rect2i(from + Vector2i(0, 4), Vector2i(1, 3)))
+	check(town.place_road(span, Streets.Way.BOARDS), "a bridge")
+	check(town.take_away(Rect2i(span[0], Vector2i(1, 3))) and not span.any(town.has_road), "taken away whole")
+	check(not town.take_away(Rect2i(span[0], Vector2i(1, 3))), "nothing left to take")
+
+
 ## วางทางใหม่ลงบนทางเดิมคือเปลี่ยนชนิดตรงนั้น ทั้งทางตามช่องและทางเก่าที่เคยลากอิสระ
 func test_a_new_road_replaces_the_old() -> void:
 	var sim := _open_field()
@@ -10537,6 +10591,61 @@ func test_homesteads_and_the_well_are_placed_one_by_one() -> void:
 	check(again.town.check_road(Vector2i(25, 25)) == Town.BuildError.OCCUPIED, "and still in the way")
 
 
+## รื้อ: คลิกช่องไหนของแปลงก็หายทั้งแปลง ลากคลุมได้ทั้งทาง บ้าน บ่อน้ำ และทางที่รอตัดต้นไม้ ที่ว่างวางใหม่ได้
+func test_homes_wells_and_paths_can_be_taken_away() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	var town := sim.town
+	for cell in Town.cells_in(Rect2i(20, 20, 24, 24)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	sim.world.set_terrain(Vector2i(33, 27), WorldMap.Terrain.FOREST)
+	var home := sim.build(BuildingTypes.HOMESTEAD, Vector2i(24, 24))
+	var other := sim.build(BuildingTypes.HOMESTEAD, Vector2i(28, 24))
+	var well := sim.build(BuildingTypes.VILLAGE_WELL, Vector2i(32, 24))
+	check(town.place_road(Town.cells_in(Rect2i(24, 27, 10, 1))) and town.waiting_roads().size() == 1, "a path in front, one cell waits at a tree")
+	var held := town.stock.to_data()
+	var build := BuildController.new()
+	var mouse := [Vector2i(26, 26)]
+	build.sim = sim
+	build.pick = func() -> Vector2i: return mouse[0]
+	var drag := func(a: Vector2i, b: Vector2i) -> void:
+		mouse[0] = a
+		build._process(0.1)
+		build._press()
+		mouse[0] = b
+		build._process(0.1)
+	build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.HOMESTEAD)
+	check(build.can_toggle_demolish(), "within reach while placing homes")
+	build.toggle_demolish()
+	drag.call(Vector2i(26, 26), Vector2i(26, 26))
+	check(build.doomed_plots() == [home] and build.hint_text() == "รื้อบ้าน 1 หลัง", "the whole plot is shown: %s" % build.hint_text())
+	check(build.marks().any(func(mark: Dictionary) -> bool: return mark.rect == home.footprint() and mark.filled), "in red on the ground")
+	check(town.buildings.size() == 3, "nothing goes before the button is let go")
+	build._release()
+	check(town.buildings.size() == 2 and town.building_at(Vector2i(24, 24)) == null and town.has_road(Vector2i(24, 27)), "one click takes that home alone")
+	check(build.doomed_plots().is_empty(), "nothing more under the mouse")
+	build.toggle_demolish()
+	check(build.tool == BuildController.Tool.BUILDING and build.building_type == BuildingTypes.HOMESTEAD, "back to placing homes")
+	check(sim.build(BuildingTypes.VILLAGE_WELL, Vector2i(24, 24)) != null, "the land is free again")
+	build.toggle_demolish()
+	drag.call(Vector2i(30, 25), Vector2i(33, 27))
+	check(build.doomed_plots() == [other, well] and build.hint_text() == "รื้อบ้าน 1 หลัง บ่อน้ำ 1 บ่อ ทาง 4 ช่อง", "all kinds at once: %s" % build.hint_text())
+	build.select_tool(BuildController.Tool.NONE)
+	build._release()
+	check(town.buildings.size() == 3, "a dropped tool takes nothing")
+	build.toggle_demolish()
+	check(not build.can_toggle_demolish(), "nothing to go back to")
+	drag.call(Vector2i(30, 25), Vector2i(33, 27))
+	build._release()
+	check(town.buildings.size() == 1 and town.waiting_roads().is_empty() and town.road_cells().size() == 6, "homes, well, path and the waiting path are gone")
+	check(town.stock.to_data() == held and sim.world.terrain_at(Vector2i(33, 27)) == WorldMap.Terrain.FOREST, "nothing is paid back and the tree stays")
+	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	again.go_simple()
+	check(again.town.buildings.size() == 1 and again.town.road_cells().size() == 6, "still gone after loading")
+	build.free()
+
+
 ## เมืองที่บันทึกไว้ตอนยังมีบ้านแบบเก่า คน และศาลากลาง เปิดแล้วเหลือทางกับแปลงบ้าน
 func test_old_homes_leave_a_saved_town() -> void:
 	SimpleTown.has_homes = true
@@ -10601,7 +10710,7 @@ func test_dirt_and_stone_paths_are_on_the_menu() -> void:
 	check(bar.roads() == [0, 1, 2], "the full game keeps all three")
 	build.sim.go_simple()
 	check(not SimpleTown.has_boards and bar.roads().map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.COBBLE], "dirt and stone here")
-	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL]], "then the new homes and the well, and no old homes")
+	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[BuildController.Tool.DEMOLISH], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildController.Tool.DEMOLISH]], "then the new homes, the well and taking away, and no old homes")
 	for picture: String in ["tile_homestead", "card_homestead", "card_village_well"]:
 		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % picture), "a picture for %s" % picture)
 	SimpleTown.has_boards = true

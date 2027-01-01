@@ -6,7 +6,7 @@ extends Node
 signal tool_changed
 signal preview_changed
 
-enum Tool { NONE, ROAD, BUILDING, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL, WORKS, TREES, HUNT, RESTORE }
+enum Tool { NONE, ROAD, BUILDING, ZONE_WOOD, ZONE_STONE, ZONE_CLEAR, FLAG_ATTACK, FLAG_DEFEND, FLAG_POST, UPGRADE, DECOR, HOMES, RAISE, LOWER, DIG, FILL, WORKS, TREES, HUNT, RESTORE, DEMOLISH }
 
 ## ขยับไม่เกินกี่จุดและกดไม่นานเกินเท่านี้จึงนับเป็นคลิก
 const CLICK_REACH := 6.0
@@ -196,6 +196,11 @@ var _stroke: Array[Vector2i] = []
 var _trail := PackedVector2Array()
 var _line: RoadLine
 var _line_for := []
+## เครื่องมือที่ถืออยู่ก่อนหยิบเครื่องมือรื้อ
+var _before_demolish := Tool.NONE
+var _type_before := &""
+var _sweep_for := []
+var _sweep_text := ""
 ## กดค้างแล้วลากเพื่อวางของตกแต่งต่อเนื่อง
 var _painting := false
 var _painted_at := Vector2.INF
@@ -221,7 +226,58 @@ func _is_pulling_wall() -> bool:
 	return _wall_from != Vector2.INF and _wall_from.distance_to(_point) >= WALL_DRAG
 
 
+## หยิบเครื่องมือรื้อ กดอีกครั้งกลับไปวางทาง บ้าน หรือบ่อน้ำที่ถืออยู่ก่อนหน้า
+func toggle_demolish() -> void:
+	if tool == Tool.DEMOLISH:
+		select_tool(_before_demolish, _type_before)
+		return
+	var is_known := _can_come_back()
+	_before_demolish = tool if is_known else Tool.NONE
+	_type_before = building_type if is_known else &""
+	select_tool(Tool.DEMOLISH)
+
+
+func _can_come_back() -> bool:
+	return tool == Tool.ROAD or (tool == Tool.BUILDING and building_type in BuildingTypes.PLOTS and not is_moving())
+
+
+## สลับไปมาระหว่างวางกับรื้อได้ไหม
+func can_toggle_demolish() -> bool:
+	return _can_come_back() or (tool == Tool.DEMOLISH and _before_demolish != Tool.NONE)
+
+
+## แปลงบ้านและบ่อน้ำที่จะหายไปถ้าปล่อยเมาส์ตรงนี้
+func doomed_plots() -> Array[Building]:
+	return town.plots_in(_drag_rect()) if tool == Tool.DEMOLISH else [] as Array[Building]
+
+
+## ลากคลุมของที่จะรื้อ บอกว่ามีอะไรบ้างและอาคารที่จะขาดทาง
+func _demolish_hint() -> String:
+	var wanted := [_drag_rect(), town.version]
+	if wanted != _sweep_for:
+		_sweep_for = wanted
+		var roads: Dictionary[Vector2i, bool] = {}
+		for cell in town.roads_in(_drag_rect()):
+			roads[cell] = true
+		var parts := PackedStringArray()
+		var plots := doomed_plots()
+		for type: StringName in BuildingTypes.PLOTS:
+			var count := plots.filter(func(plot: Building) -> bool: return plot.type == type).size()
+			if count:
+				parts.append("%s %d %s" % [BuildingTypes.PLOTS[type], count, "หลัง" if type == BuildingTypes.HOMESTEAD else "บ่อ"])
+		if not roads.is_empty():
+			parts.append("ทาง %d ช่อง" % roads.size())
+		_sweep_text = ("คลิกหรือลากคลุม%sที่จะรื้อ" % ("ของ" if sim.simple and SimpleTown.has_plots else "ทาง")) if parts.is_empty() else "รื้อ" + " ".join(parts)
+		# เมืองที่มีแค่แปลงบ้านไม่สนใจว่าติดทางไหม
+		var lost := 0 if sim.simple else town.cut_off_without(roads)
+		if lost:
+			_sweep_text += "\nรื้อแล้วอาคาร %d หลังจะไม่ติดทาง" % lost
+	return _sweep_text
+
+
 func select_tool(new_tool: Tool, type: StringName = &"") -> void:
+	if new_tool != Tool.DEMOLISH:
+		_before_demolish = Tool.NONE
 	_wall_from = Vector2.INF
 	tool = new_tool
 	building_type = type
@@ -572,6 +628,8 @@ func hint_text() -> String:
 		return "%s\nพู่กัน %dx%d กด R เปลี่ยนขนาด, Shift ค้างเพื่อลบ" % ["ลากเพื่อถอนต้นไม้ที่ปลูกเอง" if is_erasing() else "กดค้างแล้วลากเพื่อปลูกต้นไม้", brush, brush]
 	if tool == Tool.ROAD:
 		return _road_hint()
+	if tool == Tool.DEMOLISH:
+		return _demolish_hint()
 	if LAND_WORKS.has(tool):
 		return _land_hint()
 	if tool == Tool.UPGRADE and town.check_upgrade(_hover) == Town.UpgradeError.OK:
@@ -873,7 +931,7 @@ func _press() -> void:
 		Tool.ROAD:
 			_stroke = [_hover]
 			_trail = PackedVector2Array([_point]) if pick_point.is_valid() else PackedVector2Array()
-		Tool.ZONE_WOOD, Tool.ZONE_STONE, Tool.ZONE_CLEAR:
+		Tool.ZONE_WOOD, Tool.ZONE_STONE, Tool.ZONE_CLEAR, Tool.DEMOLISH:
 			_drag_start = _hover
 		Tool.BUILDING:
 			if is_free():
@@ -939,6 +997,8 @@ func _release() -> void:
 				sim.mark_zone(_drag_rect(), ZONE_GOODS[tool])
 			Tool.ZONE_CLEAR:
 				sim.zones.clear(_drag_rect())
+			Tool.DEMOLISH:
+				town.take_away(_drag_rect())
 	_lift_brush()
 	_drag_start = NO_CELL
 	_painting = false
@@ -1297,6 +1357,16 @@ func marks() -> Array[Dictionary]:
 			for post: Vector2i in sim.heroes.posts + [_hover]:
 				result.append(_outline(Rect2i(post, Vector2i.ONE).grow(roundi(Heroes.POST_RANGE)), POST_COLOR))
 			result.append({"rect": Rect2i(_hover, Vector2i.ONE), "color": POST_COLOR, "filled": true})
+		Tool.DEMOLISH:
+			result.append(_outline(_drag_rect(), BAD_COLOR))
+			for cell in town.roads_in(_drag_rect()):
+				var mark := _fill(Rect2i(cell, Vector2i.ONE), false)
+				if town.can_clear(cell):
+					# ทางที่รออยู่ใต้ต้นไม้ พื้นมองไม่เห็น
+					mark["on_trees"] = true
+				result.append(mark)
+			for plot in doomed_plots():
+				result.append(_fill(plot.footprint(), false))
 		Tool.ZONE_CLEAR:
 			result.append(_outline(_drag_rect(), BAD_COLOR))
 	return result
