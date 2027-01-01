@@ -117,6 +117,8 @@ var fog: FogOfWar
 var market: Market
 ## เมืองที่มีแค่บ้านกับทางเดิน null คือเกมเต็ม
 var simple: SimpleTown
+## เมืองเปลี่ยนตอนที่ยังไม่มีคน ระบบที่คนใช้ยังไม่ได้คิดตาม (_catch_up)
+var _is_behind := false
 var _next_villager_id := 1
 var _rng := RandomNumberGenerator.new()
 
@@ -386,6 +388,8 @@ func go_simple() -> void:
 
 ## คนใหม่หนึ่งคนเดินเข้ามาอยู่ ใช้กับ SimpleTown
 func welcome_stranger() -> void:
+	if _is_behind:
+		_catch_up()
 	_welcome(migration.stranger(villagers))
 
 
@@ -1147,6 +1151,20 @@ func wander(villager: Villager) -> void:
 		villager.rest_time = REST_MIN
 
 
+## คิดเส้นทางและระบบอื่นที่ข้ามไว้ตอนเมืองยังไม่มีคน
+func _catch_up() -> void:
+	_is_behind = false
+	pathfinder.forget()
+	pathfinder.rebuild(town)
+	surroundings.refresh()
+	surroundings.refresh_beauty()
+	pollution.refresh()
+	_settle()
+	water.refresh()
+	leisure.refresh()
+	_production.refresh()
+
+
 func _on_terrain_changed(cell: Vector2i) -> void:
 	if town.is_clearing:
 		return
@@ -1179,6 +1197,11 @@ func _refresh_courts(is_planned: bool) -> void:
 func _on_town_changed() -> void:
 	clearing.forget()
 	_work.forget_cells()
+	# เมืองที่ยังไม่มีคน ไม่มีใครใช้เส้นทางและระบบอื่น คิดครั้งเดียวตอนคนแรกมา วางของจึงไม่ค้าง
+	if simple and villagers.is_empty():
+		_is_behind = true
+		return
+	_is_behind = false
 	pathfinder.rebuild(town)
 	for villager in villagers:
 		villager.map_changed(pathfinder)

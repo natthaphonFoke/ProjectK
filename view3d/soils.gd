@@ -69,6 +69,9 @@ var _to_water := PackedFloat32Array()
 var _to_cliff := PackedFloat32Array()
 ## จุดของลำธารที่ยังเห็นอยู่รอบแต่ละช่อง
 var _wet_cells: Dictionary[Vector2i, PackedVector2Array] = {}
+var _brook_dots := PackedByteArray()
+## ช่องที่มีของสร้างอยู่ตอน settle() ครั้งก่อน
+var _built: Dictionary[Vector2i, bool] = {}
 var _patches := FastNoiseLite.new()
 var _zones := PackedFloat32Array()
 
@@ -88,6 +91,7 @@ func _lay_all() -> void:
 		field.resize(_size.x * _size.y)
 	_find_soils(whole)
 	_find_knolls()
+	_built = {}
 	settle()
 	_paint()
 
@@ -158,8 +162,19 @@ func is_by_brook(point: Vector2, reach: float) -> bool:
 ## เมืองเปลี่ยน: ปรับเนินที่มีของมาสร้างให้ราบ และซ่อนลำธารที่ถูกทับ คืนช่องที่พื้นเปลี่ยนรูป
 func settle() -> Array[Vector2i]:
 	var built := Brooks.built_cells(_town)
+	# ดูเฉพาะเนินที่มีของมาสร้างหรือหายไปใกล้ๆ
+	var news := Rect2i()
+	for cell in built:
+		if not _built.has(cell):
+			news = news.merge(Rect2i(cell, Vector2i.ONE)) if news.has_area() else Rect2i(cell, Vector2i.ONE)
+	for cell in _built:
+		if not built.has(cell):
+			news = news.merge(Rect2i(cell, Vector2i.ONE)) if news.has_area() else Rect2i(cell, Vector2i.ONE)
+	_built = built
 	var changed: Dictionary[Vector2i, bool] = {}
 	for knoll in knolls:
+		if not news.has_area() or not Rect2(news).grow(knoll.reach + 2.0).has_point(knoll.middle):
+			continue
 		var box := Rect2i(Vector2i((knoll.middle - Vector2.ONE * knoll.reach).round()), Vector2i.ONE * ceili(knoll.reach * 2.0 + 1.0))
 		var is_used := Town.cells_in(box).any(func(cell: Vector2i) -> bool: return built.has(cell) and knoll.rise_at(cell) > 0.02)
 		if is_used != knoll.is_levelled:
@@ -167,15 +182,19 @@ func settle() -> Array[Vector2i]:
 			for cell in Town.cells_in(box):
 				if _town.world.in_bounds(cell):
 					changed[cell] = true
-	var was_covered := false
+	var covered: Array[Vector2i] = []
 	for brook in brooks:
-		if _drawn.get(brook, []) != brook.covered:
-			_drawn[brook] = brook.covered.duplicate()
-			was_covered = true
+		var before: Array = _drawn.get(brook, [])
+		if before != brook.covered:
 			for i in brook.points.size():
-				changed[Vector2i(brook.points[i].round())] = true
-	if was_covered or brook_texture == null:
-		_paint_brooks()
+				if i >= before.size() or before[i] != brook.covered[i]:
+					covered.append(Vector2i(brook.points[i].round()))
+					changed[covered[-1]] = true
+			_drawn[brook] = brook.covered.duplicate()
+	if not covered.is_empty() or brook_texture == null:
+		if brook_texture == null:
+			covered.clear()
+		_paint_brooks(covered)
 	var cells: Array[Vector2i] = []
 	cells.assign(changed.keys().filter(_town.world.in_bounds))
 	return cells
@@ -330,28 +349,50 @@ func _to_brook(point: Vector2) -> float:
 	return sqrt(best)
 
 
-## 1 กลางลำธาร ลดเป็น 0 เมื่อห่างหนึ่งช่อง
-func _paint_brooks() -> void:
+## 1 กลางลำธาร ลดเป็น 0 เมื่อห่างหนึ่งช่อง cells คือช่องที่ท่อนน้ำเปลี่ยน ว่างคือวาดทั้งแผนที่
+func _paint_brooks(cells: Array[Vector2i] = []) -> void:
 	var size := (_size + Vector2i(PAD, PAD) * 2) * DOTS
-	var dots := PackedByteArray()
-	dots.resize(size.x * size.y)
-	_wet_cells.clear()
+	var area := Rect2i(-PAD, -PAD, _size.x + PAD * 2, _size.y + PAD * 2)
+	var is_whole := cells.is_empty() or _brook_dots.is_empty()
+	if is_whole:
+		_brook_dots = PackedByteArray()
+		_brook_dots.resize(size.x * size.y)
+		_wet_cells.clear()
+	else:
+		var box := Rect2i(cells[0], Vector2i.ONE)
+		for cell in cells:
+			box = box.merge(Rect2i(cell, Vector2i.ONE))
+		area = box.grow(2).intersection(area)
+		for cell in Town.cells_in(area):
+			_wet_cells.erase(cell)
+	var clip := Rect2i((area.position + Vector2i(PAD, PAD)) * DOTS, area.size * DOTS)
+	if not is_whole:
+		for y in range(clip.position.y, clip.end.y):
+			for x in range(clip.position.x, clip.end.x):
+				_brook_dots[y * size.x + x] = 0
 	for brook in brooks:
 		for i in brook.points.size():
 			if brook.covered[i]:
 				continue
-			for cell in Neighborhoods.around(Vector2i(brook.points[i].round())):
+			var middle := Vector2i(brook.points[i].round())
+			if not area.grow(2).has_point(middle):
+				continue
+			for cell in Neighborhoods.around(middle):
+				if not area.has_point(cell):
+					continue
 				var near: PackedVector2Array = _wet_cells.get(cell, PackedVector2Array())
 				near.append(brook.points[i])
 				_wet_cells[cell] = near
 			var at := (brook.points[i] + Vector2.ONE * (0.5 + PAD)) * DOTS - Vector2.ONE * 0.5
 			var first := Vector2i((at - Vector2.ONE * DOTS).ceil())
-			for y in range(first.y, first.y + DOTS * 2):
-				for x in range(first.x, first.x + DOTS * 2):
+			var last := (first + Vector2i.ONE * DOTS * 2).min(clip.end)
+			first = first.max(clip.position)
+			for y in range(first.y, last.y):
+				for x in range(first.x, last.x):
 					var value := int(255.0 * brook.strength(i) * (1.0 - at.distance_to(Vector2(x, y)) / DOTS))
-					if value > dots[y * size.x + x]:
-						dots[y * size.x + x] = value
-	var image := Image.create_from_data(size.x, size.y, false, Image.FORMAT_L8, dots)
+					if value > _brook_dots[y * size.x + x]:
+						_brook_dots[y * size.x + x] = value
+	var image := Image.create_from_data(size.x, size.y, false, Image.FORMAT_L8, _brook_dots)
 	if brook_texture:
 		brook_texture.update(image)
 	else:

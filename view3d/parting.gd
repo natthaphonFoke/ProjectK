@@ -90,6 +90,15 @@ func _splinters(at: Vector3, amount: int, wide: float) -> void:
 	_blow(bits, at + Vector3.UP * 0.4, wide)
 
 
+## ฝุ่นกับเศษไม้ที่ไม่หายไปเอง ให้ Warmup เตรียมภาพไว้ก่อนรื้อครั้งแรก
+func show_sample() -> void:
+	_puff(Vector3.ZERO, 2, 0.1, 1.0, 0.1)
+	_splinters(Vector3.ZERO, 2, 0.1)
+	for made: CPUParticles3D in get_children():
+		made.one_shot = false
+		made.finished.disconnect(made.queue_free)
+
+
 func _blow(made: CPUParticles3D, at: Vector3, wide: float) -> void:
 	made.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	made.emission_box_extents = Vector3(wide, 0.1, wide)

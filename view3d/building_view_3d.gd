@@ -38,6 +38,7 @@ var _site_paint: Array[ShaderMaterial] = []
 var _site_height := 0.0
 var _roof := 0.0
 var _half := Vector2.ONE
+var _plot_key: Array = []
 var _crops: Array[MultiMeshInstance3D] = []
 var _drawn_ready := -1
 ## ประตูกำแพงตอนนี้ และแถบความแข็งแรงตอนถูกตี
@@ -62,6 +63,12 @@ func _init(target: Building) -> void:
 
 ## tier คือขั้นของบ้านที่ยกระดับแล้ว site คือที่ตั้งของบ้านในย่าน
 func refresh(tier := 0, site: HomeSite = null) -> void:
+	# แปลงบ้านและบ่อน้ำไม่เปลี่ยนรูป ดูใหม่เมื่อหันหน้าใหม่หรือพื้นแถวนั้นเปลี่ยนเท่านั้น
+	if building.type in BuildingTypes.PLOTS:
+		var key := [building.yaw(), BuildingModels.spot_of(building, tier, site), 0 if Grid3D.relief == null else maxi(Grid3D.relief.age_at(building.origin), Grid3D.relief.age_at(building.footprint().end))]
+		if _model and key == _plot_key:
+			return
+		_plot_key = key
 	# บ้านใหญ่แสดงครั้งเดียวจากหลังที่เป็นตัวแทน
 	visible = not building.is_merged() or building.is_block_anchor()
 	var rect := building.block if building.is_merged() else building.footprint()

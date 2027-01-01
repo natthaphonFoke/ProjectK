@@ -47,6 +47,11 @@ var _ground := ShaderMaterial.new()
 var _water := ShaderMaterial.new()
 var _chunks: Dictionary[Vector2i, MeshInstance3D] = {}
 var _flat: PlaneMesh
+## แบ่งงานหลังเมืองเปลี่ยนเป็นหลายเฟรม (settle, settle_roads, carry_on) เวลาปั้นพื้นต่อเฟรมเป็นไมโครวินาที
+const SHAPE_TIME := 2500
+var is_patient := false
+var _settling: Array[Vector2i] = []
+var _unshaped: Dictionary[Vector2i, bool] = {}
 
 
 func setup(sim: Simulation) -> void:
@@ -202,13 +207,17 @@ func _shape_around(cells: Array[Vector2i]) -> void:
 		for near in Neighborhoods.around(cell):
 			dirty[Vector2i((Vector2(near) / CHUNK).floor()) * CHUNK] = true
 	for corner in dirty:
-		_shape_chunk(corner)
+		if is_patient:
+			_unshaped[corner] = true
+		else:
+			_shape_chunk(corner)
 
 
 ## เรียกทันทีที่เมืองเปลี่ยน ก่อนวาดของชิ้นใหม่: เนินเตี้ยตรงนั้นราบลง ลำธารหลบ
 func settle() -> void:
 	if soils == null:
 		return
+	Grid3D.relief.hold_back()
 	var cells := soils.settle()
 	var has_new_walls := shores.refresh()
 	if has_new_walls:
@@ -217,12 +226,55 @@ func settle() -> void:
 	if not cells.is_empty():
 		_tell_soils()
 		Grid3D.relief.settle(cells)
-	cells.append_array(Grid3D.relief.level_roads())
-	_shape_around(cells)
 	_has_new_walls = _has_new_walls or has_new_walls
-	if cells.is_empty():
+	if is_patient:
+		_settling.append_array(cells)
 		return
-	settled.emit(cells)
+	_finish_settling(cells)
+
+
+## ครึ่งหลังของ settle() เมื่อ is_patient เรียกในเฟรมถัดไป
+func settle_roads() -> void:
+	if soils:
+		_settling.append_array(Grid3D.relief.level_roads())
+
+
+## ขั้นสุดท้าย คืนจริงเมื่อยังปรับพื้นใต้ทางไม่ครบ ต้องเรียกอีกในเฟรมหน้า
+func lay_roads() -> bool:
+	if soils == null:
+		return false
+	if Grid3D.relief.lay_roads(SHAPE_TIME):
+		return true
+	var cells := _settling
+	_settling = []
+	_show_settled(cells)
+	return false
+
+
+func _finish_settling(cells: Array[Vector2i]) -> void:
+	cells.append_array(Grid3D.relief.level_roads())
+	Grid3D.relief.lay_roads()
+	_show_settled(cells)
+
+
+func _show_settled(cells: Array[Vector2i]) -> void:
+	Grid3D.relief.show_changes()
+	_shape_around(cells)
+	if not cells.is_empty():
+		settled.emit(cells)
+
+
+## ปั้นผืนพื้นที่รออยู่จนหมดเวลาของเฟรมนี้ คืนจริงถ้าได้ปั้น
+func carry_on() -> bool:
+	if _unshaped.is_empty():
+		return false
+	var from := Time.get_ticks_usec()
+	for corner: Vector2i in _unshaped.keys():
+		_unshaped.erase(corner)
+		_shape_chunk(corner)
+		if Time.get_ticks_usec() - from > SHAPE_TIME:
+			break
+	return true
 
 
 ## เรียกเมื่อเมืองเปลี่ยน
@@ -424,7 +476,7 @@ func _paint_yards() -> void:
 			# ในรั้วเวทีเป็นทราย ไม่มีหญ้าโผล่
 			if _sim.town.is_arena_floor(cell):
 				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(_paved.get_pixelv(cell + Vector2i(PAD, PAD)).r, 1.0, 0))
-	if Look.painted:
+	if Look.painted and _has_pavers():
 		_soften_paving()
 	for yard in _sim.town.yards:
 		var spot := yard.cell + Vector2i(PAD, PAD)
@@ -446,6 +498,10 @@ func _paint_yards() -> void:
 		if building.type in BuildingTypes.PLOTS:
 			for cell in building.cells():
 				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(0, HomesteadModel.dirt_of(building), 0))
+
+
+func _has_pavers() -> bool:
+	return _sim.town.buildings.values().any(func(building: Building) -> bool: return building.type not in BuildingTypes.PLOTS)
 
 
 ## มุมลานมน ริมลานค่อยๆ จาง shader ใช้ค่านี้เลือกว่าหินแผ่นไหนยังอยู่

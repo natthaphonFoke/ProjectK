@@ -25,6 +25,10 @@ static var _materials: Dictionary[int, ShaderMaterial] = {}
 
 ## ผืนหนึ่งกว้างกี่ช่อง
 var chunk_size := 16
+## เวลาวาดต่อเฟรม (ไมโครวินาที) เมื่อ is_patient ผืนที่เหลือรอใน _waiting
+const PLANT_TIME := 2500
+var is_patient := false
+var _waiting: Dictionary[Vector2i, bool] = {}
 var _sim: Simulation
 var _dirty: Dictionary[Vector2i, bool] = {}
 var _chunks: Dictionary[Vector2i, Node3D] = {}
@@ -132,7 +136,28 @@ func reshape(cells: Array[Vector2i]) -> void:
 			if _sim.world.in_bounds(near):
 				dirty[near / chunk_size] = true
 	for chunk in dirty:
+		_ask(chunk)
+
+
+## วาดผืนนี้ใหม่ ถ้า is_patient เข้าคิวรอ carry_on()
+func _ask(chunk: Vector2i) -> void:
+	if is_patient:
+		_waiting[chunk] = true
+	else:
 		_refresh_chunk(chunk)
+
+
+## วาดผืนที่รออยู่จนหมดเวลาของเฟรมนี้ อย่างน้อยหนึ่งผืน คืนจริงถ้าได้วาด
+func carry_on() -> bool:
+	if _waiting.is_empty():
+		return false
+	var from := Time.get_ticks_usec()
+	for chunk: Vector2i in _waiting.keys():
+		_waiting.erase(chunk)
+		_refresh_chunk(chunk)
+		if Time.get_ticks_usec() - from > PLANT_TIME:
+			break
+	return true
 
 
 ## ช่องที่มีถนน อาคาร หรือลานกองไฟ
@@ -176,7 +201,7 @@ func _refresh_changed(before: Dictionary[Vector2i, bool], after: Dictionary[Vect
 		if not before.has(cell):
 			dirty[cell / chunk_size] = true
 	for chunk in dirty:
-		_refresh_chunk(chunk)
+		_ask(chunk)
 
 
 ## หลายช่องเปลี่ยนพร้อมกันตอนระบายต้นไม้ วาดแต่ละผืนใหม่ครั้งเดียวต่อเฟรม
@@ -190,7 +215,7 @@ func _refresh_dirty() -> void:
 	var chunks := _dirty.keys()
 	_dirty.clear()
 	for chunk: Vector2i in chunks:
-		_refresh_chunk(chunk)
+		_ask(chunk)
 
 
 func _refresh_chunk(chunk: Vector2i) -> void:

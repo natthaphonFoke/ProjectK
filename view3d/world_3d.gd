@@ -235,24 +235,29 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 		_ground.things.append(_courts.feet)
 	_ground.show_feet()
 	add_child(_parting)
+	if sim.simple and Look.painted:
+		var warmup := Warmup.new()
+		add_child(warmup)
+		warmup.setup(sim.town, camera, [_ghost_overlay, _doom_overlay] as Array[Material])
 	_wild = nature
+	_wild.is_patient = true
 	sim.town.taken_away.connect(_see_off)
 	# เนินเตี้ยราบลงก่อนที่อาคารจะวางตัว แล้วค่อยวาดของรอบๆ ใหม่
-	sim.town.changed.connect(_ground.settle)
+	# ทำเฟรมละอย่าง คลิกวางของจึงไม่ค้าง
+	_ground.is_patient = true
 	_ground.settled.connect(_reset_around.bind(nature))
-	sim.town.changed.connect(_sync_buildings.bind(true))
-	var chores: Array[Callable] = [_props.refresh, _streets.refresh, _bridges.refresh, _ground.refresh, _ground.show_feet, nature.refresh]
+	sim.town.changed.connect(_play_change)
+	var chores: Array[Callable] = [_ground.settle, _ground.settle_roads, _lay_roads, _sync_buildings.bind(true), _show_road_plan, _props.refresh, _streets.refresh, _bridges.refresh, _ground.refresh, _ground.show_feet, nature.refresh]
 	if Look.painted:
 		chores.append(_water_plants.refresh)
 		chores.append(_cliffs.refresh)
 	if _courts:
-		chores.push_front(_courts.refresh)
+		chores.insert(5, _courts.refresh)
 	if _nature:
 		chores.append(func() -> void: _nature.take_sides(_props.furnished))
 	sim.town.changed.connect(func() -> void:
-		for chore in chores:
-			if chore not in _chores:
-				_chores.append(chore))
+		# ของที่ค้างอยู่ทำใหม่ตามลำดับเดิม พื้นมาก่อนบ้านเสมอ
+		_chores.assign(chores + _chores.filter(func(chore: Callable) -> bool: return chore not in chores)))
 	# เปลี่ยนฤดู ไร่เปลี่ยนพืช วาดเฉพาะพื้นแปลงและต้นพืช
 	sim.town.crops.changed.connect(func() -> void:
 		for chore: Callable in [_ground.refresh, chores[-1]] if _nature else [_ground.refresh]:
@@ -284,7 +289,6 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	add_child(sculpt)
 	sculpt.setup(sim, build)
 	build.preview_changed.connect(_show_preview)
-	sim.town.changed.connect(_show_road_plan)
 	_show_road_plan()
 	var fire := FireView.new()
 	add_child(fire)
@@ -297,10 +301,18 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 
 ## เนินเตี้ยหรือลำธารตรงนี้เปลี่ยน ต้นไม้ หญ้า และน้ำวาดใหม่
 func _reset_around(cells: Array[Vector2i], nature: NatureView) -> void:
-	_chores.push_front(nature.reshape.bind(cells))
+	_brooks.touch(cells)
+	_bridges.touch(cells)
+	nature.reshape(cells)
 	for chore: Callable in [_brooks.reshape, _streets.reshape, _bridges.reshape, _critters.reshape, _ruins.reshape]:
 		if chore not in _chores:
 			_chores.append(chore)
+
+
+## ปรับพื้นใต้ทางทีละส่วนจนครบ บ้านที่จะวางรออยู่ถัดไปในคิว
+func _lay_roads() -> void:
+	if _ground.lay_roads():
+		_chores.push_front(_lay_roads)
 
 
 ## พื้นเปลี่ยนรูปทันที ของที่เหลือวาดใหม่เฟรมละอย่าง ฝุ่นช่วยบังระหว่างนั้น
@@ -309,6 +321,8 @@ func _reshape_land(cells: Array[Vector2i], nature: NatureView) -> void:
 	_pop.before(shaped)
 	var is_wet := _pop.touches_water(shaped)
 	cells = _ground.reshape(cells, is_wet)
+	_brooks.touch(cells)
+	_bridges.touch(cells)
 	_pop.after(shaped)
 	if Look.painted:
 		var chores: Array[Callable] = [_cliffs.reshape, _brooks.reshape, _bridges.reshape, _critters.reshape, _wildlife.reshape, _ruins.reshape]
@@ -317,7 +331,7 @@ func _reshape_land(cells: Array[Vector2i], nature: NatureView) -> void:
 		for chore in chores:
 			if chore not in _chores:
 				_chores.append(chore)
-	_chores.push_front(nature.reshape.bind(cells))
+	nature.reshape(cells)
 	_sounds.event(&"build")
 
 
@@ -656,8 +670,13 @@ func show_villagers(fraction: float, delta: float) -> void:
 		_show_lots()
 	if not _late.is_empty():
 		_raise_late()
-	elif not _chores.is_empty():
+	elif not _chores.is_empty() and _chores[0] in [_ground.settle, _ground.settle_roads, _lay_roads]:
 		_chores.pop_front().call()
+	elif not _ground.carry_on() and not _wild.carry_on():
+		if not _chores.is_empty():
+			_chores.pop_front().call()
+		else:
+			_bridges.carry_on()
 	for view in _villagers:
 		# ดูทั้งเท้าและหัว คนที่ขอบจอล่างอาจเห็นแค่หัว
 		view.show_at(fraction, delta, camera.is_position_in_frustum(view.position) or camera.is_position_in_frustum(view.position + HEAD))
@@ -844,8 +863,6 @@ func _remove_villager(villager: Villager) -> void:
 
 
 func _sync_buildings(animate: bool) -> void:
-	if animate:
-		_play_change()
 	for id: int in _buildings.keys():
 		if not _sim.town.buildings.has(id):
 			_buildings[id].queue_free()

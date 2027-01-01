@@ -129,11 +129,18 @@ static func _flight(points: PackedVector2Array, heights: PackedFloat32Array, way
 ## is_open(จุด) คือกลางลาน ขั้นกว้างจนต่อกับทางข้างๆ
 static func build(flights: Array[Flight], is_open: Callable) -> ArrayMesh:
 	var work := Carpentry.new()
+	raise(work, flights, is_open)
+	return null if work.is_empty() else work.mesh()
+
+
+## ทำทีละขั้น มี clock จะหยุดรอเมื่อหมดเวลาของเฟรม
+static func raise(work: Carpentry, flights: Array[Flight], is_open: Callable, clock: WorkClock = null) -> void:
 	for flight in flights:
 		work.rng.seed = hash(flight.points[0])
 		for k in flight.tops.size():
+			if clock and clock.is_over():
+				await clock.went_on
 			_step(work, flight, k, is_open)
-	return null if work.is_empty() else work.mesh()
 
 
 static func _step(work: Carpentry, flight: Flight, k: int, is_open: Callable) -> void:

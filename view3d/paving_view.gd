@@ -23,6 +23,14 @@ var _patches: Dictionary[String, MeshInstance3D] = {}
 var _flights: Dictionary[String, Array] = {}
 ## ผืนที่แต่ละเส้นอยู่
 var _patch_at: Dictionary[RoadLine, MeshInstance3D] = {}
+## เวลาปูต่อเฟรม (ไมโครวินาที) เมื่อ is_patient ที่เหลือรอใน _jobs
+const PAVE_TIME := 4000
+var is_patient := false
+var _jobs: Array[Array] = []
+## ผืนที่กำลังปูค้างข้ามเฟรม
+var _running := ""
+var _clock := WorkClock.new()
+var _wanted: Dictionary[String, bool] = {}
 var _grid_lines: Array[RoadLine] = []
 var _grid_key := 0
 ## ช่องของทางไม้
@@ -46,6 +54,7 @@ func clear() -> void:
 
 ## เรียกเมื่อเมืองเปลี่ยน ปูใหม่เฉพาะผืนที่เส้น ของข้างๆ หรือทางที่ทับเปลี่ยน
 func refresh() -> void:
+	_jobs.clear()
 	var all := _old_lines() + _sim.town.lines
 	var wanted: Dictionary[String, bool] = {}
 	_patch_at.clear()
@@ -65,9 +74,7 @@ func refresh() -> void:
 		var group: Array[RoadLine] = [line]
 		var key := str(_name_of(line), over.map(_name_of), _blocks_in(line.box, group), _ground_under(line.points))
 		wanted[key] = true
-		if not _patches.has(key):
-			_patches[key] = _pave(PathArea.new(group, over))
-		_patch_at[line] = _patches[key]
+		_order(key, line, func(_c: WorkClock) -> MeshInstance3D: return _pave(PathArea.new(group, over)))
 	var boards := _boards
 	if not covered.is_empty():
 		boards = _boards.duplicate()
@@ -76,10 +83,52 @@ func refresh() -> void:
 	for piece in Boardwalk.pieces_of(boards, _sim.town.road_shape(), _sim.town.has_road):
 		var key := "boards %d %d" % [piece.key(), hash(piece.lays.map(func(lay: Array) -> int: return _ground_under(lay[0])))]
 		wanted[key] = true
-		if not _patches.has(key):
-			_patches[key] = _show(Boardwalk.build(piece))
+		_order(key, null, func(_c: WorkClock) -> MeshInstance3D: return _show(Boardwalk.build(piece)))
+	_wanted = wanted
+	if not is_patient:
+		while carry_on():
+			pass
+	elif _jobs.is_empty() and not _running:
+		_clear_old()
+
+
+## ผืนที่ยังไม่มีเข้าคิวไว้ ผืนที่มีแล้วใช้ของเดิม
+func _order(key: String, line: RoadLine, make: Callable) -> void:
+	if not _patches.has(key):
+		if key != _running:
+			_jobs.append([key, line, make])
+	elif line:
+		_patch_at[line] = _patches[key]
+
+
+## ปูผืนที่รออยู่จนหมดเวลาของเฟรมนี้ ผืนเดิมอยู่จนกว่าผืนใหม่จะครบ คืนจริงเมื่อยังเหลือ
+func carry_on() -> bool:
+	if _jobs.is_empty() and not _running:
+		return false
+	var clock := _clock if is_patient else null
+	if clock:
+		clock.give(PAVE_TIME)
+	if _running:
+		clock.went_on.emit()
+	while not _running and not _jobs.is_empty() and not (clock and clock.is_over()):
+		_do(_jobs.pop_front(), clock)
+	if _jobs.is_empty() and not _running:
+		_clear_old()
+	return not _jobs.is_empty() or _running != ""
+
+
+func _do(job: Array, clock: WorkClock) -> void:
+	_running = job[0]
+	if not _patches.has(job[0]):
+		_patches[job[0]] = await (job[2] as Callable).call(clock)
+	_running = ""
+	if job[1]:
+		_patch_at[job[1]] = _patches[job[0]]
+
+
+func _clear_old() -> void:
 	for key: String in _patches.keys():
-		if not wanted.has(key):
+		if not _wanted.has(key):
 			if _patches[key]:
 				_patches[key].queue_free()
 			_patches.erase(key)
@@ -110,12 +159,11 @@ func _refresh_dirt(line: RoadLine, all: Array[RoadLine], wanted: Dictionary[Stri
 	var group: Array[RoadLine] = [line]
 	var key := str("dirt ", _name_of(line), near.map(_name_of), _blocks_in(line.box, group), _ground_under(line.points))
 	wanted[key] = true
-	if not _patches.has(key):
+	_order(key, line, func(clock: WorkClock) -> MeshInstance3D:
 		var flights := PathStairs.flights_of(DirtTurf.core(line, line in _grid_lines).points)
 		if flights:
 			_flights[key] = flights
-		_patches[key] = _pave_dirt(line, near, flights)
-	_patch_at[line] = _patches[key]
+		return await _pave_dirt(line, near, flights, clock))
 
 
 ## ทางหินวาดบนพื้นทั้งหมด (StreetPaint) ที่ปั้นมีแต่บันไดหิน ทางเท้าสองข้างขึ้นเป็นขั้นไปด้วยกัน
@@ -123,23 +171,23 @@ func _refresh_street(line: RoadLine, wanted: Dictionary[String, bool]) -> void:
 	var group: Array[RoadLine] = [line]
 	var key := str("street ", _name_of(line), _blocks_in(line.box, group), _ground_under(line.points))
 	wanted[key] = true
-	if not _patches.has(key):
+	_order(key, line, func(_c: WorkClock) -> MeshInstance3D:
 		var flights := PathStairs.flights_of(line.points)
 		if flights:
 			_flights[key] = flights
 		var patch := _show(PathStairs.treads(flights))
 		if patch:
 			patch.material_override = Look.street_steps()
-		_patches[key] = patch
-	_patch_at[line] = _patches[key]
+		return patch)
 
 
-func _pave_dirt(line: RoadLine, near: Array[RoadLine], flights: Array[PathStairs.Flight]) -> MeshInstance3D:
+func _pave_dirt(line: RoadLine, near: Array[RoadLine], flights: Array[PathStairs.Flight], clock: WorkClock) -> MeshInstance3D:
 	var dirt: Array[RoadLine] = []
 	var rest: Array[RoadLine] = []
 	for other in near:
 		(dirt if _is_dirt(other) else rest).append(DirtTurf.core(other, other in _grid_lines))
 	var turf := DirtTurf.new(DirtTurf.core(line, line in _grid_lines), dirt, rest, func(spot: Vector2) -> bool: return _is_joint(spot) or _is_blocked(spot), _is_square, func(spot: Vector2) -> bool: return flights.any(func(flight: PathStairs.Flight) -> bool: return flight.is_near(spot)))
+	await turf.grow(clock)
 	var patch := _show(turf.mesh())
 	if patch == null:
 		return null
@@ -164,10 +212,11 @@ func _pave_dirt(line: RoadLine, near: Array[RoadLine], flights: Array[PathStairs
 		blades.visibility_range_end = BLADES_SEEN
 		WaterMirror.hide_from(blades)
 		patch.add_child(blades)
-	var steps := PathStairs.build(flights, _is_square)
-	if steps:
+	var work := Carpentry.new()
+	await PathStairs.raise(work, flights, _is_square, clock)
+	if not work.is_empty():
 		var stairs := MeshInstance3D.new()
-		stairs.mesh = steps
+		stairs.mesh = work.mesh()
 		stairs.material_override = BuildingModels.thing_material()
 		stairs.visibility_range_end = SEEN
 		WaterMirror.hide_from(stairs)

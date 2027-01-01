@@ -51,6 +51,8 @@ const BEACH_FROM := Vector2(2.2, 0.7)
 const BED_EVEN := 8
 const BED_STEEP := 0.72
 const BED_ROUNDS := 90
+## ทางที่ห่างจากที่เปลี่ยนเกินนี้ (ช่อง) คงความสูงเดิม ไกลพอให้ทางขึ้นที่สูงสุดลาดลงได้หมด
+const BED_REACH := 24
 const BED_EDGE := Vector2(0.10, 0.46)
 ## ดินหัวสะพานต่ำกว่าพื้นไม้เท่านี้ ไม้จึงไม่จมดิน
 const UNDER_DECK := 0.05
@@ -62,6 +64,11 @@ var top := 0.0
 var age := 0
 var _ages: Dictionary[Vector2i, int] = {}
 var texture: ImageTexture
+## ภาพของความสูงทั้งแผนที่ และมีอะไรเปลี่ยนตั้งแต่ส่งครั้งก่อนไหม
+var _shown: Image
+var _has_news := false
+var _has_crags := false
+var _holds_back := false
 var _town: Town
 var _size: Vector2i
 var _across: int
@@ -96,6 +103,11 @@ var _lots: Dictionary[Vector2i, float] = {}
 var _beds: Dictionary[Vector2i, float] = {}
 var _land := PackedFloat32Array()
 var _beds_key := 0
+## กรอบของช่องที่พื้นหรือทางเปลี่ยนตั้งแต่คิดพื้นใต้ทางครั้งก่อน
+var _unbedded := Rect2i()
+var _is_bedding := false
+## กรอบที่ยังไม่ได้ปรับพื้นใต้ทาง
+var _unlaid: Array[Rect2i] = []
 var _crags_shown := PackedByteArray()
 ## ลอนที่ปรับใต้อาคารแล้ว บวกอยู่บน _bare
 var _swell := PackedFloat32Array()
@@ -178,11 +190,25 @@ func level_roads() -> Array[Vector2i]:
 		return changed
 	# เกมที่มีแต่ทาง พื้นใต้สะพานเสมอกันทั้งช่อง ตลิ่งข้างๆ จึงไม่เกยแผ่นไม้
 	var roads: Array[Vector2i] = _town.road_cells().filter(func(cell: Vector2i) -> bool: return _town.is_simple or not _town.is_water(cell))
-	var key := hash([roads, age])
-	if key == _beds_key:
+	if hash(roads) == _beds_key and not _unbedded.has_area():
 		return changed
 	var before := _beds
-	_beds = _find_beds(roads)
+	# ทางที่อยู่ไกลจากที่เปลี่ยนคงเดิม เมืองใหญ่จึงไม่ช้าลง
+	for cell in roads:
+		if not before.has(cell):
+			_unbedded = _unbedded.merge(Rect2i(cell, Vector2i.ONE)) if _unbedded.has_area() else Rect2i(cell, Vector2i.ONE)
+	var is_road: Dictionary[Vector2i, bool] = {}
+	for cell in roads:
+		is_road[cell] = true
+	for cell in before:
+		if not is_road.has(cell):
+			_unbedded = _unbedded.merge(Rect2i(cell, Vector2i.ONE)) if _unbedded.has_area() else Rect2i(cell, Vector2i.ONE)
+	var area := _unbedded.grow(BED_REACH)
+	_unbedded = Rect2i()
+	_beds = _find_beds(roads.filter(area.has_point), before)
+	for cell in roads:
+		if not area.has_point(cell):
+			_beds[cell] = before[cell]
 	for cell in before.merged(_beds):
 		if not _beds.has(cell) or absf(before.get(cell, INF) - _beds[cell]) > 0.02:
 			changed.append(cell)
@@ -200,9 +226,25 @@ func level_roads() -> Array[Vector2i]:
 			if box not in boxes:
 				boxes.append(box)
 		for box in boxes:
-			settle([box.position, box.end - Vector2i.ONE] as Array[Vector2i])
-	_beds_key = hash([roads, age])
+			if box not in _unlaid:
+				_unlaid.append(box)
+		if not _holds_back:
+			lay_roads()
+	_beds_key = hash(roads)
 	return changed
+
+
+## ปรับพื้นใต้ทางของกรอบที่รออยู่ most คือเวลาที่ให้ (ไมโครวินาที) 0 คือทำจนหมด คืนจริงเมื่อยังเหลือ
+func lay_roads(most := 0) -> bool:
+	var from := Time.get_ticks_usec()
+	_is_bedding = true
+	while not _unlaid.is_empty():
+		var box: Rect2i = _unlaid.pop_back()
+		settle([box.position, box.end - Vector2i.ONE] as Array[Vector2i])
+		if most > 0 and Time.get_ticks_usec() - from > most:
+			break
+	_is_bedding = false
+	return not _unlaid.is_empty()
 
 
 ## พื้นสะพานเหนือช่องน้ำนี้สูงเท่าไร ท้องน้ำริมหาดยุบลงแต่สะพานไม่ยุบตาม
@@ -223,7 +265,8 @@ func _above_water(cell: Vector2i) -> float:
 	return least
 
 
-func _find_beds(roads: Array[Vector2i]) -> Dictionary[Vector2i, float]:
+## known คือความสูงที่คิดไว้แล้วของทางนอก roads ทางที่ต่อกับมันต้องเสมอกัน
+func _find_beds(roads: Array[Vector2i], known: Dictionary[Vector2i, float] = {}) -> Dictionary[Vector2i, float]:
 	var high: Dictionary[Vector2i, float] = {}
 	var held: Dictionary[Vector2i, bool] = {}
 	var least: Dictionary[Vector2i, float] = {}
@@ -251,6 +294,12 @@ func _find_beds(roads: Array[Vector2i]) -> Dictionary[Vector2i, float]:
 			high[cell] = maxf(high[cell], least[cell])
 		for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
 			if high.has(cell + step):
+				pairs.append([cell, cell + step])
+	for cell in roads:
+		for step in Town.NEIGHBORS:
+			if known.has(cell + step) and not high.has(cell + step) and _town.has_road(cell + step):
+				high[cell + step] = known[cell + step]
+				held[cell + step] = true
 				pairs.append([cell, cell + step])
 	for i in BED_EVEN:
 		var sums: Dictionary[Vector2i, Vector2] = {}
@@ -336,7 +385,7 @@ func _lay_beds(box: Rect2i) -> void:
 				is_rock = true
 				_crags_shown[index * 2] = int(_crags[index * 2] * (1.0 - much))
 	if is_rock:
-		_tell_crags()
+		_has_crags = true
 
 
 ## เรียกเมื่อแนวไม้กั้นน้ำเปลี่ยน หลังแนวไม้พื้นราบ ที่เหลือเป็นหาด คืนช่องที่พื้นเปลี่ยน
@@ -683,6 +732,9 @@ func settle(cells: Array[Vector2i] = []) -> void:
 			box = box.expand(cell)
 		box = Rect2i((box.position - Vector2i.ONE) * STEPS, (box.size + Vector2i.ONE * 3) * STEPS).intersection(whole)
 	_grow_old(box)
+	if not _is_bedding:
+		var land := Rect2i(box.position / STEPS, box.size / STEPS + Vector2i.ONE)
+		_unbedded = _unbedded.merge(land) if _unbedded.has_area() else land
 	if box == whole:
 		_heights = _bare.duplicate()
 	else:
@@ -701,12 +753,45 @@ func settle(cells: Array[Vector2i] = []) -> void:
 	for y in range(box.position.y, box.end.y):
 		for x in range(box.position.x, box.end.x):
 			top = maxf(top, _heights[y * _across + x])
-	var image := Image.create_from_data(_across, _size.y * STEPS + 1, false, Image.FORMAT_RF, _heights.to_byte_array())
-	image.convert(Image.FORMAT_RH)
-	if texture:
-		texture.update(image)
+	_draw_heights(box)
+	if not _holds_back:
+		show_changes()
+
+
+## เขียนความสูงใน box ลงภาพ ที่เหลือของภาพคงเดิม
+func _draw_heights(box: Rect2i) -> void:
+	if _shown == null:
+		_shown = Image.create_empty(_across, _size.y * STEPS + 1, false, Image.FORMAT_RH)
+	var rows := _heights
+	if box.size.x < _across:
+		rows = PackedFloat32Array()
+		for y in range(box.position.y, box.end.y):
+			rows.append_array(_heights.slice(y * _across + box.position.x, y * _across + box.end.x))
 	else:
-		texture = ImageTexture.create_from_image(image)
+		box = Rect2i(0, 0, _across, _size.y * STEPS + 1)
+	var part := Image.create_from_data(box.size.x, box.size.y, false, Image.FORMAT_RF, rows.to_byte_array())
+	part.convert(Image.FORMAT_RH)
+	_shown.blit_rect(part, Rect2i(Vector2i.ZERO, box.size), box.position)
+	_has_news = true
+
+
+## ส่งภาพที่เปลี่ยนให้การ์ดจอครั้งเดียว hold_back() ไว้ก่อนเมื่อจะปรับพื้นหลายที่ติดกัน
+func show_changes() -> void:
+	_holds_back = false
+	if _has_crags:
+		_has_crags = false
+		_tell_crags()
+	if not _has_news:
+		return
+	_has_news = false
+	if texture:
+		texture.update(_shown)
+	else:
+		texture = ImageTexture.create_from_image(_shown)
+
+
+func hold_back() -> void:
+	_holds_back = true
 
 
 ## box หน่วยเป็นจุดของตาราง เผื่อขอบไว้หนึ่งช่องเพราะช่องข้างๆ ใช้จุดร่วมกัน

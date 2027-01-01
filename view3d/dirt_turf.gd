@@ -46,6 +46,8 @@ static var _clump: ArrayMesh
 
 ## ตำแหน่งของกอหญ้าทุกกอ ตามรูปแบบของ MultiMesh.buffer
 var clumps := PackedFloat32Array()
+## สิ่งที่จะปลูก ว่างเมื่อปลูกแล้ว
+var _plan: Array = []
 var _rng := RandomNumberGenerator.new()
 var _spots := PackedVector3Array()
 var _normals := PackedVector3Array()
@@ -75,17 +77,33 @@ static func _is_turn_end(point: Vector2) -> bool:
 ## is_blocked(จุด) คือของที่ขวาง is_square(จุด) คือกลางลานที่ดินเต็ม is_stairs(จุด) คือบนบันได
 func _init(line: RoadLine, dirt: Array[RoadLine], rest: Array[RoadLine], is_blocked: Callable, is_square: Callable, is_stairs := func(_spot: Vector2) -> bool: return false) -> void:
 	_rng.seed = hash(line.points[0])
+	_plan = [line, dirt, rest, is_blocked, is_square, is_stairs]
+
+
+## ปลูกทั้งหมด มี clock จะหยุดรอเมื่อหมดเวลาของเฟรม
+func grow(clock: WorkClock = null) -> void:
+	var line: RoadLine = _plan[0]
+	var dirt: Array[RoadLine] = _plan[1]
+	var rest: Array[RoadLine] = _plan[2]
+	var is_blocked: Callable = _plan[3]
+	var is_square: Callable = _plan[4]
+	var is_stairs: Callable = _plan[5]
+	_plan = []
 	var around := PathArea.new(dirt, rest)
-	for rim in _rims(line, around, is_blocked, is_square):
-		_lay_rim(rim)
-	_lay_middle(line, dirt + rest, func(spot: Vector2) -> bool: return is_stairs.call(spot) or is_blocked.call(spot), is_square)
+	for rim: EdgeRun in await _rims(line, around, is_blocked, is_square, clock):
+		await _lay_rim(rim, clock)
+	await _lay_middle(line, dirt + rest, func(spot: Vector2) -> bool: return is_stairs.call(spot) or is_blocked.call(spot), is_square, clock)
+	for i in _spots.size():
+		if clock and i % 32 == 0 and clock.is_over():
+			await clock.went_on
+		_spots[i].y += Grid3D.height_at(Vector2(_spots[i].x, _spots[i].z) / Grid3D.CELL)
 
 
 func mesh() -> ArrayMesh:
+	if _plan:
+		grow()
 	if _index.is_empty():
 		return null
-	for i in _spots.size():
-		_spots[i].y += Grid3D.height_at(Vector2(_spots[i].x, _spots[i].z) / Grid3D.CELL)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _spots
@@ -99,6 +117,8 @@ func mesh() -> ArrayMesh:
 
 ## กอหญ้าทั้งหมดเป็นชิ้นเดียว null ถ้าไม่มีสักกอ
 func blades() -> MultiMesh:
+	if _plan:
+		grow()
 	if clumps.is_empty():
 		return null
 	var many := MultiMesh.new()
@@ -163,7 +183,7 @@ static func _wild(at: Vector2) -> float:
 
 
 ## ขอบของเนื้อดินเส้นนี้ เว้นที่เนื้อดินต่อกับทางอื่น และที่มีของขวาง
-static func _rims(line: RoadLine, around: PathArea, is_blocked: Callable, is_square: Callable) -> Array[EdgeRun]:
+static func _rims(line: RoadLine, around: PathArea, is_blocked: Callable, is_square: Callable, clock: WorkClock) -> Array[EdgeRun]:
 	var found: Array[EdgeRun] = []
 	var half := line.width / 2.0 - RIM_IN
 	for loop: PackedVector2Array in Geometry2D.offset_polyline(line.points, half, Geometry2D.JOIN_ROUND, Geometry2D.END_ROUND):
@@ -178,6 +198,8 @@ static func _rims(line: RoadLine, around: PathArea, is_blocked: Callable, is_squ
 		# 0 มีขอบ 1 เนื้อดินต่อกัน 2 ของขวางหรือทางแบบอื่น
 		var cuts := PackedByteArray()
 		for point in ring:
+			if clock and clock.is_over():
+				await clock.went_on
 			cuts.append(1 if around.has(point, -RIM_IN - 0.005) or is_square.call(point) else 2 if around.is_covered(point, -0.10) or is_blocked.call(point) else 0)
 		var count := ring.size()
 		var start := 0
@@ -208,7 +230,7 @@ static func _rims(line: RoadLine, around: PathArea, is_blocked: Callable, is_squ
 	return found
 
 
-func _lay_rim(rim: EdgeRun) -> void:
+func _lay_rim(rim: EdgeRun, clock: WorkClock) -> void:
 	var count := rim.points.size()
 	var gap := rim.points[0].distance_to(rim.points[1])
 	var start := _spots.size()
@@ -218,6 +240,8 @@ func _lay_rim(rim: EdgeRun) -> void:
 	var wide := LIP_PARTS.size()
 	var is_ring := rim.points[0].is_equal_approx(rim.points[-1])
 	for i in count:
+		if clock and clock.is_over():
+			await clock.went_on
 		var at := rim.points[i]
 		var ahead := rim.points[(i + 2) % (count - 1)] if is_ring else rim.points[mini(i + 2, count - 1)]
 		var behind := rim.points[posmod(i - 2, count - 1)] if is_ring else rim.points[maxi(i - 2, 0)]
@@ -240,6 +264,8 @@ func _lay_rim(rim: EdgeRun) -> void:
 	_weave(start, count, wide)
 	var long := gap * (count - 1)
 	for n in int(long * LIP_CLUMPS):
+		if clock and clock.is_over():
+			await clock.went_on
 		var i := _rng.randi_range(0, count - 1)
 		var part := pow(_rng.randf(), 1.9) * 0.85
 		var out := outs[i]
@@ -260,7 +286,7 @@ static func _bulge(part: float) -> float:
 	return pow(part / 0.16, 0.6) if part < 0.16 else 0.5 + 0.5 * cos((part - 0.16) / 0.84 * PI)
 
 
-func _lay_middle(line: RoadLine, others: Array[RoadLine], is_blocked: Callable, is_square: Callable) -> void:
+func _lay_middle(line: RoadLine, others: Array[RoadLine], is_blocked: Callable, is_square: Callable, clock: WorkClock) -> void:
 	var points := RoadLine.even(line.points, STEP)
 	var count := points.size()
 	if count < 3:
@@ -276,6 +302,8 @@ func _lay_middle(line: RoadLine, others: Array[RoadLine], is_blocked: Callable, 
 	var clear := PackedFloat32Array()
 	var far := 9.0 if is_ring else 0.0
 	for i in count:
+		if clock and clock.is_over():
+			await clock.went_on
 		far = 0.0 if crowd.has(points[i]) or is_blocked.call(points[i]) or is_square.call(points[i]) else far + gap
 		clear.append(far)
 	far = 9.0 if is_ring else 0.0
@@ -287,6 +315,8 @@ func _lay_middle(line: RoadLine, others: Array[RoadLine], is_blocked: Callable, 
 	var halves := PackedFloat32Array()
 	var sides := PackedVector2Array()
 	for i in count:
+		if clock and clock.is_over():
+			await clock.went_on
 		var at := points[i]
 		var side := (points[mini(i + 2, count - 1)] - points[maxi(i - 2, 0)]).orthogonal().normalized()
 		# บางช่วงยาวต่อเนื่อง บางช่วงขาดหาย
@@ -304,6 +334,8 @@ func _lay_middle(line: RoadLine, others: Array[RoadLine], is_blocked: Callable, 
 			_colors.append(Color(clampf(0.3 + 0.9 * up / MIDDLE_HIGH, 0.0, 1.0), 0.5, 1.0))
 	_weave(start, count, wide, halves)
 	for n in int(gap * (count - 1) * MIDDLE_CLUMPS):
+		if clock and clock.is_over():
+			await clock.went_on
 		var i := _rng.randi_range(0, count - 1)
 		if _rng.randf() > halves[i] / 0.14:
 			continue

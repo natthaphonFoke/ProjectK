@@ -34,6 +34,8 @@ var _spans: Dictionary[RoadLine, MeshInstance3D] = {}
 var _grid_planks: MeshInstance3D
 var _others: Array[RoadLine] = []
 var _paving := PavingView.new()
+## กรอบของช่องที่พื้นเปลี่ยนความสูงตั้งแต่วาดครั้งก่อน ว่างคือทั้งแผนที่
+var _touched := Rect2i()
 ## เรือของเส้นที่กำลังสร้าง [ชิ้น, ที่จอด]
 var _boats: Array = []
 
@@ -64,17 +66,34 @@ func setup(sim: Simulation) -> void:
 	add_child(_paving, false, Node.INTERNAL_MODE_BACK)
 	_paving.setup(sim)
 	refresh()
+	_paving.is_patient = true
 
 
 ## พื้นใต้ทางเปลี่ยนความสูง สร้างสะพาน ขอบไม้ และทางเดินไม้ใหม่ทั้งหมด
+## บอกช่องที่เปลี่ยนผ่าน touch() ไว้ก่อน จะสร้างใหม่เฉพาะสะพานแถวนั้น ขอบทางดูเองจากความสูงของพื้น (PavingView)
 func reshape() -> void:
-	for span: MeshInstance3D in _bridges.values():
-		if span:
-			span.queue_free()
-	_bridges.clear()
-	_others.clear()
-	_paving.clear()
+	for line: RoadLine in _bridges.keys():
+		if _touched.has_area() and not line.box.intersects(Rect2(_touched)):
+			continue
+		if _bridges[line]:
+			_bridges[line].queue_free()
+		_bridges.erase(line)
+		_others.erase(line)
+	if not _touched.has_area():
+		_paving.clear()
+	_touched = Rect2i()
 	refresh()
+
+
+func touch(cells: Array[Vector2i]) -> void:
+	for cell in cells:
+		var near := Rect2i(cell, Vector2i.ONE).grow(2)
+		_touched = _touched.merge(near) if _touched.has_area() else near
+
+
+## ขอบทางที่ยังปูไม่เสร็จ ปูต่ออีกนิด คืนจริงเมื่อยังเหลือ
+func carry_on() -> bool:
+	return _paving.carry_on()
 
 
 ## ทางไม้ตรงช่องเหล่านี้กำลังจะเปลี่ยนเป็นทางแบบอื่น ซ่อนไว้ก่อน

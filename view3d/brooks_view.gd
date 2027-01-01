@@ -15,6 +15,11 @@ const SEEN := 170.0
 
 var _sim: Simulation
 var _soils: Soils
+## ที่เก็บชิ้นของแต่ละสาย และท่อนที่ถูกทับตอนวาด
+var _holders: Dictionary[Brooks.Brook, Node3D] = {}
+var _covers: Dictionary[Brooks.Brook, Array] = {}
+## ช่องที่พื้นเปลี่ยนตั้งแต่วาดครั้งก่อน ว่างคือวาดทุกสาย
+var _touched: Dictionary[Vector2i, bool] = {}
 
 
 func setup(sim: Simulation, soils: Soils) -> void:
@@ -38,9 +43,39 @@ static func fall_of(brook: Brooks.Brook) -> int:
 
 
 ## วาดใหม่ทั้งหมด ใช้ตอนเริ่ม เมื่อผู้เล่นปรับที่ดิน และเมื่อมีของมาทับลำธาร
+## บอกช่องที่เปลี่ยนผ่าน touch() ไว้ก่อน จะวาดใหม่เฉพาะสายที่ผ่านแถวนั้นหรือถูกทับเพิ่ม
 func reshape() -> void:
-	for child in get_children():
-		child.queue_free()
+	for brook: Brooks.Brook in _holders.keys():
+		if brook not in _soils.brooks:
+			_holders[brook].queue_free()
+			_holders.erase(brook)
+			_covers.erase(brook)
+	for brook in _soils.brooks:
+		if _holders.has(brook) and not _touched.is_empty() and _covers[brook] == brook.covered and not _is_touched(brook):
+			continue
+		if _holders.has(brook):
+			_holders[brook].queue_free()
+		var holder := Node3D.new()
+		add_child(holder)
+		_holders[brook] = holder
+		_covers[brook] = brook.covered.duplicate()
+		_draw(brook, holder)
+	_touched.clear()
+
+
+func touch(cells: Array[Vector2i]) -> void:
+	for cell in cells:
+		_touched[cell] = true
+
+
+func _is_touched(brook: Brooks.Brook) -> bool:
+	for point in brook.points:
+		if _touched.has(Vector2i(point.round())):
+			return true
+	return false
+
+
+func _draw(brook: Brooks.Brook, holder: Node3D) -> void:
 	var water := SurfaceTool.new()
 	water.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var falls := SurfaceTool.new()
@@ -48,32 +83,30 @@ func reshape() -> void:
 	var has_falls := false
 	var stones: Dictionary[StringName, Array] = {}
 	var reeds: Array[Transform3D] = []
-	for brook in _soils.brooks:
-		var count := brook.points.size()
-		var fall := fall_of(brook)
-		if fall >= 0:
-			var level := _level(brook.points[mini(fall + 4, count - 1)])
-			var out := Vector3(brook.out.x, 0, brook.out.y)
-			var edge := Vector3(brook.points[fall].x, 0, brook.points[fall].y) * Grid3D.CELL
-			HighWater.add_fall(falls, edge + out * FALL_OUT, out, (level + 1) * Relief.RISE - SURFACE + 0.02, level * Relief.RISE - SURFACE, FALL_WIDTH, FALL_OUT + 0.7, hash(edge))
-			has_falls = true
-		var from := 0
-		while from < count:
-			var to := from
-			while to < count and brook.covered[to] == brook.covered[from] and not (to == fall + 1 and from <= fall and fall >= 0):
-				to += 1
-			if not brook.covered[from] and to - from > 1:
-				# ปลายแถบมุดใต้ดินต่อไปอีกหน่อย ปากท่อจึงไม่เห็นรอยตัด
-				var under := 0 if fall >= 0 and from == fall + 1 else 2
-				var beyond := 0 if fall >= 0 and to == fall + 1 else 2
-				_lay(water, brook, maxi(0, from - under), mini(count, to + beyond), fall)
-			from = to
-		_dress(brook, fall, stones, reeds)
-	if not _soils.brooks.is_empty():
-		_show(water.commit(), Look.brook())
+	var count := brook.points.size()
+	var fall := fall_of(brook)
+	if fall >= 0:
+		var level := _level(brook.points[mini(fall + 4, count - 1)])
+		var out := Vector3(brook.out.x, 0, brook.out.y)
+		var edge := Vector3(brook.points[fall].x, 0, brook.points[fall].y) * Grid3D.CELL
+		HighWater.add_fall(falls, edge + out * FALL_OUT, out, (level + 1) * Relief.RISE - SURFACE + 0.02, level * Relief.RISE - SURFACE, FALL_WIDTH, FALL_OUT + 0.7, hash(edge))
+		has_falls = true
+	var from := 0
+	while from < count:
+		var to := from
+		while to < count and brook.covered[to] == brook.covered[from] and not (to == fall + 1 and from <= fall and fall >= 0):
+			to += 1
+		if not brook.covered[from] and to - from > 1:
+			# ปลายแถบมุดใต้ดินต่อไปอีกหน่อย ปากท่อจึงไม่เห็นรอยตัด
+			var under := 0 if fall >= 0 and from == fall + 1 else 2
+			var beyond := 0 if fall >= 0 and to == fall + 1 else 2
+			_lay(water, brook, maxi(0, from - under), mini(count, to + beyond), fall)
+		from = to
+	_dress(brook, fall, stones, reeds)
+	_show(holder, water.commit(), Look.brook())
 	if has_falls:
-		_show(falls.commit(), Look.fall())
-	Rocks.spread(self, stones)
+		_show(holder, falls.commit(), Look.fall())
+	Rocks.spread(holder, stones)
 	var blocks: Dictionary[Vector2i, Array] = {}
 	for reed in reeds:
 		blocks.get_or_add(Vector2i((Vector2(reed.origin.x, reed.origin.z) / Rocks.BLOCK).floor()), []).append(reed)
@@ -83,7 +116,7 @@ func reshape() -> void:
 		var colors: Array[Color] = []
 		colors.resize(here.size())
 		colors.fill(Color.WHITE)
-		var many := Look.scatter_mesh(self, HomeBuilder.mesh_of(&"l_reeds"), here, colors, BuildingModels.thing_material())
+		var many := Look.scatter_mesh(holder, HomeBuilder.mesh_of(&"l_reeds"), here, colors, BuildingModels.thing_material())
 		many.visibility_range_end = Rocks.SMALL_SEEN
 		many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -92,13 +125,13 @@ func _level(point: Vector2) -> int:
 	return _sim.world.level_at(Vector2i(point.round()))
 
 
-func _show(mesh: Mesh, material: Material) -> void:
+func _show(holder: Node3D, mesh: Mesh, material: Material) -> void:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = material
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end = SEEN * 2.0
-	add_child(node)
+	holder.add_child(node)
 
 
 ## แถบน้ำตามเส้นโค้ง กว้างขึ้นเมื่อไหลไกลออกไป UV.x ข้ามลำธาร UV.y ระยะตามน้ำ UV2.x ความกว้าง
