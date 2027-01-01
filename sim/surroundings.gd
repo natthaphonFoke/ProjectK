@@ -184,7 +184,7 @@ static func sides(town: Town) -> Dictionary[Vector2i, Ground]:
 	var found: Dictionary[Vector2i, Ground] = {}
 	for side: Ground in [Ground.HOME, Ground.FARM, Ground.WORK]:
 		for building: Building in town.buildings.values():
-			if SIDES[building.type] != side:
+			if SIDES.get(building.type, -1) != side:
 				continue
 			for cell in Town.cells_in(building.footprint().grow(REACH[side])):
 				if town.check_cell(cell) == Town.BuildError.OK:

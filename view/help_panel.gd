@@ -20,6 +20,12 @@ const SIMPLE_KEYS: Array[Array] = [
 const SIMPLE_TIPS: Array[Array] = [
 	[&"card_road_0", "ลากทางไปตามช่อง ตรงต้นไม้และหินรอคนมาตัดก่อน ข้ามน้ำเป็นสะพาน กด R เปลี่ยนขนาด"],
 ]
+## เพิ่มเมื่อเปิด SimpleTown.has_plots
+const PLOT_KEYS: Array[Array] = [["R ตอนวางบ้าน", "หมุนบ้าน"]]
+const PLOT_TIPS: Array[Array] = [
+	[&"card_homestead", "คลิกวางบ้านทีละแปลง ใช้ที่ 3x3 ช่อง หน้าบ้านหันหาทางเอง ต้นไม้กับหินตรงนั้นหายไป"],
+	[&"card_village_well", "บ่อน้ำกลางหมู่บ้านใช้ที่ 2x2 ช่อง"],
+]
 ## เพิ่มเมื่อเปิด SimpleTown.has_homes
 const HOME_KEYS: Array[Array] = [["Shift ค้างตอนลากบ้าน", "เอาบ้านออก"]]
 const HOME_TIPS: Array[Array] = [
@@ -51,7 +57,7 @@ func setup() -> void:
 	grid.add_theme_constant_override(&"v_separation", 4)
 	column.add_child(grid)
 	var with_homes := SimpleTown.has_homes
-	for pair in SIMPLE_KEYS + (HOME_KEYS if with_homes else []) if SimpleTown.is_chosen else KEYS:
+	for pair in SIMPLE_KEYS + (PLOT_KEYS if SimpleTown.has_plots else []) + (HOME_KEYS if with_homes else []) if SimpleTown.is_chosen else KEYS:
 		var cap := PanelContainer.new()
 		cap.theme_type_variation = &"NotePanel"
 		cap.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -60,7 +66,7 @@ func setup() -> void:
 		grid.add_child(cap)
 		grid.add_child(Kit.label(pair[1], 14))
 	column.add_child(Kit.divider(220.0, true))
-	for tip in SIMPLE_TIPS + (HOME_TIPS if with_homes else []) if SimpleTown.is_chosen else TIPS:
+	for tip in SIMPLE_TIPS + (PLOT_TIPS if SimpleTown.has_plots else []) + (HOME_TIPS if with_homes else []) if SimpleTown.is_chosen else TIPS:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override(&"separation", 8)
 		column.add_child(row)

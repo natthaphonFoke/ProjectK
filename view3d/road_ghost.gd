@@ -5,6 +5,7 @@ extends Node3D
 const FAINT := 0.62
 
 static var _material: ShaderMaterial
+static var _shader: Shader
 
 var _town: Town
 
@@ -16,13 +17,20 @@ func _init(town: Town) -> void:
 ## ไม้แบบเดียวกับของจริง (BuildingModels.thing_material) แต่มองทะลุได้
 static func material() -> ShaderMaterial:
 	if _material == null:
-		_material = BuildingModels.thing_material().duplicate()
-		var shader := Shader.new()
-		# โค้ดที่ไม่ได้มาจากไฟล์หา #include ใกล้ตัวไม่เจอ ต้องบอกที่อยู่เต็ม
-		var folder := _material.shader.resource_path.get_base_dir()
-		shader.code = _material.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define FAINT %.2f" % FAINT).replace("#include \"", "#include \"" + folder + "/")
-		_material.shader = shader
+		_material = faint(BuildingModels.thing_material())
 	return _material
+
+
+## วัสดุของอาคารแบบมองทะลุได้
+static func faint(solid: ShaderMaterial) -> ShaderMaterial:
+	var made: ShaderMaterial = solid.duplicate()
+	if _shader == null:
+		_shader = Shader.new()
+		# โค้ดที่ไม่ได้มาจากไฟล์หา #include ใกล้ตัวไม่เจอ ต้องบอกที่อยู่เต็ม
+		var folder := solid.shader.resource_path.get_base_dir()
+		_shader.code = solid.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define FAINT %.2f" % FAINT).replace("#include \"", "#include \"" + folder + "/")
+	made.shader = _shader
+	return made
 
 
 ## ทั้งหมดของแผนใหม่ shape คือแนวทางของเมืองรวมกับแผน

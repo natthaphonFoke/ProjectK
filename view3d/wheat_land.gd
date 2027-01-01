@@ -19,7 +19,7 @@ static func cells(town: Town) -> Dictionary[Vector2i, bool]:
 		if building.type == BuildingTypes.FARM and building.is_done():
 			farms.append(building)
 		elif building.type != BuildingTypes.FARM:
-			others.append(building.footprint().grow(FROM_HOMES if Surroundings.SIDES[building.type] == Surroundings.Ground.HOME else FROM_OTHERS))
+			others.append(building.footprint().grow(FROM_HOMES if Surroundings.SIDES.get(building.type, Surroundings.Ground.HOME) == Surroundings.Ground.HOME else FROM_OTHERS))
 	if farms.is_empty():
 		return found
 	others.append_array(town.courts().fields)

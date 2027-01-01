@@ -1,0 +1,138 @@
+class_name HomesteadModel
+extends RefCounted
+## แปลงบ้าน 3x3 ช่องและบ่อน้ำกลางหมู่บ้าน 2x2 ช่อง (tools/blender/homestead.py) แต่ละหลังและของแต่ละชิ้นตั้งตามพื้นของตัวเอง
+## ชื่อชิ้นในไฟล์: fence_ กับ ground_ ยกตามพื้นทั้งชิ้น จุดว่าง smoke ปากปล่องไฟ fire กองไฟ tree_<ชนิด> ต้นไม้ของเกม (NatureView)
+
+const FILES: Dictionary[StringName, Array] = {
+	BuildingTypes.HOMESTEAD: ["homestead_a", "homestead_b", "homestead_c", "homestead_d"],
+	BuildingTypes.VILLAGE_WELL: ["village_well"],
+}
+const ROOF := Color(0.6, 0.4, 0.35)
+const SHUTTER := Color("5f8a80")
+## ดินย่ำในลานของแต่ละแบบ 0 ถึง 1 เรียงจากหลังแปลงมาหน้าแปลง
+const DIRT: Array[Array] = [
+	[[0.16, 0.24, 0.20], [0.26, 0.60, 0.34], [0.26, 0.58, 0.30]],
+	[[0.22, 0.30, 0.18], [0.26, 0.60, 0.40], [0.20, 0.50, 0.34]],
+	[[0.20, 0.28, 0.20], [0.44, 0.85, 0.45], [0.34, 0.80, 0.38]],
+	[[0.18, 0.30, 0.20], [0.36, 0.85, 0.45], [0.30, 0.70, 0.34]],
+]
+const WELL_DIRT := 0.6
+const TREE_TINTS: Dictionary[StringName, Color] = {&"p_fruit": Color("93bd62"), &"p_round": Color("f08fa0"), &"p_birch": Color("dc9c66"), &"p_oval": Color("76b06c")}
+## มุมที่วัดความสูงใต้ของแต่ละชิ้น หน่วยเป็นช่อง
+const CORNERS: Array[Vector2] = [Vector2(-0.5, -0.4), Vector2(0.5, -0.4), Vector2(-0.5, 0.4), Vector2(0.5, 0.4), Vector2.ZERO]
+
+
+class Part:
+	var name: String
+	var mesh: Mesh
+	var at: Vector3
+	var scale: Vector3
+
+
+static var _parts: Dictionary[String, Array] = {}
+static var _flame: QuadMesh
+static var _faint: ShaderMaterial
+
+
+static func file_of(building: Building) -> String:
+	var files := FILES[building.type]
+	return files[building.variant % files.size()]
+
+
+static func parts_of(file: String) -> Array:
+	if not _parts.has(file):
+		var found: Array[Part] = []
+		var scene := (load("res://assets/models/%s.glb" % file) as PackedScene).instantiate()
+		for node: Node3D in scene.get_children():
+			var part := Part.new()
+			part.name = node.name
+			part.mesh = (node as MeshInstance3D).mesh if node is MeshInstance3D else null
+			part.at = node.position
+			part.scale = node.scale
+			found.append(part)
+		scene.free()
+		_parts[file] = found
+	return _parts[file]
+
+
+## is_faint คือตัวอย่างก่อนวาง เห็นเป็นของจริงแบบจาง
+static func create(building: Building, is_faint := false) -> Node3D:
+	var holder := Node3D.new()
+	var paint := BuildingModels.painted_material(ROOF, SHUTTER)
+	if is_faint:
+		if _faint == null:
+			_faint = RoadGhost.faint(paint)
+		paint = _faint
+	for part: Part in parts_of(file_of(building)):
+		if part.mesh and follows_ground(part):
+			# สีที่ a เป็น 0 บอก house.gdshader ให้ยกทุกจุดตามพื้นใต้มัน
+			Look.scatter_mesh(holder, part.mesh, [Transform3D(Basis.IDENTITY, part.at)] as Array[Transform3D], [Color(1, 1, 1, 0)] as Array[Color], paint)
+		elif part.mesh:
+			var body := MeshInstance3D.new()
+			body.mesh = part.mesh
+			body.material_override = paint
+			_stand(holder, body, part)
+		elif part.name.begins_with("smoke") and not is_faint:
+			_stand(holder, Puffs.create(14, 4.5, Color(0.90, 0.90, 0.90, 0.5), 0.85, null), part)
+		elif part.name.begins_with("fire") and not is_faint:
+			var flame := MeshInstance3D.new()
+			flame.mesh = flame_mesh()
+			flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_stand(holder, flame, part)
+	return holder
+
+
+static func follows_ground(part: Part) -> bool:
+	return part.name.begins_with("fence") or part.name.begins_with("ground")
+
+
+static func _stand(holder: Node3D, node: Node3D, part: Part) -> void:
+	node.position = part.at
+	node.set_meta(&"rests_at", part.at.y)
+	holder.add_child(node)
+
+
+static func flame_mesh() -> QuadMesh:
+	if _flame == null:
+		_flame = QuadMesh.new()
+		_flame.size = Vector2(0.95, 0.62)
+		_flame.center_offset = Vector3(0, 0.37, 0)
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://view3d/flame.gdshader")
+		_flame.material = paint
+	return _flame
+
+
+## ตั้งของแต่ละชิ้นบนพื้นใต้ตัวเอง place คือที่ตั้งของแปลงในฉาก เรียกหลังวางและหมุนแปลงแล้ว และทุกครั้งที่พื้นเปลี่ยน
+static func settle(model: Node3D, place: Vector3) -> void:
+	var turned := Basis(Vector3.UP, model.rotation.y)
+	for node: Node3D in model.get_children():
+		if not node.has_meta(&"rests_at"):
+			continue
+		var at := place + turned * Vector3(node.position.x, 0, node.position.z)
+		var spot := Vector2(at.x, at.z) / Grid3D.CELL
+		var middle := Grid3D.stand(spot).y
+		var most := middle
+		if node is not CPUParticles3D:
+			for corner in CORNERS:
+				most = maxf(most, Grid3D.stand(spot + corner).y)
+		node.position.y = (most + middle) / 2.0 - place.y + (node.get_meta(&"rests_at") as float)
+
+
+## ดินย่ำของช่องนี้ในแปลง หมุนตามหน้าบ้าน
+static func dirt_of(building: Building, cell: Vector2i) -> float:
+	if building.type != BuildingTypes.HOMESTEAD:
+		return WELL_DIRT
+	var inside := Vector2(cell - building.origin - Vector2i.ONE).rotated(building.yaw())
+	return DIRT[building.variant][roundi(inside.y) + 1][roundi(inside.x) + 1]
+
+
+## ต้นไม้ในแปลง แต่ละต้นคือ [ชนิด จุด (ช่อง) ขนาดและมุม สี]
+static func trees_of(building: Building) -> Array[Array]:
+	var found: Array[Array] = []
+	for part: Part in parts_of(file_of(building)):
+		if part.name.begins_with("tree_"):
+			var kind := StringName("p_" + part.name.get_slice("_", 1))
+			var at := building.middle() + Vector2(part.at.x, part.at.z).rotated(-building.yaw()) / Grid3D.CELL
+			found.append([kind, at, Basis(Vector3.UP, building.id * 1.3 + found.size()).scaled(part.scale), TREE_TINTS[kind]])
+	return found

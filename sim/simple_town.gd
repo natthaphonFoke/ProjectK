@@ -1,12 +1,14 @@
 class_name SimpleTown
 extends RefCounted
-## เกมที่เหลือแค่พื้นดินกับทางเดิน (เจ้าของสั่ง) ระบบอื่นทั้งหมดปิดไว้แต่โค้ดยังอยู่ครบ ไม่ใช้ของ ไม่ใช้แรงงาน
-## บ้าน คน และศาลากลางของเมืองแบบนี้ทำไว้แล้วและปิดอยู่ เปิดทีละอย่างได้ที่ has_homes, has_people, has_hall
+## เกมที่เหลือแค่พื้นดิน ทางเดิน แปลงบ้าน และบ่อน้ำ (เจ้าของสั่ง) ระบบอื่นทั้งหมดปิดไว้แต่โค้ดยังอยู่ครบ ไม่ใช้ของ ไม่ใช้แรงงาน
+## บ้านแบบเก่า คน และศาลากลางของเมืองแบบนี้ทำไว้แล้วและปิดอยู่ เปิดทีละอย่างได้ที่ has_homes, has_people, has_hall
 ## บ้าน: ลากกรอบแล้วบ้านขึ้นเต็มกรอบทันที ไม่ใช้ของ ไม่ใช้แรงงาน คนย้ายเข้ามาจนเต็มบ้านแล้วเดินเล่นอย่างเดียว ไม่หิว ไม่ทำงาน ไม่ป่วย
 ## เปิดเกมเต็มกลับมา: เปลี่ยน is_chosen เป็น false ที่เดียว
 
 ## เกมจริงเปิดเป็นเมืองแบบนี้ไหม
 static var is_chosen := true
+## แปลงบ้านแบบใหม่กับบ่อน้ำกลางหมู่บ้าน ผู้เล่นเลือกที่วางเองทีละอัน (BuildingTypes.PLOTS)
+static var has_plots := true
 ## เปิดสามอย่างนี้แล้วเริ่มเมืองใหม่ เมืองที่บันทึกไว้ก่อนเปิดยังไม่มีศาลากลางและคน
 static var has_homes := false
 static var has_people := false
@@ -47,6 +49,17 @@ func clear_old_things() -> void:
 	if not has_hall:
 		_sim.town.lift_hall()
 	_sim.town.clear_old_things()
+
+
+## เมืองที่บันทึกไว้ตอนยังมีบ้านแบบเก่า คน หรือศาลากลาง เอาของที่ปิดสวิตช์แล้วออก ทางกับแปลงบ้านอยู่ต่อ
+func drop_switched_off() -> void:
+	if not has_people:
+		_sim.villagers.clear()
+	if not has_homes:
+		_sim.town.remove_homes(Rect2i(Vector2i.ZERO, _sim.world.size))
+	if not has_hall and _sim.town.has_any(BuildingTypes.TOWN_HALL):
+		_sim.town.lift_hall()
+		_sim.town.settle_plan()
 
 
 ## ที่อยู่ในบ้านทุกหลังรวมกัน ไม่นับศาลากลาง

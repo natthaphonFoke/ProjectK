@@ -784,7 +784,10 @@ func _refresh_smoke() -> void:
 	for view: BuildingView3D in _buildings.values():
 		var building := view.building
 		var lit: bool
-		if building.type == BuildingTypes.COTTAGE:
+		if building.type in BuildingTypes.PLOTS:
+			# ในเมืองแบบ SimpleTown เวลาหยุดและยังไม่มีคน ปล่องไฟมีควันตลอด
+			lit = true
+		elif building.type == BuildingTypes.COTTAGE:
 			var homes := _sim.town.buildings.values().filter(func(b: Building) -> bool:
 				return b == building or (building.is_merged() and b.is_merged() and b.block == building.block))
 			lit = _is_within(HOME_FIRE) and homes.any(func(b: Building) -> bool: return lived_in.has(b.id))
@@ -948,15 +951,22 @@ func _show_preview() -> void:
 			_ghost = _decor_ghost(_build.building_type)
 			add_child(_ghost)
 		if planned:
-			_ghost = BuildingModels.create(planned)
-			for mesh: MeshInstance3D in BuildingModels.meshes(_ghost):
-				mesh.material_overlay = _ghost_overlay
+			_ghost = HomesteadModel.create(planned, true) if planned.type in BuildingTypes.PLOTS else BuildingModels.create(planned)
+			for mesh: GeometryInstance3D in _ghost.find_children("*", "GeometryInstance3D", true, false):
+				if planned.type not in BuildingTypes.PLOTS:
+					mesh.material_overlay = _ghost_overlay
 				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(_ghost)
 	if planned:
 		_ghost_overlay.albedo_color = GHOST_OK if _build.can_place() else GHOST_BAD
 		_ghost.position = Grid3D.to_world(planned.middle())
 		_ghost.rotation.y = planned.yaw()
+		if planned.type in BuildingTypes.PLOTS:
+			# ของจริงแบบจาง เหมือนตอนลากทาง แดงเมื่อวางไม่ได้
+			_ghost.visible = not _build.is_on_last() and _sim.world.in_bounds(_build.hovered())
+			HomesteadModel.settle(_ghost, _ghost.position)
+			for mesh: GeometryInstance3D in _ghost.get_children():
+				mesh.material_overlay = null if _build.can_place() else _ghost_overlay
 	elif is_decor:
 		_ghost_overlay.albedo_color = GHOST_OK if _build.can_place() else GHOST_BAD
 		_ghost.transform = PropsView.decor_place(_build.building_type, _build.decor_spot(), _build.decor_yaw())

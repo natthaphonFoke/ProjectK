@@ -401,6 +401,10 @@ func _paint_yards() -> void:
 			var dot := cell + Vector2i(PAD, PAD)
 			var was := _paved.get_pixelv(dot)
 			_paved.set_pixelv(dot, Color(was.r, was.g, 1.0))
+	for building: Building in _sim.town.buildings.values():
+		if building.type in BuildingTypes.PLOTS:
+			for cell in building.cells():
+				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(0, HomesteadModel.dirt_of(building, cell), 0))
 
 
 ## มุมลานมน ริมลานค่อยๆ จาง shader ใช้ค่านี้เลือกว่าหินแผ่นไหนยังอยู่

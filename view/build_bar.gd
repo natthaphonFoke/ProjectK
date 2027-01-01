@@ -29,6 +29,8 @@ const GROUPS: Array[Array] = [
 ]
 ## เมืองที่มีแค่บ้านกับทางเดิน (SimpleTown)
 const SIMPLE_GROUPS: Array[Array] = [["ทางเดิน", &"road", []], ["บ้าน", &"homes", [BuildController.Tool.HOMES]]]
+## แปลงบ้านกับบ่อน้ำ (SimpleTown.has_plots)
+const PLOT_GROUP: Array = ["บ้านและบ่อน้ำ", &"homestead", [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL]]
 const FRAME_HINT := "กดค้างแล้วลากเป็นกรอบ เห็นก่อนว่าได้บ้านกี่หลัง อยู่ได้กี่คน\nปล่อยเมาส์แล้วบ้านขึ้นเต็มกรอบทันที กด Shift ค้างแล้วลากเพื่อเอาบ้านออก"
 const FRAME_KEYS := "กดค้างแล้วลากเป็นกรอบ   Shift เอาบ้านออก"
 ## ชื่อสั้นใต้วงของแต่ละทาง
@@ -223,7 +225,7 @@ var _pointed: Item
 func setup(controller: BuildController) -> void:
 	_controller = controller
 	if controller.sim.simple:
-		_groups = SIMPLE_GROUPS.slice(0, 2 if SimpleTown.has_homes else 1)
+		_groups = simple_groups()
 		_last = 0
 	alignment = BoxContainer.ALIGNMENT_END
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -299,6 +301,14 @@ func _create_strip() -> void:
 	back.tooltip_text = "คลิกขวาหรือ Esc"
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(back)
+
+
+## หมวดของ SimpleTown ตามสวิตช์ที่เปิดอยู่
+static func simple_groups() -> Array[Array]:
+	var found := SIMPLE_GROUPS.slice(0, 2 if SimpleTown.has_homes else 1)
+	if SimpleTown.has_plots:
+		found.append(PLOT_GROUP)
+	return found
 
 
 ## ทางที่มีให้เลือกในเมืองนี้
@@ -405,7 +415,7 @@ func _tool_name(tool: BuildController.Tool) -> String:
 
 
 static func _name_of(type: StringName) -> String:
-	return Decor.NAMES[type] if Decor.NAMES.has(type) else BuildingTypes.NAMES[type]
+	return Decor.NAMES[type] if Decor.NAMES.has(type) else BuildingTypes.name_of(type)
 
 
 ## ของที่ต้องใช้กับเครื่องมือนี้

@@ -10496,6 +10496,102 @@ func test_the_game_is_only_land_and_paths() -> void:
 	check(again.town.waiting_roads().is_empty() and again.town.has_road(woods[0]) and again.town.way_of(woods[0]) == Streets.Way.COBBLE, "cut down, it becomes a path")
 
 
+## แปลงบ้านและบ่อน้ำ: ผู้เล่นวางเองทีละอันตามช่อง เสร็จทันที ไม่ใช้ของ ต้นไม้ใต้แปลงหายไป หน้าหันหาทางแล้วอยู่อย่างนั้น (T137)
+func test_homesteads_and_the_well_are_placed_one_by_one() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	var town := sim.town
+	for cell in Town.cells_in(Rect2i(20, 20, 24, 24)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	sim.world.set_terrain(Vector2i(25, 25), WorldMap.Terrain.FOREST)
+	sim.world.set_terrain(Vector2i(26, 26), WorldMap.Terrain.ROCK)
+	sim.world.set_terrain(Vector2i(30, 21), WorldMap.Terrain.WATER)
+	check(SimpleTown.has_plots and not SimpleTown.has_homes, "new homes are on, the old ones are off")
+	check(town.place_road([Vector2i(25, 25)] as Array[Vector2i]) and town.waiting_roads().size() == 1, "a path waits at the tree")
+	var held := town.stock.to_data()
+	var first := sim.build(BuildingTypes.HOMESTEAD, Vector2i(24, 24))
+	check(first != null and first.is_done() and first.connected and first.footprint() == Rect2i(24, 24, 3, 3), "a home stands at once, three cells wide")
+	check(first.cells().all(func(cell: Vector2i) -> bool: return sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS) and town.waiting_roads().is_empty(), "tree, rock and the waiting path under it are gone")
+	check(town.stock.to_data() == held, "it costs nothing")
+	check(town.check_road(Vector2i(25, 25)) == Town.BuildError.OCCUPIED and sim.build(BuildingTypes.HOMESTEAD, Vector2i(26, 26)) == null, "nothing goes on top of it")
+	check(sim.build(BuildingTypes.HOMESTEAD, Vector2i(28, 20)) == null and sim.build(BuildingTypes.VILLAGE_WELL, Vector2i(-1, 5)) == null, "not on water and not off the map")
+	# ทางมาทีหลังทางตะวันออก บ้านหันไปหา แล้วทางด้านอื่นที่ยาวกว่าไม่ทำให้หมุนอีก
+	check(first.turned == -1 and town.place_road(Town.cells_in(Rect2i(27, 25, 1, 1))) and first.facing == 1, "it turns to the first path")
+	check(town.place_road(Town.cells_in(Rect2i(24, 27, 3, 1))) and first.facing == 1, "and stays that way")
+	var second := sim.build(BuildingTypes.HOMESTEAD, Vector2i(24, 28))
+	check(second != null and second.facing == 2 and second.variant != first.variant, "the next one faces the path to its north and looks different")
+	var third := sim.build(BuildingTypes.HOMESTEAD, Vector2i(28, 28), 3)
+	check(third != null and third.facing == 3 and third.variant not in [second.variant, first.variant], "turned by hand")
+	check(sim.build(BuildingTypes.HOMESTEAD, Vector2i(32, 28)) != null and range(4).all(func(i: int) -> bool: return town.buildings.values().any(func(b: Building) -> bool: return b.type == BuildingTypes.HOMESTEAD and b.variant == i)), "four in a row are all four kinds")
+	var well := sim.build(BuildingTypes.VILLAGE_WELL, Vector2i(28, 24))
+	check(well != null and well.footprint() == Rect2i(28, 24, 2, 2) and town.name_of(well) == "บ่อน้ำ" and town.name_of(first) == "บ้าน", "the well takes two by two")
+	for i in 300:
+		sim.tick()
+	check(town.buildings.size() == 5 and sim.villagers.is_empty(), "nothing else comes by itself")
+	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	again.go_simple()
+	again.simple.drop_switched_off()
+	var shape := func(b: Building) -> Array: return [b.type, b.origin, b.variant, b.facing]
+	check(again.town.buildings.values().map(shape) == town.buildings.values().map(shape), "the same after loading")
+	check(again.town.check_road(Vector2i(25, 25)) == Town.BuildError.OCCUPIED, "and still in the way")
+
+
+## เมืองที่บันทึกไว้ตอนยังมีบ้านแบบเก่า คน และศาลากลาง เปิดแล้วเหลือทางกับแปลงบ้าน
+func test_old_homes_leave_a_saved_town() -> void:
+	SimpleTown.has_homes = true
+	SimpleTown.has_people = true
+	SimpleTown.has_hall = true
+	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	var start := sim.world.heart
+	check(not sim.town.raise_homes(Rect2i(start + Vector2i(4, -4), Vector2i(9, 8))).is_empty(), "old homes in the saved town")
+	check(sim.town.place_road(Town.road_path(start + Vector2i(-3, 3), start + Vector2i(3, 3))), "and a path")
+	var roads := sim.town.road_cells().size()
+	SimpleTown.has_homes = false
+	SimpleTown.has_people = false
+	SimpleTown.has_hall = false
+	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	again.go_simple()
+	again.simple.drop_switched_off()
+	check(again.town.buildings.is_empty() and again.villagers.is_empty(), "the old homes, people and hall are gone")
+	check(again.town.road_cells().size() == roads and again.town.place_road([start] as Array[Vector2i]), "the path stays and the land is free")
+	again.tick()
+
+
+## ภาพของแปลง: ทุกชิ้นอยู่ในที่ของตัวเอง ต้นไม้ในแปลงหมุนตามแปลง และดินย่ำอยู่กลางลาน (T137)
+func test_homestead_models_stay_on_their_plot() -> void:
+	var town := _grass_town()
+	var old_relief := Grid3D.relief
+	Grid3D.relief = null
+	for type: StringName in BuildingTypes.PLOTS:
+		check(HomesteadModel.FILES[type].size() == (BuildingTypes.HOMESTEAD_VARIANTS if type == BuildingTypes.HOMESTEAD else 1), "a model for every kind of %s" % type)
+		for variant in HomesteadModel.FILES[type].size():
+			for facing in 4:
+				var plot := town.plan_building(type, Vector2i(30, 30), facing)
+				plot.variant = variant
+				var box := Rect2(plot.footprint())
+				box.position -= Vector2(0.5, 0.5)
+				var model := BuildingModels.create(plot)
+				model.rotation.y = plot.yaw()
+				HomesteadModel.settle(model, Grid3D.to_world(plot.middle()))
+				for mesh: MeshInstance3D in BuildingModels.meshes(model):
+					if mesh.mesh is QuadMesh:
+						# เปลวไฟลอยเหนือฟืน
+						continue
+					var held := Transform3D(model.basis, Vector3.ZERO) * (mesh.transform * mesh.get_aabb())
+					check(absf(mesh.position.y) < 0.1 and held.position.y < 0.05, "%s %d stands on the ground" % [type, variant])
+					check(maxf(held.end.x, -held.position.x) < plot.size + 0.3 and maxf(held.end.z, -held.position.z) < plot.size + 0.3, "%s %d stays on its plot: %s" % [type, variant, held])
+				model.free()
+				for tree in HomesteadModel.trees_of(plot):
+					check(type == BuildingTypes.HOMESTEAD and box.has_point(tree[1]) and HomesteadModel.TREE_TINTS.has(tree[0]), "its trees too")
+				var front := HomesteadModel.dirt_of(plot, Vector2i((plot.middle() + Plot.front_of(plot.yaw())).round()))
+				var back := HomesteadModel.dirt_of(plot, Vector2i((plot.middle() - Plot.front_of(plot.yaw())).round()))
+				check(front > back or type == BuildingTypes.VILLAGE_WELL, "the yard is worn in front, facing %d" % facing)
+	Grid3D.relief = old_relief
+
+
 ## เมนูของเกมตอนนี้มีทางดินกับทางหิน เปิดสวิตช์แล้วทางไม้กลับมา
 func test_dirt_and_stone_paths_are_on_the_menu() -> void:
 	var build := BuildController.new()
@@ -10505,6 +10601,9 @@ func test_dirt_and_stone_paths_are_on_the_menu() -> void:
 	check(bar.roads() == [0, 1, 2], "the full game keeps all three")
 	build.sim.go_simple()
 	check(not SimpleTown.has_boards and bar.roads().map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH, Streets.Way.COBBLE], "dirt and stone here")
+	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL]], "then the new homes and the well, and no old homes")
+	for picture: String in ["tile_homestead", "card_homestead", "card_village_well"]:
+		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % picture), "a picture for %s" % picture)
 	SimpleTown.has_boards = true
 	check(bar.roads() == [0, 1, 2], "boards are only switched off")
 	SimpleTown.has_boards = false

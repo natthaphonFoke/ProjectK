@@ -37,6 +37,12 @@ const GUILD_HALL := &"guild_hall"
 const POTION_SHOP := &"potion_shop"
 const ARENA := &"arena"
 const RAMPART := &"rampart"
+## แปลงบ้าน 3x3 ช่องและบ่อน้ำกลางหมู่บ้าน 2x2 ช่อง มีเฉพาะเมืองแบบ SimpleTown ผู้เล่นวางเองทีละอัน ไม่ใช้ของและแรงงาน (Town.place_plot)
+const HOMESTEAD := &"homestead"
+const VILLAGE_WELL := &"village_well"
+const PLOTS: Dictionary[StringName, String] = {HOMESTEAD: "บ้าน", VILLAGE_WELL: "บ่อน้ำ"}
+## แปลงบ้านจัดไว้กี่แบบ เกมเลือกให้ไม่ซ้ำกับแปลงข้างๆ
+const HOMESTEAD_VARIANTS := 4
 
 ## กำแพงหน้าเมืองยาวได้ตั้งแต่เท่านี้ถึงเท่านี้ (ช่อง) ราคาใน COSTS เป็นของความยาวปกติ
 const WALL_LENGTHS := Vector2i(9, 30)
@@ -117,6 +123,8 @@ const SIZES: Dictionary[StringName, int] = {
 	POTION_SHOP: 3,
 	ARENA: 5,
 	RAMPART: WALL_DEPTH,
+	HOMESTEAD: 3,
+	VILLAGE_WELL: 2,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
@@ -165,6 +173,8 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	POTION_SHOP: {Goods.Kind.WOOD: 40, Goods.Kind.STONE: 30},
 	ARENA: {Goods.Kind.WOOD: 50, Goods.Kind.STONE: 30},
 	RAMPART: {Goods.Kind.WOOD: 60, Goods.Kind.STONE: 105},
+	HOMESTEAD: {},
+	VILLAGE_WELL: {},
 }
 ## แรงงานก่อสร้าง หน่วยเป็นวินาทีของหนึ่งคน
 const LABOR: Dictionary[StringName, float] = {
@@ -246,6 +256,8 @@ const HINTS: Dictionary[StringName, String] = {
 	POTION_SHOP: "ขายยาที่โรงปรุงยาทำได้ให้ชาวบ้านและนักสู้พกไว้ใช้เอง เงินเข้าเมือง ต้องมีคนขายประจำ",
 	ARENA: "ผู้ท้าดวลมาสู้กันที่นี่ คนมามุงได้มากขึ้นและกล้าวางเดิมพันมากขึ้น เงินของฝั่งที่ทายผิดเข้าคลังเมือง",
 	RAMPART: "กดค้างแล้วลากเป็นแนวขวางทางที่ภัยมา ได้กำแพง ประตู หอคอยสังเกตที่เตือนภัยแต่ไกล และหอธนูยิงช่วย พวกที่มาทางนี้ต้องพังประตูก่อน เริ่มเป็นไม้แล้วแข็งแรงขึ้นตามเมือง",
+	HOMESTEAD: "แปลง 3x3 ช่อง มี 4 แบบ\nเกมสลับแบบให้เอง หน้าบ้านหันหาทางเอง กด R หมุนเองได้",
+	VILLAGE_WELL: "บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง",
 	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",
 }
 ## จำนวนคนที่อยู่ได้
@@ -304,6 +316,10 @@ const PRODUCES: Dictionary[StringName, Goods.Kind] = {
 	PASTURE: Goods.Kind.WOOL,
 	MINE: Goods.Kind.ORE,
 }
+
+
+static func name_of(type: StringName) -> String:
+	return PLOTS[type] if PLOTS.has(type) else NAMES[type]
 
 
 static func cost_of(type: StringName) -> Dictionary[int, int]:

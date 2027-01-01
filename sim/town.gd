@@ -168,7 +168,7 @@ func name_of(building: Building) -> String:
 	if building.is_tent:
 		return "เต็นท์บนที่เช่า"
 	var site := site_of(building)
-	return HomeRules.name_of(site.look, building.area(), site.style, site.is_wooden, theme != &"") if site else BuildingTypes.NAMES[building.type]
+	return HomeRules.name_of(site.look, building.area(), site.style, site.is_wooden, theme != &"") if site else BuildingTypes.name_of(building.type)
 
 
 func street_kinds() -> Dictionary[Vector2i, Streets.Kind]:
@@ -463,7 +463,7 @@ func check_ground(cell: Vector2i, may_clear := false) -> BuildError:
 		return BuildError.OUT_OF_BOUNDS
 	if may_clear and clears_ground and world.is_plain(cell) and (_roads.has(cell) or world.terrain_at(cell) == WorldMap.Terrain.ROCK):
 		return BuildError.OCCUPIED if _building_at.has(cell) or _decor.has(cell) else BuildError.OK
-	if builds_on_trees and world.terrain_at(cell) == WorldMap.Terrain.FOREST:
+	if builds_on_trees and world.terrain_at(cell) == WorldMap.Terrain.FOREST or can_clear(cell):
 		return BuildError.OCCUPIED if _roads.has(cell) or _building_at.has(cell) or _decor.has(cell) else BuildError.OK
 	return check_spot(cell)
 
@@ -756,6 +756,17 @@ func place_building(type: StringName, origin: Vector2i, turned := -1, labor := 0
 	return _raise(building, building.cells(), labor)
 
 
+## แปลงบ้านหรือบ่อน้ำของ SimpleTown เสร็จทันที ต้นไม้กับหินตรงนั้นหายไปเลย คืน null ถ้าวางไม่ได้
+func place_plot(type: StringName, origin: Vector2i, turned := -1) -> Building:
+	var plot := plan_building(type, origin, turned)
+	if check_free(plot) != BuildError.OK:
+		return null
+	for cell in plot.cells():
+		_waiting.erase(cell)
+	_clear_ground(plot.cells())
+	return _raise(plot, plot.cells(), 0.0)
+
+
 ## บ้านในย่านที่ทับช่อง moved หลีกทางให้
 func _raise(building: Building, moved: Array[Vector2i], labor: float) -> Building:
 	building.level = first_build(building.type)
@@ -811,6 +822,8 @@ func plan_building(type: StringName, origin: Vector2i, turned := -1) -> Building
 	building.level = build_level(type)
 	if type == BuildingTypes.COTTAGE:
 		building.variant = _pick_variant(building)
+	elif type == BuildingTypes.HOMESTEAD:
+		building.variant = _pick_homestead(building)
 	building.turned = turned
 	building.facing = _facing_of(building.footprint(), turned)
 	return building
@@ -903,6 +916,11 @@ func lift_hall() -> void:
 	for building: Building in buildings.values():
 		if building.type == BuildingTypes.TOWN_HALL:
 			_release(building)
+
+
+## คิดทุกอย่างใหม่หลัง lift_hall() ของเมืองที่บันทึกไว้
+func settle_plan() -> void:
+	_after_change()
 
 
 ## ทางที่รอคนมาตัดต้นไม้หรือหินออก ช่องและผิวทาง
@@ -1759,6 +1777,23 @@ func _pick_variant(building: Building) -> int:
 	return building.id % BuildingTypes.COTTAGE_VARIANTS
 
 
+## แปลงถัดไปเป็นแบบไหน ไม่ขึ้นกับที่ที่ชี้ เว้นแต่แปลงใกล้ๆ ใช้แบบนั้นแล้ว
+func _pick_homestead(building: Building) -> int:
+	var first := posmod(hash(building.id * 7919), BuildingTypes.HOMESTEAD_VARIANTS)
+	# รอบกว้างก่อน ถ้าใช้ครบทุกแบบแล้วขอแค่ไม่ซ้ำกับแปลงที่ติดกัน
+	for reach: int in [6, 1]:
+		var used: Dictionary[int, bool] = {}
+		for cell in cells_in(building.footprint().grow(reach)):
+			var other := building_at(cell)
+			if other and other.type == BuildingTypes.HOMESTEAD:
+				used[other.variant] = true
+		for i in BuildingTypes.HOMESTEAD_VARIANTS:
+			var variant := (first + i) % BuildingTypes.HOMESTEAD_VARIANTS
+			if not used.has(variant):
+				return variant
+	return first
+
+
 ## บ้าน 4 หลังที่เรียงเป็นสี่เหลี่ยมพอดีจะรวมเป็นบ้านใหญ่ ถ้ารื้อหลังหนึ่งที่เหลือกลับเป็นบ้านเดี่ยว
 ## กลุ่มที่ครบก่อนได้รวมก่อน การสร้างบ้านเพิ่มจึงไม่ทำให้บ้านใหญ่เดิมเปลี่ยน
 func _refresh_blocks() -> void:
@@ -1769,6 +1804,9 @@ func _refresh_blocks() -> void:
 		if building.in_quarter or building.is_free:
 			continue
 		building.facing = _facing_of(building.footprint(), building.turned)
+		if building.type in BuildingTypes.PLOTS and building.turned < 0 and _roads_beside(building.footprint())[building.facing] > 0:
+			# หันหาทางแล้วอยู่อย่างนั้น ทางที่มาทีหลังไม่ทำให้บ้านหมุน
+			building.turned = building.facing
 		if building.type == BuildingTypes.COTTAGE and building.is_done() and not building.in_quarter:
 			cottages[building.origin] = building
 	var groups: Array[Array] = []
@@ -1796,6 +1834,12 @@ func _refresh_blocks() -> void:
 func _facing_of(rect: Rect2i, turned: int) -> int:
 	if turned >= 0:
 		return turned
+	var roads := _roads_beside(rect)
+	return roads.find(roads.max())
+
+
+## ช่องทางเดินที่ติดแต่ละด้าน เรียงตาม Building.facing
+func _roads_beside(rect: Rect2i) -> Array[int]:
 	var roads: Array[int] = [0, 0, 0, 0]
 	for i in rect.size.x:
 		var x := rect.position.x + i
@@ -1804,7 +1848,7 @@ func _facing_of(rect: Rect2i, turned: int) -> int:
 			Vector2i(x, rect.position.y - 1), Vector2i(rect.position.x - 1, y)]
 		for side in 4:
 			roads[side] += int(has_road(sides[side]))
-	return roads.find(roads.max())
+	return roads
 
 
 ## ถ้าบ้านหลังเดียวทำให้ครบหลายกลุ่มพร้อมกัน กลุ่มที่อยู่บนซ้ายกว่าได้ก่อน

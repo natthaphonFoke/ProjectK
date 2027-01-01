@@ -96,6 +96,8 @@ func refresh(tier := 0, site: HomeSite = null) -> void:
 	_model.rotation.y = building.yaw()
 	if building.type == BuildingTypes.RAMPART:
 		RampartModel.settle(_model, building)
+	elif building.type in BuildingTypes.PLOTS:
+		HomesteadModel.settle(_model, position)
 	for mesh: MeshInstance3D in BuildingModels.meshes(_model):
 		mesh.material_overlay = null if building.on_road or building.is_tent or not building.is_done() else _overlay()
 	var half := (Vector2(rect.size) if building.is_merged() else Vector2(front)) * Grid3D.CELL / 2.0

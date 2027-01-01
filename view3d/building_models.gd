@@ -170,6 +170,8 @@ static var _painted: Dictionary[String, ShaderMaterial] = {}
 static func create(building: Building, tier := 0, site: HomeSite = null) -> Node3D:
 	if building.type == BuildingTypes.RAMPART:
 		return RampartModel.create(building)
+	if building.type in BuildingTypes.PLOTS:
+		return HomesteadModel.create(building)
 	# อาคารรุ่นหลังมีแต่แบบภาพวาด
 	if Look.painted or not (MODELS.has(building.type) or building.type == BuildingTypes.COTTAGE):
 		return _create_painted(building, tier, site)
@@ -256,7 +258,8 @@ static func _painted_offset(building: Building) -> Vector3:
 ## รอยฐานบนพื้นของอาคารนี้ บ้านในย่านมีรอยละเรือน (Footings)
 static func feet(building: Building, tier: int, site: HomeSite) -> Array[Transform2D]:
 	var found: Array[Transform2D] = []
-	if building.type in OPEN_YARDS or (building.is_merged() and not building.is_block_anchor()):
+	# แปลงบ้านมีลานดินของตัวเอง (HomesteadModel.dirt_of)
+	if building.type in OPEN_YARDS or building.type in BuildingTypes.PLOTS or (building.is_merged() and not building.is_block_anchor()):
 		return found
 	if building.type == BuildingTypes.RAMPART:
 		return RampartModel.feet(building)

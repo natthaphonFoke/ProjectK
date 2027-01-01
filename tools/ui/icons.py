@@ -662,6 +662,36 @@ def _(c, name):
     tree(c, 0.62, -0.60, 0.72, 0.30, (LEAF_DARK, LEAF, LEAF_LIGHT), count=60)
 
 
+# ===== แปลงบ้านและบ่อน้ำกลางหมู่บ้าน (T137)
+def whole(file, parts, k):
+    """วางชิ้นของแปลงครบตามที่ปั้นไว้ ย่อเท่ากันทุกชิ้น"""
+    for part in parts:
+        model(part, (0, 0, 0), file=file, scale=k, roof=(153, 102, 89), shutter=(95, 138, 128))
+
+
+@icon('tile_homestead', lift=FLAT * 0.4)
+def _(c, name):
+    lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.84, 300)
+    model('hut_logs', (0, 0.10, 0), 1.72, 2.0, file='homestead_a', roof=(153, 102, 89), shutter=(95, 138, 128))
+
+
+@icon('card_homestead', lift=FLAT * 0.6)
+def _(c, name):
+    slab(c)
+    c.box((0.0, -0.10, 0), (1.10, 1.30, 0.010), DIRT)
+    tufts(c, 260, [GRASS, GRASS_DARK, (154, 204, 92)], 0.10, 0.05, lambda x, y: max(abs(x), abs(y)) > 0.88)
+    whole('homestead_d', ['hut_cross', 'hut_large', 'hut_little', 'fence_front', 'laundry', 'table', 'crates', 'ground_stones'], 0.325)
+
+
+@icon('card_village_well', lift=FLAT * 0.6)
+def _(c, name):
+    slab(c)
+    c.cone((0, 0, 0), 0.90, 0.90, 0.010, DIRT)
+    tufts(c, 300, [GRASS, GRASS_DARK, (154, 204, 92)], 0.10, 0.05, lambda x, y: math.hypot(x, y) > 1.0)
+    whole('village_well', ['trough', 'buckets', 'bench', 'ground_court', 'ground_stones'], 0.50)
+    model('well', (0, 0, 0), file='village_well', scale=0.72)
+
+
 @icon('card_upgrade')
 def _(c, name):
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.80, 260)

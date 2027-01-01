@@ -287,6 +287,8 @@ func select_road(index: int) -> void:
 ## เหตุผลที่วางตรงที่ชี้อยู่ไม่ได้ ว่างเปล่าถ้าวางได้
 func problem_text() -> String:
 	match tool:
+		Tool.BUILDING when is_on_last():
+			return ""
 		Tool.BUILDING:
 			var error := _problem()
 			if error == Town.BuildError.CANT_AFFORD:
@@ -591,6 +593,8 @@ func hint_text() -> String:
 		return "%sบ้านที่จะได้ชื่นชม %d หลัง\nกดค้างแล้วลากเพื่อวางต่อ\n%s" % [_shift_text(), Surroundings.homes_near_decor(town, _hover), _turn_hint()]
 	if tool != Tool.BUILDING:
 		return ""
+	if building_type in BuildingTypes.PLOTS:
+		return _plot_hint()
 	var lines := PackedStringArray([BuildingTypes.NAMES.get(building_type, "")])
 	if building_type == BuildingTypes.RAMPART:
 		return _wall_hint()
@@ -615,6 +619,37 @@ func hint_text() -> String:
 		lines.append("บ้าน %d หลังจะเปลี่ยนรูปตามที่ที่เหลือ" % moved.size())
 	lines.append(_turn_hint())
 	return "\n".join(lines)
+
+
+## ตัวที่เพิ่งวางอยู่ใต้เมาส์พอดี ยังไม่ต้องบอกว่าวางไม่ได้
+func is_on_last() -> bool:
+	if tool != Tool.BUILDING or building_type not in BuildingTypes.PLOTS:
+		return false
+	var under := town.building_at(_hover)
+	return under != null and under.type == building_type and under.origin == _building_origin()
+
+
+func _plot_hint() -> String:
+	var lines := PackedStringArray([BuildingTypes.PLOTS[building_type]])
+	if can_place():
+		var gone := planned_building().cells().filter(town.can_clear).size()
+		if gone > 0:
+			lines.append("ต้นไม้และหิน %d ช่องตรงนี้จะหายไป" % gone)
+	lines.append("คลิกเพื่อวาง กด R หมุน")
+	return "\n".join(lines)
+
+
+## ช่องที่วางไม่ได้เป็นแผ่นแดง และกรอบบนต้นไม้ที่จะหายไป ตัวบ้านเห็นเป็นของจริงแบบจาง (HomesteadModel)
+func _plot_marks() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if is_on_last():
+		return result
+	for cell in planned_building().cells():
+		if not sim.world.in_bounds(cell) or town.check_ground(cell, true) != Town.BuildError.OK:
+			result.append(_fill(Rect2i(cell, Vector2i.ONE), false))
+		elif town.can_clear(cell):
+			result.append({"rect": Rect2i(cell, Vector2i.ONE), "color": TREE_EDGE_COLOR, "filled": false, "on_trees": true})
+	return result
 
 
 ## ที่ชี้อยู่ดีตรงไหน และควรเลี่ยงเพราะอะไร คิดจากของจริงรอบจุดนั้น ถ้าไม่มีอะไรพิเศษใช้คำแนะนำทั่วไปของอาคาร (Tips)
@@ -1200,6 +1235,8 @@ func marks() -> Array[Dictionary]:
 			for cell in _road_cells():
 				if not planned.has(cell) and not _is_same_road(cell):
 					result.append(_fill(Rect2i(cell, Vector2i.ONE), false))
+		Tool.BUILDING when building_type in BuildingTypes.PLOTS:
+			result.append_array(_plot_marks())
 		Tool.BUILDING:
 			if building_type == BuildingTypes.HUNTER:
 				var grounds := sim.hunting.cells_of(_building_rect())

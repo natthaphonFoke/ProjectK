@@ -814,6 +814,8 @@ func gather_for(cost: Dictionary[int, int]) -> Dictionary[int, int]:
 
 ## สร้างอาคาร คนที่ว่างอยู่มาช่วยทันที คืน null ถ้าวางไม่ได้
 func build(type: StringName, origin: Vector2i, turned := -1) -> Building:
+	if type in BuildingTypes.PLOTS:
+		return town.place_plot(type, origin, turned)
 	var site := town.place_site(type, origin, turned)
 	if site:
 		call_builders()

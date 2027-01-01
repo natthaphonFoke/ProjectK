@@ -29,6 +29,8 @@ var _sim: Simulation
 var _dirty: Dictionary[Vector2i, bool] = {}
 var _chunks: Dictionary[Vector2i, Node3D] = {}
 var _occupied: Dictionary[Vector2i, bool] = {}
+## ต้นไม้ในแปลงบ้าน (HomesteadModel.trees_of) ตามช่องที่ต้นนั้นอยู่
+var _garden: Dictionary[Vector2i, Array] = {}
 ## ช่องในเขตงาน
 var _marked: Dictionary[Vector2i, bool] = {}
 var _spruces := FastNoiseLite.new()
@@ -87,6 +89,7 @@ func setup(sim: Simulation) -> void:
 	_spruces.seed = 3
 	_spruces.frequency = 0.045
 	_occupied = _find_occupied()
+	_garden = _find_garden()
 	for cell in sim.zones.cells():
 		_marked[cell] = true
 	for y in ceili(sim.world.size.y / float(chunk_size)):
@@ -106,6 +109,14 @@ func setup(sim: Simulation) -> void:
 func refresh() -> void:
 	var before := _occupied
 	_occupied = _find_occupied()
+	var old := _garden
+	_garden = _find_garden()
+	# แปลงที่หมุนใช้ช่องเดิม แต่ต้นไม้ย้ายที่
+	for cell in old.merged(_garden):
+		if old.get(cell, []) != _garden.get(cell, []):
+			before.erase(cell)
+			if not _occupied.has(cell):
+				before[cell] = true
 	_refresh_changed(before, _occupied)
 
 
@@ -137,6 +148,15 @@ func _find_occupied() -> Dictionary[Vector2i, bool]:
 		for cell in yard.seats():
 			if _sim.world.in_bounds(cell) and _sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS:
 				found[cell] = true
+	return found
+
+
+func _find_garden() -> Dictionary[Vector2i, Array]:
+	var found: Dictionary[Vector2i, Array] = {}
+	for building: Building in _sim.town.buildings.values():
+		if building.type == BuildingTypes.HOMESTEAD:
+			for tree in HomesteadModel.trees_of(building):
+				found.get_or_add(Vector2i((tree[1] as Vector2).round()), []).append(tree)
 	return found
 
 
@@ -179,6 +199,9 @@ func _refresh_chunk(chunk: Vector2i) -> void:
 	for cell in Town.cells_in(area):
 		if _occupied.has(cell):
 			_plant_yard(cell, places, colors)
+			for tree: Array in _garden.get(cell, []):
+				places.get_or_add(tree[0], []).append(Transform3D(tree[2], Grid3D.to_world(tree[1])))
+				colors.get_or_add(tree[0], []).append(tree[3])
 		else:
 			_plant(cell, places, colors)
 	for kind in places:
