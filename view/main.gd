@@ -260,7 +260,7 @@ func _ready() -> void:
 		_news.announce(Announcer.Kind.ERA, "เริ่มต้นใหม่ด้วยกัน", "ที่ราบ%s" % sim.world.place_name())
 	elif sim.simple:
 		if is_new:
-			_messages.reply("กดปุ่มสร้างข้างล่าง แล้วเลือกทางเดิน%s" % (" บ้าน หรือบ่อน้ำ" if SimpleTown.has_plots else "หรือบ้าน" if SimpleTown.has_homes else ""), Kit.GOOD)
+			_messages.reply("กดปุ่มสร้างข้างล่าง แล้วเลือกทางเดิน%s" % (" บ้าน บ่อน้ำ หรือโรงตัดไม้" if SimpleTown.has_plots else "หรือบ้าน" if SimpleTown.has_homes else ""), Kit.GOOD)
 	elif not is_new:
 		_speed_bar.pause()
 		_messages.reply("โหลดแล้ว กดเว้นวรรคเพื่อเล่นต่อ", Kit.GOOD)

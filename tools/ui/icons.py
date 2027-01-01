@@ -692,6 +692,15 @@ def _(c, name):
     model('well', (0, 0, 0), file='village_well', scale=0.72)
 
 
+@icon('card_lumber_camp', lift=FLAT * 0.6)
+def _(c, name):
+    slab(c)
+    c.box((0.0, 0.0, 0), (1.84, 1.84, 0.010), DIRT, top=DIRT)
+    tufts(c, 260, [GRASS, GRASS_DARK, (154, 204, 92)], 0.10, 0.05, lambda x, y: max(abs(x), abs(y)) > 0.90)
+    for part in ('cabin', 'timber_pile', 'firewood', 'stump', 'sawhorse', 'handcart', 'wagon', 'fence_left', 'fence_right', 'fence_back', 'ground_chips'):
+        model(part, (0, 0, 0), file='lumber_camp', scale=0.325, roof=(63, 125, 92), shutter=(95, 138, 128))
+
+
 @icon('card_upgrade')
 def _(c, name):
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.80, 260)

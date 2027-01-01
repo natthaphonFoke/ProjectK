@@ -40,7 +40,11 @@ const RAMPART := &"rampart"
 ## แปลงบ้าน 3x3 ช่องและบ่อน้ำกลางหมู่บ้าน 2x2 ช่อง มีเฉพาะเมืองแบบ SimpleTown ผู้เล่นวางเองทีละอัน ไม่ใช้ของและแรงงาน (Town.place_plot)
 const HOMESTEAD := &"homestead"
 const VILLAGE_WELL := &"village_well"
-const PLOTS: Dictionary[StringName, String] = {HOMESTEAD: "บ้าน", VILLAGE_WELL: "บ่อน้ำ"}
+## โรงตัดไม้แบบแปลง 3x3 ช่อง (T145) คนละอันกับ WOODCUTTER ของเกมเต็ม ยังไม่มีคนทำงาน
+const LUMBER_CAMP := &"lumber_camp"
+const PLOTS: Dictionary[StringName, String] = {HOMESTEAD: "บ้าน", VILLAGE_WELL: "บ่อน้ำ", LUMBER_CAMP: "โรงตัดไม้"}
+## คำนับตอนบอกว่าจะรื้ออะไรบ้าง
+const PLOT_UNITS: Dictionary[StringName, String] = {HOMESTEAD: "หลัง", VILLAGE_WELL: "บ่อ", LUMBER_CAMP: "โรง"}
 ## แปลงบ้านจัดไว้กี่แบบ เกมเลือกให้ไม่ซ้ำกับแปลงข้างๆ
 const HOMESTEAD_VARIANTS := 4
 
@@ -125,6 +129,7 @@ const SIZES: Dictionary[StringName, int] = {
 	RAMPART: WALL_DEPTH,
 	HOMESTEAD: 3,
 	VILLAGE_WELL: 2,
+	LUMBER_CAMP: 3,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
@@ -175,6 +180,7 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	RAMPART: {Goods.Kind.WOOD: 60, Goods.Kind.STONE: 105},
 	HOMESTEAD: {},
 	VILLAGE_WELL: {},
+	LUMBER_CAMP: {},
 }
 ## แรงงานก่อสร้าง หน่วยเป็นวินาทีของหนึ่งคน
 const LABOR: Dictionary[StringName, float] = {
@@ -258,6 +264,7 @@ const HINTS: Dictionary[StringName, String] = {
 	RAMPART: "กดค้างแล้วลากเป็นแนวขวางทางที่ภัยมา ได้กำแพง ประตู หอคอยสังเกตที่เตือนภัยแต่ไกล และหอธนูยิงช่วย พวกที่มาทางนี้ต้องพังประตูก่อน เริ่มเป็นไม้แล้วแข็งแรงขึ้นตามเมือง",
 	HOMESTEAD: "แปลง 3x3 ช่อง มี 4 แบบ\nเกมสลับแบบให้เอง หน้าบ้านหันหาทางเอง กด R หมุนเองได้",
 	VILLAGE_WELL: "บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง",
+	LUMBER_CAMP: "แปลง 3x3 ช่อง ยังไม่มีคนทำงาน\nหน้าโรงหันหาทางเอง กด R หมุนเองได้",
 	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",
 }
 ## จำนวนคนที่อยู่ได้

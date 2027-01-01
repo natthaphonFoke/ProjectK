@@ -18,8 +18,11 @@ House.face = lambda h, pts, color, lights, norms, rnd=0.0, moves=0.0: _paint(h, 
 
 
 def put(h, x, y, turn=0):
-    h.v = [(a, b, c + SINK) for a, b, c in h.v]
-    homestead.put(h, x, y, turn)
+    """หมุนที่ตัวจุดเลย เกมอ่านแค่ตำแหน่งของชิ้น ไม่อ่านมุมหมุน"""
+    m = Matrix.Rotation(math.radians(turn), 3, 'Z')
+    h.v = [tuple(m @ Vector(p) + Z * SINK) for p in h.v]
+    h.n = [tuple(m @ Vector(n)) for n in h.n]
+    homestead.put(h, x, y)
     bpy.data.objects[h.name].location.z = -SINK
 
 
@@ -368,7 +371,7 @@ def bush(name, x, y, size):
     for i in range(46):
         d = Vector((R.gauss(0, 1), R.gauss(0, 1), abs(R.gauss(0, .9)))).normalized()
         k = .085 * R.uniform(.85, 1.2)
-        h.facing_dab(Vector((d.x * size, d.y * size, .05 + d.z * size * .95)), k, k * .85, 'leaf', .52 + .48 * d.z, d + Z * .4, False, .25)
+        h.facing_dab(Vector((d.x * size, d.y * size, -.02 + d.z * size * 1.1)), k, k * .85, 'leaf', .52 + .48 * d.z, d + Z * .4, False, .25)
     put(h, x, y)
 
 

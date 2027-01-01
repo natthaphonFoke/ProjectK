@@ -264,7 +264,7 @@ func _demolish_hint() -> String:
 		for type: StringName in BuildingTypes.PLOTS:
 			var count := plots.filter(func(plot: Building) -> bool: return plot.type == type).size()
 			if count:
-				parts.append("%s %d %s" % [BuildingTypes.PLOTS[type], count, "หลัง" if type == BuildingTypes.HOMESTEAD else "บ่อ"])
+				parts.append("%s %d %s" % [BuildingTypes.PLOTS[type], count, BuildingTypes.PLOT_UNITS[type]])
 		if not roads.is_empty():
 			parts.append("ทาง %d ช่อง" % roads.size())
 		_sweep_text = ("คลิกหรือลากคลุม%sที่จะรื้อ" % ("ของ" if sim.simple and SimpleTown.has_plots else "ทาง")) if parts.is_empty() else "รื้อ" + " ".join(parts)

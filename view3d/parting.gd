@@ -17,7 +17,7 @@ func take_plot(view: BuildingView3D) -> void:
 	view.leave(_grove(building, view))
 	var wide := building.size * Grid3D.CELL / 2.0
 	_puff(view.position, 26, wide * 1.7, 1.25, wide * 0.6)
-	_splinters(view.position, 12 if building.type == BuildingTypes.HOMESTEAD else 5, wide * 0.5)
+	_splinters(view.position, 5 if building.type == BuildingTypes.VILLAGE_WELL else 12, wide * 0.5)
 
 
 ## ทางที่เพิ่งรื้อ ช่องและผิวทาง shape คือแนวทางก่อนรื้อ

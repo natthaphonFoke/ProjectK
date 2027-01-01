@@ -1,13 +1,16 @@
 class_name HomesteadModel
 extends RefCounted
-## แปลงบ้าน 3x3 ช่องและบ่อน้ำกลางหมู่บ้าน 2x2 ช่อง (tools/blender/homestead.py) แต่ละหลังและของแต่ละชิ้นตั้งตามพื้นของตัวเอง
+## แปลงบ้าน 3x3 ช่อง บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง (tools/blender/homestead.py) และโรงตัดไม้ 3x3 ช่อง (lumber_camp.py) แต่ละหลังและของแต่ละชิ้นตั้งตามพื้นของตัวเอง
 ## ชื่อชิ้นในไฟล์: fence_ กับ ground_ ยกตามพื้นทั้งชิ้น จุดว่าง smoke ปากปล่องไฟ fire กองไฟ tree_<ชนิด> ต้นไม้ของเกม (NatureView)
 
 const FILES: Dictionary[StringName, Array] = {
 	BuildingTypes.HOMESTEAD: ["homestead_a", "homestead_b", "homestead_c", "homestead_d"],
 	BuildingTypes.VILLAGE_WELL: ["village_well"],
+	BuildingTypes.LUMBER_CAMP: ["lumber_camp"],
 }
 const ROOF := Color(0.6, 0.4, 0.35)
+## หลังคาไม้ทาเขียวเก่าของโรงตัดไม้ ตามภาพที่เจ้าของส่ง
+const CAMP_ROOF := Color("3f7d5c")
 const SHUTTER := Color("5f8a80")
 ## แปลงบ้านเป็นลานดินของตัวเองเต็มทุกช่อง หญ้าไม่ขึ้นข้างใน (เจ้าของสั่ง) ริมแปลงแหว่งนิดๆ นอกรั้วเป็นหญ้า
 const YARD_DIRT := 1.0
@@ -26,7 +29,7 @@ class Part:
 
 static var _parts: Dictionary[String, Array] = {}
 static var _flame: QuadMesh
-static var _faint: ShaderMaterial
+static var _faint: Dictionary[StringName, ShaderMaterial] = {}
 
 
 static func file_of(building: Building) -> String:
@@ -53,11 +56,11 @@ static func parts_of(file: String) -> Array:
 ## is_faint คือตัวอย่างก่อนวาง เห็นเป็นของจริงแบบจาง
 static func create(building: Building, is_faint := false) -> Node3D:
 	var holder := Node3D.new()
-	var paint := BuildingModels.painted_material(ROOF, SHUTTER)
+	var paint := BuildingModels.painted_material(CAMP_ROOF if building.type == BuildingTypes.LUMBER_CAMP else ROOF, SHUTTER)
 	if is_faint:
-		if _faint == null:
-			_faint = RoadGhost.faint(paint)
-		paint = _faint
+		if not _faint.has(building.type):
+			_faint[building.type] = RoadGhost.faint(paint)
+		paint = _faint[building.type]
 	for part: Part in parts_of(file_of(building)):
 		if part.mesh and follows_ground(part):
 			# สีที่ a เป็น 0 บอก house.gdshader ให้ยกทุกจุดตามพื้นใต้มัน
@@ -116,7 +119,7 @@ static func settle(model: Node3D, place: Vector3) -> void:
 
 ## ดินของแปลง เท่ากันทุกช่อง
 static func dirt_of(building: Building) -> float:
-	return YARD_DIRT if building.type == BuildingTypes.HOMESTEAD else WELL_DIRT
+	return WELL_DIRT if building.type == BuildingTypes.VILLAGE_WELL else YARD_DIRT
 
 
 ## ต้นไม้ในแปลง แต่ละต้นคือ [ชนิด จุด (ช่อง) ขนาดและมุม สี]
