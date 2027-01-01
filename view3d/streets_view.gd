@@ -10,7 +10,7 @@ const BOLLARD_EVERY := 4
 const SEEN := 170.0
 const GROUNDED: Array[StringName] = [&"s_fountain", &"s_ring", &"c_board", &"c_herbs", &"c_table", &"c_haycart", &"c_hearth", &"c_trough", &"c_treering"]
 ## ชิ้นที่ลอยอยู่เหนือน้ำ มีแต่เงาแดด ไม่มีเงาสะท้อน (WaterMirror)
-const OVER_WATER: Array[StringName] = [&"s_deck_0", &"s_deck_1", &"s_stone_0", &"s_stone_1", &"s_rail", &"s_wall", &"s_moor", &"s_post", &"s_apron", &"s_sill"]
+const OVER_WATER: Array[StringName] = [&"s_deck_0", &"s_deck_1", &"s_stone_0", &"s_stone_1", &"s_rail", &"s_wall", &"s_moor", &"s_post", &"s_apron", &"s_sill", &"s_sill_left", &"s_sill_right", &"s_sill_bare"]
 const STATUE_SIZE := 1.22
 const BED_SIZE := 1.5
 ## ดอกแสงจันทร์รอบรูปปั้น: กี่กอ และห่างจากกลางกี่หน่วย
@@ -41,7 +41,37 @@ static func mesh_of(piece: StringName) -> Mesh:
 		for node: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 			_meshes[StringName(node.name)] = node.mesh
 		scene.free()
+		_meshes[&"s_sill_left"] = _with_stones(_meshes[&"s_sill"], true, false)
+		_meshes[&"s_sill_right"] = _with_stones(_meshes[&"s_sill"], false, true)
+		_meshes[&"s_sill_bare"] = _with_stones(_meshes[&"s_sill"], false, false)
 	return _meshes[piece]
+
+
+## แผ่นไม้หัวสะพานที่เหลือก้อนหินเฉพาะข้างที่บอก ซ้ายคือ -X ของโมเดล
+static func _with_stones(sill: ArrayMesh, left: bool, right: bool) -> ArrayMesh:
+	var made := ArrayMesh.new()
+	for surface in sill.get_surface_count():
+		var arrays := sill.surface_get_arrays(surface)
+		var spots: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var tones: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var kept := PackedInt32Array()
+		for i in range(0, index.size(), 3):
+			var is_stone := int(tones[index[i]].x * 16.0) == Carpentry.Tone.STONE
+			if not is_stone or (left if spots[index[i]].x < 0.0 else right):
+				kept.append_array([index[i], index[i + 1], index[i + 2]])
+		arrays[Mesh.ARRAY_INDEX] = kept
+		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, sill.surface_get_format(surface) & ~Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	return made
+
+
+## แผ่นไม้หัวสะพานด้าน step มีก้อนหินเฉพาะริมนอก ด้านที่ทางกว้างต่อไปไม่มี
+func _sill_of(cell: Vector2i, step: Vector2i) -> StringName:
+	var right := Vector2i(-step.y, step.x)
+	var is_free := func(side: Vector2i) -> bool: return not _sim.town.has_road(cell + side) and not _sim.town.has_road(cell + step + side)
+	if is_free.call(-right):
+		return &"s_sill" if is_free.call(right) else &"s_sill_left"
+	return &"s_sill_right" if is_free.call(right) else &"s_sill_bare"
 
 
 ## พื้นใต้ถนนสูงไม่เท่าเดิม
@@ -180,7 +210,7 @@ func _cross(cell: Vector2i, has_rails: bool) -> void:
 		if town.has_road(next):
 			if not town.is_water(next):
 				ends.append(step)
-				_add(&"s_apron" if is_stone else &"s_sill", Vector2(cell), _to_front(step))
+				_add(&"s_apron" if is_stone else _sill_of(cell, step), Vector2(cell), _to_front(step))
 			continue
 		sides.append(step)
 		if has_rails:

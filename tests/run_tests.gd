@@ -10592,6 +10592,37 @@ func test_a_bridge_has_no_sea_wall_across_it() -> void:
 	Grid3D.relief = old_relief
 
 
+## สะพานกว้าง ก้อนหินหัวสะพานอยู่ริมนอกเท่านั้น ทุกทิศ
+func test_no_stones_in_the_way_onto_a_wide_bridge() -> void:
+	var old_relief := Grid3D.relief
+	Grid3D.relief = null
+	for is_across: bool in [true, false]:
+		for wide: int in [1, 2, 3]:
+			var sim := Simulation.new(Vector2i(32, 32), 5, false)
+			for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+				sim.world.set_terrain(cell, WorldMap.Terrain.WATER if (cell.x if is_across else cell.y) in [14, 15] else WorldMap.Terrain.GRASS)
+			sim.town.keeps_to_grid = true
+			sim.town.is_simple = true
+			check(sim.town.place_road(Town.cells_in(Rect2i(11, 20, 8, wide) if is_across else Rect2i(20, 11, wide, 8))), "a bridge %d wide" % wide)
+			var streets := StreetsView.new()
+			streets.setup(sim)
+			var stones := 0
+			for piece: StringName in [&"s_sill", &"s_sill_left", &"s_sill_right", &"s_sill_bare"]:
+				var arrays := (StreetsView.mesh_of(piece) as ArrayMesh).surface_get_arrays(0)
+				for spot: Transform3D in streets._places.get(piece, []):
+					for i: int in arrays[Mesh.ARRAY_INDEX]:
+						if int(arrays[Mesh.ARRAY_TEX_UV][i].x * 16.0) == Carpentry.Tone.STONE:
+							stones += 1
+							var at: Vector3 = spot * (arrays[Mesh.ARRAY_VERTEX][i] as Vector3) / Grid3D.CELL
+							var side := at.z if is_across else at.x
+							if side > 19.65 and side < 20.0 + wide - 0.65:
+								check(false, "a stone in the way at %.2f, %d wide" % [side, wide])
+								break
+			check(stones > 0, "stones at the corners")
+			streets.free()
+	Grid3D.relief = old_relief
+
+
 ## ราวสองข้างต่อเนื่องตลอดสะพาน มุมชนกันพอดี ไม่ขวางทางที่มาต่อ ท่าเรือปลายตันไม่มีราว
 func test_bridges_have_rails_to_hold() -> void:
 	var water := func(cell: Vector2i) -> bool: return cell.x >= 10 and cell.x <= 16
