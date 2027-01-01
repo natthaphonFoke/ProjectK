@@ -129,7 +129,7 @@ float fluff(sampler2D noise_map, vec2 at) {
 // แสงบนลอนหญ้า: ด้านที่หันหาแดดอุ่นสว่าง ด้านหลังกอเป็นเงาเขียวอมฟ้า
 vec3 fluffed(vec3 color, float here, float sunward) {
 	float lit = clamp((here - sunward) * 1.25 + (here - 0.5) * 0.35, -0.5, 0.5);
-	return color * mix(vec3(1.0), lit > 0.0 ? vec3(1.18, 1.14, 1.02) : vec3(0.68, 0.80, 0.84), abs(lit) * 2.0 * 0.75);
+	return color * mix(vec3(1.0), lit > 0.0 ? vec3(1.20, 1.15, 0.96) : vec3(0.66, 0.80, 0.80), abs(lit) * 2.0 * 0.75);
 }
 
 // กอข้างๆ ทางแดดอยู่ห่างแค่นี้
@@ -139,7 +139,7 @@ vec2 sunward_of(vec2 at) {
 
 // พื้นใต้หญ้าเป็นร่มของใบ ใกล้กล้องเห็นเข้มตามร่อง ไกลจนใบหญ้าหายแล้วสว่างเท่ายอดหญ้า
 vec3 under_grass(float far) {
-	return mix(vec3(0.66, 0.77, 0.72), vec3(1.0), smoothstep(50.0, 125.0, far));
+	return mix(vec3(0.60, 0.72, 0.68), vec3(1.0), smoothstep(50.0, 125.0, far));
 }
 
 
@@ -187,8 +187,8 @@ vec3 zone_tone(vec3 color, float zone, float middle) {
 // tall 0 หญ้าสั้นสีเขียวตองสด 1 หญ้าสูงอมเหลือง dark คือ dapple()
 vec3 meadow(float broad, float middle, float tall, float dark, float zone) {
 	// เขียวเต็มผืน (เจ้าของสั่ง) ต่างกันแค่พอไม่แบน เปลี่ยนช้าๆ ไม่มีขอบ
-	vec3 color = mix(vec3(0.565, 0.695, 0.480), vec3(0.620, 0.730, 0.500), smoothstep(0.25, 0.75, broad));
-	color = mix(color, vec3(0.645, 0.735, 0.475), smoothstep(0.40, 1.0, tall) * 0.30);
+	vec3 color = mix(vec3(0.535, 0.725, 0.400), vec3(0.595, 0.755, 0.420), smoothstep(0.25, 0.75, broad));
+	color = mix(color, vec3(0.630, 0.750, 0.425), smoothstep(0.40, 1.0, tall) * 0.30);
 	color = mix(color, vec3(0.430, 0.640, 0.390), dark * 0.14);
 	color = zone_tone(color, zone, middle);
 	color *= 0.98 + 0.04 * smoothstep(0.25, 0.75, middle);

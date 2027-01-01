@@ -10775,7 +10775,7 @@ func test_old_homes_leave_a_saved_town() -> void:
 	again.tick()
 
 
-## ภาพของแปลง: ทุกชิ้นอยู่ในที่ของตัวเอง ต้นไม้ในแปลงหมุนตามแปลง และดินย่ำอยู่กลางลาน (T137)
+## ภาพของแปลง: ทุกชิ้นอยู่ในที่ของตัวเอง ต้นไม้ในแปลงหมุนตามแปลง และพื้นเป็นดินของตัวเองทั้งแปลง (T137, T142)
 func test_homestead_models_stay_on_their_plot() -> void:
 	var town := _grass_town()
 	var old_relief := Grid3D.relief
@@ -10801,9 +10801,7 @@ func test_homestead_models_stay_on_their_plot() -> void:
 				model.free()
 				for tree in HomesteadModel.trees_of(plot):
 					check(type == BuildingTypes.HOMESTEAD and box.has_point(tree[1]) and HomesteadModel.TREE_TINTS.has(tree[0]), "its trees too")
-				var front := HomesteadModel.dirt_of(plot, Vector2i((plot.middle() + Plot.front_of(plot.yaw())).round()))
-				var back := HomesteadModel.dirt_of(plot, Vector2i((plot.middle() - Plot.front_of(plot.yaw())).round()))
-				check(front > back or type == BuildingTypes.VILLAGE_WELL, "the yard is worn in front, facing %d" % facing)
+				check(HomesteadModel.dirt_of(plot) >= 0.8, "%s has a floor of its own" % type)
 	Grid3D.relief = old_relief
 
 

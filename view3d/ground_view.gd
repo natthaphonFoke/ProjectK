@@ -368,7 +368,7 @@ func let_go(roads: Dictionary[Vector2i, int], plots: Array[Building]) -> void:
 		_street_paint.let_go(roads.keys())
 	for plot in plots:
 		for cell in plot.cells():
-			_old_yards[cell] = Vector2(1.0, HomesteadModel.dirt_of(plot, cell))
+			_old_yards[cell] = Vector2(1.0, HomesteadModel.dirt_of(plot))
 
 
 ## part คือส่วนที่หายไปเพิ่มในก้าวนี้ 1 คือหายหมด คืน false ถ้าไม่เหลืออะไรให้หายแล้ว
@@ -445,7 +445,7 @@ func _paint_yards() -> void:
 	for building: Building in _sim.town.buildings.values():
 		if building.type in BuildingTypes.PLOTS:
 			for cell in building.cells():
-				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(0, HomesteadModel.dirt_of(building, cell), 0))
+				_paved.set_pixelv(cell + Vector2i(PAD, PAD), Color(0, HomesteadModel.dirt_of(building), 0))
 
 
 ## มุมลานมน ริมลานค่อยๆ จาง shader ใช้ค่านี้เลือกว่าหินแผ่นไหนยังอยู่

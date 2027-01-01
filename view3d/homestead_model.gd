@@ -9,14 +9,9 @@ const FILES: Dictionary[StringName, Array] = {
 }
 const ROOF := Color(0.6, 0.4, 0.35)
 const SHUTTER := Color("5f8a80")
-## ดินย่ำในลานของแต่ละแบบ 0 ถึง 1 เรียงจากหลังแปลงมาหน้าแปลง
-const DIRT: Array[Array] = [
-	[[0.16, 0.24, 0.20], [0.26, 0.60, 0.34], [0.26, 0.58, 0.30]],
-	[[0.22, 0.30, 0.18], [0.26, 0.60, 0.40], [0.20, 0.50, 0.34]],
-	[[0.20, 0.28, 0.20], [0.44, 0.85, 0.45], [0.34, 0.80, 0.38]],
-	[[0.18, 0.30, 0.20], [0.36, 0.85, 0.45], [0.30, 0.70, 0.34]],
-]
-const WELL_DIRT := 0.6
+## แปลงบ้านเป็นลานดินของตัวเองเต็มทุกช่อง หญ้าไม่ขึ้นข้างใน (เจ้าของสั่ง) ริมแปลงแหว่งนิดๆ นอกรั้วเป็นหญ้า
+const YARD_DIRT := 1.0
+const WELL_DIRT := 0.8
 const TREE_TINTS: Dictionary[StringName, Color] = {&"p_fruit": Color("93bd62"), &"p_round": Color("f08fa0"), &"p_birch": Color("dc9c66"), &"p_oval": Color("76b06c")}
 ## มุมที่วัดความสูงใต้ของแต่ละชิ้น หน่วยเป็นช่อง
 const CORNERS: Array[Vector2] = [Vector2(-0.5, -0.4), Vector2(0.5, -0.4), Vector2(-0.5, 0.4), Vector2(0.5, 0.4), Vector2.ZERO]
@@ -119,12 +114,9 @@ static func settle(model: Node3D, place: Vector3) -> void:
 		node.position.y = (most + middle) / 2.0 - place.y + (node.get_meta(&"rests_at") as float)
 
 
-## ดินย่ำของช่องนี้ในแปลง หมุนตามหน้าบ้าน
-static func dirt_of(building: Building, cell: Vector2i) -> float:
-	if building.type != BuildingTypes.HOMESTEAD:
-		return WELL_DIRT
-	var inside := Vector2(cell - building.origin - Vector2i.ONE).rotated(building.yaw())
-	return DIRT[building.variant][roundi(inside.y) + 1][roundi(inside.x) + 1]
+## ดินของแปลง เท่ากันทุกช่อง
+static func dirt_of(building: Building) -> float:
+	return YARD_DIRT if building.type == BuildingTypes.HOMESTEAD else WELL_DIRT
 
 
 ## ต้นไม้ในแปลง แต่ละต้นคือ [ชนิด จุด (ช่อง) ขนาดและมุม สี]

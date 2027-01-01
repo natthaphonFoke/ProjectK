@@ -83,7 +83,9 @@ func setup(sim: Simulation) -> void:
 
 ## หญ้ารอบตัวบ้านขึ้นชิดผนังและชิดริมทาง shader ตัดส่วนที่อยู่ใต้ฐาน บนทาง และบนลานหินออกเอง (Footings)
 func _plant_yard(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dictionary[StringName, Array]) -> void:
-	if not _sim.world.is_plain(cell):
+	var building := _sim.town.building_at(cell)
+	# แปลงบ้านกับบ่อน้ำมีพื้นของตัวเอง
+	if not _sim.world.is_plain(cell) or building and building.type in BuildingTypes.PLOTS:
 		return
 	places.get_or_add(&"p_grass", []).append(Transform3D(Basis(Vector3.UP, absi(hash(cell)) % 4 * PI / 2.0), Grid3D.to_world(Vector2(cell))))
 	colors.get_or_add(&"p_grass", []).append(Color.WHITE)

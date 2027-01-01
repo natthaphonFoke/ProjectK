@@ -115,10 +115,6 @@ void vertex() {
 	float flutter = sin(now * 3.4 + UV2.x * 6.0 + at.x * 0.8) * 0.045;
 	vec2 lean = WIND * (power * 0.24 + flutter * (0.5 + power)) + away * 0.30;
 	at.y = at.y * tall * (1.0 - 0.6 * max(press, 0.0)) - (1.0 - smoothstep(0.0, 0.15, room)) * 0.3;
-	// หญ้าแถวเดียวกันลู่ไปทางเดียวกัน ทิศเปลี่ยนช้าๆ ทั้งทุ่ง เหมือนขนที่หวีแล้ว ปลายโค้งลง
-	vec2 comb = (vec2(textureLod(noise, at.xz * 0.027 + 0.31, 0.0).r, textureLod(noise, at.zx * 0.027 + 0.83, 0.0).r) - 0.5) * 1.5 + WIND * 0.16;
-	lean += comb;
-	at.y -= at.y * dot(lean, lean) * 0.30 * up;
 	at.xz += lean * up * up * tall;
 	// ริมตลิ่งยุบไปกับพื้น ใบที่ไม่มีที่ขึ้นจมหายไปทั้งใบ
 	at.y += ground - bank_drop(here.r, wall.r) - (1.0 - smoothstep(0.02, 0.12, room)) * 1.6;
@@ -138,12 +134,12 @@ void vertex() {
 	base = fluffed(base, puffy, fluff(noise, sunward_of(at.xz)));
 	// โคนเข้มเป็นเงาระหว่างกอ ในร่องเข้มกว่าบนยอดกอ ไกลแล้วจางลงเท่าพื้น
 	float far = length((VIEW_MATRIX * vec4(at, 1.0)).xyz);
-	low = mix(base * mix(mix(vec3(0.42, 0.58, 0.54), vec3(0.62, 0.75, 0.67), puffy), vec3(0.86, 0.92, 0.90), smoothstep(40.0, 110.0, far)), paint(SNOW * mix(vec3(0.82, 0.88, 0.96), vec3(0.95, 0.96, 0.98), smoothstep(0.35, 0.62, broad))), snow);
+	low = mix(base * mix(mix(vec3(0.34, 0.50, 0.48), vec3(0.52, 0.66, 0.60), puffy), vec3(0.86, 0.92, 0.90), smoothstep(40.0, 110.0, far)), paint(SNOW * mix(vec3(0.82, 0.88, 0.96), vec3(0.95, 0.96, 0.98), smoothstep(0.35, 0.62, broad))), snow);
 	// ลมพัดผ่านแล้วปลายหญ้าพลิกเป็นสีอ่อน เห็นเป็นระลอกวิ่งไปทั้งทุ่ง
 	// ส่วนใหญ่ใกล้สีพื้น บางใบเหลืองสด บางใบเขียวเข้ม เหมือนขีดพู่กันบางๆ
 	// แดดส่องทะลุปลายใบ เหลืองสว่างขึ้นเมื่อมองย้อนแดด ใบข้างกันต่างกันนิดเดียวจึงดูนุ่ม
 	float through = max(dot(normalize(INV_VIEW_MATRIX[2].xz + vec2(0.0001)), -normalize(sun_way.xz + vec2(0.0001))), 0.0);
-	high = base * mix(vec3(1.14, 1.12, 1.05), vec3(1.38, 1.33, 1.20), smoothstep(0.45, 1.0, power) * 0.45) * (0.95 + 0.11 * UV2.x);
+	high = base * mix(vec3(1.16, 1.14, 1.0), vec3(1.42, 1.36, 1.14), smoothstep(0.45, 1.0, power) * 0.45) * (0.92 + 0.18 * UV2.x);
 	high *= mix(vec3(1.0), vec3(1.16, 1.10, 0.88), 0.35 * step(0.80, UV2.x) + 0.40 * through);
 	high = mix(high, paint(mix(SNOW * mix(vec3(0.90, 0.94, 1.0), vec3(1.07, 1.05, 1.02), smoothstep(0.35, 0.62, broad)), vec3(0.72, 0.68, 0.56), step(0.66, UV2.x))), snow);
 }
