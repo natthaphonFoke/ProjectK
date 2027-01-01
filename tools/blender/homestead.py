@@ -1,4 +1,5 @@
-"""แปลงบ้าน 3x3 ช่อง (6x6 หน่วย) ของเจ้าของ (T137): กระท่อมไม้เล็กๆ สองสามหลังหันเข้าหาลานดิน หลังคาจั่วตรงฟางปนไม้แผ่น รั้วไม้เตี้ยเป็นช่วงสั้น มีสี่แปลงที่จัดไม่เหมือนกัน
+"""แปลงบ้าน 3x3 ช่อง (6x6 หน่วย) ของเจ้าของ (T137): กระท่อมไม้เล็กๆ สองสามหลังหันเข้าหาลานดิน หลังคาจั่วตรงฟางปนไม้แผ่น รั้วไม้เตี้ยเป็นช่วงสั้น ราวตากผ้า มีสี่แปลงที่จัดไม่เหมือนกัน
+ต้นไม้เป็นจุดเปล่าชื่อ tree_<ชนิด> ขนาดคือ scale เกมเอาต้นไม้ของตัวเอง (p_<ชนิด>) มาวางตรงนั้น
 รันจากโฟลเดอร์โปรเจค: python tools/blender/homestead.py <a|b|c|d> <ไฟล์ออก.glb>
 ออกมาเป็นชิ้นแยก วางกลางชิ้นไว้ที่ตำแหน่งของมัน แต่ละหลังจึงตั้งตามพื้นของตัวเองได้ หน้าแปลงหันไป -Y"""
 import os, sys
@@ -255,6 +256,70 @@ def fence(name, pts):
     h.done()
 
 
+def laundry(name, a, b, goods, high=1.12):
+    """ราวตากผ้า เสาสองต้นตั้งตรง เชือกหย่อนนิดๆ goods คือผ้าเรียงจากซ้าย: s เสื้อ t กางเกง b ผ้าผืนใหญ่ n ผ้าผืนเล็ก"""
+    h, R = House(name), dabs.R
+    a, b = Vector((*a, 0)), Vector((*b, 0))
+    mid = (a + b) / 2
+    a, b = a - mid, b - mid
+    d = (b - a).normalized()
+    out = Vector((d.y, -d.x, 0))
+    for p in (a, b):
+        h.limb([p - Z * .30, p + Z * high, p + Z * (high + .10)], [.045, .038, .020], 'timber', 7, .90)
+        h.bar(p - out * .20 + Z * (high - .03), p + out * .20 + Z * (high - .03), .024, 'timber', .94, 6)
+        # หินก้อนเล็กยันโคนเสา
+        for k in range(3):
+            q = Matrix.Rotation(TAU * k / 3 + .5, 3, 'Z') @ Vector((.085, 0, 0))
+            h.solid(p + q + Z * .01, (.065, .065, .05), 'stone', lambda v, l=R.uniform(.8, 1.0): l * (.74 + .28 * max(0, v.z)), ICO1, .1)
+    rope = lambda u, side: a.lerp(b, u) + out * side * .15 + Z * (high - .02 - .10 * math.sin(math.pi * u))
+    for side in (-1, 1):
+        for i in range(10):
+            h.limb([rope(i / 10, side), rope((i + 1) / 10, side)], [.008, .008], 'sand', 4, .9)
+    long = (b - a).length
+    wide = {'s': .30, 't': .22, 'b': .46, 'n': .20}
+    gap = (long - .16 - sum(wide[k] for k in goods)) / (len(goods) + 1)
+    u = .08 + gap
+    # สีหม่นเป็นหลัก แดงมีแค่ริมผ้า
+    dyes = ['plaster', 'shutter', 'bloom', 'plaster', 'sand', 'gold']
+    first = R.randrange(6)
+    for i, k in enumerate(goods):
+        side, w, dye = (1 if i % 2 else -1), wide[k], 'plaster' if k == 'b' else dyes[(first + i) % len(dyes)]
+        at = lambda x, y, u=u, side=side: rope((u + x) / long, side) - Z * (y + .01)
+        o, l = out * 1.0 + Z * .2, R.uniform(.98, 1.08)
+
+        def piece(x0, x1, y0, y1, cut=0.0, n=3, light=1.0):
+            for q in range(n):
+                v, v2 = y0 + (y1 - y0) * q / n, y0 + (y1 - y0) * (q + 1) / n
+                e, e2 = cut * v, cut * v2
+                h.face([at(x0 + e, v), at(x1 - e, v), at(x1 - e2, v2), at(x0 + e2, v2)], dye, l * light, o, [v * 1.2, v * 1.2, v2 * 1.2, v2 * 1.2], 1)
+        if k == 's':
+            piece(.07, w - .07, 0, .38, -.03, 4)
+            for m in (0, 1):
+                x = [.0, .075] if m == 0 else [w - .075, w]
+                piece(x[0], x[1], .015, .19, 0, 2, .93)
+        elif k == 't':
+            piece(0, w, 0, .14, 0, 2)
+            piece(.0, w / 2 - .012, .14, .46, .02)
+            piece(w / 2 + .012, w, .14, .46, .02, 3, .95)
+        else:
+            drop = .56 if k == 'b' else .28
+            piece(0, w, 0, drop, 0, 5 if k == 'b' else 3)
+            # ริมผ้าอีกสี
+            dye = 'sand' if dye != 'sand' else 'cloth'
+            piece(0, w, drop - .05, drop - .015, 0, 1)
+        for x in (.03, w - .03) if k != 's' else (.10, w - .10):
+            h.block(at(x, .025), (.022, .034, .055), 'timber', math.atan2(d.y, d.x), .8)
+        u += w + gap
+    h.done()
+    bpy.data.objects[name].location = mid
+
+
+def tree(kind, x, y, size):
+    spot = bpy.data.objects.new('tree_' + kind, None)
+    spot.location, spot.scale = (x, y, 0), (size,) * 3
+    bpy.context.scene.collection.objects.link(spot)
+
+
 def hut(name, size, walls, roof, at, turn, door=None, panes=(), vine=False):
     """กระท่อมหนึ่งหลัง door คือ (ผนัง ระยะ) panes คือหน้าต่าง (ผนัง ระยะ) ผนัง 0 หน้า 1 ขวา 2 หลัง 3 ซ้าย ระยะเป็นสัดส่วนของผนัง"""
     s = Hut(name, *size)
@@ -278,6 +343,9 @@ def plot_b():
     hut('hut_new', (1.02, .76, 1.34, 1.98), 'planks', 'straw', (1.48, 1.72), -4, (0, .32), ((0, .72), (1, .5), (2, .5)))
     fence('fence_left', [(-2.62, -1.35), (-2.62, -2.62), (-.75, -2.62)])
     fence('fence_right', [(2.62, .25), (2.62, -2.62), (1.55, -2.62)])
+    laundry('laundry', (-.35, -1.35), (1.55, -1.05), 'bsnt')
+    tree('fruit', 2.00, -1.95, .62)
+    tree('birch', -.22, 2.45, .62)
 
 
 def plot_c():
@@ -287,6 +355,9 @@ def plot_c():
     hut('hut_wing', (.66, .64, 1.20, 1.70), 'planks', 'boards', (.42, 1.72), 0, None, ((0, .52), (2, .5)))
     hut('hut_side', (.96, .70, 1.34, 1.96), 'logs', 'boards', (1.86, -1.02), -87, (0, .66), ((0, .28), (1, .5), (2, .5), (3, .5)), True)
     fence('fence_left', [(-2.62, .15), (-2.62, -2.62), (-.95, -2.62)])
+    laundry('laundry', (-2.20, -.45), (-.35, -.62), 'tsbn')
+    tree('round', 2.20, 1.75, .66)
+    tree('fruit', -2.00, -1.95, .50)
 
 
 def plot_d():
@@ -297,6 +368,8 @@ def plot_d():
     hut('hut_back', (1.16, .80, 1.38, 2.08), 'planks', 'boards', (.10, 1.72), -2, (0, .36), ((0, .74), (1, .5), (3, .5), (2, .3), (2, .7)))
     fence('fence_left', [(-2.62, .05), (-2.62, 2.62), (-1.75, 2.62)])
     fence('fence_right', [(2.62, .55), (2.62, 2.62), (1.85, 2.62)])
+    laundry('laundry', (-2.02, 1.35), (-2.02, -.28), 'nsbt')
+    tree('oval', 2.12, 1.15, .60)
 
 
 def plot_a():
@@ -338,6 +411,9 @@ def plot_a():
     s.place(-1.72, -1.52, math.radians(90 - 3))
     fence('fence_front', [(.55, -2.62), (2.62, -2.62), (2.62, -1.45)])
     fence('fence_back', [(.55, 2.62), (2.62, 2.62), (2.62, 1.95)])
+    laundry('laundry', (.45, -1.85), (2.25, -1.95), 'stbn')
+    tree('fruit', 1.25, 2.20, .60)
+    tree('oval', -2.50, .12, .46)
 
 
 if __name__ == '__main__':
