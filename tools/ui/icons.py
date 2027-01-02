@@ -688,13 +688,14 @@ HOME_PARTS = {
     'homestead_a': 'hut_logs hut_boards hut_small fence_back fence_front crates laundry ground_stones',
     'homestead_b': 'hut_large hut_little fence_left cart crates laundry ground_stones',
     'homestead_c': 'hut_main hut_side hut_wing fence_left campfire table laundry ground_stones',
-    'house1_lv2': 'house1 hay_cart laundry right_yard_goods back_goods bush_a bush_b fence_piers fence_left fence_right fence_back ground_chips ground_paving',
-    'house2_lv2': 'house_main cottage_left barn_right laundry planter_box bush_a bush_b fence_piers fence_left fence_right fence_back ground_chips ground_paving',
-    'house3_lv2': 'house_main wing_right campfire laundry bush_a bush_b fence_piers fence_left fence_right fence_back ground_chips ground_paving',
+    'house1_lv2': 'house1 hay_cart laundry right_yard_goods back_goods bush_a bush_b ground_chips ground_paving',
+    'house2_lv2': 'house_main cottage_left barn_right laundry planter_box bush_a bush_b ground_chips ground_paving',
+    'house3_lv2': 'house_main wing_right campfire laundry bush_a bush_b ground_chips ground_paving',
+    'house4_lv2': 'house_main cottage_thatch shed_front_right picnic_table laundry wheelbarrow back_well bush_a bush_b ground_chips ground_paving',
 }
 
 
-@icon('card_homestead_a', 'card_homestead_b', 'card_homestead_c', 'card_house1_lv2', 'card_house2_lv2', 'card_house3_lv2', lift=FLAT * 0.6)
+@icon('card_homestead_a', 'card_homestead_b', 'card_homestead_c', 'card_house1_lv2', 'card_house2_lv2', 'card_house3_lv2', 'card_house4_lv2', lift=FLAT * 0.6)
 def _(c, name):
     file = name.removeprefix('card_')
     is_better = file.endswith('_lv2')

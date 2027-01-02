@@ -123,8 +123,8 @@ func _show_home(main: Node, page: String) -> void:
 				each.is_rising = true
 				each.labor_left = each.labor_total() * 0.6
 		sim.town._after_change()
-		main._world.camera.focus = Vector3(58, 0, 57)
-		main._world.camera.distance = 24.0
+		main._world.camera.focus = Vector3(63, 0, 57)
+		main._world.camera.distance = 28.0
 		main._world.camera.snap()
 		await _wait(30)
 	if page == "moved":

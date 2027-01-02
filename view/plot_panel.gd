@@ -16,7 +16,7 @@ const PICTURES: Dictionary[StringName, Array] = {
 	BuildingTypes.STONE_YARD: [&"card_stone_yard", &"card_stone_yard_2"],
 	BuildingTypes.WAREHOUSE: [&"card_warehouse"],
 }
-const HOMES: Array[Array] = [[&"card_homestead_a", &"card_house2_lv2"], [&"card_homestead_b", &"card_house1_lv2"], [&"card_homestead_c", &"card_house3_lv2"], [&"card_homestead", &"card_house2_lv2"]]
+const HOMES: Array[Array] = [[&"card_homestead_a", &"card_house2_lv2"], [&"card_homestead_b", &"card_house1_lv2"], [&"card_homestead_c", &"card_house3_lv2"], [&"card_homestead", &"card_house4_lv2"]]
 
 var plot: Building
 var _sim: Simulation

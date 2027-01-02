@@ -11202,11 +11202,12 @@ func test_homes_grow_to_level_two() -> void:
 		var file := HomesteadModel.file_of(home)
 		files[file] = true
 		var names := HomesteadModel.parts_of(file).map(func(part: HomesteadModel.Part) -> String: return part.name)
+		check(not names.any(func(name: String) -> bool: return name.begins_with("fence")), "no fence around %s" % file)
 		check("smoke" in names and ("fire" in names) == (file == "house3_lv2"), "smoke and fire in %s" % file)
-		check(HomesteadModel.trees_of(home).size() == (0 if file == "house2_lv2" else 1), "its fruit tree in %s" % file)
+		check(HomesteadModel.trees_of(home).size() == (0 if file in ["house2_lv2", "house4_lv2"] else 1), "its fruit tree in %s" % file)
 		check(not Entrances.way_in(town, home).is_empty(), "a path to its gate")
 		check(town.check_improve(home) == Town.ImproveError.FINISHED, "that is the last one")
-	check(files.size() == 3, "three kinds")
+	check(files.size() == 4, "a house of its own for each of the four")
 	panel.open(homes[0])
 	check(not panel._go.visible and panel._state.text == "คนในบ้าน 6/6" and panel._people.get_child_count() == 6, "all six are listed")
 	var again := _reopened(sim)
@@ -11442,7 +11443,7 @@ func test_only_dirt_paths_are_on_the_menu() -> void:
 	build.sim.go_simple()
 	check(not SimpleTown.has_boards and not SimpleTown.has_stones and bar.roads().map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH], "only dirt here")
 	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[BuildController.Tool.DEMOLISH], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildController.Tool.DEMOLISH]], "then the new homes, the well, the lumber camp, the stone yard, the warehouse and taking away, and no old homes")
-	for picture: String in ["tile_homestead", "card_homestead", "card_village_well", "card_lumber_camp", "card_stone_yard", "card_lumber_camp_2", "card_stone_yard_2", "card_warehouse", "card_homestead_a", "card_homestead_b", "card_homestead_c", "card_house1_lv2", "card_house2_lv2", "card_house3_lv2"]:
+	for picture: String in ["tile_homestead", "card_homestead", "card_village_well", "card_lumber_camp", "card_stone_yard", "card_lumber_camp_2", "card_stone_yard_2", "card_warehouse", "card_homestead_a", "card_homestead_b", "card_homestead_c", "card_house1_lv2", "card_house2_lv2", "card_house3_lv2", "card_house4_lv2"]:
 		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % picture), "a picture for %s" % picture)
 	SimpleTown.has_boards = true
 	SimpleTown.has_stones = true
