@@ -176,6 +176,12 @@ func _open(main: Node, page: String) -> void:
 		await _wait(20)
 	elif page in ["yards", "yards2", "stalls"]:
 		await _show_yards(main, page)
+	elif page == "wild":
+		# พุ่มไม้ในทุ่งและชายป่า (T173)
+		main._world.camera.focus = Vector3(40, 0, 52)
+		main._world.camera.distance = 42.0
+		main._world.camera.snap()
+		await _wait(60)
 	elif page in ["tall", "tall2"]:
 		await _show_tall(main, page)
 	elif page in ["trees", "trees2"]:

@@ -39,6 +39,10 @@ const WIDER := 1.2
 const TALLER := Vector2(0.72, 0.91)
 ## ต้นที่มีผลเตี้ยเท่าเดิม เก็บผลถึง (เจ้าของสั่ง)
 const FRUITING: Array[StringName] = [&"p_fruit", &"p_orange"]
+## พุ่มไม้ (T173) ขึ้นเป็นดงในทุ่ง ตามชายป่า และใต้ต้นไม้ สีเดียวกันทั้งดง ไม่ขึ้นชิดอาคารและทาง
+const BUSHES: Array[Color] = [Color("6fa35f"), Color("8fb45c"), Color("5f9a6c"), Color("7fae74"), Color("98b661")]
+## สัญญาณรบกวนเกินค่านี้เป็นดงพุ่ม ยิ่งต่ำยิ่งมีดงมาก
+const THICKET := 0.24
 const NEAR_GRASS := 58.0
 const NEAR_TREES := 72.0
 ## ป่าทึบของเนินป่าและภูเขาหิมะ ต้นไม้ชิดกันจนมองไม่ออก
@@ -131,6 +135,22 @@ func take_sides(now_furnished: Dictionary[Vector2i, bool]) -> void:
 	for chunk in dirty:
 		if not _is_streamed or _chunks.has(chunk):
 			_refresh_chunk(chunk)
+
+
+## อาคารหรือทางใหม่อยู่ริมผืน พุ่มของผืนข้างๆ ที่ชิดมันต้องหายด้วย
+func _refresh_changed(before: Dictionary[Vector2i, bool], after: Dictionary[Vector2i, bool]) -> void:
+	super(before, after)
+	var done: Dictionary[Vector2i, bool] = {}
+	var beside: Dictionary[Vector2i, bool] = {}
+	for cell in before.merged(after):
+		if before.has(cell) != after.has(cell):
+			done[cell / chunk_size] = true
+			for near in Neighborhoods.around(cell):
+				if _sim.world.in_bounds(near):
+					beside[near / chunk_size] = true
+	for chunk in beside:
+		if not done.has(chunk):
+			_ask(chunk)
 
 
 func drop_chunk(chunk: Vector2i) -> void:
@@ -356,6 +376,10 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 		places[kind].append(Transform3D(Basis(Vector3.UP, rng.randi() % 4 * PI / 2.0), Grid3D.to_world(Vector2(cell))))
 		colors[kind].append(Color.WHITE)
 	var zone := _sim.world.zone_at(cell)
+	# พุ่มสุ่มด้วยเลขของมันเอง ต้นไม้และดอกไม้ที่เหลือจึงขึ้นที่เดิม
+	rng.seed = hash(cell * 13)
+	_add_thicket(cell, rng, add)
+	rng.seed = hash(cell)
 	match _sim.world.terrain_at(cell):
 		WorldMap.Terrain.WATER when Neighborhoods.around(cell).any(_sim.world.is_plain):
 			# ฝั่งคดเคี้ยวล้ำเข้ามาในช่องน้ำ หญ้าตามไปถึงขอบ ใบที่ตกน้ำ shader ซ่อนเอง
@@ -527,6 +551,37 @@ func _bloom(cell: Vector2i, rng: RandomNumberGenerator, add: Callable) -> void:
 	var heart := _spot(rng) * 0.5
 	for i in rng.randi_range(1, 3):
 		add.call(&"p_lavender", heart + _spot(rng) * 0.4, rng.randf_range(0.80, 1.15), color)
+
+
+## พุ่มไม้เตี้ยในช่องนี้ รอบบ้าน โรง แปลงผัก ทุ่งข้าว ทราย และหิมะไม่มี
+func _add_thicket(cell: Vector2i, rng: RandomNumberGenerator, add: Callable) -> void:
+	if _sim.world.zone_at(cell) == Biomes.Kind.SNOW or _sides.has(cell) or _greens.has(cell) or _wheat.has(cell) or furnished.has(cell):
+		return
+	var count := 0
+	# เว้นหนึ่งช่องรอบอาคารและทาง พุ่มไม่ล้ำเข้าแปลงและไม่บังคนเดิน
+	if Neighborhoods.around(cell).any(func(near: Vector2i) -> bool: return _occupied.has(near)):
+		return
+	match _sim.world.terrain_at(cell):
+		WorldMap.Terrain.FOREST when not _sim.saplings.has(cell):
+			count = rng.randi_range(1, 2) if rng.randf() < 0.40 else 0
+		WorldMap.Terrain.GRASS when soils.sand_at(cell) <= 0.45 and not _sim.town.courts().is_field(cell):
+			var by_woods := Town.NEIGHBORS.any(func(step: Vector2i) -> bool:
+				return _sim.world.in_bounds(cell + step) and _sim.world.terrain_at(cell + step) == WorldMap.Terrain.FOREST)
+			if _flowers.get_noise_2d(cell.x * 1.7 - 130.0, cell.y * 1.7 + 70.0) > THICKET:
+				count = rng.randi_range(2, 3)
+			elif rng.randf() < (0.45 if by_woods else 0.03):
+				count = rng.randi_range(1, 2)
+	if count == 0:
+		return
+	var kind: StringName = &"p_blossom_bush" if absi(hash(cell / 5)) % 4 == 0 else &"p_bush"
+	var turn := rng.randf() * TAU
+	for i in count:
+		# ต้นแรกใหญ่ ที่เหลือเล็กลงเกาะอยู่ข้างๆ จึงดูเป็นกอเดียว
+		var spot := Vector2.from_angle(turn + TAU / count * i) * rng.randf_range(0.16, 0.30)
+		# พุ่มกว้างกว่าหนึ่งช่อง ต้องห่างลำธารมากกว่าดอกไม้
+		if soils.is_by_brook(Vector2(cell) + spot, 1.0):
+			continue
+		add.call(kind, spot, rng.randf_range(1.15, 1.6) if i == 0 else rng.randf_range(0.7, 1.1), _pick(BUSHES, cell, 4))
 
 
 ## ที่ดินที่มีจุดเด่นดูออกได้จากของที่ขึ้นเอง: รวงทอง พุ่มเขียวเข้ม ดอกชมพู ปุยขาว หรือกรวด

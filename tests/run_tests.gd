@@ -11497,6 +11497,45 @@ func test_grown_trees_stand_taller_than_houses() -> void:
 		check(least > roofs * 1.1 and most < roofs * 3.2, "%s grows from %.1f to %.1f" % [kind, least, most])
 
 
+## พุ่มไม้ขึ้นเป็นดงในทุ่งและใต้ต้นไม้ แต่ไม่ขึ้นรอบบ้าน และไม่มีพุ่มไหนสูงเท่าบ้าน (T173)
+func test_bushes_grow_wild_but_not_by_homes() -> void:
+	var old_relief := Grid3D.relief
+	var sim := Simulation.new(Vector2i(64, 64), 5)
+	var home := sim.world.heart
+	var plot := Rect2i(home, Vector2i(3, 3))
+	for cell in Town.cells_in(Rect2i(0, 0, 64, 64)):
+		if sim.world.terrain_at(cell) == WorldMap.Terrain.FOREST and plot.grow(2).has_point(cell):
+			sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var ground := GroundView.new()
+	ground.setup(sim)
+	var nature := PaintedNature.new()
+	nature.soils = ground.soils
+	nature.setup(sim)
+	for cell in Town.cells_in(plot):
+		nature._occupied[cell] = true
+	var wild := 0
+	var thickets := 0
+	for cell in Town.cells_in(Rect2i(home - Vector2i(20, 20), Vector2i(40, 40))):
+		if not sim.world.in_bounds(cell):
+			continue
+		var found: Array[float] = []
+		var add := func(kind: StringName, _spot: Vector2, scale: float, _color: Color) -> void: found.append(Look.mesh(kind).get_aabb().end.y * scale)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(cell * 13)
+		nature._add_thicket(cell, rng, add)
+		if nature._sides.has(cell) or (plot.grow(1).has_point(cell) and not plot.has_point(cell)):
+			check(found.is_empty(), "no bush by a house at %s" % cell)
+		elif not found.is_empty():
+			wild += 1
+			thickets += int(found.size() > 1)
+			check(found.max() < 2.0, "a bush stays low at %s" % cell)
+	check(wild > 60 and wild < 800, "bushes around the village: %d" % wild)
+	check(thickets > 20, "some grow together: %d" % thickets)
+	nature.free()
+	ground.free()
+	Grid3D.relief = old_relief
+
+
 ## เร่งเวลา (T170): หยุด ปกติ 2 เท่า 4 เท่า มุมซ้ายบน เห็นทุกปุ่มและบอกเมื่อไม่ปกติ
 func test_time_can_be_stopped_and_hurried() -> void:
 	var bar := SpeedBar.new()
