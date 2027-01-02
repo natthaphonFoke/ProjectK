@@ -12,6 +12,7 @@
 | รายชื่อชาวบ้าน กระเป๋าเงิน ความถนัด (V) | `view/folk_panel.gd` |
 | ปรับขนาด ย่อเป็นวงกลม เรียงหน้าหลัง | `view/window_desk.gd` ผูกที่ `main._lay_desk()` การลากย้ายและจำที่อยู่ `view/window_grip.gd` |
 | ประกาศใต้แถบบน (ค้นพบความถนัด ของเต็ม) | `MessageLog.announce()` ใน `view/message_log.gd` ผูกที่ `main._watch_works()` |
+| ป้ายจำนวนต้นไม้ที่ขวางทาง และปุ่มจ้างด่วน | `view3d/clearing_marks.gd` ค่าจ้าง `EconomyConfig.URGENT_WAGE` |
 | สีของพื้นที่ตัดไม้และขุดหิน | `BuildController.ZONE_COLORS` วาดที่ `World3DView._show_zones()` |
 | การ์ดโรงและโกดังที่คลิก ปุ่มอัปเกรด | `view/plot_panel.gd` |
 | ป้ายบอกของใต้เมาส์ มุมขวาล่าง | `view/hover_panel.gd` ข้อความมาจาก `view/main.gd` |
@@ -72,3 +73,4 @@
 | T163 | การ์ดตลาด ศาลากลาง เหมืองแร่ ในสมุด (ตอนนี้ 9 ใบ ต้องเลื่อน) | `view/build_bar.gd` `view/plot_panel.gd` `tools/ui/icons.py` |
 | T164 | หน้าต่างรับซื้อ รายชื่อชาวบ้าน เงินสามระดับ หมวด "เก็บไม้และหิน" สีพื้นที่ ประกาศใต้แถบบน เอาหน้าบันทึกออก (เหรียญสามสีย้อมจาก `coin.png` ด้วย `tools/ui/coins.py`) | `view/procurement_panel.gd` `view/folk_panel.gd` `view/purse_bar.gd` `view/town_menu.gd` `view/main.gd` |
 | T165 | หน้าต่างทุกบานปรับขนาดได้ ย่อเป็นวงกลมขาวลากได้ เปิดพร้อมกันได้ คลิกบานไหนมาหน้าสุด Esc ปิดทีละบาน | `view/window_desk.gd` `view/window_grip.gd` `view/main.gd` `view/build_bar.gd` |
+| T166 | ป้ายต้นไม้ขวางทางกดจ้างด่วนได้ บอกค่าจ้าง แล้วเปลี่ยนเป็น "มา 3 คน" / "รอคนว่าง" | `view3d/clearing_marks.gd` `view/main.gd` |

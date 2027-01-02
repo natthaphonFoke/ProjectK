@@ -67,7 +67,7 @@ func tick(delta: float) -> void:
 	for villager in _sim.villagers:
 		villager.previous_position = villager.position
 		if villager.is_walking():
-			_step(villager, (PlotCrew.PACE if crew and PlotCrew.is_busy(villager) else PACE) * delta)
+			_step(villager, (crew.pace_of(villager) if crew and PlotCrew.is_busy(villager) else PACE) * delta)
 			continue
 		if crew and crew.act(villager, delta):
 			continue

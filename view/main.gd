@@ -373,6 +373,11 @@ func _watch_works() -> void:
 		_modes.cards[&"folk"].has_news = not _folk_panel.visible
 		_messages.announce(Knacks.news(who, work), Kit.GOOD))
 	_folk_panel.visibility_changed.connect(func() -> void: _modes.cards[&"folk"].has_news = false)
+	works.urgent.hired.connect(func(count: int, copper: int) -> void:
+		var coming := works.crew.rushing_to(works.urgent.cells.keys())
+		_messages.announce("จ้างด่วน %d ช่อง จ่าย %s %s" % [count, Currency.text(copper), "คนว่างกำลังไป" if coming > 0 else "ตอนนี้ไม่มีใครว่าง คนที่ทำงานเสร็จก่อนจะไปทันที"], Kit.GOOD if coming > 0 else Kit.WARN))
+	works.urgent.refused.connect(func(lacking: int) -> void: _messages.announce("เงินไม่พอจ้างด่วน ขาดอีก %s" % Currency.text(lacking), Kit.BAD))
+	works.urgent.finished.connect(func() -> void: _messages.announce("งานด่วนเสร็จแล้ว", Kit.GOOD))
 
 
 ## หน้าต่างของ SimpleTown เปิดพร้อมกันได้ ปรับขนาดได้ และย่อเป็นวงกลมได้ (T165)

@@ -1,6 +1,7 @@
 class_name PlotCrew
 extends RefCounted
 ## งานของคนใน SimpleTown: คนว่างช่วยสร้างอาคารก่อน แล้วไปตัดไม้หรือขุดหินในพื้นที่ที่ผู้เล่นลากไว้ (Simulation.zones) ขนกลับไปที่ศาลากลาง (T164)
+## งานที่ผู้เล่นจ้างเร่งด่วน (UrgentWork) มาก่อนทุกอย่าง คนที่ว่างอยู่ออกไปทันที คนอื่นไปเมื่อทำรอบของตัวเองเสร็จ (T166)
 ## คนที่ได้งานประจำที่โรง (T154) หาของรอบโรงเองโดยไม่ต้องลากพื้นที่ ส่งที่โรง โกดัง หรือศาลากลางที่ใกล้ที่สุด
 ## ของทุกชิ้นเข้ากองรอจ่ายเงิน (Procurement) ไม่เข้าคลังเอง ไม่มีอะไรทำก็เดินเล่นต่อ (Strollers)
 
@@ -23,30 +24,42 @@ const ROAD_REACH := 34.0
 ## เดินตอนทำงานเร็วกว่าเดินเล่น (ช่องต่อวินาที)
 const PACE := 1.5
 const HIRE_SECONDS := 1.0
+## เรียกคนว่างไปทำงานเร่งด่วนทุกกี่วินาที หาทางให้ครั้งละกี่คน และคนที่ไปช่องนั้นไม่ถึงลองใหม่เมื่อผ่านไปเท่านี้
+const CALL_SECONDS := 0.2
+const CALLS := 3
+const RETRY_SECONDS := 6.0
 const TRIES := 3
 const SIDES: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]
 const BUSY: Array[Villager.Task] = [Villager.Task.GO_TO_WORK, Villager.Task.GATHER, Villager.Task.HAUL, Villager.Task.GO_TO_BUILD, Villager.Task.BUILD]
 
 var buying: Procurement
+var urgent: UrgentWork
 var _sim: Simulation
 ## หมายเลขคน -> จำนวนที่ตั้งใจไปเอาเที่ยวนี้ จองที่ในศาลากลางไว้ก่อน จะได้ไม่ขนมาเกิน
 var _booked: Dictionary[int, int] = {}
 var _until_hire := 0.0
+var _until_call := 0.0
+## คนกับช่องเร่งด่วนที่เดินไปไม่ถึง (ช่อง x, ช่อง y, หมายเลขคน)
+var _missed: Dictionary[Vector3i, bool] = {}
+var _until_retry := 0.0
 ## จำไว้จนกว่าเมืองหรือป่าจะเปลี่ยน: ช่องที่เดินไปไม่ถึง และโรงที่ไม่เหลืออะไรให้ทำในระยะ
 var _blocked: Dictionary[Vector2i, bool] = {}
 var _spent: Dictionary[int, bool] = {}
 var _version := -1
 
 
-func _init(sim: Simulation, procurement: Procurement) -> void:
+func _init(sim: Simulation, procurement: Procurement, urgent_work: UrgentWork) -> void:
 	_sim = sim
 	buying = procurement
+	urgent = urgent_work
+	urgent.hired.connect(func(_count: int, _copper: int) -> void: _call_idle(CALLS))
 
 
 ## ต้นไม้หรือหินเปลี่ยน
 func forget() -> void:
 	_blocked.clear()
 	_spent.clear()
+	_missed.clear()
 
 
 func tick(delta: float) -> void:
@@ -58,6 +71,7 @@ func tick(delta: float) -> void:
 	if _until_hire <= 0.0:
 		_until_hire = HIRE_SECONDS
 		_hire()
+	_tend_urgent(delta)
 
 
 static func is_maker(building: Building) -> bool:
@@ -66,6 +80,27 @@ static func is_maker(building: Building) -> bool:
 
 static func is_busy(villager: Villager) -> bool:
 	return villager.task in BUSY
+
+
+func pace_of(villager: Villager) -> float:
+	return EconomyConfig.URGENT_PACE if _is_rushing(villager) else PACE
+
+
+## กำลังไปหรือกำลังทำงานที่จ้างเร่งด่วน
+func _is_rushing(villager: Villager) -> bool:
+	return villager.task in [Villager.Task.GO_TO_WORK, Villager.Task.GATHER] and urgent.has(villager.work_cell)
+
+
+## กี่คนกำลังไปหรือกำลังทำงานเร่งด่วนในกลุ่มนี้
+func rushing_to(group: Array[Vector2i]) -> int:
+	return _sim.villagers.filter(func(who: Villager) -> bool: return _is_rushing(who) and who.work_cell in group).size()
+
+
+## เรื่องที่ทำให้ยังไม่มีใครไปทำงานเร่งด่วนกลุ่มนี้
+func urgent_trouble(group: Array[Vector2i]) -> String:
+	if _sim.villagers.is_empty():
+		return "ยังไม่มีชาวบ้าน"
+	return "เดินไปไม่ถึง" if _missed.keys().any(func(key: Vector3i) -> bool: return Vector2i(key.x, key.y) in group) else "รอคนว่าง"
 
 
 func workers_of(plot: Building) -> Array[Villager]:
@@ -135,6 +170,8 @@ func doing(villager: Villager) -> String:
 	var job := "ทำงานที่%s" % _sim.town.name_of(plot) if plot else ""
 	match villager.task:
 		Villager.Task.GO_TO_WORK, Villager.Task.GATHER:
+			if _is_rushing(villager):
+				return "งานด่วน %s%s" % ["กำลังไป" if villager.is_walking() else "กำลัง", "ตัดไม้" if villager.work_kind == Goods.Kind.WOOD else "ขุดหิน"]
 			return "กำลังไปตัดไม้" if villager.work_kind == Goods.Kind.WOOD and villager.is_walking() else "กำลังตัดไม้" if villager.work_kind == Goods.Kind.WOOD else "กำลังไปขุดหิน" if villager.is_walking() else "กำลังขุดหิน"
 		Villager.Task.HAUL when villager.work_left > 0.0:
 			return "ถือ%s %d รอที่ว่าง" % [Goods.NAMES[villager.carried_kind], villager.carried]
@@ -182,6 +219,8 @@ func _free_near(plot: Building) -> Villager:
 
 ## คนที่ยืนว่างอยู่เริ่มงาน คืน false ถ้าไม่มีอะไรให้ทำ
 func start(villager: Villager) -> bool:
+	if _go_urgent(villager):
+		return true
 	var plot: Building = _sim.town.buildings.get(villager.employer)
 	if is_maker(plot) and plot.is_open():
 		return _go_gather(villager, plot)
@@ -194,7 +233,7 @@ func act(villager: Villager, delta: float) -> bool:
 		Villager.Task.GO_TO_WORK:
 			if villager.cell() in _sides_of(villager.work_cell) and _has(villager.work_cell, villager.work_kind) and not _is_called_off(villager):
 				villager.task = Villager.Task.GATHER
-				villager.work_left = GATHER_SECONDS[villager.work_kind] / Knacks.speed_of(villager, Knacks.WORK_OF[villager.work_kind])
+				villager.work_left = GATHER_SECONDS[villager.work_kind] / (EconomyConfig.URGENT_HASTE if urgent.has(villager.work_cell) else 1.0) / Knacks.speed_of(villager, Knacks.WORK_OF[villager.work_kind])
 			else:
 				villager.drop_task()
 		Villager.Task.GATHER:
@@ -225,7 +264,7 @@ func _has(cell: Vector2i, kind: int) -> bool:
 
 ## ผู้เล่นเลิกพื้นที่นี้ระหว่างที่ไปเก็บของในพื้นที่
 func _is_called_off(villager: Villager) -> bool:
-	return villager.work_building == 0 and not _sim.zones.has(villager.work_cell)
+	return villager.work_building == 0 and not _sim.zones.has(villager.work_cell) and not urgent.has(villager.work_cell)
 
 
 static func _sides_of(cell: Vector2i) -> Array[Vector2i]:
@@ -249,6 +288,94 @@ func _go_gather(villager: Villager, plot: Building) -> bool:
 		if _head_for(villager, cell, kind, plot, taken):
 			return true
 	return false
+
+
+## คืนเงินช่องที่ไม่ต้องทำแล้ว และเรียกคนว่างไปช่องที่ยังไม่มีใครไป
+func _tend_urgent(delta: float) -> void:
+	if urgent.cells.is_empty():
+		return
+	_until_retry -= delta
+	if _until_retry <= 0.0:
+		_until_retry = RETRY_SECONDS
+		_missed.clear()
+	_until_call -= delta
+	if _until_call <= 0.0:
+		_until_call = CALL_SECONDS
+		urgent.drop_needless()
+		_call_idle(CALLS)
+
+
+## คนที่ไม่มีงานทำตอนนี้ รวมคนที่ถือของรอที่ว่างอยู่
+static func _is_idle(villager: Villager) -> bool:
+	return villager.task == Villager.Task.NONE or villager.task == Villager.Task.HAUL and villager.work_left > 0.0 and not villager.is_walking()
+
+
+## จับคู่คนว่างกับช่องที่ใกล้กันที่สุดก่อน คนที่ไม่มีงานประจำก่อน
+func _call_idle(most: int) -> void:
+	var idle := _sim.villagers.filter(_is_idle)
+	for i in most:
+		var best: Villager = null
+		var best_cell := Town.NOWHERE
+		var nearest := INF
+		var open := _urgent_open(_taken(null))
+		for villager: Villager in idle:
+			for cell in open:
+				var gap := villager.position.distance_to(cell) + (HIRE_REACH if villager.employer != 0 else 0.0)
+				if gap < nearest and not _missed.has(Vector3i(cell.x, cell.y, villager.id)):
+					nearest = gap
+					best = villager
+					best_cell = cell
+		if best == null:
+			return
+		if _rush_to(best, best_cell):
+			idle.erase(best)
+
+
+func _urgent_open(taken: Dictionary[Vector2i, bool]) -> Array[Vector2i]:
+	return urgent.cells.keys().filter(func(cell: Vector2i) -> bool:
+		return not taken.has(cell) and (_has(cell, Goods.Kind.WOOD) or _has(cell, Goods.Kind.STONE)) and _sides_of(cell).any(_sim.simple.strollers.is_open))
+
+
+## ไปช่องเร่งด่วนที่ใกล้ที่สุด ถือของอยู่ก็ไปต่อได้ถ้าเป็นของชนิดเดียวกัน
+func _go_urgent(villager: Villager) -> bool:
+	if urgent.cells.is_empty():
+		return false
+	var open := _urgent_open(_taken(villager)).filter(func(cell: Vector2i) -> bool:
+		return not _missed.has(Vector3i(cell.x, cell.y, villager.id)) and (villager.carried == 0 or _has(cell, villager.carried_kind)))
+	open.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return villager.position.distance_squared_to(a) < villager.position.distance_squared_to(b))
+	return open.slice(0, TRIES).any(func(cell: Vector2i) -> bool: return _rush_to(villager, cell))
+
+
+func _rush_to(villager: Villager, cell: Vector2i) -> bool:
+	if not _walk_beside(villager, _sides_of(cell), _taken(villager)):
+		_missed[Vector3i(cell.x, cell.y, villager.id)] = true
+		return false
+	var kind := Goods.Kind.WOOD if _has(cell, Goods.Kind.WOOD) else Goods.Kind.STONE
+	var load := mini(_sim.world.remaining_at(cell), room_for(kind))
+	villager.task = Villager.Task.GO_TO_WORK
+	villager.work_kind = kind
+	villager.work_cell = cell
+	villager.work_building = 0
+	_booked[villager.id] = load
+	return true
+
+
+## ตัดหมดทั้งช่องในรอบเดียว ได้ค่าจ้าง แล้วไปช่องถัดไปเลยโดยยังไม่ต้องกลับไปส่ง ของที่ไม่มีที่เก็บทิ้งไว้ตรงนั้น
+func _finish_urgent(villager: Villager) -> void:
+	var cell := villager.work_cell
+	var kind := villager.work_kind as Goods.Kind
+	_booked[villager.id] = 0
+	var room := room_for(kind)
+	_booked.erase(villager.id)
+	urgent.pay(villager, cell)
+	var got := _sim.world.take(cell, _sim.world.remaining_at(cell))
+	if villager.carried == 0 or villager.carried_kind == kind:
+		villager.carried_kind = kind
+		villager.carried += mini(got, room)
+	villager.work_left = 0.0
+	villager.work_building = 0
+	villager.drop_task()
+	_go_urgent(villager)
 
 
 ## ยังมีที่ให้เอาของมาเพิ่มไหม เต็มแล้วบอกผู้เล่น
@@ -368,6 +495,9 @@ func _walk_beside(villager: Villager, cells: Array[Vector2i], taken: Dictionary[
 
 
 func _pick_up(villager: Villager) -> void:
+	if urgent.has(villager.work_cell):
+		_finish_urgent(villager)
+		return
 	villager.carried_kind = villager.work_kind
 	villager.work_left = 0.0
 	villager.carried = _sim.world.take(villager.work_cell, _booked.get(villager.id, LOAD[0]))

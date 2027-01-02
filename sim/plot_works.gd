@@ -40,6 +40,8 @@ var crew: PlotCrew
 var treasury: Treasury
 ## ของที่ขนมาแล้วและรอผู้เล่นจ่ายเงิน (T164)
 var buying: Procurement
+## ทางที่ผู้เล่นจ้างให้รีบมาตัดต้นไม้ (T166)
+var urgent: UrgentWork
 var _sim: Simulation
 var _until_rent := RENT_SECONDS
 
@@ -48,7 +50,8 @@ func _init(sim: Simulation) -> void:
 	_sim = sim
 	treasury = Treasury.new(sim.trade)
 	buying = Procurement.new(sim, treasury)
-	crew = PlotCrew.new(sim, buying)
+	urgent = UrgentWork.new(sim, treasury)
+	crew = PlotCrew.new(sim, buying, urgent)
 
 
 ## ของตั้งต้น เรียกเมื่อเมืองยังไม่เคยมีระบบนี้
@@ -187,9 +190,10 @@ func tick(delta: float) -> void:
 
 
 func to_data() -> Dictionary:
-	return {"until_rent": _until_rent, "buying": buying.to_data()}
+	return {"until_rent": _until_rent, "buying": buying.to_data(), "urgent": urgent.cells}
 
 
 func load_data(data: Dictionary) -> void:
 	_until_rent = data.until_rent
 	buying.load_data(data.get("buying", []))
+	urgent.cells.assign(data.get("urgent", {}))

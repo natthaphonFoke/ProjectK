@@ -11244,6 +11244,82 @@ func test_a_new_town_starts_with_a_hall_and_five_people() -> void:
 		check(sim.town.plots_in(hall.footprint()).is_empty() and sim.build(BuildingTypes.MEETING_HALL, hall.origin + Vector2i(8, 8)) == null, "one hall, and it cannot be taken away")
 
 
+## จ้างด่วน (T166): ทางที่รอตัดต้นไม้ กดป้ายแล้วคนว่างไปทันที ทำได้แม้คลังเต็ม ค่าจ้างเข้ากระเป๋าคนทำ รื้อทางแล้วได้เงินคืน
+func test_idle_people_rush_to_urgent_work() -> void:
+	var sim := _working_town()
+	var town := sim.town
+	town.stock.set_amounts({})
+	sim.simple.start_town()
+	sim.trade.coins = 100
+	var works := sim.simple.works
+	var urgent := works.urgent
+	var crew := works.crew
+	check(sim.move_plot(town.meeting_hall(), Vector2i(20, 24)), "the hall stands by the wood")
+	for who in sim.villagers:
+		who.position = Vector2(22, 32)
+		who.path.clear()
+	check(town.place_road(Town.cells_in(Rect2i(10, 31, 7, 1))) and town.waiting_roads().size() == 4, "a path into the wood")
+	for i in 300:
+		sim.tick()
+	check(town.waiting_roads().size() == 4 and not sim.villagers.any(PlotCrew.is_busy), "nobody cuts it unasked")
+	var cells: Array[Vector2i] = []
+	cells.assign(town.waiting_roads().keys())
+	var refused: Array[int] = []
+	urgent.refused.connect(func(lacking: int) -> void: refused.append(lacking))
+	sim.trade.coins = 3
+	check(not urgent.hire(cells) and refused == [17] and urgent.cells.is_empty() and sim.trade.coins == 3, "not without the money")
+	sim.trade.coins = 100
+	# คลังเต็มก็ยังต้องเปิดทางได้
+	town.stock.set_amounts({Goods.Kind.WOOD: 100})
+	var done: Array[bool] = []
+	urgent.finished.connect(func() -> void: done.append(true))
+	check(urgent.cost_of(cells) == 20 and urgent.hire(cells) and sim.trade.coins == 80 and not urgent.hire(cells), "paid once, up front")
+	check(crew.rushing_to(cells) == 1 and sim.villagers.any(func(who: Villager) -> bool: return crew.doing(who).begins_with("งานด่วน") and crew.pace_of(who) > PlotCrew.PACE), "someone sets off at once, in a hurry")
+	var again := _reopened(sim)
+	check(again.simple.works.urgent.cells == urgent.cells, "kept with the town")
+	var ticks := 0
+	while not town.waiting_roads().is_empty() and ticks < 900:
+		sim.tick()
+		ticks += 1
+	var purses := func() -> int: return sim.villagers.reduce(func(sum: int, who: Villager) -> int: return sum + who.wallet_copper, 0)
+	check(ticks < 600 and town.has_road(Vector2i(10, 31)), "the path opens soon: %d ticks" % ticks)
+	check(purses.call() == 20 and sim.trade.coins == 80 and done == [true] and urgent.cells.is_empty(), "the wage is in their purses")
+	for i in 20:
+		sim.tick()
+	check(sim.villagers.all(func(who: Villager) -> bool: return who.carried == 0) and works.buying.pending(Goods.Kind.WOOD) == 0, "no room: the wood stays behind and nobody is stuck with it")
+	# มีที่ว่าง ไม้ที่ตัดได้ยังขนกลับ และคนที่มีงานอยู่ไปต่อเมื่อเสร็จรอบ
+	town.stock.set_amounts({})
+	sim.mark_zone(Rect2i(11, 22, 3, 5), Goods.Kind.WOOD)
+	for i in 80:
+		sim.tick()
+	check(town.place_road(Town.cells_in(Rect2i(12, 34, 5, 1))), "another path")
+	var more: Array[Vector2i] = []
+	more.assign(town.waiting_roads().keys())
+	check(sim.villagers.all(PlotCrew.is_busy) and urgent.hire(more), "hired while all are busy")
+	ticks = 0
+	while not town.waiting_roads().is_empty() and ticks < 900:
+		sim.tick()
+		ticks += 1
+	check(ticks < 700 and purses.call() == 20 + more.size() * EconomyConfig.URGENT_WAGE, "the first to finish goes: %d ticks" % ticks)
+	sim.zones.clear(Rect2i(Vector2i.ZERO, sim.world.size))
+	for i in 300:
+		sim.tick()
+	check(works.buying.pending(Goods.Kind.WOOD) > 10 and sim.villagers.all(func(who: Villager) -> bool: return who.carried == 0), "what they cut is brought home")
+	# รื้อทางที่จ้างไว้
+	check(town.place_road(Town.cells_in(Rect2i(10, 37, 6, 1))), "one more")
+	more.assign(town.waiting_roads().keys())
+	var before := sim.trade.coins
+	check(urgent.hire(more) and sim.trade.coins < before, "hired")
+	town.clear_old_things()
+	sim.tick()
+	sim.tick()
+	sim.tick()
+	check(urgent.cells.is_empty() and sim.trade.coins == before, "no longer needed: the money comes back")
+	for i in 200:
+		sim.tick()
+	check(not sim.villagers.any(PlotCrew.is_busy), "and they stop")
+
+
 ## วงจรทั้งหมด (T164): ลากพื้นที่ คนไปเก็บ ขนเข้าศาลากลาง รอจ่าย รู้ความถนัด เต็มแล้วหยุด หมดแล้วว่าง
 func test_people_gather_in_the_zones_drawn_for_them() -> void:
 	var sim := _working_town()

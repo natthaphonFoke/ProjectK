@@ -601,7 +601,7 @@ func _road_hint() -> String:
 	var cost := town.path_cost(_road_cells())
 	var in_the_way := _road_cells().filter(town.can_clear).size()
 	if in_the_way > 0:
-		lines.append("ต้นไม้และหิน %d ช่อง วางรอไว้ก่อน เป็นทางเมื่อมีคนมาตัด" % in_the_way)
+		lines.append("ต้นไม้และหิน %d ช่อง วางรอไว้ก่อน กดป้ายเพื่อจ้างคนมาตัด" % in_the_way)
 	if sim.simple and not cost.is_empty():
 		lines.append("ข้ามน้ำถึงอีกฝั่งเป็นสะพาน ไม่ถึงเป็นท่าเรือ")
 	elif not cost.is_empty():
