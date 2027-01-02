@@ -4,6 +4,7 @@ extends RefCounted
 ## เก็บของเฉพาะเมื่อมีใบสั่งซื้อที่ยังไม่ครบ (BuyOrders) และไม่ได้หยุดงานเพราะเช็คเกินกำหนด (T167)
 ## งานที่ผู้เล่นจ้างเร่งด่วน (UrgentWork) มาก่อนทุกอย่าง คนที่ว่างอยู่ออกไปทันที คนอื่นไปเมื่อทำรอบของตัวเองเสร็จ (T166)
 ## คนที่ได้งานประจำที่โรง (T154) หาของรอบโรงเองโดยไม่ต้องลากพื้นที่ ส่งที่โรง โกดัง หรือศาลากลางที่ใกล้ที่สุด
+## ส่งที่โรงแล้วเข้าไปทำงานในลานครู่หนึ่ง ไม่มีใบสั่งซื้อก็ยังเข้าไปจัดของ ตลาดจ้างคนไปยืนขายข้างใน (T169 จุดยืนอยู่ที่ Yards)
 ## ส่งแล้วของเข้าคลังทันทีและคนส่งได้เช็คเมือง ไม่มีอะไรทำก็เดินเล่นต่อ (Strollers)
 
 ## คนนี้ทำงานนี้ครบเที่ยวแล้ว ผู้เล่นเพิ่งรู้ว่าเก่งและชอบแค่ไหน
@@ -13,6 +14,17 @@ signal discovered(who: Villager, work: Knacks.Work)
 const WORKERS: Array[int] = [2, 4]
 const RANGE: Array[int] = [15, 22]
 const LOAD: Array[int] = [5, 6]
+## คนขายต่อตลาด และคนว่างที่ต้องเหลือไว้สร้างอาคารและเก็บของก่อนตลาดจะจ้างเพิ่ม
+const SELLERS := 3
+const FREE_HANDS := 3
+## วินาทีที่ทำงานในลานหลังส่งของ ตอนไม่มีใบสั่งซื้อ และที่ยืนขายแต่ละรอบ กับโอกาสที่จะทำต่อแทนที่จะออกไปเดินเล่นหรือซื้อของ
+const TEND_SECONDS := Vector2(3.5, 5.5)
+## คนของโรงตัดหรือขุดเร็วขึ้นเท่านี้ เพราะเอากลับมาทำต่อในลาน ของที่ได้ต่อนาทีจึงเท่าเดิม
+const YARD_SHARE := 5.5
+const TIDY_SECONDS := Vector2(10.0, 22.0)
+const SELL_SECONDS := Vector2(25.0, 50.0)
+const STAY_CHANCE := 0.65
+const YARD_WORK: Array[Yards.Work] = [Yards.Work.CHOP, Yards.Work.CARVE, Yards.Work.SORT]
 const MAKES: Dictionary[StringName, Goods.Kind] = {BuildingTypes.LUMBER_CAMP: Goods.Kind.WOOD, BuildingTypes.STONE_YARD: Goods.Kind.STONE}
 const LAND: Dictionary[int, int] = {Goods.Kind.WOOD: WorldMap.Terrain.FOREST, Goods.Kind.STONE: WorldMap.Terrain.ROCK}
 ## วินาทีต่อรอบที่ตัดหรือขุด และที่พักหลังส่งของ
@@ -77,6 +89,16 @@ func tick(delta: float) -> void:
 
 static func is_maker(building: Building) -> bool:
 	return building != null and MAKES.has(building.type)
+
+
+## อาคารที่จ้างคนประจำ
+static func is_employer(building: Building) -> bool:
+	return is_maker(building) or building != null and building.type == BuildingTypes.MARKET_SQUARE
+
+
+## จ้างได้มากสุดกี่คน
+static func places_at(plot: Building) -> int:
+	return WORKERS[plot.tier] if is_maker(plot) else SELLERS if is_employer(plot) else 0
 
 
 static func is_busy(villager: Villager) -> bool:
@@ -190,6 +212,11 @@ func doing(villager: Villager) -> String:
 		Villager.Task.GO_TO_BUILD, Villager.Task.BUILD:
 			var site: Building = _sim.town.buildings.get(villager.work_building)
 			return "ช่วยสร้าง%s" % _sim.town.name_of(site) if site else job
+		Villager.Task.SELL:
+			return "กำลังไปขายของ" if villager.is_walking() else "ขายของที่ตลาด"
+		Villager.Task.TEND:
+			var spot := Yards.under(_sim.town, villager)
+			return job if spot == null else "ผ่าไม้ในลาน" if spot.work == Yards.Work.CHOP else "สกัดหินในลาน" if spot.work == Yards.Work.CARVE else "จัดของในลาน"
 	return job if job else "ว่างงาน เดินเล่นอยู่"
 
 
@@ -199,7 +226,7 @@ func _hire() -> void:
 	for villager in _sim.villagers:
 		if villager.employer != 0:
 			var plot: Building = _sim.town.buildings.get(villager.employer)
-			if is_maker(plot) and plot.is_open():
+			if is_employer(plot) and plot.is_open():
 				counts[plot.id] = counts.get(plot.id, 0) + 1
 			else:
 				villager.employer = 0
@@ -211,6 +238,16 @@ func _hire() -> void:
 			if best:
 				best.employer = plot.id
 				counts[plot.id] = counts.get(plot.id, 0) + 1
+	# ตลาดได้คนหลังสุด เฉพาะที่เหลือจากงานอื่น
+	var free := _sim.villagers.filter(func(who: Villager) -> bool: return who.employer == 0).size()
+	for plot: Building in _sim.town.buildings.values():
+		while plot.type == BuildingTypes.MARKET_SQUARE and plot.is_open() and counts.get(plot.id, 0) < SELLERS and free > FREE_HANDS:
+			var seller := _free_near(plot)
+			if seller == null:
+				break
+			seller.employer = plot.id
+			counts[plot.id] = counts.get(plot.id, 0) + 1
+			free -= 1
 
 
 func _free_near(plot: Building) -> Villager:
@@ -233,8 +270,26 @@ func start(villager: Villager) -> bool:
 		return true
 	var plot: Building = _sim.town.buildings.get(villager.employer)
 	if is_maker(plot) and plot.is_open():
-		return _go_gather(villager, plot)
+		return _go_gather(villager, plot) or not orders.cheques.is_on_strike and _stays() and _go_in(villager, plot, YARD_WORK, TIDY_SECONDS)
+	if is_employer(plot) and plot.is_open():
+		return _stays() and _go_in(villager, plot, [Yards.Work.SELL], SELL_SECONDS)
 	return _go_build(villager) or _go_zone(villager)
+
+
+func _stays() -> bool:
+	return _sim.random_between(Vector2(0.0, 1.0)) < STAY_CHANCE
+
+
+## เข้าไปทำงานที่จุดว่างในลาน คืน false ถ้าเต็มหรือเข้าไม่ได้
+func _go_in(villager: Villager, plot: Building, works: Array[Yards.Work], seconds: Vector2) -> bool:
+	var walkers := _sim.simple.strollers
+	var cell := walkers.free_spot(plot, works, villager)
+	if cell == Town.NOWHERE or not walkers.walk_to(villager, cell):
+		return false
+	villager.task = Villager.Task.SELL if Yards.Work.SELL in works else Villager.Task.TEND
+	villager.work_building = plot.id
+	villager.work_left = _sim.random_between(seconds)
+	return true
 
 
 ## คนที่มีงานและไม่ได้เดินอยู่ คืน false ถ้าไม่ได้ทำงานอะไร
@@ -243,7 +298,7 @@ func act(villager: Villager, delta: float) -> bool:
 		Villager.Task.GO_TO_WORK:
 			if villager.cell() in _sides_of(villager.work_cell) and _has(villager.work_cell, villager.work_kind) and not _is_called_off(villager):
 				villager.task = Villager.Task.GATHER
-				villager.work_left = GATHER_SECONDS[villager.work_kind] / (EconomyConfig.URGENT_HASTE if urgent.has(villager.work_cell) else 1.0) / Knacks.speed_of(villager, Knacks.WORK_OF[villager.work_kind])
+				villager.work_left = (GATHER_SECONDS[villager.work_kind] - (YARD_SHARE if villager.work_building != 0 else 0.0)) / (EconomyConfig.URGENT_HASTE if urgent.has(villager.work_cell) else 1.0) / Knacks.speed_of(villager, Knacks.WORK_OF[villager.work_kind])
 			else:
 				villager.drop_task()
 		Villager.Task.GATHER:
@@ -263,6 +318,13 @@ func act(villager: Villager, delta: float) -> bool:
 				villager.drop_task()
 			else:
 				villager.task = Villager.Task.BUILD
+		Villager.Task.TEND, Villager.Task.SELL:
+			villager.work_left -= delta
+			if villager.work_left <= 0.0 or villager.employer != villager.work_building or Yards.under(_sim.town, villager) == null:
+				villager.drop_task()
+				villager.work_building = 0
+				villager.work_left = 0.0
+				villager.rest_time = 0.0
 		_:
 			return false
 	return true
@@ -317,7 +379,7 @@ func _tend_urgent(delta: float) -> void:
 
 ## คนที่ไม่มีงานทำตอนนี้ รวมคนที่ถือของรอที่ว่างอยู่
 static func _is_idle(villager: Villager) -> bool:
-	return villager.task == Villager.Task.NONE or villager.task == Villager.Task.HAUL and villager.work_left > 0.0 and not villager.is_walking()
+	return villager.task in [Villager.Task.NONE, Villager.Task.TEND] or villager.task == Villager.Task.HAUL and villager.work_left > 0.0 and not villager.is_walking()
 
 
 ## จับคู่คนว่างกับช่องที่ใกล้กันที่สุดก่อน คนที่ไม่มีงานประจำก่อน
@@ -535,6 +597,8 @@ func _bring(villager: Villager) -> void:
 	var work := Knacks.WORK_OF[kind]
 	if accepted > 0 and Knacks.add_trip(villager, work):
 		discovered.emit(villager, work)
+	if store and store.id == villager.employer and is_maker(store) and not orders.cheques.is_on_strike:
+		_go_in(villager, store, YARD_WORK, TEND_SECONDS)
 
 
 static func _is_at(villager: Villager, store: Building) -> bool:

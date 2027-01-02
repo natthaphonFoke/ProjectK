@@ -1,6 +1,6 @@
 extends SceneTree
 ## ถ่ายหน้าจอเมนูของ SimpleTown ในเมืองตัวอย่างเล็กๆ ที่สร้างเสร็จแล้ว ใช้ตรวจงาน UI (วิธีใช้อยู่ใน docs/UI_GUIDE.md)
-## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,homes2,rising,plots,plots_site,slope,buy,folk,hall,market,strike,zone,help,town,settings,none,view45,view130 (ระยะกล้อง) POOR=1 (ของไม่พอ ดูเลขแดง)
+## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,homes2,rising,plots,plots_site,slope,buy,folk,hall,market,strike,yards,yards2,stalls,zone,help,town,settings,none,view45,view130 (ระยะกล้อง) POOR=1 (ของไม่พอ ดูเลขแดง)
 ## ขนาดจอสั่งด้วย --resolution 1280x720 ครั้งละไม่เกินสามหน้า รวมราว 35 วินาที
 
 const WINDOWS: Dictionary[String, String] = {"help": "UI/HelpPanel", "town": "UI/TownMenu", "settings": "UI/SettingsPanel"}
@@ -174,10 +174,54 @@ func _open(main: Node, page: String) -> void:
 		main._world.camera.pitch = main._world.camera.PITCH_MIN if page.begins_with("low") else main._world.camera.HOME_PITCH
 		main._world.camera.snap()
 		await _wait(20)
+	elif page in ["yards", "yards2", "stalls"]:
+		await _show_yards(main, page)
 	elif page in ["plots", "plots_site", "slope"]:
 		await _show_plots(main, page)
 	elif page in ["home", "site", "move", "moved", "homes2", "rising"]:
 		await _show_home(main, page)
+
+
+## คนในลาน (T169): yards โรงตัดไม้กับโรงหินเลเวล 1 yards2 เลเวล 2 stalls ตลาด สั่งครั้งละหน้าเดียว ทุกจุดมีคนยืน
+func _show_yards(main: Node, page: String) -> void:
+	var sim: Simulation = main.sim
+	var types: Array[StringName] = [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD]
+	if page == "stalls":
+		types = [BuildingTypes.MARKET_SQUARE]
+	sim.town.place_road(Town.cells_in(Rect2i(18, 43 if page == "stalls" else 41, 20, 1)))
+	var made: Array[Building] = []
+	for i in types.size():
+		sim.trade.coins = 2000
+		sim.town.stock.set_amounts({Goods.Kind.WOOD: 200, Goods.Kind.STONE: 200})
+		var plot := sim.build(types[i], Vector2i(22 + i * 4, 37), 0)
+		sim.town.finish(plot)
+		plot.tier = int(page == "yards2")
+		made.append(plot)
+	sim.town.version += 1
+	while sim.villagers.size() < 10:
+		sim.tick()
+	await _wait(40)
+	var who := 0
+	for plot in made:
+		for spot in Yards.spots_of(plot):
+			if who >= sim.villagers.size():
+				break
+			var villager := sim.villagers[who]
+			who += 1
+			villager.employer = plot.id
+			villager.path.clear()
+			villager.carried = 0
+			villager.position = spot.at
+			villager.previous_position = spot.at
+			villager.work_building = plot.id
+			villager.work_left = 900.0
+			villager.rest_time = 900.0
+			villager.task = Villager.Task.NONE if spot.work == Yards.Work.BUY else Villager.Task.SELL if page == "stalls" else Villager.Task.TEND
+	var middle := made[0].middle() if page == "stalls" else (made[0].middle() + made[1].middle()) / 2.0
+	main._world.camera.focus = Vector3(middle.x * 2.0, 0, middle.y * 2.0 + 1.0)
+	main._world.camera.distance = 17.0
+	main._world.camera.snap()
+	await _wait(40)
 
 
 ## plots ตลาด ศาลากลาง เหมืองแร่ ที่สร้างเสร็จแล้ว plots_site ยังอยู่ในนั่งร้าน slope วางบนเนินของแผนที่จริง (สั่งหน้าเดียวเท่านั้น)

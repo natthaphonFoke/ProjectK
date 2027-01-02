@@ -208,7 +208,7 @@ func _fill_price(works: PlotWorks) -> void:
 func people() -> Array[Villager]:
 	if plot.type in [BuildingTypes.HOMESTEAD, BuildingTypes.MEETING_HALL]:
 		return _sim.villagers.filter(func(who: Villager) -> bool: return who.home == plot.id)
-	if _sim.town.works and PlotCrew.is_maker(plot):
+	if _sim.town.works and PlotCrew.is_employer(plot):
 		return _sim.town.works.crew.workers_of(plot)
 	return []
 
@@ -249,6 +249,9 @@ func _state_text() -> String:
 	if works and plot.type == BuildingTypes.MEETING_HALL:
 		var owed := works.cheques.total_unpaid()
 		return "%s\n%s" % [_store_text(), "เช็คค้างจ่าย " + Currency.text(owed) if owed else "ไม่มีเช็คค้างจ่าย"]
+	if works and plot.type == BuildingTypes.MARKET_SQUARE:
+		var sellers := people().size()
+		return "คนขาย %d/%d%s" % [sellers, PlotCrew.places_at(plot), "" if sellers else "\nยังไม่มีคนว่างมาขาย สร้างบ้านเพิ่ม"]
 	if works == null or not PlotCrew.is_maker(plot):
 		return ""
 	var trouble := works.crew.trouble_of(plot)

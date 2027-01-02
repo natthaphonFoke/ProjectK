@@ -10988,7 +10988,7 @@ func test_people_cut_wood_and_quarry_stone() -> void:
 	for i in 2400:
 		sim.tick()
 		for who in sim.villagers:
-			is_outside = is_outside and sim.simple.strollers.is_open(who.cell())
+			is_outside = is_outside and (sim.simple.strollers.is_open(who.cell()) or sim.simple.strollers.is_in_yard(who))
 			was_loaded = was_loaded or who.carried > 0
 		var standing: Dictionary[Vector2, bool] = {}
 		for who in sim.villagers:
@@ -11389,6 +11389,103 @@ func test_the_money_windows_tell_the_truth() -> void:
 	SimpleTown.has_works = old_works
 
 
+## จุดยืนในลาน (T169): อยู่ในแปลง ช่องละจุดไม่ซ้ำ ไม่ทับประตู หมุนตามแปลงครบสี่ด้าน
+func test_yard_spots_turn_with_their_plot() -> void:
+	for type: StringName in Yards.SPOTS:
+		check(Yards.SPOTS[type].size() == BuildingTypes.PLOT_TIERS.get(type, 0) + 1, "spots for every level of %s" % type)
+		for tier in Yards.SPOTS[type].size():
+			for facing in 4:
+				var sim := _working_town()
+				var plot := sim.town.plan_building(type, Vector2i(26, 26), facing)
+				sim.town.finish(plot)
+				plot.tier = tier
+				var spots := Yards.spots_of(plot)
+				var cells: Dictionary[Vector2i, bool] = {}
+				var middle := plot.middle()
+				for spot in spots:
+					cells[spot.cell] = true
+					check(plot.footprint().has_point(spot.cell) and spot.front in Strollers.sides_of(plot) and spot.cell not in Strollers.gates_of(plot, spot.front), "%s %d: inside, and not in the gate" % [type, tier])
+					check(Yards.spot_at(plot, spot.cell).at == spot.at and spot.at.distance_to(spot.looks_at) < 0.8, "close to what they work on")
+				check(cells.size() == spots.size() and spots.size() >= (PlotCrew.WORKERS[tier] if PlotCrew.is_maker(plot) else PlotCrew.SELLERS), "room for everyone who works there")
+				if facing == 1:
+					var straight: Array = Yards.SPOTS[type][tier][0]
+					var at: Vector2 = straight[0]
+					check(spots[0].at.is_equal_approx(middle + Vector2(at.y, -at.x) / 2.0), "the front turns to the east")
+
+
+## คนในลาน (T169): คนงานเข้าไปทำงานในโรง คนขายยืนหลังแผง ลูกค้าเดินถึงหน้าแผง ไม่ยืนซ้อนกัน งานด่วนเรียกออกมาได้
+func test_people_work_and_sell_inside_the_yards() -> void:
+	var sim := _working_town()
+	var town := sim.town
+	var works := sim.simple.works
+	var crew := works.crew
+	var walkers := sim.simple.strollers
+	var refill := func() -> void:
+		town.stock.set_amounts({Goods.Kind.WOOD: 100, Goods.Kind.STONE: 100})
+		sim.trade.coins = 5000
+	for at: Vector2i in [Vector2i(24, 22), Vector2i(28, 22), Vector2i(32, 22)]:
+		refill.call()
+		sim.build(BuildingTypes.HOMESTEAD, at)
+	refill.call()
+	var camp := sim.build(BuildingTypes.LUMBER_CAMP, Vector2i(17, 28))
+	refill.call()
+	var yard := sim.build(BuildingTypes.STONE_YARD, Vector2i(42, 28))
+	refill.call()
+	var market := sim.build(BuildingTypes.MARKET_SQUARE, Vector2i(28, 30))
+	for site: Building in town.sites().duplicate():
+		town.finish(site)
+	town.stock.set_amounts({})
+	works.orders.issue(ResourceRegistry.WOOD, 100)
+	works.orders.issue(ResourceRegistry.STONE, 100)
+	var seen: Dictionary[int, bool] = {}
+	var tended: Dictionary[int, bool] = {}
+	var is_sane := true
+	var stacked := 0
+	for i in 2400:
+		sim.tick()
+		var standing: Dictionary[Vector2i, bool] = {}
+		for who in sim.villagers:
+			is_sane = is_sane and (walkers.is_open(who.cell()) or walkers.is_in_yard(who))
+			var spot := Yards.under(town, who)
+			if spot:
+				stacked += int(standing.has(spot.cell))
+				standing[spot.cell] = true
+				seen[spot.work] = true
+				if who.task == Villager.Task.TEND:
+					tended[who.work_building] = true
+	check(crew.workers_of(market).size() == PlotCrew.SELLERS and sim.villagers.filter(func(who: Villager) -> bool: return who.employer == 0).size() >= PlotCrew.FREE_HANDS, "the market hires what is left over")
+	check(tended.has(camp.id) and tended.has(yard.id) and seen.size() == Yards.Work.size(), "someone at every kind of work: %s" % [seen.keys()])
+	check(is_sane and stacked == 0, "never through things, never two on one spot")
+	check(town.stock.amount(Goods.Kind.WOOD) > 30 and town.stock.amount(Goods.Kind.STONE) > 20 and works.shops.total_pending() > 0, "and the goods still come in")
+	var at_work := sim.villagers.filter(func(who: Villager) -> bool: return Yards.under(town, who) != null)
+	check(not at_work.is_empty() and at_work.all(func(who: Villager) -> bool: return not crew.doing(who).is_empty()), "the cards can say what they do")
+	# เซฟทั้งที่ยืนอยู่ในลาน
+	var again := _reopened(sim)
+	check(again.villagers.map(func(who: Villager) -> Array: return [who.task, who.position, who.path]) == sim.villagers.map(func(who: Villager) -> Array: return [who.task, who.position, who.path]), "in the same places after loading")
+	# ไม่มีใบสั่งซื้อก็ยังจัดของในลาน มีงานด่วนก็ออกมาทันที
+	for order in works.orders.active():
+		works.orders.cancel(order)
+	var ticks := 0
+	while ticks < 1200 and not sim.villagers.any(func(who: Villager) -> bool: return who.employer == camp.id and who.task == Villager.Task.TEND and not who.is_walking()):
+		sim.tick()
+		ticks += 1
+	var tidy := sim.villagers.filter(func(who: Villager) -> bool: return who.employer == camp.id and who.task == Villager.Task.TEND and not who.is_walking())
+	check(not tidy.is_empty(), "they keep the yard tidy")
+	var helper: Villager = tidy[0]
+	check(crew._rush_to(helper, Vector2i(13, 30)) and helper.path[0] in Strollers.gates_of(camp) and helper.task == Villager.Task.GO_TO_WORK, "out through the gate when something is urgent")
+	for i in 400:
+		sim.tick()
+	# อัปเกรดแล้วลานเปลี่ยน รื้อแล้วไม่มีใครค้าง
+	camp.tier = 1
+	town.version += 1
+	town.take_away(market.footprint())
+	sim.tick()
+	check(sim.villagers.all(func(who: Villager) -> bool: return walkers.is_open(who.cell()) or walkers.is_in_yard(who)), "nobody is left inside something")
+	for i in 100:
+		sim.tick()
+	check(not sim.villagers.any(func(who: Villager) -> bool: return who.task == Villager.Task.SELL or who.employer == market.id), "no market, no sellers")
+
+
 ## เมืองใหม่ (T164): 1 ทอง ศาลากลางกลางเมือง ห้าคน สองคนรู้ความถนัดแล้วคนละหนึ่งงาน
 func test_a_new_town_starts_with_a_hall_and_five_people() -> void:
 	for map_seed in 4:
@@ -11599,7 +11696,7 @@ func test_plots_can_be_moved() -> void:
 	var was_open := true
 	for i in 600:
 		sim.tick()
-		was_open = was_open and sim.villagers.all(func(who: Villager) -> bool: return sim.simple.strollers.is_open(who.cell()))
+		was_open = was_open and sim.villagers.all(func(who: Villager) -> bool: return sim.simple.strollers.is_open(who.cell()) or sim.simple.strollers.is_in_yard(who))
 	check(camp.tier == 1 and was_open, "life goes on")
 
 

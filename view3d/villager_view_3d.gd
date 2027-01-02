@@ -72,6 +72,9 @@ const WORK_POSES: Dictionary[int, StringName] = {
 ## งานช่างที่ไม่ได้ใช้ทัพพี
 const CRAFT_POSES: Dictionary[int, StringName] = {Goods.Kind.CLOTH: &"work", Goods.Kind.TOOLS: &"chop"}
 const CRAFT_TOOLS: Dictionary[int, StringName] = {Goods.Kind.CLOTH: &"", Goods.Kind.TOOLS: &"pick"}
+## งานในลานของโรง (Yards)
+const YARD_POSES: Dictionary[int, StringName] = {Yards.Work.CHOP: &"chop", Yards.Work.CARVE: &"chop", Yards.Work.SORT: &"work"}
+const YARD_TOOLS: Dictionary[int, StringName] = {Yards.Work.CHOP: &"axe", Yards.Work.CARVE: &"pick"}
 const MOOD_POSES: Dictionary[int, StringName] = {
 	Neighbors.Mood.SITTING: &"sit", Neighbors.Mood.TALKING: &"sit",
 	Neighbors.Mood.SINGING: &"sing", Neighbors.Mood.PLAYING: &"play",
@@ -384,6 +387,7 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	var tool := weapon
 	var rate := villager.pace()
 	var step := villager.position - villager.previous_position
+	var stand := Yards.under(_sim.town, villager)
 	if villager.is_walking():
 		pose = &"walk"
 		rate = minf(step.length() * Grid3D.CELL / Simulation.STEP / STRIDE, MAX_WALK_RATE)
@@ -471,6 +475,12 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 	elif villager.task == Villager.Task.DIG:
 		pose = &"chop"
 		tool = &"pick"
+	elif stand:
+		# ในลานโรงและตลาด (T169) คนขายเรียกลูกค้าเป็นพักๆ
+		var is_calling := stand.work == Yards.Work.SELL and fmod(villager.work_left + villager.id * 2.3, 8.0) < 3.0
+		pose = YARD_POSES.get(stand.work, &"idle") if villager.task == Villager.Task.TEND else &"sing" if is_calling else &"idle"
+		tool = YARD_TOOLS.get(stand.work, &"")
+		rate *= 0.8
 	elif villager.task == Villager.Task.GARDEN:
 		pose = &"work"
 		tool = &"rake"
@@ -545,6 +555,8 @@ func show_at(fraction: float, delta: float, on_screen := true) -> void:
 		_dance(place, delta)
 	elif step.length_squared() > 0.0001:
 		_face(atan2(step.x, step.y), turn)
+	elif stand:
+		_face(atan2(stand.looks_at.x - place.x, stand.looks_at.y - place.y), turn)
 	elif yard:
 		var look := Vector2(yard.cell) - place
 		_face(atan2(look.x, look.y), turn)

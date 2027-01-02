@@ -22,7 +22,7 @@ func _wants(villager: Villager) -> bool:
 	return _clock - _bought.get(villager.id, -INF) >= EconomyConfig.MARKET_AGAIN_SECONDS and _shops.means_of(villager) >= EconomyConfig.MARKET_PRICE
 
 
-## ประตูตลาดที่คนนี้อยากไปตอนนี้ NOWHERE ถ้าไม่อยากไปหรือไม่มีตลาดใกล้ๆ
+## หน้าแผงหรือประตูตลาดที่คนนี้อยากไปตอนนี้ NOWHERE ถ้าไม่อยากไปหรือไม่มีตลาดใกล้ๆ
 func goal_for(villager: Villager) -> Vector2i:
 	if not _wants(villager) or _sim.random_between(Vector2(0.0, 1.0)) > EconomyConfig.MARKET_CHANCE:
 		return Town.NOWHERE
@@ -35,7 +35,10 @@ func goal_for(villager: Villager) -> Vector2i:
 		if gate != Town.NOWHERE and villager.position.distance_to(gate) < nearest:
 			nearest = villager.position.distance_to(gate)
 			best = gate
-	return best
+	if best == Town.NOWHERE:
+		return best
+	var stall := _sim.simple.strollers.free_spot(_sim.town.building_at(best), [Yards.Work.BUY], villager, true)
+	return stall if stall != Town.NOWHERE else best
 
 
 ## คนนี้เพิ่งเดินมาถึงที่ที่ตั้งใจไป

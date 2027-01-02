@@ -125,6 +125,9 @@ func spot_of(cell: Vector2i) -> Vector2:
 	var town := _sim.town
 	var inside := town.building_at(cell)
 	if is_workplace(inside):
+		var spot := Yards.spot_at(inside, cell)
+		if spot:
+			return spot.at
 		for front in sides_of(inside):
 			if cell in gates_of(inside, front):
 				return _between(inside, front)
@@ -214,6 +217,8 @@ func follow_home(home: Building) -> void:
 ## ของใหม่วางทับที่ยืนอยู่ก็ขยับออกมา ทางที่กำลังเดินถูกขวางก็หยุดแล้วเลือกใหม่
 func _make_way() -> void:
 	for villager in _sim.villagers:
+		if is_in_yard(villager):
+			continue
 		if not is_open(villager.cell()):
 			var cell := open_near(villager.cell(), 5)
 			if cell != Town.NOWHERE:
@@ -222,10 +227,41 @@ func _make_way() -> void:
 			villager.path.clear()
 		var from := villager.position
 		for step in villager.path:
-			if not _is_clear(from, spot_of(step)):
+			if not _spot_in(step) and not _is_clear(from, spot_of(step)):
 				villager.path.clear()
 				break
 			from = spot_of(step)
+
+
+func _spot_in(cell: Vector2i) -> Yards.Spot:
+	return Yards.spot_at(_sim.town.building_at(cell), cell)
+
+
+## อยู่ในลาน (T169): ยืนที่จุดของลานนี้ หรือกำลังเดินเข้าออกระหว่างจุดกับประตู ลานเปลี่ยนเลเวลแล้วจุดเดิมหายไปจึงไม่นับ
+func is_in_yard(villager: Villager) -> bool:
+	var plot := _sim.town.building_at(villager.cell())
+	if plot == null or not plot.is_open() or not Yards.SPOTS.has(plot.type):
+		return false
+	if not villager.is_walking():
+		return _spot_in(villager.cell()) != null
+	# ก้าวถัดไปเป็นจุดในลาน หรือเป็นประตูของลานนี้
+	var step := villager.path[0]
+	return _spot_in(step) != null or _sim.town.building_at(step) == plot and is_open(step)
+
+
+## จุดยืนว่างที่ทำงานอย่างหนึ่งในนี้ได้ และเดินเข้าประตูของจุดนั้นได้ ใกล้ตัวก่อนหรือสุ่ม NOWHERE ถ้าไม่มี
+func free_spot(plot: Building, works: Array[Yards.Work], villager: Villager, is_nearest := false) -> Vector2i:
+	var taken: Dictionary[Vector2i, bool] = {}
+	for other in _sim.villagers:
+		if other != villager:
+			taken[other.path[-1] if other.is_walking() else other.cell()] = true
+	var open := Yards.spots_of(plot).filter(func(spot: Yards.Spot) -> bool: return spot.work in works and not taken.has(spot.cell) and is_reachable(plot, spot.front))
+	if open.is_empty():
+		return Town.NOWHERE
+	if is_nearest:
+		open.sort_custom(func(a: Yards.Spot, b: Yards.Spot) -> bool: return villager.position.distance_squared_to(a.at) < villager.position.distance_squared_to(b.at))
+		return (open[0] as Yards.Spot).cell
+	return (open[int(_sim.random_between(Vector2(0.0, open.size() - 0.01)))] as Yards.Spot).cell
 
 
 func open_near(cell: Vector2i, reach: int) -> Vector2i:
@@ -238,7 +274,16 @@ func open_near(cell: Vector2i, reach: int) -> Vector2i:
 
 ## เดินไปช่องนี้ คืน false ถ้าไปไม่ถึง อยู่ตรงนั้นแล้วก็นับว่าถึง
 func walk_to(villager: Villager, goal: Vector2i) -> bool:
-	villager.path = [] as Array[Vector2i] if goal == villager.cell() else _way(villager.cell(), goal)
+	var from := villager.cell()
+	if goal != from and villager.is_walking() and not is_open(from) and is_in_yard(villager):
+		# ยังเดินไม่ถึงประตูหรือจุดยืนในลาน เดินให้ถึงก่อนแล้วค่อยเลี้ยว
+		var next := villager.path[0]
+		var on := [] as Array[Vector2i] if next == goal else _way(next, goal)
+		if next == goal or not on.is_empty():
+			on.push_front(next)
+		villager.path = on
+		return villager.is_walking()
+	villager.path = [] as Array[Vector2i] if goal == from else _way(from, goal)
 	return goal == villager.cell() or villager.is_walking()
 
 
@@ -299,8 +344,26 @@ func _pick_goal(middle: Vector2i, taken: Dictionary[Vector2, bool]) -> Vector2i:
 	return Town.NOWHERE
 
 
-## ทางเดินในกรอบรอบตัว เหลือเฉพาะจุดที่ต้องเลี้ยว ว่างถ้าไปไม่ถึง
+## ทางเดินไปช่องนี้ ว่างถ้าไปไม่ถึง อยู่ในลานก็ออกทางประตูของจุดนั้นก่อน ไปจุดในลานก็เข้าทางประตูของจุดนั้น
 func _way(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	var start := _spot_in(from)
+	var end := _spot_in(to)
+	var out := gates_of(_sim.town.building_at(from), start.front)[0] if start else from
+	var into := gates_of(_sim.town.building_at(to), end.front)[0] if end else to
+	var way: Array[Vector2i] = []
+	if out != into:
+		way = _way_outside(out, into)
+		if way.is_empty():
+			return way
+	if start:
+		way.push_front(out)
+	if end:
+		way.append(to)
+	return way
+
+
+## ทางเดินในกรอบรอบตัว เหลือเฉพาะจุดที่ต้องเลี้ยว ว่างถ้าไปไม่ถึง
+func _way_outside(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	var area := Rect2i(from, Vector2i.ONE).grow(REACH)
 	area = area.merge(Rect2i(to, Vector2i.ONE).grow(2))
 	var grid := AStarGrid2D.new()
