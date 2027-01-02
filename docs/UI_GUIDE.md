@@ -8,6 +8,7 @@
 | สมุดก่อสร้าง และแถบเล็กตอนกำลังวาง | `view/build_bar.gd` |
 | ปุ่มใหญ่กลางล่าง และปุ่มวงกลมมุมซ้ายล่าง | `view/mode_bar.gd` |
 | แถบบน: คน ไม้ หิน เงินสามระดับ วันที่ | `view/purse_bar.gd` |
+| ปุ่มหยุดและเร่งเวลา มุมซ้ายบน | `view/speed_bar.gd` (`SPEEDS`) วางด้วย `stand_alone()` ใน `main._leave_only_homes()` |
 | หน้าต่างรับซื้อทรัพยากร (B) | `view/procurement_panel.gd` ใบสั่งซื้อจาก `sim/buy_orders.gd` เช็คจาก `sim/cheque_manager.gd` ราคาจาก `sim/resource_registry.gd` |
 | แผงรายได้ร้านค้าในการ์ดตลาด (ใส่ในการ์ดร้านอื่นได้ เรียก `setup()` แล้ว `show_shop(str(id))`) | `view/shop_revenue_panel.gd` ข้อมูลจาก `sim/shop_ledger.gd` |
 | แถบแดงตอนชาวบ้านหยุดงาน | `view/strike_banner.gd` |
@@ -77,3 +78,4 @@
 | T165 | หน้าต่างทุกบานปรับขนาดได้ ย่อเป็นวงกลมขาวลากได้ เปิดพร้อมกันได้ คลิกบานไหนมาหน้าสุด Esc ปิดทีละบาน | `view/window_desk.gd` `view/window_grip.gd` `view/main.gd` `view/build_bar.gd` |
 | T166 | ป้ายต้นไม้ขวางทางกดจ้างด่วนได้ บอกค่าจ้าง แล้วเปลี่ยนเป็น "มา 3 คน" / "รอคนว่าง" | `view3d/clearing_marks.gd` `view/main.gd` |
 | T167 | หน้าต่างรับซื้อใหม่ (ออกใบสั่งซื้อ เช็คค้างจ่าย) แผงรายได้ร้านค้าในการ์ดตลาด แถบหยุดงาน วันที่บนแถบบน ยอดเช็คในรายชื่อชาวบ้าน ถ่ายภาพด้วยหน้า `buy` `market` `strike` | `view/procurement_panel.gd` `view/shop_revenue_panel.gd` `view/strike_banner.gd` `view/purse_bar.gd` `view/folk_panel.gd` `view/main.gd` |
+| T170 | ปุ่มหยุดและเร่งเวลา 2 และ 4 เท่ามุมซ้ายบน (ใช้ของเกมเต็มที่ปิดไว้) กลับมาปกติเองเมื่อเช็คครบกำหนดหรือหยุดงาน | `view/speed_bar.gd` `view/main.gd` `view/help_panel.gd` |

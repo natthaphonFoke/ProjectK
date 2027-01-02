@@ -11389,6 +11389,33 @@ func test_the_money_windows_tell_the_truth() -> void:
 	SimpleTown.has_works = old_works
 
 
+## เร่งเวลา (T170): หยุด ปกติ 2 เท่า 4 เท่า มุมซ้ายบน เห็นทุกปุ่มและบอกเมื่อไม่ปกติ
+func test_time_can_be_stopped_and_hurried() -> void:
+	var bar := SpeedBar.new()
+	bar._ready()
+	bar.stand_alone()
+	check(is_equal_approx(bar.speed, 1.0) and not bar._news.visible and bar._buttons.all(func(button: Button) -> bool: return button.visible), "as usual, every button in sight")
+	var press := func(code: Key) -> void:
+		var key := InputEventKey.new()
+		key.physical_keycode = code
+		key.pressed = true
+		bar._unhandled_key_input(key)
+	bar._buttons[3].pressed.emit()
+	check(is_equal_approx(bar.speed, 4.0) and bar._news.visible and bar._words.text == "เร็ว 4 เท่า" and bar._buttons[3].button_pressed, "four times as fast")
+	press.call(KEY_SPACE)
+	check(is_zero_approx(bar.speed) and bar._words.text == "หยุดเวลาอยู่", "stopped, and it says so")
+	press.call(KEY_SPACE)
+	check(is_equal_approx(bar.speed, 4.0), "on as before")
+	press.call(KEY_COMMA)
+	check(is_equal_approx(bar.speed, 2.0), "slower by key")
+	bar.slow_down()
+	check(is_equal_approx(bar.speed, 1.0) and not bar._news.visible, "back to normal when something needs the player")
+	bar.pause()
+	bar.slow_down()
+	check(is_zero_approx(bar.speed), "a stopped town stays stopped")
+	bar.free()
+
+
 ## จุดยืนในลาน (T169): อยู่ในแปลง ช่องละจุดไม่ซ้ำ ไม่ทับประตู หมุนตามแปลงครบสี่ด้าน
 func test_yard_spots_turn_with_their_plot() -> void:
 	for type: StringName in Yards.SPOTS:

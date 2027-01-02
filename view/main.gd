@@ -334,7 +334,12 @@ func _exit_tree() -> void:
 
 ## เมืองที่มีแค่บ้านกับทาง: หน้าจอเหลือปุ่มสร้าง ปุ่มระบบ เข็มทิศ และข้อความ แผ่นอื่นยังอยู่แต่ซ่อนและไม่รับปุ่มลัด
 func _leave_only_homes() -> void:
-	for part: Control in [_stock_bar, _clock, _speed_bar, $UI/Left, $UI/Side, _ring]:
+	var hidden: Array[Control] = [_stock_bar, _clock, $UI/Left, $UI/Side, _ring]
+	if sim.simple.works:
+		_speed_bar.stand_alone()
+	else:
+		hidden.append(_speed_bar)
+	for part in hidden:
 		part.hide()
 		part.process_mode = Node.PROCESS_MODE_DISABLED
 	if sim.simple.works:
@@ -381,7 +386,15 @@ func _watch_works() -> void:
 	$UI.move_child(banner, _info.get_index())
 	banner.setup(works.cheques)
 	banner.pressed.connect(_plot_panel.buying_requested.emit)
+	# เร่งเวลาอยู่ก็กลับมาปกติเองเมื่อมีเช็คต้องจ่ายวันนี้ หรือเริ่มหยุดงาน
+	works.days.day_changed.connect(func(_day: int) -> void:
+		var last := works.cheques.unpaid().filter(func(batch: ChequeBatch) -> bool: return works.cheques.days_left(batch) == 0).size()
+		if last > 0:
+			_speed_bar.slow_down()
+			_messages.announce("เช็ค %d ใบครบกำหนดวันนี้ จ่ายก่อนหมดวัน" % last, Kit.WARN))
 	works.cheques.strike_changed.connect(func(is_on: bool) -> void:
+		if is_on:
+			_speed_bar.slow_down()
 		_messages.call_drop = 40.0 if is_on else 0.0
 		_messages.announce("เริ่มหยุดงานแล้ว ความไว้ใจจะลดทุกวันจนกว่าจะจ่ายเช็คที่เกินกำหนด" if is_on else "จ่ายครบแล้ว ชาวบ้านกลับมาทำงาน", Kit.BAD if is_on else Kit.GOOD))
 	works.crew.discovered.connect(func(who: Villager, work: Knacks.Work) -> void:
