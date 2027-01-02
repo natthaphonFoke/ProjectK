@@ -55,6 +55,7 @@ func _shoot() -> void:
 	RenderingServer.render_loop_enabled = false
 	var made: GDScript = load("res://view/main.gd")
 	made.shows_title = false
+	GroundView.is_detailed = _env("PAGES", "").begins_with("soil") and not _env("PAGES", "").ends_with("_old")
 	made._next_data = {"sim": _town().to_data(), "info": {}}
 	var main: Node = (load("res://view3d/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
@@ -176,6 +177,12 @@ func _open(main: Node, page: String) -> void:
 		await _wait(20)
 	elif page in ["yards", "yards2", "stalls"]:
 		await _show_yards(main, page)
+	elif page in ["soil", "soil_old", "soil_near", "soil_near_old"]:
+		# พื้นถนนและลานแบบละเอียด (T174) _old คือแบบเดิม สั่งเดี่ยว
+		main._world.camera.focus = Vector3(54, 0, 62) if "near" not in page else Vector3(58.5, 0, 63.5)
+		main._world.camera.distance = 30.0 if "near" not in page else 15.0
+		main._world.camera.snap()
+		await _wait(60)
 	elif page == "wild":
 		# พุ่มไม้ในทุ่งและชายป่า (T173)
 		main._world.camera.focus = Vector3(40, 0, 52)

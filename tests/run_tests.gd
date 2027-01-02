@@ -11536,6 +11536,44 @@ func test_bushes_grow_wild_but_not_by_homes() -> void:
 	Grid3D.relief = old_relief
 
 
+## รอยบนลานของแปลง: ฝุ่นหินอยู่ในโรงหิน ขี้เลื่อยอยู่ในโรงตัดไม้ รอยล้อเข้าทางประตู และหมุนตามแปลง (T174)
+func test_yard_marks_follow_the_work() -> void:
+	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
+	sim.go_simple()
+	sim.simple.clear_old_things()
+	for cell in Town.cells_in(Rect2i(18, 26, 24, 14)):
+		sim.world.set_level(cell, 0)
+		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	var marks := YardMarks.new()
+	check(not marks.refresh(sim.town) or marks.area.has_area(), "nothing breaks without a plot")
+	for facing in 4:
+		var quarry := Building.new()
+		quarry.type = BuildingTypes.STONE_YARD
+		quarry.size = BuildingTypes.SIZES[quarry.type]
+		quarry.origin = Vector2i(20, 30)
+		quarry.facing = facing
+		var mill := Building.new()
+		mill.type = BuildingTypes.LUMBER_CAMP
+		mill.size = quarry.size
+		mill.origin = Vector2i(28, 30)
+		mill.facing = facing
+		marks.area = YardMarks._box_of(quarry).merge(YardMarks._box_of(mill))
+		var image := Image.create_empty(marks.area.size.x * YardMarks.DOTS, marks.area.size.y * YardMarks.DOTS, false, Image.FORMAT_RGBA8)
+		marks._stamp(image, quarry)
+		marks._stamp(image, mill)
+		var look := func(plot: Building, local: Vector2) -> Color:
+			var spot := plot.middle() + local.rotated(-plot.yaw()) / Grid3D.CELL
+			return image.get_pixelv(Vector2i(((spot + Vector2.ONE * 0.5 - Vector2(marks.area.position)) * YardMarks.DOTS).floor()))
+		var crane: Color = look.call(quarry, Vector2(1.45, -0.3))
+		check(crane.r > 0.5 and crane.g == 0.0, "stone dust by the crane, turned %d" % facing)
+		var saw: Color = look.call(mill, Vector2(-0.05, 1.75))
+		check(saw.g > 0.5 and saw.r == 0.0, "sawdust by the sawhorse, turned %d" % facing)
+		var gate: Color = look.call(quarry, Vector2(0.0, 3.7))
+		check(gate.a > 0.6, "wheels go in at the gate, turned %d" % facing)
+		var corner: Color = look.call(quarry, Vector2(-3.8, 3.8))
+		check(corner.r < 0.2 and corner.b < 0.3 and corner.a == 0.0, "the corner is quiet, turned %d" % facing)
+
+
 ## เร่งเวลา (T170): หยุด ปกติ 2 เท่า 4 เท่า มุมซ้ายบน เห็นทุกปุ่มและบอกเมื่อไม่ปกติ
 func test_time_can_be_stopped_and_hurried() -> void:
 	var bar := SpeedBar.new()

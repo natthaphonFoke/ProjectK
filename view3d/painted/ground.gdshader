@@ -130,6 +130,8 @@ vec4 nearest_stone(vec2 at) {
 	return vec4(best, second - first, fract(sin(dot(best, vec2(12.9898, 78.233))) * 43758.5453));
 }
 
+#include "dirt_detail.gdshaderinc"
+
 float dip(vec2 at) {
 	vec2 wall = textureLod(walls, cell_uv(at), 0.0).rg;
 	return bank_drop(behind_wall(wetness(cells, noise, at, cell_size, pad), wall), wall.r);
@@ -348,6 +350,18 @@ void fragment() {
 	} else {
 		color = mix(color, thin, smoothstep(0.20, 0.40, road) * 0.9);
 		color = mix(color, earth, smoothstep(0.32, 0.50, road));
+	}
+	if (is_detailed && steep < 0.5) {
+		float deep = texture(roads, near_uv(place)).r * path;
+		float soil_road = way.r > 0.05 ? smoothstep(0.42, 0.50, road) * path : 0.0;
+		float soil_yard = smoothstep(0.30, 0.42, worn);
+		if (soil_road + soil_yard > 0.0) {
+			vec4 mark = yard_mark(place);
+			vec2 sunward = place + normalize(sun_way.xz + vec2(0.0001)) * 0.10;
+			float ahead = max(texture(roads, near_uv(sunward)).r * path, yard_mark(sunward).a);
+			float in_yard = soil_yard * (1.0 - soil_road);
+			color = mix(color, detailed_dirt(color, max(deep, mark.a), ahead, mark, in_yard, 0.0), max(soil_road, soil_yard));
+		}
 	}
 	float open = sandy - 0.12;
 	if (max(max(road, worn), open) > 0.20) {

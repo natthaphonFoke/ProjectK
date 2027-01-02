@@ -45,6 +45,9 @@ var footings: Footings
 ## r ลานปูหินใต้ศาลากลาง คลัง และบ้านใหญ่ g ลานดินรอบกองไฟ
 var _paved: Image
 var _paved_texture: ImageTexture
+## รอยล้อ กรวด ฝุ่นหิน และขี้เลื่อยบนดิน (ตัวอย่าง รอเจ้าของดูก่อน เปิดแล้วใช้ทั้งเกม)
+static var is_detailed := false
+var _yard_marks := YardMarks.new()
 var _ground := ShaderMaterial.new()
 var _water := ShaderMaterial.new()
 var _chunks: Dictionary[Vector2i, MeshInstance3D] = {}
@@ -100,6 +103,7 @@ func setup(sim: Simulation) -> void:
 	_paint_yards()
 	_paved_texture = ImageTexture.create_from_image(_paved)
 	_ground.set_shader_parameter(&"paved", _paved_texture)
+	_mark_yards()
 	footings = Footings.new(sim.world.size, PAD)
 	if Look.painted:
 		_ground.set_shader_parameter(&"soil_paint", preload("res://assets/ground/soil_paint.png"))
@@ -370,6 +374,7 @@ func refresh() -> void:
 	_refresh_roads()
 	_paint_yards()
 	_paved_texture.update(_worn())
+	_mark_yards()
 
 
 ## เรียกหลังจากของทุกชิ้นตั้งเสร็จ
@@ -559,6 +564,17 @@ func _refresh_roads() -> void:
 	for cell: Vector2i in changed:
 		_paint(cell)
 	_texture.update(_cells)
+
+
+## รอยบนลานของแปลง วาดใหม่เมื่อแปลงเปลี่ยน
+func _mark_yards() -> void:
+	if not Look.painted:
+		return
+	_ground.set_shader_parameter(&"is_detailed", is_detailed)
+	if is_detailed and _yard_marks.refresh(_sim.town):
+		_ground.set_shader_parameter(&"yard_marks", _yard_marks.texture)
+		_ground.set_shader_parameter(&"marks_from", Vector2(_yard_marks.area.position))
+		_ground.set_shader_parameter(&"marks_size", Vector2(_yard_marks.area.size))
 
 
 func _paint_yards() -> void:
