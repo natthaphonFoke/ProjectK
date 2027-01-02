@@ -287,11 +287,37 @@ static func price(cost: Dictionary, size := 13, coins := 0, stock: Stockpile = n
 	return row
 
 
-static func fill_price(row: HBoxContainer, cost: Dictionary, size := 13, coins := 0, stock: Stockpile = null) -> void:
+## เงินของ SimpleTown แยกเป็นทอง เงิน ทองแดง ภาพละระดับ (Currency) is_full คือบอกระดับที่เป็นศูนย์ด้วย
+static func fill_money(row: HBoxContainer, copper: int, size := 14, color := INK, is_full := false) -> void:
+	var key := [copper, size, color, is_full]
+	if row.get_meta(&"money", []) == key:
+		return
+	row.set_meta(&"money", key)
 	for child in row.get_children():
 		row.remove_child(child)
 		child.free()
-	if coins > 0:
+	row.add_theme_constant_override(&"separation", 3)
+	add_money(row, copper, size, color, is_full)
+
+
+static func add_money(row: HBoxContainer, copper: int, size := 14, color := INK, is_full := false) -> void:
+	var parts := Currency.split(copper)
+	for name in parts:
+		if parts[name] > 0 or is_full or (copper <= 0 and name == &"copper"):
+			var icon := image(picture("coin_" + name), size + 4)
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(icon)
+			row.add_child(label(str(parts[name]), size, color))
+
+
+## purse คือเงินที่มี ใส่แล้วเงินแยกสามระดับ และเป็นสีแดงเมื่อไม่พอ
+static func fill_price(row: HBoxContainer, cost: Dictionary, size := 13, coins := 0, stock: Stockpile = null, purse := -1) -> void:
+	for child in row.get_children():
+		row.remove_child(child)
+		child.free()
+	if coins > 0 and purse >= 0:
+		add_money(row, coins, size, BAD if coins > purse else INK)
+	elif coins > 0:
 		row.add_child(image(picture(&"coin"), size + 3))
 		row.add_child(label(str(coins), size))
 	for kind: int in cost:

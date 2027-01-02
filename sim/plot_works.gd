@@ -97,7 +97,7 @@ func check(price: Price) -> Town.BuildError:
 	return Town.BuildError.OK if _sim.trade.coins >= price.coins else Town.BuildError.NO_COINS
 
 
-## ของและเหรียญที่ยังขาด ว่างถ้าพอ
+## ของและเงินที่ยังขาด ว่างถ้าพอ
 func lack_text(price: Price) -> String:
 	var parts := PackedStringArray()
 	var lacking := _sim.town.stock.lacks(price.goods)

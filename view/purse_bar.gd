@@ -1,7 +1,10 @@
 class_name PurseBar
 extends PanelContainer
-## แถบบนกลางของ SimpleTown (T153): คน ไม้ หิน และเหรียญ หน้าตาเดียวกับ StockBar ของเกมเต็ม
+## แถบบนกลางของ SimpleTown (T153, T164): คน ไม้ หิน และเงินสามระดับ หน้าตาเดียวกับ StockBar ของเกมเต็ม กดคนดูรายชื่อ กดของหรือเงินเปิดหน้ารับซื้อ
 ## ตอนเลือกแปลงที่จะวาง บอกว่าต้องใช้เท่าไร ที่ไม่พอเป็นสีแดง
+
+signal people_pressed
+signal goods_pressed
 
 const TOP := 10.0
 const GOODS: Array[Goods.Kind] = [Goods.Kind.WOOD, Goods.Kind.STONE]
@@ -9,7 +12,8 @@ const GOODS: Array[Goods.Kind] = [Goods.Kind.WOOD, Goods.Kind.STONE]
 var _sim: Simulation
 var _build: BuildController
 var _people := StockBar.Cell.new(Kit.picture(&"people"), 20.0)
-var _coins := StockBar.Cell.new(Kit.picture(&"coin"), 30.0)
+var _coins := StockBar.Cell.new(Kit.picture(&"coin_gold"))
+var _money := HBoxContainer.new()
 var _goods: Dictionary[int, StockBar.Cell] = {}
 
 
@@ -40,6 +44,21 @@ func setup(sim: Simulation, build: BuildController) -> void:
 			StockBar._divide(row)
 		cell.trend.hide()
 		row.add_child(cell)
+		cell.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		cell.mouse_entered.connect(cell.light.bind(true))
+		cell.mouse_exited.connect(cell.light.bind(false))
+		var pressed := people_pressed if cell == _people else goods_pressed
+		cell.gui_input.connect(func(event: InputEvent) -> void:
+			var button := event as InputEventMouseButton
+			if button and button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
+				cell.accept_event()
+				pressed.emit())
+	# เงินมีภาพของแต่ละระดับแทนภาพเดียวหน้าช่อง
+	_coins.line.get_child(0).hide()
+	_coins.line.add_child(_money)
+	_coins.line.move_child(_money, 0)
+	_money.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_coins.number.hide()
 	_refresh()
 
 
@@ -64,10 +83,15 @@ func _refresh() -> void:
 	_people.tooltip_text = "คนในเมือง %d คน ทำงานประจำ %d คน\nบ้านหนึ่งหลังอยู่ %d คน เลเวล 2 อยู่ %d คน มีโรงแล้วคนไปทำงานเอง คนว่างช่วยสร้างอาคาร" % [_sim.villagers.size(), busy, Strollers.PER_HOME, Strollers.places_at(1)]
 	for kind: Goods.Kind in _goods:
 		var need: int = price.goods.get(kind, 0) if price else 0
-		_show(_goods[kind], stock.amount(kind), need, "/%d" % stock.capacity, stock.free_space(kind) == 0)
-		_goods[kind].tooltip_text = "%s %d เก็บได้ %d\n%s" % [Goods.NAMES[kind], stock.amount(kind), stock.capacity, "เต็มแล้ว สร้างโกดังเพิ่มเพื่อเก็บต่อ" if stock.free_space(kind) == 0 else "ได้จาก%s เก็บได้มากขึ้นเมื่อมีโกดัง" % BuildingTypes.PLOTS[PlotCrew.MAKES.find_key(kind)]]
-	_show(_coins, _sim.trade.coins, price.coins if price else 0, "  +%d/นาที" % roundi(works.income()), false)
-	_coins.tooltip_text = "เหรียญ %d\nค่าเช่าบ้านนาทีละ %d เหรียญ มาจากคนในบ้านทุกคน ใช้เป็นค่าก่อสร้าง" % [_sim.trade.coins, roundi(works.income())]
+		var waiting := works.buying.pending(kind)
+		var is_full := works.buying.is_full(kind)
+		_show(_goods[kind], stock.amount(kind), need, "/%d%s%s" % [stock.capacity_of(kind), "  รอจ่าย %d" % waiting if waiting else "", "  เต็ม" if is_full else ""], is_full)
+		_goods[kind].tooltip_text = "%s %d เก็บได้ %d%s\n%s\nกดเพื่อรับซื้อ" % [Goods.NAMES[kind], stock.amount(kind), stock.capacity_of(kind), " มีรอจ่ายเงินอีก %d" % waiting if waiting else "", works.crew.full_text(kind) if is_full else "ลากพื้นที่ให้ชาวบ้านไปเก็บ หรือสร้าง%s เก็บได้มากขึ้นเมื่อมีโกดัง" % BuildingTypes.PLOTS[PlotCrew.MAKES.find_key(kind)]]
+	var need := price.coins if price else 0
+	var money := works.treasury.total_copper
+	Kit.fill_money(_money, money, 16, StockBar.ON_WOOD[Kit.BAD if money < need else Kit.INK], true)
+	StockBar._put(_coins.rest, "  ใช้ %s" % Currency.text(need) if need > 0 else "  +%d/นาที" % roundi(works.income()))
+	_coins.tooltip_text = "เงินเมือง %s\nค่าเช่าบ้านนาทีละ %s จากคนที่มีบ้านอยู่ ใช้รับซื้อของจากชาวบ้านและเป็นค่าก่อสร้าง\nกดเพื่อรับซื้อ" % [Currency.full_text(money), Currency.text(roundi(works.income()))]
 	reset_size()
 
 

@@ -108,6 +108,8 @@ func trouble_of(plot: Building) -> String:
 
 ## ที่ว่างหมดเพราะของที่รอจ่ายเงิน หรือเพราะคลังเต็มจริง
 func full_text(kind: Goods.Kind) -> String:
+	if buying.pending(kind) > 0:
+		return "ศาลากลางเต็มด้วย%sที่รอจ่ายเงิน %d ชาวบ้านพักก่อน" % [Goods.NAMES[kind], buying.pending(kind)]
 	return "ศาลากลางเก็บ%sเต็มแล้ว ชาวบ้านพักก่อน ใช้ของหรือสร้างโกดังเพิ่ม" % Goods.NAMES[kind]
 
 

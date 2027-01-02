@@ -13,6 +13,8 @@ const CLICK_REACH := 6.0
 const CLICK_MSEC := 350
 const OK_COLOR := Color(0.4, 1.0, 0.4, 0.55)
 const BAD_COLOR := Color(1.0, 0.25, 0.2, 0.6)
+## สีของพื้นที่ตัดไม้และขุดหินใน SimpleTown
+const ZONE_COLORS: Dictionary[int, Color] = {Goods.Kind.WOOD: Color(1.0, 0.76, 0.22), Goods.Kind.STONE: Color(0.80, 0.56, 1.0)}
 const ZONE_GOODS: Dictionary[int, Goods.Kind] = {
 	Tool.ZONE_WOOD: Goods.Kind.WOOD,
 	Tool.ZONE_STONE: Goods.Kind.STONE,
@@ -108,7 +110,7 @@ const ERROR_TEXT: Dictionary[int, String] = {
 	Town.BuildError.TOO_EARLY: "ยังสร้างไม่ได้ในยุคนี้",
 	Town.BuildError.ONLY_ONE: "มีได้หลังเดียว",
 	Town.BuildError.NOT_CLOSE: "ต้องเป็นเมืองพี่เมืองน้องกันก่อน",
-	Town.BuildError.NO_COINS: "เหรียญไม่พอ",
+	Town.BuildError.NO_COINS: "เงินไม่พอ",
 	Town.BuildError.TOO_STEEP: "ภูเขาชันเกินไป",
 	Town.BuildError.NO_SHORE: "ต้องวางติดฝั่งน้ำ",
 	Town.BuildError.IN_FOG: "ยังไม่ได้สำรวจ ส่งคณะสำรวจไปก่อน",
@@ -632,6 +634,22 @@ func _hunt_hint() -> String:
 	return "\n".join(lines)
 
 
+## กรอบนี้ได้อะไร และที่เก็บยังว่างไหม
+func _zone_hint() -> String:
+	if tool == Tool.ZONE_CLEAR:
+		var held := sim.zones.cells().filter(func(cell: Vector2i) -> bool: return _drag_rect().has_point(cell)).size()
+		return "ยกเลิกพื้นที่ %d ช่อง" % held if held else "ลากคลุมพื้นที่ที่ไม่ให้เก็บแล้ว"
+	var kind := ZONE_GOODS[tool]
+	var what := "ต้นไม้" if kind == Goods.Kind.WOOD else "ก้อนหิน"
+	var cells := sim.zone_cells(_drag_rect(), kind)
+	if cells.is_empty():
+		var is_far := not sim.zones.harvestable_in(_drag_rect(), kind).is_empty()
+		return "ไกลจากศาลากลางเกินไป คนเดินไปไม่ไหว" if is_far else "กดค้างแล้วลากคลุม%s" % what
+	var sum: int = cells.reduce(func(total: int, cell: Vector2i) -> int: return total + sim.world.remaining_at(cell), 0)
+	var text := "%s %d ช่อง ได้%sราว %d" % [what, cells.size(), Goods.NAMES[kind], sum]
+	return text + ("\n" + sim.simple.works.crew.full_text(kind) if sim.simple.works.buying.is_full(kind) else "")
+
+
 func hint_text() -> String:
 	if moving:
 		return _move_hint()
@@ -649,6 +667,8 @@ func hint_text() -> String:
 		return _road_hint()
 	if tool == Tool.DEMOLISH:
 		return _demolish_hint()
+	if sim.simple and sim.simple.works and tool in [Tool.ZONE_WOOD, Tool.ZONE_STONE, Tool.ZONE_CLEAR]:
+		return _zone_hint()
 	if LAND_WORKS.has(tool):
 		return _land_hint()
 	if tool == Tool.UPGRADE and town.check_upgrade(_hover) == Town.UpgradeError.OK:
@@ -1397,9 +1417,15 @@ func marks() -> Array[Dictionary]:
 			if home and home.type == BuildingTypes.COTTAGE:
 				result.append(_fill_building(home, town.check_upgrade(_hover) == Town.UpgradeError.OK, true))
 		Tool.ZONE_WOOD, Tool.ZONE_STONE:
-			result.append(_outline(_drag_rect(), OK_COLOR))
+			var color: Color = ZONE_COLORS[ZONE_GOODS[tool]] if sim.simple else OK_COLOR
+			result.append(_outline(_drag_rect(), color))
 			for cell in sim.zone_cells(_drag_rect(), ZONE_GOODS[tool]):
-				result.append(_fill(Rect2i(cell, Vector2i.ONE), true))
+				var mark := _fill(Rect2i(cell, Vector2i.ONE), true)
+				if sim.simple:
+					mark.color = Color(color, 0.5)
+					# ใต้ต้นไม้มองไม่เห็นพื้น
+					mark["on_trees"] = tool == Tool.ZONE_WOOD
+				result.append(mark)
 		Tool.FLAG_ATTACK, Tool.FLAG_DEFEND:
 			var reach := roundi(Battle.ATTACK_RANGE if tool == Tool.FLAG_ATTACK else Battle.DEFEND_RANGE)
 			result.append(_outline(Rect2i(_hover, Vector2i.ONE).grow(reach), FLAG_COLORS[tool]))

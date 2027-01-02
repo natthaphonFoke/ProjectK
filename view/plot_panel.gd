@@ -5,6 +5,8 @@ extends PanelContainer
 ## plot เป็น null เมื่อปิด
 signal chosen(plot: Building)
 signal move_requested(plot: Building)
+## ศาลากลาง: เปิดหน้ารับซื้อ
+signal buying_requested
 
 const WIDTH := 292.0
 const PICTURE := Vector2(132, 116)
@@ -38,6 +40,7 @@ var _people := VBoxContainer.new()
 var _listed: Array[Villager] = []
 var _price := HBoxContainer.new()
 var _go: Button
+var _buy: Button
 var _note := Kit.label("", 12, Kit.SOFT)
 var _seen := -1
 
@@ -91,6 +94,9 @@ func setup(sim: Simulation, build: BuildController) -> void:
 	_go.custom_minimum_size.y = 36.0
 	column.add_child(_go)
 	column.add_child(_note)
+	_buy = Kit.button(ProcurementPanel.TITLE, Kit.picture(&"coin"), func() -> void: buying_requested.emit())
+	_buy.custom_minimum_size.y = 36.0
+	column.add_child(_buy)
 	var move := Kit.button("ย้ายไปที่อื่น", Kit.glyph(&"map"), func() -> void: move_requested.emit(plot))
 	move.custom_minimum_size.y = 36.0
 	move.tooltip_text = "ย้ายฟรี งานที่สร้างไปแล้วและคนในบ้านไปด้วย"
@@ -162,6 +168,7 @@ func _refresh() -> void:
 	_go.text = "อัปเกรดเป็นเลเวล %d" % (plot.tier + 2)
 	_go.disabled = error != Town.ImproveError.OK
 	_price.visible = is_offered and works != null
+	_buy.visible = works != null and plot.type == BuildingTypes.MEETING_HALL and plot.is_open()
 	if _price.visible:
 		_fill_price(works)
 	Kit.tint(_note, Kit.BAD if error in [Town.ImproveError.CANT_AFFORD, Town.ImproveError.NO_COINS] else Kit.SOFT)
@@ -176,15 +183,13 @@ func _fill_price(works: PlotWorks) -> void:
 	if _price.get_meta(&"key", []) == key:
 		return
 	_price.set_meta(&"key", key)
-	Kit.fill_price(_price, price.goods, 14, price.coins, _sim.town.stock)
-	if _sim.trade.coins < price.coins:
-		Kit.tint(_price.get_child(1), Kit.BAD)
+	Kit.fill_price(_price, price.goods, 14, price.coins, _sim.town.stock, _sim.trade.coins)
 	_price.add_child(Kit.label("  สร้าง %d วินาที" % ceili(price.seconds), 13, Kit.SOFT))
 
 
 ## คนในบ้าน หรือคนที่ทำงานประจำที่นี่
 func people() -> Array[Villager]:
-	if plot.type == BuildingTypes.HOMESTEAD:
+	if plot.type in [BuildingTypes.HOMESTEAD, BuildingTypes.MEETING_HALL]:
 		return _sim.villagers.filter(func(who: Villager) -> bool: return who.home == plot.id)
 	if _sim.town.works and PlotCrew.is_maker(plot):
 		return _sim.town.works.crew.workers_of(plot)
@@ -223,11 +228,19 @@ func _state_text() -> String:
 	if plot.type == BuildingTypes.HOMESTEAD:
 		return "คนในบ้าน %d/%d" % [people().size(), Strollers.places_at(plot.tier)]
 	if works and plot.type == BuildingTypes.WAREHOUSE:
-		return "เก็บได้ชนิดละ %d ทั้งเมือง\nไม้ %d   หิน %d" % [_sim.town.stock.capacity, _sim.town.stock.amount(Goods.Kind.WOOD), _sim.town.stock.amount(Goods.Kind.STONE)]
+		return "ของในคลังทั้งเมือง\n" + _store_text()
+	if works and plot.type == BuildingTypes.MEETING_HALL:
+		var waiting := Procurement.KINDS.filter(func(kind: Goods.Kind) -> bool: return works.buying.pending(kind) > 0).map(func(kind: Goods.Kind) -> String: return "%s %d" % [Goods.NAMES[kind], works.buying.pending(kind)])
+		return "%s\n%s" % [_store_text(), "รอจ่ายเงิน " + "   ".join(waiting) if waiting else "ไม่มีของรอจ่ายเงิน"]
 	if works == null or not PlotCrew.is_maker(plot):
 		return ""
 	var trouble := works.crew.trouble_of(plot)
-	return "คนงาน %d/%d\n%s" % [works.crew.workers_of(plot).size(), PlotCrew.WORKERS[plot.tier], trouble if trouble else "กำลังหา%sเข้าคลัง" % Goods.NAMES[PlotCrew.MAKES[plot.type]]]
+	return "คนงาน %d/%d\n%s" % [works.crew.workers_of(plot).size(), PlotCrew.WORKERS[plot.tier], trouble if trouble else "กำลังหา%sมาขาย" % Goods.NAMES[PlotCrew.MAKES[plot.type]]]
+
+
+func _store_text() -> String:
+	var stock := _sim.town.stock
+	return "   ".join(Procurement.KINDS.map(func(kind: Goods.Kind) -> String: return "%s %d/%d" % [Goods.NAMES[kind], stock.amount(kind), stock.capacity_of(kind)]))
 
 
 static func building_text(works: PlotWorks, site: Building) -> String:

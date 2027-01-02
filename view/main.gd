@@ -47,6 +47,8 @@ var _known: Array = Settings.read("game", "tips_seen", [])
 var _looked_at := &""
 var _look_time := 0.0
 var _quit_until := 0
+## บอกเรื่องของที่รอจ่ายเงินครั้งแรกไปแล้ว
+var _told_delivery := false
 ## เธรดที่กำลังปั้นโลกใบใหญ่ ปกติว่าง
 var _loader: Thread
 var _pending_time := 0.0
@@ -92,6 +94,9 @@ var _initiative_panel := InitiativePanel.new()
 @onready var _info: HoverPanel = $UI/Info
 var _plot_panel := PlotPanel.new()
 var _purse_bar: PurseBar
+## null ถ้าเมืองนี้ไม่มีระบบเงินของ SimpleTown
+var _buy_panel: ProcurementPanel
+var _folk_panel: FolkPanel
 
 
 func _init() -> void:
@@ -236,6 +241,8 @@ func _ready() -> void:
 	_town_menu.new_town_requested.connect(func() -> void:
 		_town_menu.hide()
 		new_town.show())
+	if sim.simple and sim.simple.works:
+		_watch_works()
 	_watch_help()
 	_dress_buttons()
 	_watch_modes()
@@ -331,14 +338,45 @@ func _leave_only_homes() -> void:
 		$UI.add_child(_purse_bar)
 		$UI.move_child(_purse_bar, _info.get_index())
 		_purse_bar.setup(sim, _build)
+		_purse_bar.people_pressed.connect(func() -> void: _folk_panel.visible = not _folk_panel.visible)
+		_purse_bar.goods_pressed.connect(func() -> void: _buy_panel.visible = not _buy_panel.visible)
 		sim.simple.works.finished.connect(func(plot: Building) -> void:
 			_messages.reply("%s%sเสร็จแล้ว%s" % ["อัปเกรด" if plot.tier > 0 else "สร้าง", sim.town.name_of(plot), "" if plot.type != BuildingTypes.HOMESTEAD else " อยู่ได้ %d คนแล้ว" % Strollers.places_at(plot.tier) if plot.tier > 0 else " มีคนย้ายเข้ามาอยู่"], Kit.GOOD))
+
+
+## เศรษฐกิจของ SimpleTown (T164): หน้ารับซื้อ รายชื่อชาวบ้าน และข่าวสั้นที่ไม่บังจอ
+func _watch_works() -> void:
+	_buy_panel = ProcurementPanel.new()
+	_folk_panel = FolkPanel.new()
+	for panel: PanelContainer in [_buy_panel, _folk_panel]:
+		$UI.add_child(panel)
+		$UI.move_child(panel, $UI/SettingsPanel.get_index())
+	_buy_panel.setup(sim)
+	_folk_panel.setup(sim)
+	_plot_panel.buying_requested.connect(_buy_panel.show)
+	var works := sim.simple.works
+	var buying := works.buying
+	buying.changed.connect(func() -> void: _modes.cards[&"buy"].has_news = not buying.queue.is_empty())
+	buying.delivered.connect(func(_who: Villager, kind: Goods.Kind, _amount: int) -> void:
+		if not _told_delivery:
+			_told_delivery = true
+			_messages.announce("%sมาถึงศาลากลางแล้ว กดรับซื้อมุมซ้ายล่างเพื่อจ่ายเงิน ของจึงเข้าคลัง" % Goods.NAMES[kind], Kit.GOOD))
+	buying.paid.connect(func(kind: Goods.Kind, amount: int, copper: int) -> void:
+		_messages.reply("รับซื้อ%s %d เข้าคลังแล้ว จ่าย %s" % [Goods.NAMES[kind], amount, Currency.text(copper)], Kit.GOOD))
+	buying.filled.connect(func(kind: Goods.Kind) -> void: _messages.announce(works.crew.full_text(kind), Kit.WARN))
+	works.crew.discovered.connect(func(who: Villager, work: Knacks.Work) -> void:
+		_modes.cards[&"folk"].has_news = not _folk_panel.visible
+		_messages.announce(Knacks.news(who, work), Kit.GOOD))
+	_folk_panel.visibility_changed.connect(func() -> void: _modes.cards[&"folk"].has_news = false)
 
 
 ## ปุ่มในโหมดต่างๆ แต่ละปุ่มเปิดหน้าต่างของตัวเอง เปิดได้ทีละหน้าต่าง
 func _dress_buttons() -> void:
 	var windows: Dictionary[StringName, Control] = {
 		&"map": _map_panel, &"people": _villager_panel, &"targets": _target_panel, &"work": _work_panel, &"settings": $UI/SettingsPanel, &"help": $UI/HelpPanel, &"town": _town_menu}
+	if _buy_panel:
+		windows[&"buy"] = _buy_panel
+		windows[&"folk"] = _folk_panel
 	for name in windows:
 		var card: ToolCard = _ring.cards[name] if _ring.cards.has(name) else _modes.cards[name]
 		var window := windows[name]
@@ -949,7 +987,15 @@ func _watch_fights() -> void:
 
 
 func _windows() -> Array[Control]:
-	return [_map_panel, _villager_panel, _target_panel, _work_panel, _town_menu, _posting_panel, _fight_panel, _talk_panel, $UI/SettingsPanel, $UI/HelpPanel, $UI/NewTownPanel]
+	return [_map_panel, _villager_panel, _target_panel, _work_panel, _town_menu, _posting_panel, _fight_panel, _talk_panel, $UI/SettingsPanel, $UI/HelpPanel, $UI/NewTownPanel] + _own_windows()
+
+
+func _own_windows() -> Array[Control]:
+	var found: Array[Control] = []
+	if _buy_panel:
+		found.append(_buy_panel)
+		found.append(_folk_panel)
+	return found
 
 
 func _close_windows(but: Control) -> void:
@@ -1113,6 +1159,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		$UI/HelpPanel.visible = not $UI/HelpPanel.visible
 	elif (event as InputEventKey).keycode == KEY_F11:
 		SettingsPanel.set_full_screen(not SettingsPanel.is_full_screen())
+	elif (event as InputEventKey).physical_keycode == KEY_B and _buy_panel:
+		_buy_panel.visible = not _buy_panel.visible
+	elif (event as InputEventKey).physical_keycode == KEY_V and _folk_panel:
+		_folk_panel.visible = not _folk_panel.visible
 	elif (event as InputEventKey).physical_keycode in [KEY_M, KEY_J] and sim.simple:
 		return
 	elif (event as InputEventKey).physical_keycode == KEY_M:
@@ -1324,7 +1374,9 @@ func _update_simple_info() -> void:
 		if villager:
 			info = villager.name
 			if sim.simple.works:
-				info += "\n" + sim.simple.works.crew.doing(villager)
+				info += "\n%s\nเงินในกระเป๋า %s" % [sim.simple.works.crew.doing(villager), Currency.text(villager.wallet_copper)]
+				for work in Knacks.ROLLED:
+					info += "\nงาน%s: %s" % [Knacks.NAMES[work], Knacks.text(villager, work)]
 		elif building:
 			info = sim.town.name_of(building)
 			if BuildingTypes.PLOT_TIERS.has(building.type):
@@ -1339,9 +1391,11 @@ func _update_simple_info() -> void:
 				info += "\nอยู่ %d คน ทำงานประจำ %d คน" % [family.size(), family.filter(func(who: Villager) -> bool: return who.employer != 0).size()]
 			elif building.type == BuildingTypes.WAREHOUSE and sim.simple.works:
 				info += "\nเก็บไม้และหินได้เพิ่มชนิดละ %d" % EconomyConfig.WAREHOUSE_ROOM
+			elif building.type == BuildingTypes.MEETING_HALL and sim.simple.works:
+				info += "\nชาวบ้านขนไม้และหินมากองที่นี่"
 			if building.type in BuildingTypes.PLOTS:
 				var can_grow: bool = building.is_done() and building.tier < BuildingTypes.PLOT_TIERS.get(building.type, 0)
-				info += "\nคลิกเพื่อ%s" % ("อัปเกรดหรือย้าย" if can_grow else "ดูคนในบ้านหรือย้าย" if building.type == BuildingTypes.HOMESTEAD and building.is_done() else "ย้าย")
+				info += "\nคลิกเพื่อ%s" % ("อัปเกรดหรือย้าย" if can_grow else "ดูคนในบ้านหรือย้าย" if building.type == BuildingTypes.HOMESTEAD and building.is_done() else "รับซื้อของหรือย้าย" if building.type == BuildingTypes.MEETING_HALL else "ย้าย")
 			if building.type == BuildingTypes.COTTAGE:
 				var people := sim.villagers.filter(func(who: Villager) -> bool: return who.home == building.id).size()
 				info += "\nคนในบ้าน %d/%d" % [people, Housing.places_of(building)]

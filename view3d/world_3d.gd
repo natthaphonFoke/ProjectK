@@ -37,6 +37,7 @@ var _sim: Simulation
 var _build: BuildController
 var _ground := GroundView.new()
 var _zones := MarksView.new(0.035)
+var _zone_patches := ZoneShapes.new(0.09)
 var _preview := MarksView.new(0.055)
 var _pop := LandPop.new()
 ## เขตล่าสัตว์อยู่บนป่าเสมอ ต้นไม้บังพื้นมิด จึงระบายสีที่ระดับพุ่มใบ
@@ -238,7 +239,7 @@ func setup(sim: Simulation, build: BuildController, info: Dictionary) -> void:
 	sim.town.changed.connect(_show_wagon)
 	sim.exodus.parked.connect(_show_wagon)
 	add_child(_sounds)
-	for marks: Node3D in [_zones, _cursor, _chosen, _preview, _canopy]:
+	for marks: Node3D in [_zones, _zone_patches, _cursor, _chosen, _preview, _canopy]:
 		add_child(marks)
 	_ring.mesh = _ring_mesh()
 	_arrow.mesh = _arrow_mesh()
@@ -1072,7 +1073,21 @@ func _play_change() -> void:
 	_road_count = roads
 
 
+## SimpleTown เห็นเป็นผืนสีตามชนิดของ ไม้สีเหลือง หินสีม่วง ผืนกว้างกว่าที่ลากหนึ่งช่องเพื่อให้ขอบโผล่พ้นพุ่มไม้และก้อนหิน
 func _show_zones() -> void:
+	if _sim.simple:
+		var patches: Array[Dictionary] = []
+		var by_kind := _sim.zones.cells_by_kind()
+		for kind in by_kind:
+			if BuildController.ZONE_COLORS.has(kind):
+				var wide: Dictionary[Vector2i, bool] = {}
+				for cell: Vector2i in by_kind[kind]:
+					wide[cell] = true
+					for near: Vector2i in Neighborhoods.around(cell):
+						wide[near] = true
+				patches.append({"cells": wide.keys(), "color": BuildController.ZONE_COLORS[kind]})
+		_zone_patches.show_zones(patches)
+		return
 	var marks: Array[Dictionary] = []
 	for cell in _sim.zones.cells():
 		var rect := Rect2i(cell, Vector2i.ONE)

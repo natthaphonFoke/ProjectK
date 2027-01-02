@@ -7,10 +7,14 @@
 |---|---|
 | สมุดก่อสร้าง และแถบเล็กตอนกำลังวาง | `view/build_bar.gd` |
 | ปุ่มใหญ่กลางล่าง และปุ่มวงกลมมุมซ้ายล่าง | `view/mode_bar.gd` |
-| แถบบน: คน ไม้ หิน เหรียญ | `view/purse_bar.gd` |
+| แถบบน: คน ไม้ หิน เงินสามระดับ | `view/purse_bar.gd` |
+| หน้าต่างรับซื้อทรัพยากร (B) | `view/procurement_panel.gd` ตัวเลขมาจาก `sim/procurement.gd` |
+| รายชื่อชาวบ้าน กระเป๋าเงิน ความถนัด (V) | `view/folk_panel.gd` |
+| ประกาศใต้แถบบน (ค้นพบความถนัด ของเต็ม) | `MessageLog.announce()` ใน `view/message_log.gd` ผูกที่ `main._watch_works()` |
+| สีของพื้นที่ตัดไม้และขุดหิน | `BuildController.ZONE_COLORS` วาดที่ `World3DView._show_zones()` |
 | การ์ดโรงและโกดังที่คลิก ปุ่มอัปเกรด | `view/plot_panel.gd` |
 | ป้ายบอกของใต้เมาส์ มุมขวาล่าง | `view/hover_panel.gd` ข้อความมาจาก `view/main.gd` |
-| วิธีเล่น / บันทึก / ตั้งค่า / เริ่มเมืองใหม่ | `view/help_panel.gd` `view/save_menu.gd` `view/settings_panel.gd` `view/new_town_panel.gd` |
+| วิธีเล่น / เมือง (เมืองใหม่ ออกจากเกม) / ตั้งค่า / เริ่มเมืองใหม่ | `view/help_panel.gd` `view/town_menu.gd` `view/settings_panel.gd` `view/new_town_panel.gd` |
 | หน้าแรก / หน้าโหลด | `view/title_screen.gd` `view/loading_view.gd` |
 | สี ฟอนต์ กรอบ ปุ่ม ที่ทุกหน้าต่างใช้ร่วมกัน | `view/kit.gd` |
 | ราคา ชื่อ และคำอธิบายอาคาร | `sim/plot_works.gd` (ราคา) `sim/building_types.gd` (`PLOTS` ชื่อ, `HINTS` คำอธิบาย บรรทัดแรกขึ้นบนการ์ด) |
@@ -19,6 +23,7 @@
 
 ## ชิ้นส่วนใน Kit
 - `Kit.label(ข้อความ, ขนาด, สี)` `Kit.image(ภาพ, ขนาด)` `Kit.picture(&"ชื่อ")` `Kit.button` `Kit.round_button` `Kit.header` (หัวหน้าต่าง ลากได้ มีปุ่มปิด)
+- เงินของ SimpleTown: `Kit.fill_money(แถว, ทองแดง, ขนาด, สี, บอกครบสามระดับ)` ข้อความใช้ `Currency.text()` ห้ามเขียนเป็น "เหรียญ"
 - `Kit.patch(สี, มุมมน, ขอบซ้ายขวา, ขอบบนล่าง)` คือพื้นสีเรียบ เปลี่ยนสีตัวหนังสือด้วย `Kit.tint` ห้ามใช้ `modulate`
 - สีหลัก: `INK` ตัวหนังสือ, `SOFT` คำอธิบาย, `BAD` ของไม่พอ, `PICKED` กับ `RING` สิ่งที่เลือก, `LINE_BROWN` หัวสมุด
 - ฟอนต์ชื่อหน้าต่างและชื่อการ์ดคือ `assets/fonts/title.tres` ที่เหลือใช้ฟอนต์ปกติ
@@ -41,7 +46,7 @@
 2. แก้ แล้วถ่ายภาพจากเกมจริงมาดูทุกครั้ง ทั้งจอใหญ่และจอเล็ก:
    - `bash tools/shots/ui.sh <โฟลเดอร์นอกโปรเจค> book1,book2,place`
    - `POOR=1 bash tools/shots/ui.sh <โฟลเดอร์> book2,plot 1280x720` (ของไม่พอ ดูเลขแดง)
-   - หน้าที่ถ่ายได้: `book1` `book2` `place` `plot` `home` `site` `move` `moved` `homes2` `rising` `plots` `plots_site` `slope` (สามหน้านี้สั่งทีละหน้า) `help` `save` `settings` `none` เพิ่มหน้าใหม่ที่ `_open` ใน `tools/shots/ui.gd`
+   - หน้าที่ถ่ายได้: `book1` `book2` `place` `plot` `home` `site` `move` `moved` `homes2` `rising` `plots` `plots_site` `slope` (สามหน้านี้สั่งทีละหน้า) `buy` `folk` `hall` `zone` `book3` `help` `town` `settings` `none` เพิ่มหน้าใหม่ที่ `_open` ใน `tools/shots/ui.gd`
 3. เทสต์ของสมุด: `godot --headless --path . --script res://tests/run_tests.gd -- big_cards` (คำอื่น: `menu` `one_button` `picture`) แล้วรันทั้งชุดก่อน commit
 4. เพิ่มแถวในตารางข้างล่าง
 
@@ -58,3 +63,4 @@
 | T159 | การ์ดอาคารเปิดได้ทุกแปลง มีรายชื่อคน (รูปหน้า ชื่อ กำลังทำอะไร) และปุ่ม "ย้ายไปที่อื่น" แถบเล็กตอนย้ายขึ้น "ไม่ย้าย" | `view/plot_panel.gd` `view/build_controller.gd` `view/main.gd` |
 | T160 | การ์ดบ้านมีปุ่มอัปเกรดเลเวล 2 ภาพในการ์ดตรงกับแบบของบ้านที่คลิก (ไอคอนใหม่ `card_homestead_a/b/c` `card_house1/2/3/4_lv2`) | `view/plot_panel.gd` `tools/ui/icons.py` |
 | T163 | การ์ดตลาด ศาลากลาง เหมืองแร่ ในสมุด (ตอนนี้ 9 ใบ ต้องเลื่อน) | `view/build_bar.gd` `view/plot_panel.gd` `tools/ui/icons.py` |
+| T164 | หน้าต่างรับซื้อ รายชื่อชาวบ้าน เงินสามระดับ หมวด "เก็บไม้และหิน" สีพื้นที่ ประกาศใต้แถบบน เอาหน้าบันทึกออก (เหรียญสามสีย้อมจาก `coin.png` ด้วย `tools/ui/coins.py`) | `view/procurement_panel.gd` `view/folk_panel.gd` `view/purse_bar.gd` `view/town_menu.gd` `view/main.gd` |

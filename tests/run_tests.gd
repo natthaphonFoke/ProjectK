@@ -10919,7 +10919,7 @@ func test_scaffolds_stand_around_the_building() -> void:
 	bar.setup(sim, build)
 	bar._process(0.0)
 	var words := " ".join(bar.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text))
-	check(words.contains(str(sim.trade.coins)) and words.contains(str(sim.town.stock.amount(Goods.Kind.WOOD))), "the bar counts: %s" % words)
+	check(words.contains("%d %d %d" % Currency.split(sim.trade.coins).values()) and words.contains(str(sim.town.stock.amount(Goods.Kind.WOOD))), "the bar counts: %s" % words)
 	bar.free()
 	build.free()
 
@@ -11133,6 +11133,48 @@ func test_goods_are_bought_from_the_people() -> void:
 	buying.deliver(folk[0], wood, 2)
 	var again := _reopened(sim)
 	check(again.simple.works.buying.pending(wood) == 2 and again.villagers[0].wallet_copper == folk[0].wallet_copper and again.villagers[0].knacks == folk[0].knacks, "kept with the town")
+
+
+## หน้าต่างของเศรษฐกิจ (T164): หน้ารับซื้อบอกราคาและเงินตรงกับระบบ ปุ่มจ่ายได้จริง รายชื่อชาวบ้านซ่อนสิ่งที่ยังไม่รู้
+func test_the_money_windows_tell_the_truth() -> void:
+	var sim := Simulation.new(Vector2i(60, 60), 3, true, true)
+	var old_works := SimpleTown.has_works
+	SimpleTown.has_works = true
+	sim.go_simple()
+	sim.simple.start_town()
+	var buying := sim.simple.works.buying
+	var wood := Goods.Kind.WOOD
+	var stone := Goods.Kind.STONE
+	var panel := ProcurementPanel.new()
+	panel.setup(sim)
+	panel.refresh()
+	check(panel._pay.disabled and panel._sides.all(func(side: ProcurementPanel.Stall) -> bool: return side.pay.disabled) and panel._empty.visible and panel._note.text == "", "nothing waits, nothing to pay, and no scolding")
+	sim.town.stock.set_amounts({wood: 60})
+	buying.deliver(sim.villagers[0], wood, 20)
+	buying.deliver(sim.villagers[1], stone, 10)
+	panel.refresh()
+	check(panel._sides[0].tier.text == "ของเริ่มเยอะ (70%)" and panel._sides[1].tier.text == "ราคาปกติ (100%)" and panel._list.get_child_count() == 2, "a price for each kind and a row for each seller")
+	check(panel._sides[0].store.text.contains("60/100 (60%)") and panel._sides[0].waiting.text == "รอจ่าย 20" and not panel._pay.disabled, "how full and how much")
+	sim.trade.coins = 30
+	panel.refresh()
+	check(panel._pay.disabled and panel._note.text == "เงินไม่พอ" and panel._sides[0].pay.text.contains("7") and not panel._sides[0].pay.disabled, "too dear together, but some can be paid: %s" % panel._sides[0].pay.text)
+	panel._sides[0].pay.pressed.emit()
+	check(sim.trade.coins == 2 and sim.villagers[0].wallet_copper == 28 and sim.town.stock.amount(wood) == 67 and panel._sides[0].pay.disabled and panel._sides[0].pay.text == "เงินไม่พอ", "paid as far as it goes")
+	sim.trade.coins = 500
+	panel.refresh()
+	panel._pay.pressed.emit()
+	check(buying.queue.is_empty() and sim.trade.coins == 500 - 13 * 4 - 80 and sim.villagers[1].wallet_copper == 80 and panel._pay.disabled, "everyone is paid")
+	check(panel._sides[0].fill.value == 0.8, "and the store grows at once")
+	panel.free()
+	var folk := FolkPanel.new()
+	folk.setup(sim)
+	folk.refresh()
+	check(folk._list.get_child_count() == sim.villagers.size() and sim.villagers.size() >= EconomyConfig.START_PEOPLE, "everyone is listed: %d of %d" % [folk._list.get_child_count(), sim.villagers.size()])
+	for row: FolkPanel.Row in folk._list.get_children():
+		for i in row.knacks.size():
+			check((row.knacks[i].text == "?") == not Knacks.is_known(row.who, Knacks.ROLLED[i]), "a question until it is known: %s" % row.knacks[i].text)
+	folk.free()
+	SimpleTown.has_works = old_works
 
 
 ## เมืองใหม่ (T164): 500 ทองแดง ศาลากลางกลางเมือง ห้าคน สองคนรู้ความถนัดแล้วคนละหนึ่งงาน
@@ -11520,7 +11562,7 @@ func test_only_dirt_paths_are_on_the_menu() -> void:
 	check(bar.roads() == [0, 1, 2], "the full game keeps all three")
 	build.sim.go_simple()
 	check(not SimpleTown.has_boards and not SimpleTown.has_stones and bar.roads().map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH], "only dirt here")
-	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[BuildController.Tool.DEMOLISH], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildingTypes.MARKET_SQUARE, BuildingTypes.MEETING_HALL, BuildingTypes.ORE_MINE, BuildController.Tool.DEMOLISH]], "then the new homes, the well, the workplaces, the market, the hall, the mine and taking away, and no old homes")
+	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[BuildController.Tool.DEMOLISH], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildingTypes.MARKET_SQUARE, BuildingTypes.ORE_MINE, BuildController.Tool.DEMOLISH]] + ([BuildBar.GATHER_GROUP[2]] if SimpleTown.has_works else []), "then the new homes, the well, the workplaces, the market, the mine and taking away, the ground to gather from, and no old homes or hall")
 	for picture: String in ["tile_homestead", "card_homestead", "card_village_well", "card_lumber_camp", "card_stone_yard", "card_lumber_camp_2", "card_stone_yard_2", "card_warehouse", "card_market_square", "card_meeting_hall", "card_ore_mine", "card_homestead_a", "card_homestead_b", "card_homestead_c", "card_house1_lv2", "card_house2_lv2", "card_house3_lv2", "card_house4_lv2"]:
 		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % picture), "a picture for %s" % picture)
 	SimpleTown.has_boards = true
@@ -11545,8 +11587,10 @@ func test_the_book_shows_big_cards() -> void:
 	build.sim.trade.coins = 60
 	var bar := BuildBar.new()
 	bar.setup(build)
+	check(bar._last == 2 and bar._members[2].size() == 3 and bar._members[2].all(func(card: BuildBar.Card) -> bool: return card.name_label.text == BuildBar.ZONE_NAMES[card.tool] and card.line.text.length() <= 35), "opens at the ground to gather from")
 	bar.show_group(1)
-	check(bar._members[1].size() == BuildingTypes.PLOTS.size() + 1 and bar._members[1].all(func(item: BuildBar.Item) -> bool: return item is BuildBar.Card), "a big card for every plot and one for taking away")
+	# ศาลากลางมีมาให้แล้ว จึงไม่อยู่ในสมุด
+	check(bar._members[1].size() == BuildingTypes.PLOTS.size() and bar._members[1].all(func(item: BuildBar.Item) -> bool: return item is BuildBar.Card), "a big card for every plot and one for taking away")
 	for card: BuildBar.Card in bar._members[1]:
 		check(card.tag.text != "" and card.name_label.text != "" and card.line.text != "", "%s says what it is" % card.name_label.text)
 		check(card.get_child(0).get_combined_minimum_size().y <= BuildBar.CARD.y - 12.0, "%s fits its card" % card.name_label.text)
@@ -11555,7 +11599,8 @@ func test_the_book_shows_big_cards() -> void:
 		# บ้านหลังแรกฟรีเมื่อของไม่พอ จึงไม่มีราคา
 		if price and price.coins > 0:
 			var numbers: Array = card.price.get_children().map(func(chip: Node) -> Label: return chip.get_child(0).get_child(1))
-			check(numbers[0].text == str(price.coins) and (numbers[0].get_theme_color(&"font_color") == Kit.BAD) == (price.coins > 60), "%s: coins" % card.type)
+			var coins: Array = card.price.get_child(0).find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
+			check(coins == Currency.split(price.coins).values().filter(func(part: int) -> bool: return part > 0).map(func(part: int) -> String: return str(part)) and (numbers[0].get_theme_color(&"font_color") == Kit.BAD) == (price.coins > 60), "%s: coins" % card.type)
 			for i in price.goods.size():
 				var kind: int = price.goods.keys()[i]
 				check(numbers[i + 1].text == str(price.goods[kind]) and (numbers[i + 1].get_theme_color(&"font_color") == Kit.BAD) == (stock.amount(kind) < price.goods[kind]), "%s: goods" % card.type)

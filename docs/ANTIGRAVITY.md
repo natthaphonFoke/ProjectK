@@ -25,7 +25,7 @@
 ## แตะไฟล์ไหนได้
 | ได้ | ไม่ได้ |
 |---|---|
-| `sim/` `view/` `view3d/` `assets/` `tools/blender/` `tools/shots/` `tools/ui/` `docs/ANTIGRAVITY_LOG.md` | `tools/guard/` `.github/` `AGENTS.md` ไฟล์นี้ `docs/` ที่เหลือ `project.godot` `tests/saves/` `tests/run_all.sh` |
+| `sim/` `view/` `view3d/` `assets/` `tools/blender/` `tools/shots/` `tools/ui/` `docs/ANTIGRAVITY_LOG.md` | `tools/guard/` `.github/` `AGENTS.md` ไฟล์นี้ `docs/` ที่เหลือ `project.godot` `tests/run_all.sh` |
 | `tests/run_tests.gd` **เพิ่มเทสต์ใหม่อย่างเดียว** | แก้หรือลบบรรทัดเทสต์เดิม ลบ ย้าย หรือเปลี่ยนชื่อไฟล์เดิม (ลบได้เฉพาะใน `trial/` และ `assets/incoming/`) |
 
 - เทสต์เดิมไม่ผ่าน แปลว่าโค้ดใหม่ทำของเดิมพัง ให้แก้โค้ดใหม่ ถ้าคิดว่าเทสต์ผิดจริง ให้หยุด จดใน LOG แล้วบอกเจ้าของ

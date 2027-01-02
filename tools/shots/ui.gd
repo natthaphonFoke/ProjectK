@@ -1,6 +1,6 @@
 extends SceneTree
 ## ถ่ายหน้าจอเมนูของ SimpleTown ในเมืองตัวอย่างเล็กๆ ที่สร้างเสร็จแล้ว ใช้ตรวจงาน UI (วิธีใช้อยู่ใน docs/UI_GUIDE.md)
-## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,homes2,rising,plots,plots_site,slope,help,town,settings,none,view45,view130 (ระยะกล้อง) POOR=1 (ของไม่พอ ดูเลขแดง)
+## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,homes2,rising,plots,plots_site,slope,buy,folk,hall,zone,help,town,settings,none,view45,view130 (ระยะกล้อง) POOR=1 (ของไม่พอ ดูเลขแดง)
 ## ขนาดจอสั่งด้วย --resolution 1280x720 ครั้งละไม่เกินสามหน้า รวมราว 35 วินาที
 
 const WINDOWS: Dictionary[String, String] = {"help": "UI/HelpPanel", "town": "UI/TownMenu", "settings": "UI/SettingsPanel"}
@@ -76,14 +76,53 @@ func _shoot() -> void:
 		await _wait(20)
 		RenderingServer.render_loop_enabled = true
 		# รูปหน้าคนวาดทีละรูปต่อเฟรม
-		await _wait(10 if main._plot_panel.visible else 2)
+		await _wait(10 if main._plot_panel.visible or page in ["buy", "folk"] else 2)
 		root.get_texture().get_image().save_png("%s/%s.png" % [_env("OUT", "user://"), page])
 		RenderingServer.render_loop_enabled = false
 		print("shot ", page)
 	quit()
 
 
+## เศรษฐกิจ (T164): buy หน้ารับซื้อ folk รายชื่อชาวบ้าน hall การ์ดศาลากลาง zone กำลังลากพื้นที่ book3 หมวดเก็บของ
+func _show_trade(main: Node, page: String) -> void:
+	var sim: Simulation = main.sim
+	var works := sim.simple.works
+	if sim.town.meeting_hall() == null:
+		sim.simple.start_town()
+		for cell in Town.cells_in(Rect2i(36, 38, 7, 5)):
+			sim.world.set_terrain(cell, WorldMap.Terrain.FOREST if cell.x < 40 else WorldMap.Terrain.ROCK)
+		sim.mark_zone(Rect2i(36, 38, 3, 5), Goods.Kind.WOOD)
+		sim.mark_zone(Rect2i(40, 38, 3, 5), Goods.Kind.STONE)
+		sim.town.stock.set_amounts({Goods.Kind.WOOD: 162, Goods.Kind.STONE: 40})
+		for i in 7:
+			var who := sim.villagers[i]
+			who.wallet_copper = [0, 45, 120, 12345, 8, 60, 0][i]
+			works.buying.deliver(who, Goods.Kind.WOOD, 5 + i)
+			if i % 2 == 0:
+				works.buying.deliver(who, Goods.Kind.STONE, 5)
+			for trip in i % 4:
+				Knacks.add_trip(who, Knacks.Work.LOGGING)
+		await _wait(30)
+	if page == "buy":
+		main._buy_panel.show()
+	elif page == "folk":
+		main._folk_panel.show()
+	elif page == "hall":
+		main._plot_panel.open(sim.town.meeting_hall())
+	elif page == "book3":
+		main._build_bar.show_group(2)
+	else:
+		main._world.camera.focus = Vector3(79, 0, 80)
+		main._world.camera.snap()
+		main._build.pick = func() -> Vector2i: return Vector2i(39, 42)
+		main._build.select_tool(BuildController.Tool.ZONE_WOOD)
+		main._build._drag_start = Vector2i(36, 40)
+
+
 func _open(main: Node, page: String) -> void:
+	if main._buy_panel:
+		main._buy_panel.hide()
+		main._folk_panel.hide()
 	for path: String in WINDOWS.values():
 		(main.get_node(path) as Control).hide()
 	main._plot_panel.close()
@@ -92,8 +131,10 @@ func _open(main: Node, page: String) -> void:
 	main._modes.choose(ModeBar.Mode.VIEW)
 	if WINDOWS.has(page):
 		(main.get_node(WINDOWS[page]) as Control).show()
-	elif page.begins_with("book"):
+	elif page.begins_with("book") and page != "book3":
 		main._build_bar.show_group(int(page.trim_prefix("book")) - 1)
+	elif page in ["buy", "folk", "hall", "zone", "book3"]:
+		await _show_trade(main, page)
 	elif page == "place":
 		main._build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.HOMESTEAD)
 	elif page == "plot":

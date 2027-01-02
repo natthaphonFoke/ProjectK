@@ -43,6 +43,9 @@ func setup(controller: BuildController, build_bar: BuildBar) -> void:
 	_build_bar = build_bar
 	_add(-1, 0, &"help", Kit.glyph(&"help"), "วิธีเล่น", "วิธีเล่น (F1)")
 	_add(-1, 0, &"town", Kit.glyph(&"flag"), "เมือง", "เมืองใหม่ หน้าแรก และออกจากเกม")
+	if controller.sim.simple and controller.sim.simple.works:
+		_add(-1, 0, &"buy", Kit.picture(&"coin"), "รับซื้อ", "รับซื้อไม้และหินที่ชาวบ้านขนมา (B)")
+		_add(-1, 0, &"folk", Kit.picture(&"people"), "ชาวบ้าน", "รายชื่อ กระเป๋าเงิน และความถนัด (V)")
 	_add(-1, 0, &"settings", Kit.glyph(&"settings"), "ตั้งค่า", "เสียง ภาพ และขนาดปุ่ม")
 	_add(-1, 0, &"home", Kit.glyph(&"home"), "กลางเมือง", "กลับกลางเมือง (Home)")
 	_add(Mode.ADVENTURE, 0, &"attack", Kit.glyph(&"flag_red"), "จุดบุก", "จุดบุก (Z)\nคนที่แข็งแรงไปรวมที่จุดนั้นแล้วไล่ตามผู้บุกรุก", "Z")
@@ -54,7 +57,7 @@ func setup(controller: BuildController, build_bar: BuildBar) -> void:
 	cards[&"post"].pressed.connect(_choose_flag.bind(&"post"))
 	_button = ToolCard.new(Kit.tile(&"mode_build"), BIG, "", "สร้าง")
 	_button.toggle_mode = false
-	_button.tooltip_text = "สมุดก่อสร้าง (Tab)\n%s" % (("ทางเดิน บ้าน บ่อน้ำ โรงตัดไม้ โรงหิน และโกดัง" if SimpleTown.has_plots else "ทางเดินและบ้าน" if SimpleTown.has_homes else "ทางเดิน") if controller.sim.simple else "ถนน บ้าน อาคาร ที่ดิน และของตกแต่ง")
+	_button.tooltip_text = "สมุดก่อสร้าง (Tab)\n%s" % (("ทางเดิน บ้าน อาคาร และพื้นที่ตัดไม้ขุดหิน" if SimpleTown.has_plots else "ทางเดินและบ้าน" if SimpleTown.has_homes else "ทางเดิน") if controller.sim.simple else "ถนน บ้าน อาคาร ที่ดิน และของตกแต่ง")
 	_button.pressed.connect(_press)
 	add_child(_button)
 	controller.tool_changed.connect(_follow_tool)

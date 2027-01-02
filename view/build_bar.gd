@@ -43,8 +43,16 @@ const GROUPS: Array[Array] = [
 ]
 ## เมืองที่มีแค่บ้านกับทางเดิน (SimpleTown)
 const SIMPLE_GROUPS: Array[Array] = [["ทางเดิน", &"road", [BuildController.Tool.DEMOLISH]], ["บ้าน", &"homes", [BuildController.Tool.HOMES]]]
-## แปลงบ้าน บ่อน้ำ โรงตัดไม้ โรงหิน โกดัง ตลาด ศาลากลาง และเหมืองแร่ (SimpleTown.has_plots)
-const PLOT_GROUP: Array = ["บ้านและอาคาร", &"homestead", [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildingTypes.MARKET_SQUARE, BuildingTypes.MEETING_HALL, BuildingTypes.ORE_MINE, BuildController.Tool.DEMOLISH]]
+## แปลงบ้าน บ่อน้ำ โรงตัดไม้ โรงหิน โกดัง ตลาด และเหมืองแร่ (SimpleTown.has_plots) ศาลากลางมีมาให้ตั้งแต่เริ่มเมือง
+const PLOT_GROUP: Array = ["บ้านและอาคาร", &"homestead", [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildingTypes.MARKET_SQUARE, BuildingTypes.ORE_MINE, BuildController.Tool.DEMOLISH]]
+## ลากพื้นที่ให้ชาวบ้านไปเก็บ (T164)
+const GATHER_GROUP: Array = ["เก็บไม้และหิน", &"wood", [BuildController.Tool.ZONE_WOOD, BuildController.Tool.ZONE_STONE, BuildController.Tool.ZONE_CLEAR]]
+const ZONE_NAMES: Dictionary[int, String] = {BuildController.Tool.ZONE_WOOD: "พื้นที่ตัดไม้", BuildController.Tool.ZONE_STONE: "พื้นที่ขุดหิน", BuildController.Tool.ZONE_CLEAR: "ยกเลิกพื้นที่"}
+const ZONE_HINTS: Dictionary[int, String] = {
+	BuildController.Tool.ZONE_WOOD: "ลากคลุมป่าให้คนว่างไปตัดไม้\nชาวบ้านขนไม้มากองที่ศาลากลาง กดรับซื้อแล้วไม้จึงเข้าคลัง",
+	BuildController.Tool.ZONE_STONE: "ลากคลุมก้อนหินให้คนว่างไปขุด\nชาวบ้านขนหินมากองที่ศาลากลาง กดรับซื้อแล้วหินจึงเข้าคลัง",
+	BuildController.Tool.ZONE_CLEAR: "ลากคลุมพื้นที่ที่ไม่ให้เก็บแล้ว\nคนที่กำลังไปจะหยุด ของที่แบกอยู่ยังเอามาส่ง"}
+const ZONE_KEYS := "กดค้างแล้วลากเป็นกรอบ"
 const FRAME_HINT := "กดค้างแล้วลากเป็นกรอบ เห็นก่อนว่าได้บ้านกี่หลัง อยู่ได้กี่คน\nปล่อยเมาส์แล้วบ้านขึ้นเต็มกรอบทันที กด Shift ค้างแล้วลากเพื่อเอาบ้านออก"
 const FRAME_KEYS := "กดค้างแล้วลากเป็นกรอบ   Shift เอาบ้านออก"
 ## ชื่อสั้นใต้วงของแต่ละทาง
@@ -288,23 +296,24 @@ class Card:
 			child.free()
 		price.visible = coins > 0 or not cost.is_empty()
 		if coins > 0:
-			_add_chip(Kit.picture(&"coin"), coins, coins <= purse)
+			Kit.add_money(_add_chip(), coins, 14, Kit.INK if coins <= purse else Kit.BAD)
 		for kind: int in cost:
-			_add_chip(Kit.picture(Kit.GOODS[kind]), cost[kind], stock.amount(kind) >= cost[kind])
+			var row := _add_chip()
+			row.add_child(Kit.image(Kit.picture(Kit.GOODS[kind]), 17.0))
+			row.add_child(Kit.label(str(cost[kind]), 14, Kit.INK if stock.amount(kind) >= cost[kind] else Kit.BAD))
+		for part: Control in price.find_children("*", "Control", true, false):
+			part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-	## ของไม่พอเป็นตัวเลขแดง
-	func _add_chip(texture: Texture2D, amount: int, is_enough: bool) -> void:
+	## เม็ดเปล่าหนึ่งเม็ด คืนแถวข้างใน ของไม่พอเป็นตัวเลขแดง
+	func _add_chip() -> HBoxContainer:
 		var chip := PanelContainer.new()
 		chip.add_theme_stylebox_override(&"panel", Kit.patch(CHIP, 7, 7, 1))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override(&"separation", 4)
 		chip.add_child(row)
-		row.add_child(Kit.image(texture, 17.0))
-		row.add_child(Kit.label(str(amount), 14, Kit.INK if is_enough else Kit.BAD))
-		for part: Control in [chip, row, row.get_child(0), row.get_child(1)]:
-			part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		price.add_child(chip)
+		return row
 
 
 ## ของในเมืองเปลี่ยนแล้วแต่รายการยังไม่ได้เขียนใหม่
@@ -348,7 +357,8 @@ func setup(controller: BuildController) -> void:
 	_controller = controller
 	if controller.sim.simple:
 		_groups = simple_groups()
-		_last = 0
+		# เมืองใหม่เริ่มจากหาไม้และหิน
+		_last = maxi(_groups.find(GATHER_GROUP), 0)
 	alignment = BoxContainer.ALIGNMENT_END
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override(&"separation", 0)
@@ -441,6 +451,8 @@ static func simple_groups() -> Array[Array]:
 	var found := SIMPLE_GROUPS.slice(0, 2 if SimpleTown.has_homes else 1)
 	if SimpleTown.has_plots:
 		found.append(PLOT_GROUP)
+		if SimpleTown.has_works:
+			found.append(GATHER_GROUP)
 	return found
 
 
@@ -564,6 +576,8 @@ func _process(_delta: float) -> void:
 func _tool_name(tool: BuildController.Tool) -> String:
 	if _controller.sim.simple and tool == BuildController.Tool.HOMES:
 		return "สร้างบ้าน"
+	if _controller.sim.simple and ZONE_NAMES.has(tool):
+		return ZONE_NAMES[tool]
 	return "รื้อถอน" if _takes_plots() and tool == BuildController.Tool.DEMOLISH else TOOL_NAMES.get(tool, "")
 
 
@@ -667,14 +681,14 @@ func _fill_strip() -> void:
 	if tool == BuildController.Tool.ROAD:
 		_strip_name.text = BuildController.ROADS[_controller.road_choice][0]
 	_strip_price.visible = (not cost.is_empty() or coins > 0) and not _controller.is_moving()
-	Kit.fill_price(_strip_price, cost, 14, coins, _controller.town.stock)
-	if coins > _controller.sim.trade.coins:
+	Kit.fill_price(_strip_price, cost, 14, coins, _controller.town.stock, _controller.sim.trade.coins if plot_price else -1)
+	if coins > _controller.sim.trade.coins and plot_price == null:
 		Kit.tint(_strip_price.get_child(1), Kit.BAD)
 	for part in _strip_price.get_children():
 		if part is Label:
 			Kit.tint(part, StockBar.ON_WOOD[Kit.BAD if part.get_theme_color(&"font_color") == Kit.BAD else Kit.INK])
 	_strip_seasons.visible = type in Crops.GROWERS and tool == BuildController.Tool.BUILDING
-	_strip_keys.text = FRAME_KEYS if _controller.frames_homes() else TAKE_KEYS if _takes_plots() and tool == BuildController.Tool.DEMOLISH else KEYS.get(tool, "")
+	_strip_keys.text = FRAME_KEYS if _controller.frames_homes() else TAKE_KEYS if _takes_plots() and tool == BuildController.Tool.DEMOLISH else ZONE_KEYS if _controller.sim.simple and ZONE_NAMES.has(tool) else KEYS.get(tool, "")
 	var is_land := BuildController.LAND_WORKS.has(tool)
 	_undo.visible = is_land
 	_redo.visible = is_land
@@ -731,7 +745,7 @@ func _fill(card: Item) -> void:
 		words[0] += "  " + Decor.describe_cost(card.type)
 	if note:
 		words.append(note)
-	var hint := FRAME_HINT if _controller.sim.simple and card.tool == BuildController.Tool.HOMES else TAKE_HINT if _takes_plots() and card.tool == BuildController.Tool.DEMOLISH else _hint(card.tool, card.type)
+	var hint := FRAME_HINT if _controller.sim.simple and card.tool == BuildController.Tool.HOMES else TAKE_HINT if _takes_plots() and card.tool == BuildController.Tool.DEMOLISH else ZONE_HINTS[card.tool] if _controller.sim.simple and ZONE_HINTS.has(card.tool) else _hint(card.tool, card.type)
 	if hint:
 		words.append(hint)
 	card.line.text = note if note else hint.get_slice("\n", 0)
