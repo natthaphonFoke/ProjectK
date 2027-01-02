@@ -7,7 +7,7 @@ const COPPER_PER_SILVER := 100
 const SILVER_PER_GOLD := 100
 
 ## เมืองใหม่: เงินเมือง คนเริ่มเกม และกี่คนที่รู้ความถนัดแล้วหนึ่งงาน
-const START_COPPER := 500
+const START_COPPER := 10000
 const START_PEOPLE := 5
 const START_KNOWN := 2
 

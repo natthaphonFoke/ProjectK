@@ -11045,7 +11045,7 @@ func test_people_cut_wood_and_quarry_stone() -> void:
 
 ## เงินสามระดับ (T164) มาจากเลขทองแดงตัวเดียว
 func test_currency_has_three_sizes() -> void:
-	check(Currency.split(EconomyConfig.START_COPPER) == ({&"gold": 0, &"silver": 5, &"copper": 0} as Dictionary[StringName, int]), "a new town has five silver")
+	check(Currency.split(EconomyConfig.START_COPPER) == ({&"gold": 1, &"silver": 0, &"copper": 0} as Dictionary[StringName, int]), "a new town has one gold")
 	check(Currency.split(12345) == ({&"gold": 1, &"silver": 23, &"copper": 45} as Dictionary[StringName, int]) and Currency.join(1, 23, 45) == 12345, "there and back")
 	check(Currency.text(12345) == "1 ทอง 23 เงิน 45 ทองแดง" and Currency.text(500) == "5 เงิน" and Currency.text(0) == "0 ทองแดง" and Currency.full_text(500) == "0 ทอง 5 เงิน 0 ทองแดง", "in words: %s" % Currency.text(12345))
 	var sim := _working_town()
@@ -11389,7 +11389,7 @@ func test_the_money_windows_tell_the_truth() -> void:
 	SimpleTown.has_works = old_works
 
 
-## เมืองใหม่ (T164): 500 ทองแดง ศาลากลางกลางเมือง ห้าคน สองคนรู้ความถนัดแล้วคนละหนึ่งงาน
+## เมืองใหม่ (T164): 1 ทอง ศาลากลางกลางเมือง ห้าคน สองคนรู้ความถนัดแล้วคนละหนึ่งงาน
 func test_a_new_town_starts_with_a_hall_and_five_people() -> void:
 	for map_seed in 4:
 		var sim := Simulation.new(Vector2i(96, 96), map_seed + 1, true, true)
@@ -11400,13 +11400,13 @@ func test_a_new_town_starts_with_a_hall_and_five_people() -> void:
 		check(hall != null and hall.is_open() and hall.middle().distance_to(sim.world.heart) < 30.0, "a hall near the heart of map %d" % map_seed)
 		if hall == null:
 			continue
-		check(sim.trade.coins == 500 and sim.town.stock.amount(Goods.Kind.WOOD) == 0 and sim.town.stock.amount(Goods.Kind.STONE) == 0, "five silver and empty stores")
+		check(sim.trade.coins == EconomyConfig.START_COPPER and sim.town.stock.amount(Goods.Kind.WOOD) == 0 and sim.town.stock.amount(Goods.Kind.STONE) == 0, "one gold and empty stores")
 		var known := sim.villagers.map(func(who: Villager) -> int: return Knacks.ROLLED.filter(func(work: Knacks.Work) -> bool: return Knacks.is_known(who, work)).size())
 		check(known == [1, 1, 0, 0, 0], "two with one known knack: %s" % [known])
 		check(sim.villagers.all(func(who: Villager) -> bool: return who.wallet_copper == 0 and sim.simple.strollers.is_open(who.cell()) and who.position.distance_to(hall.middle()) < 16.0), "by the hall, with empty purses")
 		for i in 400:
 			sim.tick()
-		check(sim.villagers.size() == EconomyConfig.START_PEOPLE and sim.trade.coins == 500, "nobody else comes by themselves, and no rent from the hall")
+		check(sim.villagers.size() == EconomyConfig.START_PEOPLE and sim.trade.coins == EconomyConfig.START_COPPER, "nobody else comes by themselves, and no rent from the hall")
 		check(sim.town.plots_in(hall.footprint()).is_empty() and sim.build(BuildingTypes.MEETING_HALL, hall.origin + Vector2i(8, 8)) == null, "one hall, and it cannot be taken away")
 
 
