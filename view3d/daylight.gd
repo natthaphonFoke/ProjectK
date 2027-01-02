@@ -67,7 +67,7 @@ func _ready() -> void:
 		RenderingServer.global_shader_parameter_set(&"cloud_map", GroundView.create_noise())
 	air.background_mode = Environment.BG_COLOR
 	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	air.fog_enabled = true
+	air.fog_enabled = Mist.is_on
 	air.fog_mode = Environment.FOG_MODE_DEPTH
 	air.fog_depth_begin = 80.0 if Look.painted else 90.0
 	air.fog_depth_end = 380.0 if Look.painted else 320.0

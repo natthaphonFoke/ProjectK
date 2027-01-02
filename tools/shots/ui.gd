@@ -1,6 +1,6 @@
 extends SceneTree
 ## ถ่ายหน้าจอเมนูของ SimpleTown ในเมืองตัวอย่างเล็กๆ ที่สร้างเสร็จแล้ว ใช้ตรวจงาน UI (วิธีใช้อยู่ใน docs/UI_GUIDE.md)
-## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,homes2,rising,help,save,settings,none POOR=1 (ของไม่พอ ดูเลขแดง)
+## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,homes2,rising,help,save,settings,none,view45,view130 (ระยะกล้อง) POOR=1 (ของไม่พอ ดูเลขแดง)
 ## ขนาดจอสั่งด้วย --resolution 1280x720 ครั้งละไม่เกินสามหน้า รวมราว 35 วินาที
 
 const WINDOWS: Dictionary[String, String] = {"help": "UI/HelpPanel", "save": "UI/SaveMenu", "settings": "UI/SettingsPanel"}
@@ -92,6 +92,12 @@ func _open(main: Node, page: String) -> void:
 		main._build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.HOMESTEAD)
 	elif page == "plot":
 		main._plot_panel.open(main.sim.town.building_at(Vector2i(23, 32)))
+	elif page.begins_with("view") or page.begins_with("low"):
+		# ภาพเมืองล้วนๆ ตัวเลขคือระยะกล้อง เช่น view45 view130 low คือก้มกล้องต่ำสุดจนเห็นขอบฟ้า
+		main._world.camera.distance = page.trim_prefix("view").trim_prefix("low").to_float()
+		main._world.camera.pitch = main._world.camera.PITCH_MIN if page.begins_with("low") else main._world.camera.HOME_PITCH
+		main._world.camera.snap()
+		await _wait(20)
 	elif page in ["home", "site", "move", "moved", "homes2", "rising"]:
 		await _show_home(main, page)
 

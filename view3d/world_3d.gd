@@ -611,8 +611,9 @@ func _paint_scene() -> void:
 	var sheet := ColorRect.new()
 	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
 	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mist = Mist.new()
-	add_child(_mist)
+	if Mist.is_on:
+		_mist = Mist.new()
+		add_child(_mist)
 	_mirror = WaterMirror.new()
 	add_child(_mirror)
 	_mirror.setup(_sim)
@@ -636,7 +637,8 @@ func _move_scene(delta: float) -> void:
 	_ruins.show_at(night)
 	daylight.stars = move_toward(daylight.stars, _skies.show_at(camera, camera.distance, delta), delta * 0.4)
 	_drift.follow(camera.focus, camera.distance)
-	_mist.show_at(daylight.hour, camera.distance)
+	if _mist:
+		_mist.show_at(daylight.hour, camera.distance)
 	if _cloud_fog:
 		_cloud_fog.show_at(daylight.hour)
 	_mirror.follow(camera, daylight.air, delta)

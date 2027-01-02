@@ -2,6 +2,9 @@ class_name Mist
 extends MeshInstance3D
 ## หมอกบางติดพื้น (painted/mist.gdshader) เช้าหนา กลางวันบาง ใบไม้ร่วงหนากว่าหน้าร้อน
 
+## ปิดไว้ (เจ้าของสั่งให้เอาหมอกออก) รวมหมอกจางไกลๆ ของ Daylight
+static var is_on := false
+
 ## ชั่วโมง สี และความหนา ระหว่างนั้นไล่ให้เนียน
 const HOURS: Array[float] = [0.0, 4.5, 6.2, 8.5, 11.0, 15.5, 18.2, 20.0, 24.0]
 const COLORS: Array[Color] = [Color(0.26, 0.37, 0.58), Color(0.46, 0.45, 0.62), Color(0.95, 0.82, 0.74), Color(0.84, 0.94, 0.92), Color(0.78, 0.92, 0.97),

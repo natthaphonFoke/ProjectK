@@ -4307,6 +4307,22 @@ func test_walking_costs_survive_a_save() -> void:
 	check(apart.is_empty(), "cells that cost something else after loading: %s" % [apart.slice(0, 8)])
 
 
+## เจ้าของสั่งเอาหมอกออก เมืองเก่าที่เปิดหมอกสำรวจค้างไว้ก็ต้องเห็นทั้งแผนที่
+func test_no_fog_in_the_simple_town() -> void:
+	check(not Mist.is_on, "the mist is off")
+	var daylight := Daylight.new()
+	check(not daylight.air.fog_enabled, "and so is the haze far away")
+	daylight.free()
+	var sim := Simulation.new(Vector2i(48, 48), 1, false)
+	sim.fog.set_enabled(true)
+	var far := Vector2i(2, 2)
+	check(sim.fog.is_hidden(far), "an old town had fog")
+	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
+	check(again.fog.is_hidden(far), "and saved it")
+	again.go_simple()
+	check(not again.fog.is_hidden(far), "now the whole map shows")
+
+
 func test_mist_follows_the_hour_and_the_season() -> void:
 	var kept := Look.season
 	Look.season = Vector4(1, 0, 0, 0)

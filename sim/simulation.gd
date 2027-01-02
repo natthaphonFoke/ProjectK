@@ -380,6 +380,8 @@ func go_simple() -> void:
 	town.has_ramps = true
 	town.is_simple = true
 	town.trails.stop()
+	# เมืองเก่าอาจเปิดหมอกสำรวจค้างไว้ เมืองแบบนี้เห็นทั้งแผนที่
+	fog.set_enabled(false)
 	pathfinder.feels_ways = true
 	pathfinder.walks_free = true
 	pathfinder.rebuild(town)
