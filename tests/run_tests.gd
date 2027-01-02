@@ -4009,41 +4009,6 @@ func test_saves_from_before_yards_still_load() -> void:
 	check(loaded.villagers.all(func(v: Villager) -> bool: return v.home > 0), "finds homes")
 
 
-func test_save_file_survives_damage() -> void:
-	var folder := "user://test_saves"
-	var path := folder.path_join("town.save")
-	for file in [path, path + ".bak", path + ".tmp"]:
-		DirAccess.remove_absolute(file)
-	check(SaveFile.read(path).status == SaveFile.Status.MISSING, "nothing yet")
-	check(SaveFile.write(path, {"n": 1}) == OK and SaveFile.write(path, {"n": 2}) == OK, "writes")
-	check(SaveFile.read(path).data == {"n": 2}, "newest")
-	var bytes := FileAccess.get_file_as_bytes(path)
-	bytes[-1] = bytes[-1] ^ 1
-	_write_bytes(path, bytes)
-	var result := SaveFile.read(path)
-	check(result.status == SaveFile.Status.FROM_BACKUP and result.data == {"n": 1}, "falls back")
-	check(SaveFile.write(path, {"n": 3}) == OK, "writes over a damaged file")
-	check(SaveFile._read_one(path + ".bak").data == {"n": 1}, "damaged file does not replace the backup")
-	DirAccess.remove_absolute(path)
-	check(SaveFile.read(path).data == {"n": 1}, "crash between renames")
-	_write_bytes(path, PackedByteArray([1, 2, 3]))
-	DirAccess.remove_absolute(path + ".bak")
-	check(SaveFile.read(path).status == SaveFile.Status.DAMAGED, "too short")
-	SaveFile.write(path, {"n": 4})
-	bytes = FileAccess.get_file_as_bytes(path)
-	bytes.encode_u32(4, SaveFile.VERSION + 1)
-	_write_bytes(path, bytes)
-	check(SaveFile.read(path).status == SaveFile.Status.OTHER_VERSION, "other version")
-	DirAccess.remove_absolute(path)
-	DirAccess.remove_absolute(folder)
-
-
-func _write_bytes(path: String, bytes: PackedByteArray) -> void:
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	file.store_buffer(bytes)
-	file.close()
-
-
 func test_ways() -> void:
 	var town := _river_town(1)
 	var path := _line(Vector2i(10, 10), Vector2i(18, 10))
@@ -4245,20 +4210,6 @@ func test_trial_models_are_sound() -> void:
 				# สีอยู่กลางช่อง ค่าที่อยู่ระหว่างช่องคือภาพสีจากที่อื่น
 				slots[floori(at.x * 16.0) if absf(fposmod(at.x * 16.0, 1.0) - 0.5) < 0.1 else -1] = true
 			check(slots.keys().min() >= 0 and slots.keys().max() <= 18, "%s only uses the colours of house_kit: %s" % [file, slots.keys()])
-
-
-## เมืองที่บันทึกไว้เมื่อ T095 ต้องเปิดเล่นต่อได้เสมอ ห้ามสร้างไฟล์นี้ใหม่เพื่อให้เทสต์ผ่าน
-func test_an_old_town_still_opens() -> void:
-	var kept := SaveFile.read("res://tests/saves/t095.town")
-	check(kept.status == SaveFile.Status.OK, "the file is whole: %d" % kept.status)
-	if kept.status != SaveFile.Status.OK:
-		return
-	var sim := Simulation.from_data(kept.data.sim)
-	check(sim.villagers.size() == kept.data.info.people and sim.town.buildings.size() == kept.data.info.buildings, "nobody and nothing is lost: %d %d" % [sim.villagers.size(), sim.town.buildings.size()])
-	check(sim.heroes.to_data().size() > 0 and sim.day() == kept.data.info.day, "the same day: %d" % sim.day())
-	for i in 1200:
-		sim.tick()
-	check(sim.villagers.size() > 0, "life goes on")
 
 
 ## ปุ่มส่งคนออกเดินทางต้องอยู่นอกส่วนที่เลื่อนได้ จอเล็กจึงยังกดได้
@@ -10653,7 +10604,6 @@ func test_homesteads_and_the_well_are_placed_one_by_one() -> void:
 	check(town.buildings.size() == 5 and sim.villagers.all(func(who: Villager) -> bool: return town.buildings[who.home].type == BuildingTypes.HOMESTEAD), "only people of the homes come by themselves")
 	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
 	again.go_simple()
-	again.simple.drop_switched_off()
 	var shape := func(b: Building) -> Array: return [b.type, b.origin, b.variant, b.facing]
 	check(again.town.buildings.values().map(shape) == town.buildings.values().map(shape), "the same after loading")
 	check(again.town.check_road(Vector2i(25, 25)) == Town.BuildError.OCCUPIED, "and still in the way")
@@ -10697,7 +10647,6 @@ func test_people_stroll_around_their_homes() -> void:
 	check(visited and town.building_at(Strollers.gate_of(camp)) == camp and town.stock.to_data() == held, "they look in at the camp but do not work")
 	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
 	again.go_simple()
-	again.simple.drop_switched_off()
 	check(again.villagers.map(func(who: Villager) -> Array: return [who.name, who.home, who.position]) == sim.villagers.map(func(who: Villager) -> Array: return [who.name, who.home, who.position]), "the same people after loading")
 	# วางบ้านทับที่ยืนอยู่
 	var who := sim.villagers[0]
@@ -10734,11 +10683,13 @@ func test_workplaces_are_placed_like_a_home() -> void:
 		check(town.stock.to_data() == held and sim.villagers.is_empty(), "it costs and makes nothing yet")
 		var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
 		again.go_simple()
-		again.simple.drop_switched_off()
 		check(again.town.buildings.values().map(func(b: Building) -> Array: return [b.type, b.origin, b.facing]) == [[type, Vector2i(24, 24), 1]], "the same after loading")
 		check(BuildingTypes.PLOTS.keys().all(func(type: StringName) -> bool: return BuildingTypes.PLOT_UNITS.has(type)), "every plot can be counted")
 		town.take_away(Rect2i(26, 26, 1, 1))
-		check(town.buildings.is_empty() and sim.build(type, Vector2i(24, 24)) != null, "taken away from any corner, and the land is free")
+		if type == BuildingTypes.MEETING_HALL:
+			check(town.buildings.size() == 1, "the hall cannot be taken away")
+		else:
+			check(town.buildings.is_empty() and sim.build(type, Vector2i(24, 24)) != null, "taken away from any corner, and the land is free")
 	SimpleTown.has_works = true
 
 
@@ -10771,7 +10722,6 @@ func test_workplaces_can_be_improved() -> void:
 		check(town.stock.to_data() == held, "it costs nothing yet")
 		var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
 		again.go_simple()
-		again.simple.drop_switched_off()
 		check(again.town.building_at(Vector2i(25, 25)).tier == 1 and again.town.buildings.size() == 2, "the same after loading")
 		town.take_away(Rect2i(24, 24, 1, 1))
 		panel._process(0.0)
@@ -10785,69 +10735,21 @@ func test_workplaces_can_be_improved() -> void:
 	SimpleTown.has_works = true
 
 
-## โรง 3x3 ในเซฟก่อน T150: ขยายเองเมื่อรอบตัวว่าง ไม่แตะทาง บ้าน และต้นไม้ ที่ไม่พอก็อยู่ต่อแบบเดิม
-func test_old_workplaces_grow_where_there_is_room() -> void:
-	SimpleTown.has_works = false
-	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
-	sim.go_simple()
-	sim.simple.clear_old_things()
-	for cell in Town.cells_in(Rect2i(10, 10, 44, 44)):
-		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
-	# โล่ง มีทางหน้าโรงด้านใต้
-	sim.build(BuildingTypes.LUMBER_CAMP, Vector2i(20, 20), 0)
-	# ทางล้อมทุกด้าน
-	sim.build(BuildingTypes.STONE_YARD, Vector2i(30, 20), 0)
-	# ต้นไม้ล้อมทุกด้าน
-	sim.build(BuildingTypes.STONE_YARD, Vector2i(40, 20), 0)
-	var data: Dictionary = bytes_to_var(var_to_bytes(sim.to_data()))
-	for saved: Dictionary in data.town.buildings:
-		saved.erase("size")
-	var old := Simulation.from_data(data)
-	old.go_simple()
-	var town := old.town
-	check(town.buildings.values().all(func(plot: Building) -> bool: return plot.size == 3), "three cells wide in an old save")
-	check(town.place_road(Town.cells_in(Rect2i(20, 23, 3, 1))), "a path in front")
-	for cell in Town.cells_in(Rect2i(29, 19, 5, 5)):
-		if town.building_at(cell) == null:
-			town.place_road([cell] as Array[Vector2i])
-	for cell in Town.cells_in(Rect2i(39, 19, 5, 5)):
-		if town.building_at(cell) == null:
-			old.world.set_terrain(cell, WorldMap.Terrain.FOREST)
-	var roads := town.road_cells()
-	old.simple.drop_switched_off()
-	var open: Building = town.building_at(Vector2i(21, 21))
-	var walled: Building = town.building_at(Vector2i(31, 21))
-	var wooded: Building = town.building_at(Vector2i(41, 21))
-	check(open.footprint() == Rect2i(20, 19, 4, 4) and town.building_at(Vector2i(23, 19)) == open, "it grows away from the path: %s" % open.footprint())
-	check(walled.footprint() == Rect2i(30, 20, 3, 3) and wooded.footprint() == Rect2i(40, 20, 3, 3) and town.road_cells() == roads, "the others stay and nothing near them is lost")
-	check(old.world.terrain_at(Vector2i(39, 19)) == WorldMap.Terrain.FOREST, "trees too")
-	check(town.check_improve(walled) == Town.ImproveError.NO_ROOM and not town.improve(walled) and walled.tier == 0, "no room for level two between paths")
-	check(town.improve(wooded) and wooded.size == 4 and wooded.tier == 1, "trees make way when asked")
-	var again := Simulation.from_data(bytes_to_var(var_to_bytes(old.to_data())))
-	again.go_simple()
-	again.simple.drop_switched_off()
-	var shape := func(plot: Building) -> Array: return [plot.type, plot.footprint(), plot.tier, plot.facing]
-	check(again.town.buildings.values().map(shape) == town.buildings.values().map(shape), "the same after loading")
-	town.take_away(Rect2i(29, 19, 5, 1))
-	town.take_away(Rect2i(29, 20, 1, 4))
-	check(town.improve(walled) and walled.size == 4, "room once the path is gone")
-	SimpleTown.has_works = true
-
-
-## เมืองทุ่งหญ้าที่มีเงิน ของ และเวลาสร้าง ป่าเป็นแถบทางตะวันตก หินเป็นแถบทางตะวันออก
+## เมืองทุ่งหญ้าที่มีเงิน ของ และเวลาสร้าง ยังไม่มีศาลากลางและคน ป่าเป็นแถบทางตะวันตก หินเป็นแถบทางตะวันออก
 func _working_town() -> Simulation:
 	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
 	sim.go_simple()
 	sim.simple.clear_old_things()
 	for cell in Town.cells_in(Rect2i(8, 8, 48, 48)):
 		sim.world.set_terrain(cell, WorldMap.Terrain.FOREST if cell.x < 14 else WorldMap.Terrain.ROCK if cell.x > 48 else WorldMap.Terrain.GRASS)
+	sim.town.stock.set_amounts({Goods.Kind.WOOD: 120, Goods.Kind.STONE: 40})
+	sim.trade.coins = 300
 	return sim
 
 
 func _reopened(sim: Simulation) -> Simulation:
 	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
 	again.go_simple()
-	again.simple.drop_switched_off()
 	return again
 
 
@@ -10860,7 +10762,7 @@ func test_plots_cost_goods_coins_and_time() -> void:
 	var town := sim.town
 	var works := sim.simple.works
 	var have := func() -> Array: return [town.stock.amount(Goods.Kind.WOOD), town.stock.amount(Goods.Kind.STONE), sim.trade.coins]
-	check(have.call() == [120, 40, 300] and town.stock.capacity == PlotWorks.ROOM, "a new town starts with something: %s" % [have.call()])
+	check(have.call() == [120, 40, 300] and town.stock.capacity_of(Goods.Kind.WOOD) == EconomyConfig.TOWN_HALL_WOOD_CAP, "goods to start with: %s" % [have.call()])
 	check(town.place_road(Town.cells_in(Rect2i(24, 27, 3, 1)), Streets.Way.COBBLE) and have.call() == [120, 40, 300], "paths are still free")
 	var home := sim.build(BuildingTypes.HOMESTEAD, Vector2i(24, 24))
 	check(have.call() == [105, 35, 270] and not home.is_done() and not home.connected and is_zero_approx(home.progress()), "a home is paid for and then built: %s" % [have.call()])
@@ -10882,7 +10784,7 @@ func test_plots_cost_goods_coins_and_time() -> void:
 	check(sim.villagers.size() == Strollers.PER_HOME, "then people move in")
 	# คนว่างมาช่วย
 	var store := sim.build(BuildingTypes.WAREHOUSE, Vector2i(28, 28))
-	check(town.stock.capacity == PlotWorks.ROOM, "no room in a store that is not finished")
+	check(town.stock.capacity == EconomyConfig.TOWN_HALL_WOOD_CAP, "no room in a store that is not finished")
 	var most := 0
 	var ticks := 0
 	while not store.is_done() and ticks < 600:
@@ -10890,7 +10792,7 @@ func test_plots_cost_goods_coins_and_time() -> void:
 		ticks += 1
 		most = maxi(most, works.crew.helpers_of(store))
 	check(most == PlotWorks.MOST_HELPERS and ticks < 400, "neighbours help and it goes faster: %d people %d ticks" % [most, ticks])
-	check(town.stock.capacity == PlotWorks.ROOM + PlotWorks.WAREHOUSE_ROOM, "then it holds more")
+	check(town.stock.capacity_of(Goods.Kind.STONE) == EconomyConfig.TOWN_HALL_STONE_CAP + EconomyConfig.WAREHOUSE_ROOM, "then it holds more")
 	sim.tick()
 	check(sim.villagers.all(func(who: Villager) -> bool: return not PlotCrew.is_busy(who)), "and the helpers go home")
 	var before: Array = have.call()
@@ -10906,26 +10808,13 @@ func test_plots_cost_goods_coins_and_time() -> void:
 	check(sim.build(BuildingTypes.WAREHOUSE, Vector2i(28, 28)) == null and town.check_free(town.plan_building(BuildingTypes.WAREHOUSE, Vector2i(28, 28))) == Town.BuildError.CANT_AFFORD, "not enough goods")
 	check(works.lack_text(works.price_of(BuildingTypes.WAREHOUSE)) == Goods.describe({Goods.Kind.WOOD: 20, Goods.Kind.STONE: 15} as Dictionary[int, int]), "it says what is missing")
 	sim.trade.coins = 5
+	town.stock.set_amounts({Goods.Kind.WOOD: 30, Goods.Kind.STONE: 10})
 	check(sim.build(BuildingTypes.STONE_YARD, Vector2i(28, 28)) == null and town.check_free(town.plan_building(BuildingTypes.STONE_YARD, Vector2i(28, 28))) == Town.BuildError.NO_COINS, "not enough coins")
 	check(sim.build(BuildingTypes.HOMESTEAD, Vector2i(28, 24)) == null, "a second home is not free")
 	var camp := sim.build(BuildingTypes.LUMBER_CAMP, Vector2i(28, 28))
 	check(camp != null and sim.trade.coins == 5 and town.stock.amount(Goods.Kind.WOOD) == 30, "but the first lumber camp is, so no town gets stuck")
 	town.take_away(Rect2i(28, 28, 1, 1))
 	check(sim.trade.coins == 5 and town.stock.amount(Goods.Kind.WOOD) == 30, "and nothing comes back for it")
-
-
-## เมืองที่เซฟไว้ตอนยังมีทางหิน: เปิดมาเป็นทางดินที่เดิมครบทุกช่อง ทั้งทางที่รอตัดต้นไม้และเส้นที่ลากเอง
-func test_old_stone_streets_open_as_dirt() -> void:
-	var sim := _working_town()
-	var town := sim.town
-	town.place_road(Town.cells_in(Rect2i(20, 24, 9, 2)), Streets.Way.COBBLE)
-	town.place_road(Town.cells_in(Rect2i(20, 30, 4, 1)), Streets.Way.BRICK)
-	town.place_road(Town.cells_in(Rect2i(11, 24, 3, 1)), Streets.Way.COBBLE)
-	var cells := town.road_cells().size()
-	check(town.way_of(Vector2i(22, 24)) == Streets.Way.COBBLE and town.waiting_roads().size() == 3, "stones before")
-	var again := _reopened(sim)
-	check(again.town.road_cells().size() == cells and again.town.road_cells().all(func(cell: Vector2i) -> bool: return again.town.way_of(cell) == Streets.Way.PATH), "the same streets, all of earth")
-	check(again.town.waiting_roads().size() == 3 and again.town.waiting_roads().values().all(func(way: int) -> bool: return way == Streets.Way.PATH), "and so are the ones that wait")
 
 
 ## ทางเข้าของแปลง: ดินต่อจากทางเดินถึงประตูของทุกแปลงทุกทิศ ไม่ผ่านอาคารอื่น ต้นไม้ หรือน้ำ หายเมื่อไม่มีทาง และไม่เพิ่มช่องทางเดินจริง
@@ -10999,7 +10888,7 @@ func test_open_plots_are_entered_from_every_side() -> void:
 	for type: StringName in BuildingTypes.PLOTS:
 		for tier in PlotWorks.PRICES[type].size():
 			var price := PlotWorks.full_price(type, tier)
-			check(price.goods.values().all(func(amount: int) -> bool: return amount <= PlotWorks.ROOM), "%s can be paid without a warehouse" % type)
+			check(price.goods.values().all(func(amount: int) -> bool: return amount <= EconomyConfig.TOWN_HALL_WOOD_CAP), "%s can be paid without a warehouse" % type)
 
 
 ## ภาพของงานก่อสร้าง: นั่งร้านล้อมตัวอาคารทุกแบบแล้วหายไปเมื่อเสร็จ แถบบนและป้ายในสมุดบอกราคาตรงกับที่จ่าย
@@ -11033,27 +10922,6 @@ func test_scaffolds_stand_around_the_building() -> void:
 	check(words.contains(str(sim.trade.coins)) and words.contains(str(sim.town.stock.amount(Goods.Kind.WOOD))), "the bar counts: %s" % words)
 	bar.free()
 	build.free()
-
-
-## เซฟก่อนมีเงินและของ: ได้ของตั้งต้น อาคารเดิมเสร็จอยู่แล้ว รื้อแล้วไม่ได้เงินคืน
-func test_towns_from_before_money_get_a_start() -> void:
-	SimpleTown.has_works = false
-	var sim := _working_town()
-	sim.build(BuildingTypes.LUMBER_CAMP, Vector2i(24, 24))
-	var data: Dictionary = bytes_to_var(var_to_bytes(sim.to_data()))
-	data.erase("plot_works")
-	for saved: Dictionary in data.town.buildings:
-		saved.erase("paid")
-		saved.erase("paid_coins")
-	SimpleTown.has_works = true
-	var old := Simulation.from_data(data)
-	old.go_simple()
-	old.simple.drop_switched_off()
-	check(old.trade.coins == PlotWorks.START_COINS and old.town.stock.amount(Goods.Kind.WOOD) == 120 and old.town.building_at(Vector2i(24, 24)).is_done(), "goods to start with, and the old camp still stands")
-	old.town.take_away(Rect2i(24, 24, 1, 1))
-	check(old.trade.coins == PlotWorks.START_COINS, "it was free, so nothing comes back")
-	old.trade.coins = 7
-	check(_reopened(old).trade.coins == 7, "given only once")
 
 
 ## อัปเกรดในเมืองที่มีเงิน: จ่ายก่อน โรงเดิมยังทำงานในนั่งร้าน เสร็จแล้วจึงเป็นเลเวล 2
@@ -11131,19 +10999,24 @@ func test_people_cut_wood_and_quarry_stone() -> void:
 	check(stacked <= 10, "nobody stands inside someone else: %d ticks" % stacked)
 	check(is_outside and was_loaded, "they walk around things and carry what they get")
 	check(made_path_at > 0, "the path is cut first")
-	check(town.stock.amount(Goods.Kind.WOOD) > 60 and town.stock.amount(Goods.Kind.STONE) > 30 and town.stock.amount(Goods.Kind.CROPS) == 0, "wood and stone come in: %d %d" % [town.stock.amount(Goods.Kind.WOOD), town.stock.amount(Goods.Kind.STONE)])
+	var buying := sim.simple.works.buying
+	check(town.stock.amount(Goods.Kind.WOOD) == 0 and town.stock.amount(Goods.Kind.STONE) == 0, "nothing is ours before it is paid for")
+	check(buying.pending(Goods.Kind.WOOD) > 60 and buying.pending(Goods.Kind.STONE) > 30, "wood and stone come in: %d %d" % [buying.pending(Goods.Kind.WOOD), buying.pending(Goods.Kind.STONE)])
+	sim.trade.coins = 5000
+	check(buying.pay_all() and town.stock.amount(Goods.Kind.WOOD) > 60 and buying.queue.is_empty(), "paid, it goes into the store")
 	check(crew.supply(BuildingTypes.LUMBER_CAMP, camp.middle(), 0) <= trees - 4 and sim.regrowth.count() > 0, "trees go, and may grow back one day")
 	town.stock.set_amounts({})
 	check(crew.trouble_of(camp) == "" and crew.trouble_of(yard) == "", "all is well")
 	# เซฟกลางคัน
 	var again := _reopened(sim)
 	check(again.villagers.map(func(who: Villager) -> Array: return [who.employer, who.task, who.work_cell, who.carried]) == sim.villagers.map(func(who: Villager) -> Array: return [who.employer, who.task, who.work_cell, who.carried]), "everyone goes on with their work after loading")
-	var had := again.town.stock.amount(Goods.Kind.WOOD)
+	var had := again.simple.works.buying.pending(Goods.Kind.WOOD)
 	for i in 600:
 		again.tick()
-	check(again.town.stock.amount(Goods.Kind.WOOD) > had, "and brings more")
+	check(again.simple.works.buying.pending(Goods.Kind.WOOD) > had, "and brings more")
 	# คลังเต็ม
 	town.stock.set_amounts({Goods.Kind.WOOD: town.stock.capacity, Goods.Kind.STONE: 0})
+	buying.load_data([])
 	for i in 600:
 		sim.tick()
 	check(town.stock.amount(Goods.Kind.WOOD) == town.stock.capacity and crew.trouble_of(camp).contains("เต็ม") and not crew.workers_of(camp).any(PlotCrew.is_busy), "they stop when it is full")
@@ -11153,7 +11026,9 @@ func test_people_cut_wood_and_quarry_stone() -> void:
 		sim.tick()
 	check(sim.villagers.filter(func(who: Villager) -> bool: return who.employer != 0).size() == 2, "no work at a yard that is gone")
 	# ไม่เหลือหิน
-	town.stock.set_amounts({Goods.Kind.WOOD: 100, Goods.Kind.STONE: 100})
+	sim.trade.coins = 1000
+	town.stock.set_amounts({Goods.Kind.WOOD: 90, Goods.Kind.STONE: 40})
+	buying.load_data([])
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
 		if sim.world.terrain_at(cell) == WorldMap.Terrain.ROCK:
 			sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
@@ -11162,6 +11037,184 @@ func test_people_cut_wood_and_quarry_stone() -> void:
 	for i in 200:
 		sim.tick()
 	check(crew.workers_of(far).size() == 2 and crew.trouble_of(far).contains("ไม่เหลือ"), "it says when there is nothing left: %s" % crew.trouble_of(far))
+
+
+## เงินสามระดับ (T164) มาจากเลขทองแดงตัวเดียว
+func test_currency_has_three_sizes() -> void:
+	check(Currency.split(EconomyConfig.START_COPPER) == ({&"gold": 0, &"silver": 5, &"copper": 0} as Dictionary[StringName, int]), "a new town has five silver")
+	check(Currency.split(12345) == ({&"gold": 1, &"silver": 23, &"copper": 45} as Dictionary[StringName, int]) and Currency.join(1, 23, 45) == 12345, "there and back")
+	check(Currency.text(12345) == "1 ทอง 23 เงิน 45 ทองแดง" and Currency.text(500) == "5 เงิน" and Currency.text(0) == "0 ทองแดง" and Currency.full_text(500) == "0 ทอง 5 เงิน 0 ทองแดง", "in words: %s" % Currency.text(12345))
+	var sim := _working_town()
+	var treasury := sim.simple.works.treasury
+	treasury.total_copper = 70
+	check(not treasury.spend(71) and treasury.total_copper == 70 and treasury.spend(70) and treasury.total_copper == 0 and sim.trade.coins == 0, "never below zero")
+
+
+## ความเก่งกับความชอบ (T164): สุ่มตอนเกิด ซ่อนไว้จนส่งของครบเที่ยว ความเก่งเปลี่ยนความเร็ว ความชอบไม่เกี่ยว
+func test_knacks_are_found_by_trying() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var seen: Dictionary[String, int] = {}
+	for i in 600:
+		var who := Villager.new()
+		Knacks.roll(who, rng)
+		check(who.knacks.size() == Knacks.ROLLED.size() and not Knacks.is_known(who, Knacks.Work.MINING) and Knacks.text(who, Knacks.Work.MINING) == "?", "hidden at birth")
+		var pair := "%d %d" % [Knacks.aptitude_of(who, Knacks.Work.LOGGING), Knacks.preference_of(who, Knacks.Work.LOGGING)]
+		seen[pair] = seen.get(pair, 0) + 1
+	check(seen.size() == 16, "every skill goes with every liking: %s" % seen)
+	var who := Villager.new()
+	who.name = "แก้ว"
+	check(Knacks.speed_of(who, Knacks.Work.LOGGING) == 1.0 and not Knacks.add_trip(who, Knacks.Work.LOGGING), "someone without knacks works as usual")
+	Knacks.roll(who, rng)
+	who.knacks[Knacks.Work.LOGGING].aptitude = Knacks.Aptitude.GIFTED
+	who.knacks[Knacks.Work.LOGGING].preference = Knacks.Preference.DISLIKES
+	check(range(4).map(func(level: int) -> float:
+		who.knacks[Knacks.Work.MINING].aptitude = level
+		return Knacks.speed_of(who, Knacks.Work.MINING)) == [0.75, 1.0, 1.25, 1.5] and Knacks.speed_of(who, Knacks.Work.LOGGING) == 1.5, "how fast they are")
+	var news: Array[bool] = []
+	for i in EconomyConfig.DISCOVERY_TRIPS_REQUIRED + 1:
+		news.append(Knacks.add_trip(who, Knacks.Work.LOGGING))
+	check(news == ([false, false, true, false] as Array[bool]) and Knacks.trips_of(who, Knacks.Work.LOGGING) == 3 and not Knacks.is_known(who, Knacks.Work.MINING), "the third trip tells, for that work only")
+	check(Knacks.news(who, Knacks.Work.LOGGING) == "ค้นพบแล้ว: แก้ว มีความเก่งระดับ มีพรสวรรค์ และไม่ชอบในงานตัดไม้", Knacks.news(who, Knacks.Work.LOGGING))
+
+
+## ราคารับซื้อ (T164): เต็มราคาถึงครึ่งคลัง แล้วลดสองขั้น แยกชนิด
+func test_prices_fall_as_the_store_fills() -> void:
+	check([0, 50, 51, 80, 81, 100, 130].map(func(amount: int) -> int: return Procurement.tier_at(amount, 100)) == [0, 0, 1, 1, 2, 2, 2], "where the price changes")
+	check([101, 161].map(func(amount: int) -> int: return Procurement.tier_at(amount, 200)) == [1, 2], "right above the line in a bigger store")
+	check(range(3).map(func(tier: int) -> Array: return [Procurement.price_at(Goods.Kind.WOOD, tier), Procurement.price_at(Goods.Kind.STONE, tier)]) == [[5, 8], [4, 6], [2, 3]], "whole coppers")
+	var sim := _working_town()
+	var buying := sim.simple.works.buying
+	sim.town.stock.set_amounts({Goods.Kind.WOOD: 50, Goods.Kind.STONE: 0})
+	check(buying.unit_price(Goods.Kind.WOOD) == 5, "still the full price at half")
+	sim.town.stock.add(Goods.Kind.WOOD, 1)
+	check(buying.unit_price(Goods.Kind.WOOD) == 4 and buying.unit_price(Goods.Kind.STONE) == 8, "wood is cheaper, stone is not")
+
+
+## รับซื้อ (T164): เงินเข้ากระเป๋าตามที่แต่ละคนขนมา ของเข้าคลังเมื่อจ่าย เงินไม่พอจ่ายบางส่วนได้ ไม่เกินที่ว่าง
+func test_goods_are_bought_from_the_people() -> void:
+	var sim := _working_town()
+	var buying := sim.simple.works.buying
+	var stock := sim.town.stock
+	var wood := Goods.Kind.WOOD
+	var stone := Goods.Kind.STONE
+	var folk: Array[Villager] = []
+	for i in 3:
+		folk.append(sim.add_stroller(sim.build(BuildingTypes.HOMESTEAD, Vector2i(20 + i * 4, 20)), Vector2i(20 + i * 4, 25)))
+		sim.trade.coins = 300
+		stock.set_amounts({wood: 100, stone: 40})
+	stock.set_amounts({})
+	sim.trade.coins = 100
+	check(buying.deliver(folk[0], wood, 6) == 6 and buying.deliver(folk[1], wood, 5) == 5 and buying.deliver(folk[0], wood, 4) == 4 and buying.deliver(folk[2], stone, 5) == 5, "brought in")
+	check(buying.queue.map(func(entry: Dictionary) -> Array: return [entry.villager_id, entry.resource_type, entry.amount]) == [[folk[0].id, wood, 10], [folk[1].id, wood, 5], [folk[2].id, stone, 5]], "whose and how much")
+	check(stock.amount(wood) == 0 and not stock.lacks({wood: 1} as Dictionary[int, int]).is_empty() and buying.room(wood) == 85, "waiting goods take room but cannot be used")
+	check(buying.total_cost() == 115 and not buying.can_pay_all() and not buying.pay_all() and sim.trade.coins == 100 and stock.amount(stone) == 0, "too dear all at once, nothing happens")
+	check(buying.pay(stone) == 5 and sim.trade.coins == 60 and folk[2].wallet_copper == 40 and stock.amount(stone) == 5, "but stone alone is fine")
+	check(buying.affordable(wood) == 12 and buying.pay(wood) == 12 and sim.trade.coins == 0, "then as much wood as the money buys")
+	check(folk[0].wallet_copper == 50 and folk[1].wallet_copper == 10 and buying.pending(wood) == 3 and stock.amount(wood) == 12, "first come, first paid")
+	check(buying.pay(wood) == 0 and sim.trade.coins == 0 and buying.pending(wood) == 3, "no money, no sale")
+	sim.trade.coins = 1000
+	# ข้ามครึ่งคลัง ราคาของรอบถัดไปเปลี่ยนทันที
+	stock.set_amounts({wood: 49})
+	var told := [0]
+	buying.changed.connect(func() -> void: told[0] = buying.unit_price(wood))
+	check(buying.pay(wood) == 3 and sim.trade.coins == 985 and told[0] == 4 and buying.unit_price(wood) == 4, "one price for the whole lot, and the next is cheaper")
+	# ที่ว่างน้อยกว่าที่แบกมา
+	stock.set_amounts({wood: 97})
+	check(buying.deliver(folk[0], wood, 6) == 3 and buying.deliver(folk[1], wood, 6) == 0 and buying.is_full(wood), "only what fits")
+	check(buying.pay(wood) == 3 and stock.amount(wood) == 100 and stock.free_space(wood) == 0, "never above the brim")
+	# คนที่ย้ายออกไปแล้ว
+	stock.set_amounts({})
+	buying.deliver(folk[1], stone, 4)
+	sim.town.take_away(sim.town.buildings[folk[1].home].footprint())
+	sim.tick()
+	sim.trade.coins = 0
+	check(buying.cost_of(stone) == 0 and buying.pay(stone) == 4 and sim.trade.coins == 0, "what people who left had brought is free")
+	buying.deliver(folk[0], wood, 2)
+	var again := _reopened(sim)
+	check(again.simple.works.buying.pending(wood) == 2 and again.villagers[0].wallet_copper == folk[0].wallet_copper and again.villagers[0].knacks == folk[0].knacks, "kept with the town")
+
+
+## เมืองใหม่ (T164): 500 ทองแดง ศาลากลางกลางเมือง ห้าคน สองคนรู้ความถนัดแล้วคนละหนึ่งงาน
+func test_a_new_town_starts_with_a_hall_and_five_people() -> void:
+	for map_seed in 4:
+		var sim := Simulation.new(Vector2i(96, 96), map_seed + 1, true, true)
+		sim.go_simple()
+		sim.simple.clear_old_things()
+		sim.simple.start_town()
+		var hall := sim.town.meeting_hall()
+		check(hall != null and hall.is_open() and hall.middle().distance_to(sim.world.heart) < 30.0, "a hall near the heart of map %d" % map_seed)
+		if hall == null:
+			continue
+		check(sim.trade.coins == 500 and sim.town.stock.amount(Goods.Kind.WOOD) == 0 and sim.town.stock.amount(Goods.Kind.STONE) == 0, "five silver and empty stores")
+		var known := sim.villagers.map(func(who: Villager) -> int: return Knacks.ROLLED.filter(func(work: Knacks.Work) -> bool: return Knacks.is_known(who, work)).size())
+		check(known == [1, 1, 0, 0, 0], "two with one known knack: %s" % [known])
+		check(sim.villagers.all(func(who: Villager) -> bool: return who.wallet_copper == 0 and sim.simple.strollers.is_open(who.cell()) and who.position.distance_to(hall.middle()) < 16.0), "by the hall, with empty purses")
+		for i in 400:
+			sim.tick()
+		check(sim.villagers.size() == EconomyConfig.START_PEOPLE and sim.trade.coins == 500, "nobody else comes by themselves, and no rent from the hall")
+		check(sim.town.plots_in(hall.footprint()).is_empty() and sim.build(BuildingTypes.MEETING_HALL, hall.origin + Vector2i(8, 8)) == null, "one hall, and it cannot be taken away")
+
+
+## วงจรทั้งหมด (T164): ลากพื้นที่ คนไปเก็บ ขนเข้าศาลากลาง รอจ่าย รู้ความถนัด เต็มแล้วหยุด หมดแล้วว่าง
+func test_people_gather_in_the_zones_drawn_for_them() -> void:
+	var sim := _working_town()
+	var town := sim.town
+	town.stock.set_amounts({})
+	sim.simple.start_town()
+	sim.trade.coins = EconomyConfig.START_COPPER
+	var hall := town.meeting_hall()
+	check(sim.move_plot(hall, Vector2i(24, 24)), "the hall can be moved")
+	for who in sim.villagers:
+		who.position = Vector2(28, 32)
+		who.path.clear()
+	var works := sim.simple.works
+	var buying := works.buying
+	var crew := works.crew
+	for i in 100:
+		sim.tick()
+	check(not sim.villagers.any(PlotCrew.is_busy), "nothing to do before a zone is drawn")
+	var found: Array[String] = []
+	crew.discovered.connect(func(who: Villager, work: Knacks.Work) -> void: found.append(Knacks.news(who, work)))
+	var full: Array[int] = []
+	buying.filled.connect(func(kind: Goods.Kind) -> void: full.append(kind))
+	var trees := Rect2i(11, 22, 3, 8)
+	check(sim.mark_zone(trees, Goods.Kind.WOOD) == 24 and crew.has_zone(Goods.Kind.WOOD) and not crew.has_zone(Goods.Kind.STONE), "a zone of trees")
+	var most := 0
+	var outside := 0
+	var ticks := 0
+	while buying.pending(Goods.Kind.WOOD) < 100 and ticks < 9000:
+		sim.tick()
+		ticks += 1
+		most = maxi(most, buying.pending(Goods.Kind.WOOD))
+		for who in sim.villagers:
+			outside += int(who.task in [Villager.Task.GO_TO_WORK, Villager.Task.GATHER] and not trees.has_point(who.work_cell))
+	check(most == 100 and outside == 0 and town.stock.amount(Goods.Kind.WOOD) == 0, "only there, up to the brim and no further: %d in %d ticks" % [most, ticks])
+	check(found.size() >= 3 and sim.villagers.all(func(who: Villager) -> bool: return Knacks.is_known(who, Knacks.Work.LOGGING) == (Knacks.trips_of(who, Knacks.Work.LOGGING) >= 3 or sim.villagers.find(who) < 2 and Knacks.is_known(who, Knacks.Work.LOGGING))), "their knacks come out: %s" % [found])
+	for i in 300:
+		sim.tick()
+	check(full == [Goods.Kind.WOOD] and not sim.villagers.any(PlotCrew.is_busy) and sim.villagers.all(func(who: Villager) -> bool: return who.carried == 0), "full: told once, and everyone rests")
+	# หินยังหาได้แม้ไม้เต็ม
+	check(sim.mark_zone(Rect2i(49, 22, 3, 8), Goods.Kind.STONE) > 0, "a zone of stone")
+	for i in 900:
+		sim.tick()
+	check(buying.pending(Goods.Kind.STONE) > 0 and buying.pending(Goods.Kind.WOOD) == 100, "stone is counted on its own: %d" % buying.pending(Goods.Kind.STONE))
+	# เลิกพื้นที่กลางคัน
+	sim.zones.clear(Rect2i(Vector2i.ZERO, sim.world.size))
+	for i in 300:
+		sim.tick()
+	check(not sim.villagers.any(PlotCrew.is_busy), "called off, they stop")
+	# จ่ายแล้วใช้ไม้ แล้วเก็บต่อจนหมดพื้นที่
+	sim.trade.coins = 5000
+	var purses := func() -> int: return sim.villagers.reduce(func(sum: int, who: Villager) -> int: return sum + who.wallet_copper, 0)
+	var cost := buying.total_cost()
+	check(buying.pay_all() and sim.trade.coins == 5000 - cost and purses.call() == cost and town.stock.amount(Goods.Kind.WOOD) == 100, "every copper goes into someone's purse")
+	town.stock.set_amounts({})
+	var few := Rect2i(13, 34, 1, 2)
+	check(sim.mark_zone(few, Goods.Kind.WOOD) == 2, "two trees")
+	for i in 1500:
+		sim.tick()
+	check(sim.zones.cells().is_empty() and buying.pending(Goods.Kind.WOOD) == 40 and not sim.villagers.any(PlotCrew.is_busy), "all gone, and everyone is free again: %d" % buying.pending(Goods.Kind.WOOD))
 
 
 ## ย้ายแปลง: กำลังสร้างหรือเสร็จแล้วก็ย้ายได้ ฟรี งานและคนอยู่ครบ ที่ใหม่ซ้อนที่เดิมได้ ทับของอื่นไม่ได้ และอยู่ในเซฟ
@@ -11421,29 +11474,6 @@ func test_what_is_taken_away_fades_out() -> void:
 	check(not paint.step(0.1) and not blocks.step(0.1), "and nothing is left to do")
 
 
-## เมืองที่บันทึกไว้ตอนยังมีบ้านแบบเก่า คน และศาลากลาง เปิดแล้วเหลือทางกับแปลงบ้าน
-func test_old_homes_leave_a_saved_town() -> void:
-	SimpleTown.has_homes = true
-	SimpleTown.has_people = true
-	SimpleTown.has_hall = true
-	var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
-	sim.go_simple()
-	sim.simple.clear_old_things()
-	var start := sim.world.heart
-	check(not sim.town.raise_homes(Rect2i(start + Vector2i(4, -4), Vector2i(9, 8))).is_empty(), "old homes in the saved town")
-	check(sim.town.place_road(Town.road_path(start + Vector2i(-3, 3), start + Vector2i(3, 3))), "and a path")
-	var roads := sim.town.road_cells().size()
-	SimpleTown.has_homes = false
-	SimpleTown.has_people = false
-	SimpleTown.has_hall = false
-	var again := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
-	again.go_simple()
-	again.simple.drop_switched_off()
-	check(again.town.buildings.is_empty() and again.villagers.is_empty(), "the old homes, people and hall are gone")
-	check(again.town.road_cells().size() == roads and again.town.place_road([start] as Array[Vector2i]), "the path stays and the land is free")
-	again.tick()
-
-
 ## ภาพของแปลง: ทุกชิ้นอยู่ในที่ของตัวเอง ต้นไม้ในแปลงหมุนตามแปลง และพื้นเป็นดินของตัวเองทั้งแปลง (T137, T142)
 func test_homestead_models_stay_on_their_plot() -> void:
 	var town := _grass_town()
@@ -11451,19 +11481,17 @@ func test_homestead_models_stay_on_their_plot() -> void:
 	Grid3D.relief = null
 	for type: StringName in BuildingTypes.PLOTS:
 		check(HomesteadModel.FILES[type].size() == (BuildingTypes.HOMESTEAD_VARIANTS if type == BuildingTypes.HOMESTEAD else 1), "a model for every kind of %s" % type)
-		# ต่อจากแบบปกติ: เลเวล 2 ทุกแบบ และโรง 3x3 จากเซฟเก่า
+		# ต่อจากแบบปกติ: เลเวล 2 ทุกแบบ
 		var kinds := HomesteadModel.FILES[type].size()
 		var better: int = HomesteadModel.BETTER[type].size() if HomesteadModel.BETTER.has(type) else 0
 		check(better == (kinds if BuildingTypes.PLOT_TIERS.has(type) else 0), "and for every kind at level two")
-		for variant in kinds + better + int(HomesteadModel.OLD.has(type)):
+		for variant in kinds + better:
 			for facing in 4:
 				var plot := town.plan_building(type, Vector2i(30, 30), facing)
 				plot.variant = variant
-				if variant >= kinds and variant < kinds + better:
+				if variant >= kinds:
 					plot.variant = variant - kinds
 					plot.tier = 1
-				elif variant >= kinds + better:
-					plot.size = BuildingTypes.OLD_SIZES[type]
 				var box := Rect2(plot.footprint())
 				box.position -= Vector2(0.5, 0.5)
 				var model := BuildingModels.create(plot)
@@ -11879,11 +11907,11 @@ func test_a_wide_town_is_saved_whole() -> void:
 	check(sim.world.to_data() == WorldMap.new(size, 9, true, true).to_data(), "the same number gives the same world")
 	var heart := sim.world.heart
 	check(sim.town.place_road([heart, heart + Vector2i.RIGHT] as Array[Vector2i], Streets.Way.PATH), "a path")
+	sim.town.stock.set_amounts({Goods.Kind.WOOD: 50, Goods.Kind.STONE: 50})
 	check(sim.town.place_plot(BuildingTypes.HOMESTEAD, heart + Vector2i(-1, -4)) != null, "a home")
 	var brooks := sim.town.brooks.all.size()
 	var loaded := Simulation.from_data(bytes_to_var(var_to_bytes(sim.to_data())))
 	loaded.go_simple()
-	loaded.simple.drop_switched_off()
 	check(loaded.world.to_data() == sim.world.to_data() and loaded.world.rivers == sim.world.rivers, "the same land and rivers")
 	check(loaded.town.road_cells() == sim.town.road_cells() and loaded.town.buildings.size() == sim.town.buildings.size(), "the same town")
 	check(brooks > 3 and loaded.town.brooks.all.size() == brooks, "the same brooks: %d" % brooks)

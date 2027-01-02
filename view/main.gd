@@ -1,5 +1,5 @@
 extends Node
-## ควบคุมเกมทั้งหมด: เวลา หน้าจอเมนู บันทึกและโหลด
+## ควบคุมเกมทั้งหมด: เวลา และหน้าจอเมนู ยังไม่มีระบบบันทึก (T164)
 ## โหนด World เป็นภาพของเมือง เป็น 2D (view/world_2d.gd) หรือ 3D (view3d/world_3d.gd) ก็ได้
 
 const MAP_SIZE := Vector2i(128, 128)
@@ -16,10 +16,10 @@ const TERRAIN_NAMES: Dictionary[int, String] = {
 	WorldMap.Terrain.PEAK: "ภูเขา",
 }
 
-## วินาทีจริงระหว่างบันทึกอัตโนมัติ
-const AUTOSAVE_SECONDS := 180.0
-## เมืองใหม่ที่ยังไม่สั่งอะไรและเล่นไม่ถึงเท่านี้ไม่บันทึกอัตโนมัติ กันไฟล์รกจากการเปิดเกมดูเฉยๆ
-const AUTOSAVE_MIN_PLAYED := 60.0
+## ที่เก็บไฟล์ของระบบบันทึกเก่าที่เอาออกไปแล้ว
+const OLD_SAVES := "user://saves"
+## กดปิดเกมซ้ำภายในเวลานี้จึงออกจริง
+const QUIT_MSEC := 8000
 const SEASON_NEWS: Array[String] = [
 	"ใบไม้ผลิมาแล้ว หิมะละลาย ชาวไร่ลงข้าวและผักรอบใหม่", "เข้าฤดูร้อน ข้าวและฟักทองโตไว",
 	"ใบไม้ร่วง ไร่เปลี่ยนเป็นฟักทองกับแครอท ให้ผลมากที่สุดของปี เก็บอาหารและไม้ไว้ก่อนหิมะมาวันที่ %d", "หิมะแรกตกแล้ว ไร่พักดิน มีแต่ดินผักดีที่ปลูกกะหล่ำได้ ใช้ฟืนสองเท่า และหมาป่ามาบ่อยขึ้น"]
@@ -29,7 +29,7 @@ const TITLE_SECONDS := 1.6
 ## ชี้อาคารนานเท่านี้ถือว่าอ่านคำแนะนำของชนิดนั้นแล้ว
 const LEARN_SECONDS := 3.0
 
-## ข้อมูลที่จะใช้หลังโหลดฉากใหม่ ว่างเปล่าคือเมืองใหม่
+## เมืองที่จะใช้หลังเปิดฉากใหม่ (สลับแนวภาพ อพยพ) ว่างเปล่าคือเมืองใหม่
 static var _next_data: Dictionary = {}
 static var _started := false
 static var _next_seed := MAP_SEED
@@ -40,24 +40,15 @@ static var _next_world: WorldMap
 static var shows_title := true
 
 var sim: Simulation
-## ชื่อไฟล์บันทึกของเมืองนี้
-var _town_id: String
-var _session_id := _new_id()
-## ลายนิ้วมือของสถานะที่บันทึกล่าสุด ใช้ดูว่ามีอะไรเปลี่ยนแม้ตอนหยุดเวลา
-var _saved_hash := 0
 ## วันที่ข้อความเรื่องคนไม่ยอมลุกไปทำงานขึ้นครั้งล่าสุด
 var _nag_day := 0
 ## ชนิดอาคารที่เคยอ่านคำแนะนำแล้ว และชนิดที่กำลังชี้อยู่
 var _known: Array = Settings.read("game", "tips_seen", [])
 var _looked_at := &""
 var _look_time := 0.0
-var _quit_failed := false
+var _quit_until := 0
 ## เธรดที่กำลังปั้นโลกใบใหญ่ ปกติว่าง
 var _loader: Thread
-## เธรดที่กำลังเขียนไฟล์บันทึกอัตโนมัติ และลายนิ้วมือของสถานะที่เขียน
-var _writer: Thread
-var _writing_hash := 0
-var _until_autosave := AUTOSAVE_SECONDS
 var _pending_time := 0.0
 ## null เมื่อเข้าเมืองแล้ว
 var _title: TitleScreen
@@ -69,7 +60,7 @@ var _town_view: Dictionary = {}
 @onready var _build: BuildController = $Build
 @onready var _build_bar: BuildBar = $UI/BuildBar
 @onready var _stock_bar: StockBar = $UI/StockBar
-@onready var _save_menu: SaveMenu = $UI/SaveMenu
+@onready var _town_menu: TownMenu = $UI/TownMenu
 @onready var _speed_bar: SpeedBar = $UI/SpeedBar
 @onready var _applicant_panel: ApplicantPanel = $UI/Left/ApplicantPanel
 @onready var _messages: MessageLog = $UI/Messages
@@ -117,10 +108,9 @@ func _ready() -> void:
 	if on_title and Settings.read("view", "full_screen", false):
 		SettingsPanel.set_full_screen(true)
 	if on_title:
-		data = _latest_town()
+		_drop_old_saves()
 	var is_new := data.is_empty()
 	get_tree().auto_accept_quit = false
-	_town_id = _new_id() if is_new else data.info.town_id
 	var loading: LoadingView
 	if WorldMap.is_wide(map_size() if is_new else data.sim.world.size):
 		loading = LoadingView.new()
@@ -128,7 +118,6 @@ func _ready() -> void:
 		await _make_town_aside(data, loading)
 	else:
 		sim = _make_town(data)
-		_saved_hash = _state_hash()
 	_build.sim = sim
 	_build.pick = _world.hovered_cell
 	if _world.has_method(&"hovered_point"):
@@ -174,7 +163,7 @@ func _ready() -> void:
 	settings.can_choose_look = _world is World3DView
 	settings.painted_chosen.connect(func(on: bool) -> void:
 		Look.choose(on)
-		_switch_to({"sim": sim.to_data(), "info": {"town_id": _town_id}.merged(_world.view_state())}))
+		_switch_to({"sim": sim.to_data(), "info": _world.view_state()}))
 	_ring.cards[&"accept"].set_pressed_no_signal(sim.migration.auto_accept)
 	_ring.cards[&"accept"].toggled.connect(func(on: bool) -> void:
 		sim.migration.auto_accept = on
@@ -225,20 +214,17 @@ func _ready() -> void:
 		_messages.post(SEASON_NEWS[season] % Seasons.next_start(Seasons.Kind.WINTER, sim.day()) if "%d" in SEASON_NEWS[season] else SEASON_NEWS[season], Kit.TITLE))
 	sim.villager_left.connect(func(villager: Villager) -> void:
 		_messages.post("%s ย้ายออกจากหมู่บ้านแล้ว" % villager.name, Kit.BAD))
-	_save_menu.setup()
-	_save_menu.save_requested.connect(_save_by_hand)
-	_save_menu.load_requested.connect(_load_town)
-	_save_menu.title_requested.connect(func() -> void:
-		if _autosave():
-			_started = false
-			get_tree().reload_current_scene())
-	_save_menu.quit_requested.connect(_quit)
+	_town_menu.setup()
+	_town_menu.title_requested.connect(func() -> void:
+		_started = false
+		_switch_to({}))
+	_town_menu.quit_requested.connect(func() -> void: get_tree().quit())
 	var exodus := ExodusPanel.new()
 	$UI.add_child(exodus)
 	exodus.setup(sim)
 	exodus.departed.connect(_leave_for_new_home)
-	_save_menu.exodus_requested.connect(func() -> void:
-		_save_menu.hide()
+	_town_menu.exodus_requested.connect(func() -> void:
+		_town_menu.hide()
 		exodus.open())
 	sim.exodus.fallen.connect(func(left: int) -> void:
 		_speed_bar.pause()
@@ -247,8 +233,8 @@ func _ready() -> void:
 	var new_town: NewTownPanel = $UI/NewTownPanel
 	new_town.setup(map_size())
 	new_town.chosen.connect(_start_new_town)
-	_save_menu.new_town_requested.connect(func() -> void:
-		_save_menu.hide()
+	_town_menu.new_town_requested.connect(func() -> void:
+		_town_menu.hide()
 		new_town.show())
 	_watch_help()
 	_dress_buttons()
@@ -261,16 +247,13 @@ func _ready() -> void:
 	_music.sim = null if on_title else sim
 	add_child(_music)
 	if on_title:
-		_show_title(not is_new)
+		_show_title()
 	elif data.get("info", {}).get("exodus", false):
 		_speed_bar.pause()
 		_news.announce(Announcer.Kind.ERA, "เริ่มต้นใหม่ด้วยกัน", "ที่ราบ%s" % sim.world.place_name())
 	elif sim.simple:
 		if is_new:
-			_messages.reply("กดปุ่มสร้างข้างล่าง แล้วเลือกทางเดิน%s" % (" บ้าน โรงตัดไม้ โรงหิน หรือโกดัง" if SimpleTown.has_plots else "หรือบ้าน" if SimpleTown.has_homes else ""), Kit.GOOD)
-	elif not is_new:
-		_speed_bar.pause()
-		_messages.reply("โหลดแล้ว กดเว้นวรรคเพื่อเล่นต่อ", Kit.GOOD)
+			_greet()
 	elif shows_title and not Settings.read("game", "guide_done", false):
 		_guide.start()
 		$UI/Side/GoalPanel.muted = true
@@ -300,8 +283,7 @@ static func _make_town(data: Dictionary) -> Simulation:
 		made.go_simple()
 		if data.is_empty():
 			made.simple.clear_old_things()
-		else:
-			made.simple.drop_switched_off()
+			made.simple.start_town()
 	else:
 		made.go_live()
 	if data.is_empty() and made.simple == null:
@@ -317,7 +299,6 @@ func _make_town_aside(data: Dictionary, loading: LoadingView) -> void:
 	_loader = Thread.new()
 	_loader.start(func() -> Simulation:
 		var made := _make_town(data)
-		_saved_hash = hash(var_to_bytes(made.to_data()))
 		loading.tell.call_deferred("ปูหญ้าและระบายสีพื้น", 0.92)
 		if _world.has_method(&"think"):
 			_world.think(made)
@@ -338,8 +319,6 @@ func _make_town_aside(data: Dictionary, loading: LoadingView) -> void:
 func _exit_tree() -> void:
 	if _loader and _loader.is_started():
 		_loader.wait_to_finish()
-	if _writer and _writer.is_started():
-		_writer.wait_to_finish()
 
 
 ## เมืองที่มีแค่บ้านกับทาง: หน้าจอเหลือปุ่มสร้าง ปุ่มระบบ เข็มทิศ และข้อความ แผ่นอื่นยังอยู่แต่ซ่อนและไม่รับปุ่มลัด
@@ -359,7 +338,7 @@ func _leave_only_homes() -> void:
 ## ปุ่มในโหมดต่างๆ แต่ละปุ่มเปิดหน้าต่างของตัวเอง เปิดได้ทีละหน้าต่าง
 func _dress_buttons() -> void:
 	var windows: Dictionary[StringName, Control] = {
-		&"map": _map_panel, &"people": _villager_panel, &"targets": _target_panel, &"work": _work_panel, &"settings": $UI/SettingsPanel, &"help": $UI/HelpPanel, &"save": _save_menu}
+		&"map": _map_panel, &"people": _villager_panel, &"targets": _target_panel, &"work": _work_panel, &"settings": $UI/SettingsPanel, &"help": $UI/HelpPanel, &"town": _town_menu}
 	for name in windows:
 		var card: ToolCard = _ring.cards[name] if _ring.cards.has(name) else _modes.cards[name]
 		var window := windows[name]
@@ -493,25 +472,15 @@ func _refresh_modes() -> void:
 	_ring.cards[&"care"].has_news = _ring.cards[&"work"].has_news
 
 
-## เมืองที่เล่นล่าสุดและยังเปิดได้ ว่างเปล่าถ้าไม่มี
-static func _latest_town() -> Dictionary:
-	for path in SaveMenu.saved_paths():
-		var result := SaveFile.read(path)
-		if not result.data.is_empty() and SaveMenu.fits(result.data):
-			return result.data
-	return {}
-
-
-func _show_title(has_town: bool) -> void:
+func _show_title() -> void:
 	_speed_bar.pause()
 	$UI.hide()
 	_town_view = _world.view_state()
 	_title = TitleScreen.new()
 	add_child(_title)
-	_title.setup(map_size(), has_town)
-	_title.continue_requested.connect(_leave_title)
+	_title.setup(map_size())
+	_title.play_requested.connect(_leave_title)
 	_title.new_town_requested.connect(_start_new_town)
-	_title.load_requested.connect(_load_town)
 	_title.quit_requested.connect(_quit)
 	if _world is World3DView:
 		_world.camera.pitch = 24.0
@@ -538,8 +507,17 @@ func _leave_title() -> void:
 		tween.tween_property(camera, "h_offset", 0.0, TITLE_SECONDS)
 	if sim.simple:
 		_speed_bar.resume()
+		_greet()
 	else:
 		_messages.reply("กดเว้นวรรคเพื่อเดินเวลาต่อ", Kit.GOOD)
+
+
+## คำแรกของเมืองใหม่ บอกว่าเริ่มจากอะไร
+func _greet() -> void:
+	if sim.simple.works:
+		_messages.reply("มีชาวบ้าน %d คนกับเงิน %s เริ่มจากกดสร้าง แล้วลากพื้นที่ตัดไม้หรือขุดหิน" % [sim.villagers.size(), Currency.text(sim.trade.coins)], Kit.GOOD)
+	else:
+		_messages.reply("กดปุ่มสร้างข้างล่าง แล้วเลือกของที่จะวาง", Kit.GOOD)
 
 
 func _start_new_town(map_seed: int, level: Raids.Level) -> void:
@@ -553,10 +531,10 @@ func _start_new_town(map_seed: int, level: Raids.Level) -> void:
 	_switch_to({})
 
 
-## พาคนที่เหลือไปเริ่มเมืองใหม่ เมืองเก่าบันทึกไว้ก่อนเสมอ
+## พาคนที่เหลือไปเริ่มเมืองใหม่ กลับมาเมืองเก่าไม่ได้
 func _leave_for_new_home() -> void:
 	var fresh := sim.exodus.found(MAP_SIZE, MapFinder.find(MAP_SIZE, randi_range(1, 1000000), true, true))
-	_switch_to({"sim": fresh.to_data(), "info": {"town_id": _new_id(), "exodus": true}})
+	_switch_to({"sim": fresh.to_data(), "info": {"exodus": true}})
 
 
 func _watch_help() -> void:
@@ -971,7 +949,7 @@ func _watch_fights() -> void:
 
 
 func _windows() -> Array[Control]:
-	return [_map_panel, _villager_panel, _target_panel, _work_panel, _save_menu, _posting_panel, _fight_panel, _talk_panel, $UI/SettingsPanel, $UI/HelpPanel, $UI/NewTownPanel]
+	return [_map_panel, _villager_panel, _target_panel, _work_panel, _town_menu, _posting_panel, _fight_panel, _talk_panel, $UI/SettingsPanel, $UI/HelpPanel, $UI/NewTownPanel]
 
 
 func _close_windows(but: Control) -> void:
@@ -1026,8 +1004,8 @@ func _watch_raids() -> void:
 		_messages.post("★ %s กลายเป็น%sของหมู่บ้าน%s!" % [villager.name, Heroes.NAMES[villager.hero], how], Kit.TITLE))
 	sim.heroes.leveled.connect(func(villager: Villager) -> void:
 		_messages.post("★ %s เก่งขึ้นเป็นระดับ %d" % [villager.name, Heroes.level_of(villager)], Kit.TITLE))
-	_save_menu.level_picker.level = sim.raids.level
-	_save_menu.level_chosen.connect(func(level: Raids.Level) -> void: sim.raids.level = level)
+	_town_menu.level_picker.level = sim.raids.level
+	_town_menu.level_chosen.connect(func(level: Raids.Level) -> void: sim.raids.level = level)
 	sim.sagas.grew.connect(func(who: Villager) -> void:
 		_speed_bar.slow_down()
 		_modes.call_to_arms(true)
@@ -1102,10 +1080,6 @@ func _process(delta: float) -> void:
 	while _pending_time >= Simulation.STEP:
 		_pending_time -= Simulation.STEP
 		sim.tick()
-	_until_autosave -= delta
-	if _until_autosave <= 0.0:
-		_autosave(sim.world.is_vast())
-	_end_writing(false)
 	if _title and _world is World3DView:
 		_world.camera.yaw += delta * TITLE_SPIN
 	_fight_panel.pace = _speed_bar.speed
@@ -1119,29 +1093,23 @@ func _notification(what: int) -> void:
 
 
 func _quit() -> void:
-	# บันทึกไม่ได้ให้ผู้เล่นรู้ก่อน กดปิดอีกครั้งจึงออกจริง
-	if sim == null or _title or _autosave() or _quit_failed:
+	if sim == null or _title or Time.get_ticks_msec() < _quit_until:
 		get_tree().quit()
-	else:
-		_quit_failed = true
-		_speed_bar.pause()
-		_messages.reply("กดปิดอีกครั้งเพื่อออกโดยไม่บันทึก", Kit.BAD)
+		return
+	_quit_until = Time.get_ticks_msec() + QUIT_MSEC
+	_messages.reply("กดปิดอีกครั้งเพื่อออก เมืองนี้จะหายไป เพราะเกมยังไม่มีระบบบันทึก", Kit.BAD)
 
 
-static func _new_id() -> String:
-	return "%d" % (Time.get_unix_time_from_system() * 1000.0)
-
-
-func _state_hash() -> int:
-	return hash(var_to_bytes(sim.to_data()))
+## เจ้าของสั่งล้างเซฟของระบบเก่า (T164) ย้ายทั้งโฟลเดอร์ลงถังขยะของเครื่อง เกมไม่อ่านไฟล์พวกนี้อีกแล้ว
+static func _drop_old_saves() -> void:
+	if DirAccess.dir_exists_absolute(OLD_SAVES):
+		OS.move_to_trash(ProjectSettings.globalize_path(OLD_SAVES))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
-	if (event as InputEventKey).keycode == KEY_F5:
-		_save_by_hand()
-	elif (event as InputEventKey).keycode == KEY_F1:
+	if (event as InputEventKey).keycode == KEY_F1:
 		$UI/HelpPanel.visible = not $UI/HelpPanel.visible
 	elif (event as InputEventKey).keycode == KEY_F11:
 		SettingsPanel.set_full_screen(not SettingsPanel.is_full_screen())
@@ -1235,90 +1203,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_home_panel.close()
 
 
-func _save_by_hand() -> void:
-	if _save(false):
-		_messages.reply("บันทึกแล้ว", Kit.GOOD)
-		_save_menu.refresh()
-
-
-## คืน false ถ้าบันทึกไม่สำเร็จ เมืองที่ไม่มีอะไรเปลี่ยนถือว่าสำเร็จ
-## aside คือเขียนไฟล์ในเธรด ไฟล์ของโลกใบใหญ่โต เขียนตรงๆ แล้วจอสะดุด
-func _autosave(aside := false) -> bool:
-	_end_writing(true)
-	_until_autosave = AUTOSAVE_SECONDS
-	if not aside and _state_hash() == _saved_hash:
-		return true
-	var untouched := sim.town.buildings.size() <= 1 and (sim.town.road_cells() + sim.town.waiting_roads().keys() if sim.simple else sim.town.main_roads().keys()).is_empty() and sim.zones.cells().is_empty()
-	if untouched and (sim.simple or sim.seconds_played() < AUTOSAVE_MIN_PLAYED):
-		return true
-	if aside:
-		_write_aside()
-		return true
-	if not _save(true):
-		return false
-	SaveMenu.remove_old_autosaves(_town_id)
-	return true
-
-
-func _write_aside() -> void:
-	var body := var_to_bytes({"sim": sim.to_data(), "info": _save_info()})
-	var path := SaveMenu.auto_path(_town_id, _session_id)
-	var saved := _saved_hash
-	_writer = Thread.new()
-	_writer.start(func() -> Error:
-		_writing_hash = hash(var_to_bytes(bytes_to_var(body).sim))
-		return OK if _writing_hash == saved else SaveFile.write_bytes(path, body))
-
-
-## เก็บผลของเธรดที่เขียนไฟล์ waits คือรอจนเสร็จ
-func _end_writing(waits: bool) -> void:
-	if _writer == null or (not waits and _writer.is_alive()):
-		return
-	var error: Error = _writer.wait_to_finish()
-	_writer = null
-	if error != OK:
-		_messages.reply("บันทึกไม่สำเร็จ: %s" % error_string(error), Kit.BAD)
-		return
-	_saved_hash = _writing_hash
-	_quit_failed = false
-	SaveMenu.remove_old_autosaves(_town_id)
-
-
-func _save_info() -> Dictionary:
-	var info := {
-		"town_id": _town_id,
-		"population": sim.villagers.size(), "minutes": int(sim.seconds_played() / 60.0),
-		"saved_at": Time.get_datetime_string_from_system(false, true).left(16),
-	}
-	info.merge(_world.view_state())
-	return info
-
-
-func _save(automatic: bool) -> bool:
-	_end_writing(true)
-	var path := SaveMenu.auto_path(_town_id, _session_id) if automatic else SaveMenu.manual_path(_town_id)
-	var error := SaveFile.write(path, {"sim": sim.to_data(), "info": _save_info()})
-	if error != OK:
-		_messages.reply("บันทึกไม่สำเร็จ: %s" % error_string(error), Kit.BAD)
-		return false
-	_saved_hash = _state_hash()
-	_quit_failed = false
-	return true
-
-
-func _load_town(path: String) -> void:
-	# อ่านให้เสร็จก่อนบันทึกเมืองปัจจุบัน เพราะอาจเป็นไฟล์เดียวกัน
-	var result := SaveFile.read(path)
-	if result.data.is_empty():
-		_messages.reply("เปิดไฟล์นี้ไม่ได้", Kit.BAD)
-		return
-	_switch_to(result.data)
-
-
-## ถ้าบันทึกเมืองปัจจุบันไม่ได้จะไม่เปลี่ยนเมือง ความคืบหน้าจึงไม่หาย
+## เปิดฉากใหม่จาก data ที่ถือไว้ในหน่วยความจำ ว่างคือเมืองใหม่ เมืองเดิมที่ไม่อยู่ใน data หายไป
 func _switch_to(data: Dictionary) -> void:
-	if not _autosave():
-		return
 	_next_data = data
 	get_tree().reload_current_scene()
 
@@ -1452,7 +1338,7 @@ func _update_simple_info() -> void:
 				var family := sim.villagers.filter(func(who: Villager) -> bool: return who.home == building.id)
 				info += "\nอยู่ %d คน ทำงานประจำ %d คน" % [family.size(), family.filter(func(who: Villager) -> bool: return who.employer != 0).size()]
 			elif building.type == BuildingTypes.WAREHOUSE and sim.simple.works:
-				info += "\nเก็บไม้และหินได้เพิ่มชนิดละ %d" % PlotWorks.WAREHOUSE_ROOM
+				info += "\nเก็บไม้และหินได้เพิ่มชนิดละ %d" % EconomyConfig.WAREHOUSE_ROOM
 			if building.type in BuildingTypes.PLOTS:
 				var can_grow: bool = building.is_done() and building.tier < BuildingTypes.PLOT_TIERS.get(building.type, 0)
 				info += "\nคลิกเพื่อ%s" % ("อัปเกรดหรือย้าย" if can_grow else "ดูคนในบ้านหรือย้าย" if building.type == BuildingTypes.HOMESTEAD and building.is_done() else "ย้าย")

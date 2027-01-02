@@ -32,6 +32,8 @@ var capacity := 0:
 		capacity = maxi(value, 0)
 		_after_change()
 
+## ชนิดที่เก็บได้ไม่เท่าชนิดอื่น (EconomyConfig.HALL_CAPS) ไม่มีในนี้ใช้ capacity
+var _rooms: Dictionary[int, int] = {}
 var _amounts: Dictionary[int, int] = {}
 var _low: Dictionary[int, int] = {}
 var _high: Dictionary[int, int] = {}
@@ -66,8 +68,20 @@ func food() -> int:
 	return total
 
 
+func capacity_of(kind: Goods.Kind) -> int:
+	return _rooms.get(kind, capacity)
+
+
+## ตั้งที่เก็บแยกชนิด ชนิดที่ไม่มีในนี้เก็บได้เท่าที่มากที่สุด
+func set_rooms(rooms: Dictionary[int, int]) -> void:
+	if rooms == _rooms:
+		return
+	_rooms = rooms.duplicate()
+	capacity = rooms.values().max()
+
+
 func free_space(kind: Goods.Kind) -> int:
-	return maxi(capacity - _amounts[kind], 0)
+	return maxi(capacity_of(kind) - _amounts[kind], 0)
 
 
 ## เพดานรับของล้นคลังสูงสุด (รับเกินความจุปกติได้จำกัด ไม่ใช่รับไม่จำกัด)
@@ -246,7 +260,7 @@ func request(kind: Goods.Kind) -> void:
 
 ## จำนวนที่คนงานควรหยุดหา ไม่เกินความจุ
 func stop_amount(kind: Goods.Kind) -> int:
-	return mini(_high[kind], capacity)
+	return mini(_high[kind], capacity_of(kind))
 
 
 ## ควรหาของชนิดนี้เพิ่มหรือไม่ ถึงเป้าสูงแล้วหยุด และเริ่มใหม่เมื่อต่ำกว่าเป้าต่ำ

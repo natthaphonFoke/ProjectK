@@ -55,8 +55,6 @@ const OPEN_PLOTS: Array[StringName] = [MARKET_SQUARE, MEETING_HALL]
 const PLOTS: Dictionary[StringName, String] = {HOMESTEAD: "บ้าน", VILLAGE_WELL: "บ่อน้ำ", LUMBER_CAMP: "โรงตัดไม้", STONE_YARD: "โรงหิน", WAREHOUSE: "โกดัง", MARKET_SQUARE: "ตลาด", MEETING_HALL: "ศาลากลาง", ORE_MINE: "เหมืองแร่"}
 ## โรงที่อัปเกรดได้ ถึง Building.tier เท่าไร (0 คือเลเวล 1) ตอนนี้ไม่ใช้ของ (Town.improve)
 const PLOT_TIERS: Dictionary[StringName, int] = {HOMESTEAD: 1, LUMBER_CAMP: 1, STONE_YARD: 1}
-## ขนาดของโรงในเซฟก่อน T150 ถ้ารอบโรงไม่ว่างก็คงขนาดนี้ไว้
-const OLD_SIZES: Dictionary[StringName, int] = {LUMBER_CAMP: 3, STONE_YARD: 3}
 ## คำนับตอนบอกว่าจะรื้ออะไรบ้าง
 const PLOT_UNITS: Dictionary[StringName, String] = {HOMESTEAD: "หลัง", VILLAGE_WELL: "บ่อ", LUMBER_CAMP: "โรง", STONE_YARD: "โรง", WAREHOUSE: "หลัง", MARKET_SQUARE: "แห่ง", MEETING_HALL: "หลัง", ORE_MINE: "แห่ง"}
 ## แปลงบ้านจัดไว้กี่แบบ เกมเลือกให้ไม่ซ้ำกับแปลงข้างๆ
@@ -159,7 +157,7 @@ const ERAS: Dictionary[StringName, int] = {MINE: 1, SMITHY: 1, SCHOOL: 1, CHAPEL
 ## เปิดเมื่อเมืองคิดค้นได้เอง ไม่ขึ้นกับยุค (Unlocks)
 const DISCOVERED: Array[StringName] = [POTION_SHOP, ARENA]
 ## สร้างได้หลังเดียว
-const SINGLE: Array[StringName] = [TOWN_HALL, CASTLE, GUILD_HALL, ARENA, RAMPART]
+const SINGLE: Array[StringName] = [TOWN_HALL, MEETING_HALL, CASTLE, GUILD_HALL, ARENA, RAMPART]
 
 ## ค่าก่อสร้าง ถนนสร้างฟรี
 const COSTS: Dictionary[StringName, Dictionary] = {
@@ -288,11 +286,11 @@ const HINTS: Dictionary[StringName, String] = {
 	RAMPART: "กดค้างแล้วลากเป็นแนวขวางทางที่ภัยมา ได้กำแพง ประตู หอคอยสังเกตที่เตือนภัยแต่ไกล และหอธนูยิงช่วย พวกที่มาทางนี้ต้องพังประตูก่อน เริ่มเป็นไม้แล้วแข็งแรงขึ้นตามเมือง",
 	HOMESTEAD: "แปลง 3x3 ช่อง มี 4 แบบ\nเกมสลับแบบให้เอง หน้าบ้านหันหาทางเอง กด R หมุนเองได้",
 	VILLAGE_WELL: "บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง",
-	LUMBER_CAMP: "คนในบ้านมาตัดไม้แถวนี้ไปเก็บ\nวางใกล้ป่า คนงานเดินไปตัดรอบโรง คลิกที่โรงเพื่ออัปเกรด กด R หมุนเองได้",
-	STONE_YARD: "คนในบ้านมาขุดก้อนหินเอาหิน\nวางใกล้ก้อนหิน คนงานเดินไปขุดรอบโรง คลิกที่โรงเพื่ออัปเกรด กด R หมุนเองได้",
+	LUMBER_CAMP: "คนในเมืองมาตัดไม้แถวนี้มาขาย\nวางใกล้ป่า คนงานเดินไปตัดรอบโรง คลิกที่โรงเพื่ออัปเกรด กด R หมุนเองได้",
+	STONE_YARD: "คนในเมืองมาขุดหินแถวนี้มาขาย\nวางใกล้ก้อนหิน คนงานเดินไปขุดรอบโรง คลิกที่โรงเพื่ออัปเกรด กด R หมุนเองได้",
 	WAREHOUSE: "เก็บไม้และหินได้มากขึ้น\nคนงานเอาของมาส่งที่นี่ได้ วางใกล้ป่าหรือหินจะขนใกล้ขึ้น กด R หมุนเองได้",
 	MARKET_SQUARE: "ลานตลาด เข้าได้ทั้ง 4 ทิศ\nชาวบ้านแวะมาเดินเล่น ตอนนี้ยังไม่มีการซื้อขาย กด R หมุนเองได้",
-	MEETING_HALL: "ศาลาใหญ่ เข้าได้ทั้ง 4 ทิศ\nชาวบ้านแวะมาเดินเล่น ตอนนี้ยังเป็นอาคารประดับเมือง กด R หมุนเองได้",
+	MEETING_HALL: "ศูนย์กลางเมือง เข้าได้ทั้ง 4 ทิศ\nชาวบ้านขนไม้และหินมากองที่นี่ จ่ายเงินรับซื้อแล้วจึงเข้าคลัง มีหลังเดียว ย้ายได้แต่รื้อไม่ได้",
 	ORE_MINE: "ปากเหมืองกับโรงหลอม\nชาวบ้านแวะมาดูได้ ตอนนี้ยังไม่ผลิตแร่ กด R หมุนเองได้",
 	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",
 }

@@ -11,7 +11,7 @@ signal decor_removed(type: StringName)
 
 enum BuildError { OK, OUT_OF_BOUNDS, BAD_TERRAIN, OCCUPIED, CANT_AFFORD, TOO_EARLY, ONLY_ONE, NOT_CLOSE, NO_COINS, NO_SHORE, TOO_STEEP, IN_FOG, NO_ROOM }
 enum UpgradeError { OK, NOT_HOME, ALREADY_FINE, NO_TAVERN, CANT_AFFORD, TOO_EARLY }
-enum ImproveError {OK, NOT_A_WORKPLACE, FINISHED, NO_ROOM, BUSY, CANT_AFFORD, NO_COINS}
+enum ImproveError {OK, NOT_A_WORKPLACE, FINISHED, BUSY, CANT_AFFORD, NO_COINS}
 
 const NOWHERE := Vector2i(-1, -1)
 ## ช่องที่กลางช่องห่างกำแพงของอาคารที่วางอิสระไม่เกินนี้คือช่องติดอาคาร
@@ -843,7 +843,7 @@ func move_plot(plot: Building, origin: Vector2i, turned := -1) -> bool:
 	return true
 
 
-## อัปเกรดโรงนี้ได้ไหม โรง 3x3 จากเซฟเก่าต้องขยายเป็น 4x4 ก่อน
+## อัปเกรดโรงนี้ได้ไหม
 func check_improve(plot: Building) -> ImproveError:
 	if plot == null or not buildings.has(plot.id) or not BuildingTypes.PLOT_TIERS.has(plot.type):
 		return ImproveError.NOT_A_WORKPLACE
@@ -851,8 +851,6 @@ func check_improve(plot: Building) -> ImproveError:
 		return ImproveError.BUSY
 	if plot.tier >= BuildingTypes.PLOT_TIERS[plot.type]:
 		return ImproveError.FINISHED
-	if is_old_size(plot) and wider_spot(plot, true) == NOWHERE:
-		return ImproveError.NO_ROOM
 	if works:
 		match works.check(works.price_of(plot.type, plot.tier + 1)):
 			BuildError.CANT_AFFORD:
@@ -866,8 +864,6 @@ func check_improve(plot: Building) -> ImproveError:
 func improve(plot: Building) -> bool:
 	if check_improve(plot) != ImproveError.OK:
 		return false
-	if is_old_size(plot):
-		_widen(plot, wider_spot(plot, true))
 	if works:
 		works.pay(plot, works.price_of(plot.type, plot.tier + 1))
 		plot.is_rising = true
@@ -876,50 +872,6 @@ func improve(plot: Building) -> bool:
 		plot.tier += 1
 	_after_change()
 	return true
-
-
-func is_old_size(plot: Building) -> bool:
-	return BuildingTypes.OLD_SIZES.has(plot.type) and plot.size < BuildingTypes.SIZES[plot.type]
-
-
-## โรงในเซฟเก่าที่รอบตัวว่างอยู่ขยายเป็นขนาดใหม่ ที่ไม่ว่างคงเดิม ไม่แตะทาง บ้าน และต้นไม้
-func widen_old_plots() -> void:
-	var is_changed := false
-	for plot: Building in buildings.values():
-		if is_old_size(plot):
-			var at := wider_spot(plot, false)
-			if at != NOWHERE:
-				_widen(plot, at)
-				is_changed = true
-	if is_changed:
-		_after_change()
-
-
-## มุมของแปลงถ้าขยายเป็นขนาดใหม่ NOWHERE ถ้าไม่มีที่ เลือกแบบที่หน้าโรงอยู่ที่เดิมก่อน
-func wider_spot(plot: Building, may_clear: bool) -> Vector2i:
-	var size := BuildingTypes.SIZES[plot.type]
-	var found := NOWHERE
-	for step: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
-		var at := plot.origin - step
-		var is_free := cells_in(Rect2i(at, Vector2i(size, size))).all(func(cell: Vector2i) -> bool:
-			return building_at(cell) == plot or check_ground(cell, true) == BuildError.OK and not _waiting.has(cell) and not is_hidden(cell) and (may_clear or not can_clear(cell)))
-		if not is_free:
-			continue
-		var keeps_front: bool = [step.y == 1, step.x == 1, step.y == 0, step.x == 0][plot.facing]
-		if keeps_front:
-			return at
-		if found == NOWHERE:
-			found = at
-	return found
-
-
-func _widen(plot: Building, at: Vector2i) -> void:
-	_release(plot)
-	plot.origin = at
-	plot.size = BuildingTypes.SIZES[plot.type]
-	_clear_ground(plot.cells())
-	buildings[plot.id] = plot
-	_claim(plot)
 
 
 ## บ้านในย่านที่ทับช่อง moved หลีกทางให้
@@ -1025,26 +977,6 @@ func check_path(path: Array[Vector2i]) -> BuildError:
 	return BuildError.OK if stock.missing(path_cost(path)).is_empty() else BuildError.CANT_AFFORD
 
 
-## ทางหินทุกแบบกลายเป็นทางดินตรงที่เดิม รวมที่รอตัดต้นไม้อยู่
-func lift_stones() -> void:
-	var is_stone := func(way: int) -> bool: return Streets.look_of(way as Streets.Way) == Streets.Way.COBBLE
-	var is_changed := false
-	for cell in road_cells():
-		if is_stone.call(way_of(cell)):
-			_ways[cell] = Streets.Way.PATH
-			is_changed = true
-	for cell in _waiting:
-		if is_stone.call(_waiting[cell]):
-			_waiting[cell] = Streets.Way.PATH
-			is_changed = true
-	for line in lines:
-		if is_stone.call(line.way):
-			line.way = Streets.Way.PATH
-			is_changed = true
-	if is_changed:
-		_after_change()
-
-
 ## ถนนที่ไม่ได้เลือกผิวเป็นทางกรวดในหมู่บ้าน และปูหินเองเมื่อเป็นเมือง
 func way_of(cell: Vector2i) -> Streets.Way:
 	return _ways.get(cell, Streets.Way.COBBLE if era > 0 else Streets.Way.GRAVEL) as Streets.Way
@@ -1091,11 +1023,6 @@ func lift_hall() -> void:
 	for building: Building in buildings.values():
 		if building.type == BuildingTypes.TOWN_HALL:
 			_release(building)
-
-
-## คิดทุกอย่างใหม่หลัง lift_hall() ของเมืองที่บันทึกไว้
-func settle_plan() -> void:
-	_after_change()
 
 
 ## ทางที่รอคนมาตัดต้นไม้หรือหินออก ช่องและผิวทาง
@@ -1564,12 +1491,29 @@ func roads_in(area: Rect2i) -> Array[Vector2i]:
 		return (_roads.has(cell) or _waiting.has(cell)) and not _building_at.has(cell) and not is_hidden(cell))
 
 
-## แปลงบ้านและบ่อน้ำที่แตะกรอบ
+## ศาลากลางของเมืองใหม่ ไม่ต้องจ่ายและใช้ได้ทันที คืน null ถ้าตั้งตรงนี้ไม่ได้
+func found_hall(origin: Vector2i) -> Building:
+	var hall := plan_building(BuildingTypes.MEETING_HALL, origin, 0)
+	if room_for(hall) != BuildError.OK:
+		return null
+	_clear_ground(hall.cells())
+	return _raise(hall, hall.cells(), 0.0)
+
+
+## ศาลากลางของเมือง null ถ้าไม่มี
+func meeting_hall() -> Building:
+	for building: Building in buildings.values():
+		if building.type == BuildingTypes.MEETING_HALL:
+			return building
+	return null
+
+
+## แปลงที่รื้อได้ที่แตะกรอบ ศาลากลางรื้อไม่ได้เพราะเป็นที่รับซื้อของและที่พักของคนเริ่มเมือง
 func plots_in(area: Rect2i) -> Array[Building]:
 	var found: Array[Building] = []
 	for cell in cells_in(area):
 		var plot := building_at(cell)
-		if plot and plot.type in BuildingTypes.PLOTS and plot not in found:
+		if plot and plot.type in BuildingTypes.PLOTS and plot.type != BuildingTypes.MEETING_HALL and plot not in found:
 			found.append(plot)
 	return found
 
@@ -1898,8 +1842,6 @@ func load_data(data: Dictionary) -> void:
 		building.type = saved.type
 		building.origin = saved.origin
 		building.size = BuildingTypes.SIZES[building.type]
-		if BuildingTypes.OLD_SIZES.has(building.type):
-			building.size = saved.get("size", BuildingTypes.OLD_SIZES[building.type])
 		building.variant = saved.variant
 		building.ready = saved.ready
 		# ไฟล์ที่บันทึกก่อนมีการหมุนอาคารไม่มีค่านี้
@@ -2093,7 +2035,8 @@ func _refresh_capacity() -> void:
 	if is_roomy:
 		total = roundi(total * BuildingTypes.ROOMY)
 	if works:
-		total = works.capacity()
+		stock.set_rooms(works.rooms())
+		return
 	if total != stock.capacity:
 		stock.capacity = total
 

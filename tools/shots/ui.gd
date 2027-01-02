@@ -1,9 +1,9 @@
 extends SceneTree
 ## ถ่ายหน้าจอเมนูของ SimpleTown ในเมืองตัวอย่างเล็กๆ ที่สร้างเสร็จแล้ว ใช้ตรวจงาน UI (วิธีใช้อยู่ใน docs/UI_GUIDE.md)
-## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,homes2,rising,plots,plots_site,slope,help,save,settings,none,view45,view130 (ระยะกล้อง) POOR=1 (ของไม่พอ ดูเลขแดง)
+## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,homes2,rising,plots,plots_site,slope,help,town,settings,none,view45,view130 (ระยะกล้อง) POOR=1 (ของไม่พอ ดูเลขแดง)
 ## ขนาดจอสั่งด้วย --resolution 1280x720 ครั้งละไม่เกินสามหน้า รวมราว 35 วินาที
 
-const WINDOWS: Dictionary[String, String] = {"help": "UI/HelpPanel", "save": "UI/SaveMenu", "settings": "UI/SettingsPanel"}
+const WINDOWS: Dictionary[String, String] = {"help": "UI/HelpPanel", "town": "UI/TownMenu", "settings": "UI/SettingsPanel"}
 const LOT := Rect2i(20, 22, 26, 20)
 ## ที่ของแปลงใหญ่ (หน้า plots)
 const NEW_LOT := Rect2i(18, 36, 26, 10)
@@ -55,7 +55,7 @@ func _shoot() -> void:
 	RenderingServer.render_loop_enabled = false
 	var made: GDScript = load("res://view/main.gd")
 	made.shows_title = false
-	made._next_data = {"sim": _town().to_data(), "info": {"town_id": "1"}}
+	made._next_data = {"sim": _town().to_data(), "info": {}}
 	var main: Node = (load("res://view3d/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	while not (main.sim and main._world and main._world.camera):

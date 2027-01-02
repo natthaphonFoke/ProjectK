@@ -164,7 +164,7 @@ func _refresh() -> void:
 	_price.visible = is_offered and works != null
 	if _price.visible:
 		_fill_price(works)
-	Kit.tint(_note, Kit.BAD if error in [Town.ImproveError.NO_ROOM, Town.ImproveError.CANT_AFFORD, Town.ImproveError.NO_COINS] else Kit.SOFT)
+	Kit.tint(_note, Kit.BAD if error in [Town.ImproveError.CANT_AFFORD, Town.ImproveError.NO_COINS] else Kit.SOFT)
 	_put(_note, _note_text(error))
 	_note.visible = not _note.text.is_empty()
 	reset_size()
@@ -243,11 +243,9 @@ func _note_text(error: Town.ImproveError) -> String:
 			return ""
 		Town.ImproveError.FINISHED:
 			return "เลเวลสูงสุดแล้ว"
-		Town.ImproveError.NO_ROOM:
-			return "ที่ไม่พอ โรงต้องใช้ 4x4 ช่อง\nรื้อทางหรือบ้านที่ติดโรงออกก่อน"
 	if plot.type == BuildingTypes.HOMESTEAD:
 		return "อยู่ได้ %d คน ได้ค่าเช่าเพิ่มตามจำนวนคน" % Strollers.places_at(plot.tier + 1)
-	return "โรงจะขยายเป็น 4x4 ช่อง ต้นไม้ที่ติดโรงจะหายไป" if _sim.town.is_old_size(plot) else "คนงาน %d คน ทำงานได้ไกลขึ้น" % PlotCrew.WORKERS[plot.tier + 1] if _sim.town.works else ""
+	return "คนงาน %d คน ทำงานได้ไกลขึ้น" % PlotCrew.WORKERS[plot.tier + 1] if _sim.town.works else ""
 
 
 static func _put(label: Label, text: String) -> void:

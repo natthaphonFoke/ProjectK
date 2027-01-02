@@ -1,0 +1,39 @@
+class_name EconomyConfig
+extends RefCounted
+## ตัวเลขทั้งหมดของเศรษฐกิจช่วงต้นเกม (T164) ปรับสมดุลที่ไฟล์นี้ที่เดียว เงินทุกจำนวนเป็นทองแดง (Currency)
+## ราคาก่อสร้าง ค่าเช่า และเวลาสร้างอยู่ที่ PlotWorks
+
+const COPPER_PER_SILVER := 100
+const SILVER_PER_GOLD := 100
+
+## เมืองใหม่: เงินเมือง คนเริ่มเกม และกี่คนที่รู้ความถนัดแล้วหนึ่งงาน
+const START_COPPER := 500
+const START_PEOPLE := 5
+const START_KNOWN := 2
+
+## ศาลากลางเก็บไม้และหินได้เท่าไร โกดังหนึ่งหลังเพิ่มให้ชนิดละเท่าไร
+const TOWN_HALL_WOOD_CAP := 100
+const TOWN_HALL_STONE_CAP := 100
+const HALL_CAPS: Dictionary[int, int] = {Goods.Kind.WOOD: TOWN_HALL_WOOD_CAP, Goods.Kind.STONE: TOWN_HALL_STONE_CAP}
+const WAREHOUSE_ROOM := 200
+
+## ราคารับซื้อต่อหน่วยตอนคลังยังว่าง และต่ำสุดที่จ่าย
+const BASE_WOOD_PRICE := 5
+const BASE_STONE_PRICE := 8
+const BASE_PRICES: Dictionary[int, int] = {Goods.Kind.WOOD: BASE_WOOD_PRICE, Goods.Kind.STONE: BASE_STONE_PRICE}
+const LEAST_PRICE := 1
+## ยิ่งของเต็มคลังยิ่งรับซื้อถูก: [เต็มไม่เกินกี่ % จ่ายกี่ % ของราคาเต็ม ชื่อ]
+const PRICE_TIERS: Array[Array] = [[50, 100, "ราคาปกติ"], [80, 70, "ของเริ่มเยอะ"], [100, 40, "ของล้นคลัง"]]
+
+## ส่งของครบกี่เที่ยวจึงรู้ว่าคนนั้นเก่งและชอบงานนั้นแค่ไหน
+const DISCOVERY_TRIPS_REQUIRED := 3
+## เก็บของเร็วแค่ไหนตาม Knacks.Aptitude
+const APTITUDE_SPEED: Array[float] = [0.75, 1.0, 1.25, 1.5]
+## โอกาสสุ่มได้แต่ละระดับของ Knacks.Aptitude และ Knacks.Preference
+const APTITUDE_ODDS: Array[float] = [25.0, 40.0, 25.0, 10.0]
+const PREFERENCE_ODDS: Array[float] = [20.0, 40.0, 25.0, 15.0]
+
+## ไปตัดไม้และขุดหินในพื้นที่ที่สั่งได้ไกลจากศาลากลางกี่ช่อง
+const ZONE_REACH := 60.0
+## ศาลากลางไม่มีที่ว่าง ถือของรอแล้วลองส่งใหม่ทุกกี่วินาที
+const WAIT_SECONDS := 2.0

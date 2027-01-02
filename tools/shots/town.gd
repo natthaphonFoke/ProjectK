@@ -20,8 +20,7 @@ func go()->void:
 	var M=load("res://view/main.gd"); M.shows_title=false; SimpleTown.is_chosen=false
 	var sm:=Simulation.new(Vector2i(64,64),int(OS.get_environment("SEED")) if OS.get_environment("SEED") else 3,true)
 	M._next_data={"sim":sm.to_data(),"info":{"town_id":"1"}}
-	if OS.get_environment("OLDT"): M._next_data=SaveFile.read(OS.get_environment("OLDT")).data
-	m=load("res://view3d/main.tscn").instantiate(); root.add_child(m); await fr(3); m._save_menu.hide(); m._guide.hide(); m.get_node("UI").visible=OS.get_environment("UI")!=""
+	m=load("res://view3d/main.tscn").instantiate(); root.add_child(m); await fr(3); m._town_menu.hide(); m._guide.hide(); m.get_node("UI").visible=OS.get_environment("UI")!=""
 	var s:Simulation=m.sim; var t:=s.town; var w:=s.world; t.stock.capacity=9000
 	for k in [0,1]: t.stock.add(k,8000)
 	m._speed_bar._select(1); IdleFade.wait=INF
@@ -37,7 +36,7 @@ func go()->void:
 	var peak:=0
 	for q in Town.cells_in(Rect2i(Vector2i.ZERO,w.size)):
 		if w.terrain_at(q)==WorldMap.Terrain.PEAK and w.level_at(q)>peak: peak=w.level_at(q); at["peak"]=Vector2(q)
-	if falls.is_empty() or OS.get_environment('OLDT'):
+	if falls.is_empty():
 		await plain_shots(c); quit(); return
 	var st_cells:=Town.cells_in(Rect2i(Vector2i.ZERO,w.size)).filter(func(q): return w.terrain_at(q)==4 and w.uphill(q)!=Vector2i.ZERO)
 	st_cells.sort_custom(func(a,b): return (a-c).length()<(b-c).length())

@@ -13,13 +13,13 @@ static var has_plots := true
 static var has_strollers := true
 ## เงิน ไม้ หิน เวลาก่อสร้าง และคนงานของแปลง (PlotWorks, PlotCrew) ปิดแล้ววางเสร็จทันทีและฟรี คนเดินเล่นอย่างเดียว
 static var has_works := true
-## เปิดสามอย่างนี้แล้วเริ่มเมืองใหม่ เมืองที่บันทึกไว้ก่อนเปิดยังไม่มีศาลากลางและคน
+## เปิดสามอย่างนี้แล้วเริ่มเมืองใหม่ has_hall คือศาลากลางแบบเก่า คนละอันกับ BuildingTypes.MEETING_HALL
 static var has_homes := false
 static var has_people := false
 static var has_hall := false
 ## ทางไม้ในเมนู ที่วางไว้แล้วในเมืองยังอยู่
 static var has_boards := false
-## ทางหิน ถนนใหญ่ และลานหิน (เจ้าของสั่งให้เอาออก) ปิดแล้ววางไม่ได้ และที่มีอยู่ในเมืองเดิมกลายเป็นทางดิน
+## ทางหิน ถนนใหญ่ และลานหิน (เจ้าของสั่งให้เอาออก) ปิดแล้ววางไม่ได้
 static var has_stones := false
 
 ## เวลาหยุดอยู่ที่ชั่วโมงนี้ของวันแรก ไม่มีกลางคืนและฤดู
@@ -35,6 +35,9 @@ const ROAD_CHANCE := 0.55
 const ROAD_REACH := 18.0
 const PAUSE := Vector2(1.0, 5.0)
 const INDOORS := Vector2(12.0, 35.0)
+## เมืองใหม่: หาที่ตั้งศาลากลางห่างใจกลางแผนที่ได้กี่ช่อง และคนเริ่มเกมยืนกระจายหน้าศาลากลางกว้างเท่านี้
+const HALL_SEARCH := 24
+const SPREAD := 5
 
 ## วินาทีที่เล่นมา เวลาในเมืองหยุดอยู่จึงนับแยก
 var seconds := 0.0
@@ -65,6 +68,7 @@ func open_works(data := {}) -> void:
 		works.give_start()
 	else:
 		works.load_data(data)
+	_sim.town.stock.set_rooms(works.rooms())
 
 
 ## นาฬิกาของระบบที่นับเป็น tick เวลาในเมืองหยุดอยู่จึงนับจากวินาทีที่เล่น
@@ -72,7 +76,7 @@ func clock() -> int:
 	return roundi(seconds / Simulation.STEP)
 
 
-## เมืองใหม่เริ่มจากแผนที่ที่มีแต่ธรรมชาติ ไม่มีสะพานเก่าและซากโบราณ
+## แผนที่ที่มีแต่ธรรมชาติ ไม่มีสะพานเก่าและซากโบราณ เมืองใหม่ของผู้เล่นเรียก start_town() ต่อ
 func clear_old_things() -> void:
 	if not has_people:
 		_sim.villagers.clear()
@@ -81,21 +85,44 @@ func clear_old_things() -> void:
 	_sim.town.clear_old_things()
 
 
-## เมืองที่บันทึกไว้ตอนยังมีบ้านแบบเก่า คน หรือศาลากลาง เอาของที่ปิดสวิตช์แล้วออก ทางกับแปลงบ้านอยู่ต่อ
-func drop_switched_off() -> void:
-	if not has_people:
-		# คนเดินเล่นของแปลงบ้านอยู่ต่อ
-		_sim.villagers.assign(_sim.villagers.filter(func(who: Villager) -> bool:
-			var home: Building = _sim.town.buildings.get(who.home)
-			return has_strollers and home != null and home.type == BuildingTypes.HOMESTEAD))
-	if not has_homes:
-		_sim.town.remove_homes(Rect2i(Vector2i.ZERO, _sim.world.size))
-	if not has_hall and _sim.town.has_any(BuildingTypes.TOWN_HALL):
-		_sim.town.lift_hall()
-		_sim.town.settle_plan()
-	if not has_stones:
-		_sim.town.lift_stones()
-	_sim.town.widen_old_plots()
+## เมืองใหม่ของผู้เล่น (T164): ศาลากลางกลางเมือง และคนเริ่มเกมที่พักอยู่ที่นั่น บางคนรู้ความถนัดแล้วหนึ่งงาน
+func start_town() -> void:
+	var hall := _found_hall()
+	if hall == null or works == null:
+		return
+	var door := Strollers.gates_of(hall)[0] + Strollers.FRONTS[hall.facing] * 2
+	var spots := Town.cells_in(Rect2i(door, Vector2i.ONE).grow(SPREAD)).filter(func(cell: Vector2i) -> bool:
+		return strollers.is_open(cell) and _sim.town.building_at(cell) == null and cell.x % 2 == door.x % 2 and cell.y % 2 == door.y % 2)
+	spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.distance_squared_to(door) < b.distance_squared_to(door))
+	for i in EconomyConfig.START_PEOPLE:
+		var who := _sim.add_stroller(hall, spots[i] if i < spots.size() else door)
+		if i < EconomyConfig.START_KNOWN:
+			Knacks.reveal(who, Knacks.ROLLED[int(_sim.random_between(Vector2(0.0, Knacks.ROLLED.size() - 0.01)))])
+
+
+## ที่ว่างใกล้ใจกลางแผนที่ที่สุดที่คนเดินเข้าออกได้ทั้งสี่ด้าน ตัดต้นไม้ให้น้อย
+func _found_hall() -> Building:
+	var town := _sim.town
+	var wide := BuildingTypes.SIZES[BuildingTypes.MEETING_HALL]
+	var middle := _sim.world.heart - Vector2i.ONE * (wide / 2)
+	for needs_open: bool in [true, false]:
+		for ring in HALL_SEARCH:
+			for origin in Town.cells_in(Rect2i(middle, Vector2i.ONE).grow(ring)):
+				if maxi(absi(origin.x - middle.x), absi(origin.y - middle.y)) != ring:
+					continue
+				var around := Town.cells_in(Rect2i(origin, Vector2i.ONE * wide).grow(2))
+				if needs_open and not around.all(strollers.is_open):
+					continue
+				var hall := town.found_hall(origin)
+				if hall:
+					return hall
+	return null
+
+
+## ช่องนี้ใกล้ศาลากลางพอให้คนเดินไปเก็บของไหม
+func can_reach(cell: Vector2i) -> bool:
+	var hall := _sim.town.meeting_hall()
+	return hall == null or hall.middle().distance_to(cell) <= EconomyConfig.ZONE_REACH
 
 
 ## ที่อยู่ในบ้านทุกหลังรวมกัน ไม่นับศาลากลาง

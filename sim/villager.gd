@@ -30,7 +30,7 @@ const SAVED_FIELDS: Array[String] = [
 	"talent", "gift", "ambition", "dream", "lesson", "trade", "trade_days",
 	"labor", "sold", "idle", "meals", "purse", "unpaid", "shame", "post", "post_days", "served", "craze", "mastery", "mentor", "is_master",
 	"ill", "cure", "care", "well_until", "helped", "shift", "owed",
-	"employer", "strength", "agility", "vigor", "gear", "has_coat", "boost", "boost_left", "course", "potions", "tonic_left", "life", "rank", "glory",
+	"employer", "strength", "agility", "vigor", "gear", "has_coat", "boost", "boost_left", "course", "potions", "tonic_left", "life", "rank", "glory", "knacks", "wallet_copper",
 ]
 
 var id: int
@@ -112,6 +112,14 @@ var idle := 0.0
 var meals := 0
 ## เงินเก็บ
 var purse := 0
+## กระเป๋าเงินส่วนตัวเป็นทองแดง (Currency) คือเงินก้อนเดียวกับ purse
+var wallet_copper: int:
+	get:
+		return purse
+	set(value):
+		purse = maxi(value, 0)
+## ความเก่งและความชอบของแต่ละงาน (Knacks)
+var knacks: Dictionary[int, Dictionary] = {}
 ## เศษค่าข้าวที่ยังไม่ครบหนึ่งเหรียญ (Discipline)
 var owed := 0.0
 ## แรง ไว อึด ที่ฝึกมา 0 ถึง 10 (Fitness.Stat) และขั้นของเกราะ
@@ -258,6 +266,8 @@ func load_data(data: Dictionary) -> void:
 			practice.assign(data.practice)
 		elif field == "deeds":
 			deeds.assign(data.deeds)
+		elif field == "knacks":
+			knacks.assign(data.knacks.duplicate(true))
 		elif field == "potions":
 			potions.assign(data.potions)
 		else:

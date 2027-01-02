@@ -103,6 +103,16 @@ static func sides_of(plot: Building) -> Array[Vector2i]:
 	return [FRONTS[plot.facing]]
 
 
+## ประตูที่เดินเข้าได้และใกล้ตัวที่สุด NOWHERE ถ้าทุกด้านถูกขวาง
+func nearest_gate(plot: Building, from: Vector2) -> Vector2i:
+	var best := Town.NOWHERE
+	for front in sides_of(plot):
+		var gate := gates_of(plot, front)[0]
+		if is_reachable(plot, front) and (best == Town.NOWHERE or from.distance_squared_to(gate) < from.distance_squared_to(best)):
+			best = gate
+	return best
+
+
 ## แปลงที่คนเดินเข้าประตูไปได้
 static func is_workplace(building: Building) -> bool:
 	return building != null and building.type in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildingTypes.MARKET_SQUARE, BuildingTypes.MEETING_HALL, BuildingTypes.ORE_MINE]
@@ -173,11 +183,11 @@ func _welcome_next() -> void:
 			return
 
 
-## บ้านถูกรื้อ คนของบ้านนั้นไปด้วย
+## บ้านถูกรื้อ คนของบ้านนั้นไปด้วย คนเริ่มเกมพักที่ศาลากลาง
 func _see_off_homeless() -> void:
 	for villager: Villager in _sim.villagers.duplicate():
 		var home: Building = _sim.town.buildings.get(villager.home)
-		if home == null or home.type != BuildingTypes.HOMESTEAD:
+		if home == null or home.type not in [BuildingTypes.HOMESTEAD, BuildingTypes.MEETING_HALL]:
 			_sim.villagers.erase(villager)
 			_sim.villager_left.emit(villager)
 

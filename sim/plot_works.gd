@@ -1,11 +1,11 @@
 class_name PlotWorks
 extends RefCounted
 ## เงิน ไม้ หิน และงานก่อสร้างของแปลงใน SimpleTown (T153): จ่ายครบตอนวาง แล้วรอช่างสร้างในนั่งร้านจนเสร็จ คนว่างในเมืองมาช่วยให้เร็วขึ้น
-## ของอยู่ที่ Town.stock เหรียญอยู่ที่ Trade.coins ทางเดินยังฟรี ค่าตัวเลขทั้งหมดอยู่ที่หัวไฟล์นี้
+## ของอยู่ที่ Town.stock เงินอยู่ที่ Trade.coins (Treasury) ทางเดินยังฟรี ราคาก่อสร้างอยู่ที่หัวไฟล์นี้ ตัวเลขของการรับซื้ออยู่ที่ EconomyConfig
 
 signal finished(plot: Building)
 
-## แต่ละเลเวล: [ไม้ หิน เหรียญค่าก่อสร้าง วินาทีที่สร้าง]
+## แต่ละเลเวล: [ไม้ หิน ค่าก่อสร้างเป็นทองแดง วินาทีที่สร้าง]
 const PRICES: Dictionary[StringName, Array] = {
 	BuildingTypes.HOMESTEAD: [[15, 5, 30, 25.0], [25, 20, 60, 45.0]],
 	BuildingTypes.VILLAGE_WELL: [[4, 12, 20, 15.0]],
@@ -13,18 +13,14 @@ const PRICES: Dictionary[StringName, Array] = {
 	BuildingTypes.STONE_YARD: [[25, 0, 50, 35.0], [50, 20, 120, 60.0]],
 	BuildingTypes.WAREHOUSE: [[50, 25, 80, 50.0]],
 	BuildingTypes.MARKET_SQUARE: [[80, 40, 150, 70.0]],
-	BuildingTypes.MEETING_HALL: [[120, 80, 250, 90.0]],
+	BuildingTypes.MEETING_HALL: [[100, 80, 250, 90.0]],
 	BuildingTypes.ORE_MINE: [[60, 30, 120, 60.0]],
 }
-## หลังแรกของสองอย่างนี้ไม่เก็บเงินและของเมื่อจ่ายไม่ไหว เมืองจึงไม่มีทางตัน
+## หลังแรกของสองอย่างนี้ฟรีเมื่อเงินที่มีซื้อของที่ขาดและจ่ายค่าก่อสร้างไม่ไหวแล้ว เมืองจึงไม่มีทางตัน
 const FIRST_IS_FREE: Array[StringName] = [BuildingTypes.HOMESTEAD, BuildingTypes.LUMBER_CAMP]
-## ของตั้งต้นของเมืองใหม่ และเมืองที่บันทึกไว้ก่อนมีระบบนี้
-const START_GOODS: Dictionary[int, int] = {Goods.Kind.WOOD: 120, Goods.Kind.STONE: 40}
-const START_COINS := 300
-## เก็บได้ชนิดละเท่าไร ตอนยังไม่มีโกดัง และเพิ่มต่อโกดังหนึ่งหลัง
-const ROOM := 200
-const WAREHOUSE_ROOM := 200
-## ค่าเช่าบ้าน: ทุก RENT_SECONDS ได้คนละ RENT เหรียญ
+## ของในคลังของเมืองใหม่ เริ่มจากศูนย์ เงินตั้งต้นและความจุอยู่ที่ EconomyConfig
+const START_GOODS: Dictionary[int, int] = {}
+## ค่าเช่าบ้าน: ทุก RENT_SECONDS ได้คนละ RENT ทองแดง คนที่พักศาลากลางไม่ต้องจ่าย
 const RENT := 1
 const RENT_SECONDS := 30.0
 ## คนในเมืองมาช่วยช่างได้หลังละกี่คน และเร็วขึ้นคนละเท่าไรของความเร็วช่าง
@@ -41,19 +37,24 @@ class Price:
 
 
 var crew: PlotCrew
+var treasury: Treasury
+## ของที่ขนมาแล้วและรอผู้เล่นจ่ายเงิน (T164)
+var buying: Procurement
 var _sim: Simulation
 var _until_rent := RENT_SECONDS
 
 
 func _init(sim: Simulation) -> void:
 	_sim = sim
-	crew = PlotCrew.new(sim)
+	treasury = Treasury.new(sim.trade)
+	buying = Procurement.new(sim, treasury)
+	crew = PlotCrew.new(sim, buying)
 
 
 ## ของตั้งต้น เรียกเมื่อเมืองยังไม่เคยมีระบบนี้
 func give_start() -> void:
 	_sim.town.stock.set_amounts(START_GOODS)
-	_sim.trade.coins = START_COINS
+	_sim.trade.coins = EconomyConfig.START_COPPER
 
 
 static func seconds_of(type: StringName, tier: int) -> float:
@@ -75,10 +76,19 @@ static func full_price(type: StringName, tier := 0) -> Price:
 ## ราคาที่ต้องจ่ายตอนนี้
 func price_of(type: StringName, tier := 0) -> Price:
 	var price := full_price(type, tier)
-	if tier == 0 and type in FIRST_IS_FREE and check(price) != Town.BuildError.OK and not _sim.town.has_any(type):
+	if tier == 0 and type in FIRST_IS_FREE and not _sim.town.has_any(type) and not treasury.can_afford(_cost_from_nothing(price)):
 		price.goods.clear()
 		price.coins = 0
 	return price
+
+
+## ทองแดงที่ต้องมีจึงจะได้ของที่ขาดและจ่ายค่าก่อสร้างครบ
+func _cost_from_nothing(price: Price) -> int:
+	var sum := price.coins
+	var lacking := _sim.town.stock.lacks(price.goods)
+	for kind in lacking:
+		sum += lacking[kind] * EconomyConfig.BASE_PRICES[kind]
+	return sum
 
 
 func check(price: Price) -> Town.BuildError:
@@ -94,7 +104,7 @@ func lack_text(price: Price) -> String:
 	if not lacking.is_empty():
 		parts.append(Goods.describe(lacking))
 	if _sim.trade.coins < price.coins:
-		parts.append("เหรียญ %d" % (price.coins - _sim.trade.coins))
+		parts.append(Currency.text(price.coins - _sim.trade.coins))
 	return " ".join(parts)
 
 
@@ -103,7 +113,7 @@ static func describe(price: Price) -> String:
 	if not price.goods.is_empty():
 		parts.append(Goods.describe(price.goods))
 	if price.coins > 0:
-		parts.append("เหรียญ %d" % price.coins)
+		parts.append(Currency.text(price.coins))
 	return " ".join(parts) if parts else "ฟรี"
 
 
@@ -125,17 +135,28 @@ func refund(plot: Building) -> void:
 	_sim.trade.earn(floori(plot.paid_coins * part))
 
 
-func capacity() -> int:
+## ไม้และหินเก็บได้ชนิดละเท่าไร: ศาลากลางรวมโกดังที่เสร็จแล้ว
+func rooms() -> Dictionary[int, int]:
 	var stores := 0
 	for building: Building in _sim.town.buildings.values():
 		if building.type == BuildingTypes.WAREHOUSE and building.is_open():
 			stores += 1
-	return ROOM + stores * WAREHOUSE_ROOM
+	var found: Dictionary[int, int] = EconomyConfig.HALL_CAPS.duplicate()
+	for kind in found:
+		found[kind] += stores * EconomyConfig.WAREHOUSE_ROOM
+	return found
 
 
-## เหรียญต่อนาทีตอนนี้
+## คนที่จ่ายค่าเช่า คือคนที่มีบ้านอยู่
+func tenants() -> int:
+	return _sim.villagers.filter(func(who: Villager) -> bool:
+		var home: Building = _sim.town.buildings.get(who.home)
+		return home != null and home.type == BuildingTypes.HOMESTEAD).size()
+
+
+## ทองแดงต่อนาทีตอนนี้
 func income() -> float:
-	return _sim.villagers.size() * RENT * 60.0 / RENT_SECONDS
+	return tenants() * RENT * 60.0 / RENT_SECONDS
 
 
 ## เหลืออีกกี่วินาทีจึงเสร็จถ้าคนช่วยเท่าเดิม
@@ -160,14 +181,15 @@ func tick(delta: float) -> void:
 	_until_rent -= delta
 	if _until_rent <= 0.0:
 		_until_rent += RENT_SECONDS
-		if not _sim.villagers.is_empty():
-			_sim.trade.earn(_sim.villagers.size() * RENT)
+		if tenants() > 0:
+			treasury.earn(tenants() * RENT)
 	crew.tick(delta)
 
 
 func to_data() -> Dictionary:
-	return {"until_rent": _until_rent}
+	return {"until_rent": _until_rent, "buying": buying.to_data()}
 
 
 func load_data(data: Dictionary) -> void:
 	_until_rent = data.until_rent
+	buying.load_data(data.get("buying", []))

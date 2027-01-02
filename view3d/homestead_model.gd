@@ -13,14 +13,12 @@ const FILES: Dictionary[StringName, Array] = {
 	BuildingTypes.MEETING_HALL: ["town_hall_6x6"],
 	BuildingTypes.ORE_MINE: ["ore_mine"],
 }
-## เลเวล 2 และโรง 3x3 จากเซฟเก่าที่ยังขยายไม่ได้ (Town.widen_old_plots)
 ## บ้านเลเวล 2 จับคู่กับแบบเดิมที่หน้าตาใกล้กัน เรียงตาม Building.variant
 const BETTER: Dictionary[StringName, Array] = {
 	BuildingTypes.HOMESTEAD: ["house2_lv2", "house1_lv2", "house3_lv2", "house4_lv2"],
 	BuildingTypes.LUMBER_CAMP: ["lumber_camp_2"],
 	BuildingTypes.STONE_YARD: ["stone_yard_2"],
 }
-const OLD: Dictionary[StringName, String] = {BuildingTypes.LUMBER_CAMP: "lumber_camp", BuildingTypes.STONE_YARD: "stone_yard"}
 ## ตัวอาคารของแปลงที่ชิ้นใหญ่สุดไม่ใช่อาคาร เหมืองมีก้อนหินใหญ่กว่าโรง
 const BODIES: Dictionary[StringName, String] = {BuildingTypes.ORE_MINE: "mine_smithy_shed"}
 const ROOF := Color(0.6, 0.4, 0.35)
@@ -59,8 +57,6 @@ static var _faint: Dictionary[Color, ShaderMaterial] = {}
 static func file_of(building: Building) -> String:
 	if building.tier > 0 and BETTER.has(building.type):
 		return BETTER[building.type][building.variant % BETTER[building.type].size()]
-	if OLD.has(building.type) and building.size == BuildingTypes.OLD_SIZES[building.type]:
-		return OLD[building.type]
 	var files := FILES[building.type]
 	return files[building.variant % files.size()]
 

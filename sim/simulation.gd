@@ -281,7 +281,10 @@ func _init(map_size: Vector2i, map_seed: int, is_hilly := false, wanders := fals
 	# เหรียญคืนครึ่งหนึ่งเหมือนของอย่างอื่น
 	town.decor_removed.connect(func(type: StringName) -> void: trade.earn(Decor.COINS.get(type, 0) / 2))
 	world.terrain_changed.connect(_on_terrain_changed)
-	zones.changed.connect(_work.drop_cancelled)
+	zones.changed.connect(func() -> void:
+		# คนของ SimpleTown ดูเขตเองที่ PlotCrew
+		if simple == null:
+			_work.drop_cancelled())
 	var start_cells := pathfinder.nearest_walkable(world.heart + Vector2i(3, 3), START_VILLAGERS)
 	for i in START_VILLAGERS:
 		# ทุกคนถนัดมาหนึ่งอย่าง สลับกันไปเพื่อให้เริ่มเกมมีครบทุกทักษะ
@@ -402,6 +405,7 @@ func add_stroller(home: Building, cell: Vector2i) -> Villager:
 	var person := migration.stranger(villagers)
 	var villager := _add_villager(person.name, person.practice, person.traits, cell)
 	villager.home = home.id
+	Knacks.roll(villager, _rng)
 	villager_joined.emit(villager)
 	return villager
 
@@ -811,16 +815,17 @@ static func from_data(data: Dictionary) -> Simulation:
 
 ## ช่องในกรอบที่สั่งเก็บได้ ไม่รวมที่อยู่ในหมอก
 func zone_cells(rect: Rect2i, kind: Goods.Kind) -> Array[Vector2i]:
-	return zones.harvestable_in(rect, kind).filter(func(cell: Vector2i) -> bool: return fog.is_explored(cell))
+	return zones.harvestable_in(rect, kind).filter(func(cell: Vector2i) -> bool: return fog.is_explored(cell) and (simple == null or simple.can_reach(cell)))
 
 
-## สั่งเก็บของในกรอบ คนที่ว่างอยู่จะเลิกเดินเล่นแล้วมาทำทันที
-func mark_zone(rect: Rect2i, kind: Goods.Kind) -> void:
-	zones.mark_cells(zone_cells(rect, kind))
+## สั่งเก็บของในกรอบ คนที่ว่างอยู่จะเลิกเดินเล่นแล้วมาทำทันที คืนจำนวนช่องที่เพิ่ม
+func mark_zone(rect: Rect2i, kind: Goods.Kind) -> int:
+	var added := zones.mark_cells(zone_cells(rect, kind))
 	town.stock.request(kind)
 	for villager in villagers:
 		if villager.task == Villager.Task.NONE or villager.task in Leisure.TASKS:
 			villager.drop_task()
+	return added
 
 
 ## หาของที่ยังขาดสำหรับสร้างสิ่งนี้ แม้ของชนิดนั้นยังไม่ต่ำกว่าเป้า คืนสิ่งที่ขาด
@@ -1196,6 +1201,7 @@ func _on_terrain_changed(cell: Vector2i) -> void:
 		# ระบบของเกมเต็มไม่ได้เดินอยู่ ไม่ต้องคิดใหม่ทุกครั้งที่ตัดต้นไม้
 		if world.terrain_at(cell) == WorldMap.Terrain.GRASS:
 			regrowth.note_cut(cell, simple.clock())
+		zones.drop_spent([cell] as Array[Vector2i])
 		clearing.forget()
 		town.open_waiting(cell)
 		simple.strollers.land_changed()

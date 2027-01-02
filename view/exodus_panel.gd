@@ -32,7 +32,7 @@ func setup(sim: Simulation) -> void:
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override(&"separation", 8)
 		column.add_child(row)
-	var note := Kit.label("เมืองนี้บันทึกไว้ให้ กลับมาเปิดเล่นต่อได้", 12, Kit.SOFT)
+	var note := Kit.label("ไปแล้วกลับมาเมืองนี้ไม่ได้อีก", 12, Kit.SOFT)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(note)
 	var buttons := HBoxContainer.new()

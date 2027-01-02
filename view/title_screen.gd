@@ -1,10 +1,10 @@
 class_name TitleScreen
 extends CanvasLayer
-## หน้าแรกของเกม ข้างหลังคือเมืองล่าสุดของผู้เล่น กล้องหมุนช้าๆ
+## หน้าแรกของเกม ข้างหลังคือเมืองใหม่ที่พร้อมเล่น กล้องหมุนช้าๆ
 
-signal continue_requested
+## เล่นเมืองที่เห็นข้างหลัง
+signal play_requested
 signal new_town_requested(map_seed: int, level: Raids.Level)
-signal load_requested(path: String)
 signal quit_requested
 
 const NAME := "ProjectK"
@@ -12,12 +12,11 @@ const LINE := "เมืองเล็กที่ทุกคนมีเร�
 
 var buttons: Array[Button] = []
 var new_town := NewTownPanel.new()
-var saves := SaveMenu.new()
 var settings := SettingsPanel.new()
 var _root := Control.new()
 
 
-func setup(map_size: Vector2i, has_town: bool) -> void:
+func setup(map_size: Vector2i) -> void:
 	layer = 5
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
@@ -56,13 +55,11 @@ func setup(map_size: Vector2i, has_town: bool) -> void:
 	var line := Kit.label(LINE, 14, Color(1, 1, 1, 0.88))
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	words.add_child(line)
-	if has_town:
-		_add(column, &"play", "เล่นต่อ", continue_requested.emit)
-	_add(column, &"flag", "เมืองใหม่", _open.bind(new_town))
-	_add(column, &"save", "โหลดเมือง", _open.bind(saves))
+	_add(column, &"play", "เริ่มเล่น", play_requested.emit)
+	_add(column, &"flag", "เลือกแผนที่", _open.bind(new_town))
 	_add(column, &"settings", "ตั้งค่า", _open.bind(settings))
 	_add(column, &"leave", "ออกจากเกม", quit_requested.emit)
-	for panel: PanelContainer in [new_town, saves, settings]:
+	for panel: PanelContainer in [new_town, settings]:
 		panel.theme_type_variation = &"WindowPanel"
 		panel.set_anchors_preset(Control.PRESET_CENTER)
 		panel.offset_left = 190.0
@@ -73,13 +70,11 @@ func setup(map_size: Vector2i, has_town: bool) -> void:
 		_root.add_child(panel)
 	new_town.setup(map_size)
 	new_town.chosen.connect(new_town_requested.emit)
-	saves.setup(false)
-	saves.load_requested.connect(load_requested.emit)
 	settings.closed.connect(settings.hide)
 
 
 func _open(panel: PanelContainer) -> void:
-	for other: PanelContainer in [new_town, saves, settings]:
+	for other: PanelContainer in [new_town, settings]:
 		other.visible = other == panel and not panel.visible
 
 
