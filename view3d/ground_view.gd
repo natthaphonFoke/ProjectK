@@ -45,8 +45,8 @@ var footings: Footings
 ## r ลานปูหินใต้ศาลากลาง คลัง และบ้านใหญ่ g ลานดินรอบกองไฟ
 var _paved: Image
 var _paved_texture: ImageTexture
-## รอยล้อ กรวด ฝุ่นหิน และขี้เลื่อยบนดิน (ตัวอย่าง รอเจ้าของดูก่อน เปิดแล้วใช้ทั้งเกม)
-static var is_detailed := false
+## รอยล้อ กรวด ฝุ่นหิน และขี้เลื่อยบนดิน ปิดแล้วเป็นดินเรียบแบบเดิม
+static var is_detailed := true
 var _yard_marks := YardMarks.new()
 var _ground := ShaderMaterial.new()
 var _water := ShaderMaterial.new()

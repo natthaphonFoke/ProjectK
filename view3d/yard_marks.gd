@@ -23,7 +23,8 @@ const TRACKS: Dictionary[String, Array] = {
 var texture: ImageTexture
 ## มุมซ้ายบนและขนาดของภาพ หน่วยเป็นช่อง
 var area := Rect2i(0, 0, 1, 1)
-var _last: Array = []
+## รอยของแต่ละแปลง คีย์คือ [ไฟล์ กลางแปลง มุม สร้างเสร็จหรือยัง] แปลงที่ไม่เปลี่ยนไม่ต้องคิดใหม่
+var _tiles: Dictionary[Array, Image] = {}
 
 
 func _init() -> void:
@@ -33,21 +34,24 @@ func _init() -> void:
 ## คืนจริงเมื่อภาพเปลี่ยน
 func refresh(town: Town) -> bool:
 	var plots: Array[Building] = []
-	var now: Array = []
+	var now: Dictionary[Array, Image] = {}
 	for building: Building in town.buildings.values():
 		if building.type in BuildingTypes.PLOTS:
 			plots.append(building)
-			now.append([HomesteadModel.file_of(building), building.middle(), building.yaw(), building.is_done()])
-	if now == _last:
+			var key := [HomesteadModel.file_of(building), building.middle(), building.yaw(), building.is_done()]
+			now[key] = _tiles[key] if _tiles.has(key) else tile_of(building)
+	if now.size() == _tiles.size() and now.keys().all(func(key: Array) -> bool: return _tiles.has(key)):
 		return false
-	_last = now
+	_tiles = now
 	area = Rect2i(0, 0, 1, 1)
 	for i in plots.size():
 		area = _box_of(plots[i]) if i == 0 else area.merge(_box_of(plots[i]))
 	var size := area.size * DOTS
 	var image := Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
-	for plot in plots:
-		_stamp(image, plot)
+	var tiles := now.values()
+	for i in plots.size():
+		var tile: Image = tiles[i]
+		image.blit_rect(tile, Rect2i(Vector2i.ZERO, tile.get_size()), (_box_of(plots[i]).position - area.position) * DOTS)
 	texture = ImageTexture.create_from_image(image)
 	return true
 
@@ -56,10 +60,11 @@ static func _box_of(plot: Building) -> Rect2i:
 	var box := Rect2i(plot.cells()[0], Vector2i.ONE)
 	for cell in plot.cells():
 		box = box.merge(Rect2i(cell, Vector2i.ONE))
-	return box.grow(1)
+	return box
 
 
-func _stamp(image: Image, plot: Building) -> void:
+## รอยในกรอบของแปลงนี้แปลงเดียว
+static func tile_of(plot: Building) -> Image:
 	var file := HomesteadModel.file_of(plot)
 	var is_stone := plot.type in STONE_WORKS
 	var is_wood := plot.type == BuildingTypes.LUMBER_CAMP
@@ -75,9 +80,10 @@ func _stamp(image: Image, plot: Building) -> void:
 	var track := PackedVector2Array(TRACKS.get(file, []) if plot.is_done() else [])
 	var half := Vector2(plot.footprint().size) * Grid3D.CELL / 2.0
 	var box := _box_of(plot)
-	for y in range((box.position.y - area.position.y) * DOTS, (box.end.y - area.position.y) * DOTS):
-		for x in range((box.position.x - area.position.x) * DOTS, (box.end.x - area.position.x) * DOTS):
-			var spot := Vector2(x + 0.5, y + 0.5) / DOTS + Vector2(area.position) - Vector2.ONE * 0.5
+	var image := Image.create_empty(box.size.x * DOTS, box.size.y * DOTS, false, Image.FORMAT_RGBA8)
+	for y in image.get_height():
+		for x in image.get_width():
+			var spot := Vector2(x + 0.5, y + 0.5) / DOTS + Vector2(box.position) - Vector2.ONE * 0.5
 			# จุดเดียวกันในพิกัดของโมเดล
 			var at := ((spot - plot.middle()) * Grid3D.CELL).rotated(plot.yaw())
 			var inside := minf(half.x - absf(at.x), half.y - absf(at.y)) / Grid3D.CELL
@@ -87,10 +93,10 @@ func _stamp(image: Image, plot: Building) -> void:
 				var off := (at - at.clamp(rect.position, rect.end)).length()
 				var near: float = clampf(1.0 - off / REACH, 0.0, 1.0) * float(source[1])
 				dust = 1.0 - (1.0 - dust) * (1.0 - near)
-			dust *= clampf(inside * 4.0 + 0.5, 0.0, 1.0)
+			dust *= clampf(inside * 4.0, 0.0, 1.0)
 			var wheel := 0.0
 			for i in track.size() - 1:
 				var far := at.distance_to(Geometry2D.get_closest_point_to_segment(at, track[i], track[i + 1])) / Grid3D.CELL
 				wheel = maxf(wheel, MIDDLE - far)
-			var was := image.get_pixel(x, y)
-			image.set_pixel(x, y, Color(maxf(was.r, dust if is_stone else 0.0), maxf(was.g, dust if is_wood else 0.0), maxf(was.b, clampf(inside * 2.0, 0.0, 1.0)), maxf(was.a, wheel)))
+			image.set_pixel(x, y, Color(dust if is_stone else 0.0, dust if is_wood else 0.0, clampf(inside * 2.0, 0.0, 1.0), wheel))
+	return image

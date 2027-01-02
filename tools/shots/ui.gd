@@ -55,7 +55,7 @@ func _shoot() -> void:
 	RenderingServer.render_loop_enabled = false
 	var made: GDScript = load("res://view/main.gd")
 	made.shows_title = false
-	GroundView.is_detailed = _env("PAGES", "").begins_with("soil") and not _env("PAGES", "").ends_with("_old")
+	GroundView.is_detailed = not _env("PAGES", "").ends_with("_old")
 	made._next_data = {"sim": _town().to_data(), "info": {}}
 	var main: Node = (load("res://view3d/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)

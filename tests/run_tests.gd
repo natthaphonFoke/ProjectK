@@ -11557,13 +11557,9 @@ func test_yard_marks_follow_the_work() -> void:
 		mill.size = quarry.size
 		mill.origin = Vector2i(28, 30)
 		mill.facing = facing
-		marks.area = YardMarks._box_of(quarry).merge(YardMarks._box_of(mill))
-		var image := Image.create_empty(marks.area.size.x * YardMarks.DOTS, marks.area.size.y * YardMarks.DOTS, false, Image.FORMAT_RGBA8)
-		marks._stamp(image, quarry)
-		marks._stamp(image, mill)
 		var look := func(plot: Building, local: Vector2) -> Color:
 			var spot := plot.middle() + local.rotated(-plot.yaw()) / Grid3D.CELL
-			return image.get_pixelv(Vector2i(((spot + Vector2.ONE * 0.5 - Vector2(marks.area.position)) * YardMarks.DOTS).floor()))
+			return YardMarks.tile_of(plot).get_pixelv(Vector2i(((spot + Vector2.ONE * 0.5 - Vector2(plot.origin)) * YardMarks.DOTS).floor()))
 		var crane: Color = look.call(quarry, Vector2(1.45, -0.3))
 		check(crane.r > 0.5 and crane.g == 0.0, "stone dust by the crane, turned %d" % facing)
 		var saw: Color = look.call(mill, Vector2(-0.05, 1.75))
