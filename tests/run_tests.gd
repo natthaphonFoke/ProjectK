@@ -11389,6 +11389,87 @@ func test_the_money_windows_tell_the_truth() -> void:
 	SimpleTown.has_works = old_works
 
 
+## วางอาคารทับต้นไม้ (T171): ต้นไม้ไม่หาย รอคนมาตัดก่อนแล้วจึงสร้าง คนว่างมาเองโดยไม่ต้องจ้าง จ้างด่วนแล้วเร็วขึ้น ย้ายหนีได้เงินคืน
+func test_trees_are_felled_before_a_plot_is_built() -> void:
+	var took: Array[int] = []
+	for is_hired: bool in [false, true]:
+		var sim := _working_town()
+		var town := sim.town
+		sim.simple.start_town()
+		sim.trade.coins = 1000
+		town.stock.set_amounts({Goods.Kind.WOOD: 50, Goods.Kind.STONE: 50})
+		var works := sim.simple.works
+		var crew := works.crew
+		check(sim.move_plot(town.meeting_hall(), Vector2i(20, 24)), "the hall stands by the wood")
+		for who in sim.villagers:
+			who.position = Vector2(22, 32)
+			who.path.clear()
+		# ทั้งเก้าช่องเป็นป่า ต้นกลางเข้าถึงได้เมื่อรอบๆ โล่งแล้ว
+		var home := sim.build(BuildingTypes.HOMESTEAD, Vector2i(11, 30))
+		check(home.awaits_ground and crew.in_the_way_of(home) == 9 and home.cells().all(town.can_clear) and sim.clearing.cells().size() == 9, "paid for, and every tree still stands")
+		check("รอตัดต้นไม้และหินอีก 9 ช่อง" in PlotPanel.building_text(works, home), "and it says why nothing happens")
+		var cells: Array[Vector2i] = []
+		cells.assign(sim.clearing.cells().keys())
+		var coins := sim.trade.coins
+		if is_hired:
+			check(works.urgent.cost_of(cells) == 9 * EconomyConfig.URGENT_WAGE and works.urgent.hire(cells), "hired for the whole plot")
+			coins -= 9 * EconomyConfig.URGENT_WAGE
+		var again := _reopened(sim)
+		check(again.town.building_at(Vector2i(12, 31)).awaits_ground and again.clearing.cells().size() == 9, "still waiting after loading")
+		var ticks := 0
+		var most := 0
+		while home.awaits_ground and ticks < 3000:
+			sim.tick()
+			ticks += 1
+			most = maxi(most, crew.clearers_of(home))
+			if home.awaits_ground and home.labor_left < home.labor_total():
+				check(false, "nothing is built among the trees")
+				break
+		took.append(ticks)
+		check(ticks < 1500 and home.cells().all(func(cell: Vector2i) -> bool: return sim.world.terrain_at(cell) == WorldMap.Terrain.GRASS), "all felled in %d ticks by %d" % [ticks, most])
+		check(is_hired or most <= PlotWorks.MOST_HELPERS, "unasked, only a few leave what they do: %d" % most)
+		check(sim.trade.coins == coins and works.urgent.cells.is_empty(), "no other cost")
+		sim.tick()
+		check(sim.villagers.all(func(who: Villager) -> bool: return sim.simple.strollers.is_open(who.cell())), "nobody is left inside the house")
+		for i in 900:
+			sim.tick()
+		check(home.is_done() and sim.villagers.size() > EconomyConfig.START_PEOPLE, "then it is built and lived in")
+		if is_hired:
+			# ย้ายหนีก่อนตัดเสร็จ ได้ค่าจ้างคืน ต้นไม้อยู่ที่เดิม
+			sim.trade.coins = 1000
+			town.stock.set_amounts({Goods.Kind.WOOD: 50, Goods.Kind.STONE: 50})
+			var second := sim.build(BuildingTypes.HOMESTEAD, Vector2i(8, 40))
+			cells.assign(sim.clearing.cells().keys())
+			coins = sim.trade.coins
+			check(works.urgent.hire(cells) and sim.trade.coins < coins, "hired again")
+			check(sim.move_plot(second, Vector2i(30, 40)) and not second.awaits_ground, "moved to open ground")
+			sim.tick()
+			check(sim.trade.coins == coins and sim.world.terrain_at(Vector2i(9, 41)) == WorldMap.Terrain.FOREST, "the wage comes back and the trees stay")
+	# กลางป่าทึบ ไม่มีช่องว่างติดเลย คนแทรกเข้าไปตัดได้ ต้นไม้รอบๆ อยู่ครบ
+	var deep := _working_town()
+	deep.simple.start_town()
+	deep.trade.coins = 1000
+	check(deep.move_plot(deep.town.meeting_hall(), Vector2i(34, 30)), "the hall stands outside the wood")
+	for who in deep.villagers:
+		who.position = Vector2(36, 39)
+		who.path.clear()
+	for cell in Town.cells_in(Rect2i(8, 8, 22, 48)):
+		if deep.town.building_at(cell) == null:
+			deep.world.set_terrain(cell, WorldMap.Terrain.FOREST)
+	var lodge := deep.build(BuildingTypes.HOMESTEAD, Vector2i(18, 40))
+	var around := Town.cells_in(lodge.footprint().grow(2)).filter(func(cell: Vector2i) -> bool: return not lodge.footprint().has_point(cell))
+	var waited := 0
+	while lodge.awaits_ground and waited < 3000:
+		deep.tick()
+		waited += 1
+	check(waited < 1800, "deep in the wood it is reached too: %d ticks" % waited)
+	check(around.all(deep.town.can_clear), "the trees around it stay")
+	for i in 600:
+		deep.tick()
+	check(lodge.is_done() and deep.villagers.all(func(who: Villager) -> bool: return deep.simple.strollers.is_open(who.cell())), "built, and everyone found the way out")
+	check(took[1] * 1.3 < took[0], "hiring is clearly faster: %s" % [took])
+
+
 ## เร่งเวลา (T170): หยุด ปกติ 2 เท่า 4 เท่า มุมซ้ายบน เห็นทุกปุ่มและบอกเมื่อไม่ปกติ
 func test_time_can_be_stopped_and_hurried() -> void:
 	var bar := SpeedBar.new()
@@ -11716,7 +11797,15 @@ func test_plots_can_be_moved() -> void:
 	for i in 5:
 		sim.tick()
 	check(sim.villagers.size() == 4 and family.all(func(who: Villager) -> bool: return PlotCrew.is_busy(who) or who.position.distance_to(home.middle()) < 14.0), "the family goes with the house")
-	check(sim.move_plot(camp, Vector2i(10, 20)) and sim.world.terrain_at(Vector2i(11, 21)) != WorldMap.Terrain.FOREST and sim.simple.works.crew.workers_of(camp) == workers, "a camp moves into the wood with its workers")
+	check(sim.move_plot(camp, Vector2i(10, 20)) and camp.awaits_ground and not camp.is_open() and sim.world.terrain_at(Vector2i(11, 21)) == WorldMap.Terrain.FOREST, "a camp moved into the wood waits for the trees to be cut")
+	check(town.check_improve(camp) == Town.ImproveError.BUSY, "no upgrade meanwhile")
+	for i in 1500:
+		if not camp.awaits_ground:
+			break
+		sim.tick()
+	for i in 30:
+		sim.tick()
+	check(camp.is_open() and sim.simple.works.crew.workers_of(camp).size() == 2, "then it is in use again, with workers")
 	check(town.improve(camp) and sim.move_plot(camp, Vector2i(16, 20)) and camp.is_rising and camp.tier == 0, "even while it grows")
 	var again := _reopened(sim)
 	check(again.town.building_at(Vector2i(45, 51)).id == home.id and again.town.building_at(Vector2i(17, 21)).is_rising, "and it is saved")

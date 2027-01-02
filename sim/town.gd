@@ -517,12 +517,23 @@ func is_wooded_cell(cell: Vector2i) -> bool:
 	return _wooded.has(cell)
 
 
+func has_wooded() -> bool:
+	return not _wooded.is_empty()
+
+
 func wooded_cells() -> Array[Vector2i]:
 	return _wooded.keys()
 
 
 func _find_wooded() -> void:
 	_wooded.clear()
+	if is_simple:
+		for plot: Building in buildings.values():
+			plot.awaits_ground = plot.type in BuildingTypes.PLOTS and plot.cells().any(can_clear)
+			if plot.awaits_ground:
+				for cell in plot.cells():
+					_wooded[cell] = true
+		return
 	for site in _sites:
 		var cells := _ground_of(site)
 		# บ้านในย่านและหลังที่กำลังต่อเติม ถนนข้างๆ ไม่ได้ขวาง
@@ -543,7 +554,7 @@ func _is_tree(cell: Vector2i) -> bool:
 ## ต้นไม้หรือหินในไซต์หายไปหนึ่งช่อง โล่งครบแล้วเริ่มสร้างได้
 func tree_felled(cell: Vector2i) -> void:
 	var site := _rampart if is_gateway(cell) else building_at(cell)
-	if site and _wooded.has(cell) and not _ground_of(site).any(needs_clearing):
+	if site and _wooded.has(cell) and not (site.cells().any(can_clear) if is_simple else _ground_of(site).any(needs_clearing)):
 		_after_change(false)
 
 
@@ -778,15 +789,15 @@ func place_building(type: StringName, origin: Vector2i, turned := -1, labor := 0
 	return _raise(building, building.cells(), labor)
 
 
-## แปลงของ SimpleTown จ่ายตอนวางแล้วรอสร้าง ไม่มี works คือเสร็จทันที ต้นไม้กับหินตรงนั้นหายไปเลย คืน null ถ้าวางไม่ได้
+## แปลงของ SimpleTown จ่ายตอนวางแล้วรอคนมาตัดต้นไม้กับหินออก (Building.awaits_ground) แล้วจึงสร้าง ไม่มี works คือทุกอย่างหายไปและเสร็จทันที คืน null ถ้าวางไม่ได้
 func place_plot(type: StringName, origin: Vector2i, turned := -1) -> Building:
 	var plot := plan_building(type, origin, turned)
 	if check_free(plot) != BuildError.OK:
 		return null
 	for cell in plot.cells():
 		_waiting.erase(cell)
-	_clear_ground(plot.cells())
 	if works == null:
+		_clear_ground(plot.cells())
 		return _raise(plot, plot.cells(), 0.0)
 	works.pay(plot, works.price_of(type))
 	return _raise(plot, plot.cells(), plot.labor_total())
@@ -824,7 +835,7 @@ func check_plot_move(plot: Building, plan: Building) -> BuildError:
 	return BuildError.OK
 
 
-## ย้ายฟรีและทันที งานที่สร้างไปแล้ว เลเวล และของที่จ่ายไปอยู่ครบ คืน false ถ้าไม่ได้ย้าย
+## ย้ายฟรีและทันที ย้ายไปทับต้นไม้หรือหินก็รอคนมาตัดก่อนเหมือนวางใหม่ งานที่สร้างไปแล้ว เลเวล และของที่จ่ายไปอยู่ครบ คืน false ถ้าไม่ได้ย้าย
 func move_plot(plot: Building, origin: Vector2i, turned := -1) -> bool:
 	var plan := plan_move(plot, origin, turned)
 	if check_plot_move(plot, plan) != BuildError.OK or plan.origin == plot.origin and plan.facing == plot.facing:
@@ -836,7 +847,8 @@ func move_plot(plot: Building, origin: Vector2i, turned := -1) -> bool:
 	plot.facing = plan.facing
 	for cell in plot.cells():
 		_waiting.erase(cell)
-	_clear_ground(plot.cells())
+	if works == null:
+		_clear_ground(plot.cells())
 	buildings[plot.id] = plot
 	_claim(plot)
 	_after_change()
@@ -847,7 +859,7 @@ func move_plot(plot: Building, origin: Vector2i, turned := -1) -> bool:
 func check_improve(plot: Building) -> ImproveError:
 	if plot == null or not buildings.has(plot.id) or not BuildingTypes.PLOT_TIERS.has(plot.type):
 		return ImproveError.NOT_A_WORKPLACE
-	if not plot.is_done():
+	if not plot.is_done() or plot.awaits_ground:
 		return ImproveError.BUSY
 	if plot.tier >= BuildingTypes.PLOT_TIERS[plot.type]:
 		return ImproveError.FINISHED

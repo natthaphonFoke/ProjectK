@@ -753,7 +753,7 @@ func _move_hint() -> String:
 
 func _gone_text() -> PackedStringArray:
 	var gone := planned_building().cells().filter(town.can_clear).size() if can_place() else 0
-	return PackedStringArray(["ต้นไม้และหิน %d ช่องตรงนี้จะหายไป" % gone] if gone > 0 else [])
+	return PackedStringArray([("มีต้นไม้และหิน %d ช่อง คนว่างจะมาตัดก่อนสร้าง" if town.works else "ต้นไม้และหิน %d ช่องตรงนี้จะหายไป") % gone] if gone > 0 else [])
 
 
 ## ต้นไม้หรือหินที่คนงานจะเดินไปถึงถ้าวางโรงตรงนี้ นับใหม่เมื่อเมาส์ย้ายช่อง
@@ -767,7 +767,7 @@ func _supply_text() -> String:
 	return "มี%sในระยะ %d ช่อง" % [thing, _supply] if _supply else "แถวนี้ไม่มี%sให้คนงาน" % thing
 
 
-## ช่องที่วางไม่ได้เป็นแผ่นแดง และกรอบบนต้นไม้ที่จะหายไป ตัวบ้านเห็นเป็นของจริงแบบจาง (HomesteadModel)
+## ช่องที่วางไม่ได้เป็นแผ่นแดง และกรอบบนต้นไม้ที่ต้องตัดก่อน ตัวบ้านเห็นเป็นของจริงแบบจาง (HomesteadModel)
 func _plot_marks() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if is_on_last():

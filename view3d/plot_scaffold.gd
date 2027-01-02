@@ -10,6 +10,11 @@ const SPACING := 1.7
 const STOREY := 1.08
 const POST := 0.10
 const RAIL := 0.07
+## หลักรอบแปลงที่รอตัดต้นไม้: สูง เชือกหนา ห่างขอบแปลงเข้ามา และห่างกันไม่เกินกี่ช่อง
+const STAKE := 0.95
+const ROPE := 0.05
+const STAKE_IN := 0.06
+const STAKE_EVERY := 1.5
 ## เสาฝังลงพื้นเผื่อแปลงอยู่บนเนิน
 const ROOT := 0.5
 ## ช่องสีใน house.gdshader: ไม้เสา และแผ่นไม้
@@ -68,6 +73,25 @@ static func _build(wide: float, deep: float, high: float) -> ArrayMesh:
 	for rung in floori(climb / 0.27):
 		var at := foot + Vector3.UP * (0.2 + rung * 0.27)
 		_beam(tool, at + Vector3.LEFT * 0.19, at + Vector3.RIGHT * 0.19, 0.04, 0.04, PLANK, 1.1)
+	return tool.commit()
+
+
+## หลักไม้ขึงเชือกรอบแปลงที่ยังมีต้นไม้ขวาง (T171) ปักตามความสูงของพื้น place คือที่ตั้งของแปลง
+static func stakes_of(building: Building, place: Vector3) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rect := building.footprint()
+	var near := Vector2(rect.position) - Vector2.ONE * (0.5 - STAKE_IN)
+	var far := Vector2(rect.end) - Vector2.ONE * (0.5 + STAKE_IN)
+	var corners: Array[Vector2] = [near, Vector2(far.x, near.y), far, Vector2(near.x, far.y)]
+	for side in corners.size():
+		var to := corners[(side + 1) % corners.size()]
+		var bays := maxi(ceili(corners[side].distance_to(to) / STAKE_EVERY), 1)
+		for i in bays:
+			var foot := Grid3D.stand(corners[side].lerp(to, float(i) / bays)) - place
+			var next := Grid3D.stand(corners[side].lerp(to, float(i + 1) / bays)) - place
+			_beam(tool, foot + Vector3.DOWN * ROOT, foot + Vector3.UP * STAKE, POST, POST, WOOD, 1.0)
+			_beam(tool, foot + Vector3.UP * (STAKE - 0.14), next + Vector3.UP * (STAKE - 0.14), ROPE, ROPE, PLANK, 1.35)
 	return tool.commit()
 
 

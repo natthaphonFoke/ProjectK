@@ -50,6 +50,10 @@ func _find() -> void:
 	_cells.clear()
 	for cell in _sim.town.waiting_roads():
 		_cells[cell] = true
+	# ใต้แปลงของ SimpleTown ที่รอสร้าง (T171)
+	for cell in _sim.town.wooded_cells():
+		if _sim.town.can_clear(cell):
+			_cells[cell] = true
 	if not enabled:
 		return
 	for cell in _sim.town.quarter.cells() + _sim.works.cells():

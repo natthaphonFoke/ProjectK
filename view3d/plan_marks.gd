@@ -64,7 +64,7 @@ static func _put(pill: PanelContainer, camera: Camera3D, spot: Vector3) -> void:
 
 func _refresh() -> void:
 	_until_refresh = REFRESH_SECONDS
-	_sites = _sim.town.sites().filter(func(site: Building) -> bool: return not site.in_quarter)
+	_sites = _sim.town.sites().filter(func(site: Building) -> bool: return not site.in_quarter and not site.awaits_ground)
 	_spots.clear()
 	for i in _sites.size():
 		if _pills.size() <= i:

@@ -161,7 +161,7 @@ func _refresh() -> void:
 	var works := _sim.town.works
 	var error := _sim.town.check_improve(plot)
 	var pictures := pictures_of(plot)
-	var can_grow := error not in [Town.ImproveError.FINISHED, Town.ImproveError.NOT_A_WORKPLACE] and (plot.is_done() or plot.is_rising)
+	var can_grow := error not in [Town.ImproveError.FINISHED, Town.ImproveError.NOT_A_WORKPLACE] and (plot.is_done() or plot.is_rising) and not plot.awaits_ground
 	_title.text = _sim.town.name_of(plot)
 	# ไม่มีเลเวลถัดไปแล้วเห็นแต่ภาพของตอนนี้
 	for i in 2:
@@ -239,8 +239,8 @@ func _list_people() -> void:
 ## กำลังสร้างถึงไหน หรือใครทำงานอยู่และติดอะไร
 func _state_text() -> String:
 	var works := _sim.town.works
-	if works and not plot.is_done():
-		var after := "" if plot.type != BuildingTypes.HOMESTEAD else "\nเสร็จแล้วอยู่ได้ %d คน" % Strollers.places_at(plot.tier + 1) if plot.is_rising else "\nเสร็จแล้วจะมีคนย้ายเข้ามา %d คน" % Strollers.PER_HOME
+	if works and (plot.awaits_ground or not plot.is_done()):
+		var after := "" if plot.is_done() else "" if plot.type != BuildingTypes.HOMESTEAD else "\nเสร็จแล้วอยู่ได้ %d คน" % Strollers.places_at(plot.tier + 1) if plot.is_rising else "\nเสร็จแล้วจะมีคนย้ายเข้ามา %d คน" % Strollers.PER_HOME
 		return building_text(works, plot) + after
 	if plot.type == BuildingTypes.HOMESTEAD:
 		return "คนในบ้าน %d/%d" % [people().size(), Strollers.places_at(plot.tier)]
@@ -264,6 +264,9 @@ func _store_text() -> String:
 
 
 static func building_text(works: PlotWorks, site: Building) -> String:
+	if site.awaits_ground:
+		var cutting := works.crew.clearers_of(site)
+		return "รอตัดต้นไม้และหินอีก %d ช่อง%s\n%s" % [works.crew.in_the_way_of(site), "" if site.is_done() else " แล้วจึงเริ่มสร้าง", "กำลังทำอยู่ %d คน" % cutting if cutting else "คนเดินเข้าไปไม่ถึง ทำทางหรือสะพานก่อน" if works.crew.is_out_of_reach(site) else "คนว่างจะมาทำ หรือกดป้ายจ้างด่วน"]
 	var helpers := works.crew.helpers_of(site)
 	return "%s %d%%  เหลือราว %d วินาที%s" % ["กำลังอัปเกรด" if site.is_rising else "กำลังก่อสร้าง", floori(site.progress() * 100.0), ceili(works.time_left(site)), "\nคนในเมืองมาช่วย %d คน" % helpers if helpers else ""]
 

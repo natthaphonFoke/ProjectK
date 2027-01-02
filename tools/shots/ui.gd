@@ -176,10 +176,38 @@ func _open(main: Node, page: String) -> void:
 		await _wait(20)
 	elif page in ["yards", "yards2", "stalls"]:
 		await _show_yards(main, page)
+	elif page in ["trees", "trees2"]:
+		await _show_trees(main, page)
 	elif page in ["plots", "plots_site", "slope"]:
 		await _show_plots(main, page)
 	elif page in ["home", "site", "move", "moved", "homes2", "rising"]:
 		await _show_home(main, page)
+
+
+## อาคารทับต้นไม้ (T171): trees เพิ่งวาง trees2 จ้างด่วนแล้วตัดไปส่วนหนึ่ง สั่งครั้งละหน้าเดียว
+func _show_trees(main: Node, page: String) -> void:
+	var sim: Simulation = main.sim
+	sim.simple.start_town()
+	for cell in Town.cells_in(Rect2i(20, 36, 14, 8)):
+		sim.world.set_terrain(cell, WorldMap.Terrain.ROCK if cell.x == 29 and cell.y > 39 else WorldMap.Terrain.FOREST)
+	sim.trade.coins = 2000
+	sim.town.stock.set_amounts({Goods.Kind.WOOD: 200, Goods.Kind.STONE: 200})
+	var home := sim.build(BuildingTypes.HOMESTEAD, Vector2i(22, 37), 0)
+	var camp := sim.build(BuildingTypes.LUMBER_CAMP, Vector2i(27, 37), 0)
+	if page == "trees2":
+		var cells: Array[Vector2i] = []
+		cells.assign(camp.cells().filter(sim.town.can_clear))
+		sim.simple.works.urgent.hire(cells)
+		for i in 900:
+			sim.tick()
+			if sim.simple.works.crew.in_the_way_of(camp) <= 7:
+				break
+		main._open_plot(camp)
+	var middle := (home.middle() + camp.middle()) / 2.0
+	main._world.camera.focus = Vector3(middle.x * 2.0, 0, middle.y * 2.0)
+	main._world.camera.distance = 24.0
+	main._world.camera.snap()
+	await _wait(60)
 
 
 ## คนในลาน (T169): yards โรงตัดไม้กับโรงหินเลเวล 1 yards2 เลเวล 2 stalls ตลาด สั่งครั้งละหน้าเดียว ทุกจุดมีคนยืน

@@ -18,6 +18,8 @@ const ROAD_CHANCE := 0.5
 const VISIT_CHANCE := 0.3
 ## เดินง่ายบนทาง
 const GRASS_COST := 1.6
+## แทรกผ่านป่าและกองหินได้เฉพาะคนที่ไปตัดต้นข้างในซึ่งไม่มีทางอื่น (T171) อ้อมได้ก็อ้อม
+const THICKET_COST := 6.0
 ## ตัวคนกว้างข้างละเท่านี้ (ช่อง) และดูทางลัดทีละเท่านี้
 const BODY := 0.3
 const LOOK_STEP := 0.25
@@ -124,7 +126,7 @@ static func is_workplace(building: Building) -> bool:
 func spot_of(cell: Vector2i) -> Vector2:
 	var town := _sim.town
 	var inside := town.building_at(cell)
-	if is_workplace(inside):
+	if is_workplace(inside) and not inside.awaits_ground:
 		var spot := Yards.spot_at(inside, cell)
 		if spot:
 			return spot.at
@@ -155,11 +157,20 @@ func is_open(cell: Vector2i) -> bool:
 	if not _sim.world.in_bounds(cell):
 		return false
 	var building := town.building_at(cell)
-	if building:
+	# ที่ก่อสร้างที่ยังมีต้นไม้ เดินเข้าไปตัดต้นข้างในได้
+	if building and not building.awaits_ground:
 		return is_workplace(building) and building.is_open() and sides_of(building).any(func(front: Vector2i) -> bool: return cell in gates_of(building, front))
 	if town.is_crossed(cell):
 		return true
 	return not _sim.world.is_barrier(cell) and _sim.world.terrain_at(cell) not in [WorldMap.Terrain.FOREST, WorldMap.Terrain.ROCK]
+
+
+## ช่องที่แทรกตัวผ่านได้ นับป่ากับหินด้วย
+func is_passable(cell: Vector2i) -> bool:
+	if is_open(cell):
+		return true
+	var building := _sim.town.building_at(cell) if _sim.world.in_bounds(cell) else null
+	return _sim.world.in_bounds(cell) and (building == null or building.awaits_ground) and _sim.town.can_clear(cell)
 
 
 func _homes() -> Array[Building]:
@@ -219,15 +230,17 @@ func _make_way() -> void:
 	for villager in _sim.villagers:
 		if is_in_yard(villager):
 			continue
-		if not is_open(villager.cell()):
+		if not is_passable(villager.cell()):
 			var cell := open_near(villager.cell(), 5)
+			if cell == Town.NOWHERE:
+				cell = open_near(villager.cell(), 5, is_passable)
 			if cell != Town.NOWHERE:
 				villager.position = spot_of(cell)
 				villager.previous_position = villager.position
 			villager.path.clear()
 		var from := villager.position
 		for step in villager.path:
-			if not _spot_in(step) and not _is_clear(from, spot_of(step)):
+			if not _spot_in(step) and not _is_clear(from, spot_of(step), is_passable if from.distance_to(step) < 1.6 else is_open):
 				villager.path.clear()
 				break
 			from = spot_of(step)
@@ -264,16 +277,16 @@ func free_spot(plot: Building, works: Array[Yards.Work], villager: Villager, is_
 	return (open[int(_sim.random_between(Vector2(0.0, open.size() - 0.01)))] as Yards.Spot).cell
 
 
-func open_near(cell: Vector2i, reach: int) -> Vector2i:
+func open_near(cell: Vector2i, reach: int, fits := is_open) -> Vector2i:
 	for ring in reach + 1:
 		for near in Town.cells_in(Rect2i(cell, Vector2i.ONE).grow(ring)):
-			if maxi(absi(near.x - cell.x), absi(near.y - cell.y)) == ring and is_open(near):
+			if maxi(absi(near.x - cell.x), absi(near.y - cell.y)) == ring and fits.call(near):
 				return near
 	return Town.NOWHERE
 
 
-## เดินไปช่องนี้ คืน false ถ้าไปไม่ถึง อยู่ตรงนั้นแล้วก็นับว่าถึง
-func walk_to(villager: Villager, goal: Vector2i) -> bool:
+## เดินไปช่องนี้ คืน false ถ้าไปไม่ถึง อยู่ตรงนั้นแล้วก็นับว่าถึง is_wading คือแทรกผ่านป่าไปได้
+func walk_to(villager: Villager, goal: Vector2i, is_wading := false) -> bool:
 	var from := villager.cell()
 	if goal != from and villager.is_walking() and not is_open(from) and is_in_yard(villager):
 		# ยังเดินไม่ถึงประตูหรือจุดยืนในลาน เดินให้ถึงก่อนแล้วค่อยเลี้ยว
@@ -283,7 +296,7 @@ func walk_to(villager: Villager, goal: Vector2i) -> bool:
 			on.push_front(next)
 		villager.path = on
 		return villager.is_walking()
-	villager.path = [] as Array[Vector2i] if goal == from else _way(from, goal)
+	villager.path = [] as Array[Vector2i] if goal == from else _way(from, goal, is_wading)
 	return goal == villager.cell() or villager.is_walking()
 
 
@@ -309,6 +322,12 @@ func _set_off(villager: Villager) -> void:
 	var goal := _pick_goal(Vector2i(home.middle().round()), _stood_on(villager))
 	if goal != Town.NOWHERE and goal != villager.cell():
 		villager.path = _way(villager.cell(), goal)
+	if villager.is_walking():
+		return
+	# ตัดไม้เสร็จแล้วอยู่ในที่โล่งที่ป่าล้อมไว้ แทรกกลับออกมาหน้าบ้าน
+	var door := gate_of(home) + FRONTS[home.facing]
+	if door != villager.cell() and is_open(door) and _way(villager.cell(), door).is_empty():
+		villager.path = _way(villager.cell(), door, true)
 
 
 ## จุดที่คนอื่นยืนอยู่หรือกำลังเดินไป จะได้ไม่ไปยืนซ้อนกัน
@@ -345,14 +364,14 @@ func _pick_goal(middle: Vector2i, taken: Dictionary[Vector2, bool]) -> Vector2i:
 
 
 ## ทางเดินไปช่องนี้ ว่างถ้าไปไม่ถึง อยู่ในลานก็ออกทางประตูของจุดนั้นก่อน ไปจุดในลานก็เข้าทางประตูของจุดนั้น
-func _way(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+func _way(from: Vector2i, to: Vector2i, is_wading := false) -> Array[Vector2i]:
 	var start := _spot_in(from)
 	var end := _spot_in(to)
 	var out := gates_of(_sim.town.building_at(from), start.front)[0] if start else from
 	var into := gates_of(_sim.town.building_at(to), end.front)[0] if end else to
 	var way: Array[Vector2i] = []
 	if out != into:
-		way = _way_outside(out, into)
+		way = _way_outside(out, into, is_wading)
 		if way.is_empty():
 			return way
 	if start:
@@ -362,8 +381,9 @@ func _way(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	return way
 
 
-## ทางเดินในกรอบรอบตัว เหลือเฉพาะจุดที่ต้องเลี้ยว ว่างถ้าไปไม่ถึง
-func _way_outside(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+## ทางเดินในกรอบรอบตัว เหลือเฉพาะจุดที่ต้องเลี้ยว ว่างถ้าไปไม่ถึง คนที่ยืนอยู่ในป่าแล้วแทรกออกมาได้เสมอ
+func _way_outside(from: Vector2i, to: Vector2i, is_wading := false) -> Array[Vector2i]:
+	is_wading = is_wading or not is_open(from)
 	var area := Rect2i(from, Vector2i.ONE).grow(REACH)
 	area = area.merge(Rect2i(to, Vector2i.ONE).grow(2))
 	var grid := AStarGrid2D.new()
@@ -372,7 +392,10 @@ func _way_outside(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	grid.update()
 	for cell in Town.cells_in(area):
 		if not is_open(cell):
-			grid.set_point_solid(cell)
+			if is_wading and is_passable(cell):
+				grid.set_point_weight_scale(cell, THICKET_COST)
+			else:
+				grid.set_point_solid(cell)
 		elif not _sim.town.has_road(cell):
 			grid.set_point_weight_scale(cell, GRASS_COST)
 	var turns: Array[Vector2i] = []
@@ -390,11 +413,11 @@ func _way_outside(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 	return turns
 
 
-func _is_clear(from: Vector2, to: Vector2) -> bool:
+func _is_clear(from: Vector2, to: Vector2, fits := is_open) -> bool:
 	var side := from.direction_to(to).orthogonal() * BODY
 	var steps := maxi(ceili(from.distance_to(to) / LOOK_STEP), 1)
 	for i in steps + 1:
 		var spot := from.lerp(to, float(i) / steps)
-		if not is_open(Vector2i((spot + side).round())) or not is_open(Vector2i((spot - side).round())):
+		if not fits.call(Vector2i((spot + side).round())) or not fits.call(Vector2i((spot - side).round())):
 			return false
 	return true

@@ -79,3 +79,4 @@
 | T166 | ป้ายต้นไม้ขวางทางกดจ้างด่วนได้ บอกค่าจ้าง แล้วเปลี่ยนเป็น "มา 3 คน" / "รอคนว่าง" | `view3d/clearing_marks.gd` `view/main.gd` |
 | T167 | หน้าต่างรับซื้อใหม่ (ออกใบสั่งซื้อ เช็คค้างจ่าย) แผงรายได้ร้านค้าในการ์ดตลาด แถบหยุดงาน วันที่บนแถบบน ยอดเช็คในรายชื่อชาวบ้าน ถ่ายภาพด้วยหน้า `buy` `market` `strike` | `view/procurement_panel.gd` `view/shop_revenue_panel.gd` `view/strike_banner.gd` `view/purse_bar.gd` `view/folk_panel.gd` `view/main.gd` |
 | T170 | ปุ่มหยุดและเร่งเวลา 2 และ 4 เท่ามุมซ้ายบน (ใช้ของเกมเต็มที่ปิดไว้) กลับมาปกติเองเมื่อเช็คครบกำหนดหรือหยุดงาน | `view/speed_bar.gd` `view/main.gd` `view/help_panel.gd` |
+| T171 | ป้ายจ้างด่วนใช้กับต้นไม้ใต้อาคารด้วย การ์ดบอกว่ารอตัดอีกกี่ช่อง มีหลักขึงเชือกรอบแปลง (หน้าถ่ายภาพ `trees` `trees2`) | `view3d/clearing_marks.gd` `view/plot_panel.gd` `view3d/plot_scaffold.gd` |

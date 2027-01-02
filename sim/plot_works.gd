@@ -44,7 +44,7 @@ var cheques: ChequeManager
 var orders: BuyOrders
 var shops: ShopLedger
 var market: MarketVisits
-## ทางที่ผู้เล่นจ้างให้รีบมาตัดต้นไม้ (T166)
+## ทางและที่ก่อสร้างที่ผู้เล่นจ้างให้รีบมาตัดต้นไม้ (T166, T171)
 var urgent: UrgentWork
 var _sim: Simulation
 var _until_rent := RENT_SECONDS
@@ -137,7 +137,8 @@ func pay(plot: Building, price: Price) -> void:
 
 ## คืนเงินและของของแปลงที่เพิ่งรื้อ
 func refund(plot: Building) -> void:
-	var part := REFUND if plot.is_open() else 1.0
+	# ไม่ใช้ is_open() ไม่อย่างนั้นย้ายบ้านที่เสร็จแล้วไปทับต้นไม้ก่อนรื้อจะได้คืนครบ
+	var part := REFUND if plot.is_done() or plot.is_rising else 1.0
 	var back: Dictionary[int, int] = {}
 	for kind in plot.paid:
 		back[kind] = floori(plot.paid[kind] * part)
@@ -181,7 +182,7 @@ func _speed(site: Building) -> float:
 func tick(delta: float) -> void:
 	var done: Array[Building] = []
 	for site in _sim.town.sites():
-		if site.type in BuildingTypes.PLOTS:
+		if site.type in BuildingTypes.PLOTS and not site.awaits_ground:
 			site.labor_left -= delta * _speed(site)
 			if site.is_done():
 				done.append(site)

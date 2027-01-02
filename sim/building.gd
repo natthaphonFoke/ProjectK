@@ -64,6 +64,8 @@ var is_rising := false
 var was_raised := false
 ## กำลังซ่อมส่วนที่พัง ยังใช้งานได้ระหว่างนั้น (Ramparts)
 var is_mending := false
+## แปลงนี้ยังมีต้นไม้หรือหินขวางอยู่ สร้างและใช้งานไม่ได้จนกว่าจะโล่ง (T171) Town คิดใหม่เองทุกครั้งที่เมืองเปลี่ยน ไม่ต้องบันทึก
+var awaits_ground := false
 ## ของและเหรียญที่จ่ายไปกับแปลงนี้ รื้อแล้วได้คืนบางส่วน (PlotWorks)
 var paid: Dictionary[int, int] = {}
 var paid_coins := 0
@@ -104,7 +106,7 @@ func scale() -> float:
 
 ## ใช้งานได้แล้ว บ้านที่กำลังต่อเติมคนยังอยู่ได้
 func is_open() -> bool:
-	return is_done() or kept > 0 or is_rising or is_mending
+	return not awaits_ground and (is_done() or kept > 0 or is_rising or is_mending)
 
 
 ## วางอิสระ size คือกว้างและลึกเมื่อมองจากหน้าบ้าน

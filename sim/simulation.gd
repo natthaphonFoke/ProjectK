@@ -1203,6 +1203,7 @@ func _on_terrain_changed(cell: Vector2i) -> void:
 			regrowth.note_cut(cell, simple.clock())
 		zones.drop_spent([cell] as Array[Vector2i])
 		clearing.forget()
+		town.tree_felled(cell)
 		town.open_waiting(cell)
 		simple.strollers.land_changed()
 		return

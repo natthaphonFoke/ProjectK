@@ -59,6 +59,8 @@ var _until_retry := 0.0
 var _blocked: Dictionary[Vector2i, bool] = {}
 var _spent: Dictionary[int, bool] = {}
 var _version := -1
+var _deep: Dictionary[Vector2i, bool] = {}
+var _is_deep_known := false
 
 
 func _init(sim: Simulation, buy_orders: BuyOrders, urgent_work: UrgentWork) -> void:
@@ -73,6 +75,7 @@ func forget() -> void:
 	_blocked.clear()
 	_spent.clear()
 	_missed.clear()
+	_is_deep_known = false
 
 
 func tick(delta: float) -> void:
@@ -123,7 +126,36 @@ func rushing_to(group: Array[Vector2i]) -> int:
 func urgent_trouble(group: Array[Vector2i]) -> String:
 	if _sim.villagers.is_empty():
 		return "ยังไม่มีชาวบ้าน"
-	return "เดินไปไม่ถึง" if _missed.keys().any(func(key: Vector3i) -> bool: return Vector2i(key.x, key.y) in group) else "รอคนว่าง"
+	return "เดินไปไม่ถึง" if not group.any(_can_stand_by) or _missed.keys().any(func(key: Vector3i) -> bool: return Vector2i(key.x, key.y) in group) else "รอคนว่าง"
+
+
+## มีที่ยืนข้างช่องนี้ ปกติตัดไล่จากริมเข้าไป ทั้งกลุ่มอยู่กลางป่าทึบจึงแทรกผ่านป่าเข้าไป (T171)
+func _can_stand_by(cell: Vector2i) -> bool:
+	var walkers := _sim.simple.strollers
+	return _sides_of(cell).any(walkers.is_open) or _deep_cells().has(cell) and _sides_of(cell).any(walkers.is_passable)
+
+
+## ช่องที่รอตัดในกลุ่มที่ไม่มีช่องไหนติดที่โล่งเลย
+func _deep_cells() -> Dictionary[Vector2i, bool]:
+	if _is_deep_known:
+		return _deep
+	_is_deep_known = true
+	_deep.clear()
+	var left: Dictionary[Vector2i, bool] = _sim.clearing.cells().duplicate()
+	while not left.is_empty():
+		var start: Vector2i = left.keys()[0]
+		var group: Array[Vector2i] = [start]
+		left.erase(start)
+		var head := 0
+		while head < group.size():
+			for near in Town.cells_in(Rect2i(group[head], Vector2i.ONE).grow(1)):
+				if left.erase(near):
+					group.append(near)
+			head += 1
+		if not group.any(func(cell: Vector2i) -> bool: return _sides_of(cell).any(_sim.simple.strollers.is_open)):
+			for cell in group:
+				_deep[cell] = true
+	return _deep
 
 
 func workers_of(plot: Building) -> Array[Villager]:
@@ -204,6 +236,9 @@ func doing(villager: Villager) -> String:
 		Villager.Task.GO_TO_WORK, Villager.Task.GATHER:
 			if _is_rushing(villager):
 				return "งานด่วน %s%s" % ["กำลังไป" if villager.is_walking() else "กำลัง", "ตัดไม้" if villager.work_kind == Goods.Kind.WOOD else "ขุดหิน"]
+			var waiting := _sim.town.building_at(villager.work_cell)
+			if waiting and waiting.awaits_ground:
+				return "%sเปิดที่สร้าง%s" % ["กำลังไป" if villager.is_walking() else "กำลัง", _sim.town.name_of(waiting)]
 			return "กำลังไปตัดไม้" if villager.work_kind == Goods.Kind.WOOD and villager.is_walking() else "กำลังตัดไม้" if villager.work_kind == Goods.Kind.WOOD else "กำลังไปขุดหิน" if villager.is_walking() else "กำลังขุดหิน"
 		Villager.Task.HAUL when villager.work_left > 0.0:
 			return "ถือ%s %d รอที่ว่าง" % [Goods.NAMES[villager.carried_kind], villager.carried]
@@ -270,10 +305,10 @@ func start(villager: Villager) -> bool:
 		return true
 	var plot: Building = _sim.town.buildings.get(villager.employer)
 	if is_maker(plot) and plot.is_open():
-		return _go_gather(villager, plot) or not orders.cheques.is_on_strike and _stays() and _go_in(villager, plot, YARD_WORK, TIDY_SECONDS)
+		return _go_gather(villager, plot) or _go_clear(villager) or not orders.cheques.is_on_strike and _stays() and _go_in(villager, plot, YARD_WORK, TIDY_SECONDS)
 	if is_employer(plot) and plot.is_open():
 		return _stays() and _go_in(villager, plot, [Yards.Work.SELL], SELL_SECONDS)
-	return _go_build(villager) or _go_zone(villager)
+	return _go_clear(villager) or _go_build(villager) or _go_zone(villager)
 
 
 func _stays() -> bool:
@@ -314,7 +349,7 @@ func act(villager: Villager, delta: float) -> bool:
 				_bring(villager)
 		Villager.Task.GO_TO_BUILD, Villager.Task.BUILD:
 			var site: Building = _sim.town.buildings.get(villager.work_building)
-			if site == null or site.is_done() or not site.footprint().grow(1).has_point(villager.cell()):
+			if site == null or site.is_done() or site.awaits_ground or not site.footprint().grow(1).has_point(villager.cell()):
 				villager.drop_task()
 			else:
 				villager.task = Villager.Task.BUILD
@@ -336,7 +371,12 @@ func _has(cell: Vector2i, kind: int) -> bool:
 
 ## ผู้เล่นเลิกพื้นที่นี้ระหว่างที่ไปเก็บของ ใบสั่งซื้อครบหรือถูกยกเลิก หรือหยุดงาน งานเร่งด่วนทำต่อจนเสร็จ
 func _is_called_off(villager: Villager) -> bool:
-	return not urgent.has(villager.work_cell) and (orders.wanted(villager.work_kind) == 0 or villager.work_building == 0 and not _sim.zones.has(villager.work_cell))
+	return not _is_in_the_way(villager.work_cell) and (orders.wanted(villager.work_kind) == 0 or villager.work_building == 0 and not _sim.zones.has(villager.work_cell))
+
+
+## จ้างด่วนไว้ หรืออยู่ใต้อาคารที่รอสร้าง ตัดหมดทั้งช่องในรอบเดียว
+func _is_in_the_way(cell: Vector2i) -> bool:
+	return urgent.has(cell) or _sim.town.is_wooded_cell(cell)
 
 
 static func _sides_of(cell: Vector2i) -> Array[Vector2i]:
@@ -364,7 +404,7 @@ func _go_gather(villager: Villager, plot: Building) -> bool:
 
 ## คืนเงินช่องที่ไม่ต้องทำแล้ว และเรียกคนว่างไปช่องที่ยังไม่มีใครไป
 func _tend_urgent(delta: float) -> void:
-	if urgent.cells.is_empty():
+	if urgent.cells.is_empty() and not _sim.town.has_wooded():
 		return
 	_until_retry -= delta
 	if _until_retry <= 0.0:
@@ -405,7 +445,7 @@ func _call_idle(most: int) -> void:
 
 func _urgent_open(taken: Dictionary[Vector2i, bool]) -> Array[Vector2i]:
 	return urgent.cells.keys().filter(func(cell: Vector2i) -> bool:
-		return not taken.has(cell) and (_has(cell, Goods.Kind.WOOD) or _has(cell, Goods.Kind.STONE)) and _sides_of(cell).any(_sim.simple.strollers.is_open))
+		return not taken.has(cell) and (_has(cell, Goods.Kind.WOOD) or _has(cell, Goods.Kind.STONE)) and _can_stand_by(cell))
 
 
 ## ไปช่องเร่งด่วนที่ใกล้ที่สุด ถือของอยู่ก็ไปต่อได้ถ้าเป็นของชนิดเดียวกัน
@@ -418,8 +458,42 @@ func _go_urgent(villager: Villager) -> bool:
 	return open.slice(0, TRIES).any(func(cell: Vector2i) -> bool: return _rush_to(villager, cell))
 
 
+## คนว่างไปตัดต้นไม้กับหินใต้อาคารที่รอสร้าง ไม่ต้องจ้างก็ไป แต่หลังละไม่เกิน MOST_HELPERS คน และเดินทำตามปกติ (T171)
+func _go_clear(villager: Villager) -> bool:
+	if not _sim.town.has_wooded():
+		return false
+	var taken := _taken(villager)
+	var open: Array[Vector2i] = []
+	for site: Building in _sim.town.buildings.values():
+		if site.awaits_ground and clearers_of(site, villager) < PlotWorks.MOST_HELPERS:
+			open.append_array(site.cells().filter(func(cell: Vector2i) -> bool:
+				return not taken.has(cell) and _sim.town.can_clear(cell) and not _missed.has(Vector3i(cell.x, cell.y, villager.id)) \
+					and (villager.carried == 0 or _has(cell, villager.carried_kind)) and _can_stand_by(cell)))
+	open.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return villager.position.distance_squared_to(a) < villager.position.distance_squared_to(b))
+	return open.slice(0, TRIES).any(func(cell: Vector2i) -> bool: return _rush_to(villager, cell))
+
+
+## กี่คนกำลังไปหรือกำลังตัดต้นไม้ใต้อาคารนี้ ไม่นับ but
+func clearers_of(site: Building, but: Villager = null) -> int:
+	return _sim.villagers.filter(func(who: Villager) -> bool:
+		return who != but and who.task in [Villager.Task.GO_TO_WORK, Villager.Task.GATHER] and _sim.town.building_at(who.work_cell) == site).size()
+
+
+## ไม่มีใครเดินไปถึงต้นไม้ใต้อาคารนี้
+func is_out_of_reach(site: Building) -> bool:
+	var cells: Array[Vector2i] = []
+	cells.assign(site.cells().filter(_sim.town.can_clear))
+	return not _sim.villagers.is_empty() and urgent_trouble(cells) == "เดินไปไม่ถึง"
+
+
+## ต้นไม้หรือหินใต้อาคารนี้เหลืออีกกี่ช่อง
+func in_the_way_of(site: Building) -> int:
+	return site.cells().filter(_sim.town.can_clear).size()
+
+
 func _rush_to(villager: Villager, cell: Vector2i) -> bool:
-	if not _walk_beside(villager, _sides_of(cell), _taken(villager)):
+	var taken := _taken(villager)
+	if not _walk_beside(villager, _sides_of(cell), taken) and not _walk_beside(villager, _sides_of(cell), taken, true):
 		_missed[Vector3i(cell.x, cell.y, villager.id)] = true
 		return false
 	var kind := Goods.Kind.WOOD if _has(cell, Goods.Kind.WOOD) else Goods.Kind.STONE
@@ -432,7 +506,7 @@ func _rush_to(villager: Villager, cell: Vector2i) -> bool:
 	return true
 
 
-## ตัดหมดทั้งช่องในรอบเดียว ได้ค่าจ้าง แล้วไปช่องถัดไปเลยโดยยังไม่ต้องกลับไปส่ง ของที่ไม่มีที่เก็บทิ้งไว้ตรงนั้น
+## ตัดหมดทั้งช่องในรอบเดียว ได้ค่าจ้างถ้าจ้างไว้ แล้วไปช่องถัดไปเลยโดยยังไม่ต้องกลับไปส่ง ของที่ไม่มีที่เก็บทิ้งไว้ตรงนั้น
 func _finish_urgent(villager: Villager) -> void:
 	var cell := villager.work_cell
 	var kind := villager.work_kind as Goods.Kind
@@ -447,7 +521,8 @@ func _finish_urgent(villager: Villager) -> void:
 	villager.work_left = 0.0
 	villager.work_building = 0
 	villager.drop_task()
-	_go_urgent(villager)
+	if not _go_urgent(villager):
+		_go_clear(villager)
 
 
 ## ออกเดินไปที่ต้นไม้หรือหินก้อนนี้ plot เป็น null เมื่อเก็บในพื้นที่ที่ผู้เล่นลาก
@@ -546,19 +621,20 @@ static func _ring(centre: Vector2i, ring: int) -> Array[Vector2i]:
 	return found
 
 
-## เดินไปช่องว่างที่ใกล้ที่สุดในกลุ่มนี้ คืน false ถ้าไปไม่ถึงสักช่อง
-func _walk_beside(villager: Villager, cells: Array[Vector2i], taken: Dictionary[Vector2i, bool]) -> bool:
+## เดินไปช่องว่างที่ใกล้ที่สุดในกลุ่มนี้ คืน false ถ้าไปไม่ถึงสักช่อง is_wading คือแทรกผ่านป่าไปได้
+func _walk_beside(villager: Villager, cells: Array[Vector2i], taken: Dictionary[Vector2i, bool], is_wading := false) -> bool:
 	var walkers := _sim.simple.strollers
-	var open := cells.filter(func(cell: Vector2i) -> bool: return not taken.has(cell) and walkers.is_open(cell) and _sim.town.building_at(cell) == null)
+	var fits := walkers.is_passable if is_wading else walkers.is_open
+	var open := cells.filter(func(cell: Vector2i) -> bool: return not taken.has(cell) and fits.call(cell) and (_sim.town.building_at(cell) == null or _sim.town.building_at(cell).awaits_ground))
 	open.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return villager.position.distance_squared_to(a) < villager.position.distance_squared_to(b))
 	for cell: Vector2i in open.slice(0, TRIES):
-		if walkers.walk_to(villager, cell):
+		if walkers.walk_to(villager, cell, is_wading):
 			return true
 	return false
 
 
 func _pick_up(villager: Villager) -> void:
-	if urgent.has(villager.work_cell):
+	if _is_in_the_way(villager.work_cell):
 		_finish_urgent(villager)
 		return
 	villager.carried_kind = villager.work_kind
@@ -622,7 +698,7 @@ func _go_build(villager: Villager) -> bool:
 	var nearest := BUILD_REACH
 	for other in _sim.town.sites():
 		var gap := other.middle().distance_to(villager.position)
-		if gap < nearest and _coming_to(other) < PlotWorks.MOST_HELPERS:
+		if gap < nearest and not other.awaits_ground and _coming_to(other) < PlotWorks.MOST_HELPERS:
 			nearest = gap
 			site = other
 	if site == null:

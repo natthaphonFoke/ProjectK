@@ -1472,7 +1472,7 @@ func _update_simple_info() -> void:
 				if sim.simple.works and PlotCrew.is_maker(building):
 					var trouble := sim.simple.works.crew.trouble_of(building)
 					info += "\n" + (trouble if trouble else "คนงาน %d คน" % sim.simple.works.crew.workers_of(building).size())
-			if sim.simple.works and not building.is_done():
+			if sim.simple.works and (building.awaits_ground or not building.is_done()):
 				info = "%s\n%s" % [sim.town.name_of(building), PlotPanel.building_text(sim.simple.works, building)]
 			elif building.type == BuildingTypes.HOMESTEAD and sim.simple.works:
 				var family := sim.villagers.filter(func(who: Villager) -> bool: return who.home == building.id)
@@ -1482,7 +1482,7 @@ func _update_simple_info() -> void:
 			elif building.type == BuildingTypes.MEETING_HALL and sim.simple.works:
 				info += "\nชาวบ้านขนไม้และหินตามใบสั่งซื้อมาเก็บที่นี่"
 			if building.type in BuildingTypes.PLOTS:
-				var can_grow: bool = building.is_done() and building.tier < BuildingTypes.PLOT_TIERS.get(building.type, 0)
+				var can_grow: bool = building.is_done() and not building.awaits_ground and building.tier < BuildingTypes.PLOT_TIERS.get(building.type, 0)
 				info += "\nคลิกเพื่อ%s" % ("อัปเกรดหรือย้าย" if can_grow else "ดูคนในบ้านหรือย้าย" if building.type == BuildingTypes.HOMESTEAD and building.is_done() else "รับซื้อของหรือย้าย" if building.type == BuildingTypes.MEETING_HALL else "รับรายได้หรือย้าย" if building.type == BuildingTypes.MARKET_SQUARE and building.is_done() else "ย้าย")
 			if building.type == BuildingTypes.COTTAGE:
 				var people := sim.villagers.filter(func(who: Villager) -> bool: return who.home == building.id).size()

@@ -34,6 +34,8 @@ var _front := Vector2i.ZERO
 var _turning: Array[Node3D] = []
 ## นั่งร้านและวัสดุของอาคารที่ยังสร้างไม่เสร็จ
 var _scaffold: MultiMeshInstance3D
+## หลักไม้ขึงเชือก ตอนยังรอตัดต้นไม้
+var _stakes: Node3D
 var _site_paint: Array[ShaderMaterial] = []
 var _site_height := 0.0
 var _roof := 0.0
@@ -65,7 +67,7 @@ func _init(target: Building) -> void:
 func refresh(tier := 0, site: HomeSite = null) -> void:
 	# แปลงบ้านและบ่อน้ำดูใหม่เมื่อหันหน้าใหม่ สร้างเสร็จ อัปเกรด หรือพื้นแถวนั้นเปลี่ยนเท่านั้น
 	if building.type in BuildingTypes.PLOTS:
-		var key := [building.yaw(), tier, building.size, building.is_done(), BuildingModels.spot_of(building, tier, site), 0 if Grid3D.relief == null else maxi(Grid3D.relief.age_at(building.origin), Grid3D.relief.age_at(building.footprint().end))]
+		var key := [building.yaw(), tier, building.size, building.is_done(), building.is_open(), BuildingModels.spot_of(building, tier, site), 0 if Grid3D.relief == null else maxi(Grid3D.relief.age_at(building.origin), Grid3D.relief.age_at(building.footprint().end))]
 		if _model and key == _plot_key:
 			return
 		_plot_key = key
@@ -210,8 +212,20 @@ func _set_up_site(rect: Rect2i) -> void:
 func show_clearing(is_waiting: bool) -> void:
 	if _scaffold:
 		_scaffold.scale.y = 0.2 if is_waiting else 1.0
-	if _model and not building.is_open():
-		_model.visible = not is_waiting
+	if _model:
+		_model.visible = not is_waiting or building.is_open()
+	if building.type not in BuildingTypes.PLOTS:
+		return
+	# แปลงของ SimpleTown (T171): หลักไม้ขึงเชือกรอบแปลง ยังไม่มีนั่งร้าน
+	if _scaffold:
+		_scaffold.visible = not is_waiting
+	if _stakes:
+		_stakes.queue_free()
+		_stakes = null
+		if not is_waiting and building.is_done():
+			rise()
+	if is_waiting:
+		_stakes = Look.scatter_mesh(self, PlotScaffold.stakes_of(building, position), [Transform3D.IDENTITY] as Array[Transform3D], [Color.WHITE] as Array[Color], BuildingModels.thing_material())
 
 
 func _show_progress() -> void:
