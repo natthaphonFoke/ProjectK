@@ -1,6 +1,6 @@
 class_name HomesteadModel
 extends RefCounted
-## แปลงบ้าน 3x3 ช่อง บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง (tools/blender/homestead.py) โรงตัดไม้และโรงหิน 4x4 ช่อง (lumber_camp.py, stone_yard.py เลเวล 2 works_level2.py) โกดัง 4x4 ช่อง (trial/plot_warehouse.py) บ้านเลเวล 2 (trial/plot_house1_lv2.py ถึง plot_house4_lv2.py) แต่ละหลังและของแต่ละชิ้นตั้งตามพื้นของตัวเอง
+## แปลงบ้าน 3x3 ช่อง บ่อน้ำกลางหมู่บ้าน 2x2 ช่อง (tools/blender/homestead.py) โรงตัดไม้และโรงหิน 4x4 ช่อง (lumber_camp.py, stone_yard.py เลเวล 2 works_level2.py) โกดัง 4x4 ช่อง (trial/plot_warehouse.py) ตลาดและศาลากลาง 6x6 ช่อง เหมืองแร่ 4x4 ช่อง (trial/plot_market_6x6.py, plot_town_hall_6x6.py, plot_ore_mine.py) บ้านเลเวล 2 (trial/plot_house1_lv2.py ถึง plot_house4_lv2.py) แต่ละหลังและของแต่ละชิ้นตั้งตามพื้นของตัวเอง
 ## ชื่อชิ้นในไฟล์: fence_ กับ ground_ ยกตามพื้นทั้งชิ้น จุดว่าง smoke ปากปล่องไฟ fire กองไฟ tree_<ชนิด> ต้นไม้ของเกม (NatureView)
 
 const FILES: Dictionary[StringName, Array] = {
@@ -9,6 +9,9 @@ const FILES: Dictionary[StringName, Array] = {
 	BuildingTypes.LUMBER_CAMP: ["lumber_camp_wide"],
 	BuildingTypes.STONE_YARD: ["stone_yard_wide"],
 	BuildingTypes.WAREHOUSE: ["warehouse"],
+	BuildingTypes.MARKET_SQUARE: ["market_6x6"],
+	BuildingTypes.MEETING_HALL: ["town_hall_6x6"],
+	BuildingTypes.ORE_MINE: ["ore_mine"],
 }
 ## เลเวล 2 และโรง 3x3 จากเซฟเก่าที่ยังขยายไม่ได้ (Town.widen_old_plots)
 ## บ้านเลเวล 2 จับคู่กับแบบเดิมที่หน้าตาใกล้กัน เรียงตาม Building.variant
@@ -18,12 +21,17 @@ const BETTER: Dictionary[StringName, Array] = {
 	BuildingTypes.STONE_YARD: ["stone_yard_2"],
 }
 const OLD: Dictionary[StringName, String] = {BuildingTypes.LUMBER_CAMP: "lumber_camp", BuildingTypes.STONE_YARD: "stone_yard"}
+## ตัวอาคารของแปลงที่ชิ้นใหญ่สุดไม่ใช่อาคาร เหมืองมีก้อนหินใหญ่กว่าโรง
+const BODIES: Dictionary[StringName, String] = {BuildingTypes.ORE_MINE: "mine_smithy_shed"}
 const ROOF := Color(0.6, 0.4, 0.35)
 ## หลังคาที่ต่างจากแปลงบ้าน ตามภาพที่เจ้าของส่ง: ไม้ทาเขียวเก่า และแผ่นไม้เปลือย (ห้ามดูเป็นกระเบื้อง)
 const ROOFS: Dictionary[StringName, Color] = {
 	BuildingTypes.LUMBER_CAMP: Color("3f7d5c"),
 	BuildingTypes.STONE_YARD: Color("6a5f42"),
 	BuildingTypes.WAREHOUSE: Color("5a8fb0"),
+	BuildingTypes.MARKET_SQUARE: Color("b05b3e"),
+	BuildingTypes.MEETING_HALL: Color("9e4738"),
+	BuildingTypes.ORE_MINE: Color("5a534c"),
 }
 ## เลเวล 2 ที่หลังคาเปลี่ยนวัสดุ โรงหินมุงแผ่นหินสีน้ำตาล (เจ้าของสั่ง สีฟ้าเก็บไว้ให้โกดัง) บ้านมุงหินชนวนเทาอมฟ้า
 const BETTER_ROOFS: Dictionary[StringName, Color] = {BuildingTypes.STONE_YARD: Color("6b4a35"), BuildingTypes.HOMESTEAD: Color("566775")}
@@ -119,6 +127,8 @@ static func body_of(building: Building) -> AABB:
 	for part: Part in parts_of(file_of(building)):
 		if part.mesh and not follows_ground(part):
 			var box := Transform3D(Basis.from_scale(part.scale), part.at) * part.mesh.get_aabb()
+			if BODIES.get(building.type, "") == part.name:
+				return box
 			if box.get_volume() > found.get_volume():
 				found = box
 	return found

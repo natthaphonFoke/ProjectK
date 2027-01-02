@@ -4,4 +4,4 @@
 cd "$(dirname "$0")/../.." || exit 1
 mkdir -p "$1"; SIZE=${3:-1600x900}
 OUT=$(realpath "$1") PAGES=$2 timeout 110 xvfb-run -a -s "-screen 0 ${SIZE}x24" godot --path . --audio-driver Dummy --rendering-driver opengl3 \
-	--fixed-fps 60 --resolution "$SIZE" --script res://tools/shots/ui.gd 2>&1 | grep -E "^shot|SCRIPT|at:.*gd:" | head -20
+	--fixed-fps 60 --resolution "$SIZE" --script res://tools/shots/ui.gd 2>&1 | grep -E "^shot|^steep|^ERROR cannot|SCRIPT|at:.*gd:" | head -20

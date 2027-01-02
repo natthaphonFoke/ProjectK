@@ -46,13 +46,19 @@ const LUMBER_CAMP := &"lumber_camp"
 const STONE_YARD := &"stone_yard"
 ## โกดังแบบแปลง 4x4 ช่อง (T152) คนละอันกับ STOREHOUSE ของเกมเต็ม
 const WAREHOUSE := &"warehouse"
-const PLOTS: Dictionary[StringName, String] = {HOMESTEAD: "บ้าน", VILLAGE_WELL: "บ่อน้ำ", LUMBER_CAMP: "โรงตัดไม้", STONE_YARD: "โรงหิน", WAREHOUSE: "โกดัง"}
+## ตลาดและศาลากลางแบบแปลง 6x6 ช่อง เหมืองแร่ 4x4 ช่อง (T163) คนละอันกับ TOWN_HALL และ MINE ของเกมเต็ม ยังไม่มีงานในเกม คนแวะเดินเล่นได้
+const MARKET_SQUARE := &"market_square"
+const MEETING_HALL := &"meeting_hall"
+const ORE_MINE := &"ore_mine"
+## แปลงที่มีทางเข้าทั้งสี่ทิศ
+const OPEN_PLOTS: Array[StringName] = [MARKET_SQUARE, MEETING_HALL]
+const PLOTS: Dictionary[StringName, String] = {HOMESTEAD: "บ้าน", VILLAGE_WELL: "บ่อน้ำ", LUMBER_CAMP: "โรงตัดไม้", STONE_YARD: "โรงหิน", WAREHOUSE: "โกดัง", MARKET_SQUARE: "ตลาด", MEETING_HALL: "ศาลากลาง", ORE_MINE: "เหมืองแร่"}
 ## โรงที่อัปเกรดได้ ถึง Building.tier เท่าไร (0 คือเลเวล 1) ตอนนี้ไม่ใช้ของ (Town.improve)
 const PLOT_TIERS: Dictionary[StringName, int] = {HOMESTEAD: 1, LUMBER_CAMP: 1, STONE_YARD: 1}
 ## ขนาดของโรงในเซฟก่อน T150 ถ้ารอบโรงไม่ว่างก็คงขนาดนี้ไว้
 const OLD_SIZES: Dictionary[StringName, int] = {LUMBER_CAMP: 3, STONE_YARD: 3}
 ## คำนับตอนบอกว่าจะรื้ออะไรบ้าง
-const PLOT_UNITS: Dictionary[StringName, String] = {HOMESTEAD: "หลัง", VILLAGE_WELL: "บ่อ", LUMBER_CAMP: "โรง", STONE_YARD: "โรง", WAREHOUSE: "หลัง"}
+const PLOT_UNITS: Dictionary[StringName, String] = {HOMESTEAD: "หลัง", VILLAGE_WELL: "บ่อ", LUMBER_CAMP: "โรง", STONE_YARD: "โรง", WAREHOUSE: "หลัง", MARKET_SQUARE: "แห่ง", MEETING_HALL: "หลัง", ORE_MINE: "แห่ง"}
 ## แปลงบ้านจัดไว้กี่แบบ เกมเลือกให้ไม่ซ้ำกับแปลงข้างๆ
 const HOMESTEAD_VARIANTS := 4
 
@@ -140,6 +146,9 @@ const SIZES: Dictionary[StringName, int] = {
 	LUMBER_CAMP: 4,
 	STONE_YARD: 4,
 	WAREHOUSE: 4,
+	MARKET_SQUARE: 6,
+	MEETING_HALL: 6,
+	ORE_MINE: 4,
 }
 
 ## ลำดับในเมนูก่อสร้าง ศาลากลางมีหลังเดียวและมีมาตั้งแต่เริ่มเกม
@@ -193,6 +202,9 @@ const COSTS: Dictionary[StringName, Dictionary] = {
 	LUMBER_CAMP: {},
 	STONE_YARD: {},
 	WAREHOUSE: {},
+	MARKET_SQUARE: {},
+	MEETING_HALL: {},
+	ORE_MINE: {},
 }
 ## แรงงานก่อสร้าง หน่วยเป็นวินาทีของหนึ่งคน
 const LABOR: Dictionary[StringName, float] = {
@@ -279,6 +291,9 @@ const HINTS: Dictionary[StringName, String] = {
 	LUMBER_CAMP: "คนในบ้านมาตัดไม้แถวนี้ไปเก็บ\nวางใกล้ป่า คนงานเดินไปตัดรอบโรง คลิกที่โรงเพื่ออัปเกรด กด R หมุนเองได้",
 	STONE_YARD: "คนในบ้านมาขุดก้อนหินเอาหิน\nวางใกล้ก้อนหิน คนงานเดินไปขุดรอบโรง คลิกที่โรงเพื่ออัปเกรด กด R หมุนเองได้",
 	WAREHOUSE: "เก็บไม้และหินได้มากขึ้น\nคนงานเอาของมาส่งที่นี่ได้ วางใกล้ป่าหรือหินจะขนใกล้ขึ้น กด R หมุนเองได้",
+	MARKET_SQUARE: "ลานตลาด เข้าได้ทั้ง 4 ทิศ\nชาวบ้านแวะมาเดินเล่น ตอนนี้ยังไม่มีการซื้อขาย กด R หมุนเองได้",
+	MEETING_HALL: "ศาลาใหญ่ เข้าได้ทั้ง 4 ทิศ\nชาวบ้านแวะมาเดินเล่น ตอนนี้ยังเป็นอาคารประดับเมือง กด R หมุนเองได้",
+	ORE_MINE: "ปากเหมืองกับโรงหลอม\nชาวบ้านแวะมาดูได้ ตอนนี้ยังไม่ผลิตแร่ กด R หมุนเองได้",
 	&"upgrade": "คลิกบ้านเพื่อทำให้งามขึ้น อยู่ได้เพิ่ม 2 คน มีความสุขขึ้น และจ่ายภาษีทุกเย็นถ้ามีเอลให้ใช้ ต้องมีโรงเตี๊ยมก่อน\nยุคเมืองยกระดับซ้ำเป็นคฤหาสน์ได้ ใช้เอลและผ้า จ่ายภาษีมากขึ้น",
 }
 ## จำนวนคนที่อยู่ได้

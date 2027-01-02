@@ -15,6 +15,9 @@ const PICTURES: Dictionary[StringName, Array] = {
 	BuildingTypes.LUMBER_CAMP: [&"card_lumber_camp", &"card_lumber_camp_2"],
 	BuildingTypes.STONE_YARD: [&"card_stone_yard", &"card_stone_yard_2"],
 	BuildingTypes.WAREHOUSE: [&"card_warehouse"],
+	BuildingTypes.MARKET_SQUARE: [&"card_market_square"],
+	BuildingTypes.MEETING_HALL: [&"card_meeting_hall"],
+	BuildingTypes.ORE_MINE: [&"card_ore_mine"],
 }
 const HOMES: Array[Array] = [[&"card_homestead_a", &"card_house2_lv2"], [&"card_homestead_b", &"card_house1_lv2"], [&"card_homestead_c", &"card_house3_lv2"], [&"card_homestead", &"card_house4_lv2"]]
 
@@ -219,10 +222,10 @@ func _state_text() -> String:
 		return building_text(works, plot) + after
 	if plot.type == BuildingTypes.HOMESTEAD:
 		return "คนในบ้าน %d/%d" % [people().size(), Strollers.places_at(plot.tier)]
-	if works == null or plot.type == BuildingTypes.VILLAGE_WELL:
-		return ""
-	if plot.type == BuildingTypes.WAREHOUSE:
+	if works and plot.type == BuildingTypes.WAREHOUSE:
 		return "เก็บได้ชนิดละ %d ทั้งเมือง\nไม้ %d   หิน %d" % [_sim.town.stock.capacity, _sim.town.stock.amount(Goods.Kind.WOOD), _sim.town.stock.amount(Goods.Kind.STONE)]
+	if works == null or not PlotCrew.is_maker(plot):
+		return ""
 	var trouble := works.crew.trouble_of(plot)
 	return "คนงาน %d/%d\n%s" % [works.crew.workers_of(plot).size(), PlotCrew.WORKERS[plot.tier], trouble if trouble else "กำลังหา%sเข้าคลัง" % Goods.NAMES[PlotCrew.MAKES[plot.type]]]
 

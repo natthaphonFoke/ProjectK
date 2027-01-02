@@ -1,10 +1,12 @@
 extends SceneTree
 ## ถ่ายหน้าจอเมนูของ SimpleTown ในเมืองตัวอย่างเล็กๆ ที่สร้างเสร็จแล้ว ใช้ตรวจงาน UI (วิธีใช้อยู่ใน docs/UI_GUIDE.md)
-## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,homes2,rising,help,save,settings,none,view45,view130 (ระยะกล้อง) POOR=1 (ของไม่พอ ดูเลขแดง)
+## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,homes2,rising,plots,plots_site,slope,help,save,settings,none,view45,view130 (ระยะกล้อง) POOR=1 (ของไม่พอ ดูเลขแดง)
 ## ขนาดจอสั่งด้วย --resolution 1280x720 ครั้งละไม่เกินสามหน้า รวมราว 35 วินาที
 
 const WINDOWS: Dictionary[String, String] = {"help": "UI/HelpPanel", "save": "UI/SaveMenu", "settings": "UI/SettingsPanel"}
 const LOT := Rect2i(20, 22, 26, 20)
+## ที่ของแปลงใหญ่ (หน้า plots)
+const NEW_LOT := Rect2i(18, 36, 26, 10)
 
 
 func _initialize() -> void:
@@ -29,10 +31,14 @@ func _town() -> Simulation:
 	sim.simple.clear_old_things()
 	# ปรับทั้งแผนที่ให้ระดับเดียวกัน ถมหน้าผาโดยไม่ปรับระดับแล้วพื้นเป็นหนามแหลม
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
+		if _env("PAGES", "") == "slope":
+			break
 		sim.world.set_level(cell, 0)
 		if sim.world.terrain_at(cell) in [WorldMap.Terrain.CLIFF, WorldMap.Terrain.SLOPE, WorldMap.Terrain.PEAK]:
 			sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
-	for cell in Town.cells_in(LOT):
+	for cell in Town.cells_in(LOT) + Town.cells_in(NEW_LOT):
+		if sim.world.terrain_at(cell) in [WorldMap.Terrain.CLIFF, WorldMap.Terrain.SLOPE, WorldMap.Terrain.PEAK]:
+			continue
 		sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
 	sim.town.place_road(Town.cells_in(Rect2i(22, 30, 20, 1)))
 	for i in 4:
@@ -98,8 +104,62 @@ func _open(main: Node, page: String) -> void:
 		main._world.camera.pitch = main._world.camera.PITCH_MIN if page.begins_with("low") else main._world.camera.HOME_PITCH
 		main._world.camera.snap()
 		await _wait(20)
+	elif page in ["plots", "plots_site", "slope"]:
+		await _show_plots(main, page)
 	elif page in ["home", "site", "move", "moved", "homes2", "rising"]:
 		await _show_home(main, page)
+
+
+## plots ตลาด ศาลากลาง เหมืองแร่ ที่สร้างเสร็จแล้ว plots_site ยังอยู่ในนั่งร้าน slope วางบนเนินของแผนที่จริง (สั่งหน้าเดียวเท่านั้น)
+func _show_plots(main: Node, page: String) -> void:
+	var sim: Simulation = main.sim
+	sim.trade.coins = 2000
+	var spots: Array[Vector2i] = [Vector2i(19, 37), Vector2i(25, 37), Vector2i(33, 37)]
+	var types: Array[StringName] = [BuildingTypes.ORE_MINE, BuildingTypes.MARKET_SQUARE, BuildingTypes.MEETING_HALL]
+	if page == "slope":
+		types.reverse()
+		spots = _steep_spots(sim, types)
+	else:
+		for road: Rect2i in [Rect2i(18, 36, 24, 1), Rect2i(25, 43, 15, 1), Rect2i(32, 37, 1, 6), Rect2i(24, 37, 1, 7), Rect2i(39, 37, 1, 6)]:
+			sim.town.place_road(Town.cells_in(road))
+	for i in types.size():
+		sim.town.stock.add(Goods.Kind.WOOD, 200)
+		sim.town.stock.add(Goods.Kind.STONE, 200)
+		var plot := sim.build(types[i], spots[i], 2 if page != "slope" else 0)
+		if plot == null:
+			print("ERROR cannot build ", types[i], spots[i])
+			continue
+		plot.labor_left *= 0.5 if page == "plots_site" else 0.0001
+	for i in 900 if page == "plots" else 20:
+		sim.tick()
+	var middle := Vector2(spots[0 if page == "slope" else 1]) + Vector2(3, 3)
+	main._world.camera.focus = Vector3(middle.x * 2.0, Grid3D.stand(middle).y, middle.y * 2.0)
+	main._world.camera.distance = 44.0 if page != "slope" else 24.0
+	main._world.camera.snap()
+	await _wait(60)
+	if page == "plots":
+		main._plot_panel.open(sim.town.building_at(spots[1]))
+
+
+## ที่ใกล้กลางเมืองที่พื้นต่างระดับมากที่สุดแต่ยังวางได้ ของสามแปลงไม่ทับกัน
+func _steep_spots(sim: Simulation, types: Array[StringName]) -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	var taken: Array[Rect2i] = []
+	for type in types:
+		var best := Vector2i.ZERO
+		var most := -1.0
+		for cell in Town.cells_in(Rect2i(20, 20, 26, 26)):
+			var plan := sim.town.plan_building(type, cell, 0)
+			if sim.town.room_for(plan) != Town.BuildError.OK or taken.any(func(area: Rect2i) -> bool: return area.grow(1).intersects(plan.footprint())):
+				continue
+			var heights: Array = plan.cells().map(func(at: Vector2i) -> float: return Grid3D.stand(Vector2(at)).y)
+			if heights.max() - heights.min() > most:
+				most = heights.max() - heights.min()
+				best = cell
+		print("steep ", type, best, " ", most)
+		found.append(best)
+		taken.append(Rect2i(best, Vector2i.ONE * BuildingTypes.SIZES[type]))
+	return found
 
 
 ## homes2 บ้านเลเวล 2 ครบทุกแบบ rising กำลังอัปเกรด home การ์ดบ้านที่มีคนอยู่ครบ site บ้านที่กำลังสร้าง move กำลังเลือกที่ใหม่ moved ย้ายไซต์กับบ้านไปแล้วทั้งคู่

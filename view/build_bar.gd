@@ -24,7 +24,7 @@ const DANGER := Color("d9574a")
 const DANGER_FILL := Color("fdeeec")
 const DANGER_EDGE := Color("e3968d")
 ## ป้ายมุมซ้ายบนของการ์ด
-const TAGS: Dictionary[StringName, String] = {BuildingTypes.HOMESTEAD: "ขนาด 3x3", BuildingTypes.VILLAGE_WELL: "ขนาด 2x2", BuildingTypes.LUMBER_CAMP: "ผลิตไม้", BuildingTypes.STONE_YARD: "ผลิตหิน", BuildingTypes.WAREHOUSE: "เก็บของ"}
+const TAGS: Dictionary[StringName, String] = {BuildingTypes.HOMESTEAD: "ขนาด 3x3", BuildingTypes.VILLAGE_WELL: "ขนาด 2x2", BuildingTypes.LUMBER_CAMP: "ผลิตไม้", BuildingTypes.STONE_YARD: "ผลิตหิน", BuildingTypes.WAREHOUSE: "เก็บของ", BuildingTypes.MARKET_SQUARE: "ขนาด 6x6", BuildingTypes.MEETING_HALL: "ขนาด 6x6", BuildingTypes.ORE_MINE: "ขนาด 4x4"}
 ## ที่ว่างข้างล่างสำหรับปุ่มใหญ่ (ModeBar)
 const ABOVE_BUTTON := 98.0
 ## หน้าที่เปิดครั้งแรก
@@ -43,8 +43,8 @@ const GROUPS: Array[Array] = [
 ]
 ## เมืองที่มีแค่บ้านกับทางเดิน (SimpleTown)
 const SIMPLE_GROUPS: Array[Array] = [["ทางเดิน", &"road", [BuildController.Tool.DEMOLISH]], ["บ้าน", &"homes", [BuildController.Tool.HOMES]]]
-## แปลงบ้าน บ่อน้ำ โรงตัดไม้ โรงหิน และโกดัง (SimpleTown.has_plots)
-const PLOT_GROUP: Array = ["บ้านและอาคาร", &"homestead", [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildController.Tool.DEMOLISH]]
+## แปลงบ้าน บ่อน้ำ โรงตัดไม้ โรงหิน โกดัง ตลาด ศาลากลาง และเหมืองแร่ (SimpleTown.has_plots)
+const PLOT_GROUP: Array = ["บ้านและอาคาร", &"homestead", [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildingTypes.MARKET_SQUARE, BuildingTypes.MEETING_HALL, BuildingTypes.ORE_MINE, BuildController.Tool.DEMOLISH]]
 const FRAME_HINT := "กดค้างแล้วลากเป็นกรอบ เห็นก่อนว่าได้บ้านกี่หลัง อยู่ได้กี่คน\nปล่อยเมาส์แล้วบ้านขึ้นเต็มกรอบทันที กด Shift ค้างแล้วลากเพื่อเอาบ้านออก"
 const FRAME_KEYS := "กดค้างแล้วลากเป็นกรอบ   Shift เอาบ้านออก"
 ## ชื่อสั้นใต้วงของแต่ละทาง

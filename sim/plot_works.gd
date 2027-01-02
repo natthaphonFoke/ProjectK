@@ -12,6 +12,9 @@ const PRICES: Dictionary[StringName, Array] = {
 	BuildingTypes.LUMBER_CAMP: [[20, 0, 50, 35.0], [40, 30, 120, 60.0]],
 	BuildingTypes.STONE_YARD: [[25, 0, 50, 35.0], [50, 20, 120, 60.0]],
 	BuildingTypes.WAREHOUSE: [[50, 25, 80, 50.0]],
+	BuildingTypes.MARKET_SQUARE: [[80, 40, 150, 70.0]],
+	BuildingTypes.MEETING_HALL: [[120, 80, 250, 90.0]],
+	BuildingTypes.ORE_MINE: [[60, 30, 120, 60.0]],
 }
 ## หลังแรกของสองอย่างนี้ไม่เก็บเงินและของเมื่อจ่ายไม่ไหว เมืองจึงไม่มีทางตัน
 const FIRST_IS_FREE: Array[StringName] = [BuildingTypes.HOMESTEAD, BuildingTypes.LUMBER_CAMP]

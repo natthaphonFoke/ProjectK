@@ -84,8 +84,10 @@ static func gate_of(plot: Building) -> Vector2i:
 	return gates_of(plot)[0]
 
 
-static func gates_of(plot: Building) -> Array[Vector2i]:
-	var front := FRONTS[plot.facing]
+## front คือด้านไหนของแปลง ไม่ใส่คือด้านหน้า
+static func gates_of(plot: Building, front := Vector2i.ZERO) -> Array[Vector2i]:
+	if front == Vector2i.ZERO:
+		front = FRONTS[plot.facing]
 	var across := Vector2(absi(front.y), absi(front.x)) * 0.5 * float(1 - plot.size % 2)
 	var middle := plot.middle() + Vector2(front) * (plot.size - 1) / 2.0
 	var found: Array[Vector2i] = [Vector2i((middle - across).round())]
@@ -94,8 +96,16 @@ static func gates_of(plot: Building) -> Array[Vector2i]:
 	return found
 
 
+## ด้านที่มีทางเข้า ตลาดกับศาลากลางเข้าได้ทุกด้าน
+static func sides_of(plot: Building) -> Array[Vector2i]:
+	if plot.type in BuildingTypes.OPEN_PLOTS:
+		return FRONTS
+	return [FRONTS[plot.facing]]
+
+
+## แปลงที่คนเดินเข้าประตูไปได้
 static func is_workplace(building: Building) -> bool:
-	return building != null and building.type in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE]
+	return building != null and building.type in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildingTypes.MARKET_SQUARE, BuildingTypes.MEETING_HALL, BuildingTypes.ORE_MINE]
 
 
 ## คนยืนตรงไหนของช่องนี้ ปกติคือกลางช่อง ที่ประตูกว้างสองช่องและหน้าประตูคือตรงกลางระหว่างสองช่อง จะได้ไม่ชนเสา
@@ -103,22 +113,26 @@ func spot_of(cell: Vector2i) -> Vector2:
 	var town := _sim.town
 	var inside := town.building_at(cell)
 	if is_workplace(inside):
-		return _between(inside, Vector2i.ZERO) if cell in gates_of(inside) else Vector2(cell)
+		for front in sides_of(inside):
+			if cell in gates_of(inside, front):
+				return _between(inside, front)
+		return Vector2(cell)
 	for front in FRONTS:
 		var plot := town.building_at(cell - front)
-		if is_workplace(plot) and FRONTS[plot.facing] == front and cell - front in gates_of(plot) and is_reachable(plot):
-			return _between(plot, front)
+		if is_workplace(plot) and front in sides_of(plot) and cell - front in gates_of(plot, front) and is_reachable(plot, front):
+			return _between(plot, front) + Vector2(front)
 	return Vector2(cell)
 
 
-static func _between(plot: Building, out: Vector2i) -> Vector2:
-	var gates := gates_of(plot)
-	return (Vector2(gates[0]) + Vector2(gates[-1])) / 2.0 + Vector2(out)
+static func _between(plot: Building, front: Vector2i) -> Vector2:
+	var gates := gates_of(plot, front)
+	return (Vector2(gates[0]) + Vector2(gates[-1])) / 2.0
 
 
 ## หน้าประตูว่างทั้งสองช่อง เดินเข้าตรงกลางได้
-func is_reachable(plot: Building) -> bool:
-	return gates_of(plot).all(func(gate: Vector2i) -> bool: return is_open(gate + FRONTS[plot.facing]))
+func is_reachable(plot: Building, front := Vector2i.ZERO) -> bool:
+	var out := front if front else FRONTS[plot.facing]
+	return gates_of(plot, out).all(func(gate: Vector2i) -> bool: return is_open(gate + out))
 
 
 func is_open(cell: Vector2i) -> bool:
@@ -127,7 +141,7 @@ func is_open(cell: Vector2i) -> bool:
 		return false
 	var building := town.building_at(cell)
 	if building:
-		return is_workplace(building) and building.is_open() and cell in gates_of(building)
+		return is_workplace(building) and building.is_open() and sides_of(building).any(func(front: Vector2i) -> bool: return cell in gates_of(building, front))
 	if town.is_crossed(cell):
 		return true
 	return not _sim.world.is_barrier(cell) and _sim.world.terrain_at(cell) not in [WorldMap.Terrain.FOREST, WorldMap.Terrain.ROCK]
@@ -250,8 +264,12 @@ func _pick_goal(middle: Vector2i, taken: Dictionary[Vector2, bool]) -> Vector2i:
 	var goals: Array[Vector2i] = []
 	if roll < VISIT_CHANCE:
 		for building: Building in _sim.town.buildings.values():
-			if is_workplace(building) and building.is_open() and around.has_point(gate_of(building)) and is_reachable(building):
-				goals.append(gate_of(building))
+			if not is_workplace(building) or not building.is_open():
+				continue
+			for front in sides_of(building):
+				var gate := gates_of(building, front)[0]
+				if around.has_point(gate) and is_reachable(building, front):
+					goals.append(gate)
 	elif roll < VISIT_CHANCE + ROAD_CHANCE:
 		goals = _sim.town.roads_in(around).filter(is_open)
 	goals = goals.filter(func(cell: Vector2i) -> bool: return not taken.has(spot_of(cell)))

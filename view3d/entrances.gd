@@ -13,7 +13,8 @@ const FAR := 3
 const LAP := 0.06
 
 var _town: Town
-var _made: Dictionary[int, RoadLine] = {}
+## คีย์คือ (เลขแปลง, ด้าน) ด้าน 0 คือหน้าแปลง
+var _made: Dictionary[Vector2i, RoadLine] = {}
 
 
 func _init(town: Town) -> void:
@@ -23,28 +24,31 @@ func _init(town: Town) -> void:
 ## ทางเข้าทุกเส้นตอนนี้ เส้นที่ไม่เปลี่ยนเป็นตัวเดิม
 func lines() -> Array[RoadLine]:
 	var found: Array[RoadLine] = []
-	var made: Dictionary[int, RoadLine] = {}
+	var made: Dictionary[Vector2i, RoadLine] = {}
 	for plot: Building in _town.buildings.values():
 		if plot.type not in BuildingTypes.PLOTS:
 			continue
-		var points := way_in(_town, plot)
-		if points.is_empty():
-			continue
-		var old: RoadLine = _made.get(plot.id)
-		made[plot.id] = old if old and old.points == points else RoadLine.of(points, Streets.Way.PATH, WIDTH)
-		found.append(made[plot.id])
+		for side in Strollers.sides_of(plot).size():
+			var points := way_in(_town, plot, side)
+			if points.is_empty():
+				continue
+			var key := Vector2i(plot.id, side)
+			var old: RoadLine = _made.get(key)
+			made[key] = old if old and old.points == points else RoadLine.of(points, Streets.Way.PATH, WIDTH)
+			found.append(made[key])
 	_made = made
 	return found
 
 
 func has(plot: Building) -> bool:
-	return _made.has(plot.id)
+	return range(Strollers.FRONTS.size()).any(func(side: int) -> bool: return _made.has(Vector2i(plot.id, side)))
 
 
-## แนวจากในแปลงออกไปถึงทางที่ใกล้ปากทางเข้าที่สุด ว่างถ้าหน้าแปลงไม่มีทางหรือมีของขวาง
-static func way_in(town: Town, plot: Building) -> PackedVector2Array:
-	var out := Vector2(0, 1).rotated(-plot.yaw())
-	var side := Vector2(1, 0).rotated(-plot.yaw())
+## แนวจากในแปลงออกไปถึงทางที่ใกล้ปากทางเข้าที่สุด ว่างถ้าหน้าแปลงไม่มีทางหรือมีของขวาง turn คือด้านที่เท่าไรนับจากหน้าแปลง
+static func way_in(town: Town, plot: Building, turn := 0) -> PackedVector2Array:
+	var yaw := plot.yaw() + turn * PI / 2.0
+	var out := Vector2(0, 1).rotated(-yaw)
+	var side := Vector2(1, 0).rotated(-yaw)
 	var half := plot.size / 2.0
 	var aside: float = MOUTHS.get(HomesteadModel.file_of(plot), 0.0)
 	var mouth := plot.middle() + out * half + side * aside / Grid3D.CELL

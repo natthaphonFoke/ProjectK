@@ -10715,7 +10715,8 @@ func test_people_stroll_around_their_homes() -> void:
 ## โรงตัดไม้และโรงหิน (T145, T146, T150): วางเหมือนแปลงบ้าน 4x4 ช่อง หันหาทาง อยู่ในเซฟ และรื้อได้ ยังไม่ผลิตอะไร
 func test_workplaces_are_placed_like_a_home() -> void:
 	SimpleTown.has_works = false
-	for type: StringName in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE]:
+	for type: StringName in [BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildingTypes.ORE_MINE, BuildingTypes.MARKET_SQUARE, BuildingTypes.MEETING_HALL]:
+		var wide: int = 6 if type in BuildingTypes.OPEN_PLOTS else 4
 		var sim := Simulation.new(Vector2i(64, 64), 3, true, true)
 		sim.go_simple()
 		sim.simple.clear_old_things()
@@ -10725,9 +10726,9 @@ func test_workplaces_are_placed_like_a_home() -> void:
 		sim.world.set_terrain(Vector2i(25, 25), WorldMap.Terrain.FOREST)
 		var held := town.stock.to_data()
 		var camp := sim.build(type, Vector2i(24, 24))
-		check(camp != null and camp.is_done() and camp.footprint() == Rect2i(24, 24, 4, 4) and town.name_of(camp) == BuildingTypes.PLOTS[type], "it stands at once, four cells wide")
+		check(camp != null and camp.is_done() and camp.footprint() == Rect2i(24, 24, wide, wide) and town.name_of(camp) == BuildingTypes.PLOTS[type], "it stands at once, as wide as its plot")
 		check(sim.world.terrain_at(Vector2i(25, 25)) == WorldMap.Terrain.GRASS and sim.build(BuildingTypes.HOMESTEAD, Vector2i(26, 24)) == null, "the tree is gone and nothing goes on top")
-		check(town.place_road(Town.cells_in(Rect2i(28, 25, 1, 1))) and camp.facing == 1, "it turns to the path")
+		check(town.place_road(Town.cells_in(Rect2i(24 + wide, 25, 1, 1))) and camp.facing == 1, "it turns to the path")
 		for i in 300:
 			sim.tick()
 		check(town.stock.to_data() == held and sim.villagers.is_empty(), "it costs and makes nothing yet")
@@ -10971,16 +10972,49 @@ func test_every_plot_has_a_way_in() -> void:
 	SimpleTown.has_works = true
 
 
+## ตลาดและศาลากลาง (T163): มีทางเข้าทุกด้านที่มีทาง คนเดินถึงประตูได้ทั้งสี่ด้าน และต้องจ่ายราคาของตัวเอง
+func test_open_plots_are_entered_from_every_side() -> void:
+	for type: StringName in BuildingTypes.OPEN_PLOTS:
+		SimpleTown.has_works = false
+		var sim := _working_town()
+		var town := sim.town
+		var plot := sim.build(type, Vector2i(30, 30), 0)
+		var entrances := Entrances.new(town)
+		for i in 4:
+			var side := Rect2i([Vector2i(30, 37), Vector2i(37, 30), Vector2i(30, 28), Vector2i(28, 30)][i], Vector2i(6, 1) if i % 2 == 0 else Vector2i(1, 6))
+			check(town.place_road(Town.cells_in(side)) and entrances.lines().size() == i + 1, "%s opens to road %d" % [type, i])
+		check(entrances.has(plot), "and remembers them")
+		var walkers := sim.simple.strollers
+		for front in Strollers.sides_of(plot):
+			var gates := Strollers.gates_of(plot, front)
+			check(gates.size() == 2 and walkers.is_reachable(plot, front) and gates.all(func(gate: Vector2i) -> bool: return town.building_at(gate) == plot and town.building_at(gate + front) == null and walkers.is_open(gate)), "a gate to walk through at %s" % front)
+			var inside := walkers.spot_of(gates[0])
+			check(inside == walkers.spot_of(gates[1]) and walkers.spot_of(gates[0] + front).is_equal_approx(inside + Vector2(front)), "straight through the middle")
+			check(not walkers._way(gates[0] + front * 2, gates[0]).is_empty(), "and it can be reached")
+		check(not walkers.is_open(Vector2i(32, 32)) and not walkers.is_open(Vector2i(30, 30)), "but not through the building or its corners")
+		SimpleTown.has_works = true
+	var mine := Building.new()
+	mine.type = BuildingTypes.ORE_MINE
+	check(Strollers.sides_of(mine).size() == 1, "the mine has one gate")
+	for type: StringName in BuildingTypes.PLOTS:
+		for tier in PlotWorks.PRICES[type].size():
+			var price := PlotWorks.full_price(type, tier)
+			check(price.goods.values().all(func(amount: int) -> bool: return amount <= PlotWorks.ROOM), "%s can be paid without a warehouse" % type)
+
+
 ## ภาพของงานก่อสร้าง: นั่งร้านล้อมตัวอาคารทุกแบบแล้วหายไปเมื่อเสร็จ แถบบนและป้ายในสมุดบอกราคาตรงกับที่จ่าย
 func test_scaffolds_stand_around_the_building() -> void:
 	var sim := _working_town()
-	sim.town.stock.set_amounts({Goods.Kind.WOOD: 200, Goods.Kind.STONE: 200})
-	sim.trade.coins = 1000
-	var x := 16
+	sim.trade.coins = 2000
+	var at := Vector2i(16, 24)
 	for type: StringName in BuildingTypes.PLOTS:
-		var plot := sim.build(type, Vector2i(x, 24), x % 4)
-		x += 5
+		sim.town.stock.set_amounts({Goods.Kind.WOOD: 200, Goods.Kind.STONE: 200})
+		if at.x + BuildingTypes.SIZES[type] > 48:
+			at = Vector2i(16, at.y + 8)
+		var plot := sim.build(type, at, at.x % 4)
+		at.x += BuildingTypes.SIZES[type] + 2
 		var body := HomesteadModel.body_of(plot)
+		check(type != BuildingTypes.ORE_MINE or body.get_center().x > 0.0, "around the smithy, not the rock")
 		var frame := PlotScaffold.mesh_of(body).get_aabb()
 		check(body.size.y > 0.5 and frame.size.x > body.size.x and frame.size.z > body.size.z and frame.size.x < body.size.x + 2.0 and frame.end.y < body.end.y + 1.0, "it goes around the %s and no further: %s %s" % [type, body, frame])
 		var view := BuildingView3D.new(plot)
@@ -11458,8 +11492,8 @@ func test_only_dirt_paths_are_on_the_menu() -> void:
 	check(bar.roads() == [0, 1, 2], "the full game keeps all three")
 	build.sim.go_simple()
 	check(not SimpleTown.has_boards and not SimpleTown.has_stones and bar.roads().map(func(i: int) -> int: return BuildController.ROADS[i][1]) == [Streets.Way.PATH], "only dirt here")
-	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[BuildController.Tool.DEMOLISH], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildController.Tool.DEMOLISH]], "then the new homes, the well, the lumber camp, the stone yard, the warehouse and taking away, and no old homes")
-	for picture: String in ["tile_homestead", "card_homestead", "card_village_well", "card_lumber_camp", "card_stone_yard", "card_lumber_camp_2", "card_stone_yard_2", "card_warehouse", "card_homestead_a", "card_homestead_b", "card_homestead_c", "card_house1_lv2", "card_house2_lv2", "card_house3_lv2", "card_house4_lv2"]:
+	check(BuildBar.simple_groups().map(func(group: Array) -> Array: return group[2]) == [[BuildController.Tool.DEMOLISH], [BuildingTypes.HOMESTEAD, BuildingTypes.VILLAGE_WELL, BuildingTypes.LUMBER_CAMP, BuildingTypes.STONE_YARD, BuildingTypes.WAREHOUSE, BuildingTypes.MARKET_SQUARE, BuildingTypes.MEETING_HALL, BuildingTypes.ORE_MINE, BuildController.Tool.DEMOLISH]], "then the new homes, the well, the workplaces, the market, the hall, the mine and taking away, and no old homes")
+	for picture: String in ["tile_homestead", "card_homestead", "card_village_well", "card_lumber_camp", "card_stone_yard", "card_lumber_camp_2", "card_stone_yard_2", "card_warehouse", "card_market_square", "card_meeting_hall", "card_ore_mine", "card_homestead_a", "card_homestead_b", "card_homestead_c", "card_house1_lv2", "card_house2_lv2", "card_house3_lv2", "card_house4_lv2"]:
 		check(ResourceLoader.exists("res://assets/ui/pictures/%s.png" % picture), "a picture for %s" % picture)
 	SimpleTown.has_boards = true
 	SimpleTown.has_stones = true
@@ -11484,7 +11518,7 @@ func test_the_book_shows_big_cards() -> void:
 	var bar := BuildBar.new()
 	bar.setup(build)
 	bar.show_group(1)
-	check(bar._members[1].size() == 6 and bar._members[1].all(func(item: BuildBar.Item) -> bool: return item is BuildBar.Card), "six big cards")
+	check(bar._members[1].size() == BuildingTypes.PLOTS.size() + 1 and bar._members[1].all(func(item: BuildBar.Item) -> bool: return item is BuildBar.Card), "a big card for every plot and one for taking away")
 	for card: BuildBar.Card in bar._members[1]:
 		check(card.tag.text != "" and card.name_label.text != "" and card.line.text != "", "%s says what it is" % card.name_label.text)
 		check(card.get_child(0).get_combined_minimum_size().y <= BuildBar.CARD.y - 12.0, "%s fits its card" % card.name_label.text)

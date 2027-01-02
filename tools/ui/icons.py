@@ -762,6 +762,24 @@ def _(c, name):
         model(part, (0, 0, 0), file='warehouse', scale=0.244, roof=(90, 143, 176), shutter=(95, 138, 128))
 
 
+# แปลงของ T163: ไฟล์ ย่อเท่าไร (6x6 ช่องเล็กกว่า 4x4) และสีหลังคา
+WIDE_PLOTS = {
+    'card_market_square': ('market_6x6', 0.163, (176, 91, 62), 'central_market_hall arch_north arch_south arch_east arch_west stall_nw stall_wl_n stall_wl_s stall_er_s table_l1 table_l2 table_r1 table_r2 umbrella_se umbrella_sw covered_wagon cargo_ne barrels_nw barrels_se notice_board bush_ne bush_se bush_sw ground_paving'),
+    'card_meeting_hall': ('town_hall_6x6', 0.163, (158, 71, 56), 'town_hall_pavilion corner_tree lamp_ne lamp_nw lamp_se lamp_sw notice_board supply_cart supply_crates water_trough bush_nw bush_se bush_sw ground_paving'),
+    'card_ore_mine': ('ore_mine', 0.244, (90, 83, 76), 'mine_tunnel mine_smithy_shed mine_gateway ore_crane minecart_a minecart_b ore_bin_coal ore_bin_copper ore_bin_iron ore_handcart pick_barrel anvil_stump timber_stack bush_a bush_b fence_back_l fence_back_r fence_front_l fence_front_r ground_tracks ground_rubble ground_paving'),
+}
+
+
+@icon(*WIDE_PLOTS, lift=FLAT * 0.6)
+def _(c, name):
+    file, scale, roof, parts = WIDE_PLOTS[name]
+    slab(c)
+    c.box((0.0, 0.0, 0), (1.84, 1.84, 0.010), DIRT, top=DIRT)
+    tufts(c, 260, [GRASS, GRASS_DARK, (154, 204, 92)], 0.10, 0.05, lambda x, y: max(abs(x), abs(y)) > 0.90)
+    for part in parts.split():
+        model(part, (0, 0, 0), file=file, scale=scale, roof=roof, shutter=(95, 138, 128))
+
+
 @icon('card_upgrade')
 def _(c, name):
     lawn(c, lambda x, y: max(abs(x), abs(y)) > 0.80, 260)
