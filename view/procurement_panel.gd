@@ -152,6 +152,7 @@ class ChequeRow:
 	extends HBoxContainer
 	var batch: ChequeBatch
 	var title := Kit.label("", 15)
+	var units := Kit.label("", 12, Kit.SOFT)
 	var detail := Kit.label("", 12, Kit.SOFT)
 	var money := HBoxContainer.new()
 	var badge := Kit.label("", 13)
@@ -166,10 +167,12 @@ class ChequeRow:
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		words.add_theme_constant_override(&"separation", -2)
 		add_child(words)
-		words.add_child(title)
-		detail.clip_text = true
-		detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		detail.mouse_filter = Control.MOUSE_FILTER_PASS
+		words.alignment = BoxContainer.ALIGNMENT_CENTER
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override(&"separation", 8)
+		top.add_child(title)
+		top.add_child(units)
+		words.add_child(top)
 		words.add_child(detail)
 		money.custom_minimum_size.x = MONEY
 		money.alignment = BoxContainer.ALIGNMENT_END
@@ -186,10 +189,9 @@ class ChequeRow:
 	func refresh(cheques: ChequeManager, purse: int) -> void:
 		var is_short := purse < batch.total_issued_copper
 		title.text = "เช็คค่า%s #%d" % [ResourceRegistry.name_of(batch.resource_id), batch.batch_id]
-		detail.text = "ส่งแล้ว %d หน่วย" % batch.units
-		if batch.redeemed_at_shops_copper > 0:
-			detail.text = "%d หน่วย จ่ายสดชาวบ้าน %s • เคลียร์เช็คร้านค้า %s" % [batch.units, Currency.text(batch.unspent()), Currency.text(batch.redeemed_at_shops_copper)]
-		detail.tooltip_text = detail.text
+		units.text = "ส่งแล้ว %d หน่วย" % batch.units
+		detail.visible = batch.redeemed_at_shops_copper > 0
+		detail.text = "• จ่ายสดชาวบ้าน %s\n• เคลียร์เช็คร้านค้า %s" % [Currency.text(batch.unspent()), Currency.text(batch.redeemed_at_shops_copper)]
 		Kit.fill_money(money, batch.total_issued_copper, 15, Kit.BAD if is_short else Kit.INK)
 		var left := cheques.days_left(batch)
 		badge.text = "เกินกำหนด!" if left < 0 else "วันสุดท้าย" if left == 0 else "เหลือ %d วัน" % left

@@ -92,11 +92,11 @@ func _refresh() -> void:
 	var money := works.treasury.total_copper
 	Kit.fill_money(_money, money, 16, StockBar.ON_WOOD[Kit.BAD if money < need else Kit.INK], true)
 	var shops := works.shops.total_pending()
-	StockBar._put(_coins.rest, "  ใช้ %s" % Currency.text(need) if need > 0 else "  ร้านค้ารอรับ %s" % Currency.text(shops) if shops > 0 else "  +%d/นาที" % roundi(works.income()))
+	StockBar._put(_coins.rest, "  ใช้ %s" % Currency.text(need) if need > 0 else "  รอรับ %s" % Currency.text(shops) if shops > 0 else "  +%d/นาที" % roundi(works.income()))
 	var owed := works.cheques.total_unpaid()
-	StockBar._put(_day.number, "วันที่ %d" % works.days.day)
-	_day.tooltip_text = "วันหนึ่งยาว %d นาที\n%s" % [roundi(EconomyConfig.DAY_SECONDS / 60.0), "เช็คค้างจ่าย %s ใบแรก%s" % [Currency.text(owed), "เกินกำหนดแล้ว" if works.cheques.is_on_strike else "ครบกำหนดวันที่ %d" % works.cheques.unpaid()[0].due_day] if owed else "ไม่มีเช็คค้างจ่าย"]
-	_coins.tooltip_text = "เงินเมือง %s\nค่าเช่าบ้านนาทีละ %s จากคนที่มีบ้านอยู่ ใช้รับซื้อของจากชาวบ้านและเป็นค่าก่อสร้าง\nกดเพื่อรับซื้อ" % [Currency.full_text(money), Currency.text(roundi(works.income()))]
+	StockBar._put(_day.number, "วัน %d" % works.days.day)
+	_day.tooltip_text = "วันที่ %d วันหนึ่งยาว %d นาที\n%s" % [works.days.day, roundi(EconomyConfig.DAY_SECONDS / 60.0), "เช็คค้างจ่าย %s ใบแรก%s" % [Currency.text(owed), "เกินกำหนดแล้ว" if works.cheques.is_on_strike else "ครบกำหนดวันที่ %d" % works.cheques.unpaid()[0].due_day] if owed else "ไม่มีเช็คค้างจ่าย"]
+	_coins.tooltip_text = "เงินเมือง %s\nค่าเช่าบ้านนาทีละ %s จากคนที่มีบ้านอยู่ ใช้จ่ายเช็คค่าไม้ค่าหินและเป็นค่าก่อสร้าง\n%sกดเพื่อรับซื้อ" % [Currency.full_text(money), Currency.text(roundi(works.income())), "รายได้ร้านค้ารอรับ %s คลิกที่ตลาดเพื่อรับเงิน\n" % Currency.text(shops) if shops > 0 else ""]
 	reset_size()
 
 

@@ -7,11 +7,13 @@
 |---|---|
 | สมุดก่อสร้าง และแถบเล็กตอนกำลังวาง | `view/build_bar.gd` |
 | ปุ่มใหญ่กลางล่าง และปุ่มวงกลมมุมซ้ายล่าง | `view/mode_bar.gd` |
-| แถบบน: คน ไม้ หิน เงินสามระดับ | `view/purse_bar.gd` |
-| หน้าต่างรับซื้อทรัพยากร (B) | `view/procurement_panel.gd` ตัวเลขมาจาก `sim/procurement.gd` |
+| แถบบน: คน ไม้ หิน เงินสามระดับ วันที่ | `view/purse_bar.gd` |
+| หน้าต่างรับซื้อทรัพยากร (B) | `view/procurement_panel.gd` ใบสั่งซื้อจาก `sim/buy_orders.gd` เช็คจาก `sim/cheque_manager.gd` ราคาจาก `sim/resource_registry.gd` |
+| แผงรายได้ร้านค้าในการ์ดตลาด (ใส่ในการ์ดร้านอื่นได้ เรียก `setup()` แล้ว `show_shop(str(id))`) | `view/shop_revenue_panel.gd` ข้อมูลจาก `sim/shop_ledger.gd` |
+| แถบแดงตอนชาวบ้านหยุดงาน | `view/strike_banner.gd` |
 | รายชื่อชาวบ้าน กระเป๋าเงิน ความถนัด (V) | `view/folk_panel.gd` |
 | ปรับขนาด ย่อเป็นวงกลม เรียงหน้าหลัง | `view/window_desk.gd` ผูกที่ `main._lay_desk()` การลากย้ายและจำที่อยู่ `view/window_grip.gd` |
-| ประกาศใต้แถบบน (ค้นพบความถนัด ของเต็ม) | `MessageLog.announce()` ใน `view/message_log.gd` ผูกที่ `main._watch_works()` |
+| ประกาศใต้แถบบน (ค้นพบความถนัด ใบสั่งครบ จ่ายเช็ค) | `MessageLog.announce()` ใน `view/message_log.gd` ผูกที่ `main._watch_works()` |
 | ป้ายจำนวนต้นไม้ที่ขวางทาง และปุ่มจ้างด่วน | `view3d/clearing_marks.gd` ค่าจ้าง `EconomyConfig.URGENT_WAGE` |
 | สีของพื้นที่ตัดไม้และขุดหิน | `BuildController.ZONE_COLORS` วาดที่ `World3DView._show_zones()` |
 | การ์ดโรงและโกดังที่คลิก ปุ่มอัปเกรด | `view/plot_panel.gd` |
@@ -74,3 +76,4 @@
 | T164 | หน้าต่างรับซื้อ รายชื่อชาวบ้าน เงินสามระดับ หมวด "เก็บไม้และหิน" สีพื้นที่ ประกาศใต้แถบบน เอาหน้าบันทึกออก (เหรียญสามสีย้อมจาก `coin.png` ด้วย `tools/ui/coins.py`) | `view/procurement_panel.gd` `view/folk_panel.gd` `view/purse_bar.gd` `view/town_menu.gd` `view/main.gd` |
 | T165 | หน้าต่างทุกบานปรับขนาดได้ ย่อเป็นวงกลมขาวลากได้ เปิดพร้อมกันได้ คลิกบานไหนมาหน้าสุด Esc ปิดทีละบาน | `view/window_desk.gd` `view/window_grip.gd` `view/main.gd` `view/build_bar.gd` |
 | T166 | ป้ายต้นไม้ขวางทางกดจ้างด่วนได้ บอกค่าจ้าง แล้วเปลี่ยนเป็น "มา 3 คน" / "รอคนว่าง" | `view3d/clearing_marks.gd` `view/main.gd` |
+| T167 | หน้าต่างรับซื้อใหม่ (ออกใบสั่งซื้อ เช็คค้างจ่าย) แผงรายได้ร้านค้าในการ์ดตลาด แถบหยุดงาน วันที่บนแถบบน ยอดเช็คในรายชื่อชาวบ้าน ถ่ายภาพด้วยหน้า `buy` `market` `strike` | `view/procurement_panel.gd` `view/shop_revenue_panel.gd` `view/strike_banner.gd` `view/purse_bar.gd` `view/folk_panel.gd` `view/main.gd` |

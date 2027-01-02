@@ -1,6 +1,6 @@
 extends SceneTree
 ## ถ่ายหน้าจอเมนูของ SimpleTown ในเมืองตัวอย่างเล็กๆ ที่สร้างเสร็จแล้ว ใช้ตรวจงาน UI (วิธีใช้อยู่ใน docs/UI_GUIDE.md)
-## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,homes2,rising,plots,plots_site,slope,buy,folk,hall,zone,help,town,settings,none,view45,view130 (ระยะกล้อง) POOR=1 (ของไม่พอ ดูเลขแดง)
+## OUT=โฟลเดอร์ PAGES=book2,book1,place,plot,home,site,move,moved,homes2,rising,plots,plots_site,slope,buy,folk,hall,market,strike,zone,help,town,settings,none,view45,view130 (ระยะกล้อง) POOR=1 (ของไม่พอ ดูเลขแดง)
 ## ขนาดจอสั่งด้วย --resolution 1280x720 ครั้งละไม่เกินสามหน้า รวมราว 35 วินาที
 
 const WINDOWS: Dictionary[String, String] = {"help": "UI/HelpPanel", "town": "UI/TownMenu", "settings": "UI/SettingsPanel"}
@@ -76,7 +76,7 @@ func _shoot() -> void:
 		await _wait(20)
 		RenderingServer.render_loop_enabled = true
 		# รูปหน้าคนวาดทีละรูปต่อเฟรม
-		await _wait(10 if main._plot_panel.visible or page in ["buy", "folk"] else 2)
+		await _wait(10 if main._plot_panel.visible or page in ["buy", "folk", "strike"] else 2)
 		root.get_texture().get_image().save_png("%s/%s.png" % [_env("OUT", "user://"), page])
 		RenderingServer.render_loop_enabled = false
 		print("shot ", page)
@@ -111,6 +111,22 @@ func _show_trade(main: Node, page: String) -> void:
 		main._folk_panel.show()
 	elif page == "hall":
 		main._plot_panel.open(sim.town.meeting_hall())
+	elif page == "market":
+		var market := sim.town.building_at(Vector2i(25, 37))
+		if market == null:
+			sim.trade.coins = 2000
+			sim.town.stock.set_amounts({Goods.Kind.WOOD: 200, Goods.Kind.STONE: 100})
+			market = sim.build(BuildingTypes.MARKET_SQUARE, Vector2i(25, 37), 2)
+			sim.town.finish(market)
+			sim.trade.coins = 400
+		for i in 4:
+			works.shops.pay_shop_or_trade(sim.villagers[i].id, 25, true, str(market.id))
+		main._plot_panel.open(market)
+	elif page == "strike":
+		works.shops.pay_shop_or_trade(sim.villagers[3].id, 15, true, "1")
+		for i in 4:
+			works.days.tick(EconomyConfig.DAY_SECONDS)
+		main._buy_panel.show()
 	elif page == "desk":
 		# หน้าต่างหลายบาน ปรับขนาดแล้ว และที่ย่อไว้ (T165)
 		var desk: WindowDesk = main._desk
@@ -146,7 +162,7 @@ func _open(main: Node, page: String) -> void:
 		(main.get_node(WINDOWS[page]) as Control).show()
 	elif page.begins_with("book") and page != "book3":
 		main._build_bar.show_group(int(page.trim_prefix("book")) - 1)
-	elif page in ["buy", "folk", "hall", "zone", "book3", "desk"]:
+	elif page in ["buy", "folk", "hall", "market", "strike", "zone", "book3", "desk"]:
 		await _show_trade(main, page)
 	elif page == "place":
 		main._build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.HOMESTEAD)
