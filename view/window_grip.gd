@@ -4,6 +4,8 @@ extends Node
 ## หน้าต่างที่อยู่ในใบของ NoticeDock ได้ปุ่มย่อกับปุ่มเก็บเพิ่มที่หัว
 
 signal clicked
+## ดับเบิลคลิกที่หัว บานกลับที่เดิมแล้ว
+signal went_home
 
 const SNAP := 16.0
 const EDGE := 8.0
@@ -48,6 +50,8 @@ func _settle() -> void:
 		_add_buttons(sheet)
 	elif _window and _window.get_script():
 		_key = String((_window.get_script() as Script).get_global_name())
+	elif _window:
+		_key = String(_window.get_meta(&"key", ""))
 	if _window == null:
 		return
 	_head.mouse_default_cursor_shape = Control.CURSOR_MOVE
@@ -80,7 +84,7 @@ static func spot_of(key: String) -> Vector2:
 	return _spots.get(key, Vector2.INF)
 
 
-static func _keep(key: String, at: Vector2) -> void:
+static func keep_spot(key: String, at: Vector2) -> void:
 	spot_of(key)
 	if at == Vector2.INF:
 		_spots.erase(key)
@@ -117,8 +121,7 @@ func _drag(event: InputEvent) -> void:
 		elif _is_down:
 			_is_down = false
 			if _is_moving:
-				if _key:
-					_keep(_key, _window.global_position)
+				keep()
 			else:
 				clicked.emit()
 		_head.accept_event()
@@ -161,12 +164,35 @@ func _move(at: Vector2) -> void:
 	_window.global_position = fit(_window, at)
 
 
+## วางที่นี่โดยยังไม่จำ
+func place(at: Vector2) -> void:
+	if _window:
+		_move(at)
+
+
+## จำที่ตอนนี้ไว้เปิดครั้งหน้า
+func keep() -> void:
+	if _key and _window:
+		keep_spot(_key, _window.global_position)
+
+
+func is_kept() -> bool:
+	return _key != "" and spot_of(_key) != Vector2.INF
+
+
 func _go_home() -> void:
 	if _key:
-		_keep(_key, Vector2.INF)
+		keep_spot(_key, Vector2.INF)
 	if _window is NoticeSheet:
 		(_window as NoticeSheet).unpin()
-	elif _is_moved:
+	else:
+		rest()
+	went_home.emit()
+
+
+## กลับที่เดิมก่อนถูกย้าย
+func rest() -> void:
+	if _is_moved:
 		_is_moved = false
 		_window.top_level = false
 		if _window.get_parent() is Container:

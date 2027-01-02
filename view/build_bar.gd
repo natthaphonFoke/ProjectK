@@ -13,7 +13,11 @@ const COLUMNS := 2
 const PAGE_HEIGHT := 334.0
 ## การ์ดใหญ่ของ SimpleTown (T158 ตามภาพที่เจ้าของส่งมา) หน้าหนึ่งเห็นหกใบพอดี
 const CARD := Vector2(264.0, 136.0)
+## การ์ดแคบสุดเมื่อผู้เล่นปรับขนาดสมุดเอง กว้างกว่านี้ยืดเต็มแถว
+const CARD_LEAST := 250.0
 const CARD_GAP := 10
+## ระหว่างรายชื่อหมวดกับการ์ด
+const BODY_GAP := 12
 const CARD_PAGE := CARD.y * 3.0 + CARD_GAP * 2.0
 const CARD_EDGE := Color("e6ddd0")
 const BOOK_PAPER := Color("fdf9f2")
@@ -334,6 +338,8 @@ var _tabs: Array[Tab] = []
 var _members: Array[Array] = []
 var _pages: Array[GridContainer] = []
 var _book := PanelContainer.new()
+## ผู้เล่นกำหนดขนาดสมุดเอง
+var _is_stretched := false
 var _scroll := ScrollContainer.new()
 ## แถบเล็กตอนกำลังวาง
 var _strip := PanelContainer.new()
@@ -377,6 +383,8 @@ func setup(controller: BuildController) -> void:
 
 func _create_book() -> void:
 	_book.theme_type_variation = &"WindowPanel"
+	# ชื่อที่ WindowGrip ใช้จำที่วาง
+	_book.set_meta(&"key", "BuildBook")
 	_book.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	add_child(_book)
 	var column := VBoxContainer.new()
@@ -384,7 +392,7 @@ func _create_book() -> void:
 	_book.add_child(column)
 	column.add_child(Kit.header("สมุดก่อสร้าง", closed.emit, "ปิดสมุด (Esc)", Kit.picture(&"mode_build"), Kit.LINE_BROWN))
 	var body := HBoxContainer.new()
-	body.add_theme_constant_override(&"separation", 12)
+	body.add_theme_constant_override(&"separation", BODY_GAP)
 	column.add_child(body)
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override(&"separation", 2)
@@ -403,7 +411,11 @@ func _create_book() -> void:
 	_scroll.custom_minimum_size = Vector2(CARD.x * COLUMNS + CARD_GAP, CARD_PAGE) if _controller.sim.simple else Vector2(ITEM.x * COLUMNS + 22.0, PAGE_HEIGHT)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(_scroll)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_book.resized.connect(_lay_cards)
 	var pages := VBoxContainer.new()
+	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(pages)
 	for i in _groups.size():
 		var tab := Tab.new(Kit.picture("tile_" + _groups[i][1]), _groups[i][0], str(i + 1))
@@ -444,6 +456,30 @@ func _create_strip() -> void:
 	_back.tooltip_text = "คลิกขวาหรือ Esc"
 	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_back)
+
+
+## แผ่นสมุด ใช้กับ WindowDesk
+func book() -> PanelContainer:
+	return _book
+
+
+## ผู้เล่นกำหนดขนาดสมุดเอง: การ์ดเรียงเต็มความกว้าง
+func stretch_book(on: bool) -> void:
+	_is_stretched = on
+	for card in _cards:
+		card.custom_minimum_size.x = CARD_LEAST if on else CARD.x
+	_scroll.custom_minimum_size = Vector2(CARD_LEAST, CARD.y) if on else Vector2(CARD.x * COLUMNS + CARD_GAP, CARD_PAGE)
+	_lay_cards()
+
+
+func _lay_cards() -> void:
+	var bar := _scroll.get_v_scroll_bar()
+	# วัดจากแผ่นสมุด เพราะที่เลื่อนไม่ยอมแคบกว่าการ์ดที่เรียงอยู่
+	var shelf := _scroll.get_parent().get_child(0) as Control
+	var wide := _book.size.x - Kit.WINDOW_ACROSS * 2.0 - shelf.size.x - BODY_GAP - (bar.size.x if bar.visible else 0.0)
+	var columns := maxi(floori((wide + CARD_GAP + 1.0) / (CARD_LEAST + CARD_GAP)), 1) if _is_stretched else COLUMNS
+	for page: GridContainer in _pages:
+		page.columns = columns
 
 
 ## หมวดของ SimpleTown ตามสวิตช์ที่เปิดอยู่
@@ -507,6 +543,8 @@ func _new_item(texture: Texture2D, title: String, tag: String, is_danger := fals
 
 func _add_card(page: Control, card: Item) -> Item:
 	card.pressed.connect(_choose.bind(card))
+	if _controller.sim.simple:
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page.add_child(card)
 	_cards.append(card)
 	return card

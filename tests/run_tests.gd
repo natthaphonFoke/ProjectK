@@ -11135,6 +11135,52 @@ func test_goods_are_bought_from_the_people() -> void:
 	check(again.simple.works.buying.pending(wood) == 2 and again.villagers[0].wallet_copper == folk[0].wallet_copper and again.villagers[0].knacks == folk[0].knacks, "kept with the town")
 
 
+## โต๊ะหน้าต่าง (T165): บานที่คลิกมาหน้าสุด ปรับขนาดแล้วไม่หลุดจอ ย่อเป็นวงกลมแล้วเปิดกลับได้
+func test_windows_can_be_sized_shrunk_and_stacked() -> void:
+	var view := Vector2(1280, 720)
+	var rect := Rect2(300, 100, 600, 400)
+	check(WindowDesk.sized(rect, Vector2i.ONE, Vector2(-120, -100), view) == Vector2(480, 300), "the corner takes both sides")
+	check(WindowDesk.sized(rect, Vector2i.LEFT, Vector2(-50, 90), view) == Vector2(650, 400), "the left edge only the width")
+	check(WindowDesk.sized(rect, Vector2i.ONE, Vector2(-9000, -9000), view) == WindowDesk.LEAST, "never to nothing")
+	check(WindowDesk.sized(rect, Vector2i.ONE, Vector2(9000, 9000), view) == view - rect.position and WindowDesk.sized(rect, Vector2i(-1, 1), Vector2(-9000, 0), view).x == rect.end.x, "nor off the screen")
+	var screen := Control.new()
+	var desk := WindowDesk.new()
+	screen.add_child(desk)
+	var made: Array[PanelContainer] = []
+	for name: String in ["one", "two"]:
+		var window := PanelContainer.new()
+		var column := VBoxContainer.new()
+		column.custom_minimum_size.x = 400.0
+		window.add_child(column)
+		column.add_child(Kit.header(name, window.hide, "ปิด", Kit.glyph(&"help")))
+		for i in 12:
+			column.add_child(Kit.label("แถว %d" % i))
+		screen.add_child(window)
+		window.hide()
+		desk.add(name, window)
+		made.append(window)
+	var one := desk.pane_of(made[0])
+	var two := desk.pane_of(made[1])
+	check(one.body.get_child(0).get_child_count() == 12 and made[0].get_child(0).get_child_count() == 2 and made[0].get_combined_minimum_size().x >= 400.0, "everything under the title is kept and still fits")
+	desk.toggle(made[0])
+	desk.toggle(made[1])
+	check(made[0].visible and made[1].visible and desk.front() == two, "both stay open and the newest is in front")
+	desk.toggle(made[0])
+	check(made[0].visible and desk.front() == one, "the button brings a covered window forward")
+	desk.toggle(made[0])
+	check(not made[0].visible and desk.front() == two, "and closes the one in front")
+	desk._add_icon("one", "one", Kit.glyph(&"help"), one.open)
+	desk._add_icon("two", "two", Kit.glyph(&"help"), two.open)
+	check(desk.icons.size() == 2 and not desk.icons["one"].get_rect().intersects(desk.icons["two"].get_rect()), "white circles, one beside the other")
+	desk.icons["one"].chosen.emit()
+	check(made[0].visible and desk.icons.keys() == ["two"], "a click opens it again")
+	desk.forget(func(key: String) -> bool: return key == "two")
+	check(desk.icons.is_empty(), "a circle for something gone goes too")
+	desk.raise(one)
+	check(desk.close_front() and not made[0].visible and made[1].visible, "Esc takes them one at a time")
+	screen.free()
+
+
 ## หน้าต่างของเศรษฐกิจ (T164): หน้ารับซื้อบอกราคาและเงินตรงกับระบบ ปุ่มจ่ายได้จริง รายชื่อชาวบ้านซ่อนสิ่งที่ยังไม่รู้
 func test_the_money_windows_tell_the_truth() -> void:
 	var sim := Simulation.new(Vector2i(60, 60), 3, true, true)

@@ -6,6 +6,8 @@ extends PanelContainer
 signal closed
 
 const WIDE := 620.0
+## รายการเตี้ยสุดเมื่อผู้เล่นกำหนดขนาดหน้าต่างเอง
+const ROWS_LEAST := 64.0
 const LIST_HEIGHT := 148.0
 const FACE := 28.0
 ## เว้นจากแถบเลื่อน
@@ -66,6 +68,7 @@ class Stall:
 var _sim: Simulation
 var _buying: Procurement
 var _sides: Array[Stall] = []
+var _is_stretched := false
 var _scroll := ScrollContainer.new()
 var _list := VBoxContainer.new()
 var _empty := Kit.label("ยังไม่มีของรอจ่าย\nกดสร้าง แล้วลากพื้นที่ตัดไม้หรือขุดหินให้ชาวบ้านไปเก็บ", 14, Kit.SOFT)
@@ -99,6 +102,7 @@ func setup(sim: Simulation) -> void:
 		pair.add_child(side)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(_scroll)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override(&"separation", 3)
@@ -139,6 +143,12 @@ func setup(sim: Simulation) -> void:
 func _process(_delta: float) -> void:
 	if _is_due and visible:
 		refresh()
+
+
+## ผู้เล่นกำหนดขนาดเอง รายการยืดหดตามหน้าต่าง
+func stretch(on: bool) -> void:
+	_is_stretched = on
+	refresh()
 
 
 func refresh() -> void:
@@ -188,7 +198,7 @@ func _fill_list() -> void:
 		row.free()
 	for share in shares:
 		_list.add_child(_row_of(share.who as Villager, share.amounts))
-	_scroll.custom_minimum_size.y = minf(_list.get_combined_minimum_size().y, LIST_HEIGHT)
+	_scroll.custom_minimum_size.y = minf(_list.get_combined_minimum_size().y, ROWS_LEAST if _is_stretched else LIST_HEIGHT)
 
 
 ## หน้า ชื่อ จำนวนไม้ จำนวนหิน และเงินที่จะได้

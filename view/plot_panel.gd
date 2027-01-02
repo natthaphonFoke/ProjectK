@@ -117,6 +117,15 @@ func open(target: Building) -> void:
 	chosen.emit(plot)
 
 
+## ชื่อและภาพของอาคารในการ์ด ใช้ตอนย่อเป็นวงกลม
+func title() -> String:
+	return _title.text
+
+
+func picture() -> Texture2D:
+	return _pictures[plot.tier].texture if plot else null
+
+
 static func pictures_of(target: Building) -> Array:
 	return HOMES[target.variant % HOMES.size()] if target.type == BuildingTypes.HOMESTEAD else PICTURES.get(target.type, [])
 

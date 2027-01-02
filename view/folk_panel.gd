@@ -5,6 +5,8 @@ extends PanelContainer
 signal closed
 
 const WIDE := 640.0
+## รายการเตี้ยสุดเมื่อผู้เล่นกำหนดขนาดหน้าต่างเอง
+const ROWS_LEAST := 64.0
 const LIST_HEIGHT := 400.0
 const FACE := 34.0
 ## เว้นจากแถบเลื่อน
@@ -60,6 +62,7 @@ class Row:
 
 var _sim: Simulation
 var _list := VBoxContainer.new()
+var _is_stretched := false
 var _scroll := ScrollContainer.new()
 var _listed: Array[Villager] = []
 
@@ -93,6 +96,7 @@ func setup(sim: Simulation) -> void:
 	heads.add_child(bar)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(_scroll)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override(&"separation", 4)
@@ -109,6 +113,12 @@ func _process(_delta: float) -> void:
 		refresh()
 
 
+## ผู้เล่นกำหนดขนาดเอง รายการยืดหดตามหน้าต่าง
+func stretch(on: bool) -> void:
+	_is_stretched = on
+	refresh()
+
+
 func refresh() -> void:
 	if _listed != _sim.villagers:
 		_listed = _sim.villagers.duplicate()
@@ -119,7 +129,7 @@ func refresh() -> void:
 			_list.add_child(Row.new(who))
 	for row: Row in _list.get_children():
 		row.refresh(_sim.simple.works.crew)
-	var high := minf(_list.get_combined_minimum_size().y, LIST_HEIGHT)
+	var high := minf(_list.get_combined_minimum_size().y, ROWS_LEAST if _is_stretched else LIST_HEIGHT)
 	if _scroll.custom_minimum_size.y != high:
 		_scroll.custom_minimum_size.y = high
 		reset_size()

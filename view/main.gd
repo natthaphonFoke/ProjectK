@@ -97,6 +97,8 @@ var _purse_bar: PurseBar
 ## null ถ้าเมืองนี้ไม่มีระบบเงินของ SimpleTown
 var _buy_panel: ProcurementPanel
 var _folk_panel: FolkPanel
+## ปรับขนาด ย่อ และเรียงหน้าหลังของหน้าต่าง null ในเกมเต็ม
+var _desk: WindowDesk
 
 
 func _init() -> void:
@@ -251,6 +253,7 @@ func _ready() -> void:
 			_world.camera.yaw = GameCamera3D.HOME_YAW)
 	if sim.simple:
 		_leave_only_homes()
+		_lay_desk()
 	_music.sim = null if on_title else sim
 	add_child(_music)
 	if on_title:
@@ -338,8 +341,8 @@ func _leave_only_homes() -> void:
 		$UI.add_child(_purse_bar)
 		$UI.move_child(_purse_bar, _info.get_index())
 		_purse_bar.setup(sim, _build)
-		_purse_bar.people_pressed.connect(func() -> void: _folk_panel.visible = not _folk_panel.visible)
-		_purse_bar.goods_pressed.connect(func() -> void: _buy_panel.visible = not _buy_panel.visible)
+		_purse_bar.people_pressed.connect(func() -> void: _toggle(_folk_panel))
+		_purse_bar.goods_pressed.connect(func() -> void: _toggle(_buy_panel))
 		sim.simple.works.finished.connect(func(plot: Building) -> void:
 			_messages.reply("%s%sเสร็จแล้ว%s" % ["อัปเกรด" if plot.tier > 0 else "สร้าง", sim.town.name_of(plot), "" if plot.type != BuildingTypes.HOMESTEAD else " อยู่ได้ %d คนแล้ว" % Strollers.places_at(plot.tier) if plot.tier > 0 else " มีคนย้ายเข้ามาอยู่"], Kit.GOOD))
 
@@ -353,7 +356,9 @@ func _watch_works() -> void:
 		$UI.move_child(panel, $UI/SettingsPanel.get_index())
 	_buy_panel.setup(sim)
 	_folk_panel.setup(sim)
-	_plot_panel.buying_requested.connect(_buy_panel.show)
+	_plot_panel.buying_requested.connect(func() -> void:
+		_buy_panel.show()
+		_desk.raise(_desk.pane_of(_buy_panel)))
 	var works := sim.simple.works
 	var buying := works.buying
 	buying.changed.connect(func() -> void: _modes.cards[&"buy"].has_news = not buying.queue.is_empty())
@@ -370,7 +375,50 @@ func _watch_works() -> void:
 	_folk_panel.visibility_changed.connect(func() -> void: _modes.cards[&"folk"].has_news = false)
 
 
-## ปุ่มในโหมดต่างๆ แต่ละปุ่มเปิดหน้าต่างของตัวเอง เปิดได้ทีละหน้าต่าง
+## หน้าต่างของ SimpleTown เปิดพร้อมกันได้ ปรับขนาดได้ และย่อเป็นวงกลมได้ (T165)
+func _lay_desk() -> void:
+	_desk = WindowDesk.new()
+	$UI.add_child(_desk)
+	var parts: Array[Control] = [_desk, _build_bar, _plot_panel, $UI/SettingsPanel, $UI/HelpPanel, $UI/NewTownPanel, _town_menu]
+	parts.append_array(_own_windows())
+	# เรียงติดกันเหนือปุ่มของจอ ใต้ข้อความ วงกลมที่ย่อไว้อยู่ใต้หน้าต่าง
+	for part in parts:
+		$UI.move_child(part, $UI/WorldMapPanel.get_index() - 1)
+	_desk.add("book", _build_bar.book(), _modes.choose.bind(ModeBar.Mode.BUILD), _modes.choose.bind(ModeBar.Mode.VIEW), _build_bar.stretch_book)
+	_desk.add("plot", _plot_panel, Callable(), _plot_panel.close, Callable(), func() -> Array:
+		var id := _plot_panel.plot.id if _plot_panel.plot else 0
+		return [_plot_panel.title(), _plot_panel.picture(), _open_plot_of.bind(id), "plot %d" % id])
+	_desk.add("settings", $UI/SettingsPanel)
+	_desk.add("help", $UI/HelpPanel)
+	_desk.add("new_town", $UI/NewTownPanel)
+	_desk.add("town", _town_menu)
+	if _buy_panel:
+		_desk.add("buy", _buy_panel, Callable(), Callable(), _buy_panel.stretch)
+		_desk.add("folk", _folk_panel, Callable(), Callable(), _folk_panel.stretch)
+	# สมุดที่เปิดอยู่บานเดียว ModeBar ปิดเองเมื่อกด Esc
+	_modes.has_window = func() -> bool: return _desk.panes.any(func(pane: WindowDesk.Pane) -> bool: return pane.key != "book" and pane.is_shown())
+	sim.town.changed.connect(func() -> void: _desk.forget(func(key: String) -> bool: return key.begins_with("plot ") and not sim.town.buildings.has(key.to_int())))
+
+
+func _open_plot_of(id: int) -> void:
+	_open_plot(sim.town.buildings.get(id))
+
+
+func _open_plot(plot: Building) -> void:
+	_plot_panel.open(plot)
+	if _plot_panel.visible and _desk:
+		_desk.raise(_desk.pane_of(_plot_panel))
+
+
+## เปิดหรือปิดหน้าต่าง ใน SimpleTown ถ้าถูกบังอยู่จะดึงมาหน้าสุดก่อน
+func _toggle(window: Control) -> void:
+	if _desk:
+		_desk.toggle(window)
+	else:
+		window.visible = not window.visible
+
+
+## ปุ่มในโหมดต่างๆ แต่ละปุ่มเปิดหน้าต่างของตัวเอง เกมเต็มเปิดได้ทีละหน้าต่าง
 func _dress_buttons() -> void:
 	var windows: Dictionary[StringName, Control] = {
 		&"map": _map_panel, &"people": _villager_panel, &"targets": _target_panel, &"work": _work_panel, &"settings": $UI/SettingsPanel, &"help": $UI/HelpPanel, &"town": _town_menu}
@@ -380,10 +428,10 @@ func _dress_buttons() -> void:
 	for name in windows:
 		var card: ToolCard = _ring.cards[name] if _ring.cards.has(name) else _modes.cards[name]
 		var window := windows[name]
-		card.pressed.connect(func() -> void: window.visible = not window.visible)
+		card.pressed.connect(_toggle.bind(window))
 		window.visibility_changed.connect(func() -> void:
 			card.is_picked = window.visible
-			if window.visible:
+			if window.visible and _desk == null:
 				_ring.close()
 				for other: Control in windows.values():
 					if other != window:
@@ -1156,19 +1204,23 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
 	if (event as InputEventKey).keycode == KEY_F1:
-		$UI/HelpPanel.visible = not $UI/HelpPanel.visible
+		_toggle($UI/HelpPanel)
 	elif (event as InputEventKey).keycode == KEY_F11:
 		SettingsPanel.set_full_screen(not SettingsPanel.is_full_screen())
 	elif (event as InputEventKey).physical_keycode == KEY_B and _buy_panel:
-		_buy_panel.visible = not _buy_panel.visible
+		_toggle(_buy_panel)
 	elif (event as InputEventKey).physical_keycode == KEY_V and _folk_panel:
-		_folk_panel.visible = not _folk_panel.visible
+		_toggle(_folk_panel)
 	elif (event as InputEventKey).physical_keycode in [KEY_M, KEY_J] and sim.simple:
 		return
 	elif (event as InputEventKey).physical_keycode == KEY_M:
 		_map_panel.visible = not _map_panel.visible
 	elif (event as InputEventKey).physical_keycode == KEY_J:
 		_work_panel.visible = not _work_panel.visible
+	elif (event as InputEventKey).keycode == KEY_ESCAPE and _desk:
+		# ถือเครื่องมืออยู่ก็วางเครื่องมือก่อน หน้าต่างอยู่ต่อ
+		if _build.tool == BuildController.Tool.NONE:
+			_desk.close_front()
 	elif (event as InputEventKey).keycode == KEY_ESCAPE:
 		_close_windows(null)
 		_plot_panel.close()
@@ -1216,7 +1268,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if sim.simple:
 		if $UI.visible:
-			_plot_panel.open(sim.town.building_at(_world.hovered_cell()))
+			_open_plot(sim.town.building_at(_world.hovered_cell()))
 		return
 	if _world is World3DView:
 		var fight: Trip = _world.hovered_fight()

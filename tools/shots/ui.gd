@@ -109,6 +109,17 @@ func _show_trade(main: Node, page: String) -> void:
 		main._folk_panel.show()
 	elif page == "hall":
 		main._plot_panel.open(sim.town.meeting_hall())
+	elif page == "desk":
+		# หน้าต่างหลายบาน ปรับขนาดแล้ว และที่ย่อไว้ (T165)
+		var desk: WindowDesk = main._desk
+		main._buy_panel.show()
+		desk.shrink(desk.pane_of(main._buy_panel))
+		main._build_bar.show_group(1)
+		await _wait(3)
+		var book := desk.pane_of(main._build_bar.book())
+		desk.pull(book, Vector2i.ONE, book.window.get_global_rect(), Vector2(-200, -120))
+		main._plot_panel.open(sim.town.meeting_hall())
+		main._folk_panel.show()
 	elif page == "book3":
 		main._build_bar.show_group(2)
 	else:
@@ -133,7 +144,7 @@ func _open(main: Node, page: String) -> void:
 		(main.get_node(WINDOWS[page]) as Control).show()
 	elif page.begins_with("book") and page != "book3":
 		main._build_bar.show_group(int(page.trim_prefix("book")) - 1)
-	elif page in ["buy", "folk", "hall", "zone", "book3"]:
+	elif page in ["buy", "folk", "hall", "zone", "book3", "desk"]:
 		await _show_trade(main, page)
 	elif page == "place":
 		main._build.select_tool(BuildController.Tool.BUILDING, BuildingTypes.HOMESTEAD)

@@ -10,6 +10,7 @@
 | แถบบน: คน ไม้ หิน เงินสามระดับ | `view/purse_bar.gd` |
 | หน้าต่างรับซื้อทรัพยากร (B) | `view/procurement_panel.gd` ตัวเลขมาจาก `sim/procurement.gd` |
 | รายชื่อชาวบ้าน กระเป๋าเงิน ความถนัด (V) | `view/folk_panel.gd` |
+| ปรับขนาด ย่อเป็นวงกลม เรียงหน้าหลัง | `view/window_desk.gd` ผูกที่ `main._lay_desk()` การลากย้ายและจำที่อยู่ `view/window_grip.gd` |
 | ประกาศใต้แถบบน (ค้นพบความถนัด ของเต็ม) | `MessageLog.announce()` ใน `view/message_log.gd` ผูกที่ `main._watch_works()` |
 | สีของพื้นที่ตัดไม้และขุดหิน | `BuildController.ZONE_COLORS` วาดที่ `World3DView._show_zones()` |
 | การ์ดโรงและโกดังที่คลิก ปุ่มอัปเกรด | `view/plot_panel.gd` |
@@ -35,6 +36,12 @@
 - เพิ่มการ์ดอาคาร: ใส่ใน `PLOT_GROUP` ใส่ป้ายใน `TAGS` และมีภาพ `card_<ชื่อ>.png`
 - เพิ่มหมวดทางซ้าย: `simple_groups()` และภาพ `tile_<ชื่อ>.png`
 
+## หน้าต่าง (T165)
+- หน้าต่างใหม่: คอลัมน์แรกเริ่มด้วย `Kit.header` แล้วเพิ่ม `_desk.add(ชื่อ, หน้าต่าง)` ใน `main._lay_desk()` จะได้ปรับขนาด ย่อ และมาหน้าสุดเอง ไม่ต้องเขียนเพิ่ม
+- เนื้อหาถูกห่อด้วยที่เลื่อน บานที่เล็กกว่าเนื้อหาจึงเลื่อนดูได้ ถ้ามีรายการยาวของตัวเองให้ส่ง `stretch(on)` ไปด้วย (ดู `folk_panel.gd`)
+- เปิดจากปุ่มหรือแป้นให้เรียก `main._toggle(หน้าต่าง)` ไม่ใช่สลับ `visible` เอง
+- ขนาด ที่วาง และที่ของวงกลมจำใน `settings.cfg` ส่วน `windows` ดับเบิลคลิกที่หัวคืนค่าเดิม
+
 ## ไอคอน
 - อยู่ที่ `assets/ui/pictures/` ปั้นใน `tools/ui/icons.py` (เพิ่มฟังก์ชัน `@icon('ชื่อ', thing=True)`) ต้องใช้ Python ที่มี `bpy`
 - สร้างเฉพาะตัวที่เพิ่ม: `python tools/ui/icons.py <ชื่อ>` แล้ว `godot --headless --path . --import` อย่ารันแบบไม่ใส่ชื่อ เพราะจะทับไอคอนทั้งหมด
@@ -46,7 +53,7 @@
 2. แก้ แล้วถ่ายภาพจากเกมจริงมาดูทุกครั้ง ทั้งจอใหญ่และจอเล็ก:
    - `bash tools/shots/ui.sh <โฟลเดอร์นอกโปรเจค> book1,book2,place`
    - `POOR=1 bash tools/shots/ui.sh <โฟลเดอร์> book2,plot 1280x720` (ของไม่พอ ดูเลขแดง)
-   - หน้าที่ถ่ายได้: `book1` `book2` `place` `plot` `home` `site` `move` `moved` `homes2` `rising` `plots` `plots_site` `slope` (สามหน้านี้สั่งทีละหน้า) `buy` `folk` `hall` `zone` `book3` `help` `town` `settings` `none` เพิ่มหน้าใหม่ที่ `_open` ใน `tools/shots/ui.gd`
+   - หน้าที่ถ่ายได้: `book1` `book2` `place` `plot` `home` `site` `move` `moved` `homes2` `rising` `plots` `plots_site` `slope` (สามหน้านี้สั่งทีละหน้า) `buy` `folk` `hall` `zone` `book3` `desk` (สั่งเดี่ยว) `help` `town` `settings` `none` เพิ่มหน้าใหม่ที่ `_open` ใน `tools/shots/ui.gd`
 3. เทสต์ของสมุด: `godot --headless --path . --script res://tests/run_tests.gd -- big_cards` (คำอื่น: `menu` `one_button` `picture`) แล้วรันทั้งชุดก่อน commit
 4. เพิ่มแถวในตารางข้างล่าง
 
@@ -64,3 +71,4 @@
 | T160 | การ์ดบ้านมีปุ่มอัปเกรดเลเวล 2 ภาพในการ์ดตรงกับแบบของบ้านที่คลิก (ไอคอนใหม่ `card_homestead_a/b/c` `card_house1/2/3/4_lv2`) | `view/plot_panel.gd` `tools/ui/icons.py` |
 | T163 | การ์ดตลาด ศาลากลาง เหมืองแร่ ในสมุด (ตอนนี้ 9 ใบ ต้องเลื่อน) | `view/build_bar.gd` `view/plot_panel.gd` `tools/ui/icons.py` |
 | T164 | หน้าต่างรับซื้อ รายชื่อชาวบ้าน เงินสามระดับ หมวด "เก็บไม้และหิน" สีพื้นที่ ประกาศใต้แถบบน เอาหน้าบันทึกออก (เหรียญสามสีย้อมจาก `coin.png` ด้วย `tools/ui/coins.py`) | `view/procurement_panel.gd` `view/folk_panel.gd` `view/purse_bar.gd` `view/town_menu.gd` `view/main.gd` |
+| T165 | หน้าต่างทุกบานปรับขนาดได้ ย่อเป็นวงกลมขาวลากได้ เปิดพร้อมกันได้ คลิกบานไหนมาหน้าสุด Esc ปิดทีละบาน | `view/window_desk.gd` `view/window_grip.gd` `view/main.gd` `view/build_bar.gd` |
