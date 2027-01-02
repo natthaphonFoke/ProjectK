@@ -37,6 +37,8 @@ const SHUTTER := Color("5f8a80")
 ## แปลงบ้านเป็นลานดินของตัวเองเต็มทุกช่อง หญ้าไม่ขึ้นข้างใน (เจ้าของสั่ง) ริมแปลงแหว่งนิดๆ นอกรั้วเป็นหญ้า
 const YARD_DIRT := 1.0
 const WELL_DIRT := 0.8
+## ต้นไม้ในสวนสูงราวหลังคาบ้าน (T172) กว้างกว่าเดิมนิดเดียว กิ่งจึงไม่ทับหลังคา
+const TREE_GROWN := Vector3(1.12, 1.75, 1.12)
 const TREE_TINTS: Dictionary[StringName, Color] = {&"p_fruit": Color("93bd62"), &"p_round": Color("f08fa0"), &"p_birch": Color("dc9c66"), &"p_oval": Color("76b06c")}
 ## มุมที่วัดความสูงใต้ของแต่ละชิ้น หน่วยเป็นช่อง
 const CORNERS: Array[Vector2] = [Vector2(-0.5, -0.4), Vector2(0.5, -0.4), Vector2(-0.5, 0.4), Vector2(0.5, 0.4), Vector2.ZERO]
@@ -169,5 +171,5 @@ static func trees_of(building: Building) -> Array[Array]:
 		if part.name.begins_with("tree_"):
 			var kind := StringName("p_" + part.name.get_slice("_", 1))
 			var at := building.middle() + Vector2(part.at.x, part.at.z).rotated(-building.yaw()) / Grid3D.CELL
-			found.append([kind, at, Basis(Vector3.UP, building.id * 1.3 + found.size()).scaled(part.scale), TREE_TINTS[kind]])
+			found.append([kind, at, Basis(Vector3.UP, building.id * 1.3 + found.size()).scaled(part.scale * TREE_GROWN), TREE_TINTS[kind]])
 	return found

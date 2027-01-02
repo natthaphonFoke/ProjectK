@@ -135,7 +135,8 @@ void vertex() {
 		corner = vec2(corner.x * cos(roll) - corner.y * sin(roll), corner.x * sin(roll) + corner.y * cos(roll));
 		push += INV_VIEW_MATRIX[0].xyz * corner.x + INV_VIEW_MATRIX[1].xyz * corner.y;
 	}
-	VERTEX += transpose(turn) * push / dot(turn[0], turn[0]);
+	// ต้นไม้ถูกยืดให้สูง (PaintedNature.grown) หารแยกแกน ใบจึงยังกลม
+	VERTEX += transpose(turn) * push / vec3(dot(turn[0], turn[0]), dot(turn[1], turn[1]), dot(turn[2], turn[2]));
 	seen_normal = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	int slot = int(UV.x * 16.0);
 	bool grows = slot == 0 && sway > 0.0 && UV2.y < 0.25;

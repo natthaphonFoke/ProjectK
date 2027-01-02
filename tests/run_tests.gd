@@ -11470,6 +11470,29 @@ func test_trees_are_felled_before_a_plot_is_built() -> void:
 	check(took[1] * 1.3 < took[0], "hiring is clearly faster: %s" % [took])
 
 
+## ต้นไม้ที่โตแล้วทุกชนิดสูงกว่าบ้านและโรงทุกเลเวล (T172) ยกเว้นหอของศาลากลาง
+func test_grown_trees_stand_taller_than_houses() -> void:
+	var roofs := 0.0
+	for type: StringName in BuildingTypes.PLOTS:
+		if type == BuildingTypes.MEETING_HALL:
+			continue
+		for tier in BuildingTypes.PLOT_TIERS.get(type, 0) + 1:
+			for variant in BuildingTypes.HOMESTEAD_VARIANTS if type == BuildingTypes.HOMESTEAD else 1:
+				var plot := Building.new()
+				plot.type = type
+				plot.size = BuildingTypes.SIZES[type]
+				plot.tier = tier
+				plot.variant = variant
+				roofs = maxf(roofs, HomesteadModel.body_of(plot).end.y)
+	check(roofs > 3.0 and roofs < 4.0, "the highest roof: %.2f" % roofs)
+	for kind in PaintedNature.BIG:
+		var high := Look.mesh(kind).get_aabb().end.y
+		# ต้นเล็กสุดที่ป่าที่ราบปลูก และตัวสุ่มความสูงต่ำสุด
+		var least := high * PaintedNature.grown(kind, 0.62).y * 0.9
+		var most := high * PaintedNature.grown(kind, 1.15).y * 1.12
+		check(least > roofs * 1.1 and most < roofs * 3.2, "%s grows from %.1f to %.1f" % [kind, least, most])
+
+
 ## เร่งเวลา (T170): หยุด ปกติ 2 เท่า 4 เท่า มุมซ้ายบน เห็นทุกปุ่มและบอกเมื่อไม่ปกติ
 func test_time_can_be_stopped_and_hurried() -> void:
 	var bar := SpeedBar.new()

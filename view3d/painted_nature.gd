@@ -32,6 +32,12 @@ const MEADOW_FLOWERS: Array[StringName] = [&"p_lavender", &"p_poppies"]
 ## ดอกไม้สูงแค่เข่าถึงเอวคน
 const RIM_REDS: Array[Color] = [Color("e2574a"), Color("ea6f5e"), Color("7f9be0")]
 const SHRUNK: Dictionary[StringName, float] = {&"p_lavender": 0.62, &"p_poppies": 0.66, &"p_blossom_bush": 0.8}
+## ต้นไม้โตเต็มที่สูงกว่าหลังคาบ้าน (T172 เจ้าของสั่ง) บ้านและโรงสูง 2.6-3.5 หน่วย ต้นใบกว้างได้ราว 4-6.5 สนราว 6-9 ตัวคูณนี้คูณจากขนาดเดิมของแต่ละต้น
+## ทรงพุ่มกว้างขึ้นน้อยกว่าความสูง ป่าจึงไม่ทึบจนบังเมือง ขนาดต่ำกว่า FULL_SIZE ไม่ยืด
+const FULL_SIZE := 0.42
+const WIDER := 1.2
+const TALLER := Vector2(0.72, 0.91)
+const STURDY: Dictionary[StringName, float] = {&"p_fruit": 1.16, &"p_orange": 1.2}
 const NEAR_GRASS := 58.0
 const NEAR_TREES := 72.0
 ## ป่าทึบของเนินป่าและภูเขาหิมะ ต้นไม้ชิดกันจนมองไม่ออก
@@ -138,7 +144,7 @@ func strike(place: Vector3) -> void:
 		var many: MultiMesh = tree[0]
 		many.set_instance_custom_data(tree[1], Color(Look.now, 0, many.get_instance_custom_data(tree[1]).b, 0))
 	if _standing.has(Grid3D.to_cell(place)):
-		_burst(place + Vector3(0, 2.2, 0), 5, _standing[Grid3D.to_cell(place)][0][4])
+		_burst(place + Vector3(0, 3.2, 0), 5, _standing[Grid3D.to_cell(place)][0][4])
 
 
 func _fell(cell: Vector2i) -> void:
@@ -157,7 +163,7 @@ func _fell(cell: Vector2i) -> void:
 		var fall := pivot.create_tween()
 		fall.tween_method(lean, 0.0, -0.06, 0.18)
 		fall.tween_method(lean, -0.06, 1.45, FALL_SECONDS).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
-		fall.tween_callback(_burst.bind(place.origin + away.normalized() * 2.4 + Vector3(0, 0.4, 0), 16, tree[4]))
+		fall.tween_callback(_burst.bind(place.origin + away.normalized() * 2.2 * place.basis.y.length() + Vector3(0, 0.4, 0), 16, tree[4]))
 		fall.tween_method(lean, 1.45, 1.36, 0.12).set_ease(Tween.EASE_OUT)
 		fall.tween_method(lean, 1.36, 1.47, 0.14).set_ease(Tween.EASE_IN)
 		fall.tween_interval(REST_SECONDS)
@@ -227,6 +233,13 @@ func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints
 	elif not is_grass and not is_greens:
 		many.visibility_range_end = SMALL_THINGS
 	many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## ความกว้างและความสูงของต้นไม้จากขนาดที่สุ่มได้ ต้นเล็กยืดมากกว่าต้นใหญ่ ไม่มีต้นไหนเตี้ยกว่าบ้าน
+static func grown(kind: StringName, scale: float) -> Vector2:
+	if kind not in BIG or scale < FULL_SIZE:
+		return Vector2(scale, scale)
+	return Vector2(scale * WIDER, TALLER.x + scale * TALLER.y) * STURDY.get(kind, 1.0)
 
 
 func _is_dense(spot: Transform3D) -> bool:
@@ -320,14 +333,15 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(cell)
 	var marked := _marked.has(cell)
-	var add := func(kind: StringName, spot: Vector2, scale: float, color: Color) -> void:
+	var add := func(kind: StringName, spot: Vector2, scale: float, color: Color, young := 1.0) -> void:
 		if soils.is_by_brook(Vector2(cell) + spot, 0.62 if kind in BIG else 0.42):
 			return
 		if not places.has(kind):
 			places[kind] = []
 			colors[kind] = []
 		scale *= SHRUNK.get(kind, 1.0)
-		var turned := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(scale, scale * rng.randf_range(0.9, 1.12), scale))
+		var full := grown(kind, scale)
+		var turned := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(full.x, full.y * rng.randf_range(0.9, 1.12), full.x) * young)
 		places[kind].append(Transform3D(turned, Grid3D.to_world(Vector2(cell) + spot)))
 		var tint := color * rng.randf_range(0.92, 1.08)
 		if marked:
@@ -349,7 +363,7 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			# ต้นที่ขึ้นเองในเมืองมีต้นเดียว โตขึ้นทีละวัน
 			tuft.call(&"p_grass")
 			var size := _sim.saplings.size_at(cell)
-			var shrunk := func(kind: StringName, spot: Vector2, scale: float, color: Color) -> void: add.call(kind, spot, scale * size, color)
+			var shrunk := func(kind: StringName, spot: Vector2, scale: float, color: Color) -> void: add.call(kind, spot, scale, color, size)
 			_add_leafy(cell, _spot(rng) * 0.5, rng, shrunk)
 		WorldMap.Terrain.FOREST when _sim.virtues.kind_at(cell) == Virtues.Kind.ORE:
 			# ดินบางบนสายแร่ สนขึ้นได้ต้นเดียวข้างก้อนหิน
@@ -481,10 +495,10 @@ func _plant(cell: Vector2i, places: Dictionary[StringName, Array], colors: Dicti
 			if zone != Biomes.Kind.PLAIN:
 				_plant_field(zone, cell, rng, add)
 				return
-			# ช่อดอกสีทองกับชมพูขึ้นเป็นแนวริมน้ำ ริมดิน และในหญ้าสูง
+			# พุ่มสีทองกับชมพูขึ้นเป็นแนวริมน้ำ ริมดิน และในหญ้าสูง
 			if soils.water_near(cell) < 4.5 and rng.randf() < 0.16:
 				for i in rng.randi_range(1, 2):
-					add.call(&"p_oval" if rng.randf() < 0.7 else &"p_round", _spot(rng) * 0.8, rng.randf_range(0.26, 0.40), _pick(SHORE_BUSHES, cell, 3))
+					add.call(&"p_bush" if rng.randf() < 0.7 else &"p_blossom_bush", _spot(rng) * 0.8, rng.randf_range(0.9, 1.35), _pick(SHORE_BUSHES, cell, 3))
 			if soils.water_near(cell) < 3.2:
 				_add_drift(cell, rng, add, 0.02)
 			if _is_edge(cell) and rng.randf() < 0.62:

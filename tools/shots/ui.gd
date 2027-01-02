@@ -176,12 +176,39 @@ func _open(main: Node, page: String) -> void:
 		await _wait(20)
 	elif page in ["yards", "yards2", "stalls"]:
 		await _show_yards(main, page)
+	elif page in ["tall", "tall2"]:
+		await _show_tall(main, page)
 	elif page in ["trees", "trees2"]:
 		await _show_trees(main, page)
 	elif page in ["plots", "plots_site", "slope"]:
 		await _show_plots(main, page)
 	elif page in ["home", "site", "move", "moved", "homes2", "rising"]:
 		await _show_home(main, page)
+
+
+## ความสูงของต้นไม้เทียบบ้าน (T172): ป่าล้อมบ้านเลเวล 2 tall มองต่ำ tall2 มุมเล่นปกติ สั่งครั้งละหน้าเดียว
+func _show_tall(main: Node, page: String) -> void:
+	var sim: Simulation = main.sim
+	for cell in Town.cells_in(Rect2i(18, 34, 24, 12)):
+		if (cell.x < 22 or cell.x > 35 or cell.y < 37) and sim.town.building_at(cell) == null and not sim.town.has_road(cell):
+			sim.world.set_terrain(cell, WorldMap.Terrain.FOREST)
+		elif sim.town.building_at(cell) == null:
+			sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
+	sim.town.place_road(Town.cells_in(Rect2i(22, 41, 14, 1)))
+	for i in 3:
+		sim.trade.coins = 2000
+		sim.town.stock.set_amounts({Goods.Kind.WOOD: 200, Goods.Kind.STONE: 200})
+		var home := sim.build(BuildingTypes.HOMESTEAD, Vector2i(23 + i * 4, 38), 0)
+		sim.town.finish(home)
+		home.tier = 1
+	sim.town._after_change()
+	var camera: GameCamera3D = main._world.camera
+	camera.focus = Vector3(58, 0, 78)
+	camera.distance = 22.0 if page == "tall" else 34.0
+	if page == "tall":
+		camera.pitch = 16.0
+	camera.snap()
+	await _wait(60)
 
 
 ## อาคารทับต้นไม้ (T171): trees เพิ่งวาง trees2 จ้างด่วนแล้วตัดไปส่วนหนึ่ง สั่งครั้งละหน้าเดียว

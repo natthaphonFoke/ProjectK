@@ -4,7 +4,7 @@ extends CanvasLayer
 ## ใน SimpleTown กดที่ป้ายแล้วจ้างคนว่างมาตัดทันที (UrgentWork) ท้ายป้ายบอกค่าจ้าง แล้วเปลี่ยนเป็นมีใครกำลังไปหรือยัง (T166)
 
 const REFRESH_SECONDS := 0.5
-const HIGH := 3.0
+const HIGH := 4.5
 const ICON := 30.0
 
 var _sim: Simulation
