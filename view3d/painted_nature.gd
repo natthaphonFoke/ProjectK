@@ -37,7 +37,8 @@ const SHRUNK: Dictionary[StringName, float] = {&"p_lavender": 0.62, &"p_poppies"
 const FULL_SIZE := 0.42
 const WIDER := 1.2
 const TALLER := Vector2(0.72, 0.91)
-const STURDY: Dictionary[StringName, float] = {&"p_fruit": 1.16, &"p_orange": 1.2}
+## ต้นที่มีผลเตี้ยเท่าเดิม เก็บผลถึง (เจ้าของสั่ง)
+const FRUITING: Array[StringName] = [&"p_fruit", &"p_orange"]
 const NEAR_GRASS := 58.0
 const NEAR_TREES := 72.0
 ## ป่าทึบของเนินป่าและภูเขาหิมะ ต้นไม้ชิดกันจนมองไม่ออก
@@ -235,11 +236,11 @@ func _draw_kind(node: Node3D, kind: StringName, spots: Array[Transform3D], tints
 	many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## ความกว้างและความสูงของต้นไม้จากขนาดที่สุ่มได้ ต้นเล็กยืดมากกว่าต้นใหญ่ ไม่มีต้นไหนเตี้ยกว่าบ้าน
+## ความกว้างและความสูงของต้นไม้จากขนาดที่สุ่มได้ ต้นเล็กยืดมากกว่าต้นใหญ่ นอกจากต้นที่มีผลไม่มีต้นไหนเตี้ยกว่าบ้าน
 static func grown(kind: StringName, scale: float) -> Vector2:
-	if kind not in BIG or scale < FULL_SIZE:
+	if kind not in BIG or kind in FRUITING or scale < FULL_SIZE:
 		return Vector2(scale, scale)
-	return Vector2(scale * WIDER, TALLER.x + scale * TALLER.y) * STURDY.get(kind, 1.0)
+	return Vector2(scale * WIDER, TALLER.x + scale * TALLER.y)
 
 
 func _is_dense(spot: Transform3D) -> bool:

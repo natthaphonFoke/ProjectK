@@ -11470,7 +11470,7 @@ func test_trees_are_felled_before_a_plot_is_built() -> void:
 	check(took[1] * 1.3 < took[0], "hiring is clearly faster: %s" % [took])
 
 
-## ต้นไม้ที่โตแล้วทุกชนิดสูงกว่าบ้านและโรงทุกเลเวล (T172) ยกเว้นหอของศาลากลาง
+## ต้นไม้ที่โตแล้วทุกชนิดสูงกว่าบ้านและโรงทุกเลเวล (T172) ยกเว้นหอของศาลากลาง ต้นที่มีผลเตี้ยเท่าเดิม
 func test_grown_trees_stand_taller_than_houses() -> void:
 	var roofs := 0.0
 	for type: StringName in BuildingTypes.PLOTS:
@@ -11485,7 +11485,11 @@ func test_grown_trees_stand_taller_than_houses() -> void:
 				plot.variant = variant
 				roofs = maxf(roofs, HomesteadModel.body_of(plot).end.y)
 	check(roofs > 3.0 and roofs < 4.0, "the highest roof: %.2f" % roofs)
+	for kind in PaintedNature.FRUITING:
+		check(PaintedNature.grown(kind, 0.9) == Vector2(0.9, 0.9), "%s keeps its old size" % kind)
 	for kind in PaintedNature.BIG:
+		if kind in PaintedNature.FRUITING:
+			continue
 		var high := Look.mesh(kind).get_aabb().end.y
 		# ต้นเล็กสุดที่ป่าที่ราบปลูก และตัวสุ่มความสูงต่ำสุด
 		var least := high * PaintedNature.grown(kind, 0.62).y * 0.9
