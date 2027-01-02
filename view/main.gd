@@ -49,6 +49,7 @@ var _look_time := 0.0
 var _quit_until := 0
 ## บอกเรื่องของที่รอจ่ายเงินครั้งแรกไปแล้ว
 var _told_delivery := false
+var _told_sale := false
 ## เธรดที่กำลังปั้นโลกใบใหญ่ ปกติว่าง
 var _loader: Thread
 var _pending_time := 0.0
@@ -360,15 +361,29 @@ func _watch_works() -> void:
 		_buy_panel.show()
 		_desk.raise(_desk.pane_of(_buy_panel)))
 	var works := sim.simple.works
-	var buying := works.buying
-	buying.changed.connect(func() -> void: _modes.cards[&"buy"].has_news = not buying.queue.is_empty())
-	buying.delivered.connect(func(_who: Villager, kind: Goods.Kind, _amount: int) -> void:
+	works.cheques.changed.connect(func() -> void: _modes.cards[&"buy"].has_news = works.cheques.unpaid().any(func(batch: ChequeBatch) -> bool: return works.cheques.days_left(batch) <= 1))
+	works.orders.delivered.connect(func(_who: Villager, order: BuyOrder, _units: int, _copper: int) -> void:
 		if not _told_delivery:
 			_told_delivery = true
-			_messages.announce("%sมาถึงศาลากลางแล้ว กดรับซื้อมุมซ้ายล่างเพื่อจ่ายเงิน ของจึงเข้าคลัง" % Goods.NAMES[kind], Kit.GOOD))
-	buying.paid.connect(func(kind: Goods.Kind, amount: int, copper: int) -> void:
-		_messages.reply("รับซื้อ%s %d เข้าคลังแล้ว จ่าย %s" % [Goods.NAMES[kind], amount, Currency.text(copper)], Kit.GOOD))
-	buying.filled.connect(func(kind: Goods.Kind) -> void: _messages.announce(works.crew.full_text(kind), Kit.WARN))
+			_messages.announce("%sเข้าคลังแล้ว ใช้ได้เลย ชาวบ้านได้เช็คเมือง จ่ายภายใน %d วันที่หน้ารับซื้อ" % [ResourceRegistry.name_of(order.resource_id), EconomyConfig.CHEQUE_DAYS], Kit.GOOD))
+	works.orders.issued.connect(func(order: BuyOrder) -> void:
+		var is_lost := works.crew.lacks_source(ResourceRegistry.kind_of(order.resource_id))
+		_messages.announce("ออกใบสั่งซื้อ%s %d แล้ว%s" % [ResourceRegistry.name_of(order.resource_id), order.target_amount, " กดสร้าง แล้วลากพื้นที่ให้ชาวบ้านไปเก็บด้วย" if is_lost else " ชาวบ้านกำลังไปเก็บ"], Kit.WARN if is_lost else Kit.GOOD))
+	works.orders.completed.connect(func(order: BuyOrder) -> void: _messages.announce("ใบสั่งซื้อ%s %d ครบแล้ว" % [ResourceRegistry.name_of(order.resource_id), order.target_amount], Kit.GOOD))
+	works.cheques.settled.connect(func(batch: ChequeBatch) -> void: _messages.announce("จ่ายเช็คค่า%s #%d แล้ว %s" % [ResourceRegistry.name_of(batch.resource_id), batch.batch_id, Currency.text(batch.total_issued_copper)], Kit.GOOD))
+	works.shops.sold.connect(func(_shop: String, _who: int, _coin: int, _cheque: int) -> void:
+		if not _told_sale:
+			_told_sale = true
+			_messages.announce("ชาวบ้านมาซื้อของที่ตลาดแล้ว คลิกที่ตลาดเพื่อรับเงิน", Kit.GOOD))
+	works.shops.collected.connect(func(_shop: String, copper: int) -> void: _messages.announce("รับรายได้ร้านค้า %s เข้าเงินเมือง" % Currency.text(copper), Kit.GOOD))
+	var banner := StrikeBanner.new()
+	$UI.add_child(banner)
+	$UI.move_child(banner, _info.get_index())
+	banner.setup(works.cheques)
+	banner.pressed.connect(_plot_panel.buying_requested.emit)
+	works.cheques.strike_changed.connect(func(is_on: bool) -> void:
+		_messages.call_drop = 40.0 if is_on else 0.0
+		_messages.announce("เริ่มหยุดงานแล้ว ความไว้ใจจะลดทุกวันจนกว่าจะจ่ายเช็คที่เกินกำหนด" if is_on else "จ่ายครบแล้ว ชาวบ้านกลับมาทำงาน", Kit.BAD if is_on else Kit.GOOD))
 	works.crew.discovered.connect(func(who: Villager, work: Knacks.Work) -> void:
 		_modes.cards[&"folk"].has_news = not _folk_panel.visible
 		_messages.announce(Knacks.news(who, work), Kit.GOOD))
@@ -606,7 +621,7 @@ func _leave_title() -> void:
 ## คำแรกของเมืองใหม่ บอกว่าเริ่มจากอะไร
 func _greet() -> void:
 	if sim.simple.works:
-		_messages.reply("มีชาวบ้าน %d คนกับเงิน %s เริ่มจากกดสร้าง แล้วลากพื้นที่ตัดไม้หรือขุดหิน" % [sim.villagers.size(), Currency.text(sim.trade.coins)], Kit.GOOD)
+		_messages.reply("มีชาวบ้าน %d คนกับเงิน %s เริ่มจากกดรับซื้อเพื่อสั่งไม้หรือหิน แล้วกดสร้าง ลากพื้นที่ให้ไปเก็บ" % [sim.villagers.size(), Currency.text(sim.trade.coins)], Kit.GOOD)
 	else:
 		_messages.reply("กดปุ่มสร้างข้างล่าง แล้วเลือกของที่จะวาง", Kit.GOOD)
 
@@ -1432,6 +1447,9 @@ func _update_simple_info() -> void:
 			info = villager.name
 			if sim.simple.works:
 				info += "\n%s\nเงินในกระเป๋า %s" % [sim.simple.works.crew.doing(villager), Currency.text(villager.wallet_copper)]
+				var held := sim.simple.works.cheques.get_total_cheque_copper(villager.id)
+				if held > 0:
+					info += "\nถือเช็คเมือง %s" % Currency.text(held)
 				for work in Knacks.ROLLED:
 					info += "\nงาน%s: %s" % [Knacks.NAMES[work], Knacks.text(villager, work)]
 		elif building:
@@ -1449,10 +1467,10 @@ func _update_simple_info() -> void:
 			elif building.type == BuildingTypes.WAREHOUSE and sim.simple.works:
 				info += "\nเก็บไม้และหินได้เพิ่มชนิดละ %d" % EconomyConfig.WAREHOUSE_ROOM
 			elif building.type == BuildingTypes.MEETING_HALL and sim.simple.works:
-				info += "\nชาวบ้านขนไม้และหินมากองที่นี่"
+				info += "\nชาวบ้านขนไม้และหินตามใบสั่งซื้อมาเก็บที่นี่"
 			if building.type in BuildingTypes.PLOTS:
 				var can_grow: bool = building.is_done() and building.tier < BuildingTypes.PLOT_TIERS.get(building.type, 0)
-				info += "\nคลิกเพื่อ%s" % ("อัปเกรดหรือย้าย" if can_grow else "ดูคนในบ้านหรือย้าย" if building.type == BuildingTypes.HOMESTEAD and building.is_done() else "รับซื้อของหรือย้าย" if building.type == BuildingTypes.MEETING_HALL else "ย้าย")
+				info += "\nคลิกเพื่อ%s" % ("อัปเกรดหรือย้าย" if can_grow else "ดูคนในบ้านหรือย้าย" if building.type == BuildingTypes.HOMESTEAD and building.is_done() else "รับซื้อของหรือย้าย" if building.type == BuildingTypes.MEETING_HALL else "รับรายได้หรือย้าย" if building.type == BuildingTypes.MARKET_SQUARE and building.is_done() else "ย้าย")
 			if building.type == BuildingTypes.COTTAGE:
 				var people := sim.villagers.filter(func(who: Villager) -> bool: return who.home == building.id).size()
 				info += "\nคนในบ้าน %d/%d" % [people, Housing.places_of(building)]

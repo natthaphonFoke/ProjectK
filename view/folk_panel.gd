@@ -22,6 +22,7 @@ class Row:
 	var who: Villager
 	var doing := Kit.label("", 12, Kit.SOFT)
 	var money := HBoxContainer.new()
+	var cheque := Kit.label("", 12, Kit.BLUE)
 	var knacks: Array[Label] = []
 
 
@@ -37,8 +38,15 @@ class Row:
 		doing.clip_text = true
 		doing.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		words.add_child(doing)
-		money.custom_minimum_size.x = MONEY
-		add_child(money)
+		var purse := VBoxContainer.new()
+		purse.custom_minimum_size.x = MONEY
+		purse.alignment = BoxContainer.ALIGNMENT_CENTER
+		purse.add_theme_constant_override(&"separation", -2)
+		purse.add_child(money)
+		purse.add_child(cheque)
+		cheque.tooltip_text = "เช็คเมืองที่ยังไม่ได้ใช้ ใช้ที่ร้านของเมืองได้ และเป็นเงินสดเมื่อเมืองจ่ายเช็ค"
+		cheque.mouse_filter = Control.MOUSE_FILTER_PASS
+		add_child(purse)
 		for work in Knacks.ROLLED:
 			var label := Kit.label("", 14)
 			label.custom_minimum_size.x = KNACK
@@ -51,6 +59,9 @@ class Row:
 	func refresh(crew: PlotCrew) -> void:
 		doing.text = crew.doing(who)
 		Kit.fill_money(money, who.wallet_copper, 14)
+		var held := crew.orders.cheques.get_total_cheque_copper(who.id)
+		cheque.text = "เช็ค %s" % Currency.text(held)
+		cheque.visible = held > 0
 		for i in knacks.size():
 			var work := Knacks.ROLLED[i]
 			var is_known := Knacks.is_known(who, work)

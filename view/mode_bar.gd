@@ -44,7 +44,7 @@ func setup(controller: BuildController, build_bar: BuildBar) -> void:
 	_add(-1, 0, &"help", Kit.glyph(&"help"), "วิธีเล่น", "วิธีเล่น (F1)")
 	_add(-1, 0, &"town", Kit.glyph(&"flag"), "เมือง", "เมืองใหม่ หน้าแรก และออกจากเกม")
 	if controller.sim.simple and controller.sim.simple.works:
-		_add(-1, 0, &"buy", Kit.picture(&"coin"), "รับซื้อ", "รับซื้อไม้และหินที่ชาวบ้านขนมา (B)")
+		_add(-1, 0, &"buy", Kit.picture(&"coin"), "รับซื้อ", "สั่งซื้อไม้และหิน และจ่ายเช็คให้ชาวบ้าน (B)")
 		_add(-1, 0, &"folk", Kit.picture(&"people"), "ชาวบ้าน", "รายชื่อ กระเป๋าเงิน และความถนัด (V)")
 	_add(-1, 0, &"settings", Kit.glyph(&"settings"), "ตั้งค่า", "เสียง ภาพ และขนาดปุ่ม")
 	_add(-1, 0, &"home", Kit.glyph(&"home"), "กลางเมือง", "กลับกลางเมือง (Home)")

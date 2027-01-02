@@ -22,6 +22,8 @@ var _left := 0.0
 var _call := PanelContainer.new()
 var _call_text := Kit.label("", 15)
 var _call_left := 0.0
+## เลื่อนประกาศลงเมื่อมีแถบอื่นอยู่ใต้แถบบน (StrikeBanner)
+var call_drop := 0.0
 ## เรื่องที่รอขึ้น แต่ละเรื่องคือ [ข้อความ, สี]
 var _calls: Array[Array] = []
 
@@ -88,7 +90,7 @@ func _show_calls(delta: float) -> void:
 		_call_left = CALL_SECONDS
 		_call.reset_size()
 	_call.modulate.a = clampf(_call_left / 0.3, 0.0, 1.0)
-	_call.global_position = Vector2((get_viewport_rect().size.x - _call.size.x) / 2.0, CALL_TOP)
+	_call.global_position = Vector2((get_viewport_rect().size.x - _call.size.x) / 2.0, CALL_TOP + call_drop)
 
 
 func _place() -> void:

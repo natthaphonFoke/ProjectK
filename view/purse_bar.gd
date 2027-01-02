@@ -1,6 +1,6 @@
 class_name PurseBar
 extends PanelContainer
-## แถบบนกลางของ SimpleTown (T153, T164): คน ไม้ หิน และเงินสามระดับ หน้าตาเดียวกับ StockBar ของเกมเต็ม กดคนดูรายชื่อ กดของหรือเงินเปิดหน้ารับซื้อ
+## แถบบนกลางของ SimpleTown (T153, T164): คน ไม้ หิน และเงินสามระดับ และวันที่ หน้าตาเดียวกับ StockBar ของเกมเต็ม กดคนดูรายชื่อ กดของหรือเงินเปิดหน้ารับซื้อ
 ## ตอนเลือกแปลงที่จะวาง บอกว่าต้องใช้เท่าไร ที่ไม่พอเป็นสีแดง
 
 signal people_pressed
@@ -14,6 +14,7 @@ var _build: BuildController
 var _people := StockBar.Cell.new(Kit.picture(&"people"), 20.0)
 var _coins := StockBar.Cell.new(Kit.picture(&"coin_gold"))
 var _money := HBoxContainer.new()
+var _day := StockBar.Cell.new(Kit.glyph(&"time"))
 var _goods: Dictionary[int, StockBar.Cell] = {}
 
 
@@ -38,7 +39,7 @@ func setup(sim: Simulation, build: BuildController) -> void:
 	for kind in GOODS:
 		_goods[kind] = StockBar.Cell.new(Kit.picture(Kit.GOODS[kind]), 30.0)
 		cells.append(_goods[kind])
-	cells.append(_coins)
+	cells.append_array([_coins, _day] as Array[StockBar.Cell])
 	for cell in cells:
 		if cell != _people:
 			StockBar._divide(row)
@@ -83,14 +84,18 @@ func _refresh() -> void:
 	_people.tooltip_text = "คนในเมือง %d คน ทำงานประจำ %d คน\nบ้านหนึ่งหลังอยู่ %d คน เลเวล 2 อยู่ %d คน มีโรงแล้วคนไปทำงานเอง คนว่างช่วยสร้างอาคาร" % [_sim.villagers.size(), busy, Strollers.PER_HOME, Strollers.places_at(1)]
 	for kind: Goods.Kind in _goods:
 		var need: int = price.goods.get(kind, 0) if price else 0
-		var waiting := works.buying.pending(kind)
-		var is_full := works.buying.is_full(kind)
-		_show(_goods[kind], stock.amount(kind), need, "/%d%s%s" % [stock.capacity_of(kind), "  รอจ่าย %d" % waiting if waiting else "", "  เต็ม" if is_full else ""], is_full)
-		_goods[kind].tooltip_text = "%s %d เก็บได้ %d%s\n%s\nกดเพื่อรับซื้อ" % [Goods.NAMES[kind], stock.amount(kind), stock.capacity_of(kind), " มีรอจ่ายเงินอีก %d" % waiting if waiting else "", works.crew.full_text(kind) if is_full else "ลากพื้นที่ให้ชาวบ้านไปเก็บ หรือสร้าง%s เก็บได้มากขึ้นเมื่อมีโกดัง" % BuildingTypes.PLOTS[PlotCrew.MAKES.find_key(kind)]]
+		var coming := works.orders.needs(kind)
+		var is_full := stock.free_space(kind) == 0
+		_show(_goods[kind], stock.amount(kind), need, "/%d%s%s" % [stock.capacity_of(kind), "  รอส่ง %d" % coming if coming else "", "  เต็ม" if is_full else ""], is_full)
+		_goods[kind].tooltip_text = "%s %d เก็บได้ %d%s\n%s\nกดเพื่อรับซื้อ" % [Goods.NAMES[kind], stock.amount(kind), stock.capacity_of(kind), " สั่งไว้และยังไม่ได้ส่งอีก %d" % coming if coming else "", works.crew.idle_text(kind) if works.crew.idle_text(kind) else "ลากพื้นที่ให้ชาวบ้านไปเก็บ หรือสร้าง%s เก็บได้มากขึ้นเมื่อมีโกดัง" % BuildingTypes.PLOTS[PlotCrew.MAKES.find_key(kind)]]
 	var need := price.coins if price else 0
 	var money := works.treasury.total_copper
 	Kit.fill_money(_money, money, 16, StockBar.ON_WOOD[Kit.BAD if money < need else Kit.INK], true)
-	StockBar._put(_coins.rest, "  ใช้ %s" % Currency.text(need) if need > 0 else "  +%d/นาที" % roundi(works.income()))
+	var shops := works.shops.total_pending()
+	StockBar._put(_coins.rest, "  ใช้ %s" % Currency.text(need) if need > 0 else "  ร้านค้ารอรับ %s" % Currency.text(shops) if shops > 0 else "  +%d/นาที" % roundi(works.income()))
+	var owed := works.cheques.total_unpaid()
+	StockBar._put(_day.number, "วันที่ %d" % works.days.day)
+	_day.tooltip_text = "วันหนึ่งยาว %d นาที\n%s" % [roundi(EconomyConfig.DAY_SECONDS / 60.0), "เช็คค้างจ่าย %s ใบแรก%s" % [Currency.text(owed), "เกินกำหนดแล้ว" if works.cheques.is_on_strike else "ครบกำหนดวันที่ %d" % works.cheques.unpaid()[0].due_day] if owed else "ไม่มีเช็คค้างจ่าย"]
 	_coins.tooltip_text = "เงินเมือง %s\nค่าเช่าบ้านนาทีละ %s จากคนที่มีบ้านอยู่ ใช้รับซื้อของจากชาวบ้านและเป็นค่าก่อสร้าง\nกดเพื่อรับซื้อ" % [Currency.full_text(money), Currency.text(roundi(works.income()))]
 	reset_size()
 

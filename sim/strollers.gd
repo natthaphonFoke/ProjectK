@@ -26,6 +26,8 @@ const FRONTS: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1)
 
 ## งานของคน null คือเดินเล่นอย่างเดียว (SimpleTown.has_works)
 var crew: PlotCrew
+## ตลาดที่คนว่างแวะซื้อของ null คือไม่มีใครซื้ออะไร
+var market: MarketVisits
 var _sim: Simulation
 var _until_arrival := 0.0
 var _town_version := -1
@@ -248,11 +250,16 @@ func _step(villager: Villager, far: float) -> void:
 		far -= gap
 		if far >= 0.0:
 			villager.path.pop_front()
+	if market and not villager.is_walking():
+		market.arrived(villager)
 
 
 func _set_off(villager: Villager) -> void:
 	var home: Building = _sim.town.buildings.get(villager.home)
 	if home == null:
+		return
+	var stall := market.goal_for(villager) if market else Town.NOWHERE
+	if stall != Town.NOWHERE and walk_to(villager, stall) and villager.is_walking():
 		return
 	var goal := _pick_goal(Vector2i(home.middle().round()), _stood_on(villager))
 	if goal != Town.NOWHERE and goal != villager.cell():

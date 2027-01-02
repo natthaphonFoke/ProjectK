@@ -61,6 +61,7 @@ func open_works(data := {}) -> void:
 		return
 	works = PlotWorks.new(_sim)
 	strollers.crew = works.crew
+	strollers.market = works.market
 	_sim.town.works = works
 	# ป่าที่ตัดงอกกลับที่เดิมช้าๆ ไม่ชิดทางและบ้าน
 	_sim.regrowth.avoids_people = true

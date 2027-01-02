@@ -647,7 +647,8 @@ func _zone_hint() -> String:
 		return "ไกลจากศาลากลางเกินไป คนเดินไปไม่ไหว" if is_far else "กดค้างแล้วลากคลุม%s" % what
 	var sum: int = cells.reduce(func(total: int, cell: Vector2i) -> int: return total + sim.world.remaining_at(cell), 0)
 	var text := "%s %d ช่อง ได้%sราว %d" % [what, cells.size(), Goods.NAMES[kind], sum]
-	return text + ("\n" + sim.simple.works.crew.full_text(kind) if sim.simple.works.buying.is_full(kind) else "")
+	var idle := sim.simple.works.crew.idle_text(kind)
+	return text + ("\n" + idle if idle else "")
 
 
 func hint_text() -> String:

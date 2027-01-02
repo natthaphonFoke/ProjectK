@@ -1,9 +1,10 @@
 class_name PlotCrew
 extends RefCounted
 ## งานของคนใน SimpleTown: คนว่างช่วยสร้างอาคารก่อน แล้วไปตัดไม้หรือขุดหินในพื้นที่ที่ผู้เล่นลากไว้ (Simulation.zones) ขนกลับไปที่ศาลากลาง (T164)
+## เก็บของเฉพาะเมื่อมีใบสั่งซื้อที่ยังไม่ครบ (BuyOrders) และไม่ได้หยุดงานเพราะเช็คเกินกำหนด (T167)
 ## งานที่ผู้เล่นจ้างเร่งด่วน (UrgentWork) มาก่อนทุกอย่าง คนที่ว่างอยู่ออกไปทันที คนอื่นไปเมื่อทำรอบของตัวเองเสร็จ (T166)
 ## คนที่ได้งานประจำที่โรง (T154) หาของรอบโรงเองโดยไม่ต้องลากพื้นที่ ส่งที่โรง โกดัง หรือศาลากลางที่ใกล้ที่สุด
-## ของทุกชิ้นเข้ากองรอจ่ายเงิน (Procurement) ไม่เข้าคลังเอง ไม่มีอะไรทำก็เดินเล่นต่อ (Strollers)
+## ส่งแล้วของเข้าคลังทันทีและคนส่งได้เช็คเมือง ไม่มีอะไรทำก็เดินเล่นต่อ (Strollers)
 
 ## คนนี้ทำงานนี้ครบเที่ยวแล้ว ผู้เล่นเพิ่งรู้ว่าเก่งและชอบแค่ไหน
 signal discovered(who: Villager, work: Knacks.Work)
@@ -32,7 +33,7 @@ const TRIES := 3
 const SIDES: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]
 const BUSY: Array[Villager.Task] = [Villager.Task.GO_TO_WORK, Villager.Task.GATHER, Villager.Task.HAUL, Villager.Task.GO_TO_BUILD, Villager.Task.BUILD]
 
-var buying: Procurement
+var orders: BuyOrders
 var urgent: UrgentWork
 var _sim: Simulation
 ## หมายเลขคน -> จำนวนที่ตั้งใจไปเอาเที่ยวนี้ จองที่ในศาลากลางไว้ก่อน จะได้ไม่ขนมาเกิน
@@ -48,9 +49,9 @@ var _spent: Dictionary[int, bool] = {}
 var _version := -1
 
 
-func _init(sim: Simulation, procurement: Procurement, urgent_work: UrgentWork) -> void:
+func _init(sim: Simulation, buy_orders: BuyOrders, urgent_work: UrgentWork) -> void:
 	_sim = sim
-	buying = procurement
+	orders = buy_orders
 	urgent = urgent_work
 	urgent.hired.connect(func(_count: int, _copper: int) -> void: _call_idle(CALLS))
 
@@ -134,21 +135,30 @@ func trouble_of(plot: Building) -> String:
 	var kind := MAKES[plot.type]
 	if workers_of(plot).is_empty():
 		return "ยังไม่มีคนทำงาน สร้างบ้านเพิ่ม"
-	if buying.is_full(kind):
-		return full_text(kind)
+	if idle_text(kind):
+		return idle_text(kind)
 	if _spent.has(plot.id):
 		return "ไม่เหลือ%sในระยะที่เดินไปถึง" % ("ต้นไม้" if kind == Goods.Kind.WOOD else "ก้อนหิน")
 	return ""
 
 
-## ที่ว่างหมดเพราะของที่รอจ่ายเงิน หรือเพราะคลังเต็มจริง
-func full_text(kind: Goods.Kind) -> String:
-	if buying.pending(kind) > 0:
-		return "ศาลากลางเต็มด้วย%sที่รอจ่ายเงิน %d ชาวบ้านพักก่อน" % [Goods.NAMES[kind], buying.pending(kind)]
-	return "ศาลากลางเก็บ%sเต็มแล้ว ชาวบ้านพักก่อน ใช้ของหรือสร้างโกดังเพิ่ม" % Goods.NAMES[kind]
+## ทำไมไม่มีใครออกไปเก็บของชนิดนี้ ว่างถ้ากำลังเก็บได้
+func idle_text(kind: Goods.Kind) -> String:
+	if orders.cheques.is_on_strike:
+		return "หยุดงาน จ่ายเช็คที่เกินกำหนดก่อน"
+	if orders.needs(kind) == 0:
+		return "ยังไม่มีใบสั่งซื้อ%s กดรับซื้อ (B) เพื่อสั่ง" % Goods.NAMES[kind]
+	if orders.wanted(kind) == 0:
+		return "ศาลากลางเก็บ%sเต็มแล้ว ใช้ของหรือสร้างโกดังเพิ่ม" % Goods.NAMES[kind]
+	return ""
 
 
-## รับเพิ่มได้อีกเท่าไรเมื่อหักของที่คนอื่นกำลังไปเอาและกำลังขนมา
+## ใบสั่งซื้อชนิดนี้เปิดอยู่แต่ไม่มีใครมีที่ให้ไปเก็บ
+func lacks_source(kind: Goods.Kind) -> bool:
+	return not has_zone(kind) and not _sim.town.buildings.values().any(func(plot: Building) -> bool: return is_maker(plot) and plot.is_open() and MAKES[plot.type] == kind and not _spent.has(plot.id))
+
+
+## ใบสั่งซื้อยังขาดอีกเท่าไรเมื่อหักของที่คนอื่นกำลังไปเอาและกำลังขนมา
 func room_for(kind: Goods.Kind) -> int:
 	var coming := 0
 	for villager in _sim.villagers:
@@ -156,7 +166,7 @@ func room_for(kind: Goods.Kind) -> int:
 			coming += villager.carried
 		elif villager.task in [Villager.Task.GO_TO_WORK, Villager.Task.GATHER] and villager.work_kind == kind:
 			coming += _booked.get(villager.id, LOAD[0])
-	return maxi(buying.room(kind) - coming, 0)
+	return maxi(orders.wanted(kind) - coming, 0)
 
 
 ## มีพื้นที่ของชนิดนี้ที่ลากไว้และยังมีของเหลือไหม
@@ -262,9 +272,9 @@ func _has(cell: Vector2i, kind: int) -> bool:
 	return _sim.world.terrain_at(cell) == LAND[kind] and _sim.world.remaining_at(cell) > 0
 
 
-## ผู้เล่นเลิกพื้นที่นี้ระหว่างที่ไปเก็บของในพื้นที่
+## ผู้เล่นเลิกพื้นที่นี้ระหว่างที่ไปเก็บของ ใบสั่งซื้อครบหรือถูกยกเลิก หรือหยุดงาน งานเร่งด่วนทำต่อจนเสร็จ
 func _is_called_off(villager: Villager) -> bool:
-	return villager.work_building == 0 and not _sim.zones.has(villager.work_cell) and not urgent.has(villager.work_cell)
+	return not urgent.has(villager.work_cell) and (orders.wanted(villager.work_kind) == 0 or villager.work_building == 0 and not _sim.zones.has(villager.work_cell))
 
 
 static func _sides_of(cell: Vector2i) -> Array[Vector2i]:
@@ -276,7 +286,7 @@ static func _sides_of(cell: Vector2i) -> Array[Vector2i]:
 
 func _go_gather(villager: Villager, plot: Building) -> bool:
 	var kind := MAKES[plot.type]
-	if _spent.has(plot.id) or not _has_room(kind):
+	if _spent.has(plot.id) or room_for(kind) == 0:
 		return false
 	var taken := _taken(villager)
 	for i in TRIES:
@@ -378,15 +388,6 @@ func _finish_urgent(villager: Villager) -> void:
 	_go_urgent(villager)
 
 
-## ยังมีที่ให้เอาของมาเพิ่มไหม เต็มแล้วบอกผู้เล่น
-func _has_room(kind: Goods.Kind) -> bool:
-	if buying.is_full(kind):
-		buying.note_full(kind)
-		return false
-	buying.note_room(kind)
-	return room_for(kind) > 0
-
-
 ## ออกเดินไปที่ต้นไม้หรือหินก้อนนี้ plot เป็น null เมื่อเก็บในพื้นที่ที่ผู้เล่นลาก
 func _head_for(villager: Villager, cell: Vector2i, kind: Goods.Kind, plot: Building, taken: Dictionary[Vector2i, bool]) -> bool:
 	if not _walk_beside(villager, _sides_of(cell), taken):
@@ -402,13 +403,13 @@ func _head_for(villager: Villager, cell: Vector2i, kind: Goods.Kind, plot: Build
 	return true
 
 
-## คนว่างไปหาของในพื้นที่ที่ผู้เล่นลากไว้ ชนิดที่ศาลากลางมีน้อยกว่าก่อน ไม่มีอะไรเหลือให้ทำคืน false
+## คนว่างไปหาของในพื้นที่ที่ผู้เล่นลากไว้ ชนิดที่ใบสั่งซื้อยังขาดมากกว่าก่อน ไม่มีอะไรเหลือให้ทำคืน false
 func _go_zone(villager: Villager) -> bool:
-	var kinds: Array[Goods.Kind] = Procurement.KINDS.filter(has_zone)
-	if kinds.size() > 1 and room_for(kinds[1]) > room_for(kinds[0]):
-		kinds.reverse()
+	var kinds: Array[Goods.Kind] = []
+	kinds.assign(LAND.keys().filter(has_zone))
+	kinds.sort_custom(func(a: Goods.Kind, b: Goods.Kind) -> bool: return room_for(a) > room_for(b))
 	for kind in kinds:
-		if not _has_room(kind):
+		if room_for(kind) == 0:
 			continue
 		var taken := _taken(villager)
 		for i in TRIES:
@@ -506,8 +507,8 @@ func _pick_up(villager: Villager) -> void:
 	villager.work_building = 0
 
 
-## ถึงแล้ววางในกองรอจ่ายเงิน ยังไม่ถึงก็เดินไปที่ส่งของที่ใกล้สุด ไปไม่ได้เลยก็ถือว่าส่งแล้ว งานจะได้ไม่ค้าง
-## ศาลากลางรับได้ไม่หมด ส่วนที่เหลือยังถืออยู่และรอส่งใหม่ ของไม่หาย
+## ถึงแล้วของเข้าคลังและได้เช็ค ยังไม่ถึงก็เดินไปที่ส่งของที่ใกล้สุด ไปไม่ได้เลยก็ถือว่าส่งแล้ว งานจะได้ไม่ค้าง
+## คลังเต็มทั้งที่ใบสั่งซื้อยังไม่ครบ ส่วนที่เหลือถือรอส่งใหม่ ไม่มีใบสั่งซื้อแล้ว (ยกเลิกกลางทาง) ก็วางทิ้ง คนจะได้ไม่ค้าง
 func _bring(villager: Villager) -> void:
 	var walkers := _sim.simple.strollers
 	var store: Building = _sim.town.buildings.get(villager.work_building)
@@ -520,18 +521,19 @@ func _bring(villager: Villager) -> void:
 				villager.work_building = place.id
 				return
 	var kind := villager.carried_kind as Goods.Kind
-	villager.carried -= buying.deliver(villager, kind, villager.carried)
-	if villager.carried > 0:
-		buying.note_full(kind)
+	var accepted := orders.deliver(villager, kind, villager.carried)
+	villager.carried -= accepted
+	if villager.carried > 0 and orders.needs(kind) > 0:
 		villager.work_left = EconomyConfig.WAIT_SECONDS
 		return
+	villager.carried = 0
 	villager.drop_task()
 	villager.work_building = 0
 	# มีคนส่งของอยู่ตรงนี้ก่อนแล้ว วางแล้วไปเลย จะได้ไม่ยืนซ้อนกัน
 	var is_crowded := _sim.villagers.any(func(other: Villager) -> bool: return other != villager and not other.is_walking() and other.position == villager.position)
 	villager.rest_time = 0.0 if is_crowded else _sim.random_between(BREATH)
 	var work := Knacks.WORK_OF[kind]
-	if Knacks.add_trip(villager, work):
+	if accepted > 0 and Knacks.add_trip(villager, work):
 		discovered.emit(villager, work)
 
 

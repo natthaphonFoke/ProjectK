@@ -94,12 +94,14 @@ func _show_trade(main: Node, page: String) -> void:
 		sim.mark_zone(Rect2i(36, 38, 3, 5), Goods.Kind.WOOD)
 		sim.mark_zone(Rect2i(40, 38, 3, 5), Goods.Kind.STONE)
 		sim.town.stock.set_amounts({Goods.Kind.WOOD: 162, Goods.Kind.STONE: 40})
+		works.orders.issue(ResourceRegistry.WOOD, 90)
+		works.orders.issue(ResourceRegistry.STONE, 20)
 		for i in 7:
 			var who := sim.villagers[i]
 			who.wallet_copper = [0, 45, 120, 12345, 8, 60, 0][i]
-			works.buying.deliver(who, Goods.Kind.WOOD, 5 + i)
+			works.orders.deliver(who, Goods.Kind.WOOD, 5 + i)
 			if i % 2 == 0:
-				works.buying.deliver(who, Goods.Kind.STONE, 5)
+				works.orders.deliver(who, Goods.Kind.STONE, 5)
 			for trip in i % 4:
 				Knacks.add_trip(who, Knacks.Work.LOGGING)
 		await _wait(30)

@@ -10762,7 +10762,7 @@ func test_plots_cost_goods_coins_and_time() -> void:
 	var town := sim.town
 	var works := sim.simple.works
 	var have := func() -> Array: return [town.stock.amount(Goods.Kind.WOOD), town.stock.amount(Goods.Kind.STONE), sim.trade.coins]
-	check(have.call() == [120, 40, 300] and town.stock.capacity_of(Goods.Kind.WOOD) == EconomyConfig.TOWN_HALL_WOOD_CAP, "goods to start with: %s" % [have.call()])
+	check(have.call() == [120, 40, 300] and town.stock.capacity_of(Goods.Kind.WOOD) == ResourceRegistry.town_hall_cap(ResourceRegistry.WOOD), "goods to start with: %s" % [have.call()])
 	check(town.place_road(Town.cells_in(Rect2i(24, 27, 3, 1)), Streets.Way.COBBLE) and have.call() == [120, 40, 300], "paths are still free")
 	var home := sim.build(BuildingTypes.HOMESTEAD, Vector2i(24, 24))
 	check(have.call() == [105, 35, 270] and not home.is_done() and not home.connected and is_zero_approx(home.progress()), "a home is paid for and then built: %s" % [have.call()])
@@ -10784,7 +10784,7 @@ func test_plots_cost_goods_coins_and_time() -> void:
 	check(sim.villagers.size() == Strollers.PER_HOME, "then people move in")
 	# คนว่างมาช่วย
 	var store := sim.build(BuildingTypes.WAREHOUSE, Vector2i(28, 28))
-	check(town.stock.capacity == EconomyConfig.TOWN_HALL_WOOD_CAP, "no room in a store that is not finished")
+	check(town.stock.capacity == ResourceRegistry.town_hall_cap(ResourceRegistry.WOOD), "no room in a store that is not finished")
 	var most := 0
 	var ticks := 0
 	while not store.is_done() and ticks < 600:
@@ -10792,7 +10792,7 @@ func test_plots_cost_goods_coins_and_time() -> void:
 		ticks += 1
 		most = maxi(most, works.crew.helpers_of(store))
 	check(most == PlotWorks.MOST_HELPERS and ticks < 400, "neighbours help and it goes faster: %d people %d ticks" % [most, ticks])
-	check(town.stock.capacity_of(Goods.Kind.STONE) == EconomyConfig.TOWN_HALL_STONE_CAP + EconomyConfig.WAREHOUSE_ROOM, "then it holds more")
+	check(town.stock.capacity_of(Goods.Kind.STONE) == ResourceRegistry.town_hall_cap(ResourceRegistry.STONE) + EconomyConfig.WAREHOUSE_ROOM, "then it holds more")
 	sim.tick()
 	check(sim.villagers.all(func(who: Villager) -> bool: return not PlotCrew.is_busy(who)), "and the helpers go home")
 	var before: Array = have.call()
@@ -10888,7 +10888,7 @@ func test_open_plots_are_entered_from_every_side() -> void:
 	for type: StringName in BuildingTypes.PLOTS:
 		for tier in PlotWorks.PRICES[type].size():
 			var price := PlotWorks.full_price(type, tier)
-			check(price.goods.values().all(func(amount: int) -> bool: return amount <= EconomyConfig.TOWN_HALL_WOOD_CAP), "%s can be paid without a warehouse" % type)
+			check(price.goods.values().all(func(amount: int) -> bool: return amount <= ResourceRegistry.town_hall_cap(ResourceRegistry.WOOD)), "%s can be paid without a warehouse" % type)
 
 
 ## ภาพของงานก่อสร้าง: นั่งร้านล้อมตัวอาคารทุกแบบแล้วหายไปเมื่อเสร็จ แถบบนและป้ายในสมุดบอกราคาตรงกับที่จ่าย
@@ -10976,6 +10976,9 @@ func test_people_cut_wood_and_quarry_stone() -> void:
 	for site: Building in town.sites().duplicate():
 		town.finish(site)
 	town.stock.set_amounts({})
+	var orders := sim.simple.works.orders
+	check(crew.trouble_of(camp).contains("ใบสั่งซื้อ") or crew.trouble_of(camp).contains("คนทำงาน"), "nothing is wanted yet")
+	check(orders.issue(ResourceRegistry.WOOD, 100) != null and orders.issue(ResourceRegistry.STONE, 100) != null, "ordered")
 	check(town.place_road(Town.cells_in(Rect2i(10, 30, 7, 1))) and town.waiting_roads().size() == 4, "a path into the wood waits")
 	var trees := crew.supply(BuildingTypes.LUMBER_CAMP, camp.middle(), 0)
 	var is_outside := true
@@ -10999,24 +11002,25 @@ func test_people_cut_wood_and_quarry_stone() -> void:
 	check(stacked <= 10, "nobody stands inside someone else: %d ticks" % stacked)
 	check(is_outside and was_loaded, "they walk around things and carry what they get")
 	check(made_path_at > 0, "the path is cut first")
-	var buying := sim.simple.works.buying
-	check(town.stock.amount(Goods.Kind.WOOD) == 0 and town.stock.amount(Goods.Kind.STONE) == 0, "nothing is ours before it is paid for")
-	check(buying.pending(Goods.Kind.WOOD) > 60 and buying.pending(Goods.Kind.STONE) > 30, "wood and stone come in: %d %d" % [buying.pending(Goods.Kind.WOOD), buying.pending(Goods.Kind.STONE)])
-	sim.trade.coins = 5000
-	check(buying.pay_all() and town.stock.amount(Goods.Kind.WOOD) > 60 and buying.queue.is_empty(), "paid, it goes into the store")
+	check(town.stock.amount(Goods.Kind.WOOD) > 60 and town.stock.amount(Goods.Kind.STONE) > 30, "wood and stone come straight into the store: %d %d" % [town.stock.amount(Goods.Kind.WOOD), town.stock.amount(Goods.Kind.STONE)])
 	check(crew.supply(BuildingTypes.LUMBER_CAMP, camp.middle(), 0) <= trees - 4 and sim.regrowth.count() > 0, "trees go, and may grow back one day")
 	town.stock.set_amounts({})
+	var order_all := func() -> void:
+		for id in ResourceRegistry.ids():
+			orders.issue(id, orders.room_to_order(id))
+	order_all.call()
 	check(crew.trouble_of(camp) == "" and crew.trouble_of(yard) == "", "all is well")
 	# เซฟกลางคัน
 	var again := _reopened(sim)
 	check(again.villagers.map(func(who: Villager) -> Array: return [who.employer, who.task, who.work_cell, who.carried]) == sim.villagers.map(func(who: Villager) -> Array: return [who.employer, who.task, who.work_cell, who.carried]), "everyone goes on with their work after loading")
-	var had := again.simple.works.buying.pending(Goods.Kind.WOOD)
+	var had := again.town.stock.amount(Goods.Kind.WOOD)
+	check(again.simple.works.orders.active().size() == 2, "the orders too")
 	for i in 600:
 		again.tick()
-	check(again.simple.works.buying.pending(Goods.Kind.WOOD) > had, "and brings more")
-	# คลังเต็ม
+	check(again.town.stock.amount(Goods.Kind.WOOD) > had, "and brings more")
+	# คลังเต็มทั้งที่ใบสั่งซื้อยังไม่ครบ
+	order_all.call()
 	town.stock.set_amounts({Goods.Kind.WOOD: town.stock.capacity, Goods.Kind.STONE: 0})
-	buying.load_data([])
 	for i in 600:
 		sim.tick()
 	check(town.stock.amount(Goods.Kind.WOOD) == town.stock.capacity and crew.trouble_of(camp).contains("เต็ม") and not crew.workers_of(camp).any(PlotCrew.is_busy), "they stop when it is full")
@@ -11028,7 +11032,7 @@ func test_people_cut_wood_and_quarry_stone() -> void:
 	# ไม่เหลือหิน
 	sim.trade.coins = 1000
 	town.stock.set_amounts({Goods.Kind.WOOD: 90, Goods.Kind.STONE: 40})
-	buying.load_data([])
+	order_all.call()
 	for cell in Town.cells_in(Rect2i(Vector2i.ZERO, sim.world.size)):
 		if sim.world.terrain_at(cell) == WorldMap.Terrain.ROCK:
 			sim.world.set_terrain(cell, WorldMap.Terrain.GRASS)
@@ -11078,61 +11082,206 @@ func test_knacks_are_found_by_trying() -> void:
 	check(Knacks.news(who, Knacks.Work.LOGGING) == "ค้นพบแล้ว: แก้ว มีความเก่งระดับ มีพรสวรรค์ และไม่ชอบในงานตัดไม้", Knacks.news(who, Knacks.Work.LOGGING))
 
 
-## ราคารับซื้อ (T164): เต็มราคาถึงครึ่งคลัง แล้วลดสองขั้น แยกชนิด
-func test_prices_fall_as_the_store_fills() -> void:
-	check([0, 50, 51, 80, 81, 100, 130].map(func(amount: int) -> int: return Procurement.tier_at(amount, 100)) == [0, 0, 1, 1, 2, 2, 2], "where the price changes")
-	check([101, 161].map(func(amount: int) -> int: return Procurement.tier_at(amount, 200)) == [1, 2], "right above the line in a bigger store")
-	check(range(3).map(func(tier: int) -> Array: return [Procurement.price_at(Goods.Kind.WOOD, tier), Procurement.price_at(Goods.Kind.STONE, tier)]) == [[5, 8], [4, 6], [2, 3]], "whole coppers")
-	var sim := _working_town()
-	var buying := sim.simple.works.buying
-	sim.town.stock.set_amounts({Goods.Kind.WOOD: 50, Goods.Kind.STONE: 0})
-	check(buying.unit_price(Goods.Kind.WOOD) == 5, "still the full price at half")
-	sim.town.stock.add(Goods.Kind.WOOD, 1)
-	check(buying.unit_price(Goods.Kind.WOOD) == 4 and buying.unit_price(Goods.Kind.STONE) == 8, "wood is cheaper, stone is not")
+## ทะเบียนของและราคา (T167): เต็มราคาถึงครึ่งคลัง แล้วลดสองขั้น คิดทีละหน่วยข้ามขั้นได้แม่น
+func test_prices_fall_one_unit_at_a_time() -> void:
+	var wood := ResourceRegistry.WOOD
+	var stone := ResourceRegistry.STONE
+	check(ResourceRegistry.ids() == ([wood, stone] as Array[StringName]) and ResourceRegistry.base_price(wood) == 4 and ResourceRegistry.base_price(stone) == 5 and ResourceRegistry.town_hall_cap(wood) == 100 and ResourceRegistry.town_hall_cap(stone) == 100, "one place for all of it")
+	for id in ResourceRegistry.ids():
+		check(ResourceRegistry.id_of(ResourceRegistry.kind_of(id)) == id and ResourceRegistry.ITEMS[id].id == id and ResourceRegistry.ITEMS[id].category in ResourceRegistry.Category.values() and not ResourceRegistry.name_of(id).is_empty(), "%s is complete" % id)
+	check([0, 50, 51, 80, 81, 100].map(func(amount: int) -> int: return ResourceRegistry.tier_at(amount, 100)) == [0, 0, 1, 1, 2, 2], "where the price changes")
+	check([150, 151, 240, 241].map(func(amount: int) -> int: return ResourceRegistry.tier_at(amount, 300)) == [0, 1, 1, 2], "in a bigger store too")
+	check(range(3).map(func(tier: int) -> Array: return [ResourceRegistry.price_at(wood, tier), ResourceRegistry.price_at(stone, tier)]) == [[4, 5], [3, 4], [2, 2]], "whole coppers")
+	check(ResourceRegistry.calculate_marginal_cost(wood, 0, 50) == 200 and ResourceRegistry.calculate_marginal_cost(stone, 0, 20) == 100, "two silver and one silver")
+	check(ResourceRegistry.calculate_marginal_cost(wood, 45, 10) == 5 * 4 + 5 * 3 and ResourceRegistry.calculate_marginal_cost(stone, 75, 10) == 5 * 4 + 5 * 2 and ResourceRegistry.calculate_marginal_cost(wood, 0, 100) == 200 + 90 + 40, "across the lines")
+	check(ResourceRegistry.calculate_marginal_cost(wood, 30, 0) == 0 and ResourceRegistry.calculate_marginal_cost(wood, 45, 10, 300) == 40, "nothing costs nothing, and a warehouse moves the lines")
+	var by_one := 0
+	for stock in range(20, 95):
+		by_one += ResourceRegistry.calculate_marginal_cost(wood, stock, 1)
+	check(by_one == ResourceRegistry.calculate_marginal_cost(wood, 20, 75), "one by one or all at once")
 
 
-## รับซื้อ (T164): เงินเข้ากระเป๋าตามที่แต่ละคนขนมา ของเข้าคลังเมื่อจ่าย เงินไม่พอจ่ายบางส่วนได้ ไม่เกินที่ว่าง
-func test_goods_are_bought_from_the_people() -> void:
+## เมืองที่มีสามคนว่างและเงิน 1000 ใช้ในเทสต์ของเช็คและร้าน
+func _cheque_town() -> Simulation:
 	var sim := _working_town()
-	var buying := sim.simple.works.buying
-	var stock := sim.town.stock
-	var wood := Goods.Kind.WOOD
-	var stone := Goods.Kind.STONE
-	var folk: Array[Villager] = []
-	for i in 3:
-		folk.append(sim.add_stroller(sim.build(BuildingTypes.HOMESTEAD, Vector2i(20 + i * 4, 20)), Vector2i(20 + i * 4, 25)))
-		sim.trade.coins = 300
-		stock.set_amounts({wood: 100, stone: 40})
-	stock.set_amounts({})
-	sim.trade.coins = 100
-	check(buying.deliver(folk[0], wood, 6) == 6 and buying.deliver(folk[1], wood, 5) == 5 and buying.deliver(folk[0], wood, 4) == 4 and buying.deliver(folk[2], stone, 5) == 5, "brought in")
-	check(buying.queue.map(func(entry: Dictionary) -> Array: return [entry.villager_id, entry.resource_type, entry.amount]) == [[folk[0].id, wood, 10], [folk[1].id, wood, 5], [folk[2].id, stone, 5]], "whose and how much")
-	check(stock.amount(wood) == 0 and not stock.lacks({wood: 1} as Dictionary[int, int]).is_empty() and buying.room(wood) == 85, "waiting goods take room but cannot be used")
-	check(buying.total_cost() == 115 and not buying.can_pay_all() and not buying.pay_all() and sim.trade.coins == 100 and stock.amount(stone) == 0, "too dear all at once, nothing happens")
-	check(buying.pay(stone) == 5 and sim.trade.coins == 60 and folk[2].wallet_copper == 40 and stock.amount(stone) == 5, "but stone alone is fine")
-	check(buying.affordable(wood) == 12 and buying.pay(wood) == 12 and sim.trade.coins == 0, "then as much wood as the money buys")
-	check(folk[0].wallet_copper == 50 and folk[1].wallet_copper == 10 and buying.pending(wood) == 3 and stock.amount(wood) == 12, "first come, first paid")
-	check(buying.pay(wood) == 0 and sim.trade.coins == 0 and buying.pending(wood) == 3, "no money, no sale")
+	sim.town.stock.set_amounts({})
+	sim.simple.start_town()
 	sim.trade.coins = 1000
-	# ข้ามครึ่งคลัง ราคาของรอบถัดไปเปลี่ยนทันที
-	stock.set_amounts({wood: 49})
-	var told := [0]
-	buying.changed.connect(func() -> void: told[0] = buying.unit_price(wood))
-	check(buying.pay(wood) == 3 and sim.trade.coins == 985 and told[0] == 4 and buying.unit_price(wood) == 4, "one price for the whole lot, and the next is cheaper")
-	# ที่ว่างน้อยกว่าที่แบกมา
-	stock.set_amounts({wood: 97})
-	check(buying.deliver(folk[0], wood, 6) == 3 and buying.deliver(folk[1], wood, 6) == 0 and buying.is_full(wood), "only what fits")
-	check(buying.pay(wood) == 3 and stock.amount(wood) == 100 and stock.free_space(wood) == 0, "never above the brim")
-	# คนที่ย้ายออกไปแล้ว
-	stock.set_amounts({})
-	buying.deliver(folk[1], stone, 4)
-	sim.town.take_away(sim.town.buildings[folk[1].home].footprint())
-	sim.tick()
-	sim.trade.coins = 0
-	check(buying.cost_of(stone) == 0 and buying.pay(stone) == 4 and sim.trade.coins == 0, "what people who left had brought is free")
-	buying.deliver(folk[0], wood, 2)
+	return sim
+
+
+## เงินทั้งเมือง: เงินเมือง กระเป๋าทุกคน และรายได้ที่รอรับ หักเช็คที่ใช้ที่ร้านแล้วแต่ผู้เล่นยังไม่จ่าย
+func _all_money(sim: Simulation) -> int:
+	var works := sim.simple.works
+	var sum := sim.trade.coins + works.shops.total_pending()
+	for who in sim.villagers:
+		sum += who.wallet_copper
+	for batch in works.cheques.unpaid():
+		sum -= batch.redeemed_at_shops_copper
+	return sum
+
+
+## ใบสั่งซื้อ (T167): สั่งซ้อนได้ไม่เกินที่เก็บ ส่งแล้วใช้ได้ทันที ได้เช็คตามราคาทีละหน่วย
+func test_buy_orders_fill_the_store_and_write_cheques() -> void:
+	var sim := _cheque_town()
+	var works := sim.simple.works
+	var orders := works.orders
+	var cheques := works.cheques
+	var stock := sim.town.stock
+	var wood := ResourceRegistry.WOOD
+	var folk := sim.villagers
+	check(orders.deliver(folk[0], Goods.Kind.WOOD, 5) == 0 and stock.amount(Goods.Kind.WOOD) == 0, "nobody asked for it")
+	stock.set_amounts({Goods.Kind.WOOD: 40})
+	var first := orders.issue(wood, 20)
+	check(first.created_day == 1 and first.due_day == 4 and orders.room_to_order(wood) == 40 and orders.estimate(wood, 30) == 20 * 3 + 10 * 2, "the next one counts what is on its way")
+	check(orders.issue(wood, 41) == null and orders.issue(wood, 0) == null, "never more than fits")
+	var second := orders.issue(wood, 40)
+	check(second != null and orders.needs(Goods.Kind.WOOD) == 60 and orders.room_to_order(wood) == 0, "two at once")
+	check(orders.deliver(folk[0], Goods.Kind.WOOD, 15) == 15 and stock.amount(Goods.Kind.WOOD) == 55 and first.delivered_amount == 15, "straight into the store")
+	check(cheques.batches.size() == 1 and cheques.batches[0].total_issued_copper == 10 * 4 + 5 * 3 and cheques.get_total_cheque_copper(folk[0].id) == 55 and folk[0].wallet_copper == 0 and sim.trade.coins == 1000, "a cheque, not coins")
+	check(orders.deliver(folk[1], Goods.Kind.WOOD, 8) == 8 and first.status == BuyOrder.Status.COMPLETED and second.delivered_amount == 3, "what is left over goes to the next order")
+	check(cheques.batches.size() == 2 and cheques.get_total_cheque_copper(folk[1].id) == 24 and cheques.batches.all(func(batch: ChequeBatch) -> bool: return batch.is_balanced()), "a batch for each order")
+	# จ่ายกลางคัน ของที่มาทีหลังขึ้นเช็คใหม่
+	check(cheques.pay(cheques.batches[1]) and folk[1].wallet_copper == 9 and not cheques.pay(cheques.batches[1]), "paid once")
+	orders.deliver(folk[1], Goods.Kind.WOOD, 2)
+	check(cheques.batches.size() == 3 and cheques.batches[2].order_id == second.order_id and cheques.batches[2].total_issued_copper == 6, "what comes later is a new cheque")
+	# คลังเต็มเพราะของที่คืนมา
+	stock.set_amounts({Goods.Kind.WOOD: 98})
+	check(orders.deliver(folk[2], Goods.Kind.WOOD, 6) == 2 and stock.amount(Goods.Kind.WOOD) == 100 and orders.wanted(Goods.Kind.WOOD) == 0, "never above the brim")
 	var again := _reopened(sim)
-	check(again.simple.works.buying.pending(wood) == 2 and again.villagers[0].wallet_copper == folk[0].wallet_copper and again.villagers[0].knacks == folk[0].knacks, "kept with the town")
+	check(again.simple.works.orders.to_data() == orders.to_data() and again.simple.works.cheques.to_data() == cheques.to_data() and again.simple.works.orders.active()[0].remaining() == second.remaining(), "kept with the town")
+	orders.cancel(second)
+	check(second.status == BuyOrder.Status.CANCELLED and orders.active().is_empty() and orders.deliver(folk[2], Goods.Kind.WOOD, 1) == 0, "called off")
+
+
+## เช็คที่ใช้ที่ร้าน (T167): ยอดที่ค้างจ่ายไม่ลด เงินทั้งเมืองเท่าเดิมทุกขั้น จะรับรายได้ร้านก่อนหรือหลังจ่ายเช็คก็ได้เท่ากัน
+func test_cheques_at_shops_keep_every_copper() -> void:
+	var ends: Array[Array] = []
+	for collects_first: bool in [true, false]:
+		var sim := _cheque_town()
+		var works := sim.simple.works
+		var cheques := works.cheques
+		var shops := works.shops
+		var who := sim.villagers[0]
+		var money := _all_money(sim)
+		works.orders.issue(ResourceRegistry.WOOD, 20)
+		works.orders.issue(ResourceRegistry.STONE, 10)
+		works.orders.deliver(sim.villagers[1], Goods.Kind.WOOD, 10)
+		works.orders.deliver(who, Goods.Kind.WOOD, 5)
+		works.days.tick(EconomyConfig.DAY_SECONDS)
+		works.orders.deliver(who, Goods.Kind.STONE, 10)
+		who.wallet_copper = 30
+		money += 30
+		check(cheques.get_total_cheque_copper(who.id) == 20 + 50 and shops.means_of(who) == 100, "seventy in cheques, thirty in coins")
+		# ค้ากับข้างนอกไม่รับเช็ค
+		check(not shops.pay_shop_or_trade(who.id, 31, false).success and who.wallet_copper == 30 and cheques.get_total_cheque_copper(who.id) == 70, "strangers want coins")
+		check(shops.pay_shop_or_trade(who.id, 10, false) == {"success": true, "paid_by_coin": 10, "paid_by_cheque": 0} and who.wallet_copper == 20 and shops.total_pending() == 0, "and take them away")
+		money -= 10
+		# ใบที่ครบกำหนดก่อนใช้ก่อน
+		var old := cheques.unpaid()[0]
+		var late := cheques.unpaid()[1]
+		check(shops.pay_shop_or_trade(who.id, 25, true, "7") == {"success": true, "paid_by_coin": 0, "paid_by_cheque": 25}, "cheques first")
+		check(old.redeemed_at_shops_copper == 20 and late.redeemed_at_shops_copper == 5 and old.total_issued_copper == 60 and late.total_issued_copper == 50, "oldest first, and the bill stays whole")
+		check(_all_money(sim) == money and old.is_balanced() and late.is_balanced(), "nothing made, nothing lost")
+		check(not shops.pay_shop_or_trade(who.id, 66, true, "7").success and not shops.pay_shop_or_trade(who.id, 5, true).success and not shops.pay_shop_or_trade(who.id, 0, true, "7").success and shops.total_pending() == 25, "all or nothing")
+		check(shops.pay_shop_or_trade(who.id, 60, true, "7") == {"success": true, "paid_by_coin": 15, "paid_by_cheque": 45} and who.wallet_copper == 5 and cheques.get_total_cheque_copper(who.id) == 0, "then coins for the rest")
+		var till := shops.till_of("7")
+		check(till.pending_coin_copper == 15 and till.pending_cheque_copper == 70 and _all_money(sim) == money, "kept apart at the shop")
+		var collect := func() -> void:
+			check(shops.collect_shop_revenue("7") == 85 and shops.total_pending() == 0 and shops.collect_shop_revenue("7") == 0 and _all_money(sim) == money, "the whole of it, once")
+		var settle := func() -> void:
+			check(cheques.total_unpaid() == 110 and cheques.pay_all() and cheques.total_unpaid() == 0 and _all_money(sim) == money, "the full bill is paid")
+		for step: Callable in [collect, settle] if collects_first else [settle, collect]:
+			var before := sim.trade.coins
+			step.call()
+			check(sim.trade.coins - before == (85 if step == collect else -110), "right into or out of the town's purse")
+		check(sim.villagers[1].wallet_copper == 40 and who.wallet_copper == 5, "people get only what they had not spent")
+		ends.append([sim.trade.coins, _all_money(sim)])
+	check(ends[0] == ends[1] and ends[0][0] == 1000 + 85 - 110, "either way round: %s" % [ends])
+
+
+## เช็คเกินกำหนด (T167): หยุดงาน สั่งซื้อไม่ได้ ความไว้ใจลดทุกวัน จ่ายใบที่เกินแล้วกลับมาทำงาน
+func test_overdue_cheques_stop_the_work() -> void:
+	var sim := _cheque_town()
+	var works := sim.simple.works
+	var cheques := works.cheques
+	var day := func() -> void: works.days.tick(EconomyConfig.DAY_SECONDS)
+	var turns: Array[bool] = []
+	cheques.strike_changed.connect(func(is_on: bool) -> void: turns.append(is_on))
+	sim.mark_zone(Rect2i(11, 22, 3, 8), Goods.Kind.WOOD)
+	works.orders.issue(ResourceRegistry.WOOD, 90)
+	works.orders.deliver(sim.villagers[0], Goods.Kind.WOOD, 10)
+	var batch := cheques.batches[0]
+	check(batch.issued_day == 1 and batch.due_day == 4 and cheques.days_left(batch) == 3, "three days")
+	for i in 3:
+		day.call()
+	check(works.days.day == 4 and cheques.days_left(batch) == 0 and batch.status == ChequeBatch.Status.UNPAID and not cheques.is_on_strike, "the last day is still fine")
+	works.orders.issue(ResourceRegistry.STONE, 5)
+	works.orders.deliver(sim.villagers[1], Goods.Kind.STONE, 5)
+	for i in 100:
+		sim.tick()
+	check(sim.villagers.any(PlotCrew.is_busy), "they are at work")
+	var trust := cheques.town_trust
+	day.call()
+	check(batch.status == ChequeBatch.Status.OVERDUE and cheques.is_on_strike and cheques.town_trust == trust - EconomyConfig.TRUST_LOSS and turns == ([true] as Array[bool]), "then they stop")
+	check(works.orders.issue(ResourceRegistry.STONE, 5) == null and works.orders.wanted(Goods.Kind.WOOD) == 0, "no new orders")
+	for i in 400:
+		sim.tick()
+	check(not sim.villagers.any(func(who: Villager) -> bool: return who.task in [Villager.Task.GO_TO_WORK, Villager.Task.GATHER]) and works.crew.idle_text(Goods.Kind.WOOD).contains("หยุดงาน"), "nobody gathers")
+	day.call()
+	check(cheques.town_trust == trust - EconomyConfig.TRUST_LOSS * 2, "worse every day")
+	for i in 12:
+		day.call()
+	check(cheques.town_trust == 0, "but never below nothing")
+	sim.trade.coins = batch.total_issued_copper - 1
+	check(not cheques.pay(batch) and sim.trade.coins == batch.total_issued_copper - 1, "never into debt")
+	sim.trade.coins = 1000
+	check(cheques.pay_all() and not cheques.is_on_strike and turns == ([true, false] as Array[bool]), "paid, and it is over")
+	for i in 200:
+		sim.tick()
+	check(sim.villagers.any(PlotCrew.is_busy) and works.orders.issue(ResourceRegistry.STONE, 5) != null, "back to work")
+	day.call()
+	check(cheques.town_trust == EconomyConfig.TRUST_GAIN, "and trust grows again")
+
+
+## ตลาด (T167): คนว่างที่มีเช็คเดินไปซื้อของ เงินรออยู่ที่ตลาดจนกดรับ รื้อตลาดแล้วเงินไม่หาย
+func test_people_spend_cheques_at_the_market() -> void:
+	var sim := _cheque_town()
+	var works := sim.simple.works
+	sim.town.stock.set_amounts({Goods.Kind.WOOD: 100, Goods.Kind.STONE: 60})
+	var hall := sim.town.meeting_hall()
+	var market := sim.build(BuildingTypes.MARKET_SQUARE, hall.origin + Vector2i(9, 0))
+	check(market != null, "a market by the hall")
+	sim.town.finish(market)
+	sim.town.stock.set_amounts({})
+	sim.trade.coins = 1000
+	for i in 600:
+		sim.tick()
+	check(works.shops.total_pending() == 0, "no money, no shopping")
+	works.orders.issue(ResourceRegistry.WOOD, 50)
+	for who in sim.villagers:
+		works.orders.deliver(who, Goods.Kind.WOOD, 10)
+	var money := _all_money(sim)
+	for i in 1200:
+		sim.tick()
+	var id := str(market.id)
+	var till := works.shops.till_of(id)
+	check(till.pending_cheque_copper >= 15 and till.pending_coin_copper == 0 and till.total() % EconomyConfig.MARKET_PRICE == 0 and till.total() <= 5 * 3 * EconomyConfig.MARKET_PRICE, "they buy now and then: %d" % till.total())
+	check(_all_money(sim) == money and works.cheques.total_unpaid() == 200, "and the bill is still whole")
+	var panel := ShopRevenuePanel.new()
+	panel.setup(works.shops)
+	panel.show_shop(id)
+	var words := func(row: HBoxContainer) -> String: return " ".join(row.get_children().filter(func(part: Node) -> bool: return part is Label).map(func(part: Label) -> String: return part.text))
+	check(words.call(panel.coin) == "0" and words.call(panel.cheque) == str(till.total()) and words.call(panel.total) == str(till.total()) and not panel.take.disabled, "both kinds and the sum")
+	var before := sim.trade.coins
+	var sum := till.total()
+	panel.take.pressed.emit()
+	check(sim.trade.coins == before + sum and panel.take.disabled and words.call(panel.total) == "0" and panel.got.text.contains(Currency.text(sum)), "one click takes it all")
+	panel.free()
+	works.shops.pay_shop_or_trade(sim.villagers[0].id, 5, true, id)
+	sim.town.take_away(market.footprint())
+	sim.tick()
+	check(works.shops.total_pending() == 0 and sim.trade.coins == before + sum + 5 + floori(PlotWorks.PRICES[BuildingTypes.MARKET_SQUARE][0][2] * PlotWorks.REFUND), "a market torn down hands over what it held")
 
 
 ## โต๊ะหน้าต่าง (T165): บานที่คลิกมาหน้าสุด ปรับขนาดแล้วไม่หลุดจอ ย่อเป็นวงกลมแล้วเปิดกลับได้
@@ -11188,29 +11337,46 @@ func test_the_money_windows_tell_the_truth() -> void:
 	SimpleTown.has_works = true
 	sim.go_simple()
 	sim.simple.start_town()
-	var buying := sim.simple.works.buying
-	var wood := Goods.Kind.WOOD
-	var stone := Goods.Kind.STONE
+	var works := sim.simple.works
+	var wood := ResourceRegistry.WOOD
 	var panel := ProcurementPanel.new()
 	panel.setup(sim)
 	panel.refresh()
-	check(panel._pay.disabled and panel._sides.all(func(side: ProcurementPanel.Stall) -> bool: return side.pay.disabled) and panel._empty.visible and panel._note.text == "", "nothing waits, nothing to pay, and no scolding")
-	sim.town.stock.set_amounts({wood: 60})
-	buying.deliver(sim.villagers[0], wood, 20)
-	buying.deliver(sim.villagers[1], stone, 10)
+	var card := panel._sides[0]
+	check(panel._pay.disabled and panel._empty.visible and not panel._note.visible and not panel._tickets.visible and card.send.text == "ออกใบสั่งซื้อ" and not card.send.disabled, "nothing ordered, nothing to pay, and no scolding")
+	sim.town.stock.set_amounts({Goods.Kind.WOOD: 60})
 	panel.refresh()
-	check(panel._sides[0].tier.text == "ของเริ่มเยอะ (70%)" and panel._sides[1].tier.text == "ราคาปกติ (100%)" and panel._list.get_child_count() == 2, "a price for each kind and a row for each seller")
-	check(panel._sides[0].store.text.contains("60/100 (60%)") and panel._sides[0].waiting.text == "รอจ่าย 20" and not panel._pay.disabled, "how full and how much")
-	sim.trade.coins = 30
+	check(card.store.text.contains("60/100") and card.tier.text == "ของเริ่มเยอะ 70%" and panel._sides[1].tier.text == "ราคาปกติ 100%" and card.price.text.contains("3 ทองแดง"), "how full and how much")
+	card.choose(25)
+	check(card.number.text == "25" and card.cost.get_meta(&"money")[0] == 20 * 3 + 5 * 2, "what it will come to")
+	card.choose(500)
+	check(card.amount == 40 and card.more.disabled, "no more than fits")
+	card.less.pressed.emit()
+	card.send.pressed.emit()
 	panel.refresh()
-	check(panel._pay.disabled and panel._note.text == "เงินไม่พอ" and panel._sides[0].pay.text.contains("7") and not panel._sides[0].pay.disabled, "too dear together, but some can be paid: %s" % panel._sides[0].pay.text)
-	panel._sides[0].pay.pressed.emit()
-	check(sim.trade.coins == 2 and sim.villagers[0].wallet_copper == 28 and sim.town.stock.amount(wood) == 67 and panel._sides[0].pay.disabled and panel._sides[0].pay.text == "เงินไม่พอ", "paid as far as it goes")
+	check(works.orders.active().size() == 1 and works.orders.active()[0].target_amount == 35 and (panel._tickets.get_child(0) as ProcurementPanel.Ticket).words.text == "ใบสั่งไม้: 0/35" and card.amount == 5, "ordered")
+	works.orders.deliver(sim.villagers[0], Goods.Kind.WOOD, 20)
+	works.orders.issue(ResourceRegistry.STONE, 10)
+	works.orders.deliver(sim.villagers[1], Goods.Kind.STONE, 10)
+	works.shops.pay_shop_or_trade(sim.villagers[0].id, 15, true, "9")
+	sim.trade.coins = 55
+	panel.refresh()
+	check(panel._list.get_child_count() == 2 and panel._pay.disabled and panel._note.visible, "two cheques, too dear together")
+	var due: ProcurementPanel.ChequeRow = panel._list.get_child(0)
+	check(due.title.text == "เช็คค่าไม้ #1" and due.badge.text == "เหลือ 3 วัน" and due.pay.disabled and due.money.get_meta(&"money")[0] == 60, "the full face value")
+	check(due.detail.text.contains("จ่ายสดชาวบ้าน 45 ทองแดง") and due.detail.text.contains("เคลียร์เช็คร้านค้า 15 ทองแดง"), "and where it goes: %s" % due.detail.text)
+	(panel._list.get_child(1) as ProcurementPanel.ChequeRow).pay.pressed.emit()
+	panel.refresh()
+	check(sim.trade.coins == 5 and sim.villagers[1].wallet_copper == 50 and panel._list.get_child_count() == 1 and panel._list.get_child(0) == due, "one can be paid alone")
+	for i in 4:
+		works.days.tick(EconomyConfig.DAY_SECONDS)
+	panel.refresh()
+	check(due.badge.text == "เกินกำหนด!" and card.send.disabled and card.send.text == "หยุดงานอยู่", "late, and nothing more can be ordered")
 	sim.trade.coins = 500
 	panel.refresh()
 	panel._pay.pressed.emit()
-	check(buying.queue.is_empty() and sim.trade.coins == 500 - 13 * 4 - 80 and sim.villagers[1].wallet_copper == 80 and panel._pay.disabled, "everyone is paid")
-	check(panel._sides[0].fill.value == 0.8, "and the store grows at once")
+	panel.refresh()
+	check(sim.trade.coins == 440 and sim.villagers[0].wallet_copper == 45 and panel._empty.visible and not card.send.disabled, "all paid")
 	panel.free()
 	var folk := FolkPanel.new()
 	folk.setup(sim)
@@ -11286,9 +11452,10 @@ func test_idle_people_rush_to_urgent_work() -> void:
 	check(purses.call() == 20 and sim.trade.coins == 80 and done == [true] and urgent.cells.is_empty(), "the wage is in their purses")
 	for i in 20:
 		sim.tick()
-	check(sim.villagers.all(func(who: Villager) -> bool: return who.carried == 0) and works.buying.pending(Goods.Kind.WOOD) == 0, "no room: the wood stays behind and nobody is stuck with it")
+	check(sim.villagers.all(func(who: Villager) -> bool: return who.carried == 0) and town.stock.amount(Goods.Kind.WOOD) == 100 and works.cheques.batches.is_empty(), "nobody ordered it: the wood stays behind and nobody is stuck with it")
 	# มีที่ว่าง ไม้ที่ตัดได้ยังขนกลับ และคนที่มีงานอยู่ไปต่อเมื่อเสร็จรอบ
 	town.stock.set_amounts({})
+	check(works.orders.issue(ResourceRegistry.WOOD, 90) != null, "wood is ordered")
 	sim.mark_zone(Rect2i(11, 22, 3, 5), Goods.Kind.WOOD)
 	for i in 80:
 		sim.tick()
@@ -11304,7 +11471,7 @@ func test_idle_people_rush_to_urgent_work() -> void:
 	sim.zones.clear(Rect2i(Vector2i.ZERO, sim.world.size))
 	for i in 300:
 		sim.tick()
-	check(works.buying.pending(Goods.Kind.WOOD) > 10 and sim.villagers.all(func(who: Villager) -> bool: return who.carried == 0), "what they cut is brought home")
+	check(town.stock.amount(Goods.Kind.WOOD) > 10 and sim.villagers.all(func(who: Villager) -> bool: return who.carried == 0), "what they cut is brought home")
 	# รื้อทางที่จ้างไว้
 	check(town.place_road(Town.cells_in(Rect2i(10, 37, 6, 1))), "one more")
 	more.assign(town.waiting_roads().keys())
@@ -11333,52 +11500,59 @@ func test_people_gather_in_the_zones_drawn_for_them() -> void:
 		who.position = Vector2(28, 32)
 		who.path.clear()
 	var works := sim.simple.works
-	var buying := works.buying
+	var orders := works.orders
+	var wood := func() -> int: return town.stock.amount(Goods.Kind.WOOD)
 	var crew := works.crew
 	for i in 100:
 		sim.tick()
 	check(not sim.villagers.any(PlotCrew.is_busy), "nothing to do before a zone is drawn")
 	var found: Array[String] = []
 	crew.discovered.connect(func(who: Villager, work: Knacks.Work) -> void: found.append(Knacks.news(who, work)))
-	var full: Array[int] = []
-	buying.filled.connect(func(kind: Goods.Kind) -> void: full.append(kind))
 	var trees := Rect2i(11, 22, 3, 8)
 	check(sim.mark_zone(trees, Goods.Kind.WOOD) == 24 and crew.has_zone(Goods.Kind.WOOD) and not crew.has_zone(Goods.Kind.STONE), "a zone of trees")
+	for i in 100:
+		sim.tick()
+	check(not sim.villagers.any(PlotCrew.is_busy) and crew.idle_text(Goods.Kind.WOOD).contains("ใบสั่งซื้อ"), "and nobody goes before something is ordered")
+	check(orders.issue(ResourceRegistry.WOOD, 60) != null, "sixty wood")
 	var most := 0
 	var outside := 0
 	var ticks := 0
-	while buying.pending(Goods.Kind.WOOD) < 100 and ticks < 9000:
+	while not orders.active().is_empty() and ticks < 9000:
 		sim.tick()
 		ticks += 1
-		most = maxi(most, buying.pending(Goods.Kind.WOOD))
+		most = maxi(most, wood.call())
 		for who in sim.villagers:
 			outside += int(who.task in [Villager.Task.GO_TO_WORK, Villager.Task.GATHER] and not trees.has_point(who.work_cell))
-	check(most == 100 and outside == 0 and town.stock.amount(Goods.Kind.WOOD) == 0, "only there, up to the brim and no further: %d in %d ticks" % [most, ticks])
-	check(found.size() >= 3 and sim.villagers.all(func(who: Villager) -> bool: return Knacks.is_known(who, Knacks.Work.LOGGING) == (Knacks.trips_of(who, Knacks.Work.LOGGING) >= 3 or sim.villagers.find(who) < 2 and Knacks.is_known(who, Knacks.Work.LOGGING))), "their knacks come out: %s" % [found])
+	check(most == 60 and outside == 0, "only there, as much as was ordered and no more: %d in %d ticks" % [most, ticks])
+	check(found.size() >= 1 and sim.villagers.all(func(who: Villager) -> bool: return Knacks.is_known(who, Knacks.Work.LOGGING) == (Knacks.trips_of(who, Knacks.Work.LOGGING) >= 3 or sim.villagers.find(who) < 2 and Knacks.is_known(who, Knacks.Work.LOGGING))), "their knacks come out: %s" % [found])
 	for i in 300:
 		sim.tick()
-	check(full == [Goods.Kind.WOOD] and not sim.villagers.any(PlotCrew.is_busy) and sim.villagers.all(func(who: Villager) -> bool: return who.carried == 0), "full: told once, and everyone rests")
-	# หินยังหาได้แม้ไม้เต็ม
+	check(wood.call() == 60 and not sim.villagers.any(PlotCrew.is_busy) and sim.villagers.all(func(who: Villager) -> bool: return who.carried == 0), "done, and everyone rests")
+	# หินสั่งแยกใบ
 	check(sim.mark_zone(Rect2i(49, 22, 3, 8), Goods.Kind.STONE) > 0, "a zone of stone")
+	check(orders.issue(ResourceRegistry.STONE, 50) != null, "and an order for it")
 	for i in 900:
 		sim.tick()
-	check(buying.pending(Goods.Kind.STONE) > 0 and buying.pending(Goods.Kind.WOOD) == 100, "stone is counted on its own: %d" % buying.pending(Goods.Kind.STONE))
+	check(town.stock.amount(Goods.Kind.STONE) > 0 and wood.call() == 60, "stone is counted on its own: %d" % town.stock.amount(Goods.Kind.STONE))
 	# เลิกพื้นที่กลางคัน
 	sim.zones.clear(Rect2i(Vector2i.ZERO, sim.world.size))
 	for i in 300:
 		sim.tick()
 	check(not sim.villagers.any(PlotCrew.is_busy), "called off, they stop")
-	# จ่ายแล้วใช้ไม้ แล้วเก็บต่อจนหมดพื้นที่
+	for order in orders.active():
+		orders.cancel(order)
+	# จ่ายเช็ค ใช้ไม้ แล้วเก็บต่อจนหมดพื้นที่
 	sim.trade.coins = 5000
 	var purses := func() -> int: return sim.villagers.reduce(func(sum: int, who: Villager) -> int: return sum + who.wallet_copper, 0)
-	var cost := buying.total_cost()
-	check(buying.pay_all() and sim.trade.coins == 5000 - cost and purses.call() == cost and town.stock.amount(Goods.Kind.WOOD) == 100, "every copper goes into someone's purse")
+	var cost := works.cheques.total_unpaid()
+	check(cost > 200 and works.cheques.pay_all() and sim.trade.coins == 5000 - cost and purses.call() == cost, "every copper goes into someone's purse")
 	town.stock.set_amounts({})
+	check(orders.issue(ResourceRegistry.WOOD, 100) != null, "more wood")
 	var few := Rect2i(13, 34, 1, 2)
 	check(sim.mark_zone(few, Goods.Kind.WOOD) == 2, "two trees")
 	for i in 1500:
 		sim.tick()
-	check(sim.zones.cells().is_empty() and buying.pending(Goods.Kind.WOOD) == 40 and not sim.villagers.any(PlotCrew.is_busy), "all gone, and everyone is free again: %d" % buying.pending(Goods.Kind.WOOD))
+	check(sim.zones.cells().is_empty() and wood.call() == 40 and not sim.villagers.any(PlotCrew.is_busy), "all gone, and everyone is free again: %d" % wood.call())
 
 
 ## ย้ายแปลง: กำลังสร้างหรือเสร็จแล้วก็ย้ายได้ ฟรี งานและคนอยู่ครบ ที่ใหม่ซ้อนที่เดิมได้ ทับของอื่นไม่ได้ และอยู่ในเซฟ

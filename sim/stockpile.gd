@@ -32,7 +32,7 @@ var capacity := 0:
 		capacity = maxi(value, 0)
 		_after_change()
 
-## ชนิดที่เก็บได้ไม่เท่าชนิดอื่น (EconomyConfig.HALL_CAPS) ไม่มีในนี้ใช้ capacity
+## ชนิดที่เก็บได้ไม่เท่าชนิดอื่น (PlotWorks.rooms) ไม่มีในนี้ใช้ capacity
 var _rooms: Dictionary[int, int] = {}
 var _amounts: Dictionary[int, int] = {}
 var _low: Dictionary[int, int] = {}

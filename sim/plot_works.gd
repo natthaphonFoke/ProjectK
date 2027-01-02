@@ -38,8 +38,12 @@ class Price:
 
 var crew: PlotCrew
 var treasury: Treasury
-## ของที่ขนมาแล้วและรอผู้เล่นจ่ายเงิน (T164)
-var buying: Procurement
+## ใบสั่งซื้อ เช็คเมือง วัน และรายได้ร้าน (T167)
+var days := DayManager.new()
+var cheques: ChequeManager
+var orders: BuyOrders
+var shops: ShopLedger
+var market: MarketVisits
 ## ทางที่ผู้เล่นจ้างให้รีบมาตัดต้นไม้ (T166)
 var urgent: UrgentWork
 var _sim: Simulation
@@ -49,9 +53,12 @@ var _until_rent := RENT_SECONDS
 func _init(sim: Simulation) -> void:
 	_sim = sim
 	treasury = Treasury.new(sim.trade)
-	buying = Procurement.new(sim, treasury)
+	cheques = ChequeManager.new(sim, treasury, days)
+	orders = BuyOrders.new(sim.town.stock, days, cheques)
+	shops = ShopLedger.new(sim, treasury, cheques)
+	market = MarketVisits.new(sim, shops)
 	urgent = UrgentWork.new(sim, treasury)
-	crew = PlotCrew.new(sim, buying, urgent)
+	crew = PlotCrew.new(sim, orders, urgent)
 
 
 ## ของตั้งต้น เรียกเมื่อเมืองยังไม่เคยมีระบบนี้
@@ -90,7 +97,7 @@ func _cost_from_nothing(price: Price) -> int:
 	var sum := price.coins
 	var lacking := _sim.town.stock.lacks(price.goods)
 	for kind in lacking:
-		sum += lacking[kind] * EconomyConfig.BASE_PRICES[kind]
+		sum += lacking[kind] * ResourceRegistry.base_price(ResourceRegistry.id_of(kind))
 	return sum
 
 
@@ -144,9 +151,9 @@ func rooms() -> Dictionary[int, int]:
 	for building: Building in _sim.town.buildings.values():
 		if building.type == BuildingTypes.WAREHOUSE and building.is_open():
 			stores += 1
-	var found: Dictionary[int, int] = EconomyConfig.HALL_CAPS.duplicate()
-	for kind in found:
-		found[kind] += stores * EconomyConfig.WAREHOUSE_ROOM
+	var found: Dictionary[int, int] = {}
+	for id in ResourceRegistry.ids():
+		found[ResourceRegistry.kind_of(id)] = ResourceRegistry.town_hall_cap(id) + stores * EconomyConfig.WAREHOUSE_ROOM
 	return found
 
 
@@ -186,14 +193,20 @@ func tick(delta: float) -> void:
 		_until_rent += RENT_SECONDS
 		if tenants() > 0:
 			treasury.earn(tenants() * RENT)
+	days.tick(delta)
+	market.tick(delta)
+	shops.close_lost_shops()
 	crew.tick(delta)
 
 
 func to_data() -> Dictionary:
-	return {"until_rent": _until_rent, "buying": buying.to_data(), "urgent": urgent.cells}
+	return {"until_rent": _until_rent, "days": days.to_data(), "cheques": cheques.to_data(), "orders": orders.to_data(), "shops": shops.to_data(), "urgent": urgent.cells}
 
 
 func load_data(data: Dictionary) -> void:
 	_until_rent = data.until_rent
-	buying.load_data(data.get("buying", []))
+	days.load_data(data.get("days", {}))
+	cheques.load_data(data.get("cheques", {}))
+	orders.load_data(data.get("orders", {}))
+	shops.load_data(data.get("shops", {}))
 	urgent.cells.assign(data.get("urgent", {}))
